@@ -16,6 +16,7 @@ import {
   ActivityIndicator, Platform, Animated, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 
 import { useAuth } from '../../context/AuthContext';
@@ -36,6 +37,7 @@ const FILTER_OPTIONS = [
 
 const AdminDashboard = () => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const { profile, logout } = useAuth();
 
   const [beaconOn, setBeaconOn]         = useState(false);
@@ -280,14 +282,20 @@ const AdminDashboard = () => {
             {/* Stats Row */}
             <View style={styles.statsRow}>
               {[
-                { label: 'Present', value: stats.present, color: COLORS.success,  bg: COLORS.successLight },
-                { label: 'Late',    value: stats.late,    color: COLORS.warning,  bg: COLORS.warningLight },
-                { label: 'Total',   value: stats.total,   color: COLORS.primary,  bg: COLORS.primaryLight },
+                { label: 'Present', value: stats.present, color: COLORS.success, bg: COLORS.successLight, filter: 'working' },
+                { label: 'Late',    value: stats.late,    color: COLORS.warning, bg: COLORS.warningLight, filter: 'working' },
+                { label: 'Total',   value: stats.total,   color: COLORS.primary, bg: COLORS.primaryLight, filter: 'all' },
               ].map(s => (
-                <View key={s.label} style={[styles.statCard, { backgroundColor: s.bg }]}>
+                <TouchableOpacity
+                  key={s.label}
+                  style={[styles.statCard, { backgroundColor: s.bg }]}
+                  onPress={() => navigation.navigate('Employees', { initialFilter: s.filter })}
+                  activeOpacity={0.75}
+                >
                   <Text style={[styles.statValue, { color: s.color }]}>{s.value}</Text>
                   <Text style={[styles.statLabel, { color: s.color }]}>{s.label}</Text>
-                </View>
+                  <Text style={[styles.statTap, { color: s.color }]}>tap to view ›</Text>
+                </TouchableOpacity>
               ))}
             </View>
 
@@ -424,6 +432,7 @@ const styles = StyleSheet.create({
   },
   statValue: { fontSize: 26, fontWeight: '800' },
   statLabel: { fontSize: 10, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3 },
+  statTap: { fontSize: 9, fontWeight: '500', marginTop: 4, opacity: 0.6 },
 
   rateCard: {
     marginHorizontal: 16,

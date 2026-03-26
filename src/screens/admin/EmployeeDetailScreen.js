@@ -97,6 +97,7 @@ const EmployeeDetailScreen = () => {
     const lateMins = lateByMinutes(item.checkInTime);
     const isLate   = item.status === 'late';
     const hasOut   = !!item.checkOutTime;
+    const wStatus  = item.workStatus ?? null;
 
     let duration = null;
     if (item.checkInTime && item.checkOutTime) {
@@ -110,9 +111,57 @@ const EmployeeDetailScreen = () => {
       }
     }
 
+    // Build timeline events
+    const timelineEvents = [];
+    if (item.checkInTime) {
+      timelineEvents.push({
+        type: 'checkin',
+        time: formatTime(item.checkInTime),
+        label: isLate ? 'Checked In  ·  Late' : 'Checked In',
+        color: isLate ? COLORS.warning : COLORS.success,
+        filled: true,
+      });
+    }
+    if (wStatus === 'on_break') {
+      timelineEvents.push({
+        type: 'break',
+        time: null,
+        label: 'On Break',
+        color: COLORS.warning,
+        filled: false,
+      });
+    }
+    if (wStatus === 'overtime') {
+      timelineEvents.push({
+        type: 'overtime',
+        time: null,
+        label: 'Overtime',
+        color: COLORS.secondary,
+        filled: false,
+      });
+    }
+    if (hasOut) {
+      timelineEvents.push({
+        type: 'checkout',
+        time: formatTime(item.checkOutTime),
+        label: duration ? `Checked Out  ·  ${duration}` : 'Checked Out',
+        color: COLORS.primary,
+        filled: true,
+      });
+    } else if (item.checkInTime) {
+      timelineEvents.push({
+        type: 'stillin',
+        time: null,
+        label: 'Still Working',
+        color: COLORS.textMuted,
+        filled: false,
+      });
+    }
+
     return (
       <View style={styles.recordCard}>
-        <View style={styles.recordLeft}>
+        {/* Date + status badge */}
+        <View style={styles.recordHeader}>
           <Text style={styles.recordDate}>{item.date ? formatDateShort(item.date) : '—'}</Text>
           <View style={[
             styles.statusBadge,
@@ -125,33 +174,44 @@ const EmployeeDetailScreen = () => {
               {item.status?.toUpperCase() ?? '—'}
             </Text>
           </View>
-        </View>
-        <View style={styles.recordRight}>
-          <View style={styles.recordTimeRow}>
-            <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>Check-in</Text>
-              <Text style={[styles.recordTimeVal, { color: COLORS.success }]}>
-                {formatTime(item.checkInTime)}
-              </Text>
-            </View>
-            <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>Check-out</Text>
-              <Text style={styles.recordTimeVal}>
-                {hasOut ? formatTime(item.checkOutTime) : '—'}
-              </Text>
-            </View>
-            {duration && (
-              <View style={styles.recordTimeItem}>
-                <Text style={styles.recordTimeLbl}>Duration</Text>
-                <Text style={[styles.recordTimeVal, { color: COLORS.info }]}>{duration}</Text>
-              </View>
-            )}
-          </View>
           {lateMins > 0 && (
             <View style={styles.lateBadge}>
-              <Text style={styles.lateBadgeTxt}>Late by {lateMins}m</Text>
+              <Text style={styles.lateBadgeTxt}>Late {lateMins}m</Text>
             </View>
           )}
+        </View>
+
+        {/* Timeline */}
+        <View style={styles.timeline}>
+          {timelineEvents.map((evt, idx) => {
+            const isLast = idx === timelineEvents.length - 1;
+            return (
+              <View key={evt.type} style={styles.timelineRow}>
+                {/* Left: dot + vertical line */}
+                <View style={styles.timelineLeft}>
+                  <View style={[
+                    styles.timelineDot,
+                    evt.filled
+                      ? { backgroundColor: evt.color, borderColor: evt.color }
+                      : { backgroundColor: COLORS.card, borderColor: evt.color, borderWidth: 2 },
+                  ]} />
+                  {!isLast && <View style={[styles.timelineLine, { backgroundColor: COLORS.border }]} />}
+                </View>
+                {/* Right: time + label */}
+                <View style={styles.timelineContent}>
+                  {evt.time && (
+                    <Text style={[styles.timelineTime, { color: evt.color }]}>{evt.time}</Text>
+                  )}
+                  <Text style={[
+                    styles.timelineLabel,
+                    !evt.time && { color: COLORS.textMuted, fontStyle: 'italic' },
+                  ]}>
+                    {evt.label}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
         </View>
       </View>
     );
@@ -333,42 +393,65 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
   sectionSub: { fontSize: 12, color: COLORS.textSecondary },
 
-  // Record rows
+  // Record card with timeline
   recordCard: {
     backgroundColor: COLORS.card,
     borderRadius: 14,
     marginHorizontal: 16,
     marginBottom: 10,
     padding: 14,
-    flexDirection: 'row',
     elevation: 1,
     shadowColor: '#000',
     shadowOpacity: 0.04,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 },
   },
-  recordLeft: { marginRight: 12, alignItems: 'center', minWidth: 72 },
-  recordDate: { fontSize: 12, fontWeight: '700', color: COLORS.text, marginBottom: 6, textAlign: 'center' },
+  recordHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+  },
+  recordDate: { fontSize: 13, fontWeight: '800', color: COLORS.text },
   statusBadge: {
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   statusBadgeTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase' },
-  recordRight: { flex: 1 },
-  recordTimeRow: { flexDirection: 'row', gap: 12 },
-  recordTimeItem: {},
-  recordTimeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', marginBottom: 3 },
-  recordTimeVal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
   lateBadge: {
-    marginTop: 8,
     alignSelf: 'flex-start',
     backgroundColor: COLORS.warningLight,
     borderRadius: 10,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
-  lateBadgeTxt: { fontSize: 10, fontWeight: '700', color: COLORS.warning },
+  lateBadgeTxt: { fontSize: 9, fontWeight: '700', color: COLORS.warning },
+
+  // Timeline
+  timeline: { paddingLeft: 4 },
+  timelineRow: { flexDirection: 'row', minHeight: 36 },
+  timelineLeft: { width: 20, alignItems: 'center' },
+  timelineDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    marginTop: 3,
+  },
+  timelineLine: {
+    flex: 1,
+    width: 2,
+    borderRadius: 1,
+    marginTop: 2,
+    marginBottom: 0,
+  },
+  timelineContent: {
+    flex: 1,
+    paddingLeft: 10,
+    paddingBottom: 12,
+  },
+  timelineTime: { fontSize: 14, fontWeight: '800', marginBottom: 1 },
+  timelineLabel: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '500' },
 
   center: { alignItems: 'center', paddingTop: 60 },
   loadingTxt: { marginTop: 12, fontSize: 14, color: COLORS.textSecondary },

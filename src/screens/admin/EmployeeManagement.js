@@ -7,13 +7,22 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
-  TouchableOpacity, TextInput, Alert, ActivityIndicator,
+  TouchableOpacity, TextInput, Alert, ActivityIndicator, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { firestore } from '../../config/firebase';
 import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
 import { formatDate, getInitials, workStatusColor, workStatusDot } from '../../utils/helpers';
+
+const STATUS_FILTERS = [
+  { key: 'all',      label: 'All' },
+  { key: 'working',  label: 'Working' },
+  { key: 'on_break', label: 'On Break' },
+  { key: 'on_leave', label: 'On Leave' },
+  { key: 'overtime', label: 'Overtime' },
+  { key: 'offline',  label: 'Offline' },
+];
 
 // Avatar color palette — pick by first char code so same employee always same color
 const AVATAR_COLORS = [
@@ -25,10 +34,12 @@ const avatarColor = (name = '') => AVATAR_COLORS[(name.charCodeAt(0) || 0) % AVA
 const EmployeeManagement = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const [employees, setEmployees] = useState([]);
-  const [filtered, setFiltered]   = useState([]);
-  const [search, setSearch]       = useState('');
-  const [loading, setLoading]     = useState(true);
+  const route = useRoute();
+  const [employees, setEmployees]       = useState([]);
+  const [filtered, setFiltered]         = useState([]);
+  const [search, setSearch]             = useState('');
+  const [loading, setLoading]           = useState(true);
+  const [statusFilter, setStatusFilter] = useState(route.params?.initialFilter ?? 'all');
 
   useEffect(() => {
     const unsub = firestore()
@@ -50,16 +61,23 @@ const EmployeeManagement = () => {
 
   useEffect(() => {
     const q = search.toLowerCase().trim();
-    setFiltered(
-      q
-        ? employees.filter(e =>
-            e.name?.toLowerCase().includes(q) ||
-            e.employeeId?.toLowerCase().includes(q) ||
-            e.email?.toLowerCase().includes(q)
-          )
-        : employees
-    );
-  }, [search, employees]);
+    let list = q
+      ? employees.filter(e =>
+          e.name?.toLowerCase().includes(q) ||
+          e.employeeId?.toLowerCase().includes(q) ||
+          e.email?.toLowerCase().includes(q)
+        )
+      : employees;
+
+    if (statusFilter !== 'all') {
+      list = list.filter(e => {
+        const s = e.currentStatus ?? 'offline';
+        return s === statusFilter;
+      });
+    }
+
+    setFiltered(list);
+  }, [search, employees, statusFilter]);
 
   const confirmRemove = (employee) => {
     Alert.alert(
@@ -154,6 +172,30 @@ const EmployeeManagement = () => {
         />
       </View>
 
+      {/* Status Filter Bar */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterBarContent}
+        style={styles.filterBar}
+      >
+        {STATUS_FILTERS.map(opt => {
+          const isActive = statusFilter === opt.key;
+          return (
+            <TouchableOpacity
+              key={opt.key}
+              style={[styles.filterPill, isActive && styles.filterPillActive]}
+              onPress={() => setStatusFilter(opt.key)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
       {loading ? (
         <View style={styles.loaderWrap}>
           <ActivityIndicator color={COLORS.primary} size="large" />
@@ -224,6 +266,20 @@ const styles = StyleSheet.create({
 
   loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loaderTxt: { marginTop: 12, fontSize: 14, color: COLORS.textSecondary },
+
+  filterBar: { maxHeight: 52, marginBottom: 4 },
+  filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+  },
+  filterPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  filterPillTxtActive: { color: COLORS.white },
 
   listContent: { paddingHorizontal: 16, paddingBottom: 32 },
 

@@ -28,10 +28,11 @@ const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
   const { profile, logout } = useAuth();
 
-  const [todayRecord, setTodayRecord]   = useState(null);
-  const [scanning, setScanning]         = useState(false);
-  const [lastRssi, setLastRssi]         = useState(null);
-  const [initLoading, setInitLoading]   = useState(true);
+  const [todayRecord, setTodayRecord]     = useState(null);
+  const [scanning, setScanning]           = useState(false);
+  const [lastRssi, setLastRssi]           = useState(null);
+  const [beaconInRange, setBeaconInRange] = useState(false);
+  const [initLoading, setInitLoading]     = useState(true);
   const [liveDuration, setLiveDuration] = useState(null);
   const [currentStatus, setCurrentStatus] = useState(null);
 
@@ -148,6 +149,8 @@ const EmployeeDashboard = () => {
   // ── Called when beacon signal is lost for 60 s ──────────────────────
   const handleBeaconLost = async () => {
     console.log('[Dashboard] Beacon lost — triggering auto checkout');
+    setBeaconInRange(false);
+    setLastRssi(null);
     if (!todayRecordRef.current) return;
     if (todayRecordRef.current.checkOutTime) return; // already checked out
 
@@ -179,11 +182,13 @@ const EmployeeDashboard = () => {
     await BLEService.stopScanning();
     setScanning(false);
     setLastRssi(null);
+    setBeaconInRange(false);
   };
 
   // ── Called by BLEService when admin beacon is in range ──────────────
   const handleBeaconDetected = async (deviceId, rssi) => {
     setLastRssi(rssi);
+    setBeaconInRange(true);
 
     if (todayRecordRef.current || markingRef.current) return;
 
@@ -211,8 +216,9 @@ const EmployeeDashboard = () => {
 
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
-    if (newStatus === WORK_STATUS.WORKING && (!lastRssi || !todayRecord)) return;
-    if (newStatus === WORK_STATUS.ON_BREAK && (!lastRssi || !todayRecord)) return;
+    // For office-based statuses, verify beacon is actively detected RIGHT NOW
+    if (newStatus === WORK_STATUS.WORKING && (!beaconInRange || !todayRecord)) return;
+    if (newStatus === WORK_STATUS.ON_BREAK && (!beaconInRange || !todayRecord)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE && todayRecord) return;
 
     setCurrentStatus(newStatus);
@@ -270,21 +276,21 @@ const EmployeeDashboard = () => {
       ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
       : COLORS.border;
 
-  // Status chips configuration
+  // Status chips configuration — Working/Break require live beacon detection
   const statusChips = [
     {
       key: WORK_STATUS.WORKING,
       label: 'Working',
       emoji: '🟢',
-      enabled: !!(lastRssi !== null && todayRecord),
-      disabledHint: 'Available in office only',
+      enabled: !!(beaconInRange && todayRecord),
+      disabledHint: beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     {
       key: WORK_STATUS.ON_BREAK,
       label: 'On Break',
       emoji: '🟡',
-      enabled: !!(lastRssi !== null && todayRecord),
-      disabledHint: 'Available in office only',
+      enabled: !!(beaconInRange && todayRecord),
+      disabledHint: beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     {
       key: WORK_STATUS.ON_LEAVE,

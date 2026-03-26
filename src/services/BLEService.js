@@ -195,6 +195,23 @@ class BLEService {
   }
 
   // ─────────────────────────────────────────────
+  //  Utility — check if beacon is currently in range
+  // ─────────────────────────────────────────────
+
+  /**
+   * Returns true only if scanning is active AND the beacon was seen within the
+   * last scan cycle. This prevents stale RSSI values from appearing "in range"
+   * after the admin turns off the beacon.
+   */
+  isBeaconInRange() {
+    if (!this.isScanning) return false;
+    if (this.lastSeenTimestamp === null) return false;
+    const elapsed = Date.now() - this.lastSeenTimestamp;
+    // Allow one full scan cycle + 5 s buffer before declaring out-of-range
+    return elapsed < (SCAN_INTERVAL_MS + SCAN_DURATION_MS + 5000);
+  }
+
+  // ─────────────────────────────────────────────
   //  Utility — check Bluetooth state
   // ─────────────────────────────────────────────
 
