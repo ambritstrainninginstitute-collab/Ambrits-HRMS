@@ -36,9 +36,14 @@ const EmployeeDashboard = () => {
 
   // ── Init: FCM + real-time today record ─────────────────────────────
   useEffect(() => {
-    if (profile?.id) NotificationService.init(profile.id);
+    if (!profile?.id) {
+      setInitLoading(false);
+      return;
+    }
 
-    const unsub = AttendanceService.subscribeTodayRecord(profile?.id, (record) => {
+    NotificationService.init(profile.id);
+
+    const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
       setTodayRecord(record);
       setInitLoading(false);
     });

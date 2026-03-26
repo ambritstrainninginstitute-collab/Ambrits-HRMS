@@ -25,10 +25,18 @@ const { BLEAdvertiser } = NativeModules;
 
 class BLEService {
   constructor() {
-    this.manager = new BleManager();
+    this._manager = null; // lazy — do NOT create BleManager at import time
     this.isScanning = false;
     this.isAdvertising = false;
     this.onDeviceFoundCallback = null;
+  }
+
+  // Lazily create the BleManager only when BLE is first needed
+  get manager() {
+    if (!this._manager) {
+      this._manager = new BleManager();
+    }
+    return this._manager;
   }
 
   // ─────────────────────────────────────────────
@@ -155,7 +163,10 @@ class BLEService {
   }
 
   destroy() {
-    this.manager.destroy();
+    if (this._manager) {
+      this._manager.destroy();
+      this._manager = null;
+    }
   }
 }
 

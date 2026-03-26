@@ -82,7 +82,8 @@ const EmployeeTabs = () => (
 const AppNavigator = () => {
   const { user, profile, loading } = useAuth();
 
-  if (loading) {
+  // Show spinner while Firebase auth OR profile is loading
+  if (loading || (user && !profile)) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background }}>
         <ActivityIndicator size="large" color={COLORS.primary} />
