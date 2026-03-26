@@ -1,10 +1,10 @@
 apply plugin: "com.android.application"
 apply plugin: "com.facebook.react"
 apply plugin: "kotlin-android"
-apply plugin: "com.google.gms.google-services"  // Firebase
+apply plugin: "com.google.gms.google-services"
 
 react {
-    /* Autolinking & codegen config — defaults are fine */
+    /* Autolinking handled via settings.gradle */
 }
 
 android {
@@ -22,42 +22,26 @@ android {
         versionName "1.0"
     }
 
-    signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
-        }
-        release {
-            storeFile file('my-release-key.keystore')
-            storePassword System.getenv("KEYSTORE_PASSWORD") ?: "Attend@2024"
-            keyAlias 'attendance-key'
-            keyPassword System.getenv("KEY_PASSWORD") ?: "Attend@2024"
-        }
-    }
-
     buildTypes {
         debug {
-            signingConfig signingConfigs.debug
+            debuggable true
         }
         release {
-            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // Signed with debug key for now — replace with release keystore before Play Store upload
+            signingConfig signingConfigs.debug
         }
     }
 }
 
 dependencies {
-    // RN core
     implementation("com.facebook.react:react-android")
     implementation("com.facebook.react:hermes-android")
 
-    // Kotlin
     implementation("org.jetbrains.kotlin:kotlin-stdlib:$rootProject.ext.kotlinVersion")
 
-    // Firebase BoM (manages all Firebase library versions)
+    // Firebase BoM
     implementation(platform("com.google.firebase:firebase-bom:32.7.4"))
     implementation("com.google.firebase:firebase-analytics")
     implementation("com.google.firebase:firebase-auth")
