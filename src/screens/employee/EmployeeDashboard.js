@@ -33,6 +33,12 @@ const EmployeeDashboard = () => {
   const [initLoading, setInitLoading]     = useState(true);
 
   const markingRef = useRef(false); // prevents double-marking
+  const todayRecordRef = useRef(null); // ref kept in sync to avoid stale closure in handleBeaconDetected
+
+  const updateTodayRecord = (record) => {
+    todayRecordRef.current = record;
+    setTodayRecord(record);
+  };
 
   // ── Init: FCM + real-time today record ─────────────────────────────
   useEffect(() => {
@@ -44,7 +50,7 @@ const EmployeeDashboard = () => {
     NotificationService.init(profile.id);
 
     const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
-      setTodayRecord(record);
+      updateTodayRecord(record);
       setInitLoading(false);
     });
     return () => unsub();
@@ -110,7 +116,7 @@ const EmployeeDashboard = () => {
     setLastRssi(rssi);
 
     // Already checked in today — nothing to do
-    if (todayRecord || markingRef.current) return;
+    if (todayRecordRef.current || markingRef.current) return;
 
     markingRef.current = true;
     try {

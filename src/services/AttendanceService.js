@@ -92,11 +92,22 @@ class AttendanceService {
    */
   subscribeToDate(dateKey, callback) {
     return attendanceRef(dateKey)
-      .orderBy('checkInTime', 'asc')
-      .onSnapshot((snapshot) => {
-        const records = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
-        callback(records);
-      });
+      .onSnapshot(
+        (snapshot) => {
+          const records = snapshot.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => {
+              const aTime = a.checkInTime?.toMillis?.() ?? 0;
+              const bTime = b.checkInTime?.toMillis?.() ?? 0;
+              return aTime - bTime;
+            });
+          callback(records);
+        },
+        (error) => {
+          console.error('[AttendanceService] subscribeToDate error:', error.message);
+          callback([]); // return empty so UI doesn't hang
+        }
+      );
   }
 
   /**
@@ -104,20 +115,22 @@ class AttendanceService {
    */
   async getEmployeeHistory(employeeId, limitCount = 30) {
     const results = [];
-    // Query across the top-level attendance docs (each doc = one day)
     const daysSnapshot = await firestore()
       .collection(COLLECTIONS.ATTENDANCE)
-      .orderBy(firestore.FieldPath.documentId(), 'desc')
-      .limit(limitCount)
+      .limit(90) // fetch last 90 calendar docs at most
       .get();
 
-    for (const dayDoc of daysSnapshot.docs) {
+    // Sort by date descending client-side
+    const sortedDays = daysSnapshot.docs
+      .sort((a, b) => b.id.localeCompare(a.id))
+      .slice(0, limitCount);
+
+    for (const dayDoc of sortedDays) {
       const recordSnapshot = await dayDoc.ref
         .collection('records')
         .where('employeeId', '==', employeeId)
         .limit(1)
         .get();
-
       if (!recordSnapshot.empty) {
         results.push({ id: recordSnapshot.docs[0].id, ...recordSnapshot.docs[0].data() });
       }

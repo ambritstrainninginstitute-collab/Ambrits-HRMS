@@ -21,14 +21,20 @@ class NotificationService {
    */
   async init(userId) {
     try {
-      const authStatus = await messaging().requestPermission();
-      const enabled =
+      const authStatus = await messaging().hasPermission();
+      const alreadyEnabled =
         authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
         authStatus === messaging.AuthorizationStatus.PROVISIONAL;
 
-      if (!enabled) {
-        console.warn('[FCM] Notification permission denied.');
-        return;
+      if (!alreadyEnabled) {
+        const newStatus = await messaging().requestPermission();
+        const granted =
+          newStatus === messaging.AuthorizationStatus.AUTHORIZED ||
+          newStatus === messaging.AuthorizationStatus.PROVISIONAL;
+        if (!granted) {
+          console.warn('[FCM] Notification permission denied.');
+          return;
+        }
       }
 
       const token = await messaging().getToken();
@@ -40,7 +46,6 @@ class NotificationService {
         console.log('[FCM] Token saved:', token.slice(0, 20) + '…');
       }
 
-      // Refresh token listener
       messaging().onTokenRefresh(async (newToken) => {
         if (userId) {
           await firestore()

@@ -20,16 +20,24 @@ const ReportsScreen = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [records, setRecords]           = useState([]);
   const [loading, setLoading]           = useState(false);
+  const [error, setError]               = useState(null);
 
   const dateKey = format(selectedDate, 'yyyy-MM-dd');
 
   useEffect(() => {
     setLoading(true);
-    const unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
-      setRecords(data);
+    setError(null);
+    let unsub;
+    try {
+      unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
+        setRecords(data);
+        setLoading(false);
+      });
+    } catch (err) {
+      setError(err.message);
       setLoading(false);
-    });
-    return () => unsub();
+    }
+    return () => unsub?.();
   }, [dateKey]);
 
   const changeDate = (direction) => {
@@ -103,7 +111,11 @@ const ReportsScreen = () => {
       </View>
 
       {/* Records */}
-      {loading ? (
+      {error ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTxt}>Failed to load records: {error}</Text>
+        </View>
+      ) : loading ? (
         <ActivityIndicator color={COLORS.primary} style={{ marginTop: 40 }} />
       ) : (
         <FlatList

@@ -24,9 +24,10 @@ const EmployeeManagement = () => {
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
       .where('role', '==', ROLES.EMPLOYEE)
-      .orderBy('name')
       .onSnapshot((snap) => {
-        const list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const list = snap.docs
+          .map(d => ({ id: d.id, ...d.data() }))
+          .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
         setEmployees(list);
         setFiltered(list);
         setLoading(false);
