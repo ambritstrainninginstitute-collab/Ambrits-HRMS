@@ -1,29 +1,52 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS, ROLES } from '../utils/constants';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);       // Firebase Auth user
-  const [profile, setProfile] = useState(null); // Firestore user doc
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const timeoutRef = useRef(null);
 
   useEffect(() => {
-    const unsubscribeAuth = auth().onAuthStateChanged(async (firebaseUser) => {
+    const unsubscribeAuth = auth().onAuthStateChanged((firebaseUser) => {
+      // Clear any pending timeout from a previous auth state
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+
       if (firebaseUser) {
         setUser(firebaseUser);
-        // Real-time listener on the user's Firestore profile
+
         const unsubscribeProfile = firestore()
           .collection(COLLECTIONS.USERS)
           .doc(firebaseUser.uid)
           .onSnapshot((doc) => {
             if (doc.exists) {
+              // Profile found — clear timeout and finish loading
+              if (timeoutRef.current) clearTimeout(timeoutRef.current);
               setProfile({ id: doc.id, ...doc.data() });
+              setLoading(false);
+            } else {
+              // Doc not yet written (e.g. registration write in-flight).
+              // Wait up to 10 seconds for it to appear before giving up.
+              if (timeoutRef.current) return; // already waiting
+              timeoutRef.current = setTimeout(() => {
+                timeoutRef.current = null;
+                setProfile(null);
+                setLoading(false);
+              }, 10000);
             }
+          }, (_err) => {
+            // Firestore error (e.g. rules denied read) — stop loading
+            setProfile(null);
             setLoading(false);
           });
-        return () => unsubscribeProfile();
+
+        return () => {
+          unsubscribeProfile();
+          if (timeoutRef.current) clearTimeout(timeoutRef.current);
+        };
       } else {
         setUser(null);
         setProfile(null);
@@ -39,7 +62,6 @@ export const AuthProvider = ({ children }) => {
   };
 
   const register = async ({ name, email, password, employeeId, isAdmin, adminCode }) => {
-    // Validate admin registration code
     if (isAdmin) {
       const configDoc = await firestore().collection('config').doc('adminCode').get();
       const validCode = configDoc.exists ? configDoc.data().value : 'ADMIN2024';

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
@@ -80,10 +80,9 @@ const EmployeeTabs = () => (
 
 // ── Root navigator ───────────────────────────────────────────────────
 const AppNavigator = () => {
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, logout } = useAuth();
 
-  // Show spinner while Firebase auth OR profile is loading
-  if (loading || (user && !profile)) {
+  if (loading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background }}>
         <ActivityIndicator size="large" color={COLORS.primary} />
@@ -91,19 +90,36 @@ const AppNavigator = () => {
     );
   }
 
+  // Logged in but Firestore profile doc missing (registration write failed)
+  if (user && !profile) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background, padding: 32 }}>
+        <Text style={{ fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 10, textAlign: 'center' }}>
+          Account Setup Incomplete
+        </Text>
+        <Text style={{ fontSize: 14, color: COLORS.textSecondary, textAlign: 'center', marginBottom: 32 }}>
+          Your account was not fully created. Please sign out and register again.
+        </Text>
+        <TouchableOpacity
+          onPress={logout}
+          style={{ backgroundColor: COLORS.primary, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32 }}
+        >
+          <Text style={{ color: COLORS.white, fontSize: 16, fontWeight: '700' }}>Sign Out & Register Again</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
+
   return (
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!user ? (
-        // ── Unauthenticated ──────────────────────────────────────────
         <>
           <Stack.Screen name="Login"    component={LoginScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
         </>
       ) : profile?.role === ROLES.ADMIN ? (
-        // ── Admin ────────────────────────────────────────────────────
         <Stack.Screen name="AdminApp" component={AdminTabs} />
       ) : (
-        // ── Employee ─────────────────────────────────────────────────
         <Stack.Screen name="EmployeeApp" component={EmployeeTabs} />
       )}
     </Stack.Navigator>
