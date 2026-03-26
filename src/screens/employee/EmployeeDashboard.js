@@ -45,17 +45,10 @@ const EmployeeDashboard = () => {
     return () => unsub();
   }, [profile?.id]);
 
-  // ── Request permissions then start scanning ─────────────────────────
+  // ── Cleanup on unmount ───────────────────────────────────────────────
   useEffect(() => {
-    initPermissionsAndScan();
     return () => { BLEService.stopScanning(); };
   }, []);
-
-  const initPermissionsAndScan = async () => {
-    const granted = await requestBLEPermissions();
-    setPermGranted(granted);
-    if (granted) startScan();
-  };
 
   const requestBLEPermissions = async () => {
     const perms = Platform.OS === 'android'
@@ -63,6 +56,7 @@ const EmployeeDashboard = () => {
           PERMISSIONS.ANDROID.BLUETOOTH_SCAN,
           PERMISSIONS.ANDROID.BLUETOOTH_CONNECT,
           PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
+          PERMISSIONS.ANDROID.POST_NOTIFICATIONS,
         ]
       : [
           PERMISSIONS.IOS.BLUETOOTH_PERIPHERAL,
@@ -70,23 +64,40 @@ const EmployeeDashboard = () => {
         ];
 
     for (const perm of perms) {
-      const status = await check(perm);
-      if (status !== RESULTS.GRANTED) {
-        const result = await request(perm);
-        if (result !== RESULTS.GRANTED) return false;
-      }
+      if (!perm) continue; // skip if permission doesn't exist on this OS version
+      try {
+        const status = await check(perm);
+        if (status !== RESULTS.GRANTED) {
+          const result = await request(perm);
+          if (result !== RESULTS.GRANTED && perm !== PERMISSIONS.ANDROID.POST_NOTIFICATIONS) {
+            return false; // only BT + location are strictly required
+          }
+        }
+      } catch (_) {}
     }
     return true;
   };
 
   const startScan = async () => {
     try {
+      const granted = await requestBLEPermissions();
+      setPermGranted(granted);
+      if (!granted) {
+        Alert.alert('Permission required', 'Bluetooth and Location permissions are needed to scan for the office beacon.');
+        return;
+      }
       setScanning(true);
       await BLEService.startScanning(handleBeaconDetected);
     } catch (err) {
       setScanning(false);
+      Alert.alert('Scan error', err.message || 'Could not start scanning. Make sure Bluetooth is on.');
       console.error('[Dashboard] Scan error:', err);
     }
+  };
+
+  const stopScan = async () => {
+    await BLEService.stopScanning();
+    setScanning(false);
   };
 
   // ── Called by BLEService when admin beacon is in range ──────────────
@@ -190,8 +201,8 @@ const EmployeeDashboard = () => {
             <Text style={styles.scanTitle}>
               {scanning ? 'Scanning for beacon…' : 'Scanner inactive'}
             </Text>
-            {!permGranted && (
-              <Text style={styles.permWarn}>Bluetooth permissions required</Text>
+            {lastRssi !== null && (
+              <Text style={styles.permWarn}>{lastRssi} dBm signal</Text>
             )}
           </View>
         </View>
@@ -202,26 +213,20 @@ const EmployeeDashboard = () => {
             {[1, 2, 3, 4].map(i => (
               <View
                 key={i}
-                style={[
-                  styles.bar,
-                  {
-                    height: 8 + i * 5,
-                    backgroundColor: i <= signalBars ? COLORS.primary : COLORS.border,
-                  },
-                ]}
+                style={[styles.bar, { height: 8 + i * 5, backgroundColor: i <= signalBars ? COLORS.primary : COLORS.border }]}
               />
             ))}
-            <Text style={styles.rssiText}>{lastRssi} dBm</Text>
           </View>
         )}
       </View>
 
-      {/* Retry permission button */}
-      {!permGranted && (
-        <TouchableOpacity style={styles.retryBtn} onPress={initPermissionsAndScan}>
-          <Text style={styles.retryTxt}>Enable Bluetooth & Retry</Text>
-        </TouchableOpacity>
-      )}
+      {/* Start / Stop scanning button */}
+      <TouchableOpacity
+        style={[styles.retryBtn, { backgroundColor: scanning ? COLORS.error : COLORS.primary }]}
+        onPress={scanning ? stopScan : startScan}
+      >
+        <Text style={styles.retryTxt}>{scanning ? 'Stop Scanning' : 'Start Scanning'}</Text>
+      </TouchableOpacity>
 
       {/* Employee info */}
       <View style={styles.infoCard}>
