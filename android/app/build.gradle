@@ -5,6 +5,7 @@ apply plugin: "com.google.gms.google-services"
 
 react {
     /* Hermes is enabled by default. */
+    bundleInDebug = true
 }
 
 android {
