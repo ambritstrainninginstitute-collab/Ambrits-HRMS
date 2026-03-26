@@ -61,6 +61,7 @@ class AttendanceService {
       beaconDeviceId,
       rssi,
       status,
+      workStatus: 'working',
       date: dateKey,
     };
 
@@ -74,6 +75,16 @@ class AttendanceService {
         { date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() },
         { merge: true },
       );
+
+    // Update user profile currentStatus
+    try {
+      await firestore().collection('users').doc(employeeId).update({
+        currentStatus: 'working',
+        statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[AttendanceService] markCheckIn profile update error:', err.message);
+    }
 
     console.log('[Attendance] Checked in:', employeeId, status);
     return { alreadyCheckedIn: false, record };
@@ -96,6 +107,7 @@ class AttendanceService {
 
     await snapshot.docs[0].ref.update({
       checkOutTime: firestore.FieldValue.serverTimestamp(),
+      workStatus: 'offline',
     });
 
     // Update parent doc timestamp
@@ -106,6 +118,16 @@ class AttendanceService {
         { date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() },
         { merge: true },
       );
+
+    // Update user profile currentStatus
+    try {
+      await firestore().collection('users').doc(employeeId).update({
+        currentStatus: 'offline',
+        statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[AttendanceService] markCheckOut profile update error:', err.message);
+    }
 
     console.log('[Attendance] Checked out:', employeeId);
   }
@@ -136,32 +158,74 @@ class AttendanceService {
 
   /**
    * Get attendance records for a specific employee (history screen).
-   * Queries the top-level attendance collection — parent docs are written by markCheckIn.
+   * Iterates the last N calendar dates directly instead of querying parent docs.
    */
   async getEmployeeHistory(employeeId, limitCount = 30) {
     const results = [];
-    const daysSnapshot = await firestore()
-      .collection(COLLECTIONS.ATTENDANCE)
-      .limit(90) // fetch last 90 calendar docs at most
-      .get();
+    const today = new Date();
+    for (let i = 0; i < limitCount; i++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const dateKey = [
+        d.getFullYear(),
+        String(d.getMonth() + 1).padStart(2, '0'),
+        String(d.getDate()).padStart(2, '0'),
+      ].join('-');
+      try {
+        const snap = await firestore()
+          .collection(COLLECTIONS.ATTENDANCE)
+          .doc(dateKey)
+          .collection('records')
+          .where('employeeId', '==', employeeId)
+          .limit(1)
+          .get();
+        if (!snap.empty) {
+          results.push({ id: snap.docs[0].id, ...snap.docs[0].data() });
+        }
+      } catch (_) {}
+    }
+    return results;
+  }
 
-    // Sort by date descending client-side
-    const sortedDays = daysSnapshot.docs
-      .sort((a, b) => b.id.localeCompare(a.id))
-      .slice(0, limitCount);
-
-    for (const dayDoc of sortedDays) {
-      const recordSnapshot = await dayDoc.ref
+  /**
+   * Get a specific employee's attendance record for a given date.
+   */
+  async getEmployeeRecordForDate(employeeId, dateKey) {
+    try {
+      const snap = await firestore()
+        .collection(COLLECTIONS.ATTENDANCE)
+        .doc(dateKey)
         .collection('records')
         .where('employeeId', '==', employeeId)
         .limit(1)
         .get();
-      if (!recordSnapshot.empty) {
-        results.push({ id: recordSnapshot.docs[0].id, ...recordSnapshot.docs[0].data() });
-      }
+      return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+    } catch (_) {
+      return null;
     }
+  }
 
-    return results;
+  /**
+   * Update a user's work status both on their profile and on today's attendance record.
+   */
+  async updateWorkStatus(employeeId, status) {
+    try {
+      await firestore().collection('users').doc(employeeId).update({
+        currentStatus: status,
+        statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+      });
+      // Also update the today attendance record if it exists
+      const dateKey = getTodayKey();
+      const snap = await firestore()
+        .collection(COLLECTIONS.ATTENDANCE).doc(dateKey)
+        .collection('records')
+        .where('employeeId', '==', employeeId).limit(1).get();
+      if (!snap.empty) {
+        await snap.docs[0].ref.update({ workStatus: status });
+      }
+    } catch (err) {
+      console.error('[AttendanceService] updateWorkStatus error:', err.message);
+    }
   }
 
   /**

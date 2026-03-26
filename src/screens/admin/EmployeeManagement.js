@@ -10,9 +10,10 @@ import {
   TouchableOpacity, TextInput, Alert, ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { firestore } from '../../config/firebase';
 import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
-import { formatDate, getInitials } from '../../utils/helpers';
+import { formatDate, getInitials, workStatusColor, workStatusDot } from '../../utils/helpers';
 
 // Avatar color palette — pick by first char code so same employee always same color
 const AVATAR_COLORS = [
@@ -23,6 +24,7 @@ const avatarColor = (name = '') => AVATAR_COLORS[(name.charCodeAt(0) || 0) % AVA
 
 const EmployeeManagement = () => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const [employees, setEmployees] = useState([]);
   const [filtered, setFiltered]   = useState([]);
   const [search, setSearch]       = useState('');
@@ -81,19 +83,30 @@ const EmployeeManagement = () => {
   };
 
   const renderEmployee = ({ item }) => {
-    const initials = getInitials(item.name ?? '');
-    const bgColor  = avatarColor(item.name ?? '');
-    const joinDate = item.createdAt
+    const initials  = getInitials(item.name ?? '');
+    const bgColor   = avatarColor(item.name ?? '');
+    const joinDate  = item.createdAt
       ? formatDate(item.createdAt.toDate?.().toISOString().slice(0, 10) ?? '')
       : null;
+    const statusDot   = item.currentStatus ? workStatusDot(item.currentStatus) : '⚫';
+    const dotColor    = item.currentStatus ? workStatusColor(item.currentStatus) : COLORS.textMuted;
 
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => navigation.navigate('EmployeeDetail', {
+          employeeId:   item.id,
+          employeeName: item.name,
+          employeeData: item,
+        })}
+        activeOpacity={0.8}
+      >
         <View style={[styles.avatar, { backgroundColor: bgColor + '22' }]}>
           <Text style={[styles.avatarText, { color: bgColor }]}>{initials}</Text>
         </View>
         <View style={styles.info}>
           <View style={styles.nameRow}>
+            <Text style={styles.statusDot}>{statusDot}</Text>
             <Text style={styles.name} numberOfLines={1}>{item.name ?? '—'}</Text>
             <View style={styles.roleBadge}>
               <Text style={styles.roleTxt}>Employee</Text>
@@ -113,7 +126,7 @@ const EmployeeManagement = () => {
         >
           <Text style={styles.removeTxt}>✕</Text>
         </TouchableOpacity>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -238,7 +251,8 @@ const styles = StyleSheet.create({
   avatarText: { fontSize: 18, fontWeight: '800' },
 
   info: { flex: 1, marginRight: 10 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 },
+  statusDot: { fontSize: 11 },
   name: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1 },
   roleBadge: {
     backgroundColor: COLORS.primaryLight,

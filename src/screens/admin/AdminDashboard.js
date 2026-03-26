@@ -4,6 +4,8 @@
  * - Toggle BLE beacon ON/OFF with animated indicator
  * - Real-time attendance list for today with duration
  * - Summary stats row + attendance rate progress bar
+ * - Work status filter bar
+ * - Work status badge + real-time status dot per record
  * - Pull to refresh
  */
 
@@ -11,7 +13,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, Switch, FlatList, StyleSheet,
   TouchableOpacity, Alert, RefreshControl,
-  ActivityIndicator, Platform, Animated,
+  ActivityIndicator, Platform, Animated, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
@@ -21,7 +23,16 @@ import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import NotificationService from '../../services/NotificationService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDateLong } from '../../utils/helpers';
+import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusDot, workStatusLabel } from '../../utils/helpers';
+
+const FILTER_OPTIONS = [
+  { key: 'all',      label: 'All' },
+  { key: 'working',  label: 'Working' },
+  { key: 'on_break', label: 'On Break' },
+  { key: 'on_leave', label: 'On Leave' },
+  { key: 'overtime', label: 'Overtime' },
+  { key: 'left',     label: 'Left' },
+];
 
 const AdminDashboard = () => {
   const insets = useSafeAreaInsets();
@@ -32,6 +43,7 @@ const AdminDashboard = () => {
   const [records, setRecords]           = useState([]);
   const [stats, setStats]               = useState({ total: 0, present: 0, late: 0 });
   const [refreshing, setRefreshing]     = useState(false);
+  const [activeFilter, setActiveFilter] = useState('all');
 
   // Pulse animation for beacon indicator
   const pulse = useRef(new Animated.Value(1)).current;
@@ -69,6 +81,12 @@ const AdminDashboard = () => {
     });
     return () => unsub();
   }, []);
+
+  // ── Filter records ───────────────────────────────────────────────────
+  const filteredRecords = activeFilter === 'all' ? records : records.filter(r => {
+    if (activeFilter === 'left') return !!r.checkOutTime;
+    return r.workStatus === activeFilter;
+  });
 
   // ── Request BLE + Location permissions ──────────────────────────────
   const requestPermissions = async () => {
@@ -138,17 +156,32 @@ const AdminDashboard = () => {
     const bgColor   = isPresent ? COLORS.successLight : isLate ? COLORS.warningLight : COLORS.errorLight;
     const duration  = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
     const stillIn   = !item.checkOutTime;
+    const wStatus   = item.workStatus ?? null;
+    const wColor    = workStatusColor(wStatus);
+    const wDot      = workStatusDot(wStatus);
 
     return (
       <View style={styles.recordCard}>
         <View style={[styles.recordLeftBar, { backgroundColor: dotColor }]} />
         <View style={styles.recordBody}>
           <View style={styles.recordTopRow}>
-            <Text style={styles.recordName}>{item.employeeName ?? '—'}</Text>
-            <View style={[styles.badge, { backgroundColor: bgColor }]}>
-              <Text style={[styles.badgeText, { color: dotColor }]}>
-                {item.status?.toUpperCase() ?? '—'}
-              </Text>
+            <View style={styles.recordNameRow}>
+              <Text style={styles.recordStatusDot}>{wDot}</Text>
+              <Text style={styles.recordName}>{item.employeeName ?? '—'}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {wStatus && (
+                <View style={[styles.badge, { backgroundColor: wColor + '20' }]}>
+                  <Text style={[styles.badgeText, { color: wColor }]}>
+                    {workStatusLabel(wStatus).toUpperCase()}
+                  </Text>
+                </View>
+              )}
+              <View style={[styles.badge, { backgroundColor: bgColor }]}>
+                <Text style={[styles.badgeText, { color: dotColor }]}>
+                  {item.status?.toUpperCase() ?? '—'}
+                </Text>
+              </View>
             </View>
           </View>
           <Text style={styles.recordId}>ID: {item.employeeId ?? '—'}</Text>
@@ -203,7 +236,7 @@ const AdminDashboard = () => {
       </View>
 
       <FlatList
-        data={records}
+        data={filteredRecords}
         keyExtractor={item => item.id ?? Math.random().toString()}
         renderItem={renderRecord}
         contentContainerStyle={styles.listContent}
@@ -278,18 +311,46 @@ const AdminDashboard = () => {
               </View>
             )}
 
+            {/* Filter Bar */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterBarContent}
+              style={styles.filterBar}
+            >
+              {FILTER_OPTIONS.map(opt => {
+                const isActive = activeFilter === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[styles.filterPill, isActive && styles.filterPillActive]}
+                    onPress={() => setActiveFilter(opt.key)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
             {/* List Header */}
             <View style={styles.listHeader}>
               <Text style={styles.sectionTitle}>Today's Attendance</Text>
-              <Text style={styles.sectionSub}>{records.length} record{records.length !== 1 ? 's' : ''}</Text>
+              <Text style={styles.sectionSub}>{filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''}</Text>
             </View>
           </>
         }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Text style={styles.emptyIcon}>📊</Text>
-            <Text style={styles.emptyText}>No check-ins yet today.</Text>
-            <Text style={styles.emptyHint}>Turn on the beacon to start recording attendance.</Text>
+            <Text style={styles.emptyText}>
+              {activeFilter === 'all' ? 'No check-ins yet today.' : `No records for "${FILTER_OPTIONS.find(o => o.key === activeFilter)?.label ?? activeFilter}" filter.`}
+            </Text>
+            <Text style={styles.emptyHint}>
+              {activeFilter === 'all' ? 'Turn on the beacon to start recording attendance.' : 'Try a different filter.'}
+            </Text>
           </View>
         }
       />
@@ -366,7 +427,7 @@ const styles = StyleSheet.create({
 
   rateCard: {
     marginHorizontal: 16,
-    marginBottom: 16,
+    marginBottom: 12,
     backgroundColor: COLORS.card,
     borderRadius: 14,
     padding: 14,
@@ -381,6 +442,23 @@ const styles = StyleSheet.create({
   ratePct: { fontSize: 14, fontWeight: '800' },
   rateTrack: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
   rateFill: { height: '100%', borderRadius: 4 },
+
+  filterBar: { marginBottom: 4 },
+  filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  filterPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+  },
+  filterPillActive: {
+    backgroundColor: COLORS.primary,
+    borderColor: COLORS.primary,
+  },
+  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  filterPillTxtActive: { color: COLORS.white },
 
   listHeader: {
     flexDirection: 'row',
@@ -408,16 +486,18 @@ const styles = StyleSheet.create({
   recordLeftBar: { width: 4 },
   recordBody: { flex: 1, padding: 14 },
   recordTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  recordName: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1, marginRight: 8 },
+  recordNameRow: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 },
+  recordStatusDot: { fontSize: 12, marginRight: 6 },
+  recordName: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1 },
   recordId: { fontSize: 12, color: COLORS.textSecondary, marginBottom: 10 },
 
   badge: {
     borderRadius: 20,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     alignSelf: 'flex-start',
   },
-  badgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  badgeText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
 
   recordTimesRow: {
     flexDirection: 'row',
@@ -433,7 +513,7 @@ const styles = StyleSheet.create({
 
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },
-  emptyText: { fontSize: 16, fontWeight: '700', color: COLORS.textSecondary },
+  emptyText: { fontSize: 16, fontWeight: '700', color: COLORS.textSecondary, textAlign: 'center' },
   emptyHint: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
 });
 

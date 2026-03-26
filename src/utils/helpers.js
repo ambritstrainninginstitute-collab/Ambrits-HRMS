@@ -89,3 +89,55 @@ export const getInitials = (name = '') => {
   if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
   return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
 };
+
+/**
+ * Returns how many minutes late a check-in was, given office start time + grace.
+ * Returns 0 if on time.
+ */
+export const lateByMinutes = (checkInTimestamp, startHour = 9, startMinute = 0, grace = 15) => {
+  if (!checkInTimestamp) return 0;
+  const d = checkInTimestamp.toDate ? checkInTimestamp.toDate() : new Date(checkInTimestamp);
+  const checkInMins = d.getHours() * 60 + d.getMinutes();
+  const threshold = startHour * 60 + startMinute + grace;
+  return Math.max(0, checkInMins - threshold);
+};
+
+/**
+ * Returns a display colour for a work status string.
+ */
+export const workStatusColor = (status) => {
+  switch (status) {
+    case 'working':  return COLORS.success;
+    case 'on_break': return COLORS.warning;
+    case 'on_leave': return COLORS.info;
+    case 'overtime': return COLORS.secondary;
+    default:         return COLORS.textMuted;
+  }
+};
+
+/**
+ * Returns a human-readable label for a work status string.
+ */
+export const workStatusLabel = (status) => {
+  switch (status) {
+    case 'working':  return 'Working';
+    case 'on_break': return 'On Break';
+    case 'on_leave': return 'On Leave';
+    case 'overtime': return 'Overtime';
+    case 'offline':  return 'Offline';
+    default:         return 'Unknown';
+  }
+};
+
+/**
+ * Returns a dot emoji for a work status string.
+ */
+export const workStatusDot = (status) => {
+  switch (status) {
+    case 'working':  return '🟢';
+    case 'on_break': return '🟡';
+    case 'on_leave': return '🔵';
+    case 'overtime': return '🟣';
+    default:         return '⚫';
+  }
+};

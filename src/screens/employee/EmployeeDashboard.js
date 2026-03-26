@@ -4,11 +4,12 @@
  * - Shows today's check-in/check-out status with live duration counter
  * - Starts background BLE scanning on demand
  * - Auto-marks attendance when the admin beacon is detected
- * - Auto-checks-out when beacon signal is lost for 60 s
- * - Proximity indicator (signal strength bars + dBm)
+ * - Work status system: working, on_break, on_leave, overtime, offline
+ * - Manual check-out button
+ * - Overtime auto-detection at 18:00
  */
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Alert, ScrollView,
   TouchableOpacity, ActivityIndicator, Platform,
@@ -20,8 +21,8 @@ import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import NotificationService from '../../services/NotificationService';
-import { COLORS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDateLong } from '../../utils/helpers';
+import { COLORS, WORK_STATUS } from '../../utils/constants';
+import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
 
 const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
@@ -32,10 +33,18 @@ const EmployeeDashboard = () => {
   const [lastRssi, setLastRssi]         = useState(null);
   const [initLoading, setInitLoading]   = useState(true);
   const [liveDuration, setLiveDuration] = useState(null);
+  const [currentStatus, setCurrentStatus] = useState(null);
 
   const markingRef      = useRef(false);
   const todayRecordRef  = useRef(null);
   const durationTimer   = useRef(null);
+
+  // Sync currentStatus from profile (real-time via AuthContext snapshot)
+  useEffect(() => {
+    if (profile?.currentStatus !== undefined) {
+      setCurrentStatus(profile.currentStatus ?? null);
+    }
+  }, [profile?.currentStatus]);
 
   const updateTodayRecord = (record) => {
     todayRecordRef.current = record;
@@ -78,6 +87,22 @@ const EmployeeDashboard = () => {
       if (durationTimer.current) clearInterval(durationTimer.current);
     };
   }, [profile?.id]);
+
+  // ── Overtime detection ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!todayRecord || todayRecord.checkOutTime) return;
+    const checkOvertime = () => {
+      const now = new Date();
+      const officeEndMinutes = 18 * 60; // 6PM
+      const nowMinutes = now.getHours() * 60 + now.getMinutes();
+      if (nowMinutes > officeEndMinutes) {
+        AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
+      }
+    };
+    checkOvertime();
+    const t = setInterval(checkOvertime, 60000);
+    return () => clearInterval(t);
+  }, [todayRecord]);
 
   // ── Cleanup on unmount ──────────────────────────────────────────────
   useEffect(() => {
@@ -184,6 +209,39 @@ const EmployeeDashboard = () => {
     }
   };
 
+  // ── Status chip handlers ─────────────────────────────────────────────
+  const handleStatusChange = async (newStatus) => {
+    if (newStatus === WORK_STATUS.WORKING && (!lastRssi || !todayRecord)) return;
+    if (newStatus === WORK_STATUS.ON_BREAK && (!lastRssi || !todayRecord)) return;
+    if (newStatus === WORK_STATUS.ON_LEAVE && todayRecord) return;
+
+    setCurrentStatus(newStatus);
+    try {
+      await AttendanceService.updateWorkStatus(profile.id, newStatus);
+    } catch (err) {
+      console.error('[Dashboard] handleStatusChange error:', err);
+    }
+  };
+
+  // ── Manual checkout ──────────────────────────────────────────────────
+  const handleManualCheckout = async () => {
+    Alert.alert('Check Out', 'Are you sure you want to check out?', [
+      { text: 'Cancel' },
+      {
+        text: 'Check Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await AttendanceService.markCheckOut(profile.id);
+            await stopScan();
+          } catch (err) {
+            Alert.alert('Error', err.message);
+          }
+        },
+      },
+    ]);
+  };
+
   // ── RSSI → signal bars (0–4) ────────────────────────────────────────
   const signalBars = lastRssi === null ? 0
     : lastRssi >= -55 ? 4
@@ -194,6 +252,51 @@ const EmployeeDashboard = () => {
   const proximityPct = lastRssi === null ? 0
     : Math.min(100, Math.max(0, Math.round(((lastRssi + 100) / 50) * 100)));
 
+  // ── Derived state ───────────────────────────────────────────────────
+  const checkedIn  = !!todayRecord;
+  const checkedOut = !!todayRecord?.checkOutTime;
+
+  const attendanceStatusLabel = checkedOut ? 'COMPLETED' : checkedIn ? todayRecord?.status?.toUpperCase() : 'NOT CHECKED IN';
+  const cardBgColor = checkedOut ? COLORS.primaryLight
+    : checkedIn
+      ? (todayRecord?.status === 'present' ? COLORS.successLight : COLORS.warningLight)
+      : COLORS.errorLight;
+  const cardTxtColor = checkedOut ? COLORS.primary
+    : checkedIn
+      ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
+      : COLORS.error;
+  const cardBorderColor = checkedOut ? COLORS.primary
+    : checkedIn
+      ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
+      : COLORS.border;
+
+  // Status chips configuration
+  const statusChips = [
+    {
+      key: WORK_STATUS.WORKING,
+      label: 'Working',
+      emoji: '🟢',
+      enabled: !!(lastRssi !== null && todayRecord),
+      disabledHint: 'Available in office only',
+    },
+    {
+      key: WORK_STATUS.ON_BREAK,
+      label: 'On Break',
+      emoji: '🟡',
+      enabled: !!(lastRssi !== null && todayRecord),
+      disabledHint: 'Available in office only',
+    },
+    {
+      key: WORK_STATUS.ON_LEAVE,
+      label: 'On Leave',
+      emoji: '🔵',
+      enabled: !todayRecord,
+      disabledHint: 'Only when not checked in',
+    },
+  ];
+
+  const activeStatusColor = workStatusColor(currentStatus);
+
   // ── Loading ──────────────────────────────────────────────────────────
   if (initLoading) {
     return (
@@ -202,22 +305,6 @@ const EmployeeDashboard = () => {
       </View>
     );
   }
-
-  const checkedIn  = !!todayRecord;
-  const checkedOut = !!todayRecord?.checkOutTime;
-  const statusLabel = checkedOut ? 'COMPLETED' : checkedIn ? todayRecord?.status?.toUpperCase() : 'NOT CHECKED IN';
-  const statusBgColor = checkedOut ? COLORS.primaryLight
-    : checkedIn
-      ? (todayRecord?.status === 'present' ? COLORS.successLight : COLORS.warningLight)
-      : COLORS.errorLight;
-  const statusTxtColor = checkedOut ? COLORS.primary
-    : checkedIn
-      ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
-      : COLORS.error;
-  const cardBorderColor = checkedOut ? COLORS.primary
-    : checkedIn
-      ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
-      : COLORS.border;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -243,19 +330,26 @@ const EmployeeDashboard = () => {
         {/* Status Card */}
         <View style={[styles.statusCard, { borderColor: cardBorderColor }]}>
           <View style={styles.statusCardHeader}>
-            <View style={[styles.statusIconWrap, { backgroundColor: statusBgColor }]}>
+            <View style={[styles.statusIconWrap, { backgroundColor: cardBgColor }]}>
               <Text style={styles.statusIcon}>{checkedOut ? '✓' : checkedIn ? '⏱' : '○'}</Text>
             </View>
             <View style={{ flex: 1, marginLeft: 14 }}>
               <Text style={styles.statusTitle}>
                 {checkedOut ? 'Work Day Complete' : checkedIn ? 'Checked In' : 'Not Checked In'}
               </Text>
-              <View style={[styles.statusBadge, { backgroundColor: statusBgColor }]}>
-                <Text style={[styles.statusBadgeTxt, { color: statusTxtColor }]}>
-                  {statusLabel}
+              <View style={[styles.statusBadge, { backgroundColor: cardBgColor }]}>
+                <Text style={[styles.statusBadgeTxt, { color: cardTxtColor }]}>
+                  {attendanceStatusLabel}
                 </Text>
               </View>
             </View>
+            {currentStatus && (
+              <View style={[styles.workStatusBadge, { backgroundColor: activeStatusColor + '20', borderColor: activeStatusColor }]}>
+                <Text style={[styles.workStatusBadgeTxt, { color: activeStatusColor }]}>
+                  {workStatusLabel(currentStatus)}
+                </Text>
+              </View>
+            )}
           </View>
 
           {checkedIn ? (
@@ -286,6 +380,44 @@ const EmployeeDashboard = () => {
               Move closer to the office beacon to automatically check in.
             </Text>
           )}
+        </View>
+
+        {/* Work Status Chips */}
+        <View style={styles.statusChipsCard}>
+          <Text style={styles.chipsTitle}>Work Status</Text>
+          <View style={styles.chipsRow}>
+            {statusChips.map((chip) => {
+              const isActive = currentStatus === chip.key;
+              const chipColor = workStatusColor(chip.key);
+              return (
+                <TouchableOpacity
+                  key={chip.key}
+                  style={[
+                    styles.chip,
+                    isActive && { backgroundColor: chipColor, borderColor: chipColor },
+                    !chip.enabled && styles.chipDisabled,
+                  ]}
+                  onPress={() => {
+                    if (!chip.enabled) {
+                      Alert.alert('Unavailable', chip.disabledHint);
+                      return;
+                    }
+                    handleStatusChange(chip.key);
+                  }}
+                  activeOpacity={chip.enabled ? 0.8 : 0.4}
+                >
+                  <Text style={styles.chipEmoji}>{chip.emoji}</Text>
+                  <Text style={[
+                    styles.chipLabel,
+                    isActive && { color: COLORS.white },
+                    !chip.enabled && { color: COLORS.textMuted },
+                  ]}>
+                    {chip.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         {/* BLE Scan Card */}
@@ -335,6 +467,17 @@ const EmployeeDashboard = () => {
             {scanning ? '■  Stop Scanning' : '▶  Start Scanning'}
           </Text>
         </TouchableOpacity>
+
+        {/* Manual Check-Out button — only shown when checked in and NOT checked out */}
+        {checkedIn && !checkedOut && (
+          <TouchableOpacity
+            style={styles.checkoutBtn}
+            onPress={handleManualCheckout}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.checkoutBtnTxt}>⬆  Check Out</Text>
+          </TouchableOpacity>
+        )}
 
         {/* Employee info card */}
         <View style={styles.infoCard}>
@@ -418,6 +561,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   statusBadgeTxt: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  workStatusBadge: {
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginLeft: 6,
+  },
+  workStatusBadgeTxt: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
 
   statusDetails: { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 14 },
   detailRow: {
@@ -438,6 +589,38 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     paddingTop: 4,
   },
+
+  // Work status chips
+  statusChipsCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  chipsTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.4 },
+  chipsRow: { flexDirection: 'row', gap: 8 },
+  chip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 20,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+    gap: 4,
+  },
+  chipDisabled: { opacity: 0.45 },
+  chipEmoji: { fontSize: 13 },
+  chipLabel: { fontSize: 12, fontWeight: '700', color: COLORS.text },
 
   scanCard: {
     backgroundColor: COLORS.card,
@@ -480,6 +663,21 @@ const styles = StyleSheet.create({
     shadowColor: COLORS.error,
   },
   primaryBtnTxt: { color: COLORS.white, fontSize: 15, fontWeight: '700', letterSpacing: 0.3 },
+
+  checkoutBtn: {
+    backgroundColor: COLORS.warning,
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 12,
+    elevation: 3,
+    shadowColor: COLORS.warning,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  checkoutBtnTxt: { color: COLORS.white, fontSize: 15, fontWeight: '700', letterSpacing: 0.3 },
 
   infoCard: {
     backgroundColor: COLORS.card,

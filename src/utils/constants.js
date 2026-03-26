@@ -45,6 +45,15 @@ export const OFFICE_HOURS = {
 // Grace period in minutes before check-in is considered LATE
 export const LATE_GRACE_MINUTES = 15;
 
+// Work status values
+export const WORK_STATUS = {
+  WORKING: 'working',
+  ON_BREAK: 'on_break',
+  ON_LEAVE: 'on_leave',
+  OVERTIME: 'overtime',
+  OFFLINE: 'offline',
+};
+
 // Colors — full professional palette
 export const COLORS = {
   primary: '#2563EB',

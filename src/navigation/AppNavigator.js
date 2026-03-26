@@ -14,6 +14,8 @@ import RegisterScreen from '../screens/auth/RegisterScreen';
 import AdminDashboard from '../screens/admin/AdminDashboard';
 import EmployeeManagement from '../screens/admin/EmployeeManagement';
 import ReportsScreen from '../screens/admin/ReportsScreen';
+import EmployeeDetailScreen from '../screens/admin/EmployeeDetailScreen';
+import AdminSettingsScreen from '../screens/admin/AdminSettingsScreen';
 
 // Employee screens
 import EmployeeDashboard from '../screens/employee/EmployeeDashboard';
@@ -27,6 +29,7 @@ const ICONS = {
   Dashboard: { icon: '📊', label: 'Dashboard' },
   Employees: { icon: '👥', label: 'Employees' },
   Reports:   { icon: '📅', label: 'Reports' },
+  Settings:  { icon: '⚙️', label: 'Settings' },
   Home:      { icon: '🏠', label: 'Home' },
   History:   { icon: '📋', label: 'History' },
 };
@@ -62,10 +65,19 @@ const tabBarOptions = (route) => ({
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => (
   <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
-    <Tab.Screen name="Dashboard" component={AdminDashboard} options={{ tabBarLabel: 'Dashboard' }} />
+    <Tab.Screen name="Dashboard" component={AdminDashboard}    options={{ tabBarLabel: 'Dashboard' }} />
     <Tab.Screen name="Employees" component={EmployeeManagement} options={{ tabBarLabel: 'Employees' }} />
     <Tab.Screen name="Reports"   component={ReportsScreen}      options={{ tabBarLabel: 'Reports' }} />
+    <Tab.Screen name="Settings"  component={AdminSettingsScreen} options={{ tabBarLabel: 'Settings' }} />
   </Tab.Navigator>
+);
+
+// ── Admin stack (tabs + push screens) ────────────────────────────────
+const AdminStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="AdminTabs"       component={AdminTabs} />
+    <Stack.Screen name="EmployeeDetail"  component={EmployeeDetailScreen} />
+  </Stack.Navigator>
 );
 
 // ── Employee tab navigator ────────────────────────────────────────────
@@ -131,7 +143,7 @@ const AppNavigator = () => {
           <Stack.Screen name="Register" component={RegisterScreen} />
         </>
       ) : profile?.role === ROLES.ADMIN ? (
-        <Stack.Screen name="AdminApp" component={AdminTabs} />
+        <Stack.Screen name="AdminApp" component={AdminStack} />
       ) : (
         <Stack.Screen name="EmployeeApp" component={EmployeeTabs} />
       )}
