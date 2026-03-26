@@ -29,6 +29,12 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            storeFile file('my-release-key.keystore')
+            storePassword System.getenv("KEYSTORE_PASSWORD") ?: "Attend@2024"
+            keyAlias 'attendance-key'
+            keyPassword System.getenv("KEY_PASSWORD") ?: "Attend@2024"
+        }
     }
 
     buildTypes {
@@ -36,7 +42,7 @@ android {
             signingConfig signingConfigs.debug
         }
         release {
-            signingConfig signingConfigs.debug  // replace with your release keystore
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
