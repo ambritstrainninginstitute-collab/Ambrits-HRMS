@@ -4,7 +4,7 @@ apply plugin: "kotlin-android"
 apply plugin: "com.google.gms.google-services"
 
 react {
-    /* Autolinking handled via settings.gradle */
+    /* Hermes is enabled by default. */
 }
 
 android {
@@ -29,7 +29,6 @@ android {
         release {
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-            // Signed with debug key for now — replace with release keystore before Play Store upload
             signingConfig signingConfigs.debug
         }
     }
@@ -38,7 +37,6 @@ android {
 dependencies {
     implementation("com.facebook.react:react-android")
     implementation("com.facebook.react:hermes-android")
-
     implementation("org.jetbrains.kotlin:kotlin-stdlib:$rootProject.ext.kotlinVersion")
 
     // Firebase BoM
@@ -48,3 +46,5 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-messaging")
 }
+
+apply from: file("../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"); applyNativeModulesAppBuildGradle(project)
