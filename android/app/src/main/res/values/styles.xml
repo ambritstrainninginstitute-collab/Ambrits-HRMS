@@ -1,6 +1,4 @@
 <resources>
-    <!-- Base app theme -->
     <style name="AppTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
-        <item name="android:editTextBackground">@drawable/rn_edit_text_material</item>
     </style>
 </resources>
