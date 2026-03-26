@@ -14,6 +14,10 @@
  *
  *  Background scanning on Android is kept alive by react-native-background-actions
  *  which wraps a Foreground Service so the OS cannot kill it.
+ *
+ *  AUTO CHECKOUT:
+ *    If no beacon is detected for 60 seconds while scanning, the `onBeaconLost`
+ *    callback is fired so the caller (EmployeeDashboard) can trigger check-out.
  */
 
 import { BleManager, State } from 'react-native-ble-plx';
@@ -23,12 +27,18 @@ import { BLE_SERVICE_UUID, RSSI_THRESHOLD, SCAN_INTERVAL_MS, SCAN_DURATION_MS } 
 
 const { BLEAdvertiser } = NativeModules;
 
+// How long (ms) with no beacon detected before firing onBeaconLost
+const BEACON_LOST_TIMEOUT_MS = 60000;
+
 class BLEService {
   constructor() {
     this._manager = null; // lazy — do NOT create BleManager at import time
     this.isScanning = false;
     this.isAdvertising = false;
     this.onDeviceFoundCallback = null;
+    this.onBeaconLostCallback = null;
+    this.lastSeenTimestamp = null;
+    this.beaconLostTimer = null;
   }
 
   // Lazily create the BleManager only when BLE is first needed
@@ -82,11 +92,15 @@ class BLEService {
   /**
    * Start a foreground-service-backed BLE scan loop.
    * @param {Function} onDeviceFound  Called with (deviceId, rssi) when beacon detected.
+   * @param {Function} [onBeaconLost] Called when beacon has not been seen for 60 s.
    */
-  async startScanning(onDeviceFound) {
+  async startScanning(onDeviceFound, onBeaconLost) {
     if (this.isScanning) return;
 
     this.onDeviceFoundCallback = onDeviceFound;
+    this.onBeaconLostCallback = onBeaconLost ?? null;
+    this.lastSeenTimestamp = null;
+    this.beaconLostTimer = null;
     this.isScanning = true;
 
     const backgroundOptions = {
@@ -105,6 +119,13 @@ class BLEService {
   async stopScanning() {
     if (!this.isScanning) return;
 
+    // Cancel any pending lost-timer
+    if (this.beaconLostTimer) {
+      clearTimeout(this.beaconLostTimer);
+      this.beaconLostTimer = null;
+    }
+    this.lastSeenTimestamp = null;
+
     this.manager.stopDeviceScan();
     await BackgroundService.stop();
     this.isScanning = false;
@@ -120,6 +141,18 @@ class BLEService {
 
     while (BackgroundService.isRunning()) {
       await this._doScan();
+
+      // After each scan pass, check whether the beacon has gone silent
+      if (this.lastSeenTimestamp !== null) {
+        const elapsed = Date.now() - this.lastSeenTimestamp;
+        if (elapsed > BEACON_LOST_TIMEOUT_MS) {
+          console.log('[BLE] Beacon lost — no signal for', Math.round(elapsed / 1000), 's');
+          this.onBeaconLostCallback?.();
+          // Reset so we only fire once per lost event
+          this.lastSeenTimestamp = null;
+        }
+      }
+
       await sleep(scanIntervalMs);
     }
   }
@@ -138,6 +171,14 @@ class BLEService {
 
           if (device && device.rssi !== null && device.rssi >= RSSI_THRESHOLD) {
             console.log('[BLE] Beacon in range! RSSI:', device.rssi, 'Device:', device.id);
+
+            // Update last-seen timestamp and cancel any pending lost timer
+            this.lastSeenTimestamp = Date.now();
+            if (this.beaconLostTimer) {
+              clearTimeout(this.beaconLostTimer);
+              this.beaconLostTimer = null;
+            }
+
             if (this.onDeviceFoundCallback) {
               this.onDeviceFoundCallback(device.id, device.rssi);
             }
@@ -163,6 +204,10 @@ class BLEService {
   }
 
   destroy() {
+    if (this.beaconLostTimer) {
+      clearTimeout(this.beaconLostTimer);
+      this.beaconLostTimer = null;
+    }
     if (this._manager) {
       this._manager.destroy();
       this._manager = null;

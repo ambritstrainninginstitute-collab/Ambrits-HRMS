@@ -20,65 +20,63 @@ import EmployeeDashboard from '../screens/employee/EmployeeDashboard';
 import HistoryScreen from '../screens/employee/HistoryScreen';
 
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
+const Tab   = createBottomTabNavigator();
 
-// ── Tab icon component (pure text fallback, no icon library needed) ──
-const TabIcon = ({ label, focused }) => (
-  <View style={{ alignItems: 'center' }}>
-    <View style={{
-      width: 6, height: 6, borderRadius: 3,
-      backgroundColor: focused ? COLORS.primary : 'transparent',
-      marginBottom: 2,
-    }} />
-  </View>
+// ── Tab icon map ─────────────────────────────────────────────────────
+const ICONS = {
+  Dashboard: { icon: '📊', label: 'Dashboard' },
+  Employees: { icon: '👥', label: 'Employees' },
+  Reports:   { icon: '📅', label: 'Reports' },
+  Home:      { icon: '🏠', label: 'Home' },
+  History:   { icon: '📋', label: 'History' },
+};
+
+const TabIcon = ({ route, focused }) => (
+  <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.45 }}>
+    {ICONS[route.name]?.icon ?? '●'}
+  </Text>
 );
 
-// ── Admin tab navigator ──────────────────────────────────────────────
+// ── Shared tab bar options ────────────────────────────────────────────
+const tabBarOptions = (route) => ({
+  headerShown: false,
+  tabBarActiveTintColor: COLORS.primary,
+  tabBarInactiveTintColor: COLORS.textMuted,
+  tabBarStyle: {
+    backgroundColor: COLORS.card,
+    borderTopColor: COLORS.border,
+    borderTopWidth: 1,
+    height: 62,
+    paddingBottom: 8,
+    paddingTop: 6,
+    elevation: 8,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: -2 },
+  },
+  tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
+  tabBarIcon: ({ focused }) => <TabIcon route={route} focused={focused} />,
+});
+
+// ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => (
-  <Tab.Navigator
-    screenOptions={({ route }) => ({
-      headerShown: false,
-      tabBarActiveTintColor: COLORS.primary,
-      tabBarInactiveTintColor: COLORS.textSecondary,
-      tabBarStyle: {
-        backgroundColor: COLORS.card,
-        borderTopColor: COLORS.border,
-        height: 60,
-        paddingBottom: 8,
-      },
-      tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-      tabBarIcon: ({ focused }) => <TabIcon label={route.name} focused={focused} />,
-    })}
-  >
+  <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
     <Tab.Screen name="Dashboard" component={AdminDashboard} options={{ tabBarLabel: 'Dashboard' }} />
     <Tab.Screen name="Employees" component={EmployeeManagement} options={{ tabBarLabel: 'Employees' }} />
     <Tab.Screen name="Reports"   component={ReportsScreen}      options={{ tabBarLabel: 'Reports' }} />
   </Tab.Navigator>
 );
 
-// ── Employee tab navigator ───────────────────────────────────────────
+// ── Employee tab navigator ────────────────────────────────────────────
 const EmployeeTabs = () => (
-  <Tab.Navigator
-    screenOptions={({ route }) => ({
-      headerShown: false,
-      tabBarActiveTintColor: COLORS.primary,
-      tabBarInactiveTintColor: COLORS.textSecondary,
-      tabBarStyle: {
-        backgroundColor: COLORS.card,
-        borderTopColor: COLORS.border,
-        height: 60,
-        paddingBottom: 8,
-      },
-      tabBarLabelStyle: { fontSize: 12, fontWeight: '600' },
-      tabBarIcon: ({ focused }) => <TabIcon label={route.name} focused={focused} />,
-    })}
-  >
+  <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
     <Tab.Screen name="Home"    component={EmployeeDashboard} options={{ tabBarLabel: 'Home' }} />
     <Tab.Screen name="History" component={HistoryScreen}     options={{ tabBarLabel: 'History' }} />
   </Tab.Navigator>
 );
 
-// ── Root navigator ───────────────────────────────────────────────────
+// ── Root navigator ────────────────────────────────────────────────────
 const AppNavigator = () => {
   const { user, profile, loading, logout } = useAuth();
 
@@ -93,7 +91,10 @@ const AppNavigator = () => {
   // Logged in but Firestore profile doc missing (registration write failed)
   if (user && !profile) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background, padding: 32 }}>
+      <View style={{
+        flex: 1, justifyContent: 'center', alignItems: 'center',
+        backgroundColor: COLORS.background, padding: 32,
+      }}>
         <Text style={{ fontSize: 18, fontWeight: '700', color: COLORS.text, marginBottom: 10, textAlign: 'center' }}>
           Account Setup Incomplete
         </Text>
@@ -102,9 +103,21 @@ const AppNavigator = () => {
         </Text>
         <TouchableOpacity
           onPress={logout}
-          style={{ backgroundColor: COLORS.primary, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 32 }}
+          style={{
+            backgroundColor: COLORS.primary,
+            borderRadius: 14,
+            paddingVertical: 14,
+            paddingHorizontal: 32,
+            elevation: 3,
+            shadowColor: COLORS.primary,
+            shadowOpacity: 0.3,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 4 },
+          }}
         >
-          <Text style={{ color: COLORS.white, fontSize: 16, fontWeight: '700' }}>Sign Out & Register Again</Text>
+          <Text style={{ color: COLORS.white, fontSize: 16, fontWeight: '700' }}>
+            Sign Out & Register Again
+          </Text>
         </TouchableOpacity>
       </View>
     );

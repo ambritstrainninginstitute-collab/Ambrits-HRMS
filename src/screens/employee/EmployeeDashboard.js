@@ -1,15 +1,16 @@
 /**
  * EmployeeDashboard
  *
- * - Shows today's check-in status
- * - Starts background BLE scanning automatically when mounted
+ * - Shows today's check-in/check-out status with live duration counter
+ * - Starts background BLE scanning on demand
  * - Auto-marks attendance when the admin beacon is detected
- * - Proximity indicator (signal strength bar)
+ * - Auto-checks-out when beacon signal is lost for 60 s
+ * - Proximity indicator (signal strength bars + dBm)
  */
 
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, Alert,
+  View, Text, StyleSheet, Alert, ScrollView,
   TouchableOpacity, ActivityIndicator, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,24 +21,41 @@ import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import NotificationService from '../../services/NotificationService';
 import { COLORS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDate } from '../../utils/helpers';
+import { formatTime, getTodayKey, formatDateLong } from '../../utils/helpers';
 
 const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
   const { profile, logout } = useAuth();
 
-  const [todayRecord, setTodayRecord]     = useState(null);     // attendance record for today
-  const [scanning, setScanning]           = useState(false);
-  const [lastRssi, setLastRssi]           = useState(null);
-  const [permGranted, setPermGranted]     = useState(false);
-  const [initLoading, setInitLoading]     = useState(true);
+  const [todayRecord, setTodayRecord]   = useState(null);
+  const [scanning, setScanning]         = useState(false);
+  const [lastRssi, setLastRssi]         = useState(null);
+  const [initLoading, setInitLoading]   = useState(true);
+  const [liveDuration, setLiveDuration] = useState(null);
 
-  const markingRef = useRef(false); // prevents double-marking
-  const todayRecordRef = useRef(null); // ref kept in sync to avoid stale closure in handleBeaconDetected
+  const markingRef      = useRef(false);
+  const todayRecordRef  = useRef(null);
+  const durationTimer   = useRef(null);
 
   const updateTodayRecord = (record) => {
     todayRecordRef.current = record;
     setTodayRecord(record);
+  };
+
+  // ── Live duration ticker ────────────────────────────────────────────
+  const startDurationTick = (record) => {
+    if (durationTimer.current) clearInterval(durationTimer.current);
+    if (!record?.checkInTime) return;
+
+    const tick = () => {
+      setLiveDuration(AttendanceService.getDuration(record.checkInTime, record.checkOutTime));
+    };
+    tick();
+
+    // Only tick if not yet checked out
+    if (!record.checkOutTime) {
+      durationTimer.current = setInterval(tick, 60000);
+    }
   };
 
   // ── Init: FCM + real-time today record ─────────────────────────────
@@ -51,14 +69,22 @@ const EmployeeDashboard = () => {
 
     const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
       updateTodayRecord(record);
+      startDurationTick(record);
       setInitLoading(false);
     });
-    return () => unsub();
+
+    return () => {
+      unsub();
+      if (durationTimer.current) clearInterval(durationTimer.current);
+    };
   }, [profile?.id]);
 
-  // ── Cleanup on unmount ───────────────────────────────────────────────
+  // ── Cleanup on unmount ──────────────────────────────────────────────
   useEffect(() => {
-    return () => { BLEService.stopScanning(); };
+    return () => {
+      BLEService.stopScanning();
+      if (durationTimer.current) clearInterval(durationTimer.current);
+    };
   }, []);
 
   const requestBLEPermissions = async () => {
@@ -78,12 +104,14 @@ const EmployeeDashboard = () => {
       if (!perm) continue;
       try {
         const status = await check(perm);
-        if (status === RESULTS.UNAVAILABLE) continue; // API not supported on this Android version — skip
+        if (status === RESULTS.UNAVAILABLE) continue;
         if (status !== RESULTS.GRANTED) {
           const result = await request(perm);
-          // POST_NOTIFICATIONS and unavailable perms are optional — don't block on them
-          if (result !== RESULTS.GRANTED && result !== RESULTS.UNAVAILABLE &&
-              perm !== PERMISSIONS.ANDROID.POST_NOTIFICATIONS) {
+          if (
+            result !== RESULTS.GRANTED &&
+            result !== RESULTS.UNAVAILABLE &&
+            perm !== PERMISSIONS.ANDROID.POST_NOTIFICATIONS
+          ) {
             return false;
           }
         }
@@ -92,19 +120,32 @@ const EmployeeDashboard = () => {
     return true;
   };
 
+  // ── Called when beacon signal is lost for 60 s ──────────────────────
+  const handleBeaconLost = async () => {
+    console.log('[Dashboard] Beacon lost — triggering auto checkout');
+    if (!todayRecordRef.current) return;
+    if (todayRecordRef.current.checkOutTime) return; // already checked out
+
+    try {
+      await AttendanceService.markCheckOut(profile?.id);
+      Alert.alert('Checked Out', 'You have been automatically checked out because the beacon signal was lost.');
+    } catch (err) {
+      console.error('[Dashboard] Auto checkout error:', err);
+    }
+  };
+
   const startScan = async () => {
     try {
       const granted = await requestBLEPermissions();
-      setPermGranted(granted);
       if (!granted) {
         Alert.alert('Permission required', 'Bluetooth and Location permissions are needed to scan for the office beacon.');
         return;
       }
       setScanning(true);
-      await BLEService.startScanning(handleBeaconDetected);
+      await BLEService.startScanning(handleBeaconDetected, handleBeaconLost);
     } catch (err) {
       setScanning(false);
-      Alert.alert('Scan error', err.message || 'Could not start scanning. Make sure Bluetooth is on.');
+      Alert.alert('Scan error', err?.message || 'Could not start scanning. Make sure Bluetooth is on.');
       console.error('[Dashboard] Scan error:', err);
     }
   };
@@ -112,26 +153,29 @@ const EmployeeDashboard = () => {
   const stopScan = async () => {
     await BLEService.stopScanning();
     setScanning(false);
+    setLastRssi(null);
   };
 
   // ── Called by BLEService when admin beacon is in range ──────────────
   const handleBeaconDetected = async (deviceId, rssi) => {
     setLastRssi(rssi);
 
-    // Already checked in today — nothing to do
     if (todayRecordRef.current || markingRef.current) return;
 
     markingRef.current = true;
     try {
       const result = await AttendanceService.markCheckIn(
-        profile.id,
-        profile.name,
+        profile?.id,
+        profile?.name,
         deviceId,
         rssi,
       );
 
       if (!result.alreadyCheckedIn) {
-        Alert.alert('Checked in!', `Welcome ${profile.name}. Attendance marked at ${formatTime(new Date())}`);
+        Alert.alert(
+          'Checked In!',
+          `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${formatTime(new Date())}.`,
+        );
       }
     } catch (err) {
       console.error('[Dashboard] Mark attendance error:', err);
@@ -147,7 +191,10 @@ const EmployeeDashboard = () => {
     : lastRssi >= -75 ? 2
     : 1;
 
-  // ── UI ──────────────────────────────────────────────────────────────
+  const proximityPct = lastRssi === null ? 0
+    : Math.min(100, Math.max(0, Math.round(((lastRssi + 100) / 50) * 100)));
+
+  // ── Loading ──────────────────────────────────────────────────────────
   if (initLoading) {
     return (
       <View style={styles.center}>
@@ -156,108 +203,155 @@ const EmployeeDashboard = () => {
     );
   }
 
-  const checkedIn = !!todayRecord;
+  const checkedIn  = !!todayRecord;
+  const checkedOut = !!todayRecord?.checkOutTime;
+  const statusLabel = checkedOut ? 'COMPLETED' : checkedIn ? todayRecord?.status?.toUpperCase() : 'NOT CHECKED IN';
+  const statusBgColor = checkedOut ? COLORS.primaryLight
+    : checkedIn
+      ? (todayRecord?.status === 'present' ? COLORS.successLight : COLORS.warningLight)
+      : COLORS.errorLight;
+  const statusTxtColor = checkedOut ? COLORS.primary
+    : checkedIn
+      ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
+      : COLORS.error;
+  const cardBorderColor = checkedOut ? COLORS.primary
+    : checkedIn
+      ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
+      : COLORS.border;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Hello, {profile?.name?.split(' ')[0]} 👋</Text>
-          <Text style={styles.dateText}>{formatDate(getTodayKey())}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.greeting}>Hello, {profile?.name?.split(' ')[0] ?? 'there'}</Text>
+          <Text style={styles.dateText}>{formatDateLong(getTodayKey())}</Text>
         </View>
-        <TouchableOpacity onPress={() => Alert.alert('Sign out', 'Are you sure?', [
-          { text: 'Cancel' },
-          { text: 'Sign Out', style: 'destructive', onPress: logout },
-        ])}>
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={() => Alert.alert('Sign out', 'Are you sure?', [
+            { text: 'Cancel' },
+            { text: 'Sign Out', style: 'destructive', onPress: logout },
+          ])}
+        >
           <Text style={styles.logoutText}>Sign Out</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Status Card */}
-      <View style={[styles.statusCard, { borderColor: checkedIn ? COLORS.success : COLORS.border }]}>
-        <View style={[styles.statusIcon, { backgroundColor: checkedIn ? COLORS.success + '20' : COLORS.error + '15' }]}>
-          <Text style={{ fontSize: 32 }}>{checkedIn ? '✅' : '⏳'}</Text>
-        </View>
-        <Text style={styles.statusTitle}>
-          {checkedIn ? 'You\'re Checked In!' : 'Not Checked In Yet'}
-        </Text>
-        {checkedIn ? (
-          <>
-            <Text style={styles.checkInTime}>
-              Check-in time: <Text style={{ color: COLORS.success, fontWeight: '700' }}>
-                {formatTime(todayRecord.checkInTime)}
-              </Text>
-            </Text>
-            <View style={[styles.statusBadge, {
-              backgroundColor:
-                todayRecord.status === 'present' ? COLORS.success + '20' : COLORS.warning + '20',
-            }]}>
-              <Text style={[styles.statusBadgeTxt, {
-                color: todayRecord.status === 'present' ? COLORS.success : COLORS.warning,
-              }]}>
-                {todayRecord.status?.toUpperCase()}
-              </Text>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+
+        {/* Status Card */}
+        <View style={[styles.statusCard, { borderColor: cardBorderColor }]}>
+          <View style={styles.statusCardHeader}>
+            <View style={[styles.statusIconWrap, { backgroundColor: statusBgColor }]}>
+              <Text style={styles.statusIcon}>{checkedOut ? '✓' : checkedIn ? '⏱' : '○'}</Text>
             </View>
-          </>
-        ) : (
-          <Text style={styles.statusHint}>
-            Move closer to the office beacon to automatically check in.
-          </Text>
-        )}
-      </View>
+            <View style={{ flex: 1, marginLeft: 14 }}>
+              <Text style={styles.statusTitle}>
+                {checkedOut ? 'Work Day Complete' : checkedIn ? 'Checked In' : 'Not Checked In'}
+              </Text>
+              <View style={[styles.statusBadge, { backgroundColor: statusBgColor }]}>
+                <Text style={[styles.statusBadgeTxt, { color: statusTxtColor }]}>
+                  {statusLabel}
+                </Text>
+              </View>
+            </View>
+          </View>
 
-      {/* BLE Scan Status */}
-      <View style={styles.scanCard}>
-        <View style={styles.scanLeft}>
-          <View style={[styles.scanDot, { backgroundColor: scanning ? COLORS.success : COLORS.textSecondary }]} />
-          <View>
-            <Text style={styles.scanTitle}>
-              {scanning ? 'Scanning for beacon…' : 'Scanner inactive'}
+          {checkedIn ? (
+            <View style={styles.statusDetails}>
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Check-in</Text>
+                <Text style={[styles.detailValue, { color: COLORS.success }]}>
+                  {formatTime(todayRecord?.checkInTime)}
+                </Text>
+              </View>
+              {checkedOut && (
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Check-out</Text>
+                  <Text style={[styles.detailValue, { color: COLORS.primary }]}>
+                    {formatTime(todayRecord?.checkOutTime)}
+                  </Text>
+                </View>
+              )}
+              {liveDuration && (
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>{checkedOut ? 'Duration' : 'Time on-site'}</Text>
+                  <Text style={[styles.detailValue, { color: COLORS.text }]}>{liveDuration}</Text>
+                </View>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.statusHint}>
+              Move closer to the office beacon to automatically check in.
             </Text>
-            {lastRssi !== null && (
-              <Text style={styles.permWarn}>{lastRssi} dBm signal</Text>
-            )}
+          )}
+        </View>
+
+        {/* BLE Scan Card */}
+        <View style={styles.scanCard}>
+          <View style={styles.scanRow}>
+            <View style={[styles.scanDot, { backgroundColor: scanning ? COLORS.success : COLORS.textMuted }]} />
+            <Text style={styles.scanTitle}>
+              {scanning ? 'Scanning for beacon' : 'Scanner inactive'}
+            </Text>
           </View>
+
+          {scanning && (
+            <View style={styles.signalSection}>
+              <View style={styles.signalBars}>
+                {[1, 2, 3, 4].map(i => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.bar,
+                      {
+                        height: 8 + i * 6,
+                        backgroundColor: i <= signalBars ? COLORS.primary : COLORS.border,
+                      },
+                    ]}
+                  />
+                ))}
+              </View>
+              {lastRssi !== null ? (
+                <View style={{ marginLeft: 12 }}>
+                  <Text style={styles.rssiText}>{lastRssi} dBm</Text>
+                  <Text style={styles.proximityText}>{proximityPct}% proximity</Text>
+                </View>
+              ) : (
+                <Text style={styles.noSignalText}>No beacon detected yet</Text>
+              )}
+            </View>
+          )}
         </View>
 
-        {/* Signal bars */}
-        {lastRssi !== null && (
-          <View style={styles.signalBars}>
-            {[1, 2, 3, 4].map(i => (
-              <View
-                key={i}
-                style={[styles.bar, { height: 8 + i * 5, backgroundColor: i <= signalBars ? COLORS.primary : COLORS.border }]}
-              />
-            ))}
-          </View>
-        )}
-      </View>
+        {/* Start / Stop scanning button */}
+        <TouchableOpacity
+          style={[styles.primaryBtn, scanning && styles.dangerBtn]}
+          onPress={scanning ? stopScan : startScan}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.primaryBtnTxt}>
+            {scanning ? '■  Stop Scanning' : '▶  Start Scanning'}
+          </Text>
+        </TouchableOpacity>
 
-      {/* Start / Stop scanning button */}
-      <TouchableOpacity
-        style={[styles.retryBtn, { backgroundColor: scanning ? COLORS.error : COLORS.primary }]}
-        onPress={scanning ? stopScan : startScan}
-      >
-        <Text style={styles.retryTxt}>{scanning ? 'Stop Scanning' : 'Start Scanning'}</Text>
-      </TouchableOpacity>
+        {/* Employee info card */}
+        <View style={styles.infoCard}>
+          <Text style={styles.infoTitle}>Your Profile</Text>
+          {[
+            { label: 'Name',        val: profile?.name },
+            { label: 'Employee ID', val: profile?.employeeId },
+            { label: 'Email',       val: profile?.email },
+          ].map(({ label, val }) => (
+            <View key={label} style={styles.infoRow}>
+              <Text style={styles.infoLabel}>{label}</Text>
+              <Text style={styles.infoVal} numberOfLines={1}>{val ?? '—'}</Text>
+            </View>
+          ))}
+        </View>
 
-      {/* Employee info */}
-      <View style={styles.infoCard}>
-        <Text style={styles.infoTitle}>Your Details</Text>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Name</Text>
-          <Text style={styles.infoVal}>{profile?.name}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Employee ID</Text>
-          <Text style={styles.infoVal}>{profile?.employeeId}</Text>
-        </View>
-        <View style={styles.infoRow}>
-          <Text style={styles.infoLabel}>Email</Text>
-          <Text style={styles.infoVal}>{profile?.email}</Text>
-        </View>
-      </View>
+      </ScrollView>
     </View>
   );
 };
@@ -265,64 +359,151 @@ const EmployeeDashboard = () => {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background },
+
   header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, paddingVertical: 16,
+    backgroundColor: COLORS.card,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   greeting: { fontSize: 18, fontWeight: '700', color: COLORS.text },
   dateText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  logoutText: { fontSize: 14, color: COLORS.error, fontWeight: '600' },
+  logoutBtn: {
+    backgroundColor: COLORS.errorLight,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginLeft: 10,
+  },
+  logoutText: { fontSize: 13, color: COLORS.error, fontWeight: '600' },
+
+  scrollContent: { paddingTop: 16, paddingBottom: 40 },
 
   statusCard: {
-    margin: 20, marginBottom: 12,
-    backgroundColor: COLORS.card, borderRadius: 20,
-    padding: 24, alignItems: 'center',
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 20,
+    marginHorizontal: 16,
+    marginBottom: 12,
     borderWidth: 2,
-    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 }, elevation: 3,
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 3,
   },
-  statusIcon: { width: 72, height: 72, borderRadius: 36, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  statusTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginBottom: 8 },
-  checkInTime: { fontSize: 14, color: COLORS.textSecondary },
-  statusBadge: { borderRadius: 8, paddingHorizontal: 12, paddingVertical: 5, marginTop: 10 },
-  statusBadgeTxt: { fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
-  statusHint: { fontSize: 13, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 18 },
+  statusCardHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  statusIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  statusIcon: { fontSize: 26, fontWeight: '700', color: COLORS.text },
+  statusTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text, marginBottom: 6 },
+  statusBadge: {
+    alignSelf: 'flex-start',
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  statusBadgeTxt: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+
+  statusDetails: { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 14 },
+  detailRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  detailLabel: { fontSize: 13, color: COLORS.textSecondary },
+  detailValue: { fontSize: 14, fontWeight: '700' },
+
+  statusHint: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 19,
+    paddingTop: 4,
+  },
 
   scanCard: {
-    marginHorizontal: 20, marginBottom: 12,
-    backgroundColor: COLORS.card, borderRadius: 16, padding: 16,
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
   },
-  scanLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  scanRow: { flexDirection: 'row', alignItems: 'center' },
   scanDot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },
   scanTitle: { fontSize: 14, fontWeight: '600', color: COLORS.text },
-  permWarn: { fontSize: 11, color: COLORS.warning, marginTop: 2 },
-  signalBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
-  bar: { width: 5, borderRadius: 2 },
-  rssiText: { fontSize: 10, color: COLORS.textSecondary, marginLeft: 6 },
 
-  retryBtn: {
-    marginHorizontal: 20, marginBottom: 12,
-    backgroundColor: COLORS.primary, borderRadius: 12,
-    paddingVertical: 13, alignItems: 'center',
+  signalSection: { flexDirection: 'row', alignItems: 'center', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border },
+  signalBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
+  bar: { width: 6, borderRadius: 3 },
+  rssiText: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
+  proximityText: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
+  noSignalText: { fontSize: 13, color: COLORS.textMuted, marginLeft: 12 },
+
+  primaryBtn: {
+    backgroundColor: COLORS.primary,
+    borderRadius: 14,
+    paddingVertical: 16,
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 12,
+    elevation: 3,
+    shadowColor: COLORS.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
   },
-  retryTxt: { color: COLORS.white, fontSize: 14, fontWeight: '700' },
+  dangerBtn: {
+    backgroundColor: COLORS.error,
+    shadowColor: COLORS.error,
+  },
+  primaryBtnTxt: { color: COLORS.white, fontSize: 15, fontWeight: '700', letterSpacing: 0.3 },
 
   infoCard: {
-    marginHorizontal: 20,
-    backgroundColor: COLORS.card, borderRadius: 16, padding: 16,
-    shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 16,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
   },
   infoTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 12 },
   infoRow: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.border,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
   },
   infoLabel: { fontSize: 13, color: COLORS.textSecondary },
-  infoVal: { fontSize: 13, fontWeight: '600', color: COLORS.text },
+  infoVal: { fontSize: 13, fontWeight: '600', color: COLORS.text, maxWidth: '55%', textAlign: 'right' },
 });
 
 export default EmployeeDashboard;

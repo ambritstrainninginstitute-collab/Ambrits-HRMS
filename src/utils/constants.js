@@ -34,17 +34,38 @@ export const ATTENDANCE_STATUS = {
 // Work start hour (24h). Check-ins after this are marked LATE
 export const WORK_START_HOUR = 9; // 09:00
 
-// Colors
+// Office hours configuration
+export const OFFICE_HOURS = {
+  startHour: 9,
+  startMinute: 0,
+  endHour: 18,
+  endMinute: 0,
+};
+
+// Grace period in minutes before check-in is considered LATE
+export const LATE_GRACE_MINUTES = 15;
+
+// Colors — full professional palette
 export const COLORS = {
   primary: '#2563EB',
   primaryDark: '#1D4ED8',
-  success: '#16A34A',
+  primaryLight: '#EFF6FF',
+  secondary: '#7C3AED',
+  secondaryLight: '#F5F3FF',
+  success: '#059669',
+  successLight: '#ECFDF5',
   warning: '#D97706',
+  warningLight: '#FFFBEB',
   error: '#DC2626',
+  errorLight: '#FEF2F2',
+  info: '#0284C7',
+  infoLight: '#F0F9FF',
   background: '#F8FAFC',
+  surface: '#FFFFFF',
   card: '#FFFFFF',
-  text: '#1E293B',
-  textSecondary: '#64748B',
+  text: '#0F172A',
+  textSecondary: '#475569',
+  textMuted: '#94A3B8',
   border: '#E2E8F0',
   white: '#FFFFFF',
 };

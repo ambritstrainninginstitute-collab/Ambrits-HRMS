@@ -1,16 +1,17 @@
 /**
  * AdminDashboard
  *
- * - Toggle BLE beacon ON/OFF (starts/stops native BLE advertising)
- * - Real-time attendance list for today
- * - Summary stats (present / late / total employees)
+ * - Toggle BLE beacon ON/OFF with animated indicator
+ * - Real-time attendance list for today with duration
+ * - Summary stats row + attendance rate progress bar
+ * - Pull to refresh
  */
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, Switch, FlatList, StyleSheet,
   TouchableOpacity, Alert, RefreshControl,
-  ActivityIndicator, Platform,
+  ActivityIndicator, Platform, Animated,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
@@ -20,17 +21,35 @@ import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import NotificationService from '../../services/NotificationService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDate } from '../../utils/helpers';
+import { formatTime, getTodayKey, formatDateLong } from '../../utils/helpers';
 
 const AdminDashboard = () => {
   const insets = useSafeAreaInsets();
   const { profile, logout } = useAuth();
 
-  const [beaconOn, setBeaconOn]       = useState(false);
+  const [beaconOn, setBeaconOn]         = useState(false);
   const [beaconLoading, setBeaconLoading] = useState(false);
-  const [records, setRecords]         = useState([]);
-  const [stats, setStats]             = useState({ total: 0, present: 0, late: 0 });
-  const [refreshing, setRefreshing]   = useState(false);
+  const [records, setRecords]           = useState([]);
+  const [stats, setStats]               = useState({ total: 0, present: 0, late: 0 });
+  const [refreshing, setRefreshing]     = useState(false);
+
+  // Pulse animation for beacon indicator
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (beaconOn) {
+      const anim = Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulse, { toValue: 1.4, duration: 800, useNativeDriver: true }),
+          Animated.timing(pulse, { toValue: 1,   duration: 800, useNativeDriver: true }),
+        ])
+      );
+      anim.start();
+      return () => anim.stop();
+    } else {
+      pulse.setValue(1);
+    }
+  }, [beaconOn]);
 
   // ── Init FCM ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -41,11 +60,11 @@ const AdminDashboard = () => {
   useEffect(() => {
     const dateKey = getTodayKey();
     const unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
-      setRecords(data);
+      setRecords(data ?? []);
       setStats({
-        total: data.length,
-        present: data.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length,
-        late: data.filter(r => r.status === ATTENDANCE_STATUS.LATE).length,
+        total:   data?.length ?? 0,
+        present: data?.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length ?? 0,
+        late:    data?.filter(r => r.status === ATTENDANCE_STATUS.LATE).length ?? 0,
       });
     });
     return () => unsub();
@@ -68,7 +87,7 @@ const AdminDashboard = () => {
       if (!perm) continue;
       try {
         const status = await check(perm);
-        if (status === RESULTS.UNAVAILABLE) continue; // API not supported on this Android version — skip
+        if (status === RESULTS.UNAVAILABLE) continue;
         if (status !== RESULTS.GRANTED) {
           const result = await request(perm);
           if (result !== RESULTS.GRANTED && result !== RESULTS.UNAVAILABLE) return false;
@@ -98,115 +117,177 @@ const AdminDashboard = () => {
         setBeaconOn(false);
       }
     } catch (err) {
-      Alert.alert('Beacon error', err.message);
+      Alert.alert('Beacon error', err?.message ?? 'Unknown error');
     } finally {
       setBeaconLoading(false);
     }
   };
 
-  // Stop advertising when screen unmounts
   useEffect(() => () => { BLEService.stopAdvertising(); }, []);
 
-  const onRefresh = useCallback(async () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
     setTimeout(() => setRefreshing(false), 600);
   }, []);
 
   // ── Render each attendance record ────────────────────────────────────
   const renderRecord = ({ item }) => {
-    const dotColor =
-      item.status === ATTENDANCE_STATUS.PRESENT ? COLORS.success
-      : item.status === ATTENDANCE_STATUS.LATE   ? COLORS.warning
-      : COLORS.error;
+    const isPresent = item.status === ATTENDANCE_STATUS.PRESENT;
+    const isLate    = item.status === ATTENDANCE_STATUS.LATE;
+    const dotColor  = isPresent ? COLORS.success : isLate ? COLORS.warning : COLORS.error;
+    const bgColor   = isPresent ? COLORS.successLight : isLate ? COLORS.warningLight : COLORS.errorLight;
+    const duration  = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
+    const stillIn   = !item.checkOutTime;
 
     return (
-      <View style={styles.recordRow}>
-        <View style={[styles.dot, { backgroundColor: dotColor }]} />
-        <View style={styles.recordInfo}>
-          <Text style={styles.recordName}>{item.employeeName}</Text>
-          <Text style={styles.recordId}>ID: {item.employeeId}</Text>
-        </View>
-        <View style={styles.recordRight}>
-          <Text style={styles.recordTime}>{formatTime(item.checkInTime)}</Text>
-          <View style={[styles.badge, { backgroundColor: dotColor + '22' }]}>
-            <Text style={[styles.badgeText, { color: dotColor }]}>
-              {item.status?.toUpperCase()}
-            </Text>
+      <View style={styles.recordCard}>
+        <View style={[styles.recordLeftBar, { backgroundColor: dotColor }]} />
+        <View style={styles.recordBody}>
+          <View style={styles.recordTopRow}>
+            <Text style={styles.recordName}>{item.employeeName ?? '—'}</Text>
+            <View style={[styles.badge, { backgroundColor: bgColor }]}>
+              <Text style={[styles.badgeText, { color: dotColor }]}>
+                {item.status?.toUpperCase() ?? '—'}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.recordId}>ID: {item.employeeId ?? '—'}</Text>
+          <View style={styles.recordTimesRow}>
+            <View style={styles.recordTimeItem}>
+              <Text style={styles.recordTimeLbl}>In</Text>
+              <Text style={[styles.recordTimeVal, { color: COLORS.success }]}>
+                {formatTime(item.checkInTime)}
+              </Text>
+            </View>
+            <View style={styles.timeDivider} />
+            <View style={styles.recordTimeItem}>
+              <Text style={styles.recordTimeLbl}>Out</Text>
+              <Text style={styles.recordTimeVal}>
+                {stillIn ? 'Still in' : formatTime(item.checkOutTime)}
+              </Text>
+            </View>
+            {duration && (
+              <>
+                <View style={styles.timeDivider} />
+                <View style={styles.recordTimeItem}>
+                  <Text style={styles.recordTimeLbl}>Duration</Text>
+                  <Text style={[styles.recordTimeVal, { color: COLORS.primary }]}>{duration}</Text>
+                </View>
+              </>
+            )}
           </View>
         </View>
       </View>
     );
   };
 
-  // ── UI ───────────────────────────────────────────────────────────────
+  const attendanceRate = stats.total > 0 ? Math.round((stats.present + stats.late) / stats.total * 100) : 0;
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Good day, {profile?.name?.split(' ')[0]} 👋</Text>
-          <Text style={styles.dateText}>{formatDate(getTodayKey())}</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.greeting}>Good day, {profile?.name?.split(' ')[0] ?? 'Admin'}</Text>
+          <Text style={styles.dateText}>{formatDateLong(getTodayKey())}</Text>
         </View>
-        <TouchableOpacity onPress={() => Alert.alert('Sign out', 'Are you sure?', [
-          { text: 'Cancel' },
-          { text: 'Sign Out', style: 'destructive', onPress: logout },
-        ])}>
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={() => Alert.alert('Sign out', 'Are you sure?', [
+            { text: 'Cancel' },
+            { text: 'Sign Out', style: 'destructive', onPress: logout },
+          ])}
+        >
           <Text style={styles.logoutText}>Sign Out</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Beacon Toggle Card */}
-      <View style={styles.beaconCard}>
-        <View style={styles.beaconLeft}>
-          <View style={[styles.beaconIndicator, { backgroundColor: beaconOn ? COLORS.success : COLORS.error }]} />
-          <View>
-            <Text style={styles.beaconTitle}>Attendance Beacon</Text>
-            <Text style={styles.beaconSub}>
-              {beaconLoading ? 'Please wait…'
-               : beaconOn ? 'Broadcasting — employees can check in'
-               : 'Beacon is OFF'}
-            </Text>
-          </View>
-        </View>
-        {beaconLoading
-          ? <ActivityIndicator color={COLORS.primary} />
-          : <Switch
-              value={beaconOn}
-              onValueChange={toggleBeacon}
-              trackColor={{ false: COLORS.border, true: COLORS.primary }}
-              thumbColor={COLORS.white}
-            />
-        }
-      </View>
-
-      {/* Stats Row */}
-      <View style={styles.statsRow}>
-        {[
-          { label: 'Present', value: stats.present, color: COLORS.success },
-          { label: 'Late',    value: stats.late,    color: COLORS.warning },
-          { label: 'Total Today', value: stats.total, color: COLORS.primary },
-        ].map((s) => (
-          <View key={s.label} style={styles.statCard}>
-            <Text style={[styles.statValue, { color: s.color }]}>{s.value}</Text>
-            <Text style={styles.statLabel}>{s.label}</Text>
-          </View>
-        ))}
-      </View>
-
-      {/* Attendance List */}
-      <View style={styles.listHeader}>
-        <Text style={styles.sectionTitle}>Today's Attendance</Text>
-        <Text style={styles.sectionSub}>{records.length} records</Text>
-      </View>
-
       <FlatList
         data={records}
-        keyExtractor={(item) => item.id}
+        keyExtractor={item => item.id ?? Math.random().toString()}
         renderItem={renderRecord}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />
+        }
+        ListHeaderComponent={
+          <>
+            {/* Beacon Toggle Card */}
+            <View style={[styles.beaconCard, beaconOn && styles.beaconCardActive]}>
+              <View style={styles.beaconLeft}>
+                <View style={styles.beaconIconWrap}>
+                  <Animated.View
+                    style={[
+                      styles.beaconPulse,
+                      { transform: [{ scale: pulse }], backgroundColor: beaconOn ? COLORS.success + '40' : 'transparent' },
+                    ]}
+                  />
+                  <View style={[styles.beaconDot, { backgroundColor: beaconOn ? COLORS.success : COLORS.textMuted }]} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.beaconTitle}>Attendance Beacon</Text>
+                  <Text style={styles.beaconSub}>
+                    {beaconLoading ? 'Please wait…'
+                      : beaconOn ? 'Broadcasting — employees can check in'
+                      : 'Beacon is OFF — tap to activate'}
+                  </Text>
+                </View>
+              </View>
+              {beaconLoading
+                ? <ActivityIndicator color={COLORS.primary} />
+                : <Switch
+                    value={beaconOn}
+                    onValueChange={toggleBeacon}
+                    trackColor={{ false: COLORS.border, true: COLORS.success }}
+                    thumbColor={COLORS.white}
+                  />
+              }
+            </View>
+
+            {/* Stats Row */}
+            <View style={styles.statsRow}>
+              {[
+                { label: 'Present', value: stats.present, color: COLORS.success,  bg: COLORS.successLight },
+                { label: 'Late',    value: stats.late,    color: COLORS.warning,  bg: COLORS.warningLight },
+                { label: 'Total',   value: stats.total,   color: COLORS.primary,  bg: COLORS.primaryLight },
+              ].map(s => (
+                <View key={s.label} style={[styles.statCard, { backgroundColor: s.bg }]}>
+                  <Text style={[styles.statValue, { color: s.color }]}>{s.value}</Text>
+                  <Text style={[styles.statLabel, { color: s.color }]}>{s.label}</Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Attendance Rate Bar */}
+            {stats.total > 0 && (
+              <View style={styles.rateCard}>
+                <View style={styles.rateHeader}>
+                  <Text style={styles.rateTxt}>
+                    {stats.present + stats.late}/{stats.total} checked in today
+                  </Text>
+                  <Text style={[styles.ratePct, { color: attendanceRate >= 80 ? COLORS.success : COLORS.warning }]}>
+                    {attendanceRate}%
+                  </Text>
+                </View>
+                <View style={styles.rateTrack}>
+                  <View style={[styles.rateFill, {
+                    width: `${attendanceRate}%`,
+                    backgroundColor: attendanceRate >= 80 ? COLORS.success : COLORS.warning,
+                  }]} />
+                </View>
+              </View>
+            )}
+
+            {/* List Header */}
+            <View style={styles.listHeader}>
+              <Text style={styles.sectionTitle}>Today's Attendance</Text>
+              <Text style={styles.sectionSub}>{records.length} record{records.length !== 1 ? 's' : ''}</Text>
+            </View>
+          </>
+        }
         ListEmptyComponent={
           <View style={styles.empty}>
+            <Text style={styles.emptyIcon}>📊</Text>
             <Text style={styles.emptyText}>No check-ins yet today.</Text>
             <Text style={styles.emptyHint}>Turn on the beacon to start recording attendance.</Text>
           </View>
@@ -218,63 +299,142 @@ const AdminDashboard = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
+
   header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, paddingVertical: 16,
+    backgroundColor: COLORS.card,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   greeting: { fontSize: 18, fontWeight: '700', color: COLORS.text },
   dateText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  logoutText: { fontSize: 14, color: COLORS.error, fontWeight: '600' },
+  logoutBtn: {
+    backgroundColor: COLORS.errorLight,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    marginLeft: 10,
+  },
+  logoutText: { fontSize: 13, color: COLORS.error, fontWeight: '600' },
+
+  listContent: { paddingBottom: 32 },
 
   beaconCard: {
-    marginHorizontal: 20, marginBottom: 16,
-    backgroundColor: COLORS.card, borderRadius: 16, padding: 16,
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    marginHorizontal: 16,
+    marginTop: 16,
+    marginBottom: 12,
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
-  beaconLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-  beaconIndicator: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
+  beaconCardActive: { borderColor: COLORS.success },
+  beaconLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 12 },
+  beaconIconWrap: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  beaconPulse: { position: 'absolute', width: 36, height: 36, borderRadius: 18 },
+  beaconDot: { width: 14, height: 14, borderRadius: 7 },
   beaconTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  beaconSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2, flexShrink: 1 },
+  beaconSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3, flexShrink: 1 },
 
-  statsRow: { flexDirection: 'row', paddingHorizontal: 20, marginBottom: 16, gap: 10 },
+  statsRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 12, gap: 8 },
   statCard: {
-    flex: 1, backgroundColor: COLORS.card, borderRadius: 14,
-    padding: 14, alignItems: 'center',
-    shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 }, elevation: 2,
+    flex: 1,
+    borderRadius: 14,
+    paddingVertical: 14,
+    alignItems: 'center',
   },
   statValue: { fontSize: 26, fontWeight: '800' },
-  statLabel: { fontSize: 11, color: COLORS.textSecondary, marginTop: 4, fontWeight: '600' },
+  statLabel: { fontSize: 10, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3 },
+
+  rateCard: {
+    marginHorizontal: 16,
+    marginBottom: 16,
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    padding: 14,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  rateHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  rateTxt: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
+  ratePct: { fontSize: 14, fontWeight: '800' },
+  rateTrack: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
+  rateFill: { height: '100%', borderRadius: 4 },
 
   listHeader: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-    paddingHorizontal: 20, marginBottom: 8,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    marginBottom: 8,
   },
   sectionTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   sectionSub: { fontSize: 13, color: COLORS.textSecondary },
-  listContent: { paddingHorizontal: 20, paddingBottom: 32 },
 
-  recordRow: {
-    flexDirection: 'row', alignItems: 'center',
-    backgroundColor: COLORS.card, borderRadius: 14,
-    padding: 14, marginBottom: 10,
-    shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 }, elevation: 1,
+  recordCard: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    overflow: 'hidden',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
   },
-  dot: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
-  recordInfo: { flex: 1 },
-  recordName: { fontSize: 15, fontWeight: '600', color: COLORS.text },
-  recordId: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
-  recordRight: { alignItems: 'flex-end' },
-  recordTime: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  badge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, marginTop: 4 },
-  badgeText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  recordLeftBar: { width: 4 },
+  recordBody: { flex: 1, padding: 14 },
+  recordTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  recordName: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1, marginRight: 8 },
+  recordId: { fontSize: 12, color: COLORS.textSecondary, marginBottom: 10 },
 
-  empty: { alignItems: 'center', paddingTop: 60 },
-  emptyText: { fontSize: 16, fontWeight: '600', color: COLORS.textSecondary },
-  emptyHint: { fontSize: 13, color: COLORS.textSecondary, marginTop: 6, textAlign: 'center' },
+  badge: {
+    borderRadius: 20,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    alignSelf: 'flex-start',
+  },
+  badgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+
+  recordTimesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 10,
+  },
+  recordTimeItem: { flex: 1, alignItems: 'center' },
+  timeDivider: { width: 1, height: 28, backgroundColor: COLORS.border },
+  recordTimeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
+  recordTimeVal: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+
+  empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
+  emptyIcon: { fontSize: 40, marginBottom: 12 },
+  emptyText: { fontSize: 16, fontWeight: '700', color: COLORS.textSecondary },
+  emptyHint: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
 });
 
 export default AdminDashboard;

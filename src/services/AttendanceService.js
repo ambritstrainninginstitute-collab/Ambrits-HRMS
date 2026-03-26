@@ -2,6 +2,7 @@
  * AttendanceService — all Firestore read/write operations for attendance.
  *
  * Firestore structure:
+ *   /attendance/{YYYY-MM-DD}                   ← parent doc (set on every check-in)
  *   /attendance/{YYYY-MM-DD}/records/{autoId}
  *     employeeId    : string
  *     employeeName  : string
@@ -14,7 +15,7 @@
  */
 
 import { firestore } from '../config/firebase';
-import { COLLECTIONS, ATTENDANCE_STATUS, WORK_START_HOUR } from '../utils/constants';
+import { COLLECTIONS, ATTENDANCE_STATUS, OFFICE_HOURS, LATE_GRACE_MINUTES } from '../utils/constants';
 import { getTodayKey } from '../utils/helpers';
 
 const attendanceRef = (dateKey) =>
@@ -44,10 +45,13 @@ class AttendanceService {
     }
 
     const now = new Date();
-    const status =
-      now.getHours() >= WORK_START_HOUR + 1
-        ? ATTENDANCE_STATUS.LATE
-        : ATTENDANCE_STATUS.PRESENT;
+    // Late if check-in is after office start + grace period
+    const lateThresholdMinutes =
+      OFFICE_HOURS.startHour * 60 + OFFICE_HOURS.startMinute + LATE_GRACE_MINUTES;
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const status = nowMinutes > lateThresholdMinutes
+      ? ATTENDANCE_STATUS.LATE
+      : ATTENDANCE_STATUS.PRESENT;
 
     const record = {
       employeeId,
@@ -61,6 +65,16 @@ class AttendanceService {
     };
 
     await ref.add(record);
+
+    // Ensure the parent document exists so getEmployeeHistory can find it
+    await firestore()
+      .collection(COLLECTIONS.ATTENDANCE)
+      .doc(dateKey)
+      .set(
+        { date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+
     console.log('[Attendance] Checked in:', employeeId, status);
     return { alreadyCheckedIn: false, record };
   }
@@ -83,6 +97,16 @@ class AttendanceService {
     await snapshot.docs[0].ref.update({
       checkOutTime: firestore.FieldValue.serverTimestamp(),
     });
+
+    // Update parent doc timestamp
+    await firestore()
+      .collection(COLLECTIONS.ATTENDANCE)
+      .doc(dateKey)
+      .set(
+        { date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() },
+        { merge: true },
+      );
+
     console.log('[Attendance] Checked out:', employeeId);
   }
 
@@ -112,6 +136,7 @@ class AttendanceService {
 
   /**
    * Get attendance records for a specific employee (history screen).
+   * Queries the top-level attendance collection — parent docs are written by markCheckIn.
    */
   async getEmployeeHistory(employeeId, limitCount = 30) {
     const results = [];
@@ -165,6 +190,25 @@ class AttendanceService {
       present: records.filter((r) => r.status === ATTENDANCE_STATUS.PRESENT).length,
       late: records.filter((r) => r.status === ATTENDANCE_STATUS.LATE).length,
     };
+  }
+
+  /**
+   * Calculate human-readable duration between check-in and check-out (or now).
+   * @param {Timestamp|Date|string|null} checkInTime
+   * @param {Timestamp|Date|string|null} checkOutTime  — omit/null to use current time
+   * @returns {string|null}  e.g. "2h 34m" or "45m"
+   */
+  getDuration(checkInTime, checkOutTime) {
+    if (!checkInTime) return null;
+    const start = checkInTime?.toDate ? checkInTime.toDate() : new Date(checkInTime);
+    const end = checkOutTime
+      ? checkOutTime?.toDate ? checkOutTime.toDate() : new Date(checkOutTime)
+      : new Date();
+    const mins = Math.floor((end - start) / 60000);
+    if (mins < 0) return null;
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return h > 0 ? `${h}h ${m}m` : `${m}m`;
   }
 }
 

@@ -1,5 +1,5 @@
 import { format, isToday, parseISO } from 'date-fns';
-import { WORK_START_HOUR, ATTENDANCE_STATUS } from './constants';
+import { WORK_START_HOUR, ATTENDANCE_STATUS, COLORS } from './constants';
 
 /**
  * Returns today's date string in YYYY-MM-DD format (used as Firestore doc ID)
@@ -19,7 +19,29 @@ export const formatDate = (dateStr) => {
   try {
     return format(parseISO(dateStr), 'dd MMM yyyy');
   } catch {
-    return dateStr;
+    return dateStr ?? '';
+  }
+};
+
+/**
+ * Format date with day of week: e.g. "Thursday, 26 Mar 2026"
+ */
+export const formatDateLong = (dateStr) => {
+  try {
+    return format(parseISO(dateStr), 'EEEE, dd MMM yyyy');
+  } catch {
+    return dateStr ?? '';
+  }
+};
+
+/**
+ * Format date with short day: e.g. "Thu 26 Mar"
+ */
+export const formatDateShort = (dateStr) => {
+  try {
+    return format(parseISO(dateStr), 'EEE dd MMM');
+  } catch {
+    return dateStr ?? '';
   }
 };
 
@@ -39,12 +61,31 @@ export const getAttendanceStatus = (checkInTimestamp) => {
  */
 export const statusColor = (status) => {
   switch (status) {
-    case ATTENDANCE_STATUS.PRESENT: return '#16A34A';
-    case ATTENDANCE_STATUS.LATE:    return '#D97706';
-    case ATTENDANCE_STATUS.ABSENT:  return '#DC2626';
-    default: return '#64748B';
+    case ATTENDANCE_STATUS.PRESENT: return COLORS.success;
+    case ATTENDANCE_STATUS.LATE:    return COLORS.warning;
+    case ATTENDANCE_STATUS.ABSENT:  return COLORS.error;
+    default: return COLORS.textSecondary;
+  }
+};
+
+export const statusBgColor = (status) => {
+  switch (status) {
+    case ATTENDANCE_STATUS.PRESENT: return COLORS.successLight;
+    case ATTENDANCE_STATUS.LATE:    return COLORS.warningLight;
+    case ATTENDANCE_STATUS.ABSENT:  return COLORS.errorLight;
+    default: return COLORS.border;
   }
 };
 
 export const capitalize = (str = '') =>
   str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
+
+/**
+ * Get initials from a full name (up to 2 chars)
+ */
+export const getInitials = (name = '') => {
+  const parts = name.trim().split(' ').filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+};
