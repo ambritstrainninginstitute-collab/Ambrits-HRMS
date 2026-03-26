@@ -65,11 +65,15 @@ const AdminDashboard = () => {
         ];
 
     for (const perm of perms) {
-      const status = await check(perm);
-      if (status !== RESULTS.GRANTED) {
-        const result = await request(perm);
-        if (result !== RESULTS.GRANTED) return false;
-      }
+      if (!perm) continue;
+      try {
+        const status = await check(perm);
+        if (status === RESULTS.UNAVAILABLE) continue; // API not supported on this Android version — skip
+        if (status !== RESULTS.GRANTED) {
+          const result = await request(perm);
+          if (result !== RESULTS.GRANTED && result !== RESULTS.UNAVAILABLE) return false;
+        }
+      } catch (_) {}
     }
     return true;
   };

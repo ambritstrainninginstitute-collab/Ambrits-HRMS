@@ -75,13 +75,16 @@ const EmployeeDashboard = () => {
         ];
 
     for (const perm of perms) {
-      if (!perm) continue; // skip if permission doesn't exist on this OS version
+      if (!perm) continue;
       try {
         const status = await check(perm);
+        if (status === RESULTS.UNAVAILABLE) continue; // API not supported on this Android version — skip
         if (status !== RESULTS.GRANTED) {
           const result = await request(perm);
-          if (result !== RESULTS.GRANTED && perm !== PERMISSIONS.ANDROID.POST_NOTIFICATIONS) {
-            return false; // only BT + location are strictly required
+          // POST_NOTIFICATIONS and unavailable perms are optional — don't block on them
+          if (result !== RESULTS.GRANTED && result !== RESULTS.UNAVAILABLE &&
+              perm !== PERMISSIONS.ANDROID.POST_NOTIFICATIONS) {
+            return false;
           }
         }
       } catch (_) {}
