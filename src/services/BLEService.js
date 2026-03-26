@@ -1,0 +1,162 @@
+/**
+ * BLEService — handles both sides of proximity attendance:
+ *
+ *  ADMIN SIDE  (beacon / peripheral)
+ *    Android: calls the custom native BLEAdvertiserModule (Kotlin) to advertise
+ *             the company-wide SERVICE_UUID so employee devices can detect it.
+ *    iOS    : uses CBPeripheralManager via the same NativeModule bridge.
+ *             (Requires the native iOS module — see ios/AttendanceApp/BLEAdvertiser.*)
+ *
+ *  EMPLOYEE SIDE (scanner / central)
+ *    Both platforms: react-native-ble-plx scans for the SERVICE_UUID.
+ *    When RSSI >= RSSI_THRESHOLD the device is considered "in range" and
+ *    attendance is automatically marked (handled by AttendanceService).
+ *
+ *  Background scanning on Android is kept alive by react-native-background-actions
+ *  which wraps a Foreground Service so the OS cannot kill it.
+ */
+
+import { BleManager, State } from 'react-native-ble-plx';
+import { NativeModules, Platform } from 'react-native';
+import BackgroundService from 'react-native-background-actions';
+import { BLE_SERVICE_UUID, RSSI_THRESHOLD, SCAN_INTERVAL_MS, SCAN_DURATION_MS } from '../utils/constants';
+
+const { BLEAdvertiser } = NativeModules;
+
+class BLEService {
+  constructor() {
+    this.manager = new BleManager();
+    this.isScanning = false;
+    this.isAdvertising = false;
+    this.onDeviceFoundCallback = null;
+  }
+
+  // ─────────────────────────────────────────────
+  //  ADMIN — start / stop advertising
+  // ─────────────────────────────────────────────
+
+  async startAdvertising() {
+    if (this.isAdvertising) return;
+
+    if (!BLEAdvertiser) {
+      console.warn('BLEAdvertiser native module not available on this platform.');
+      return;
+    }
+
+    try {
+      await BLEAdvertiser.startAdvertising(BLE_SERVICE_UUID);
+      this.isAdvertising = true;
+      console.log('[BLE] Advertising started:', BLE_SERVICE_UUID);
+    } catch (err) {
+      console.error('[BLE] Advertising failed:', err);
+      throw err;
+    }
+  }
+
+  async stopAdvertising() {
+    if (!this.isAdvertising) return;
+
+    try {
+      if (BLEAdvertiser) {
+        await BLEAdvertiser.stopAdvertising();
+      }
+      this.isAdvertising = false;
+      console.log('[BLE] Advertising stopped.');
+    } catch (err) {
+      console.error('[BLE] Stop advertising error:', err);
+    }
+  }
+
+  // ─────────────────────────────────────────────
+  //  EMPLOYEE — start / stop scanning
+  // ─────────────────────────────────────────────
+
+  /**
+   * Start a foreground-service-backed BLE scan loop.
+   * @param {Function} onDeviceFound  Called with (deviceId, rssi) when beacon detected.
+   */
+  async startScanning(onDeviceFound) {
+    if (this.isScanning) return;
+
+    this.onDeviceFoundCallback = onDeviceFound;
+    this.isScanning = true;
+
+    const backgroundOptions = {
+      taskName: 'AttendanceScan',
+      taskTitle: 'Attendance App',
+      taskDesc: 'Scanning for office proximity…',
+      taskIcon: { name: 'ic_launcher', type: 'mipmap' },
+      color: '#2563EB',
+      parameters: { scanIntervalMs: SCAN_INTERVAL_MS },
+    };
+
+    await BackgroundService.start(this._scanLoop.bind(this), backgroundOptions);
+    console.log('[BLE] Background scan started.');
+  }
+
+  async stopScanning() {
+    if (!this.isScanning) return;
+
+    this.manager.stopDeviceScan();
+    await BackgroundService.stop();
+    this.isScanning = false;
+    console.log('[BLE] Scan stopped.');
+  }
+
+  // ─────────────────────────────────────────────
+  //  Internal scan loop (runs inside background task)
+  // ─────────────────────────────────────────────
+
+  async _scanLoop({ scanIntervalMs }) {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+    while (BackgroundService.isRunning()) {
+      await this._doScan();
+      await sleep(scanIntervalMs);
+    }
+  }
+
+  _doScan() {
+    return new Promise((resolve) => {
+      this.manager.startDeviceScan(
+        [BLE_SERVICE_UUID],
+        { allowDuplicates: false },
+        (error, device) => {
+          if (error) {
+            console.warn('[BLE] Scan error:', error.message);
+            resolve();
+            return;
+          }
+
+          if (device && device.rssi !== null && device.rssi >= RSSI_THRESHOLD) {
+            console.log('[BLE] Beacon in range! RSSI:', device.rssi, 'Device:', device.id);
+            if (this.onDeviceFoundCallback) {
+              this.onDeviceFoundCallback(device.id, device.rssi);
+            }
+          }
+        },
+      );
+
+      // Stop the individual scan pass after SCAN_DURATION_MS
+      setTimeout(() => {
+        this.manager.stopDeviceScan();
+        resolve();
+      }, SCAN_DURATION_MS);
+    });
+  }
+
+  // ─────────────────────────────────────────────
+  //  Utility — check Bluetooth state
+  // ─────────────────────────────────────────────
+
+  async isBluetoothOn() {
+    const state = await this.manager.state();
+    return state === State.PoweredOn;
+  }
+
+  destroy() {
+    this.manager.destroy();
+  }
+}
+
+export default new BLEService();

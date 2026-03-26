@@ -1,0 +1,163 @@
+import React, { useState } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity, Switch,
+  StyleSheet, ScrollView, KeyboardAvoidingView,
+  Platform, Alert, ActivityIndicator,
+} from 'react-native';
+import { useAuth } from '../../context/AuthContext';
+import { COLORS } from '../../utils/constants';
+
+const RegisterScreen = ({ navigation }) => {
+  const { register } = useAuth();
+  const [name, setName]           = useState('');
+  const [email, setEmail]         = useState('');
+  const [password, setPassword]   = useState('');
+  const [employeeId, setEmpId]    = useState('');
+  const [isAdmin, setIsAdmin]     = useState(false);
+  const [adminCode, setAdminCode] = useState('');
+  const [loading, setLoading]     = useState(false);
+
+  const handleRegister = async () => {
+    if (!name.trim() || !email.trim() || !password) {
+      Alert.alert('Missing fields', 'Please fill in your name, email and password.');
+      return;
+    }
+    if (password.length < 6) {
+      Alert.alert('Weak password', 'Password must be at least 6 characters.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await register({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        employeeId: employeeId.trim().toUpperCase(),
+        isAdmin,
+        adminCode,
+      });
+    } catch (err) {
+      Alert.alert('Registration failed', err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.flex}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        {/* Back */}
+        <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
+          <Text style={styles.backText}>← Back</Text>
+        </TouchableOpacity>
+
+        <View style={styles.card}>
+          <Text style={styles.title}>Create Account</Text>
+          <Text style={styles.subtitle}>Fill in your details below</Text>
+
+          <Text style={styles.label}>Full Name</Text>
+          <TextInput style={styles.input} placeholder="John Doe"
+            placeholderTextColor={COLORS.textSecondary}
+            value={name} onChangeText={setName} />
+
+          <Text style={styles.label}>Email</Text>
+          <TextInput style={styles.input} placeholder="you@company.com"
+            placeholderTextColor={COLORS.textSecondary}
+            value={email} onChangeText={setEmail}
+            keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
+
+          <Text style={styles.label}>Password</Text>
+          <TextInput style={styles.input} placeholder="Min. 6 characters"
+            placeholderTextColor={COLORS.textSecondary}
+            value={password} onChangeText={setPassword} secureTextEntry />
+
+          <Text style={styles.label}>Employee ID (optional)</Text>
+          <TextInput style={styles.input} placeholder="EMP001"
+            placeholderTextColor={COLORS.textSecondary}
+            value={employeeId} onChangeText={setEmpId} autoCapitalize="characters" />
+
+          {/* Admin toggle */}
+          <View style={styles.row}>
+            <Text style={styles.label}>Register as Admin</Text>
+            <Switch
+              value={isAdmin}
+              onValueChange={setIsAdmin}
+              trackColor={{ false: COLORS.border, true: COLORS.primary }}
+              thumbColor={COLORS.white}
+            />
+          </View>
+
+          {isAdmin && (
+            <>
+              <Text style={styles.label}>Admin Registration Code</Text>
+              <TextInput style={styles.input} placeholder="Enter admin code"
+                placeholderTextColor={COLORS.textSecondary}
+                value={adminCode} onChangeText={setAdminCode} secureTextEntry />
+              <Text style={styles.hint}>
+                Contact your IT department for the admin registration code.
+              </Text>
+            </>
+          )}
+
+          <TouchableOpacity
+            style={[styles.btn, loading && styles.btnDisabled]}
+            onPress={handleRegister}
+            disabled={loading}
+            activeOpacity={0.85}
+          >
+            {loading
+              ? <ActivityIndicator color={COLORS.white} />
+              : <Text style={styles.btnText}>Create Account</Text>
+            }
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.footer}>
+          <Text style={styles.footerText}>Already have an account? </Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Login')}>
+            <Text style={styles.link}>Sign In</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+};
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, backgroundColor: COLORS.background },
+  container: { flexGrow: 1, padding: 24, paddingTop: 60 },
+  back: { marginBottom: 20 },
+  backText: { fontSize: 15, color: COLORS.primary, fontWeight: '600' },
+  card: {
+    backgroundColor: COLORS.card, borderRadius: 20, padding: 24,
+    shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 }, elevation: 3,
+  },
+  title: { fontSize: 22, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
+  subtitle: { fontSize: 14, color: COLORS.textSecondary, marginBottom: 20 },
+  label: { fontSize: 13, fontWeight: '600', color: COLORS.text, marginBottom: 6 },
+  input: {
+    borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 12,
+    paddingHorizontal: 14, paddingVertical: 12, fontSize: 15,
+    color: COLORS.text, marginBottom: 16, backgroundColor: COLORS.background,
+  },
+  row: {
+    flexDirection: 'row', justifyContent: 'space-between',
+    alignItems: 'center', marginBottom: 16,
+  },
+  hint: { fontSize: 12, color: COLORS.textSecondary, marginTop: -10, marginBottom: 16 },
+  btn: {
+    backgroundColor: COLORS.primary, borderRadius: 12,
+    paddingVertical: 15, alignItems: 'center', marginTop: 4,
+  },
+  btnDisabled: { opacity: 0.6 },
+  btnText: { color: COLORS.white, fontSize: 16, fontWeight: '700' },
+  footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
+  footerText: { fontSize: 14, color: COLORS.textSecondary },
+  link: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
+});
+
+export default RegisterScreen;

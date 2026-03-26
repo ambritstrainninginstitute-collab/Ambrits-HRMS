@@ -1,0 +1,7 @@
+// @react-native-firebase auto-initialises from google-services.json (Android)
+// and GoogleService-Info.plist (iOS) — no manual init needed.
+import auth from '@react-native-firebase/auth';
+import firestore from '@react-native-firebase/firestore';
+import messaging from '@react-native-firebase/messaging';
+
+export { auth, firestore, messaging };
