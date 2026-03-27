@@ -282,8 +282,8 @@ const AdminDashboard = () => {
             {/* Stats Row */}
             <View style={styles.statsRow}>
               {[
-                { label: 'Present', value: stats.present, color: COLORS.success, bg: COLORS.successLight, filter: 'working' },
-                { label: 'Late',    value: stats.late,    color: COLORS.warning, bg: COLORS.warningLight, filter: 'working' },
+                { label: 'Present', value: stats.present, color: COLORS.success, bg: COLORS.successLight, filter: 'present_today' },
+                { label: 'Late',    value: stats.late,    color: COLORS.warning, bg: COLORS.warningLight, filter: 'late_today' },
                 { label: 'Total',   value: stats.total,   color: COLORS.primary, bg: COLORS.primaryLight, filter: 'all' },
               ].map(s => (
                 <TouchableOpacity

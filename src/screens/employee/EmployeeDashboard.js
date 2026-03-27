@@ -190,7 +190,10 @@ const EmployeeDashboard = () => {
     setLastRssi(rssi);
     setBeaconInRange(true);
 
-    if (todayRecordRef.current || markingRef.current) return;
+    const currentRecord = todayRecordRef.current;
+    // Skip if there's already an ACTIVE (unclosed) session, or if marking is in progress
+    if (markingRef.current) return;
+    if (currentRecord && !currentRecord.checkOutTime) return;
 
     markingRef.current = true;
     try {
@@ -202,10 +205,17 @@ const EmployeeDashboard = () => {
       );
 
       if (!result.alreadyCheckedIn) {
-        Alert.alert(
-          'Checked In!',
-          `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${formatTime(new Date())}.`,
-        );
+        if (result.reCheckIn) {
+          Alert.alert(
+            'Checked In Again!',
+            `Welcome back ${profile?.name?.split(' ')[0]}. Session ${result.sessionNumber} started at ${formatTime(new Date())}.`,
+          );
+        } else {
+          Alert.alert(
+            'Checked In!',
+            `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${formatTime(new Date())}.`,
+          );
+        }
       }
     } catch (err) {
       console.error('[Dashboard] Mark attendance error:', err);
@@ -216,9 +226,9 @@ const EmployeeDashboard = () => {
 
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
-    // For office-based statuses, verify beacon is actively detected RIGHT NOW
-    if (newStatus === WORK_STATUS.WORKING && (!beaconInRange || !todayRecord)) return;
-    if (newStatus === WORK_STATUS.ON_BREAK && (!beaconInRange || !todayRecord)) return;
+    // Working/Break: beacon must be live AND there must be an active (unclosed) session
+    if (newStatus === WORK_STATUS.WORKING && (!beaconInRange || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.ON_BREAK && (!beaconInRange || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE && todayRecord) return;
 
     setCurrentStatus(newStatus);
@@ -276,21 +286,21 @@ const EmployeeDashboard = () => {
       ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
       : COLORS.border;
 
-  // Status chips configuration — Working/Break require live beacon detection
+  // Status chips — Working/Break require live beacon AND active (unclosed) session
   const statusChips = [
     {
       key: WORK_STATUS.WORKING,
       label: 'Working',
       emoji: '🟢',
-      enabled: !!(beaconInRange && todayRecord),
-      disabledHint: beaconInRange ? 'Check in first' : 'Beacon not detected',
+      enabled: !!(beaconInRange && todayRecord && !checkedOut),
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     {
       key: WORK_STATUS.ON_BREAK,
       label: 'On Break',
       emoji: '🟡',
-      enabled: !!(beaconInRange && todayRecord),
-      disabledHint: beaconInRange ? 'Check in first' : 'Beacon not detected',
+      enabled: !!(beaconInRange && todayRecord && !checkedOut),
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     {
       key: WORK_STATUS.ON_LEAVE,

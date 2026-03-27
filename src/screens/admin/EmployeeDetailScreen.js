@@ -97,10 +97,22 @@ const EmployeeDetailScreen = () => {
     const lateMins = lateByMinutes(item.checkInTime);
     const isLate   = item.status === 'late';
     const hasOut   = !!item.checkOutTime;
-    const wStatus  = item.workStatus ?? null;
 
+    // ── Total duration across all sessions ─────────────────────────────
     let duration = null;
-    if (item.checkInTime && item.checkOutTime) {
+    if (item.sessions && item.sessions.length > 0) {
+      let totalMins = 0;
+      item.sessions.forEach(s => {
+        if (s.checkInTime && s.checkOutTime) {
+          totalMins += Math.floor((new Date(s.checkOutTime) - new Date(s.checkInTime)) / 60000);
+        }
+      });
+      if (totalMins > 0) {
+        const h = Math.floor(totalMins / 60);
+        const m = totalMins % 60;
+        duration = h > 0 ? `${h}h ${m}m` : `${m}m`;
+      }
+    } else if (item.checkInTime && item.checkOutTime) {
       const s = item.checkInTime.toDate ? item.checkInTime.toDate() : new Date(item.checkInTime);
       const e = item.checkOutTime.toDate ? item.checkOutTime.toDate() : new Date(item.checkOutTime);
       const mins = Math.floor((e - s) / 60000);
@@ -111,51 +123,95 @@ const EmployeeDetailScreen = () => {
       }
     }
 
-    // Build timeline events
+    // ── Build timeline events ────────────────────────────────────────────
     const timelineEvents = [];
-    if (item.checkInTime) {
-      timelineEvents.push({
-        type: 'checkin',
-        time: formatTime(item.checkInTime),
-        label: isLate ? 'Checked In  ·  Late' : 'Checked In',
-        color: isLate ? COLORS.warning : COLORS.success,
-        filled: true,
+
+    if (item.sessions && item.sessions.length > 1) {
+      // Multi-session: show each session as its own check-in/out pair
+      item.sessions.forEach((s, idx) => {
+        timelineEvents.push({
+          key: `si_${idx}`,
+          time: s.checkInTime ? formatTime(new Date(s.checkInTime)) : null,
+          label: idx === 0
+            ? (isLate ? 'Checked In · Late' : 'Checked In')
+            : `Re-checked In (Session ${idx + 1})`,
+          color: idx === 0
+            ? (isLate ? COLORS.warning : COLORS.success)
+            : COLORS.primary,
+          filled: true,
+        });
+        if (s.checkOutTime) {
+          timelineEvents.push({
+            key: `so_${idx}`,
+            time: formatTime(new Date(s.checkOutTime)),
+            label: idx < item.sessions.length - 1 ? `Checked Out (Session ${idx + 1})` : (duration ? `Checked Out · ${duration}` : 'Checked Out'),
+            color: COLORS.primary,
+            filled: true,
+          });
+        } else {
+          timelineEvents.push({
+            key: `sa_${idx}`,
+            time: null,
+            label: 'Still Working',
+            color: COLORS.textMuted,
+            filled: false,
+          });
+        }
       });
-    }
-    if (wStatus === 'on_break') {
-      timelineEvents.push({
-        type: 'break',
-        time: null,
-        label: 'On Break',
-        color: COLORS.warning,
-        filled: false,
+    } else if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
+      // Single session with rich statusHistory — show each status change with timestamp
+      const sorted = [...item.statusHistory].sort(
+        (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
+      );
+      sorted.forEach((h, idx) => {
+        if (h.status === 'offline') return; // handled below as checkout
+        timelineEvents.push({
+          key: `sh_${idx}`,
+          time: formatTime(new Date(h.timestamp)),
+          label: idx === 0 && h.status === 'working'
+            ? (isLate ? 'Checked In · Late' : 'Checked In')
+            : workStatusLabel(h.status),
+          color: idx === 0 && h.status === 'working'
+            ? (isLate ? COLORS.warning : COLORS.success)
+            : workStatusColor(h.status),
+          filled: h.status === 'working',
+        });
       });
-    }
-    if (wStatus === 'overtime') {
-      timelineEvents.push({
-        type: 'overtime',
-        time: null,
-        label: 'Overtime',
-        color: COLORS.secondary,
-        filled: false,
-      });
-    }
-    if (hasOut) {
-      timelineEvents.push({
-        type: 'checkout',
-        time: formatTime(item.checkOutTime),
-        label: duration ? `Checked Out  ·  ${duration}` : 'Checked Out',
-        color: COLORS.primary,
-        filled: true,
-      });
-    } else if (item.checkInTime) {
-      timelineEvents.push({
-        type: 'stillin',
-        time: null,
-        label: 'Still Working',
-        color: COLORS.textMuted,
-        filled: false,
-      });
+      // Checkout
+      if (hasOut) {
+        const outEntry = sorted.find(h => h.status === 'offline');
+        timelineEvents.push({
+          key: 'checkout',
+          time: outEntry ? formatTime(new Date(outEntry.timestamp)) : formatTime(item.checkOutTime),
+          label: duration ? `Checked Out · ${duration}` : 'Checked Out',
+          color: COLORS.primary,
+          filled: true,
+        });
+      } else {
+        timelineEvents.push({ key: 'stillin', time: null, label: 'Still Working', color: COLORS.textMuted, filled: false });
+      }
+    } else {
+      // Fallback for old records without statusHistory / sessions
+      if (item.checkInTime) {
+        timelineEvents.push({
+          key: 'checkin',
+          time: formatTime(item.checkInTime),
+          label: isLate ? 'Checked In · Late' : 'Checked In',
+          color: isLate ? COLORS.warning : COLORS.success,
+          filled: true,
+        });
+      }
+      if (hasOut) {
+        timelineEvents.push({
+          key: 'checkout',
+          time: formatTime(item.checkOutTime),
+          label: duration ? `Checked Out · ${duration}` : 'Checked Out',
+          color: COLORS.primary,
+          filled: true,
+        });
+      } else if (item.checkInTime) {
+        timelineEvents.push({ key: 'stillin', time: null, label: 'Still Working', color: COLORS.textMuted, filled: false });
+      }
     }
 
     return (
@@ -186,7 +242,7 @@ const EmployeeDetailScreen = () => {
           {timelineEvents.map((evt, idx) => {
             const isLast = idx === timelineEvents.length - 1;
             return (
-              <View key={evt.type} style={styles.timelineRow}>
+              <View key={evt.key} style={styles.timelineRow}>
                 {/* Left: dot + vertical line */}
                 <View style={styles.timelineLeft}>
                   <View style={[

@@ -12,16 +12,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { firestore } from '../../config/firebase';
+import AttendanceService from '../../services/AttendanceService';
 import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
-import { formatDate, getInitials, workStatusColor, workStatusDot } from '../../utils/helpers';
+import { formatDate, getInitials, workStatusColor, workStatusDot, getTodayKey } from '../../utils/helpers';
 
 const STATUS_FILTERS = [
-  { key: 'all',      label: 'All' },
-  { key: 'working',  label: 'Working' },
-  { key: 'on_break', label: 'On Break' },
-  { key: 'on_leave', label: 'On Leave' },
-  { key: 'overtime', label: 'Overtime' },
-  { key: 'offline',  label: 'Offline' },
+  { key: 'all',           label: 'All' },
+  { key: 'working',       label: 'Working' },
+  { key: 'on_break',      label: 'On Break' },
+  { key: 'on_leave',      label: 'On Leave' },
+  { key: 'overtime',      label: 'Overtime' },
+  { key: 'offline',       label: 'Offline' },
+  { key: 'present_today', label: 'Present Today' },
+  { key: 'late_today',    label: 'Late Today' },
 ];
 
 // Avatar color palette — pick by first char code so same employee always same color
@@ -35,12 +38,22 @@ const EmployeeManagement = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const route = useRoute();
-  const [employees, setEmployees]       = useState([]);
-  const [filtered, setFiltered]         = useState([]);
-  const [search, setSearch]             = useState('');
-  const [loading, setLoading]           = useState(true);
-  const [statusFilter, setStatusFilter] = useState(route.params?.initialFilter ?? 'all');
+  const [employees, setEmployees]           = useState([]);
+  const [filtered, setFiltered]             = useState([]);
+  const [search, setSearch]                 = useState('');
+  const [loading, setLoading]               = useState(true);
+  const [statusFilter, setStatusFilter]     = useState(route.params?.initialFilter ?? 'all');
+  // Map of employeeId → 'present' | 'late' for today's attendance
+  const [todayAttendance, setTodayAttendance] = useState({});
 
+  // React to navigation params changing (e.g. tapping a stat on AdminDashboard)
+  useEffect(() => {
+    if (route.params?.initialFilter !== undefined) {
+      setStatusFilter(route.params.initialFilter);
+    }
+  }, [route.params?.initialFilter]);
+
+  // Subscribe to employee profiles
   useEffect(() => {
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
@@ -59,6 +72,18 @@ const EmployeeManagement = () => {
     return () => unsub();
   }, []);
 
+  // Subscribe to today's attendance records for present_today / late_today filters
+  useEffect(() => {
+    const unsub = AttendanceService.subscribeToDate(getTodayKey(), (records) => {
+      const map = {};
+      records.forEach(r => {
+        if (r.employeeId) map[r.employeeId] = r.status; // 'present' | 'late'
+      });
+      setTodayAttendance(map);
+    });
+    return () => unsub();
+  }, []);
+
   useEffect(() => {
     const q = search.toLowerCase().trim();
     let list = q
@@ -69,15 +94,16 @@ const EmployeeManagement = () => {
         )
       : employees;
 
-    if (statusFilter !== 'all') {
-      list = list.filter(e => {
-        const s = e.currentStatus ?? 'offline';
-        return s === statusFilter;
-      });
+    if (statusFilter === 'present_today') {
+      list = list.filter(e => todayAttendance[e.id] === 'present');
+    } else if (statusFilter === 'late_today') {
+      list = list.filter(e => todayAttendance[e.id] === 'late');
+    } else if (statusFilter !== 'all') {
+      list = list.filter(e => (e.currentStatus ?? 'offline') === statusFilter);
     }
 
     setFiltered(list);
-  }, [search, employees, statusFilter]);
+  }, [search, employees, statusFilter, todayAttendance]);
 
   const confirmRemove = (employee) => {
     Alert.alert(
@@ -211,7 +237,11 @@ const EmployeeManagement = () => {
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>👥</Text>
               <Text style={styles.emptyText}>
-                {search ? 'No employees match your search.' : 'No employees registered yet.'}
+                {search
+                  ? 'No employees match your search.'
+                  : statusFilter !== 'all'
+                    ? `No employees with "${STATUS_FILTERS.find(f => f.key === statusFilter)?.label ?? statusFilter}" status.`
+                    : 'No employees registered yet.'}
               </Text>
               {search ? (
                 <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn}>
