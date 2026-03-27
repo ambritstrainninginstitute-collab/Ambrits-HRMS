@@ -21,6 +21,7 @@ import { firestore } from '../config/firebase';
 import { COLLECTIONS, ATTENDANCE_STATUS } from '../utils/constants';
 import { getTodayKey } from '../utils/helpers';
 import SettingsService from './SettingsService';
+import LeaveService from './LeaveService';
 
 const attendanceRef = (dateKey) =>
   firestore()
@@ -92,6 +93,18 @@ class AttendanceService {
       console.error('[AttendanceService] markCheckIn profile update error:', err.message);
     }
 
+    // ── Late arrival alert ───────────────────────────────────────────────
+    if (status === ATTENDANCE_STATUS.LATE) {
+      const lateByMins = nowMinutes - lateThresholdMinutes;
+      LeaveService.createAdminAlert({
+        type:         'late_arrival',
+        employeeId,
+        employeeName,
+        date:         dateKey,
+        message:      `${employeeName} checked in ${lateByMins} min late`,
+      }).catch(err => console.warn('[AttendanceService] late alert:', err));
+    }
+
     console.log('[Attendance] Checked in:', employeeId, status);
     return { alreadyCheckedIn: false, record };
   }
@@ -114,6 +127,22 @@ class AttendanceService {
 
     const doc = snapshot.docs[0];
     const data = doc.data();
+
+    // ── Early checkout alert ─────────────────────────────────────────────
+    const { minWorkHours } = SettingsService.getSettings();
+    const checkInDate  = data.checkInTime?.toDate?.() ?? new Date(data.checkInTime);
+    const hoursWorked  = (Date.now() - checkInDate.getTime()) / (1000 * 60 * 60);
+    if (hoursWorked < minWorkHours) {
+      const workedMins = Math.round(hoursWorked * 60);
+      const minMins    = Math.round(minWorkHours * 60);
+      LeaveService.createAdminAlert({
+        type:         'early_checkout',
+        employeeId,
+        employeeName: data.employeeName,
+        date:         dateKey,
+        message:      `${data.employeeName} checked out after ${workedMins}m (minimum is ${minMins}m)`,
+      }).catch(err => console.warn('[AttendanceService] early checkout alert:', err));
+    }
 
     // Close the last open session in the sessions array
     const sessions = data.sessions ?? [];
@@ -168,10 +197,23 @@ class AttendanceService {
         .collection('records')
         .where('employeeId', '==', employeeId).limit(1).get();
       if (!snap.empty) {
+        const prevStatus = snap.docs[0].data().workStatus;
         await snap.docs[0].ref.update({
           workStatus: status,
           statusHistory: firestore.FieldValue.arrayUnion({ status, timestamp: nowISO }),
         });
+
+        // ── Client Visit alert (only on transition TO client_visit) ───────
+        if (status === 'client_visit' && prevStatus !== 'client_visit') {
+          const empName = snap.docs[0].data().employeeName ?? 'Unknown';
+          LeaveService.createAdminAlert({
+            type:         'client_visit',
+            employeeId,
+            employeeName: empName,
+            date:         dateKey,
+            message:      `${empName} has left the office for a client visit`,
+          }).catch(err => console.warn('[AttendanceService] client visit alert:', err));
+        }
       }
     } catch (err) {
       console.error('[AttendanceService] updateWorkStatus error:', err.message);

@@ -23,8 +23,15 @@ import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import NotificationService from '../../services/NotificationService';
-import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
+import LeaveService from '../../services/LeaveService';
+import SettingsService from '../../services/SettingsService';
+import { firestore } from '../../config/firebase';
+import { COLORS, ATTENDANCE_STATUS, ROLES } from '../../utils/constants';
 import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusDot, workStatusLabel } from '../../utils/helpers';
+
+// Module-level guard — runs the absent check at most once per calendar day
+// per app session (resets to null on app restart).
+let absentCheckDateKey = null;
 
 const FILTER_OPTIONS = [
   { key: 'all',          label: 'All' },
@@ -70,6 +77,57 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (profile?.id) NotificationService.init(profile.id);
   }, [profile?.id]);
+
+  // ── Absent / no-show check ───────────────────────────────────────────
+  // Runs once per calendar day, 2 hours after office start.
+  // Compares the full employee list against today's check-ins and creates
+  // an admin alert for each employee who hasn't checked in yet.
+  useEffect(() => {
+    const runAbsentCheck = async () => {
+      const dateKey = getTodayKey();
+      if (absentCheckDateKey === dateKey) return; // already ran today
+
+      const { startHour, startMinute } = SettingsService.getSettings();
+      const now     = new Date();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      if (nowMins < startHour * 60 + startMinute + 120) return; // too early
+
+      absentCheckDateKey = dateKey; // claim the slot (optimistic lock)
+      try {
+        const [usersSnap, recordsSnap] = await Promise.all([
+          firestore().collection('users').where('role', '==', ROLES.EMPLOYEE).get(),
+          firestore().collection('attendance').doc(dateKey).collection('records').get(),
+        ]);
+
+        const checkedInIds = new Set(recordsSnap.docs.map(d => d.data().employeeId));
+
+        // Check each absent employee — skip if an alert already exists for today
+        const existingSnap = await firestore()
+          .collection('adminAlerts')
+          .where('type', '==', 'absent')
+          .where('date', '==', dateKey)
+          .get();
+        const alreadyAlerted = new Set(existingSnap.docs.map(d => d.data().employeeId));
+
+        for (const userDoc of usersSnap.docs) {
+          if (checkedInIds.has(userDoc.id))  continue; // checked in — fine
+          if (alreadyAlerted.has(userDoc.id)) continue; // alert already sent
+
+          await LeaveService.createAdminAlert({
+            type:         'absent',
+            employeeId:   userDoc.id,
+            employeeName: userDoc.data().name ?? 'Unknown',
+            date:         dateKey,
+            message:      `${userDoc.data().name ?? 'Unknown'} has not checked in today`,
+          });
+        }
+      } catch (err) {
+        console.warn('[AdminDashboard] absent check error:', err);
+        absentCheckDateKey = null; // reset so it retries next time
+      }
+    };
+    runAbsentCheck();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Real-time attendance listener ────────────────────────────────────
   useEffect(() => {

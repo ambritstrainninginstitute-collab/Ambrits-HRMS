@@ -109,12 +109,29 @@ const RequestsScreen = () => {
   const alertIcon = (type) => ({
     leave_request:     '📋',
     checkout_reminder: '⏰',
+    late_arrival:      '🕐',
+    early_checkout:    '🚪',
+    client_visit:      '🏢',
+    absent:            '❌',
   }[type] ?? '🔔');
 
   const alertTitle = (type) => ({
     leave_request:     'New Leave Request',
     checkout_reminder: 'Overtime — No Checkout',
+    late_arrival:      'Late Arrival',
+    early_checkout:    'Early Checkout',
+    client_visit:      'Employee on Client Visit',
+    absent:            'Employee Absent',
   }[type] ?? 'Alert');
+
+  const alertIconBg = (type) => ({
+    leave_request:     COLORS.primaryLight,
+    checkout_reminder: COLORS.warningLight,
+    late_arrival:      COLORS.warningLight,
+    early_checkout:    COLORS.warningLight,
+    client_visit:      COLORS.infoLight,
+    absent:            COLORS.errorLight,
+  }[type] ?? COLORS.warningLight);
 
   // ── Renderers ─────────────────────────────────────────────────────
 
@@ -214,7 +231,7 @@ const RequestsScreen = () => {
 
   const renderAlert = ({ item }) => (
     <View style={styles.alertCard}>
-      <View style={styles.alertIconWrap}>
+      <View style={[styles.alertIconWrap, { backgroundColor: alertIconBg(item.type) }]}>
         <Text style={styles.alertEmoji}>{alertIcon(item.type)}</Text>
       </View>
       <View style={styles.alertBody}>
