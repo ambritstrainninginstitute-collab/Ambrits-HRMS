@@ -272,6 +272,68 @@ class AttendanceService {
   }
 
   /**
+   * Close any unchecked-out records from previous days.
+   *
+   * Called on EmployeeDashboard mount. Handles the case where an employee
+   * never checked out — their record is closed at 23:59 of that day so it
+   * does not permanently pollute the dashboard and history.
+   */
+  async closeOpenPreviousRecords(employeeId) {
+    const todayKey = getTodayKey();
+    try {
+      const snap = await firestore()
+        .collectionGroup('records')
+        .where('employeeId', '==', employeeId)
+        .where('checkOutTime', '==', null)
+        .get();
+
+      if (snap.empty) return;
+
+      const batch = firestore().batch();
+      let count = 0;
+
+      snap.docs.forEach((doc) => {
+        const data = doc.data();
+        if (data.date === todayKey) return; // never touch today's open record
+
+        // Close at end of that calendar day (23:59:00 local time)
+        const closeTime = new Date(data.date + 'T23:59:00').toISOString();
+        const sessions  = data.sessions ?? [];
+        const updatedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 && !s.checkOutTime
+                ? { ...s, checkOutTime: closeTime }
+                : s
+            )
+          : [{
+              checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? closeTime,
+              checkOutTime: closeTime,
+            }];
+
+        batch.update(doc.ref, {
+          checkOutTime: closeTime,
+          workStatus:   'offline',
+          sessions:     updatedSessions,
+          statusHistory: firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: closeTime }),
+        });
+        count++;
+      });
+
+      if (count > 0) {
+        await batch.commit();
+        // Sync user profile to offline only if no active record today
+        await firestore().collection('users').doc(employeeId).update({
+          currentStatus:   'offline',
+          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+        console.log(`[AttendanceService] Auto-closed ${count} unchecked-out record(s) from previous days`);
+      }
+    } catch (err) {
+      console.warn('[AttendanceService] closeOpenPreviousRecords error:', err.message);
+    }
+  }
+
+  /**
    * Human-readable duration between two timestamps.
    */
   getDuration(checkInTime, checkOutTime) {

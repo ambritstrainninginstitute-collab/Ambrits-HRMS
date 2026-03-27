@@ -81,6 +81,9 @@ const EmployeeDashboard = () => {
 
     NotificationService.init(profile.id);
 
+    // Auto-close any open records from previous days (handles forgotten checkouts)
+    AttendanceService.closeOpenPreviousRecords(profile.id);
+
     const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
       updateTodayRecord(record);
       startDurationTick(record);
@@ -93,34 +96,49 @@ const EmployeeDashboard = () => {
     };
   }, [profile?.id]);
 
-  // ── Overtime detection (fires ONCE when office hours end) ──────────
-  // Uses overtimeScheduledRef so the trigger never re-fires when todayRecord
-  // updates (status changes, breaks, etc.) and never overwrites manual changes.
-  // After being set to Overtime, the employee can freely change their status.
+  // ── Overtime detection (fires ONCE) ────────────────────────────────
+  // Overtime triggers at whichever is LATER:
+  //   a) End of office hours (e.g. 18:00)
+  //   b) Check-in time + minWorkHours (e.g. 11:00 AM + 8h = 19:00)
+  // This ensures a late arrival still completes their minimum hours before
+  // being marked overtime. After firing once, manual status changes are
+  // never overwritten — employees can freely switch to Break / Working etc.
   useEffect(() => {
     if (!todayRecord?.checkInTime || todayRecord.checkOutTime) return;
     if (overtimeScheduledRef.current) return; // already scheduled for today
 
-    const { endHour, endMinute } = SettingsService.getSettings();
+    const { endHour, endMinute, minWorkHours } = SettingsService.getSettings();
     const now          = new Date();
     const endOfOffice  = new Date(now);
     endOfOffice.setHours(endHour, endMinute, 0, 0);
-    const msUntilEnd   = endOfOffice.getTime() - now.getTime();
+
+    // Resolve Firestore Timestamp or ISO string to a JS Date
+    const checkInDate  = todayRecord.checkInTime?.toDate
+      ? todayRecord.checkInTime.toDate()
+      : new Date(todayRecord.checkInTime);
+    const afterMinHours = new Date(checkInDate.getTime() + minWorkHours * 60 * 60 * 1000);
+
+    // Overtime fires at whichever threshold comes later
+    const overtimeAt   = new Date(Math.max(endOfOffice.getTime(), afterMinHours.getTime()));
+
+    // Safety: if overtime would fire after midnight (extreme late check-in), skip
+    const midnight = new Date(now);
+    midnight.setHours(23, 59, 59, 999);
+    if (overtimeAt > midnight) return;
 
     overtimeScheduledRef.current = true;
+    const msUntilOvertime = overtimeAt.getTime() - now.getTime();
 
-    if (msUntilEnd <= 0) {
-      // Already past office end — set overtime once immediately
+    if (msUntilOvertime <= 0) {
       AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
       return;
     }
 
-    // Schedule a single one-shot trigger at the end of office hours
     const t = setTimeout(() => {
       if (todayRecordRef.current && !todayRecordRef.current.checkOutTime) {
         AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
       }
-    }, msUntilEnd);
+    }, msUntilOvertime);
     return () => clearTimeout(t);
   }, [todayRecord?.checkInTime]); // re-run only when check-in time changes (once per day)
 
