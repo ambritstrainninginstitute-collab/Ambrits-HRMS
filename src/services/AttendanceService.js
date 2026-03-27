@@ -296,6 +296,14 @@ class AttendanceService {
         const data = doc.data();
         if (data.date === todayKey) return; // never touch today's open record
 
+        // Safety window: don't close a record whose check-in was within the last
+        // 24 hours — this protects night-shift employees who checked in yesterday
+        // evening and may still be working past midnight.
+        const checkInMs   = data.checkInTime?.toDate?.()?.getTime()
+          ?? (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
+        const hoursElapsed = (Date.now() - checkInMs) / (1000 * 60 * 60);
+        if (hoursElapsed < 24) return;
+
         // Close at end of that calendar day (23:59:00 local time)
         const closeTime = new Date(data.date + 'T23:59:00').toISOString();
         const sessions  = data.sessions ?? [];
