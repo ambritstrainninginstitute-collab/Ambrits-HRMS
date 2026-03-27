@@ -230,46 +230,28 @@ class AttendanceService {
   }
 
   /**
-   * Fetch last N days of attendance for one employee (history / admin detail).
+   * Fetch the last N attendance records for one employee.
    *
-   * All date requests are fired in PARALLEL via Promise.all, reducing load
-   * time from O(N × latency) sequential to O(1 × latency) parallel.
+   * Uses a Firestore Collection Group Query — a SINGLE round-trip across all
+   * /attendance/{date}/records subcollections instead of N parallel date queries.
+   *
+   * Requires a composite index in Firestore:
+   *   Collection group : records
+   *   Fields           : employeeId ASC, checkInTime DESC
+   *   Scope            : Collection group
+   *
+   * See firestore.indexes.json in the project root to deploy via Firebase CLI,
+   * or create it manually in Firebase Console → Firestore → Indexes.
    */
   async getEmployeeHistory(employeeId, limitCount = 30) {
-    const today = new Date();
+    const snap = await firestore()
+      .collectionGroup('records')
+      .where('employeeId', '==', employeeId)
+      .orderBy('checkInTime', 'desc')
+      .limit(limitCount)
+      .get();
 
-    // Build all date keys up-front
-    const dateKeys = [];
-    for (let i = 0; i < limitCount; i++) {
-      const d = new Date(today);
-      d.setDate(today.getDate() - i);
-      dateKeys.push([
-        d.getFullYear(),
-        String(d.getMonth() + 1).padStart(2, '0'),
-        String(d.getDate()).padStart(2, '0'),
-      ].join('-'));
-    }
-
-    // Fire all Firestore requests in parallel
-    const settled = await Promise.all(
-      dateKeys.map(async (dateKey) => {
-        try {
-          const snap = await firestore()
-            .collection(COLLECTIONS.ATTENDANCE)
-            .doc(dateKey)
-            .collection('records')
-            .where('employeeId', '==', employeeId)
-            .limit(1)
-            .get();
-          return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
-        } catch (_) {
-          return null;
-        }
-      })
-    );
-
-    // Filter out days with no record and preserve newest-first order
-    return settled.filter(Boolean);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   }
 
   /**

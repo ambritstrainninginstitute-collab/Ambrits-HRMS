@@ -39,5 +39,11 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
       }
     }
+
+    // Collection group wildcard — required for collectionGroup('records') queries
+    // (lets authenticated users query across all /attendance/*/records subcollections)
+    match /{path=**}/records/{recordId} {
+      allow read: if request.auth != null;
+    }
   }
 }
