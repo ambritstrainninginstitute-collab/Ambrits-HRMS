@@ -1,0 +1,172 @@
+/**
+ * LeaveService — Firestore operations for leave requests and admin alerts.
+ *
+ * Collections:
+ *   /leaveRequests/{id}
+ *     employeeId     : string
+ *     employeeName   : string
+ *     date           : YYYY-MM-DD
+ *     reason         : string
+ *     status         : 'pending' | 'approved' | 'rejected'
+ *     adminRemark    : string | null
+ *     requestedAt    : Timestamp
+ *     resolvedAt     : Timestamp | null
+ *
+ *   /adminAlerts/{id}
+ *     type           : 'leave_request' | 'checkout_reminder'
+ *     employeeId     : string
+ *     employeeName   : string
+ *     date           : YYYY-MM-DD
+ *     message        : string
+ *     leaveRequestId : string | null
+ *     read           : boolean
+ *     createdAt      : Timestamp
+ */
+
+import { firestore } from '../config/firebase';
+
+class LeaveService {
+  // ── Leave Requests ──────────────────────────────────────────────────
+
+  /**
+   * Submit a new leave request and create an admin alert.
+   * Returns the new document ID.
+   */
+  async submitRequest(employeeId, employeeName, date, reason) {
+    const reqRef = firestore().collection('leaveRequests').doc();
+    await reqRef.set({
+      id:          reqRef.id,
+      employeeId,
+      employeeName,
+      date,
+      reason:      reason.trim(),
+      status:      'pending',
+      adminRemark: null,
+      requestedAt: firestore.FieldValue.serverTimestamp(),
+      resolvedAt:  null,
+    });
+    await this.createAdminAlert({
+      type:           'leave_request',
+      employeeId,
+      employeeName,
+      date,
+      message:        `${employeeName} requested leave for ${date}`,
+      leaveRequestId: reqRef.id,
+    });
+    return reqRef.id;
+  }
+
+  /**
+   * Approve or reject a leave request.
+   * Also marks the corresponding leave_request admin alert as read.
+   */
+  async resolveRequest(requestId, status, adminRemark = null) {
+    await firestore().collection('leaveRequests').doc(requestId).update({
+      status,
+      adminRemark:  adminRemark?.trim() || null,
+      resolvedAt:   firestore.FieldValue.serverTimestamp(),
+    });
+    // Mark corresponding leave_request alerts as read
+    const alertSnap = await firestore()
+      .collection('adminAlerts')
+      .where('leaveRequestId', '==', requestId)
+      .get();
+    if (!alertSnap.empty) {
+      const batch = firestore().batch();
+      alertSnap.docs.forEach(d => batch.update(d.ref, { read: true }));
+      await batch.commit();
+    }
+  }
+
+  /** Real-time: all requests ordered newest-first (for admin view) */
+  subscribeAllRequests(callback) {
+    return firestore()
+      .collection('leaveRequests')
+      .orderBy('requestedAt', 'desc')
+      .limit(100)
+      .onSnapshot(
+        snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        err  => { console.error('[LeaveService] subscribeAllRequests:', err); callback([]); },
+      );
+  }
+
+  /** Real-time: count of pending requests (for tab badge) */
+  subscribePendingCount(callback) {
+    return firestore()
+      .collection('leaveRequests')
+      .where('status', '==', 'pending')
+      .onSnapshot(
+        snap => callback(snap.size),
+        _    => callback(0),
+      );
+  }
+
+  /** Real-time: employee's request for a specific date */
+  subscribeEmployeeDateRequest(employeeId, date, callback) {
+    return firestore()
+      .collection('leaveRequests')
+      .where('employeeId', '==', employeeId)
+      .where('date', '==', date)
+      .limit(1)
+      .onSnapshot(
+        snap => callback(snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() }),
+        _    => callback(null),
+      );
+  }
+
+  // ── Admin Alerts ────────────────────────────────────────────────────
+
+  async createAdminAlert({ type, employeeId, employeeName, date, message, leaveRequestId = null }) {
+    await firestore().collection('adminAlerts').add({
+      type,
+      employeeId,
+      employeeName,
+      date,
+      message,
+      leaveRequestId,
+      read:      false,
+      createdAt: firestore.FieldValue.serverTimestamp(),
+    });
+  }
+
+  /** Real-time: unread admin alerts (for Requests screen) */
+  subscribeUnreadAlerts(callback) {
+    return firestore()
+      .collection('adminAlerts')
+      .where('read', '==', false)
+      .orderBy('createdAt', 'desc')
+      .limit(50)
+      .onSnapshot(
+        snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        err  => { console.error('[LeaveService] subscribeUnreadAlerts:', err); callback([]); },
+      );
+  }
+
+  /** Real-time: count of unread alerts (for tab badge) */
+  subscribeUnreadAlertsCount(callback) {
+    return firestore()
+      .collection('adminAlerts')
+      .where('read', '==', false)
+      .onSnapshot(
+        snap => callback(snap.size),
+        _    => callback(0),
+      );
+  }
+
+  async dismissAlert(alertId) {
+    await firestore().collection('adminAlerts').doc(alertId).update({ read: true });
+  }
+
+  async dismissAllAlerts() {
+    const snap = await firestore()
+      .collection('adminAlerts')
+      .where('read', '==', false)
+      .get();
+    if (snap.empty) return;
+    const batch = firestore().batch();
+    snap.docs.forEach(d => batch.update(d.ref, { read: true }));
+    await batch.commit();
+  }
+}
+
+export default new LeaveService();

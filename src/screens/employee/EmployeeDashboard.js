@@ -13,6 +13,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Alert, ScrollView,
   TouchableOpacity, ActivityIndicator, Platform, AppState,
+  Modal, TextInput, KeyboardAvoidingView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
@@ -21,9 +22,10 @@ import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
+import LeaveService from '../../services/LeaveService';
 import NotificationService from '../../services/NotificationService';
 import { COLORS, WORK_STATUS, OFFICE_HOURS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
+import { formatTime, getTodayKey, formatDate, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
 
 const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
@@ -39,10 +41,18 @@ const EmployeeDashboard = () => {
   const [liveDuration, setLiveDuration] = useState(null);
   const [currentStatus, setCurrentStatus] = useState(null);
 
+  const [showLeaveModal,   setShowLeaveModal]   = useState(false);
+  const [leaveReason,      setLeaveReason]      = useState('');
+  const [leaveSubmitting,  setLeaveSubmitting]  = useState(false);
+  const [todayLeaveRequest,setTodayLeaveRequest]= useState(null);
+
   const markingRef           = useRef(false);
   const todayRecordRef       = useRef(null);
   const durationTimer        = useRef(null);
   const overtimeScheduledRef = useRef(false);
+  const overtimeReminderRef  = useRef(null);
+  const prevLeaveStatusRef   = useRef(null);
+  const leaveFirstLoadRef    = useRef(true);
 
   // Sync currentStatus from profile (real-time via AuthContext snapshot)
   useEffect(() => {
@@ -96,6 +106,45 @@ const EmployeeDashboard = () => {
     };
   }, [profile?.id]);
 
+  // ── Subscribe to today's leave request (real-time) ─────────────────
+  // When admin approves/rejects the request, this fires and notifies the employee.
+  useEffect(() => {
+    if (!profile?.id) return;
+    const unsub = LeaveService.subscribeEmployeeDateRequest(
+      profile.id,
+      getTodayKey(),
+      (req) => {
+        if (leaveFirstLoadRef.current) {
+          // First snapshot — just initialise, don't pop alerts
+          prevLeaveStatusRef.current = req?.status ?? null;
+          leaveFirstLoadRef.current  = false;
+          setTodayLeaveRequest(req);
+          return;
+        }
+        const prev = prevLeaveStatusRef.current;
+        prevLeaveStatusRef.current = req?.status ?? null;
+        setTodayLeaveRequest(req);
+
+        if (prev === 'pending' && req?.status === 'approved') {
+          Alert.alert(
+            'Leave Approved',
+            req.adminRemark
+              ? `Your leave has been approved.\n\nAdmin: "${req.adminRemark}"`
+              : 'Your leave request has been approved.',
+          );
+        } else if (prev === 'pending' && req?.status === 'rejected') {
+          Alert.alert(
+            'Leave Not Approved',
+            req.adminRemark
+              ? `Your request was not approved.\n\nAdmin: "${req.adminRemark}"`
+              : 'Your leave request was not approved.',
+          );
+        }
+      },
+    );
+    return () => unsub();
+  }, [profile?.id]);
+
   // ── Overtime detection (fires ONCE) ────────────────────────────────
   // Overtime triggers at whichever is LATER:
   //   a) End of office hours (e.g. 18:00)
@@ -134,10 +183,37 @@ const EmployeeDashboard = () => {
       return;
     }
 
-    const t = setTimeout(() => {
-      if (todayRecordRef.current && !todayRecordRef.current.checkOutTime) {
-        AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
-      }
+    const t = setTimeout(async () => {
+      if (!todayRecordRef.current || todayRecordRef.current.checkOutTime) return;
+
+      AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
+
+      // Schedule a checkout reminder 2 hours after overtime starts
+      if (overtimeReminderRef.current) clearTimeout(overtimeReminderRef.current);
+      overtimeReminderRef.current = setTimeout(async () => {
+        const rec = todayRecordRef.current;
+        if (!rec || rec.checkOutTime) return; // already checked out — no reminder needed
+
+        // Alert employee (visible if app is in foreground)
+        Alert.alert(
+          'Reminder: You Haven\'t Checked Out',
+          'You\'ve been in overtime for over 2 hours. Please check out when you\'re done.',
+          [{ text: 'OK' }],
+        );
+
+        // Create admin alert in Firestore (visible regardless of foreground state)
+        try {
+          await LeaveService.createAdminAlert({
+            type:         'checkout_reminder',
+            employeeId:   profile.id,
+            employeeName: profile.name,
+            date:         getTodayKey(),
+            message:      `${profile.name} has been in overtime for 2+ hours without checking out`,
+          });
+        } catch (err) {
+          console.warn('[Dashboard] overtime reminder alert error:', err);
+        }
+      }, 2 * 60 * 60 * 1000); // 2 hours after overtime starts
     }, msUntilOvertime);
     return () => clearTimeout(t);
   }, [todayRecord?.checkInTime]); // re-run only when check-in time changes (once per day)
@@ -184,7 +260,8 @@ const EmployeeDashboard = () => {
   // The user must explicitly press "Stop Scanning" to end the session.
   useEffect(() => {
     return () => {
-      if (durationTimer.current) clearInterval(durationTimer.current);
+      if (durationTimer.current)       clearInterval(durationTimer.current);
+      if (overtimeReminderRef.current) clearTimeout(overtimeReminderRef.current);
     };
   }, []);
 
@@ -299,6 +376,30 @@ const EmployeeDashboard = () => {
     }
   };
 
+  // ── Submit leave request ─────────────────────────────────────────────
+  const handleSubmitLeave = async () => {
+    if (!leaveReason.trim() || leaveSubmitting) return;
+    setLeaveSubmitting(true);
+    try {
+      await LeaveService.submitRequest(
+        profile.id,
+        profile.name,
+        getTodayKey(),
+        leaveReason.trim(),
+      );
+      setShowLeaveModal(false);
+      setLeaveReason('');
+      Alert.alert(
+        'Request Submitted',
+        'Your leave request has been sent to the admin. You will be notified once it is reviewed.',
+      );
+    } catch (err) {
+      Alert.alert('Error', err?.message ?? 'Could not submit leave request.');
+    } finally {
+      setLeaveSubmitting(false);
+    }
+  };
+
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
     const liveBeacon = BLEService.isBeaconInRange();
@@ -378,6 +479,16 @@ const EmployeeDashboard = () => {
 
   // Status chips
   const inOffice = !!(beaconInRange && todayRecord && !checkedOut);
+
+  // On Leave chip state depends on today's leave request
+  const leaveChip = (() => {
+    const s = todayLeaveRequest?.status;
+    if (s === 'pending')  return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Pending', emoji: '🟡', enabled: false, disabledHint: 'Your request is under review' };
+    if (s === 'approved') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Approved', emoji: '✅', enabled: false, disabledHint: 'Leave approved for today' };
+    if (s === 'rejected') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Rejected', emoji: '🔵', enabled: !todayRecord, disabledHint: 'Checked in — cannot request leave' };
+    return               { key: WORK_STATUS.ON_LEAVE, label: 'On Leave',       emoji: '🔵', enabled: !todayRecord, disabledHint: 'Only when not checked in' };
+  })();
+
   const statusChips = [
     {
       key: WORK_STATUS.WORKING,
@@ -407,13 +518,7 @@ const EmployeeDashboard = () => {
       enabled: inOffice,
       disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
-    {
-      key: WORK_STATUS.ON_LEAVE,
-      label: 'On Leave',
-      emoji: '🔵',
-      enabled: !todayRecord,
-      disabledHint: 'Only when not checked in',
-    },
+    leaveChip,
   ];
 
   const activeStatusColor = workStatusColor(currentStatus);
@@ -503,6 +608,39 @@ const EmployeeDashboard = () => {
           )}
         </View>
 
+        {/* Leave Request Banner */}
+        {todayLeaveRequest && (
+          <View style={[
+            styles.leaveBanner,
+            {
+              borderColor: todayLeaveRequest.status === 'approved' ? COLORS.success
+                : todayLeaveRequest.status === 'rejected' ? COLORS.error
+                : COLORS.warning,
+            },
+          ]}>
+            <Text style={[
+              styles.leaveBannerTitle,
+              {
+                color: todayLeaveRequest.status === 'approved' ? COLORS.success
+                  : todayLeaveRequest.status === 'rejected' ? COLORS.error
+                  : COLORS.warning,
+              },
+            ]}>
+              {todayLeaveRequest.status === 'approved' ? '✅  Leave Approved'
+                : todayLeaveRequest.status === 'rejected' ? '❌  Leave Not Approved'
+                : '⏳  Leave Request Pending'}
+            </Text>
+            <Text style={styles.leaveBannerReason}>{todayLeaveRequest.reason}</Text>
+            {todayLeaveRequest.adminRemark ? (
+              <Text style={styles.leaveBannerRemark}>
+                Admin: "{todayLeaveRequest.adminRemark}"
+              </Text>
+            ) : todayLeaveRequest.status === 'pending' ? (
+              <Text style={styles.leaveBannerHint}>Waiting for admin review…</Text>
+            ) : null}
+          </View>
+        )}
+
         {/* Work Status Chips */}
         <View style={styles.statusChipsCard}>
           <Text style={styles.chipsTitle}>Work Status</Text>
@@ -520,7 +658,23 @@ const EmployeeDashboard = () => {
                   ]}
                   onPress={() => {
                     if (!chip.enabled) {
+                      // For leave chip: show current request details on tap when disabled
+                      if (chip.key === WORK_STATUS.ON_LEAVE && todayLeaveRequest) {
+                        Alert.alert(
+                          'Leave Request',
+                          `Status: ${todayLeaveRequest.status.toUpperCase()}` +
+                          (todayLeaveRequest.adminRemark
+                            ? `\n\nAdmin: "${todayLeaveRequest.adminRemark}"`
+                            : ''),
+                        );
+                        return;
+                      }
                       Alert.alert('Unavailable', chip.disabledHint);
+                      return;
+                    }
+                    // On Leave: show submission modal instead of direct status change
+                    if (chip.key === WORK_STATUS.ON_LEAVE) {
+                      setShowLeaveModal(true);
                       return;
                     }
                     handleStatusChange(chip.key);
@@ -616,6 +770,59 @@ const EmployeeDashboard = () => {
         </View>
 
       </ScrollView>
+
+      {/* ── Leave Request Modal ──────────────────────────────────────── */}
+      <Modal visible={showLeaveModal} transparent animationType="slide">
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.modalOverlay}
+        >
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Request Leave</Text>
+            <Text style={styles.modalDate}>{formatDate(getTodayKey())}</Text>
+
+            <Text style={styles.modalLabel}>REASON FOR LEAVE</Text>
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Please provide a reason for your leave request…"
+              placeholderTextColor={COLORS.textMuted}
+              multiline
+              maxLength={300}
+              value={leaveReason}
+              onChangeText={setLeaveReason}
+              textAlignVertical="top"
+              autoFocus
+            />
+            <Text style={styles.modalCharCount}>{leaveReason.length}/300</Text>
+
+            <View style={styles.modalBtnRow}>
+              <TouchableOpacity
+                style={styles.modalCancelBtn}
+                onPress={() => { setShowLeaveModal(false); setLeaveReason(''); }}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.modalCancelTxt}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.modalSubmitBtn,
+                  (!leaveReason.trim() || leaveSubmitting) && { opacity: 0.5 },
+                ]}
+                onPress={handleSubmitLeave}
+                disabled={!leaveReason.trim() || leaveSubmitting}
+                activeOpacity={0.8}
+              >
+                {leaveSubmitting
+                  ? <ActivityIndicator color={COLORS.white} size="small" />
+                  : <Text style={styles.modalSubmitTxt}>Submit Request</Text>
+                }
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
     </View>
   );
 };
@@ -823,6 +1030,91 @@ const styles = StyleSheet.create({
   },
   infoLabel: { fontSize: 13, color: COLORS.textSecondary },
   infoVal: { fontSize: 13, fontWeight: '600', color: COLORS.text, maxWidth: '55%', textAlign: 'right' },
+
+  // Leave request banner
+  leaveBanner: {
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    padding: 14,
+    marginHorizontal: 16,
+    marginBottom: 12,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  leaveBannerTitle:  { fontSize: 14, fontWeight: '700', marginBottom: 4 },
+  leaveBannerReason: { fontSize: 13, color: COLORS.textSecondary, lineHeight: 18 },
+  leaveBannerRemark: { fontSize: 12, color: COLORS.textSecondary, fontStyle: 'italic', marginTop: 6, lineHeight: 16 },
+  leaveBannerHint:   { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+
+  // Leave request modal
+  modalOverlay: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  modalSheet: {
+    backgroundColor: COLORS.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 24,
+    paddingBottom: 36,
+    elevation: 12,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: -4 },
+  },
+  modalHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: 'center',
+    marginBottom: 20,
+  },
+  modalTitle:     { fontSize: 20, fontWeight: '800', color: COLORS.text, marginBottom: 4 },
+  modalDate:      { fontSize: 13, color: COLORS.textSecondary, marginBottom: 20 },
+  modalLabel:     { fontSize: 11, fontWeight: '700', color: COLORS.textMuted, letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase' },
+  modalInput: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 14,
+    padding: 14,
+    fontSize: 14,
+    color: COLORS.text,
+    minHeight: 100,
+    lineHeight: 20,
+  },
+  modalCharCount: { fontSize: 11, color: COLORS.textMuted, textAlign: 'right', marginTop: 4, marginBottom: 20 },
+  modalBtnRow:    { flexDirection: 'row', gap: 10 },
+  modalCancelBtn: {
+    flex: 1,
+    paddingVertical: 15,
+    borderRadius: 14,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+  },
+  modalCancelTxt: { fontSize: 15, fontWeight: '600', color: COLORS.textSecondary },
+  modalSubmitBtn: {
+    flex: 2,
+    paddingVertical: 15,
+    borderRadius: 14,
+    alignItems: 'center',
+    backgroundColor: COLORS.primary,
+    elevation: 3,
+    shadowColor: COLORS.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  modalSubmitTxt: { fontSize: 15, fontWeight: '700', color: COLORS.white },
 });
 
 export default EmployeeDashboard;

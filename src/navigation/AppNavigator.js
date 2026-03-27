@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 
 import { useAuth } from '../context/AuthContext';
 import { COLORS, ROLES } from '../utils/constants';
+import LeaveService from '../services/LeaveService';
 
 // Auth screens
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -16,6 +17,7 @@ import EmployeeManagement from '../screens/admin/EmployeeManagement';
 import ReportsScreen from '../screens/admin/ReportsScreen';
 import EmployeeDetailScreen from '../screens/admin/EmployeeDetailScreen';
 import AdminSettingsScreen from '../screens/admin/AdminSettingsScreen';
+import RequestsScreen from '../screens/admin/RequestsScreen';
 
 // Employee screens
 import EmployeeDashboard from '../screens/employee/EmployeeDashboard';
@@ -29,6 +31,7 @@ const ICONS = {
   Dashboard: { icon: '📊', label: 'Dashboard' },
   Employees: { icon: '👥', label: 'Employees' },
   Reports:   { icon: '📅', label: 'Reports' },
+  Requests:  { icon: '🔔', label: 'Requests' },
   Settings:  { icon: '⚙️', label: 'Settings' },
   Home:      { icon: '🏠', label: 'Home' },
   History:   { icon: '📋', label: 'History' },
@@ -63,14 +66,37 @@ const tabBarOptions = (route) => ({
 });
 
 // ── Admin tab navigator ───────────────────────────────────────────────
-const AdminTabs = () => (
-  <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
-    <Tab.Screen name="Dashboard" component={AdminDashboard}    options={{ tabBarLabel: 'Dashboard' }} />
-    <Tab.Screen name="Employees" component={EmployeeManagement} options={{ tabBarLabel: 'Employees' }} />
-    <Tab.Screen name="Reports"   component={ReportsScreen}      options={{ tabBarLabel: 'Reports' }} />
-    <Tab.Screen name="Settings"  component={AdminSettingsScreen} options={{ tabBarLabel: 'Settings' }} />
-  </Tab.Navigator>
-);
+const AdminTabs = () => {
+  const [badgeCount, setBadgeCount] = useState(0);
+
+  useEffect(() => {
+    // Track pending leave requests and unread alerts separately so the badge
+    // always reflects the true sum even if one stream updates before the other.
+    let pending = 0;
+    let unread  = 0;
+    const update = () => setBadgeCount(pending + unread);
+
+    const unsubPending = LeaveService.subscribePendingCount(n => { pending = n; update(); });
+    const unsubAlerts  = LeaveService.subscribeUnreadAlertsCount(n => { unread = n; update(); });
+    return () => { unsubPending(); unsubAlerts(); };
+  }, []);
+
+  return (
+    <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
+      <Tab.Screen name="Dashboard" component={AdminDashboard}    options={{ tabBarLabel: 'Dashboard' }} />
+      <Tab.Screen name="Employees" component={EmployeeManagement} options={{ tabBarLabel: 'Employees' }} />
+      <Tab.Screen name="Reports"   component={ReportsScreen}      options={{ tabBarLabel: 'Reports' }} />
+      <Tab.Screen name="Requests"  component={RequestsScreen}
+        options={{
+          tabBarLabel: 'Requests',
+          tabBarBadge: badgeCount > 0 ? badgeCount : undefined,
+          tabBarBadgeStyle: { backgroundColor: COLORS.error, fontSize: 10 },
+        }}
+      />
+      <Tab.Screen name="Settings"  component={AdminSettingsScreen} options={{ tabBarLabel: 'Settings' }} />
+    </Tab.Navigator>
+  );
+};
 
 // ── Admin stack (tabs + push screens) ────────────────────────────────
 const AdminStack = () => (

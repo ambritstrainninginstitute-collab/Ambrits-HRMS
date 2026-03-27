@@ -45,6 +45,13 @@ export const OFFICE_HOURS = {
 // Grace period in minutes before check-in is considered LATE
 export const LATE_GRACE_MINUTES = 15;
 
+// Leave request status values
+export const LEAVE_REQUEST_STATUS = {
+  PENDING:  'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+};
+
 // Work status values
 export const WORK_STATUS = {
   WORKING:      'working',

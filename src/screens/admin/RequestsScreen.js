@@ -1,0 +1,584 @@
+/**
+ * RequestsScreen — Admin screen for leave requests and system alerts.
+ *
+ * Two segments:
+ *   Leave Requests — view, filter and action (approve / reject + optional remark)
+ *   Alerts         — checkout reminders and system notifications
+ */
+
+import React, { useState, useEffect } from 'react';
+import {
+  View, Text, StyleSheet, FlatList, TextInput,
+  TouchableOpacity, ActivityIndicator, ScrollView, Alert,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import LeaveService from '../../services/LeaveService';
+import { COLORS } from '../../utils/constants';
+import { formatDate, formatTime } from '../../utils/helpers';
+
+const FILTER_OPTIONS = [
+  { key: 'pending',  label: 'Pending' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'rejected', label: 'Rejected' },
+  { key: 'all',      label: 'All' },
+];
+
+const RequestsScreen = () => {
+  const insets = useSafeAreaInsets();
+
+  const [segment,     setSegment]     = useState('requests'); // 'requests' | 'alerts'
+  const [requests,    setRequests]    = useState([]);
+  const [alerts,      setAlerts]      = useState([]);
+  const [loading,     setLoading]     = useState(true);
+  const [filter,      setFilter]      = useState('pending');
+  const [expandedId,  setExpandedId]  = useState(null);
+  const [remarks,     setRemarks]     = useState({});  // { [id]: string }
+  const [resolvingId, setResolvingId] = useState(null);
+  const [dismissingId,setDismissingId]= useState(null);
+
+  useEffect(() => {
+    const unsubReq  = LeaveService.subscribeAllRequests(data => {
+      setRequests(data);
+      setLoading(false);
+    });
+    const unsubAlerts = LeaveService.subscribeUnreadAlerts(data => setAlerts(data));
+    return () => { unsubReq(); unsubAlerts(); };
+  }, []);
+
+  const filteredRequests = requests.filter(r =>
+    filter === 'all' ? true : r.status === filter
+  );
+
+  const pendingCount = requests.filter(r => r.status === 'pending').length;
+
+  // ── Handlers ──────────────────────────────────────────────────────
+
+  const handleResolve = async (requestId, status) => {
+    const remark = remarks[requestId] ?? '';
+    setResolvingId(requestId + status);
+    try {
+      await LeaveService.resolveRequest(requestId, status, remark);
+      setExpandedId(null);
+    } catch (err) {
+      Alert.alert('Error', err?.message ?? 'Could not update request.');
+    } finally {
+      setResolvingId(null);
+    }
+  };
+
+  const handleDismissAlert = async (alertId) => {
+    setDismissingId(alertId);
+    try {
+      await LeaveService.dismissAlert(alertId);
+    } catch (err) {
+      console.warn('[RequestsScreen] dismissAlert:', err);
+    } finally {
+      setDismissingId(null);
+    }
+  };
+
+  const handleDismissAll = () => {
+    Alert.alert('Dismiss All', 'Mark all alerts as read?', [
+      { text: 'Cancel' },
+      {
+        text: 'Dismiss All',
+        style: 'destructive',
+        onPress: async () => {
+          try { await LeaveService.dismissAllAlerts(); }
+          catch (err) { Alert.alert('Error', err?.message); }
+        },
+      },
+    ]);
+  };
+
+  // ── Helpers ───────────────────────────────────────────────────────
+
+  const statusColor = (s) => ({
+    pending:  COLORS.warning,
+    approved: COLORS.success,
+    rejected: COLORS.error,
+  }[s] ?? COLORS.textMuted);
+
+  const statusBg = (s) => ({
+    pending:  COLORS.warningLight,
+    approved: COLORS.successLight,
+    rejected: COLORS.errorLight,
+  }[s] ?? COLORS.border);
+
+  const alertIcon = (type) => ({
+    leave_request:     '📋',
+    checkout_reminder: '⏰',
+  }[type] ?? '🔔');
+
+  const alertTitle = (type) => ({
+    leave_request:     'New Leave Request',
+    checkout_reminder: 'Overtime — No Checkout',
+  }[type] ?? 'Alert');
+
+  // ── Renderers ─────────────────────────────────────────────────────
+
+  const renderRequest = ({ item }) => {
+    const isPending  = item.status === 'pending';
+    const isExpanded = expandedId === item.id;
+
+    return (
+      <View style={styles.card}>
+        <View style={[styles.cardBar, { backgroundColor: statusColor(item.status) }]} />
+        <View style={styles.cardBody}>
+
+          {/* Header row */}
+          <View style={styles.cardHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.empName}>{item.employeeName ?? '—'}</Text>
+              <Text style={styles.cardDate}>{formatDate(item.date)}</Text>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: statusBg(item.status) }]}>
+              <Text style={[styles.statusBadgeTxt, { color: statusColor(item.status) }]}>
+                {item.status?.toUpperCase()}
+              </Text>
+            </View>
+          </View>
+
+          {/* Reason */}
+          <View style={styles.reasonBox}>
+            <Text style={styles.fieldLabel}>REASON</Text>
+            <Text style={styles.reasonText}>{item.reason}</Text>
+          </View>
+
+          {/* Admin remark (resolved only) */}
+          {!isPending && item.adminRemark ? (
+            <View style={[styles.remarkBox, { borderColor: statusColor(item.status) + '40' }]}>
+              <Text style={[styles.fieldLabel, { color: statusColor(item.status) }]}>ADMIN REMARK</Text>
+              <Text style={styles.remarkText}>"{item.adminRemark}"</Text>
+            </View>
+          ) : !isPending ? (
+            <Text style={styles.noRemarkTxt}>No remark added.</Text>
+          ) : null}
+
+          {/* Actions (pending only) */}
+          {isPending && (
+            <View style={styles.actionsArea}>
+              <TouchableOpacity
+                style={styles.remarkToggleBtn}
+                onPress={() => setExpandedId(isExpanded ? null : item.id)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.remarkToggleTxt}>
+                  {isExpanded ? '▲  Hide remark' : '▼  Add remark (optional)'}
+                </Text>
+              </TouchableOpacity>
+
+              {isExpanded && (
+                <TextInput
+                  style={styles.remarkInput}
+                  placeholder="Write a remark for the employee…"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={remarks[item.id] ?? ''}
+                  onChangeText={v => setRemarks(prev => ({ ...prev, [item.id]: v }))}
+                  multiline
+                  maxLength={300}
+                />
+              )}
+
+              <View style={styles.btnRow}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.approveBtn]}
+                  onPress={() => handleResolve(item.id, 'approved')}
+                  disabled={!!resolvingId}
+                  activeOpacity={0.8}
+                >
+                  {resolvingId === item.id + 'approved'
+                    ? <ActivityIndicator color={COLORS.white} size="small" />
+                    : <Text style={styles.actionBtnTxt}>✓  Approve</Text>
+                  }
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.rejectBtn]}
+                  onPress={() => handleResolve(item.id, 'rejected')}
+                  disabled={!!resolvingId}
+                  activeOpacity={0.8}
+                >
+                  {resolvingId === item.id + 'rejected'
+                    ? <ActivityIndicator color={COLORS.white} size="small" />
+                    : <Text style={styles.actionBtnTxt}>✕  Reject</Text>
+                  }
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const renderAlert = ({ item }) => (
+    <View style={styles.alertCard}>
+      <View style={styles.alertIconWrap}>
+        <Text style={styles.alertEmoji}>{alertIcon(item.type)}</Text>
+      </View>
+      <View style={styles.alertBody}>
+        <Text style={styles.alertTitle}>{alertTitle(item.type)}</Text>
+        <Text style={styles.alertMessage}>{item.message}</Text>
+        {item.createdAt && (
+          <Text style={styles.alertTime}>{formatTime(item.createdAt)} · {formatDate(item.date)}</Text>
+        )}
+      </View>
+      <TouchableOpacity
+        style={styles.dismissBtn}
+        onPress={() => handleDismissAlert(item.id)}
+        disabled={dismissingId === item.id}
+        activeOpacity={0.7}
+      >
+        {dismissingId === item.id
+          ? <ActivityIndicator color={COLORS.textMuted} size="small" />
+          : <Text style={styles.dismissBtnTxt}>Dismiss</Text>
+        }
+      </TouchableOpacity>
+    </View>
+  );
+
+  // ── Render ────────────────────────────────────────────────────────
+
+  return (
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+
+      {/* Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.title}>Requests</Text>
+          <Text style={styles.subtitle}>Leave requests & alerts</Text>
+        </View>
+        {segment === 'alerts' && alerts.length > 0 && (
+          <TouchableOpacity style={styles.dismissAllBtn} onPress={handleDismissAll} activeOpacity={0.8}>
+            <Text style={styles.dismissAllTxt}>Dismiss all</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Segment control */}
+      <View style={styles.segmentWrap}>
+        {[
+          { key: 'requests', label: 'Leave Requests', badge: pendingCount },
+          { key: 'alerts',   label: 'Alerts',         badge: alerts.length },
+        ].map(seg => (
+          <TouchableOpacity
+            key={seg.key}
+            style={[styles.segBtn, segment === seg.key && styles.segBtnActive]}
+            onPress={() => setSegment(seg.key)}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.segTxt, segment === seg.key && styles.segTxtActive]}>
+              {seg.label}
+            </Text>
+            {seg.badge > 0 && (
+              <View style={[styles.segBadge, segment === seg.key && styles.segBadgeActive]}>
+                <Text style={[styles.segBadgeTxt, segment === seg.key && { color: COLORS.primary }]}>
+                  {seg.badge}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* ── Leave Requests ── */}
+      {segment === 'requests' && (
+        <>
+          {/* Filter pills */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            {FILTER_OPTIONS.map(f => {
+              const count = f.key === 'all'
+                ? requests.length
+                : requests.filter(r => r.status === f.key).length;
+              return (
+                <TouchableOpacity
+                  key={f.key}
+                  style={[styles.pill, filter === f.key && styles.pillActive]}
+                  onPress={() => setFilter(f.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.pillTxt, filter === f.key && styles.pillTxtActive]}>
+                    {f.label} {count > 0 ? `(${count})` : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {loading ? (
+            <View style={styles.center}>
+              <ActivityIndicator color={COLORS.primary} size="large" />
+            </View>
+          ) : filteredRequests.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyIcon}>📋</Text>
+              <Text style={styles.emptyTitle}>No {filter === 'all' ? '' : filter} requests</Text>
+              <Text style={styles.emptyDesc}>
+                {filter === 'pending'
+                  ? 'All leave requests have been reviewed.'
+                  : 'Leave requests will appear here when employees submit them.'}
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={filteredRequests}
+              keyExtractor={item => item.id}
+              renderItem={renderRequest}
+              contentContainerStyle={styles.listContent}
+              showsVerticalScrollIndicator={false}
+            />
+          )}
+        </>
+      )}
+
+      {/* ── Alerts ── */}
+      {segment === 'alerts' && (
+        alerts.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyIcon}>🔔</Text>
+            <Text style={styles.emptyTitle}>No unread alerts</Text>
+            <Text style={styles.emptyDesc}>
+              Overtime reminders and system notifications will appear here.
+            </Text>
+          </View>
+        ) : (
+          <FlatList
+            data={alerts}
+            keyExtractor={item => item.id}
+            renderItem={renderAlert}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          />
+        )
+      )}
+
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  center:    { flex: 1, justifyContent: 'center', alignItems: 'center' },
+
+  header: {
+    backgroundColor: COLORS.card,
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  title:    { fontSize: 20, fontWeight: '800', color: COLORS.text },
+  subtitle: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  dismissAllBtn: {
+    backgroundColor: COLORS.errorLight,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  dismissAllTxt: { fontSize: 13, color: COLORS.error, fontWeight: '600' },
+
+  // Segment
+  segmentWrap: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.card,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    paddingHorizontal: 16,
+    gap: 4,
+  },
+  segBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 14,
+    gap: 6,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  segBtnActive: { borderBottomColor: COLORS.primary },
+  segTxt:       { fontSize: 13, fontWeight: '600', color: COLORS.textMuted },
+  segTxtActive: { color: COLORS.primary },
+  segBadge: {
+    backgroundColor: COLORS.border,
+    borderRadius: 10,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  segBadgeActive: { backgroundColor: COLORS.primaryLight },
+  segBadgeTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
+
+  // Filter pills
+  filterRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  pill: {
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+  },
+  pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  pillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  pillTxtActive: { color: COLORS.white },
+
+  listContent: { padding: 16, paddingBottom: 40 },
+
+  // Request card
+  card: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.card,
+    borderRadius: 16,
+    marginBottom: 12,
+    overflow: 'hidden',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  cardBar:  { width: 4 },
+  cardBody: { flex: 1, padding: 16 },
+
+  cardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  empName:  { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  cardDate: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+
+  statusBadge: {
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    alignSelf: 'flex-start',
+  },
+  statusBadgeTxt: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+
+  fieldLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+    letterSpacing: 0.5,
+    marginBottom: 4,
+    textTransform: 'uppercase',
+  },
+
+  reasonBox: {
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+  },
+  reasonText: { fontSize: 13, color: COLORS.text, lineHeight: 18 },
+
+  remarkBox: {
+    backgroundColor: COLORS.background,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+  },
+  remarkText:   { fontSize: 13, color: COLORS.textSecondary, fontStyle: 'italic', lineHeight: 18 },
+  noRemarkTxt:  { fontSize: 12, color: COLORS.textMuted, fontStyle: 'italic', marginBottom: 4 },
+
+  actionsArea:     { marginTop: 4 },
+  remarkToggleBtn: { paddingVertical: 6, alignSelf: 'flex-start' },
+  remarkToggleTxt: { fontSize: 12, color: COLORS.primary, fontWeight: '600' },
+  remarkInput: {
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    padding: 10,
+    fontSize: 13,
+    color: COLORS.text,
+    marginTop: 6,
+    marginBottom: 10,
+    minHeight: 70,
+    textAlignVertical: 'top',
+  },
+
+  btnRow:     { flexDirection: 'row', gap: 8, marginTop: 4 },
+  actionBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 10,
+    alignItems: 'center',
+    elevation: 2,
+  },
+  approveBtn:   { backgroundColor: COLORS.success, shadowColor: COLORS.success, shadowOpacity: 0.3, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  rejectBtn:    { backgroundColor: COLORS.error,   shadowColor: COLORS.error,   shadowOpacity: 0.3, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  actionBtnTxt: { color: COLORS.white, fontSize: 13, fontWeight: '700' },
+
+  // Alert card
+  alertCard: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    marginBottom: 10,
+    padding: 14,
+    alignItems: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  alertIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.warningLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  alertEmoji:   { fontSize: 20 },
+  alertBody:    { flex: 1 },
+  alertTitle:   { fontSize: 13, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
+  alertMessage: { fontSize: 12, color: COLORS.textSecondary, lineHeight: 16 },
+  alertTime:    { fontSize: 11, color: COLORS.textMuted, marginTop: 4 },
+
+  dismissBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: COLORS.background,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginLeft: 10,
+  },
+  dismissBtnTxt: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
+
+  // Empty state
+  emptyState: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 40,
+    paddingTop: 80,
+  },
+  emptyIcon:  { fontSize: 48, marginBottom: 16 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text, marginBottom: 8, textAlign: 'center' },
+  emptyDesc:  { fontSize: 13, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 19 },
+});
+
+export default RequestsScreen;
