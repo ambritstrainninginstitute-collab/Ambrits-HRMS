@@ -77,7 +77,7 @@ const AdminDashboard = () => {
       setRecords(data ?? []);
       setStats({
         total:   data?.length ?? 0,
-        present: data?.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length ?? 0,
+        present: data?.length ?? 0,   // all who checked in are "present" (includes late)
         late:    data?.filter(r => r.status === ATTENDANCE_STATUS.LATE).length ?? 0,
       });
     });

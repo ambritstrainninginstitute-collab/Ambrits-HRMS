@@ -61,7 +61,7 @@ export const AuthProvider = ({ children }) => {
     await auth().signInWithEmailAndPassword(email, password);
   };
 
-  const register = async ({ name, email, password, employeeId, isAdmin, adminCode }) => {
+  const register = async ({ name, email, password, employeeId, phone, jobTitle, department, isAdmin, adminCode }) => {
     if (isAdmin) {
       const configDoc = await firestore().collection('config').doc('adminCode').get();
       const validCode = configDoc.exists ? configDoc.data().value : 'ADMIN2024';
@@ -78,6 +78,9 @@ export const AuthProvider = ({ children }) => {
       email,
       role: isAdmin ? ROLES.ADMIN : ROLES.EMPLOYEE,
       employeeId: employeeId || newUser.uid.slice(0, 8).toUpperCase(),
+      phone: phone || null,
+      jobTitle: jobTitle || null,
+      department: department || null,
       fcmToken: null,
       createdAt: firestore.FieldValue.serverTimestamp(),
     });

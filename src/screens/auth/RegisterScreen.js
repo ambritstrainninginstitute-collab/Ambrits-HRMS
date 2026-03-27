@@ -13,6 +13,9 @@ const RegisterScreen = ({ navigation }) => {
   const [email, setEmail]         = useState('');
   const [password, setPassword]   = useState('');
   const [employeeId, setEmpId]    = useState('');
+  const [phone, setPhone]         = useState('');
+  const [jobTitle, setJobTitle]   = useState('');
+  const [department, setDept]     = useState('');
   const [isAdmin, setIsAdmin]     = useState(false);
   const [adminCode, setAdminCode] = useState('');
   const [loading, setLoading]     = useState(false);
@@ -33,6 +36,9 @@ const RegisterScreen = ({ navigation }) => {
         email: email.trim().toLowerCase(),
         password,
         employeeId: employeeId.trim().toUpperCase(),
+        phone: phone.trim(),
+        jobTitle: jobTitle.trim(),
+        department: department.trim(),
         isAdmin,
         adminCode,
       });
@@ -58,18 +64,18 @@ const RegisterScreen = ({ navigation }) => {
           <Text style={styles.title}>Create Account</Text>
           <Text style={styles.subtitle}>Fill in your details below</Text>
 
-          <Text style={styles.label}>Full Name</Text>
+          <Text style={styles.label}>Full Name *</Text>
           <TextInput style={styles.input} placeholder="John Doe"
             placeholderTextColor={COLORS.textSecondary}
             value={name} onChangeText={setName} />
 
-          <Text style={styles.label}>Email</Text>
+          <Text style={styles.label}>Email *</Text>
           <TextInput style={styles.input} placeholder="you@company.com"
             placeholderTextColor={COLORS.textSecondary}
             value={email} onChangeText={setEmail}
             keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
 
-          <Text style={styles.label}>Password</Text>
+          <Text style={styles.label}>Password *</Text>
           <TextInput style={styles.input} placeholder="Min. 6 characters"
             placeholderTextColor={COLORS.textSecondary}
             value={password} onChangeText={setPassword} secureTextEntry />
@@ -78,6 +84,22 @@ const RegisterScreen = ({ navigation }) => {
           <TextInput style={styles.input} placeholder="EMP001"
             placeholderTextColor={COLORS.textSecondary}
             value={employeeId} onChangeText={setEmpId} autoCapitalize="characters" />
+
+          <Text style={styles.label}>Phone Number</Text>
+          <TextInput style={styles.input} placeholder="+1 234 567 8900"
+            placeholderTextColor={COLORS.textSecondary}
+            value={phone} onChangeText={setPhone}
+            keyboardType="phone-pad" />
+
+          <Text style={styles.label}>Job Title / Role</Text>
+          <TextInput style={styles.input} placeholder="e.g. Software Engineer"
+            placeholderTextColor={COLORS.textSecondary}
+            value={jobTitle} onChangeText={setJobTitle} />
+
+          <Text style={styles.label}>Department</Text>
+          <TextInput style={styles.input} placeholder="e.g. Engineering"
+            placeholderTextColor={COLORS.textSecondary}
+            value={department} onChangeText={setDept} />
 
           {/* Admin toggle */}
           <View style={styles.row}>

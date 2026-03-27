@@ -1,32 +1,119 @@
 /**
  * ReportsScreen — Admin screen
- * Pick any date and see the full attendance report for that day.
- * Features: date navigation, summary cards, avg duration, full record list.
+ * Date-wise attendance report with:
+ *   - Date navigation
+ *   - Summary cards (Total, Present, Late, Avg Duration)
+ *   - Filter bar (All / Present / Late)
+ *   - Per-record: name, phone, department, job title, check-in/out, working hours, break time, total time
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
-  TouchableOpacity, ActivityIndicator,
+  TouchableOpacity, ActivityIndicator, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format, subDays, addDays } from 'date-fns';
 
+import { firestore } from '../../config/firebase';
 import AttendanceService from '../../services/AttendanceService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
 import { formatTime, formatDate, statusColor, statusBgColor } from '../../utils/helpers';
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function fmtMins(mins) {
+  if (!mins || mins <= 0) return '—';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+/**
+ * Compute working hours and break time from a single attendance record.
+ * Uses `sessions[]` for total office time and `statusHistory[]` for break slices.
+ */
+function computeWorkBreak(record) {
+  const sessions       = record.sessions ?? [];
+  const statusHistory  = record.statusHistory ?? [];
+  const now            = new Date();
+
+  // Total time in office = sum of all session durations
+  let totalMins = 0;
+  if (sessions.length > 0) {
+    for (const s of sessions) {
+      if (!s.checkInTime) continue;
+      const inT  = new Date(s.checkInTime);
+      const outT = s.checkOutTime
+        ? new Date(s.checkOutTime)
+        : (record.checkOutTime ? null : now);  // open session uses now
+      if (!outT) continue;
+      const diff = Math.floor((outT - inT) / 60000);
+      if (diff > 0) totalMins += diff;
+    }
+  } else {
+    // Fallback: no sessions array (legacy record)
+    if (record.checkInTime) {
+      const inT  = record.checkInTime?.toDate ? record.checkInTime.toDate() : new Date(record.checkInTime);
+      const outT = record.checkOutTime
+        ? (record.checkOutTime?.toDate ? record.checkOutTime.toDate() : new Date(record.checkOutTime))
+        : now;
+      totalMins = Math.max(0, Math.floor((outT - inT) / 60000));
+    }
+  }
+
+  // Break time from statusHistory on_break → next entry transitions
+  let breakMins = 0;
+  if (statusHistory.length > 1) {
+    const sorted = [...statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i].status === 'on_break') {
+        const breakStart = new Date(sorted[i].timestamp);
+        const breakEnd   = sorted[i + 1] ? new Date(sorted[i + 1].timestamp) : now;
+        const diff = Math.floor((breakEnd - breakStart) / 60000);
+        if (diff > 0) breakMins += diff;
+      }
+    }
+  }
+
+  breakMins = Math.max(0, Math.min(breakMins, totalMins));
+  const workMins = Math.max(0, totalMins - breakMins);
+  return { totalMins, breakMins, workMins };
+}
+
+// ── Filter options ─────────────────────────────────────────────────────────────
+const FILTER_OPTIONS = [
+  { key: 'all',     label: 'All' },
+  { key: 'present', label: 'Present' },
+  { key: 'late',    label: 'Late' },
+];
+
+// ── Component ──────────────────────────────────────────────────────────────────
 const ReportsScreen = () => {
   const insets = useSafeAreaInsets();
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [records, setRecords]           = useState([]);
   const [loading, setLoading]           = useState(false);
   const [error, setError]               = useState(null);
+  const [employeeMap, setEmployeeMap]   = useState({});
+  const [activeFilter, setActiveFilter] = useState('all');
 
-  const dateKey    = format(selectedDate, 'yyyy-MM-dd');
-  const todayKey   = format(new Date(), 'yyyy-MM-dd');
-  const isFuture   = dateKey >= todayKey;
+  const dateKey  = format(selectedDate, 'yyyy-MM-dd');
+  const todayKey = format(new Date(), 'yyyy-MM-dd');
+  const isFuture = dateKey >= todayKey;
 
+  // Load all employee profiles once for phone/dept/role lookup
+  useEffect(() => {
+    firestore().collection('users').get()
+      .then(snap => {
+        const map = {};
+        snap.docs.forEach(d => { map[d.id] = d.data(); });
+        setEmployeeMap(map);
+      })
+      .catch(() => {});
+  }, []);
+
+  // Subscribe to attendance records for selected date
   useEffect(() => {
     setLoading(true);
     setError(null);
@@ -50,11 +137,9 @@ const ReportsScreen = () => {
   };
 
   const summary = useMemo(() => {
-    const present = records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
-    const late    = records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
-    const total   = records.length;
+    const late  = records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
+    const total = records.length;
 
-    // Avg duration for records that have both timestamps
     const durations = records
       .filter(r => r.checkInTime && r.checkOutTime)
       .map(r => {
@@ -66,54 +151,98 @@ const ReportsScreen = () => {
     let avgDuration = '—';
     if (durations.length > 0) {
       const avg = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
-      const h = Math.floor(avg / 60);
-      const m = avg % 60;
-      avgDuration = h > 0 ? `${h}h ${m}m` : `${m}m`;
+      avgDuration = fmtMins(avg);
     }
 
-    return { present, late, total, avgDuration };
+    return { present: total, late, total, avgDuration };
   }, [records]);
 
+  const filteredRecords = useMemo(() => {
+    if (activeFilter === 'all') return records;
+    return records.filter(r => r.status === activeFilter);
+  }, [records, activeFilter]);
+
   const renderRecord = ({ item, index }) => {
-    const color    = statusColor(item.status);
-    const bgColor  = statusBgColor(item.status);
-    const duration = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
+    const color   = statusColor(item.status);
+    const bgColor = statusBgColor(item.status);
+    const emp     = employeeMap[item.employeeId] ?? {};
+    const { totalMins, breakMins, workMins } = computeWorkBreak(item);
 
     return (
-      <View style={styles.row}>
-        <View style={[styles.rowLeftBar, { backgroundColor: color }]} />
-        <View style={styles.rowBody}>
-          <View style={styles.rowTopLine}>
-            <Text style={styles.rowIndex}>{index + 1}</Text>
-            <Text style={styles.rowName}>{item.employeeName ?? '—'}</Text>
+      <View style={styles.card}>
+        <View style={[styles.cardLeftBar, { backgroundColor: color }]} />
+        <View style={styles.cardBody}>
+          {/* Top row: name + badge */}
+          <View style={styles.topRow}>
+            <View style={styles.nameBlock}>
+              <Text style={styles.cardIndex}>{index + 1}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardName}>{item.employeeName ?? '—'}</Text>
+                {(emp.jobTitle || emp.department) ? (
+                  <Text style={styles.cardRole}>
+                    {[emp.jobTitle, emp.department].filter(Boolean).join(' · ')}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
             <View style={[styles.badge, { backgroundColor: bgColor }]}>
               <Text style={[styles.badgeTxt, { color }]}>
                 {item.status?.toUpperCase() ?? '—'}
               </Text>
             </View>
           </View>
-          <Text style={styles.rowMeta}>ID: {item.employeeId ?? '—'}</Text>
-          <View style={styles.rowTimesRow}>
-            <View style={styles.rowTimeItem}>
-              <Text style={styles.rowTimeLbl}>In</Text>
-              <Text style={[styles.rowTimeVal, { color: COLORS.success }]}>
+
+          {/* Meta: ID + phone */}
+          <View style={styles.metaRow}>
+            <Text style={styles.metaTxt}>ID: {emp.employeeId ?? item.employeeId?.slice(0, 8) ?? '—'}</Text>
+            {emp.phone ? (
+              <Text style={styles.metaTxt}>📞 {emp.phone}</Text>
+            ) : null}
+          </View>
+
+          {/* Times row */}
+          <View style={styles.timesRow}>
+            <View style={styles.timeItem}>
+              <Text style={styles.timeLbl}>Check In</Text>
+              <Text style={[styles.timeVal, { color: COLORS.success }]}>
                 {formatTime(item.checkInTime)}
               </Text>
             </View>
             <View style={styles.timeDivider} />
-            <View style={styles.rowTimeItem}>
-              <Text style={styles.rowTimeLbl}>Out</Text>
-              <Text style={styles.rowTimeVal}>
+            <View style={styles.timeItem}>
+              <Text style={styles.timeLbl}>Check Out</Text>
+              <Text style={styles.timeVal}>
                 {item.checkOutTime ? formatTime(item.checkOutTime) : '—'}
               </Text>
             </View>
             <View style={styles.timeDivider} />
-            <View style={styles.rowTimeItem}>
-              <Text style={styles.rowTimeLbl}>Duration</Text>
-              <Text style={[styles.rowTimeVal, { color: COLORS.primary }]}>
-                {duration ?? '—'}
+            <View style={styles.timeItem}>
+              <Text style={styles.timeLbl}>Total</Text>
+              <Text style={[styles.timeVal, { color: COLORS.primary }]}>
+                {fmtMins(totalMins)}
               </Text>
             </View>
+          </View>
+
+          {/* Hours row */}
+          <View style={styles.hoursRow}>
+            <View style={styles.hourItem}>
+              <View style={[styles.hourDot, { backgroundColor: COLORS.success }]} />
+              <Text style={styles.hourLbl}>Working</Text>
+              <Text style={[styles.hourVal, { color: COLORS.success }]}>{fmtMins(workMins)}</Text>
+            </View>
+            <View style={styles.hourItem}>
+              <View style={[styles.hourDot, { backgroundColor: COLORS.warning }]} />
+              <Text style={styles.hourLbl}>Break</Text>
+              <Text style={[styles.hourVal, { color: COLORS.warning }]}>{fmtMins(breakMins)}</Text>
+            </View>
+            {(item.sessions?.length ?? 0) > 1 && (
+              <View style={styles.hourItem}>
+                <View style={[styles.hourDot, { backgroundColor: COLORS.info }]} />
+                <Text style={styles.hourLbl}>Sessions</Text>
+                <Text style={[styles.hourVal, { color: COLORS.info }]}>{item.sessions.length}</Text>
+              </View>
+            )}
           </View>
         </View>
       </View>
@@ -164,6 +293,31 @@ const ReportsScreen = () => {
         ))}
       </View>
 
+      {/* Filter bar */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterContent}
+        style={styles.filterBar}
+      >
+        {FILTER_OPTIONS.map(opt => {
+          const isActive = activeFilter === opt.key;
+          return (
+            <TouchableOpacity
+              key={opt.key}
+              style={[styles.filterPill, isActive && styles.filterPillActive]}
+              onPress={() => setActiveFilter(opt.key)}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+                {opt.label}
+                {opt.key !== 'all' && ` (${opt.key === 'late' ? summary.late : summary.present - summary.late})`}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+
       {/* Records */}
       {error ? (
         <View style={styles.empty}>
@@ -176,10 +330,18 @@ const ReportsScreen = () => {
         </View>
       ) : (
         <FlatList
-          data={records}
+          data={filteredRecords}
           keyExtractor={item => item.id ?? Math.random().toString()}
           renderItem={renderRecord}
           contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <View style={styles.listHeader}>
+              <Text style={styles.listHeaderTxt}>
+                {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''}
+                {activeFilter !== 'all' ? ` · ${FILTER_OPTIONS.find(o => o.key === activeFilter)?.label}` : ''}
+              </Text>
+            </View>
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>📅</Text>
@@ -218,84 +380,89 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   arrow: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: 40, height: 40, borderRadius: 12,
     backgroundColor: COLORS.card,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    elevation: 1,
+    justifyContent: 'center', alignItems: 'center',
+    borderWidth: 1, borderColor: COLORS.border, elevation: 1,
   },
   arrowDisabled: { opacity: 0.4 },
   arrowTxt: { fontSize: 24, color: COLORS.primary, fontWeight: '600', lineHeight: 28 },
   dateLabelWrap: { alignItems: 'center', flex: 1 },
   dateLabel: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   todayBadge: {
-    marginTop: 4,
-    backgroundColor: COLORS.primaryLight,
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    marginTop: 4, backgroundColor: COLORS.primaryLight,
+    borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2,
   },
   todayBadgeTxt: { fontSize: 10, fontWeight: '700', color: COLORS.primary, textTransform: 'uppercase' },
 
-  summaryRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    marginBottom: 12,
-    gap: 8,
-  },
-  summaryCard: {
-    flex: 1,
-    borderRadius: 12,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
+  summaryRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 4, gap: 8 },
+  summaryCard: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   summaryVal: { fontSize: 16, fontWeight: '800' },
   summaryLbl: { fontSize: 9, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3, textAlign: 'center' },
 
-  loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  filterBar: { marginBottom: 4 },
+  filterContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  filterPill: {
+    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
+    backgroundColor: COLORS.card, borderWidth: 1.5, borderColor: COLORS.border,
+  },
+  filterPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
+  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  filterPillTxtActive: { color: COLORS.white },
 
+  listHeader: { paddingHorizontal: 16, paddingBottom: 8 },
+  listHeaderTxt: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
+
+  loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   listContent: { paddingHorizontal: 16, paddingBottom: 32 },
-  row: {
+
+  // Record card
+  card: {
     flexDirection: 'row',
     backgroundColor: COLORS.card,
-    borderRadius: 14,
-    marginBottom: 10,
+    borderRadius: 16,
+    marginBottom: 12,
     overflow: 'hidden',
     elevation: 2,
     shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
   },
-  rowLeftBar: { width: 4 },
-  rowBody: { flex: 1, padding: 14 },
-  rowTopLine: { flexDirection: 'row', alignItems: 'center', marginBottom: 3 },
-  rowIndex: { fontSize: 12, color: COLORS.textMuted, width: 22, fontWeight: '600' },
-  rowName: { flex: 1, fontSize: 14, fontWeight: '700', color: COLORS.text, marginRight: 8 },
-  rowMeta: { fontSize: 11, color: COLORS.textSecondary, marginBottom: 10 },
+  cardLeftBar: { width: 4 },
+  cardBody: { flex: 1, padding: 14 },
 
-  badge: {
-    borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 },
+  nameBlock: { flexDirection: 'row', alignItems: 'flex-start', flex: 1, marginRight: 8 },
+  cardIndex: { fontSize: 12, color: COLORS.textMuted, width: 22, fontWeight: '600', paddingTop: 2 },
+  cardName: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  cardRole: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
+
+  badge: { borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
   badgeTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
 
-  rowTimesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+  metaRow: { flexDirection: 'row', gap: 16, marginBottom: 10 },
+  metaTxt: { fontSize: 11, color: COLORS.textSecondary },
+
+  timesRow: {
+    flexDirection: 'row', alignItems: 'center',
+    borderTopWidth: 1, borderTopColor: COLORS.border,
+    paddingTop: 10, marginBottom: 10,
+  },
+  timeItem: { flex: 1, alignItems: 'center' },
+  timeDivider: { width: 1, height: 26, backgroundColor: COLORS.border },
+  timeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
+  timeVal: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+
+  hoursRow: {
+    flexDirection: 'row', gap: 12,
+    borderTopWidth: 1, borderTopColor: COLORS.border,
     paddingTop: 10,
   },
-  rowTimeItem: { flex: 1, alignItems: 'center' },
-  timeDivider: { width: 1, height: 26, backgroundColor: COLORS.border },
-  rowTimeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
-  rowTimeVal: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+  hourItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  hourDot: { width: 8, height: 8, borderRadius: 4 },
+  hourLbl: { fontSize: 11, color: COLORS.textSecondary },
+  hourVal: { fontSize: 12, fontWeight: '700' },
 
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },
