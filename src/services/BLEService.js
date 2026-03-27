@@ -27,8 +27,8 @@ import { BLE_SERVICE_UUID, RSSI_THRESHOLD, SCAN_INTERVAL_MS, SCAN_DURATION_MS } 
 
 const { BLEAdvertiser } = NativeModules;
 
-// How long (ms) with no beacon detected before firing onBeaconLost
-const BEACON_LOST_TIMEOUT_MS = 60000;
+// How long (ms) with no beacon detected before firing onBeaconLost (triggers auto-checkout)
+const BEACON_LOST_TIMEOUT_MS = 30000;
 
 class BLEService {
   constructor() {

@@ -114,7 +114,7 @@ const EmployeeDashboard = () => {
     const pollId = setInterval(() => {
       const live = BLEService.isBeaconInRange();
       setBeaconInRange(live);
-    }, 3000);
+    }, 1500);
     return () => clearInterval(pollId);
   }, [scanning]);
 
