@@ -129,18 +129,19 @@ class AttendanceService {
     const data = doc.data();
 
     // ── Early checkout alert ─────────────────────────────────────────────
-    const { minWorkHours } = SettingsService.getSettings();
-    const checkInDate  = data.checkInTime?.toDate?.() ?? new Date(data.checkInTime);
-    const hoursWorked  = (Date.now() - checkInDate.getTime()) / (1000 * 60 * 60);
-    if (hoursWorked < minWorkHours) {
-      const workedMins = Math.round(hoursWorked * 60);
-      const minMins    = Math.round(minWorkHours * 60);
+    // Fires if the employee checks out before the office end time.
+    const { endHour, endMinute } = SettingsService.getSettings();
+    const now          = new Date();
+    const nowMins      = now.getHours() * 60 + now.getMinutes();
+    const officeEndMin = endHour * 60 + endMinute;
+    if (nowMins < officeEndMin) {
+      const remainingMins = officeEndMin - nowMins;
       LeaveService.createAdminAlert({
         type:         'early_checkout',
         employeeId,
         employeeName: data.employeeName,
         date:         dateKey,
-        message:      `${data.employeeName} checked out after ${workedMins}m (minimum is ${minMins}m)`,
+        message:      `${data.employeeName} checked out ${remainingMins} min before end of shift`,
       }).catch(err => console.warn('[AttendanceService] early checkout alert:', err));
     }
 
