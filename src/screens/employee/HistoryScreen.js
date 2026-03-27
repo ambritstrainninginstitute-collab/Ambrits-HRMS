@@ -14,6 +14,7 @@ import { format, subDays, parseISO, isAfter, startOfDay } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
+import LeaveService from '../../services/LeaveService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
 import {
   formatTime, formatDateShort, statusColor, statusBgColor,
@@ -149,22 +150,43 @@ const HistoryScreen = () => {
 
   useEffect(() => {
     if (!profile?.id) { setLoading(false); return; }
-    AttendanceService.getEmployeeHistory(profile.id, 60)
-      .then(data => { setRecords(data ?? []); setLoading(false); })
+    Promise.all([
+      AttendanceService.getEmployeeHistory(profile.id, 60),
+      LeaveService.getEmployeeLeaveHistory(profile.id, 60),
+    ])
+      .then(([attendance, leaves]) => {
+        // Don't show a leave entry for a date that already has an attendance record
+        const attendanceDates = new Set((attendance ?? []).map(r => r.date));
+        const filteredLeaves  = (leaves ?? []).filter(l => !attendanceDates.has(l.date));
+
+        const merged = [
+          ...(attendance ?? []).map(r => ({ ...r, _type: 'attendance' })),
+          ...filteredLeaves.map(l => ({ ...l, _type: 'leave' })),
+        ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+
+        setRecords(merged);
+        setLoading(false);
+      })
       .catch(() => setLoading(false));
   }, [profile?.id]);
 
   // ── Attendance rate over last 30 days ────────────────────────────────
   const stats = useMemo(() => {
     const cutoff = startOfDay(subDays(new Date(), 30));
+    // Stats only count attendance records (not leave requests)
     const recent = records.filter(r => {
+      if (r._type !== 'attendance') return false;
+      try { return isAfter(parseISO(r.date ?? ''), cutoff); } catch { return false; }
+    });
+    const leave   = records.filter(r => {
+      if (r._type !== 'leave') return false;
       try { return isAfter(parseISO(r.date ?? ''), cutoff); } catch { return false; }
     });
     const total   = recent.length;
     const present = recent.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
     const late    = recent.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
     const rate    = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
-    return { total, present, late, rate };
+    return { total, present, late, rate, leaveCount: leave.length };
   }, [records]);
 
   // ── Render timeline (shown when card is expanded) ─────────────────────
@@ -204,7 +226,49 @@ const HistoryScreen = () => {
     );
   };
 
+  const renderLeaveCard = (item) => {
+    const status = item.status ?? 'pending';
+    const leaveColor = status === 'approved'
+      ? COLORS.info
+      : status === 'rejected'
+        ? COLORS.error
+        : COLORS.warning;
+    const leaveBg = status === 'approved'
+      ? COLORS.infoLight
+      : status === 'rejected'
+        ? COLORS.errorLight
+        : COLORS.warningLight;
+    const dayStr = formatDateShort(item.date);
+
+    return (
+      <View style={styles.card}>
+        <View style={[styles.leftBar, { backgroundColor: leaveColor }]} />
+        <View style={styles.cardBody}>
+          <View style={styles.cardTopRow}>
+            <Text style={styles.cardDate}>{dayStr}</Text>
+            <View style={[styles.badge, { backgroundColor: leaveBg }]}>
+              <Text style={[styles.badgeTxt, { color: leaveColor }]}>
+                {status === 'approved' ? 'APPROVED' : status === 'rejected' ? 'REJECTED' : 'PENDING'} LEAVE
+              </Text>
+            </View>
+          </View>
+          {item.reason ? (
+            <Text style={styles.leaveReason} numberOfLines={2}>{item.reason}</Text>
+          ) : null}
+          {item.adminRemark ? (
+            <View style={[styles.leaveRemarkBox, { borderLeftColor: leaveColor }]}>
+              <Text style={styles.leaveRemarkLbl}>Admin remark</Text>
+              <Text style={styles.leaveRemarkTxt}>{item.adminRemark}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    );
+  };
+
   const renderItem = ({ item }) => {
+    if (item._type === 'leave') return renderLeaveCard(item);
+
     const color      = statusColor(item.status);
     const bgColor    = statusBgColor(item.status);
     const duration   = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
@@ -287,10 +351,10 @@ const HistoryScreen = () => {
       {/* Summary stats */}
       <View style={styles.statsRow}>
         {[
-          { label: 'Total Days', val: stats.total,      color: COLORS.primary,  bg: COLORS.primaryLight },
-          { label: 'Present',    val: stats.present,    color: COLORS.success,  bg: COLORS.successLight },
-          { label: 'Late',       val: stats.late,       color: COLORS.warning,  bg: COLORS.warningLight },
-          { label: 'Rate',       val: `${stats.rate}%`, color: stats.rate >= 80 ? COLORS.success : COLORS.warning, bg: stats.rate >= 80 ? COLORS.successLight : COLORS.warningLight },
+          { label: 'Present',    val: stats.present,       color: COLORS.success,  bg: COLORS.successLight },
+          { label: 'Late',       val: stats.late,          color: COLORS.warning,  bg: COLORS.warningLight },
+          { label: 'Leave',      val: stats.leaveCount,    color: COLORS.info,     bg: COLORS.infoLight },
+          { label: 'Rate',       val: `${stats.rate}%`,    color: stats.rate >= 80 ? COLORS.success : COLORS.warning, bg: stats.rate >= 80 ? COLORS.successLight : COLORS.warningLight },
         ].map(s => (
           <View key={s.label} style={[styles.statCard, { backgroundColor: s.bg }]}>
             <Text style={[styles.statVal, { color: s.color }]}>{s.val}</Text>
@@ -414,6 +478,18 @@ const styles = StyleSheet.create({
   timelineContent: { flex: 1, paddingLeft: 10, paddingBottom: 12 },
   timelineTime: { fontSize: 14, fontWeight: '800', marginBottom: 1 },
   timelineLabel: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '500' },
+
+  leaveReason: { fontSize: 13, color: COLORS.textSecondary, marginTop: 4, marginBottom: 4 },
+  leaveRemarkBox: {
+    marginTop: 8,
+    borderLeftWidth: 3,
+    paddingLeft: 10,
+    paddingVertical: 4,
+    backgroundColor: COLORS.background,
+    borderRadius: 6,
+  },
+  leaveRemarkLbl: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 2 },
+  leaveRemarkTxt: { fontSize: 13, color: COLORS.text },
 
   empty: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },

@@ -101,6 +101,17 @@ class LeaveService {
       );
   }
 
+  /** Fetch all leave requests for an employee (for history screen) */
+  async getEmployeeLeaveHistory(employeeId, limitCount = 60) {
+    const snap = await firestore()
+      .collection('leaveRequests')
+      .where('employeeId', '==', employeeId)
+      .orderBy('requestedAt', 'desc')
+      .limit(limitCount)
+      .get();
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  }
+
   /** Real-time: employee's request for a specific date */
   subscribeEmployeeDateRequest(employeeId, date, callback) {
     return firestore()
