@@ -82,9 +82,11 @@ function computeWorkBreak(record) {
 }
 
 // ── Filter options ─────────────────────────────────────────────────────────────
+// 'on_time' = arrived before the late threshold (status === 'present')
+// 'late'    = arrived after the late threshold   (status === 'late')
 const FILTER_OPTIONS = [
   { key: 'all',     label: 'All' },
-  { key: 'present', label: 'Present' },
+  { key: 'on_time', label: 'On Time' },
   { key: 'late',    label: 'Late' },
 ];
 
@@ -154,12 +156,15 @@ const ReportsScreen = () => {
       avgDuration = fmtMins(avg);
     }
 
-    return { present: total, late, total, avgDuration };
+    const onTime = total - late;
+    return { present: total, onTime, late, total, avgDuration };
   }, [records]);
 
   const filteredRecords = useMemo(() => {
     if (activeFilter === 'all') return records;
-    return records.filter(r => r.status === activeFilter);
+    if (activeFilter === 'on_time') return records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT);
+    if (activeFilter === 'late')    return records.filter(r => r.status === ATTENDANCE_STATUS.LATE);
+    return records;
   }, [records, activeFilter]);
 
   const renderRecord = ({ item, index }) => {
@@ -311,7 +316,8 @@ const ReportsScreen = () => {
             >
               <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
                 {opt.label}
-                {opt.key !== 'all' && ` (${opt.key === 'late' ? summary.late : summary.present - summary.late})`}
+                {opt.key === 'on_time' && ` (${summary.onTime})`}
+                {opt.key === 'late'    && ` (${summary.late})`}
               </Text>
             </TouchableOpacity>
           );

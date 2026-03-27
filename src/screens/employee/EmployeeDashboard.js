@@ -12,7 +12,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Alert, ScrollView,
-  TouchableOpacity, ActivityIndicator, Platform,
+  TouchableOpacity, ActivityIndicator, Platform, AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
@@ -29,7 +29,9 @@ const EmployeeDashboard = () => {
   const { profile, logout } = useAuth();
 
   const [todayRecord, setTodayRecord]     = useState(null);
-  const [scanning, setScanning]           = useState(false);
+  // Initialise from BLEService — if app was closed and re-opened while scan
+  // was running, the foreground service is still active and isScanning = true.
+  const [scanning, setScanning]           = useState(BLEService.isScanning);
   const [lastRssi, setLastRssi]           = useState(null);
   const [beaconInRange, setBeaconInRange] = useState(false);
   const [initLoading, setInitLoading]     = useState(true);
@@ -118,10 +120,35 @@ const EmployeeDashboard = () => {
     return () => clearInterval(pollId);
   }, [scanning]);
 
+  // ── On mount: re-register callbacks if scanning was already running ──
+  // The foreground service survives app close. When the user re-opens the app
+  // the component mounts fresh but the scan loop is still running — we just
+  // need to give BLEService fresh references to the new handler functions.
+  useEffect(() => {
+    if (BLEService.isScanning) {
+      BLEService.updateCallbacks(handleBeaconDetected, handleBeaconLost);
+      setBeaconInRange(BLEService.isBeaconInRange());
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── AppState: re-register callbacks whenever app comes to foreground ─
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && BLEService.isScanning) {
+        BLEService.updateCallbacks(handleBeaconDetected, handleBeaconLost);
+        setScanning(true);
+        setBeaconInRange(BLEService.isBeaconInRange());
+      }
+    });
+    return () => sub.remove();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Cleanup on unmount ──────────────────────────────────────────────
+  // Do NOT stop the scan here — the BLE foreground service continues running
+  // in the background even after the React component unmounts (app closed).
+  // The user must explicitly press "Stop Scanning" to end the session.
   useEffect(() => {
     return () => {
-      BLEService.stopScanning();
       if (durationTimer.current) clearInterval(durationTimer.current);
     };
   }, []);

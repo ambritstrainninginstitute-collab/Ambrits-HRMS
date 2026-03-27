@@ -216,6 +216,16 @@ class BLEService {
   // ─────────────────────────────────────────────
 
   /**
+   * Re-registers the detection callbacks after the React component re-mounts
+   * (e.g. app was brought back to foreground while scan was still running).
+   * This keeps the foreground scan service alive without restarting it.
+   */
+  updateCallbacks(onDeviceFound, onBeaconLost) {
+    this.onDeviceFoundCallback = onDeviceFound;
+    this.onBeaconLostCallback  = onBeaconLost ?? null;
+  }
+
+  /**
    * Returns true only if scanning is active AND the beacon was seen within the
    * last scan cycle. This prevents stale RSSI values from appearing "in range"
    * after the admin turns off the beacon.
