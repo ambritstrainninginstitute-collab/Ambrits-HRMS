@@ -231,32 +231,45 @@ class AttendanceService {
 
   /**
    * Fetch last N days of attendance for one employee (history / admin detail).
+   *
+   * All date requests are fired in PARALLEL via Promise.all, reducing load
+   * time from O(N × latency) sequential to O(1 × latency) parallel.
    */
   async getEmployeeHistory(employeeId, limitCount = 30) {
-    const results = [];
     const today = new Date();
+
+    // Build all date keys up-front
+    const dateKeys = [];
     for (let i = 0; i < limitCount; i++) {
       const d = new Date(today);
       d.setDate(today.getDate() - i);
-      const dateKey = [
+      dateKeys.push([
         d.getFullYear(),
         String(d.getMonth() + 1).padStart(2, '0'),
         String(d.getDate()).padStart(2, '0'),
-      ].join('-');
-      try {
-        const snap = await firestore()
-          .collection(COLLECTIONS.ATTENDANCE)
-          .doc(dateKey)
-          .collection('records')
-          .where('employeeId', '==', employeeId)
-          .limit(1)
-          .get();
-        if (!snap.empty) {
-          results.push({ id: snap.docs[0].id, ...snap.docs[0].data() });
-        }
-      } catch (_) {}
+      ].join('-'));
     }
-    return results;
+
+    // Fire all Firestore requests in parallel
+    const settled = await Promise.all(
+      dateKeys.map(async (dateKey) => {
+        try {
+          const snap = await firestore()
+            .collection(COLLECTIONS.ATTENDANCE)
+            .doc(dateKey)
+            .collection('records')
+            .where('employeeId', '==', employeeId)
+            .limit(1)
+            .get();
+          return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+        } catch (_) {
+          return null;
+        }
+      })
+    );
+
+    // Filter out days with no record and preserve newest-first order
+    return settled.filter(Boolean);
   }
 
   /**
