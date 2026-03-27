@@ -29,11 +29,10 @@ const attendanceRef = (dateKey) =>
 
 class AttendanceService {
   /**
-   * Mark attendance (or re-check-in) for an employee.
+   * Mark attendance for an employee — single session per day.
    *
-   * - First check-in of the day → create new record with sessions + statusHistory
-   * - Re-check-in after checkout → append new session to existing record
-   * - Active session already open → no-op (returns alreadyCheckedIn: true)
+   * - First check-in of the day → create new record
+   * - Already has a record (checked in or checked out) → no-op
    */
   async markCheckIn(employeeId, employeeName, beaconDeviceId, rssi) {
     const dateKey = getTodayKey();
@@ -46,36 +45,8 @@ class AttendanceService {
       .get();
 
     if (!existing.empty) {
-      const doc = existing.docs[0];
-      const data = doc.data();
-
-      // Active session — don't double-check-in
-      if (!data.checkOutTime) {
-        return { alreadyCheckedIn: true, record: data };
-      }
-
-      // Re-check-in: previous session was closed — start a new one
-      const currentSessions = data.sessions ?? [];
-      const newSession = { checkInTime: nowISO, checkOutTime: null };
-
-      await doc.ref.update({
-        checkOutTime: null,           // re-open the record
-        workStatus: 'working',
-        sessions: [...currentSessions, newSession],
-        statusHistory: firestore.FieldValue.arrayUnion({ status: 'working', timestamp: nowISO }),
-      });
-
-      try {
-        await firestore().collection('users').doc(employeeId).update({
-          currentStatus: 'working',
-          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
-        });
-      } catch (err) {
-        console.error('[AttendanceService] re-checkIn profile update error:', err.message);
-      }
-
-      console.log('[Attendance] Re-checked in (session', currentSessions.length + 1, '):', employeeId);
-      return { alreadyCheckedIn: false, reCheckIn: true, sessionNumber: currentSessions.length + 1 };
+      // Record already exists for today (checked in or checked out) — single session only
+      return { alreadyCheckedIn: true, record: existing.docs[0].data() };
     }
 
     // ── First check-in of the day ────────────────────────────────────────
@@ -121,7 +92,7 @@ class AttendanceService {
     }
 
     console.log('[Attendance] Checked in:', employeeId, status);
-    return { alreadyCheckedIn: false, reCheckIn: false, record };
+    return { alreadyCheckedIn: false, record };
   }
 
   /**

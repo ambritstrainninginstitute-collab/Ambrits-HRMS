@@ -186,14 +186,21 @@ const EmployeeDashboard = () => {
     return true;
   };
 
-  // ── Called when beacon signal is lost for 60 s ──────────────────────
+  // ── Called when beacon signal is lost for 30 s ──────────────────────
   const handleBeaconLost = async () => {
-    console.log('[Dashboard] Beacon lost — triggering auto checkout');
     setBeaconInRange(false);
     setLastRssi(null);
     if (!todayRecordRef.current) return;
     if (todayRecordRef.current.checkOutTime) return; // already checked out
 
+    // Don't auto-checkout when on a client visit — employee intentionally left
+    // the office and should check out manually from the client site.
+    if (todayRecordRef.current.workStatus === WORK_STATUS.CLIENT_VISIT) {
+      console.log('[Dashboard] Client visit — skipping auto-checkout on beacon loss');
+      return;
+    }
+
+    console.log('[Dashboard] Beacon lost — triggering auto checkout');
     try {
       await AttendanceService.markCheckOut(profile?.id);
       Alert.alert('Checked Out', 'You have been automatically checked out because the beacon signal was lost.');
@@ -231,9 +238,9 @@ const EmployeeDashboard = () => {
     setBeaconInRange(true);
 
     const currentRecord = todayRecordRef.current;
-    // Skip if there's already an ACTIVE (unclosed) session, or if marking is in progress
     if (markingRef.current) return;
-    if (currentRecord && !currentRecord.checkOutTime) return;
+    // Single session per day — if any record exists (checked in OR checked out), skip
+    if (currentRecord) return;
 
     markingRef.current = true;
     try {
@@ -245,17 +252,10 @@ const EmployeeDashboard = () => {
       );
 
       if (!result.alreadyCheckedIn) {
-        if (result.reCheckIn) {
-          Alert.alert(
-            'Checked In Again!',
-            `Welcome back ${profile?.name?.split(' ')[0]}. Session ${result.sessionNumber} started at ${formatTime(new Date())}.`,
-          );
-        } else {
-          Alert.alert(
-            'Checked In!',
-            `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${formatTime(new Date())}.`,
-          );
-        }
+        Alert.alert(
+          'Checked In!',
+          `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${formatTime(new Date())}.`,
+        );
       }
     } catch (err) {
       console.error('[Dashboard] Mark attendance error:', err);
@@ -266,12 +266,12 @@ const EmployeeDashboard = () => {
 
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
-    // Live check at tap-time — BLEService.isBeaconInRange() is more up-to-date
-    // than the beaconInRange React state which can lag by up to one poll interval.
     const liveBeacon = BLEService.isBeaconInRange();
-    if (newStatus === WORK_STATUS.WORKING && (!liveBeacon || !todayRecord || checkedOut)) return;
-    if (newStatus === WORK_STATUS.ON_BREAK && (!liveBeacon || !todayRecord || checkedOut)) return;
-    if (newStatus === WORK_STATUS.ON_LEAVE && todayRecord) return;
+    // Working / Break / Client Visit: must have beacon + active session
+    if (newStatus === WORK_STATUS.WORKING      && (!liveBeacon || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.ON_BREAK     && (!liveBeacon || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.CLIENT_VISIT && (!liveBeacon || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.ON_LEAVE     && todayRecord) return;
 
     setCurrentStatus(newStatus);
     try {
@@ -283,12 +283,15 @@ const EmployeeDashboard = () => {
 
   // ── Manual checkout ──────────────────────────────────────────────────
   const handleManualCheckout = async () => {
-    // Beacon must be in range to check out manually — employee must be physically present
-    const liveBeacon = BLEService.isBeaconInRange();
-    if (!liveBeacon) {
+    const liveBeacon     = BLEService.isBeaconInRange();
+    const onClientVisit  = currentStatus === WORK_STATUS.CLIENT_VISIT;
+
+    // Client Visit exception: employee is off-site so beacon won't be detected —
+    // allow them to check out remotely. All other statuses require beacon.
+    if (!liveBeacon && !onClientVisit) {
       Alert.alert(
         'Beacon Required',
-        'You must be within range of the office beacon to check out. Make sure scanning is active and you are inside the office.',
+        'You must be within range of the office beacon to check out.\n\nIf you are visiting a client, set your status to "Client Visit" before leaving the office.',
       );
       return;
     }
@@ -337,21 +340,29 @@ const EmployeeDashboard = () => {
       ? (todayRecord?.status === 'present' ? COLORS.success : COLORS.warning)
       : COLORS.border;
 
-  // Status chips — Working/Break require live beacon AND active (unclosed) session
+  // Status chips
+  const inOffice = !!(beaconInRange && todayRecord && !checkedOut);
   const statusChips = [
     {
       key: WORK_STATUS.WORKING,
       label: 'Working',
       emoji: '🟢',
-      enabled: !!(beaconInRange && todayRecord && !checkedOut),
+      enabled: inOffice,
       disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     {
       key: WORK_STATUS.ON_BREAK,
       label: 'On Break',
       emoji: '🟡',
-      enabled: !!(beaconInRange && todayRecord && !checkedOut),
+      enabled: inOffice,
       disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
+    },
+    {
+      key: WORK_STATUS.CLIENT_VISIT,
+      label: 'Client Visit',
+      emoji: '🔴',
+      enabled: inOffice,
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Must be in office to start',
     },
     {
       key: WORK_STATUS.ON_LEAVE,

@@ -107,11 +107,12 @@ export const lateByMinutes = (checkInTimestamp, startHour = 9, startMinute = 0, 
  */
 export const workStatusColor = (status) => {
   switch (status) {
-    case 'working':  return COLORS.success;
-    case 'on_break': return COLORS.warning;
-    case 'on_leave': return COLORS.info;
-    case 'overtime': return COLORS.secondary;
-    default:         return COLORS.textMuted;
+    case 'working':      return COLORS.success;
+    case 'on_break':     return COLORS.warning;
+    case 'on_leave':     return COLORS.info;
+    case 'overtime':     return COLORS.secondary;
+    case 'client_visit': return '#0E7490'; // teal — field / off-site work
+    default:             return COLORS.textMuted;
   }
 };
 
@@ -120,12 +121,13 @@ export const workStatusColor = (status) => {
  */
 export const workStatusLabel = (status) => {
   switch (status) {
-    case 'working':  return 'Working';
-    case 'on_break': return 'On Break';
-    case 'on_leave': return 'On Leave';
-    case 'overtime': return 'Overtime';
-    case 'offline':  return 'Offline';
-    default:         return 'Unknown';
+    case 'working':      return 'Working';
+    case 'on_break':     return 'On Break';
+    case 'on_leave':     return 'On Leave';
+    case 'overtime':     return 'Overtime';
+    case 'client_visit': return 'Client Visit';
+    case 'offline':      return 'Offline';
+    default:             return 'Unknown';
   }
 };
 
@@ -134,10 +136,11 @@ export const workStatusLabel = (status) => {
  */
 export const workStatusDot = (status) => {
   switch (status) {
-    case 'working':  return '🟢';
-    case 'on_break': return '🟡';
-    case 'on_leave': return '🔵';
-    case 'overtime': return '🟣';
-    default:         return '⚫';
+    case 'working':      return '🟢';
+    case 'on_break':     return '🟡';
+    case 'on_leave':     return '🔵';
+    case 'overtime':     return '🟣';
+    case 'client_visit': return '🔴';
+    default:             return '⚫';
   }
 };

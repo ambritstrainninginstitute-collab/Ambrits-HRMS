@@ -47,11 +47,12 @@ export const LATE_GRACE_MINUTES = 15;
 
 // Work status values
 export const WORK_STATUS = {
-  WORKING: 'working',
-  ON_BREAK: 'on_break',
-  ON_LEAVE: 'on_leave',
-  OVERTIME: 'overtime',
-  OFFLINE: 'offline',
+  WORKING:      'working',
+  ON_BREAK:     'on_break',
+  ON_LEAVE:     'on_leave',
+  OVERTIME:     'overtime',
+  CLIENT_VISIT: 'client_visit',
+  OFFLINE:      'offline',
 };
 
 // Colors — full professional palette

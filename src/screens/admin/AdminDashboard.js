@@ -27,12 +27,13 @@ import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
 import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusDot, workStatusLabel } from '../../utils/helpers';
 
 const FILTER_OPTIONS = [
-  { key: 'all',      label: 'All' },
-  { key: 'working',  label: 'Working' },
-  { key: 'on_break', label: 'On Break' },
-  { key: 'on_leave', label: 'On Leave' },
-  { key: 'overtime', label: 'Overtime' },
-  { key: 'left',     label: 'Left' },
+  { key: 'all',          label: 'All' },
+  { key: 'working',      label: 'Working' },
+  { key: 'on_break',     label: 'On Break' },
+  { key: 'client_visit', label: 'Client Visit' },
+  { key: 'on_leave',     label: 'On Leave' },
+  { key: 'overtime',     label: 'Overtime' },
+  { key: 'left',         label: 'Left' },
 ];
 
 const AdminDashboard = () => {
