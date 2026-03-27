@@ -20,8 +20,9 @@ import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
+import SettingsService from '../../services/SettingsService';
 import NotificationService from '../../services/NotificationService';
-import { COLORS, WORK_STATUS } from '../../utils/constants';
+import { COLORS, WORK_STATUS, OFFICE_HOURS } from '../../utils/constants';
 import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
 
 const EmployeeDashboard = () => {
@@ -38,9 +39,10 @@ const EmployeeDashboard = () => {
   const [liveDuration, setLiveDuration] = useState(null);
   const [currentStatus, setCurrentStatus] = useState(null);
 
-  const markingRef      = useRef(false);
-  const todayRecordRef  = useRef(null);
-  const durationTimer   = useRef(null);
+  const markingRef           = useRef(false);
+  const todayRecordRef       = useRef(null);
+  const durationTimer        = useRef(null);
+  const overtimeScheduledRef = useRef(false);
 
   // Sync currentStatus from profile (real-time via AuthContext snapshot)
   useEffect(() => {
@@ -91,21 +93,36 @@ const EmployeeDashboard = () => {
     };
   }, [profile?.id]);
 
-  // ── Overtime detection ──────────────────────────────────────────────
+  // ── Overtime detection (fires ONCE when office hours end) ──────────
+  // Uses overtimeScheduledRef so the trigger never re-fires when todayRecord
+  // updates (status changes, breaks, etc.) and never overwrites manual changes.
+  // After being set to Overtime, the employee can freely change their status.
   useEffect(() => {
-    if (!todayRecord || todayRecord.checkOutTime) return;
-    const checkOvertime = () => {
-      const now = new Date();
-      const officeEndMinutes = 18 * 60; // 6PM
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
-      if (nowMinutes > officeEndMinutes) {
+    if (!todayRecord?.checkInTime || todayRecord.checkOutTime) return;
+    if (overtimeScheduledRef.current) return; // already scheduled for today
+
+    const { endHour, endMinute } = SettingsService.getSettings();
+    const now          = new Date();
+    const endOfOffice  = new Date(now);
+    endOfOffice.setHours(endHour, endMinute, 0, 0);
+    const msUntilEnd   = endOfOffice.getTime() - now.getTime();
+
+    overtimeScheduledRef.current = true;
+
+    if (msUntilEnd <= 0) {
+      // Already past office end — set overtime once immediately
+      AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
+      return;
+    }
+
+    // Schedule a single one-shot trigger at the end of office hours
+    const t = setTimeout(() => {
+      if (todayRecordRef.current && !todayRecordRef.current.checkOutTime) {
         AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
       }
-    };
-    checkOvertime();
-    const t = setInterval(checkOvertime, 60000);
-    return () => clearInterval(t);
-  }, [todayRecord]);
+    }, msUntilEnd);
+    return () => clearTimeout(t);
+  }, [todayRecord?.checkInTime]); // re-run only when check-in time changes (once per day)
 
   // ── Poll BLEService.isBeaconInRange() to keep beaconInRange state fresh ──
   // React state only updates on events (handleBeaconDetected / handleBeaconLost),
@@ -271,6 +288,7 @@ const EmployeeDashboard = () => {
     if (newStatus === WORK_STATUS.WORKING      && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_BREAK     && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.CLIENT_VISIT && (!liveBeacon || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.OVERTIME     && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE     && todayRecord) return;
 
     setCurrentStatus(newStatus);
@@ -363,6 +381,13 @@ const EmployeeDashboard = () => {
       emoji: '🔴',
       enabled: inOffice,
       disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Must be in office to start',
+    },
+    {
+      key: WORK_STATUS.OVERTIME,
+      label: 'Overtime',
+      emoji: '🟣',
+      enabled: inOffice,
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     {
       key: WORK_STATUS.ON_LEAVE,

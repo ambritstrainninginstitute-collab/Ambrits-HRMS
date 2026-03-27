@@ -13,6 +13,7 @@ import { format, subDays, parseISO, isAfter, startOfDay } from 'date-fns';
 
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService from '../../services/AttendanceService';
+import SettingsService from '../../services/SettingsService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
 import {
   formatTime, formatDateShort, statusColor, statusBgColor,
@@ -208,7 +209,8 @@ const HistoryScreen = () => {
     const bgColor    = statusBgColor(item.status);
     const duration   = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
     const dayStr     = formatDateShort(item.date);
-    const lateMins   = lateByMinutes(item.checkInTime);
+    const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
+    const lateMins   = lateByMinutes(item.checkInTime, startHour, startMinute, lateGraceMinutes);
     const isExpanded = expandedId === (item.id ?? item.date);
 
     return (

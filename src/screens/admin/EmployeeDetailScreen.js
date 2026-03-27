@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
 import AttendanceService from '../../services/AttendanceService';
+import SettingsService from '../../services/SettingsService';
 import { COLORS } from '../../utils/constants';
 import {
   formatTime,
@@ -94,7 +95,8 @@ const EmployeeDetailScreen = () => {
   const statusLabel   = currentStatus ? workStatusLabel(currentStatus) : 'Offline';
 
   const renderRecord = ({ item }) => {
-    const lateMins = lateByMinutes(item.checkInTime);
+    const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
+    const lateMins = lateByMinutes(item.checkInTime, startHour, startMinute, lateGraceMinutes);
     const isLate   = item.status === 'late';
     const hasOut   = !!item.checkOutTime;
 

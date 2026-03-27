@@ -18,8 +18,9 @@
  */
 
 import { firestore } from '../config/firebase';
-import { COLLECTIONS, ATTENDANCE_STATUS, OFFICE_HOURS, LATE_GRACE_MINUTES } from '../utils/constants';
+import { COLLECTIONS, ATTENDANCE_STATUS } from '../utils/constants';
 import { getTodayKey } from '../utils/helpers';
+import SettingsService from './SettingsService';
 
 const attendanceRef = (dateKey) =>
   firestore()
@@ -51,8 +52,8 @@ class AttendanceService {
 
     // ── First check-in of the day ────────────────────────────────────────
     const now = new Date();
-    const lateThresholdMinutes =
-      OFFICE_HOURS.startHour * 60 + OFFICE_HOURS.startMinute + LATE_GRACE_MINUTES;
+    const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
+    const lateThresholdMinutes = startHour * 60 + startMinute + lateGraceMinutes;
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
     const status = nowMinutes > lateThresholdMinutes
       ? ATTENDANCE_STATUS.LATE
