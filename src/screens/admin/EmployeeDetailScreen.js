@@ -127,7 +127,7 @@ const EmployeeDetailScreen = () => {
     const timelineEvents = [];
 
     if (item.sessions && item.sessions.length > 1) {
-      // Multi-session: show each session as its own check-in/out pair
+      // ── Multi-session: show each session as its own check-in/out pair ──
       item.sessions.forEach((s, idx) => {
         timelineEvents.push({
           key: `si_${idx}`,
@@ -144,7 +144,9 @@ const EmployeeDetailScreen = () => {
           timelineEvents.push({
             key: `so_${idx}`,
             time: formatTime(new Date(s.checkOutTime)),
-            label: idx < item.sessions.length - 1 ? `Checked Out (Session ${idx + 1})` : (duration ? `Checked Out · ${duration}` : 'Checked Out'),
+            label: idx < item.sessions.length - 1
+              ? `Checked Out (Session ${idx + 1})`
+              : (duration ? `Checked Out · ${duration}` : 'Checked Out'),
             color: COLORS.primary,
             filled: true,
           });
@@ -158,40 +160,8 @@ const EmployeeDetailScreen = () => {
           });
         }
       });
-    } else if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
-      // Single session with rich statusHistory — show each status change with timestamp
-      const sorted = [...item.statusHistory].sort(
-        (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
-      );
-      sorted.forEach((h, idx) => {
-        if (h.status === 'offline') return; // handled below as checkout
-        timelineEvents.push({
-          key: `sh_${idx}`,
-          time: formatTime(new Date(h.timestamp)),
-          label: idx === 0 && h.status === 'working'
-            ? (isLate ? 'Checked In · Late' : 'Checked In')
-            : workStatusLabel(h.status),
-          color: idx === 0 && h.status === 'working'
-            ? (isLate ? COLORS.warning : COLORS.success)
-            : workStatusColor(h.status),
-          filled: h.status === 'working',
-        });
-      });
-      // Checkout
-      if (hasOut) {
-        const outEntry = sorted.find(h => h.status === 'offline');
-        timelineEvents.push({
-          key: 'checkout',
-          time: outEntry ? formatTime(new Date(outEntry.timestamp)) : formatTime(item.checkOutTime),
-          label: duration ? `Checked Out · ${duration}` : 'Checked Out',
-          color: COLORS.primary,
-          filled: true,
-        });
-      } else {
-        timelineEvents.push({ key: 'stillin', time: null, label: 'Still Working', color: COLORS.textMuted, filled: false });
-      }
     } else {
-      // Fallback for old records without statusHistory / sessions
+      // ── Single-session: always anchor check-in from authoritative checkInTime ──
       if (item.checkInTime) {
         timelineEvents.push({
           key: 'checkin',
@@ -201,16 +171,74 @@ const EmployeeDetailScreen = () => {
           filled: true,
         });
       }
+
+      // Show status changes from statusHistory, skipping the initial 'working'
+      // (already shown above) and 'offline' (shown below as checkout)
+      if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
+        const sorted = [...item.statusHistory].sort(
+          (a, b) => new Date(a.timestamp) - new Date(b.timestamp)
+        );
+        let firstWorkingSkipped = false;
+        sorted.forEach((h) => {
+          if (h.status === 'offline') return;
+          if (h.status === 'working' && !firstWorkingSkipped) {
+            firstWorkingSkipped = true;
+            return; // skip — already shown as check-in above
+          }
+          timelineEvents.push({
+            key: `sh_${h.timestamp}`,
+            time: formatTime(new Date(h.timestamp)),
+            label: h.status === 'working' ? 'Resumed Working' : workStatusLabel(h.status),
+            color: workStatusColor(h.status),
+            filled: h.status === 'working',
+          });
+        });
+      } else if (!hasOut && item.workStatus && item.workStatus !== 'working' && item.workStatus !== 'offline') {
+        // Fallback for records created before statusHistory was introduced —
+        // show the current workStatus as an untimed node
+        timelineEvents.push({
+          key: 'wstatus',
+          time: null,
+          label: workStatusLabel(item.workStatus),
+          color: workStatusColor(item.workStatus),
+          filled: false,
+        });
+      }
+
+      // Checkout or current status
       if (hasOut) {
+        const outEntry = item.statusHistory?.find(h => h.status === 'offline');
         timelineEvents.push({
           key: 'checkout',
-          time: formatTime(item.checkOutTime),
+          time: outEntry
+            ? formatTime(new Date(outEntry.timestamp))
+            : formatTime(item.checkOutTime),
           label: duration ? `Checked Out · ${duration}` : 'Checked Out',
           color: COLORS.primary,
           filled: true,
         });
       } else if (item.checkInTime) {
-        timelineEvents.push({ key: 'stillin', time: null, label: 'Still Working', color: COLORS.textMuted, filled: false });
+        // Show current work status as the open-ended node
+        const wStatus = item.workStatus ?? 'working';
+        const alreadyShown = timelineEvents.some(e => e.key === 'wstatus');
+        if (!alreadyShown) {
+          timelineEvents.push({
+            key: 'stillin',
+            time: null,
+            label: wStatus === 'overtime' ? 'Overtime (Still In)' : 'Still Working',
+            color: wStatus === 'overtime' ? COLORS.secondary : COLORS.textMuted,
+            filled: false,
+          });
+        } else {
+          // The workStatus fallback node IS already showing — just add a connector
+          timelineEvents.push({
+            key: 'stillin',
+            time: null,
+            label: 'Still In',
+            color: COLORS.textMuted,
+            filled: false,
+          });
+        }
       }
     }
 
