@@ -20,6 +20,8 @@
     <!-- Foreground service (background BLE scanning) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Required on Android 14+ for BLE advertising foreground service -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!-- Notifications (required for foreground service on Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -62,10 +64,16 @@
             </intent-filter>
         </service>
 
-        <!-- Background actions foreground service -->
+        <!-- Background actions foreground service (employee BLE scanner) -->
         <service
             android:name="com.asterinet.react.bgactions.RNBackgroundActionsTask"
             android:foregroundServiceType="location" />
+
+        <!-- Beacon foreground service (admin BLE advertiser — survives app close) -->
+        <service
+            android:name=".BeaconForegroundService"
+            android:foregroundServiceType="connectedDevice"
+            android:exported="false" />
 
     </application>
 

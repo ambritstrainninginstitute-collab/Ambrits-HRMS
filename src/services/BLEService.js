@@ -85,6 +85,23 @@ class BLEService {
     }
   }
 
+  /**
+   * Checks the native Foreground Service to see if the beacon is actually running.
+   * Use this on app resume to sync JS state when admin stopped the beacon via
+   * the notification while the app was backgrounded.
+   * Returns true if running, false otherwise.
+   */
+  async checkAdvertisingState() {
+    if (!BLEAdvertiser?.isAdvertising) return false;
+    try {
+      const running = await BLEAdvertiser.isAdvertising();
+      this.isAdvertising = running;
+      return running;
+    } catch {
+      return this.isAdvertising;
+    }
+  }
+
   // ─────────────────────────────────────────────
   //  EMPLOYEE — start / stop scanning
   // ─────────────────────────────────────────────

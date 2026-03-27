@@ -1,12 +1,12 @@
 /**
  * HistoryScreen — Employee screen
- * Shows the logged-in employee's full attendance history with stats summary
- * and color-coded timeline list.
+ * Shows the logged-in employee's full attendance history with stats summary.
+ * Each record is tappable to expand a detailed day timeline (same as admin view).
  */
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  View, Text, FlatList, StyleSheet, ActivityIndicator,
+  View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format, subDays, parseISO, isAfter, startOfDay } from 'date-fns';
@@ -14,33 +14,150 @@ import { format, subDays, parseISO, isAfter, startOfDay } from 'date-fns';
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService from '../../services/AttendanceService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
-import { formatTime, formatDateShort, statusColor, statusBgColor } from '../../utils/helpers';
+import {
+  formatTime, formatDateShort, statusColor, statusBgColor,
+  workStatusColor, workStatusLabel, lateByMinutes,
+} from '../../utils/helpers';
 
+// ── Build timeline events from an attendance record ───────────────────────────
+// Mirrors the logic in EmployeeDetailScreen so both views stay consistent.
+function buildTimelineEvents(item) {
+  const events  = [];
+  const isLate  = item.status === 'late';
+  const hasOut  = !!item.checkOutTime;
+
+  // Duration across all sessions
+  let duration = null;
+  if (item.sessions && item.sessions.length > 0) {
+    let totalMins = 0;
+    item.sessions.forEach(s => {
+      if (s.checkInTime && s.checkOutTime) {
+        totalMins += Math.floor((new Date(s.checkOutTime) - new Date(s.checkInTime)) / 60000);
+      }
+    });
+    if (totalMins > 0) {
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      duration = h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+  } else if (item.checkInTime && item.checkOutTime) {
+    const s = item.checkInTime?.toDate ? item.checkInTime.toDate() : new Date(item.checkInTime);
+    const e = item.checkOutTime?.toDate ? item.checkOutTime.toDate() : new Date(item.checkOutTime);
+    const mins = Math.floor((e - s) / 60000);
+    if (mins >= 0) {
+      const h = Math.floor(mins / 60);
+      const m = mins % 60;
+      duration = h > 0 ? `${h}h ${m}m` : `${m}m`;
+    }
+  }
+
+  if (item.sessions && item.sessions.length > 1) {
+    // Multi-session: show each session as a check-in/out pair
+    item.sessions.forEach((s, idx) => {
+      events.push({
+        key: `si_${idx}`,
+        time: s.checkInTime ? formatTime(new Date(s.checkInTime)) : null,
+        label: idx === 0
+          ? (isLate ? 'Checked In · Late' : 'Checked In')
+          : `Re-checked In (Session ${idx + 1})`,
+        color: idx === 0 ? (isLate ? COLORS.warning : COLORS.success) : COLORS.primary,
+        filled: true,
+      });
+      if (s.checkOutTime) {
+        events.push({
+          key: `so_${idx}`,
+          time: formatTime(new Date(s.checkOutTime)),
+          label: idx < item.sessions.length - 1
+            ? `Checked Out (Session ${idx + 1})`
+            : (duration ? `Checked Out · ${duration}` : 'Checked Out'),
+          color: COLORS.primary,
+          filled: true,
+        });
+      } else {
+        events.push({ key: `sa_${idx}`, time: null, label: 'Still Working', color: COLORS.textMuted, filled: false });
+      }
+    });
+  } else {
+    // Single session
+    if (item.checkInTime) {
+      events.push({
+        key: 'checkin',
+        time: formatTime(item.checkInTime),
+        label: isLate ? 'Checked In · Late' : 'Checked In',
+        color: isLate ? COLORS.warning : COLORS.success,
+        filled: true,
+      });
+    }
+
+    if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
+      const sorted = [...item.statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      let firstWorkingSkipped = false;
+      sorted.forEach(h => {
+        if (h.status === 'offline') return;
+        if (h.status === 'working' && !firstWorkingSkipped) { firstWorkingSkipped = true; return; }
+        events.push({
+          key: `sh_${h.timestamp}`,
+          time: formatTime(new Date(h.timestamp)),
+          label: h.status === 'working' ? 'Resumed Working' : workStatusLabel(h.status),
+          color: workStatusColor(h.status),
+          filled: h.status === 'working',
+        });
+      });
+    } else if (!hasOut && item.workStatus && item.workStatus !== 'working' && item.workStatus !== 'offline') {
+      events.push({
+        key: 'wstatus',
+        time: null,
+        label: workStatusLabel(item.workStatus),
+        color: workStatusColor(item.workStatus),
+        filled: false,
+      });
+    }
+
+    if (hasOut) {
+      const outEntry = item.statusHistory?.find(h => h.status === 'offline');
+      events.push({
+        key: 'checkout',
+        time: outEntry ? formatTime(new Date(outEntry.timestamp)) : formatTime(item.checkOutTime),
+        label: duration ? `Checked Out · ${duration}` : 'Checked Out',
+        color: COLORS.primary,
+        filled: true,
+      });
+    } else if (item.checkInTime) {
+      const wStatus = item.workStatus ?? 'working';
+      const alreadyShown = events.some(e => e.key === 'wstatus');
+      events.push({
+        key: 'stillin',
+        time: null,
+        label: wStatus === 'overtime' ? 'Overtime (Still In)' : (alreadyShown ? 'Still In' : 'Still Working'),
+        color: wStatus === 'overtime' ? COLORS.secondary : COLORS.textMuted,
+        filled: false,
+      });
+    }
+  }
+
+  return events;
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
 const HistoryScreen = () => {
   const insets = useSafeAreaInsets();
   const { profile } = useAuth();
-  const [records, setRecords] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [records, setRecords]     = useState([]);
+  const [loading, setLoading]     = useState(true);
+  const [expandedId, setExpandedId] = useState(null);
 
   useEffect(() => {
-    if (!profile?.id) {
-      setLoading(false);
-      return;
-    }
+    if (!profile?.id) { setLoading(false); return; }
     AttendanceService.getEmployeeHistory(profile.id, 60)
       .then(data => { setRecords(data ?? []); setLoading(false); })
       .catch(() => setLoading(false));
   }, [profile?.id]);
 
-  // ── Attendance rate over last 30 days ───────────────────────────────
+  // ── Attendance rate over last 30 days ────────────────────────────────
   const stats = useMemo(() => {
     const cutoff = startOfDay(subDays(new Date(), 30));
     const recent = records.filter(r => {
-      try {
-        return isAfter(parseISO(r.date ?? ''), cutoff);
-      } catch {
-        return false;
-      }
+      try { return isAfter(parseISO(r.date ?? ''), cutoff); } catch { return false; }
     });
     const total   = recent.length;
     const present = recent.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
@@ -49,22 +166,78 @@ const HistoryScreen = () => {
     return { total, present, late, rate };
   }, [records]);
 
+  // ── Render timeline (shown when card is expanded) ─────────────────────
+  const renderTimeline = (item) => {
+    const events = buildTimelineEvents(item);
+    if (events.length === 0) return null;
+    return (
+      <View style={styles.timeline}>
+        {events.map((evt, idx) => {
+          const isLast = idx === events.length - 1;
+          return (
+            <View key={evt.key} style={styles.timelineRow}>
+              <View style={styles.timelineLeft}>
+                <View style={[
+                  styles.timelineDot,
+                  evt.filled
+                    ? { backgroundColor: evt.color, borderColor: evt.color }
+                    : { backgroundColor: COLORS.card, borderColor: evt.color, borderWidth: 2 },
+                ]} />
+                {!isLast && <View style={[styles.timelineLine, { backgroundColor: COLORS.border }]} />}
+              </View>
+              <View style={styles.timelineContent}>
+                {evt.time && (
+                  <Text style={[styles.timelineTime, { color: evt.color }]}>{evt.time}</Text>
+                )}
+                <Text style={[
+                  styles.timelineLabel,
+                  !evt.time && { color: COLORS.textMuted, fontStyle: 'italic' },
+                ]}>
+                  {evt.label}
+                </Text>
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    );
+  };
+
   const renderItem = ({ item }) => {
-    const color   = statusColor(item.status);
-    const bgColor = statusBgColor(item.status);
-    const duration = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
-    const dayStr  = formatDateShort(item.date);
+    const color      = statusColor(item.status);
+    const bgColor    = statusBgColor(item.status);
+    const duration   = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
+    const dayStr     = formatDateShort(item.date);
+    const lateMins   = lateByMinutes(item.checkInTime);
+    const isExpanded = expandedId === (item.id ?? item.date);
 
     return (
-      <View style={styles.card}>
+      <TouchableOpacity
+        style={styles.card}
+        onPress={() => setExpandedId(isExpanded ? null : (item.id ?? item.date))}
+        activeOpacity={0.85}
+      >
         <View style={[styles.leftBar, { backgroundColor: color }]} />
         <View style={styles.cardBody}>
+          {/* Top row */}
           <View style={styles.cardTopRow}>
-            <Text style={styles.cardDate}>{dayStr}</Text>
-            <View style={[styles.badge, { backgroundColor: bgColor }]}>
-              <Text style={[styles.badgeTxt, { color }]}>{item.status?.toUpperCase() ?? '—'}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardDate}>{dayStr}</Text>
+              {lateMins > 0 && (
+                <Text style={styles.lateHint}>Late by {lateMins}m</Text>
+              )}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <View style={[styles.badge, { backgroundColor: bgColor }]}>
+                <Text style={[styles.badgeTxt, { color }]}>{item.status?.toUpperCase() ?? '—'}</Text>
+              </View>
+              <Text style={[styles.expandCaret, { color: COLORS.textMuted }]}>
+                {isExpanded ? '▲' : '▼'}
+              </Text>
             </View>
           </View>
+
+          {/* Times row */}
           <View style={styles.timesRow}>
             <View style={styles.timeItem}>
               <Text style={styles.timeLbl}>Check-in</Text>
@@ -89,8 +262,15 @@ const HistoryScreen = () => {
               </>
             )}
           </View>
+
+          {/* Expanded timeline */}
+          {isExpanded && (
+            <View style={styles.timelineWrap}>
+              {renderTimeline(item)}
+            </View>
+          )}
         </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -99,15 +279,15 @@ const HistoryScreen = () => {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>My Attendance</Text>
-        <Text style={styles.subtitle}>Last 30 days</Text>
+        <Text style={styles.subtitle}>Last 60 days · tap a day to see timeline</Text>
       </View>
 
       {/* Summary stats */}
       <View style={styles.statsRow}>
         {[
-          { label: 'Total Days', val: stats.total,   color: COLORS.primary,  bg: COLORS.primaryLight },
-          { label: 'Present',    val: stats.present,  color: COLORS.success,  bg: COLORS.successLight },
-          { label: 'Late',       val: stats.late,     color: COLORS.warning,  bg: COLORS.warningLight },
+          { label: 'Total Days', val: stats.total,      color: COLORS.primary,  bg: COLORS.primaryLight },
+          { label: 'Present',    val: stats.present,    color: COLORS.success,  bg: COLORS.successLight },
+          { label: 'Late',       val: stats.late,       color: COLORS.warning,  bg: COLORS.warningLight },
           { label: 'Rate',       val: `${stats.rate}%`, color: stats.rate >= 80 ? COLORS.success : COLORS.warning, bg: stats.rate >= 80 ? COLORS.successLight : COLORS.warningLight },
         ].map(s => (
           <View key={s.label} style={[styles.statCard, { backgroundColor: s.bg }]}>
@@ -160,20 +340,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   title: { fontSize: 20, fontWeight: '800', color: COLORS.text },
-  subtitle: { fontSize: 13, color: COLORS.textSecondary },
+  subtitle: { fontSize: 11, color: COLORS.textSecondary, textAlign: 'right', maxWidth: 160 },
 
-  statsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 8,
-  },
-  statCard: {
-    flex: 1,
-    borderRadius: 14,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
+  statsRow: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 14, gap: 8 },
+  statCard: { flex: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
   statVal: { fontSize: 18, fontWeight: '800' },
   statLbl: { fontSize: 10, fontWeight: '600', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3 },
 
@@ -200,10 +370,13 @@ const styles = StyleSheet.create({
   cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 10,
   },
   cardDate: { fontSize: 14, fontWeight: '700', color: COLORS.text },
+  lateHint: { fontSize: 11, color: COLORS.warning, marginTop: 2 },
+  expandCaret: { fontSize: 10, fontWeight: '700' },
+
   badge: {
     borderRadius: 20,
     paddingHorizontal: 10,
@@ -218,12 +391,27 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
     paddingTop: 10,
-    gap: 0,
   },
   timeItem: { flex: 1, alignItems: 'center' },
   timeDivider: { width: 1, height: 28, backgroundColor: COLORS.border },
   timeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
   timeVal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+
+  // Timeline (expanded)
+  timelineWrap: {
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 14,
+  },
+  timeline: { paddingLeft: 4 },
+  timelineRow: { flexDirection: 'row', minHeight: 36 },
+  timelineLeft: { width: 20, alignItems: 'center' },
+  timelineDot: { width: 12, height: 12, borderRadius: 6, marginTop: 3 },
+  timelineLine: { flex: 1, width: 2, borderRadius: 1, marginTop: 2 },
+  timelineContent: { flex: 1, paddingLeft: 10, paddingBottom: 12 },
+  timelineTime: { fontSize: 14, fontWeight: '800', marginBottom: 1 },
+  timelineLabel: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '500' },
 
   empty: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },

@@ -13,7 +13,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, Switch, FlatList, StyleSheet,
   TouchableOpacity, Alert, RefreshControl,
-  ActivityIndicator, Platform, Animated, ScrollView,
+  ActivityIndicator, Platform, Animated, ScrollView, AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -143,7 +143,19 @@ const AdminDashboard = () => {
     }
   };
 
-  useEffect(() => () => { BLEService.stopAdvertising(); }, []);
+  useEffect(() => () => { /* beacon service keeps running — don't stop on unmount */ }, []);
+
+  // Sync beacon state when app comes back to foreground.
+  // Admin may have stopped the beacon via the notification while the app was backgrounded.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'active') {
+        const running = await BLEService.checkAdvertisingState();
+        setBeaconOn(running);
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);

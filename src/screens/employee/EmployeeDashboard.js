@@ -256,6 +256,15 @@ const EmployeeDashboard = () => {
 
   // ── Manual checkout ──────────────────────────────────────────────────
   const handleManualCheckout = async () => {
+    // Beacon must be in range to check out manually — employee must be physically present
+    const liveBeacon = BLEService.isBeaconInRange();
+    if (!liveBeacon) {
+      Alert.alert(
+        'Beacon Required',
+        'You must be within range of the office beacon to check out. Make sure scanning is active and you are inside the office.',
+      );
+      return;
+    }
     Alert.alert('Check Out', 'Are you sure you want to check out?', [
       { text: 'Cancel' },
       {
