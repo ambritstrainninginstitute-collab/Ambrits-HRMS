@@ -105,6 +105,19 @@ const EmployeeDashboard = () => {
     return () => clearInterval(t);
   }, [todayRecord]);
 
+  // ── Poll BLEService.isBeaconInRange() to keep beaconInRange state fresh ──
+  // React state only updates on events (handleBeaconDetected / handleBeaconLost),
+  // but handleBeaconLost waits 60 s. This poll updates state within ~3 s of
+  // the admin turning off the beacon so status chips disable promptly.
+  useEffect(() => {
+    if (!scanning) return;
+    const pollId = setInterval(() => {
+      const live = BLEService.isBeaconInRange();
+      setBeaconInRange(live);
+    }, 3000);
+    return () => clearInterval(pollId);
+  }, [scanning]);
+
   // ── Cleanup on unmount ──────────────────────────────────────────────
   useEffect(() => {
     return () => {
@@ -226,9 +239,11 @@ const EmployeeDashboard = () => {
 
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
-    // Working/Break: beacon must be live AND there must be an active (unclosed) session
-    if (newStatus === WORK_STATUS.WORKING && (!beaconInRange || !todayRecord || checkedOut)) return;
-    if (newStatus === WORK_STATUS.ON_BREAK && (!beaconInRange || !todayRecord || checkedOut)) return;
+    // Live check at tap-time — BLEService.isBeaconInRange() is more up-to-date
+    // than the beaconInRange React state which can lag by up to one poll interval.
+    const liveBeacon = BLEService.isBeaconInRange();
+    if (newStatus === WORK_STATUS.WORKING && (!liveBeacon || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.ON_BREAK && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE && todayRecord) return;
 
     setCurrentStatus(newStatus);
