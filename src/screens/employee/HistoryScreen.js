@@ -21,6 +21,57 @@ import {
   workStatusColor, workStatusLabel, lateByMinutes,
 } from '../../utils/helpers';
 
+// ── Work / break time calculation (mirrors ReportsScreen logic) ───────────────
+function computeWorkBreak(record) {
+  const sessions      = record.sessions ?? [];
+  const statusHistory = record.statusHistory ?? [];
+  const now           = new Date();
+
+  let totalMins = 0;
+  if (sessions.length > 0) {
+    for (const s of sessions) {
+      if (!s.checkInTime) continue;
+      const inT  = new Date(s.checkInTime);
+      const outT = s.checkOutTime
+        ? new Date(s.checkOutTime)
+        : (record.checkOutTime ? null : now);
+      if (!outT) continue;
+      const diff = Math.floor((outT - inT) / 60000);
+      if (diff > 0) totalMins += diff;
+    }
+  } else if (record.checkInTime) {
+    const inT  = record.checkInTime?.toDate ? record.checkInTime.toDate() : new Date(record.checkInTime);
+    const outT = record.checkOutTime
+      ? (record.checkOutTime?.toDate ? record.checkOutTime.toDate() : new Date(record.checkOutTime))
+      : now;
+    totalMins = Math.max(0, Math.floor((outT - inT) / 60000));
+  }
+
+  let breakMins = 0;
+  if (statusHistory.length > 1) {
+    const sorted = [...statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    for (let i = 0; i < sorted.length; i++) {
+      if (sorted[i].status === 'on_break') {
+        const breakStart = new Date(sorted[i].timestamp);
+        const breakEnd   = sorted[i + 1] ? new Date(sorted[i + 1].timestamp) : now;
+        const diff = Math.floor((breakEnd - breakStart) / 60000);
+        if (diff > 0) breakMins += diff;
+      }
+    }
+  }
+
+  breakMins = Math.max(0, Math.min(breakMins, totalMins));
+  const workMins = Math.max(0, totalMins - breakMins);
+  return { totalMins, breakMins, workMins };
+}
+
+function fmtMins(mins) {
+  if (!mins || mins <= 0) return '—';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 // ── Build timeline events from an attendance record ───────────────────────────
 // Mirrors the logic in EmployeeDetailScreen so both views stay consistent.
 function buildTimelineEvents(item) {
@@ -185,7 +236,14 @@ const HistoryScreen = () => {
     const total   = recent.length;
     const present = recent.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
     const late    = recent.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
-    const rate    = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+
+    // Count working days (Mon–Sat) in the last 30 days for accurate rate
+    let workingDays = 0;
+    for (let i = 0; i < 30; i++) {
+      const d = subDays(new Date(), i);
+      if (d.getDay() !== 0) workingDays++; // 0 = Sunday (holiday)
+    }
+    const rate = workingDays > 0 ? Math.round(((present + late) / workingDays) * 100) : 0;
     return { total, present, late, rate, leaveCount: leave.length };
   }, [records]);
 
@@ -271,11 +329,11 @@ const HistoryScreen = () => {
 
     const color      = statusColor(item.status);
     const bgColor    = statusBgColor(item.status);
-    const duration   = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
     const dayStr     = formatDateShort(item.date);
     const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
     const lateMins   = lateByMinutes(item.checkInTime, startHour, startMinute, lateGraceMinutes);
     const isExpanded = expandedId === (item.id ?? item.date);
+    const { totalMins, breakMins, workMins } = computeWorkBreak(item);
 
     return (
       <TouchableOpacity
@@ -318,16 +376,30 @@ const HistoryScreen = () => {
                 {item.checkOutTime ? formatTime(item.checkOutTime) : '—'}
               </Text>
             </View>
-            {duration && (
-              <>
-                <View style={styles.timeDivider} />
-                <View style={styles.timeItem}>
-                  <Text style={styles.timeLbl}>Duration</Text>
-                  <Text style={[styles.timeVal, { color: COLORS.primary }]}>{duration}</Text>
-                </View>
-              </>
-            )}
+            <View style={styles.timeDivider} />
+            <View style={styles.timeItem}>
+              <Text style={styles.timeLbl}>Total</Text>
+              <Text style={[styles.timeVal, { color: COLORS.primary }]}>{fmtMins(totalMins)}</Text>
+            </View>
           </View>
+
+          {/* Work / break hours row */}
+          {totalMins > 0 && (
+            <View style={styles.hoursRow}>
+              <View style={styles.hourItem}>
+                <View style={[styles.hourDot, { backgroundColor: COLORS.success }]} />
+                <Text style={styles.hourLbl}>Working</Text>
+                <Text style={[styles.hourVal, { color: COLORS.success }]}>{fmtMins(workMins)}</Text>
+              </View>
+              {breakMins > 0 && (
+                <View style={styles.hourItem}>
+                  <View style={[styles.hourDot, { backgroundColor: COLORS.warning }]} />
+                  <Text style={styles.hourLbl}>Break</Text>
+                  <Text style={[styles.hourVal, { color: COLORS.warning }]}>{fmtMins(breakMins)}</Text>
+                </View>
+              )}
+            </View>
+          )}
 
           {/* Expanded timeline */}
           {isExpanded && (
@@ -462,6 +534,19 @@ const styles = StyleSheet.create({
   timeDivider: { width: 1, height: 28, backgroundColor: COLORS.border },
   timeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
   timeVal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+
+  hoursRow: {
+    flexDirection: 'row',
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingTop: 10,
+    marginTop: 10,
+  },
+  hourItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  hourDot:  { width: 8, height: 8, borderRadius: 4 },
+  hourLbl:  { fontSize: 11, color: COLORS.textSecondary },
+  hourVal:  { fontSize: 12, fontWeight: '700' },
 
   // Timeline (expanded)
   timelineWrap: {

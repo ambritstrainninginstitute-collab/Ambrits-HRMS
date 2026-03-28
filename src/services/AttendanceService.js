@@ -242,7 +242,7 @@ class AttendanceService {
             .sort((a, b) => {
               const aTime = a.checkInTime?.toMillis?.() ?? 0;
               const bTime = b.checkInTime?.toMillis?.() ?? 0;
-              return aTime - bTime;
+              return bTime - aTime; // latest check-in first
             });
           callback(records);
         },

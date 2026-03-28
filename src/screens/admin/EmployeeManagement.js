@@ -297,8 +297,8 @@ const styles = StyleSheet.create({
   loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loaderTxt: { marginTop: 12, fontSize: 14, color: COLORS.textSecondary },
 
-  filterBar: { maxHeight: 52, marginBottom: 4 },
-  filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  filterBar: { marginBottom: 4 },
+  filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   filterPill: {
     paddingHorizontal: 14,
     paddingVertical: 7,
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   filterPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   filterPillTxtActive: { color: COLORS.white },
 
   listContent: { paddingHorizontal: 16, paddingBottom: 32 },

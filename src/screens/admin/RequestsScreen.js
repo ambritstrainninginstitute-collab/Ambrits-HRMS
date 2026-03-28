@@ -462,7 +462,7 @@ const styles = StyleSheet.create({
   segBadgeTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
 
   // Filter pills
-  filterRow: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  filterRow: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   pill: {
     paddingHorizontal: 14,
     paddingVertical: 7,

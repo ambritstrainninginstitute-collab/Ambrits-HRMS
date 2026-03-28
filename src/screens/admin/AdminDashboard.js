@@ -89,6 +89,7 @@ const AdminDashboard = () => {
 
       const { startHour, startMinute } = SettingsService.getSettings();
       const now     = new Date();
+      if (now.getDay() === 0) return; // Sunday is a holiday — no absent check
       const nowMins = now.getHours() * 60 + now.getMinutes();
       if (nowMins < startHour * 60 + startMinute + 120) return; // too early
 

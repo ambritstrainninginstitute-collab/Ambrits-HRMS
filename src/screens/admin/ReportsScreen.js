@@ -103,6 +103,7 @@ const ReportsScreen = () => {
   const dateKey  = format(selectedDate, 'yyyy-MM-dd');
   const todayKey = format(new Date(), 'yyyy-MM-dd');
   const isFuture = dateKey >= todayKey;
+  const isSunday = selectedDate.getDay() === 0;
 
   // Load all employee profiles once for phone/dept/role lookup
   useEffect(() => {
@@ -268,11 +269,15 @@ const ReportsScreen = () => {
         </TouchableOpacity>
         <View style={styles.dateLabelWrap}>
           <Text style={styles.dateLabel}>{formatDate(dateKey)}</Text>
-          {dateKey === todayKey && (
+          {dateKey === todayKey ? (
             <View style={styles.todayBadge}>
               <Text style={styles.todayBadgeTxt}>Today</Text>
             </View>
-          )}
+          ) : isSunday ? (
+            <View style={[styles.todayBadge, { backgroundColor: COLORS.border }]}>
+              <Text style={[styles.todayBadgeTxt, { color: COLORS.textSecondary }]}>Sunday · Holiday</Text>
+            </View>
+          ) : null}
         </View>
         <TouchableOpacity
           style={[styles.arrow, isFuture && styles.arrowDisabled]}
@@ -325,7 +330,13 @@ const ReportsScreen = () => {
       </ScrollView>
 
       {/* Records */}
-      {error ? (
+      {isSunday ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyIcon}>🗓️</Text>
+          <Text style={styles.emptyTxt}>Sunday — Office Holiday</Text>
+          <Text style={styles.emptyHint}>No attendance is recorded on Sundays.</Text>
+        </View>
+      ) : error ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTxt}>Failed to load records.</Text>
           <Text style={styles.emptyHint}>{error}</Text>
