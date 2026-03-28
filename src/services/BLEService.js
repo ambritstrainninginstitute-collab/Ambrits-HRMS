@@ -234,8 +234,9 @@ class BLEService {
     if (!this.isScanning) return false;
     if (this.lastSeenTimestamp === null) return false;
     const elapsed = Date.now() - this.lastSeenTimestamp;
-    // Allow one full scan cycle + 5 s buffer before declaring out-of-range
-    return elapsed < (SCAN_INTERVAL_MS + SCAN_DURATION_MS + 5000);
+    // Declare out-of-range after one full scan cycle (interval + duration = ~13 s).
+    // This means within 13–15 s of the beacon going dark, status chips are disabled.
+    return elapsed < (SCAN_INTERVAL_MS + SCAN_DURATION_MS);
   }
 
   // ─────────────────────────────────────────────

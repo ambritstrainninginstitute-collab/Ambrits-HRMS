@@ -339,7 +339,7 @@ const RequestsScreen = () => {
                   onPress={() => setFilter(f.key)}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.pillTxt, filter === f.key && styles.pillTxtActive]}>
+                  <Text style={[styles.pillTxt, filter === f.key && styles.pillTxtActive]} numberOfLines={1}>
                     {f.label} {count > 0 ? `(${count})` : ''}
                   </Text>
                 </TouchableOpacity>
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
   },
   pillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  pillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  pillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   pillTxtActive: { color: COLORS.white },
 
   listContent: { padding: 16, paddingBottom: 40 },

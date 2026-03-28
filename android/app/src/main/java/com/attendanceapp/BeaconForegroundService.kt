@@ -69,6 +69,11 @@ class BeaconForegroundService : Service() {
             ACTION_STOP -> {
                 stopBLEAdvertising()
                 isRunning = false
+                // Cancel any AlarmManager restart that onTaskRemoved may have scheduled.
+                // This prevents a race condition where the user stops the beacon and then
+                // closes the app — without this, the scheduled restart fires 1 s later and
+                // resumes advertising even though the admin explicitly stopped it.
+                cancelPendingRestart()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
@@ -203,6 +208,27 @@ class BeaconForegroundService : Service() {
             )
         }
         super.onTaskRemoved(rootIntent)
+    }
+
+    /**
+     * Cancels any pending AlarmManager restart that was scheduled by onTaskRemoved.
+     * Uses FLAG_NO_CREATE so it returns null (no-op) if no pending intent exists.
+     */
+    private fun cancelPendingRestart() {
+        if (lastUuid.isEmpty()) return
+        val restartIntent = Intent(applicationContext, BeaconForegroundService::class.java).apply {
+            action = ACTION_START
+            putExtra(EXTRA_UUID, lastUuid)
+        }
+        val pendingIntent = android.app.PendingIntent.getService(
+            this, 1, restartIntent,
+            android.app.PendingIntent.FLAG_NO_CREATE or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pendingIntent != null) {
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            alarmManager.cancel(pendingIntent)
+            pendingIntent.cancel()
+        }
     }
 
     override fun onDestroy() {

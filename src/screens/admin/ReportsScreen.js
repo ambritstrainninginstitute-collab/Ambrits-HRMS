@@ -319,7 +319,10 @@ const ReportsScreen = () => {
               onPress={() => setActiveFilter(opt.key)}
               activeOpacity={0.75}
             >
-              <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+              <Text
+                style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}
+                numberOfLines={1}
+              >
                 {opt.label}
                 {opt.key === 'on_time' && ` (${summary.onTime})`}
                 {opt.key === 'late'    && ` (${summary.late})`}
@@ -418,13 +421,13 @@ const styles = StyleSheet.create({
   summaryLbl: { fontSize: 9, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3, textAlign: 'center' },
 
   filterBar: { marginBottom: 4 },
-  filterContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  filterContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   filterPill: {
     paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
     backgroundColor: COLORS.card, borderWidth: 1.5, borderColor: COLORS.border,
   },
   filterPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   filterPillTxtActive: { color: COLORS.white },
 
   listHeader: { paddingHorizontal: 16, paddingBottom: 8 },
