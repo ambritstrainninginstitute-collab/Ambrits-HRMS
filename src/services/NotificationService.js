@@ -287,6 +287,18 @@ class NotificationService {
     }
   }
 
+  async notifyAdminClientVisit(employeeName) {
+    try {
+      await notifee.displayNotification({
+        title: `🏢 ${employeeName} — Client Visit`,
+        body:  `${employeeName} has left the office for a client visit.`,
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyAdminClientVisit error:', err);
+    }
+  }
+
   async notifyAdminLeaveRequest(employeeName, date) {
     try {
       await notifee.displayNotification({

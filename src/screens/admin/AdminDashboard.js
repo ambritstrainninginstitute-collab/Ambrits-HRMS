@@ -131,10 +131,18 @@ const AdminDashboard = () => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Real-time attendance listener ────────────────────────────────────
-  // Also fires system-bar notifications on the admin device when:
-  //   • a new employee checks in (record appears for first time)
-  //   • an employee checks out (checkOutTime changes from null → set)
-  const prevRecordMapRef = useRef({}); // id → { checkedOut: bool }
+  // Fires system-bar notifications on the admin device when:
+  //   • a new employee checks in   (record appears for the first time)
+  //   • an employee checks out     (checkOutTime changes null → set)
+  //   • an employee goes on a      (workStatus changes to client_visit)
+  //     client visit
+  //
+  // firstSnapshotRef guard: the very first snapshot after component mount
+  // (including app reopen) contains ALL of today's existing records. Without
+  // the guard every record would look "new" and re-fire check-in notifications
+  // with the original timestamp — causing duplicate alerts on app reopen.
+  const prevRecordMapRef  = useRef({}); // id → { checkedOut, workStatus }
+  const firstSnapshotRef  = useRef(true);
 
   useEffect(() => {
     const dateKey = getTodayKey();
@@ -146,7 +154,20 @@ const AdminDashboard = () => {
         late:    data?.filter(r => r.status === ATTENDANCE_STATUS.LATE).length ?? 0,
       });
 
-      // Detect new check-ins and checkouts to fire admin notifications
+      if (firstSnapshotRef.current) {
+        // First load — seed prevRecordMapRef with current state so subsequent
+        // snapshots can correctly detect NEW changes (not re-fire old ones).
+        (data ?? []).forEach(record => {
+          prevRecordMapRef.current[record.id] = {
+            checkedOut:  !!record.checkOutTime,
+            workStatus:  record.workStatus ?? null,
+          };
+        });
+        firstSnapshotRef.current = false;
+        return; // do not fire any notifications on the initial load
+      }
+
+      // Subsequent snapshots — diff against prevRecordMapRef
       (data ?? []).forEach(record => {
         const prev = prevRecordMapRef.current[record.id];
         const checkInTime = record.checkInTime?.toDate
@@ -155,14 +176,14 @@ const AdminDashboard = () => {
         const timeStr = checkInTime ? formatTime(checkInTime) : '';
 
         if (!prev) {
-          // New record — employee just checked in
+          // Brand-new record — employee just checked in right now
           NotificationService.notifyAdminCheckIn(
             record.employeeName ?? 'Employee',
             timeStr,
             record.status === ATTENDANCE_STATUS.LATE,
           );
         } else if (!prev.checkedOut && record.checkOutTime) {
-          // Checkout time just appeared — employee checked out
+          // checkOutTime appeared — employee just checked out
           const outTime = record.checkOutTime?.toDate
             ? record.checkOutTime.toDate()
             : new Date(record.checkOutTime);
@@ -170,9 +191,15 @@ const AdminDashboard = () => {
             record.employeeName ?? 'Employee',
             formatTime(outTime),
           );
+        } else if (prev.workStatus !== 'client_visit' && record.workStatus === 'client_visit') {
+          // workStatus just changed to client_visit
+          NotificationService.notifyAdminClientVisit(record.employeeName ?? 'Employee');
         }
 
-        prevRecordMapRef.current[record.id] = { checkedOut: !!record.checkOutTime };
+        prevRecordMapRef.current[record.id] = {
+          checkedOut: !!record.checkOutTime,
+          workStatus: record.workStatus ?? null,
+        };
       });
     });
     return () => unsub();
