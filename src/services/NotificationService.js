@@ -2,19 +2,29 @@
  * NotificationService — local system-bar notifications via @notifee/react-native
  * + FCM token saving via @react-native-firebase/messaging.
  *
- * Local notifications (notifee) appear in the Android notification bar and
- * iOS notification centre WITHOUT a backend server. They work in foreground,
- * background, and when the app is killed (for background / killed: the JS
- * event that triggers the notification must already be running, e.g. inside
- * a Firestore onSnapshot listener that keeps the app alive).
+ * Two notification modes:
+ *
+ *  1. Immediate  — notifee.displayNotification()
+ *     Fires instantly. Works in foreground and background.
+ *     Requires the JS thread to be running (app open or in background).
+ *
+ *  2. Scheduled  — notifee.createTriggerNotification() with TimestampTrigger
+ *     Fires at a specific future time via Android AlarmManager.
+ *     Survives app kills on standard Android.
+ *     On aggressive OEMs (Xiaomi/Samsung), users should exempt the app
+ *     from battery optimisation (same requirement as the beacon service).
  *
  * Channel layout (Android):
- *   attendance  — check-in / check-out confirmations (employee)
+ *   attendance  — check-in / check-out / overtime / shift-end confirmations
  *   admin       — employee activity alerts (admin device)
  *   leave       — leave approval / rejection updates (employee)
  */
 
-import notifee, { AndroidImportance, AndroidVisibility } from '@notifee/react-native';
+import notifee, {
+  AndroidImportance,
+  AndroidVisibility,
+  TriggerType,
+} from '@notifee/react-native';
 import { messaging, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../utils/constants';
 
@@ -22,6 +32,11 @@ import { COLLECTIONS } from '../utils/constants';
 const CHANNEL_ATTENDANCE = 'attendance';
 const CHANNEL_ADMIN      = 'admin';
 const CHANNEL_LEAVE      = 'leave';
+
+// ── Stable notification IDs for cancellable scheduled alerts ─────────────────
+// Using fixed IDs means re-scheduling replaces the previous alarm cleanly.
+const NOTIF_ID_SHIFT_END_WARNING  = 'shift_end_warning';
+const NOTIF_ID_SHIFT_END_DEADLINE = 'shift_end_deadline';
 
 class NotificationService {
 
@@ -33,7 +48,6 @@ class NotificationService {
    */
   async init(userId) {
     try {
-      // Create Android channels (no-op on iOS / already-created channels)
       await notifee.createChannel({
         id:         CHANNEL_ATTENDANCE,
         name:       'Attendance',
@@ -56,17 +70,12 @@ class NotificationService {
         sound:      'default',
       });
 
-      // Request notification permission (Android 13+ / iOS)
       const settings = await notifee.requestPermission();
-      if (
-        settings.authorizationStatus === 0 // DENIED
-      ) {
+      if (settings.authorizationStatus === 0) {
         console.warn('[Notifee] Notification permission denied.');
       }
 
-      // Save FCM token (used for future server-sent push if needed)
       await this._saveFcmToken(userId);
-
     } catch (err) {
       console.error('[NotificationService] init error:', err);
     }
@@ -100,52 +109,32 @@ class NotificationService {
     }
   }
 
-  // ── Employee notifications ─────────────────────────────────────────────────
+  // ── Employee immediate notifications ──────────────────────────────────────
 
-  /**
-   * Show a system-bar notification confirming successful check-in.
-   * Called on the EMPLOYEE device after attendance is marked.
-   */
   async notifyCheckIn(employeeName, time) {
     try {
       await notifee.displayNotification({
         title: '✅ Checked In',
         body:  `Welcome ${employeeName}! Attendance marked at ${time}.`,
-        android: {
-          channelId:   CHANNEL_ATTENDANCE,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyCheckIn error:', err);
     }
   }
 
-  /**
-   * Show a system-bar notification confirming successful check-out.
-   */
   async notifyCheckOut(employeeName, time) {
     try {
       await notifee.displayNotification({
         title: '🏁 Checked Out',
         body:  `Goodbye ${employeeName}! Checked out at ${time}.`,
-        android: {
-          channelId:   CHANNEL_ATTENDANCE,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyCheckOut error:', err);
     }
   }
 
-  /**
-   * Notify employee their leave request was approved or rejected.
-   */
   async notifyLeaveStatus(status, adminRemark) {
     try {
       const approved = status === 'approved';
@@ -153,48 +142,125 @@ class NotificationService {
         title: approved ? '✅ Leave Approved' : '❌ Leave Not Approved',
         body:  adminRemark
           ? `Admin: "${adminRemark}"`
-          : approved
-            ? 'Your leave request has been approved.'
-            : 'Your leave request was not approved.',
-        android: {
-          channelId:   CHANNEL_LEAVE,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+          : approved ? 'Your leave request has been approved.' : 'Your leave request was not approved.',
+        android: { channelId: CHANNEL_LEAVE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyLeaveStatus error:', err);
     }
   }
 
-  /**
-   * Notify employee they are now in overtime.
-   */
+  /** Immediate: employee is now in overtime (auto-detected). */
   async notifyOvertime() {
     try {
       await notifee.displayNotification({
-        title: '⏰ Overtime Started',
-        body:  'You have completed your shift hours. Remember to check out when done.',
-        android: {
-          channelId:   CHANNEL_ATTENDANCE,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+        title: '🟣 Overtime Started',
+        body:  'You\'ve completed your shift hours and are now in overtime. Remember to check out when done.',
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyOvertime error:', err);
     }
   }
 
-  // ── Admin notifications ────────────────────────────────────────────────────
+  /**
+   * Immediate: employee did not confirm status after shift end — record was
+   * auto-closed. Fires when the app is open at the 1-hour deadline.
+   */
+  async notifyNoCheckout() {
+    try {
+      await notifee.displayNotification({
+        title: '⚠️ No Checkout Recorded',
+        body:  'Your shift ended without a checkout or status confirmation. Your attendance has been marked as "No Checkout Recorded". Contact your admin if this is incorrect.',
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyNoCheckout error:', err);
+    }
+  }
+
+  // ── Employee SCHEDULED notifications (survive app kill via AlarmManager) ───
 
   /**
-   * Notify the ADMIN device that an employee has checked in.
-   * Call this from the admin's Firestore real-time listener when a new record
-   * appears — the notification fires on the admin's device locally.
+   * Schedule two trigger notifications:
+   *
+   *  1. At shiftEndMs — "Shift ended, update status to confirm overtime"
+   *  2. At shiftEndMs + 3600000 — "No response, marked as no checkout"
+   *
+   * Uses Android AlarmManager (TriggerType.TIMESTAMP + allowWhileIdle: true).
+   * Fires even when the app is completely killed. Replaces any previously
+   * scheduled notifications with the same fixed IDs.
+   *
+   * @param {string} firstName     — employee's first name
+   * @param {number} shiftEndMs    — Unix timestamp (ms) for shift end
+   * @param {number} deadlineMs    — Unix timestamp (ms) for 1-hour deadline
    */
+  async scheduleShiftEndWarning(firstName, shiftEndMs, deadlineMs) {
+    try {
+      // ── Warning at shift end ────────────────────────────────────────────
+      await notifee.createTriggerNotification(
+        {
+          id:    NOTIF_ID_SHIFT_END_WARNING,
+          title: '⏰ Shift Has Ended',
+          body:  `${firstName}, your shift is over. Still in the office? Open the app and update your status within 1 hour to confirm you're working overtime. No response will mark you as "No Checkout Recorded".`,
+          android: {
+            channelId:   CHANNEL_ATTENDANCE,
+            smallIcon:   'ic_launcher',
+            importance:  AndroidImportance.HIGH,
+            pressAction: { id: 'default' },
+          },
+        },
+        {
+          type:         TriggerType.TIMESTAMP,
+          timestamp:    shiftEndMs,
+          alarmManager: { allowWhileIdle: true },
+        },
+      );
+
+      // ── 1-hour deadline notification ────────────────────────────────────
+      await notifee.createTriggerNotification(
+        {
+          id:    NOTIF_ID_SHIFT_END_DEADLINE,
+          title: '⚠️ No Status Update — Marked as No Checkout',
+          body:  'You didn\'t update your status after your shift ended. You\'ve been marked as "No Checkout Recorded". Contact your admin if this is incorrect.',
+          android: {
+            channelId:   CHANNEL_ATTENDANCE,
+            smallIcon:   'ic_launcher',
+            importance:  AndroidImportance.HIGH,
+            pressAction: { id: 'default' },
+          },
+        },
+        {
+          type:         TriggerType.TIMESTAMP,
+          timestamp:    deadlineMs,
+          alarmManager: { allowWhileIdle: true },
+        },
+      );
+
+      console.log('[NotificationService] Shift-end warnings scheduled:', {
+        warning:  new Date(shiftEndMs).toLocaleTimeString(),
+        deadline: new Date(deadlineMs).toLocaleTimeString(),
+      });
+    } catch (err) {
+      console.warn('[NotificationService] scheduleShiftEndWarning error:', err);
+    }
+  }
+
+  /**
+   * Cancel both scheduled shift-end notifications.
+   * Call this when the employee manually checks out before shift end.
+   */
+  async cancelShiftEndNotifications() {
+    try {
+      await notifee.cancelNotification(NOTIF_ID_SHIFT_END_WARNING);
+      await notifee.cancelNotification(NOTIF_ID_SHIFT_END_DEADLINE);
+    } catch (err) {
+      console.warn('[NotificationService] cancelShiftEndNotifications error:', err);
+    }
+  }
+
+  // ── Admin immediate notifications ──────────────────────────────────────────
+
   async notifyAdminCheckIn(employeeName, time, isLate) {
     try {
       await notifee.displayNotification({
@@ -202,52 +268,31 @@ class NotificationService {
         body:  isLate
           ? `${employeeName} arrived late at ${time}.`
           : `${employeeName} checked in at ${time}.`,
-        android: {
-          channelId:   CHANNEL_ADMIN,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminCheckIn error:', err);
     }
   }
 
-  /**
-   * Notify the ADMIN device that an employee has checked out.
-   */
   async notifyAdminCheckOut(employeeName, time) {
     try {
       await notifee.displayNotification({
         title: `🏁 ${employeeName} Checked Out`,
         body:  `${employeeName} left at ${time}.`,
-        android: {
-          channelId:   CHANNEL_ADMIN,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminCheckOut error:', err);
     }
   }
 
-  /**
-   * Notify the ADMIN device of a new leave request.
-   */
   async notifyAdminLeaveRequest(employeeName, date) {
     try {
       await notifee.displayNotification({
-        title: `📋 New Leave Request`,
+        title: '📋 New Leave Request',
         body:  `${employeeName} requested leave for ${date}.`,
-        android: {
-          channelId:   CHANNEL_ADMIN,
-          smallIcon:   'ic_launcher',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
-        },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminLeaveRequest error:', err);

@@ -4,9 +4,10 @@
  * - Shows today's check-in/check-out status with live duration counter
  * - Starts background BLE scanning on demand
  * - Auto-marks attendance when the admin beacon is detected
- * - Work status system: working, on_break, on_leave, overtime, offline
+ * - Work status system: working, on_break, on_leave, offline
  * - Manual check-out button
- * - Overtime auto-detection at 18:00
+ * - Overtime auto-detection: fires when office hours end AND min hours are met
+ * - Shift-end warning + 1-hour deadline for employees who don't check out
  */
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -46,13 +47,20 @@ const EmployeeDashboard = () => {
   const [leaveSubmitting,  setLeaveSubmitting]  = useState(false);
   const [todayLeaveRequest,setTodayLeaveRequest]= useState(null);
 
-  const markingRef           = useRef(false);
-  const todayRecordRef       = useRef(null);
-  const durationTimer        = useRef(null);
-  const overtimeScheduledRef = useRef(false);
-  const overtimeReminderRef  = useRef(null);
-  const prevLeaveStatusRef   = useRef(null);
-  const leaveFirstLoadRef    = useRef(true);
+  const markingRef                = useRef(false);
+  const todayRecordRef            = useRef(null);
+  const durationTimer             = useRef(null);
+  const profileRef                = useRef(null);       // stable ref to latest profile
+  const shiftEndScheduledRef      = useRef(false);      // prevent double-scheduling
+  const shiftEndTimerRef          = useRef(null);       // setTimeout for in-app warning
+  const overtimeTimerRef          = useRef(null);       // setTimeout for overtime auto-set
+  const deadlineTimerRef          = useRef(null);       // setTimeout for 1h deadline
+  const shiftEndWarningFiredAtRef = useRef(null);       // ms timestamp when warning fired
+  const prevLeaveStatusRef        = useRef(null);
+  const leaveFirstLoadRef         = useRef(true);
+
+  // Keep profileRef in sync so setTimeout callbacks always have the latest profile
+  useEffect(() => { profileRef.current = profile; }, [profile]);
 
   // Sync currentStatus from profile (real-time via AuthContext snapshot)
   useEffect(() => {
@@ -91,8 +99,10 @@ const EmployeeDashboard = () => {
 
     NotificationService.init(profile.id);
 
-    // Auto-close any open records from previous days (handles forgotten checkouts)
+    // Auto-close open records from previous days
     AttendanceService.closeOpenPreviousRecords(profile.id);
+    // Check if the 1-hour post-shift deadline passed while the app was killed
+    AttendanceService.checkShiftEndDeadline(profile.id);
 
     const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
       updateTodayRecord(record);
@@ -143,79 +153,135 @@ const EmployeeDashboard = () => {
     return () => unsub();
   }, [profile?.id]);
 
-  // ── Overtime detection (fires ONCE) ────────────────────────────────
-  // Overtime triggers at whichever is LATER:
-  //   a) End of office hours (e.g. 18:00)
-  //   b) Check-in time + minWorkHours (e.g. 11:00 AM + 8h = 19:00)
-  // This ensures a late arrival still completes their minimum hours before
-  // being marked overtime. After firing once, manual status changes are
-  // never overwritten — employees can freely switch to Break / Working etc.
+  // ── Shift-end logic (schedules ONCE per check-in) ─────────────────────
+  //
+  // Two-path behaviour at office end time:
+  //
+  //  Path A — Met minimum working hours:
+  //    → Auto-set status to OVERTIME (system-detected, not manual)
+  //    → Scheduled system notification: "Shift ended, still here? Update status"
+  //    → 1-hour deadline: if no status update → auto-close as "no_status_confirmation"
+  //
+  //  Path B — Did NOT meet minimum working hours:
+  //    → Scheduled system notification: "Shift ended, please check out"
+  //    → 1-hour deadline: same auto-close behaviour
+  //
+  // Scheduled notifications use notifee TriggerType.TIMESTAMP (AlarmManager)
+  // so they fire even when the app is completely killed.
+  //
+  // When employee updates any status AFTER the warning fires → confirmed
+  // in-office → deadline timer and scheduled notification are cancelled.
   useEffect(() => {
     if (!todayRecord?.checkInTime || todayRecord.checkOutTime) return;
-    if (overtimeScheduledRef.current) return; // already scheduled for today
+    if (shiftEndScheduledRef.current) return;
 
     const { endHour, endMinute, minWorkHours } = SettingsService.getSettings();
-    const now          = new Date();
-    const endOfOffice  = new Date(now);
-    endOfOffice.setHours(endHour, endMinute, 0, 0);
+    const now = new Date();
 
-    // Resolve Firestore Timestamp or ISO string to a JS Date
-    const checkInDate  = todayRecord.checkInTime?.toDate
+    // Shift end time for today
+    const shiftEnd = new Date(now);
+    shiftEnd.setHours(endHour, endMinute, 0, 0);
+
+    // Midnight safety guard
+    const midnight = new Date(now);
+    midnight.setHours(23, 59, 0, 0);
+    if (shiftEnd > midnight) return;
+
+    // Resolve check-in time
+    const checkInDate = todayRecord.checkInTime?.toDate
       ? todayRecord.checkInTime.toDate()
       : new Date(todayRecord.checkInTime);
-    const afterMinHours = new Date(checkInDate.getTime() + minWorkHours * 60 * 60 * 1000);
 
-    // Overtime fires at whichever threshold comes later
-    const overtimeAt   = new Date(Math.max(endOfOffice.getTime(), afterMinHours.getTime()));
-
-    // Safety: if overtime would fire after midnight (extreme late check-in), skip
-    const midnight = new Date(now);
-    midnight.setHours(23, 59, 59, 999);
+    // Overtime = office end OR check-in + minWorkHours, whichever is later
+    const minHoursAt  = new Date(checkInDate.getTime() + minWorkHours * 60 * 60 * 1000);
+    const overtimeAt  = new Date(Math.max(shiftEnd.getTime(), minHoursAt.getTime()));
     if (overtimeAt > midnight) return;
 
-    overtimeScheduledRef.current = true;
-    const msUntilOvertime = overtimeAt.getTime() - now.getTime();
-
-    if (msUntilOvertime <= 0) {
-      AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
-      return;
+    // If warning was already sent in a previous app session, restore the ref
+    if (todayRecord.shiftEndWarningAt) {
+      shiftEndWarningFiredAtRef.current =
+        todayRecord.shiftEndWarningAt.toDate?.()?.getTime() ?? null;
     }
 
-    const t = setTimeout(async () => {
-      if (!todayRecordRef.current || todayRecordRef.current.checkOutTime) return;
+    shiftEndScheduledRef.current = true;
 
-      AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
-      NotificationService.notifyOvertime();
+    const msUntilShiftEnd  = shiftEnd.getTime()  - now.getTime();
+    const msUntilOvertime  = overtimeAt.getTime() - now.getTime();
+    const deadlineMs       = shiftEnd.getTime()  + 60 * 60 * 1000; // shiftEnd + 1h
+    const msUntilDeadline  = deadlineMs - now.getTime();
+    const firstName        = profileRef.current?.name?.split(' ')[0] ?? 'there';
 
-      // Schedule a checkout reminder 2 hours after overtime starts
-      if (overtimeReminderRef.current) clearTimeout(overtimeReminderRef.current);
-      overtimeReminderRef.current = setTimeout(async () => {
-        const rec = todayRecordRef.current;
-        if (!rec || rec.checkOutTime) return; // already checked out — no reminder needed
+    // ── Schedule system-bar notifications (AlarmManager, survive app kill) ──
+    if (msUntilShiftEnd > 0) {
+      NotificationService.scheduleShiftEndWarning(firstName, shiftEnd.getTime(), deadlineMs);
+    }
 
-        // Alert employee (visible if app is in foreground)
-        Alert.alert(
-          'Reminder: You Haven\'t Checked Out',
-          'You\'ve been in overtime for over 2 hours. Please check out when you\'re done.',
-          [{ text: 'OK' }],
-        );
+    // ── Path A: auto-set OVERTIME when threshold is reached (app must be open) ─
+    const overtimeTimer = msUntilOvertime <= 0 ? null : setTimeout(async () => {
+      const rec = todayRecordRef.current;
+      if (!rec || rec.checkOutTime) return;
 
-        // Create admin alert in Firestore (visible regardless of foreground state)
-        try {
-          await LeaveService.createAdminAlert({
-            type:         'checkout_reminder',
-            employeeId:   profile.id,
-            employeeName: profile.name,
-            date:         getTodayKey(),
-            message:      `${profile.name} has been in overtime for 2+ hours without checking out`,
-          });
-        } catch (err) {
-          console.warn('[Dashboard] overtime reminder alert error:', err);
-        }
-      }, 2 * 60 * 60 * 1000); // 2 hours after overtime starts
+      const metMinHours = (Date.now() - checkInDate.getTime()) >= minWorkHours * 60 * 60 * 1000;
+      if (metMinHours) {
+        AttendanceService.updateWorkStatus(profileRef.current?.id, WORK_STATUS.OVERTIME)
+          .catch(err => console.warn('[Dashboard] overtime set error:', err));
+        NotificationService.notifyOvertime();
+      }
     }, msUntilOvertime);
-    return () => clearTimeout(t);
-  }, [todayRecord?.checkInTime]); // re-run only when check-in time changes (once per day)
+
+    // ── In-app alert at shift end (only visible if app is in foreground) ──────
+    const warningTimer = msUntilShiftEnd <= 0 ? null : setTimeout(async () => {
+      const rec = todayRecordRef.current;
+      if (!rec || rec.checkOutTime) return;
+
+      // Mark warning timestamp on the record (for app-kill recovery)
+      shiftEndWarningFiredAtRef.current = Date.now();
+      AttendanceService.markShiftEndWarning(profileRef.current?.id).catch(() => {});
+
+      Alert.alert(
+        '⏰ Shift Has Ended',
+        'Your shift is over. Are you still in the office?\n\nUpdate your status in the app within 1 hour to confirm you are working overtime.\n\nNo response will mark your attendance as "No Checkout Recorded".',
+        [{ text: 'Got it' }],
+      );
+    }, msUntilShiftEnd);
+
+    // ── 1-hour deadline: auto-close if no status update (app must be open) ───
+    const deadlineTimer = msUntilDeadline <= 0 ? null : setTimeout(async () => {
+      const rec = todayRecordRef.current;
+      if (!rec || rec.checkOutTime) return;
+
+      // Confirmed if any status was updated after the warning fired
+      const warningFiredAt  = shiftEndWarningFiredAtRef.current;
+      const statusUpdatedAt = profileRef.current?.statusUpdatedAt?.toMillis?.() ?? 0;
+      if (warningFiredAt && statusUpdatedAt > warningFiredAt) return;
+
+      // Auto-close the record
+      await AttendanceService.autoCloseRecord(
+        profileRef.current?.id,
+        'no_status_confirmation',
+      ).catch(err => console.warn('[Dashboard] autoCloseRecord error:', err));
+
+      // Immediate in-app notification + admin alert
+      NotificationService.notifyNoCheckout();
+      LeaveService.createAdminAlert({
+        type:         'checkout_reminder',
+        employeeId:   profileRef.current?.id,
+        employeeName: profileRef.current?.name ?? 'Unknown',
+        date:         getTodayKey(),
+        message:      `${profileRef.current?.name ?? 'Employee'} did not confirm status after shift end — marked as no checkout`,
+      }).catch(() => {});
+    }, Math.max(0, msUntilDeadline));
+
+    overtimeTimerRef.current  = overtimeTimer;
+    shiftEndTimerRef.current  = warningTimer;
+    deadlineTimerRef.current  = deadlineTimer;
+
+    return () => {
+      if (overtimeTimer)  clearTimeout(overtimeTimer);
+      if (warningTimer)   clearTimeout(warningTimer);
+      if (deadlineTimer)  clearTimeout(deadlineTimer);
+    };
+  }, [todayRecord?.checkInTime]); // re-runs only when check-in time changes
 
   // ── Poll BLEService.isBeaconInRange() to keep beaconInRange state fresh ──
   // React state only updates on events (handleBeaconDetected / handleBeaconLost),
@@ -259,8 +325,10 @@ const EmployeeDashboard = () => {
   // The user must explicitly press "Stop Scanning" to end the session.
   useEffect(() => {
     return () => {
-      if (durationTimer.current)       clearInterval(durationTimer.current);
-      if (overtimeReminderRef.current) clearTimeout(overtimeReminderRef.current);
+      if (durationTimer.current)    clearInterval(durationTimer.current);
+      if (overtimeTimerRef.current) clearTimeout(overtimeTimerRef.current);
+      if (shiftEndTimerRef.current) clearTimeout(shiftEndTimerRef.current);
+      if (deadlineTimerRef.current) clearTimeout(deadlineTimerRef.current);
     };
   }, []);
 
@@ -471,12 +539,21 @@ const EmployeeDashboard = () => {
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
     const liveBeacon = BLEService.isBeaconInRange();
-    // Working / Break / Client Visit: must have beacon + active session
     if (newStatus === WORK_STATUS.WORKING      && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_BREAK     && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.CLIENT_VISIT && (!liveBeacon || !todayRecord || checkedOut)) return;
-    if (newStatus === WORK_STATUS.OVERTIME     && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE     && todayRecord) return;
+
+    // If the shift-end warning has already fired and the employee is updating their
+    // status, they're confirming they're still in the office → cancel the 1-hour
+    // deadline timer and its scheduled notification.
+    if (shiftEndWarningFiredAtRef.current && !checkedOut) {
+      if (deadlineTimerRef.current) {
+        clearTimeout(deadlineTimerRef.current);
+        deadlineTimerRef.current = null;
+      }
+      NotificationService.cancelShiftEndNotifications();
+    }
 
     setCurrentStatus(newStatus);
     try {
@@ -507,6 +584,11 @@ const EmployeeDashboard = () => {
         style: 'destructive',
         onPress: async () => {
           try {
+            // Cancel shift-end scheduled notifications — no longer needed
+            NotificationService.cancelShiftEndNotifications();
+            if (shiftEndTimerRef.current) { clearTimeout(shiftEndTimerRef.current); shiftEndTimerRef.current = null; }
+            if (deadlineTimerRef.current) { clearTimeout(deadlineTimerRef.current); deadlineTimerRef.current = null; }
+
             await AttendanceService.markCheckOut(profile.id);
             await stopScan();
             const coTimeStr = formatTime(new Date());
@@ -582,13 +664,6 @@ const EmployeeDashboard = () => {
       emoji: '🔴',
       enabled: inOffice,
       disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Must be in office to start',
-    },
-    {
-      key: WORK_STATUS.OVERTIME,
-      label: 'Overtime',
-      emoji: '🟣',
-      enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
     },
     leaveChip,
   ];

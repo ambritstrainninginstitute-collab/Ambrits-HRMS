@@ -370,11 +370,17 @@ class AttendanceService {
               checkOutTime: closeTime,
             }];
 
+        // Choose a reason: if we sent a shift-end warning, use that label; otherwise generic
+        const closeReason = data.shiftEndWarningAt
+          ? 'no_status_confirmation'
+          : 'missed_checkout';
+
         batch.update(doc.ref, {
-          checkOutTime: closeTime,
-          workStatus:   'offline',
-          sessions:     updatedSessions,
-          statusHistory: firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: closeTime }),
+          checkOutTime:    closeTime,
+          workStatus:      'offline',
+          sessions:        updatedSessions,
+          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: closeTime }),
+          autoCloseReason: closeReason,
         });
         count++;
       });
@@ -390,6 +396,125 @@ class AttendanceService {
       }
     } catch (err) {
       console.warn('[AttendanceService] closeOpenPreviousRecords error:', err.message);
+    }
+  }
+
+  /**
+   * Record that the shift-end warning was sent to this employee.
+   * Stored on the attendance record so closeOpenPreviousRecords / checkShiftEndDeadline
+   * can detect it even after the app was killed and reopened.
+   */
+  async markShiftEndWarning(employeeId) {
+    try {
+      const dateKey = getTodayKey();
+      const snap = await attendanceRef(dateKey)
+        .where('employeeId', '==', employeeId)
+        .where('checkOutTime', '==', null)
+        .limit(1).get();
+      if (!snap.empty) {
+        await snap.docs[0].ref.update({
+          shiftEndWarningAt: firestore.FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.warn('[AttendanceService] markShiftEndWarning error:', err.message);
+    }
+  }
+
+  /**
+   * Auto-close an employee's open record with a reason flag.
+   * Called when the 1-hour post-shift-end deadline passes without a status update.
+   *
+   * @param {string} employeeId
+   * @param {'no_status_confirmation'|'missed_checkout'} reason
+   */
+  async autoCloseRecord(employeeId, reason) {
+    const dateKey = getTodayKey();
+    const snap = await attendanceRef(dateKey)
+      .where('employeeId', '==', employeeId)
+      .where('checkOutTime', '==', null)
+      .limit(1).get();
+
+    if (snap.empty) return;
+
+    const doc  = snap.docs[0];
+    const data = doc.data();
+    const nowISO = new Date().toISOString();
+
+    const sessions = data.sessions ?? [];
+    const updatedSessions = sessions.length > 0
+      ? sessions.map((s, idx) =>
+          idx === sessions.length - 1 && !s.checkOutTime
+            ? { ...s, checkOutTime: nowISO }
+            : s
+        )
+      : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+
+    await doc.ref.update({
+      checkOutTime:    firestore.FieldValue.serverTimestamp(),
+      workStatus:      'offline',
+      sessions:        updatedSessions,
+      statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
+      autoCloseReason: reason,
+    });
+
+    await firestore()
+      .collection(COLLECTIONS.ATTENDANCE)
+      .doc(dateKey)
+      .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
+
+    try {
+      await firestore().collection('users').doc(employeeId).update({
+        currentStatus:   'offline',
+        statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[AttendanceService] autoCloseRecord profile update error:', err.message);
+    }
+
+    console.log('[AttendanceService] Auto-closed record for:', employeeId, 'reason:', reason);
+  }
+
+  /**
+   * Run on EmployeeDashboard mount (after closeOpenPreviousRecords).
+   *
+   * Handles the case where:
+   *   - The app was killed after the shift-end warning was sent
+   *   - The 1-hour deadline passed while the app was dead
+   *   - The employee re-opens the app AFTER the deadline
+   *
+   * In this case the scheduled notifee deadline notification already fired
+   * (via AlarmManager), but the Firestore auto-close could not run.
+   * This method detects that and applies the auto-close retroactively.
+   */
+  async checkShiftEndDeadline(employeeId) {
+    try {
+      const dateKey = getTodayKey();
+      const snap = await attendanceRef(dateKey)
+        .where('employeeId', '==', employeeId)
+        .where('checkOutTime', '==', null)
+        .limit(1).get();
+
+      if (snap.empty) return;
+
+      const data = snap.docs[0].data();
+      if (!data.shiftEndWarningAt) return; // warning was never sent
+
+      const warningMs = data.shiftEndWarningAt.toDate?.()?.getTime() ?? 0;
+      if (Date.now() <= warningMs + 60 * 60 * 1000) return; // 1 hour not yet passed
+
+      // Check if any status was updated AFTER the warning fired
+      const history = data.statusHistory ?? [];
+      const confirmedAfterWarning = history.some(h => {
+        if (h.status === 'offline') return false;
+        return new Date(h.timestamp).getTime() > warningMs;
+      });
+
+      if (confirmedAfterWarning) return; // they confirmed they were still in
+
+      await this.autoCloseRecord(employeeId, 'no_status_confirmation');
+    } catch (err) {
+      console.warn('[AttendanceService] checkShiftEndDeadline error:', err.message);
     }
   }
 

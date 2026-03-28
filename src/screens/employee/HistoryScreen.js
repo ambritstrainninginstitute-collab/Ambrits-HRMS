@@ -361,6 +361,17 @@ const HistoryScreen = () => {
             </View>
           </View>
 
+          {/* Auto-close warning badge */}
+          {item.autoCloseReason && (
+            <View style={styles.autoCloseBadge}>
+              <Text style={styles.autoCloseTxt}>
+                {item.autoCloseReason === 'no_status_confirmation'
+                  ? '⚠️  No checkout recorded — status not confirmed after shift end'
+                  : '⚠️  Checkout not recorded — auto-closed'}
+              </Text>
+            </View>
+          )}
+
           {/* Times row */}
           <View style={styles.timesRow}>
             <View style={styles.timeItem}>
@@ -563,6 +574,17 @@ const styles = StyleSheet.create({
   timelineContent: { flex: 1, paddingLeft: 10, paddingBottom: 12 },
   timelineTime: { fontSize: 14, fontWeight: '800', marginBottom: 1 },
   timelineLabel: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '500' },
+
+  autoCloseBadge: {
+    backgroundColor: COLORS.warningLight,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: COLORS.warning,
+  },
+  autoCloseTxt: { fontSize: 11, color: COLORS.warning, fontWeight: '600', lineHeight: 15 },
 
   leaveReason: { fontSize: 13, color: COLORS.textSecondary, marginTop: 4, marginBottom: 4 },
   leaveRemarkBox: {
