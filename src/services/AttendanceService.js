@@ -93,17 +93,17 @@ class AttendanceService {
       console.error('[AttendanceService] markCheckIn profile update error:', err.message);
     }
 
-    // ── Late arrival alert ───────────────────────────────────────────────
-    if (status === ATTENDANCE_STATUS.LATE) {
-      const lateByMins = nowMinutes - lateThresholdMinutes;
-      LeaveService.createAdminAlert({
-        type:         'late_arrival',
-        employeeId,
-        employeeName,
-        date:         dateKey,
-        message:      `${employeeName} checked in ${lateByMins} min late`,
-      }).catch(err => console.warn('[AttendanceService] late alert:', err));
-    }
+    // ── Check-in alert (always) — late arrivals get a 'late_arrival' type ──
+    const lateByMins = nowMinutes - lateThresholdMinutes;
+    LeaveService.createAdminAlert({
+      type:         status === ATTENDANCE_STATUS.LATE ? 'late_arrival' : 'check_in',
+      employeeId,
+      employeeName,
+      date:         dateKey,
+      message:      status === ATTENDANCE_STATUS.LATE
+        ? `${employeeName} checked in ${lateByMins} min late`
+        : `${employeeName} has checked in`,
+    }).catch(err => console.warn('[AttendanceService] check-in alert:', err));
 
     console.log('[Attendance] Checked in:', employeeId, status);
     return { alreadyCheckedIn: false, record };
@@ -128,13 +128,13 @@ class AttendanceService {
     const doc = snapshot.docs[0];
     const data = doc.data();
 
-    // ── Early checkout alert ─────────────────────────────────────────────
-    // Fires if the employee checks out before the office end time.
+    // ── Checkout alerts ──────────────────────────────────────────────────
     const { endHour, endMinute } = SettingsService.getSettings();
     const now          = new Date();
     const nowMins      = now.getHours() * 60 + now.getMinutes();
     const officeEndMin = endHour * 60 + endMinute;
     if (nowMins < officeEndMin) {
+      // Early checkout — left before end of shift
       const remainingMins = officeEndMin - nowMins;
       LeaveService.createAdminAlert({
         type:         'early_checkout',
@@ -143,6 +143,15 @@ class AttendanceService {
         date:         dateKey,
         message:      `${data.employeeName} checked out ${remainingMins} min before end of shift`,
       }).catch(err => console.warn('[AttendanceService] early checkout alert:', err));
+    } else {
+      // Normal checkout after shift end
+      LeaveService.createAdminAlert({
+        type:         'check_out',
+        employeeId,
+        employeeName: data.employeeName,
+        date:         dateKey,
+        message:      `${data.employeeName} has checked out`,
+      }).catch(err => console.warn('[AttendanceService] checkout alert:', err));
     }
 
     // Close the last open session in the sessions array

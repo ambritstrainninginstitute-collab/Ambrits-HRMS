@@ -107,6 +107,8 @@ const RequestsScreen = () => {
   }[s] ?? COLORS.border);
 
   const alertIcon = (type) => ({
+    check_in:          '✅',
+    check_out:         '🏁',
     leave_request:     '📋',
     checkout_reminder: '⏰',
     late_arrival:      '🕐',
@@ -116,6 +118,8 @@ const RequestsScreen = () => {
   }[type] ?? '🔔');
 
   const alertTitle = (type) => ({
+    check_in:          'Employee Checked In',
+    check_out:         'Employee Checked Out',
     leave_request:     'New Leave Request',
     checkout_reminder: 'Overtime — No Checkout',
     late_arrival:      'Late Arrival',
@@ -125,6 +129,8 @@ const RequestsScreen = () => {
   }[type] ?? 'Alert');
 
   const alertIconBg = (type) => ({
+    check_in:          COLORS.successLight,
+    check_out:         COLORS.primaryLight,
     leave_request:     COLORS.primaryLight,
     checkout_reminder: COLORS.warningLight,
     late_arrival:      COLORS.warningLight,

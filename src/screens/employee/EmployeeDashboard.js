@@ -299,26 +299,12 @@ const EmployeeDashboard = () => {
   };
 
   // ── Called when beacon signal is lost for 30 s ──────────────────────
-  const handleBeaconLost = async () => {
+  // Beacon loss only updates UI state — employees MUST check out manually.
+  // Auto-checkout was removed: when admin turns off the beacon the signal
+  // disappears for everyone in the office, which should NOT trigger checkout.
+  const handleBeaconLost = () => {
     setBeaconInRange(false);
     setLastRssi(null);
-    if (!todayRecordRef.current) return;
-    if (todayRecordRef.current.checkOutTime) return; // already checked out
-
-    // Don't auto-checkout when on a client visit — employee intentionally left
-    // the office and should check out manually from the client site.
-    if (todayRecordRef.current.workStatus === WORK_STATUS.CLIENT_VISIT) {
-      console.log('[Dashboard] Client visit — skipping auto-checkout on beacon loss');
-      return;
-    }
-
-    console.log('[Dashboard] Beacon lost — triggering auto checkout');
-    try {
-      await AttendanceService.markCheckOut(profile?.id);
-      Alert.alert('Checked Out', 'You have been automatically checked out because the beacon signal was lost.');
-    } catch (err) {
-      console.error('[Dashboard] Auto checkout error:', err);
-    }
   };
 
   const startScan = async () => {
@@ -441,6 +427,10 @@ const EmployeeDashboard = () => {
           try {
             await AttendanceService.markCheckOut(profile.id);
             await stopScan();
+            Alert.alert(
+              'Checked Out',
+              `Goodbye ${profile?.name?.split(' ')[0]}! Your checkout has been recorded at ${formatTime(new Date())}.`,
+            );
           } catch (err) {
             Alert.alert('Error', err.message);
           }

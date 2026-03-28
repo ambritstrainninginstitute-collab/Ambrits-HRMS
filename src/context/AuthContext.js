@@ -73,11 +73,26 @@ export const AuthProvider = ({ children }) => {
     const { user: newUser } = await auth().createUserWithEmailAndPassword(email, password);
     await newUser.updateProfile({ displayName: name });
 
+    // Generate sequential TZ-001 / TZ-002 … employee ID for non-admin users.
+    // A Firestore transaction guarantees the counter is incremented atomically
+    // even if two employees register at the same time.
+    let resolvedEmployeeId = employeeId || null;
+    if (!resolvedEmployeeId && !isAdmin) {
+      const counterRef = firestore().collection('config').doc('employeeCounter');
+      await firestore().runTransaction(async (tx) => {
+        const counterDoc = await tx.get(counterRef);
+        const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
+        const next = current + 1;
+        tx.set(counterRef, { count: next }, { merge: true });
+        resolvedEmployeeId = `TZ-${String(next).padStart(3, '0')}`;
+      });
+    }
+
     await firestore().collection(COLLECTIONS.USERS).doc(newUser.uid).set({
       name,
       email,
       role: isAdmin ? ROLES.ADMIN : ROLES.EMPLOYEE,
-      employeeId: employeeId || newUser.uid.slice(0, 8).toUpperCase(),
+      employeeId: resolvedEmployeeId || newUser.uid.slice(0, 8).toUpperCase(),
       phone: phone || null,
       jobTitle: jobTitle || null,
       department: department || null,
