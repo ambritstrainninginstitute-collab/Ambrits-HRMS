@@ -292,6 +292,7 @@ const EmployeeDashboard = () => {
     const pollId = setInterval(() => {
       const live = BLEService.isBeaconInRange();
       setBeaconInRange(live);
+      if (!live) setLastRssi(null); // clear stale RSSI so signal bars reset
     }, 1500);
     return () => clearInterval(pollId);
   }, [scanning]);
@@ -649,21 +650,21 @@ const EmployeeDashboard = () => {
       label: 'Working',
       emoji: '🟢',
       enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Not in range',
     },
     {
       key: WORK_STATUS.ON_BREAK,
       label: 'On Break',
       emoji: '🟡',
       enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Beacon not detected',
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Not in range',
     },
     {
       key: WORK_STATUS.CLIENT_VISIT,
       label: 'Client Visit',
       emoji: '🔴',
       enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Must be in office to start',
+      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Not in range',
     },
     leaveChip,
   ];
@@ -845,9 +846,17 @@ const EmployeeDashboard = () => {
         {/* BLE Scan Card */}
         <View style={styles.scanCard}>
           <View style={styles.scanRow}>
-            <View style={[styles.scanDot, { backgroundColor: scanning ? COLORS.success : COLORS.textMuted }]} />
+            <View style={[styles.scanDot, {
+              backgroundColor: scanning
+                ? (beaconInRange ? COLORS.success : COLORS.warning)
+                : COLORS.textMuted,
+            }]} />
             <Text style={styles.scanTitle}>
-              {scanning ? 'Scanning for beacon' : 'Scanner inactive'}
+              {!scanning
+                ? 'Scanner inactive'
+                : beaconInRange
+                  ? 'Office beacon in range'
+                  : 'Scanning for beacon…'}
             </Text>
           </View>
 
@@ -873,7 +882,7 @@ const EmployeeDashboard = () => {
                   <Text style={styles.proximityText}>{proximityPct}% proximity</Text>
                 </View>
               ) : (
-                <Text style={styles.noSignalText}>No beacon detected yet</Text>
+                <Text style={styles.noSignalText}>Not in range</Text>
               )}
             </View>
           )}

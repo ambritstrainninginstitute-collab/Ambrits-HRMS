@@ -214,7 +214,7 @@ const EmployeeManagement = () => {
               onPress={() => setStatusFilter(opt.key)}
               activeOpacity={0.75}
             >
-              <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+              <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]} numberOfLines={1}>
                 {opt.label}
               </Text>
             </TouchableOpacity>
