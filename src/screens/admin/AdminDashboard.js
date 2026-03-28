@@ -130,14 +130,48 @@ const AdminDashboard = () => {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Real-time attendance listener ────────────────────────────────────
+  // Also fires system-bar notifications on the admin device when:
+  //   • a new employee checks in (record appears for first time)
+  //   • an employee checks out (checkOutTime changes from null → set)
+  const prevRecordMapRef = useRef({}); // id → { checkedOut: bool }
+
   useEffect(() => {
     const dateKey = getTodayKey();
     const unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
       setRecords(data ?? []);
       setStats({
         total:   data?.length ?? 0,
-        present: data?.length ?? 0,   // all who checked in are "present" (includes late)
+        present: data?.length ?? 0,
         late:    data?.filter(r => r.status === ATTENDANCE_STATUS.LATE).length ?? 0,
+      });
+
+      // Detect new check-ins and checkouts to fire admin notifications
+      (data ?? []).forEach(record => {
+        const prev = prevRecordMapRef.current[record.id];
+        const checkInTime = record.checkInTime?.toDate
+          ? record.checkInTime.toDate()
+          : record.checkInTime ? new Date(record.checkInTime) : null;
+        const timeStr = checkInTime ? formatTime(checkInTime) : '';
+
+        if (!prev) {
+          // New record — employee just checked in
+          NotificationService.notifyAdminCheckIn(
+            record.employeeName ?? 'Employee',
+            timeStr,
+            record.status === ATTENDANCE_STATUS.LATE,
+          );
+        } else if (!prev.checkedOut && record.checkOutTime) {
+          // Checkout time just appeared — employee checked out
+          const outTime = record.checkOutTime?.toDate
+            ? record.checkOutTime.toDate()
+            : new Date(record.checkOutTime);
+          NotificationService.notifyAdminCheckOut(
+            record.employeeName ?? 'Employee',
+            formatTime(outTime),
+          );
+        }
+
+        prevRecordMapRef.current[record.id] = { checkedOut: !!record.checkOutTime };
       });
     });
     return () => unsub();

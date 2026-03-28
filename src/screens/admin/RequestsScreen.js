@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import LeaveService from '../../services/LeaveService';
+import NotificationService from '../../services/NotificationService';
 import { COLORS } from '../../utils/constants';
 import { formatDate, formatTime } from '../../utils/helpers';
 
@@ -38,9 +39,22 @@ const RequestsScreen = () => {
   const [dismissingId,setDismissingId]= useState(null);
 
   useEffect(() => {
-    const unsubReq  = LeaveService.subscribeAllRequests(data => {
+    let prevPendingIds = null; // null = first load, don't notify
+
+    const unsubReq = LeaveService.subscribeAllRequests(data => {
       setRequests(data);
       setLoading(false);
+
+      // Notify admin on the device when a NEW pending leave request arrives
+      const pendingNow = (data ?? []).filter(r => r.status === 'pending');
+      if (prevPendingIds !== null) {
+        pendingNow.forEach(req => {
+          if (!prevPendingIds.has(req.id)) {
+            NotificationService.notifyAdminLeaveRequest(req.employeeName, req.date);
+          }
+        });
+      }
+      prevPendingIds = new Set(pendingNow.map(r => r.id));
     });
     const unsubAlerts = LeaveService.subscribeUnreadAlerts(data => setAlerts(data));
     return () => { unsubReq(); unsubAlerts(); };

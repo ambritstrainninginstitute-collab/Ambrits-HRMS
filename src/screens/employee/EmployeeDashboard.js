@@ -126,19 +126,17 @@ const EmployeeDashboard = () => {
         setTodayLeaveRequest(req);
 
         if (prev === 'pending' && req?.status === 'approved') {
-          Alert.alert(
-            'Leave Approved',
-            req.adminRemark
-              ? `Your leave has been approved.\n\nAdmin: "${req.adminRemark}"`
-              : 'Your leave request has been approved.',
-          );
+          const msg = req.adminRemark
+            ? `Your leave has been approved.\n\nAdmin: "${req.adminRemark}"`
+            : 'Your leave request has been approved.';
+          Alert.alert('Leave Approved', msg);
+          NotificationService.notifyLeaveStatus('approved', req.adminRemark);
         } else if (prev === 'pending' && req?.status === 'rejected') {
-          Alert.alert(
-            'Leave Not Approved',
-            req.adminRemark
-              ? `Your request was not approved.\n\nAdmin: "${req.adminRemark}"`
-              : 'Your leave request was not approved.',
-          );
+          const msg = req.adminRemark
+            ? `Your request was not approved.\n\nAdmin: "${req.adminRemark}"`
+            : 'Your leave request was not approved.';
+          Alert.alert('Leave Not Approved', msg);
+          NotificationService.notifyLeaveStatus('rejected', req.adminRemark);
         }
       },
     );
@@ -187,6 +185,7 @@ const EmployeeDashboard = () => {
       if (!todayRecordRef.current || todayRecordRef.current.checkOutTime) return;
 
       AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
+      NotificationService.notifyOvertime();
 
       // Schedule a checkout reminder 2 hours after overtime starts
       if (overtimeReminderRef.current) clearTimeout(overtimeReminderRef.current);
@@ -429,10 +428,14 @@ const EmployeeDashboard = () => {
       );
 
       if (!result.alreadyCheckedIn) {
+        const timeStr = formatTime(new Date());
+        // In-app alert
         Alert.alert(
           'Checked In!',
-          `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${formatTime(new Date())}.`,
+          `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${timeStr}.`,
         );
+        // System notification bar
+        NotificationService.notifyCheckIn(profile?.name?.split(' ')[0] ?? 'there', timeStr);
       }
     } catch (err) {
       console.error('[Dashboard] Mark attendance error:', err);
@@ -506,10 +509,10 @@ const EmployeeDashboard = () => {
           try {
             await AttendanceService.markCheckOut(profile.id);
             await stopScan();
-            Alert.alert(
-              'Checked Out',
-              `Goodbye ${profile?.name?.split(' ')[0]}! Your checkout has been recorded at ${formatTime(new Date())}.`,
-            );
+            const coTimeStr = formatTime(new Date());
+            const firstName = profile?.name?.split(' ')[0] ?? 'there';
+            Alert.alert('Checked Out', `Goodbye ${firstName}! Your checkout has been recorded at ${coTimeStr}.`);
+            NotificationService.notifyCheckOut(firstName, coTimeStr);
           } catch (err) {
             Alert.alert('Error', err.message);
           }
