@@ -46,6 +46,10 @@ class BeaconForegroundService : Service() {
         /** True while the service is actively advertising. Readable from JS via isAdvertising(). */
         @Volatile var isRunning: Boolean = false
             private set
+
+        /** Last UUID used — needed to restart after onTaskRemoved on aggressive OEMs. */
+        @Volatile var lastUuid: String = ""
+            private set
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -55,6 +59,7 @@ class BeaconForegroundService : Service() {
             ACTION_START -> {
                 val uuid = intent.getStringExtra(EXTRA_UUID)
                 if (uuid != null) {
+                    lastUuid = uuid   // persist for onTaskRemoved restart
                     startForeground(NOTIFICATION_ID, buildNotification())
                     startBLEAdvertising(uuid)
                     isRunning = true
@@ -171,6 +176,33 @@ class BeaconForegroundService : Service() {
         } catch (_: Exception) {}
         advertiseCallback = null
         advertiser = null
+    }
+
+    /**
+     * Called when the user removes the app from the Recent Apps tray.
+     * android:stopWithTask="false" in the manifest should already prevent the OS
+     * from stopping this service, but some aggressive OEMs (Samsung, Xiaomi) can
+     * still invoke onTaskRemoved. We reschedule a restart via AlarmManager so the
+     * beacon resumes within ~1 second even on those devices.
+     */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (isRunning) {
+            val restartIntent = Intent(applicationContext, BeaconForegroundService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_UUID, lastUuid)
+            }
+            val pendingIntent = android.app.PendingIntent.getService(
+                this, 1, restartIntent,
+                android.app.PendingIntent.FLAG_ONE_SHOT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
+            alarmManager.set(
+                android.app.AlarmManager.ELAPSED_REALTIME,
+                android.os.SystemClock.elapsedRealtime() + 1000,
+                pendingIntent
+            )
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

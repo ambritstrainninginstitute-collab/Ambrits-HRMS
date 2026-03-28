@@ -70,10 +70,14 @@
             android:foregroundServiceType="location" />
 
         <!-- Beacon foreground service (admin BLE advertiser — survives app close) -->
+        <!-- android:stopWithTask="false" keeps the service running when the user
+             swipes the app away from Recent Apps. Without this the OS stops the
+             service as soon as the task is removed, regardless of START_STICKY. -->
         <service
             android:name=".BeaconForegroundService"
             android:foregroundServiceType="connectedDevice"
-            android:exported="false" />
+            android:exported="false"
+            android:stopWithTask="false" />
 
     </application>
 
