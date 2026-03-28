@@ -149,14 +149,23 @@ class LeaveService {
 
   /** Real-time: unread admin alerts (for Requests screen) */
   subscribeUnreadAlerts(callback) {
+    // No orderBy — avoids needing a composite index on adminAlerts(read, createdAt).
+    // Sort client-side after each snapshot.
     return firestore()
       .collection('adminAlerts')
       .where('read', '==', false)
-      .orderBy('createdAt', 'desc')
       .limit(50)
       .onSnapshot(
-        snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-        err  => { console.error('[LeaveService] subscribeUnreadAlerts:', err); callback([]); },
+        snap => {
+          const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          docs.sort((a, b) => {
+            const aTime = a.createdAt?.toMillis?.() ?? 0;
+            const bTime = b.createdAt?.toMillis?.() ?? 0;
+            return bTime - aTime;
+          });
+          callback(docs);
+        },
+        err => { console.error('[LeaveService] subscribeUnreadAlerts:', err); callback([]); },
       );
   }
 
