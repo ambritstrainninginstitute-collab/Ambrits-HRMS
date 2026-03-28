@@ -13,7 +13,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   View, Text, StyleSheet, Alert, ScrollView,
   TouchableOpacity, ActivityIndicator, Platform, AppState,
-  Modal, TextInput, KeyboardAvoidingView,
+  Modal, TextInput, KeyboardAvoidingView, Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
@@ -307,18 +307,97 @@ const EmployeeDashboard = () => {
     setLastRssi(null);
   };
 
+  // Open Android system settings to the right panel
+  const openSettings = (type) => {
+    if (Platform.OS === 'android') {
+      const intents = {
+        bluetooth: 'android.settings.BLUETOOTH_SETTINGS',
+        location:  'android.settings.LOCATION_SOURCE_SETTINGS',
+        app:       'android.settings.APPLICATION_DETAILS_SETTINGS',
+      };
+      Linking.sendIntent(intents[type] || intents.app).catch(() => Linking.openSettings());
+    } else {
+      Linking.openSettings();
+    }
+  };
+
   const startScan = async () => {
+    // ── Step 1: Check Bluetooth is powered on ────────────────────────
     try {
-      const granted = await requestBLEPermissions();
-      if (!granted) {
-        Alert.alert('Permission required', 'Bluetooth and Location permissions are needed to scan for the office beacon.');
+      const btOn = await BLEService.isBluetoothOn();
+      if (!btOn) {
+        Alert.alert(
+          'Bluetooth is Off',
+          'Please turn on Bluetooth to scan for the office beacon.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Bluetooth Settings', onPress: () => openSettings('bluetooth') },
+          ],
+        );
         return;
       }
+    } catch (_) {
+      // If BT state check fails, proceed and let scan throw
+    }
+
+    // ── Step 2: Check & request runtime permissions ───────────────────
+    const granted = await requestBLEPermissions();
+    if (!granted) {
+      Alert.alert(
+        'Permissions Required',
+        'Bluetooth and Location permissions are needed to scan for the office beacon. Please enable them in App Settings.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open App Settings', onPress: () => openSettings('app') },
+        ],
+      );
+      return;
+    }
+
+    // ── Step 3: Check Location services are enabled (Android) ────────
+    if (Platform.OS === 'android') {
+      const locPerm = await check(PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION);
+      if (locPerm === RESULTS.BLOCKED) {
+        Alert.alert(
+          'Location is Disabled',
+          'Android requires Location to be enabled for Bluetooth scanning. Please turn it on.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Location Settings', onPress: () => openSettings('location') },
+          ],
+        );
+        return;
+      }
+    }
+
+    // ── Step 4: Start scanning ────────────────────────────────────────
+    try {
       setScanning(true);
       await BLEService.startScanning(handleBeaconDetected, handleBeaconLost);
     } catch (err) {
       setScanning(false);
-      Alert.alert('Scan error', err?.message || 'Could not start scanning. Make sure Bluetooth is on.');
+      const msg = err?.message ?? '';
+      if (msg.toLowerCase().includes('bluetooth') || msg.toLowerCase().includes('powered')) {
+        Alert.alert(
+          'Bluetooth Error',
+          'Could not start scan. Make sure Bluetooth is turned on.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => openSettings('bluetooth') },
+          ],
+        );
+      } else if (msg.toLowerCase().includes('location')) {
+        Alert.alert(
+          'Location Error',
+          'Scanning requires Location to be enabled.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open Settings', onPress: () => openSettings('location') },
+          ],
+        );
+      } else {
+        Alert.alert('Scan Error', msg || 'Could not start scanning. Check Bluetooth and Location are on.');
+      }
       console.error('[Dashboard] Scan error:', err);
     }
   };
