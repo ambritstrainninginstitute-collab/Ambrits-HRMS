@@ -71,7 +71,8 @@ export const AuthProvider = ({ children }) => {
     }
 
     const { user: newUser } = await auth().createUserWithEmailAndPassword(email, password);
-    await newUser.updateProfile({ displayName: name });
+    // Note: updateProfile({ displayName }) is intentionally skipped — the app reads
+    // name exclusively from the Firestore users/{uid} document, never from Auth metadata.
 
     // Generate sequential TZ-001 / TZ-002 … employee ID for non-admin users.
     // A Firestore transaction guarantees the counter is incremented atomically
