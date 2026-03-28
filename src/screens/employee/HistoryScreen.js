@@ -150,24 +150,24 @@ const HistoryScreen = () => {
 
   useEffect(() => {
     if (!profile?.id) { setLoading(false); return; }
-    Promise.all([
-      AttendanceService.getEmployeeHistory(profile.id, 60),
-      LeaveService.getEmployeeLeaveHistory(profile.id, 60),
-    ])
-      .then(([attendance, leaves]) => {
-        // Don't show a leave entry for a date that already has an attendance record
-        const attendanceDates = new Set((attendance ?? []).map(r => r.date));
-        const filteredLeaves  = (leaves ?? []).filter(l => !attendanceDates.has(l.date));
+    // Isolate failures: if leave query errors (e.g. missing Firestore index),
+    // attendance records still load and display correctly.
+    const attendancePromise = AttendanceService.getEmployeeHistory(profile.id, 60).catch(() => []);
+    const leavesPromise     = LeaveService.getEmployeeLeaveHistory(profile.id, 60).catch(() => []);
 
-        const merged = [
-          ...(attendance ?? []).map(r => ({ ...r, _type: 'attendance' })),
-          ...filteredLeaves.map(l => ({ ...l, _type: 'leave' })),
-        ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+    Promise.all([attendancePromise, leavesPromise]).then(([attendance, leaves]) => {
+      // Don't show a leave entry for a date that already has an attendance record
+      const attendanceDates = new Set((attendance ?? []).map(r => r.date));
+      const filteredLeaves  = (leaves ?? []).filter(l => !attendanceDates.has(l.date));
 
-        setRecords(merged);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+      const merged = [
+        ...(attendance ?? []).map(r => ({ ...r, _type: 'attendance' })),
+        ...filteredLeaves.map(l => ({ ...l, _type: 'leave' })),
+      ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+
+      setRecords(merged);
+      setLoading(false);
+    });
   }, [profile?.id]);
 
   // ── Attendance rate over last 30 days ────────────────────────────────

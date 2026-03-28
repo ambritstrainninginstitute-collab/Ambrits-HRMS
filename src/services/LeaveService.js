@@ -103,13 +103,20 @@ class LeaveService {
 
   /** Fetch all leave requests for an employee (for history screen) */
   async getEmployeeLeaveHistory(employeeId, limitCount = 60) {
+    // No orderBy in Firestore query — avoids needing a composite index.
+    // Sort client-side instead.
     const snap = await firestore()
       .collection('leaveRequests')
       .where('employeeId', '==', employeeId)
-      .orderBy('requestedAt', 'desc')
       .limit(limitCount)
       .get();
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    docs.sort((a, b) => {
+      const aTime = a.requestedAt?.toMillis?.() ?? 0;
+      const bTime = b.requestedAt?.toMillis?.() ?? 0;
+      return bTime - aTime;
+    });
+    return docs;
   }
 
   /** Real-time: employee's request for a specific date */
