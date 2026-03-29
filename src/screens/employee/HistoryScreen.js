@@ -17,7 +17,7 @@ import SettingsService from '../../services/SettingsService';
 import LeaveService from '../../services/LeaveService';
 import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
 import {
-  formatTime, formatDateShort, statusColor, statusBgColor,
+  formatTime, formatDateShort, getTodayKey, statusColor, statusBgColor,
   workStatusColor, workStatusLabel, lateByMinutes,
 } from '../../utils/helpers';
 
@@ -201,24 +201,45 @@ const HistoryScreen = () => {
 
   useEffect(() => {
     if (!profile?.id) { setLoading(false); return; }
-    // Isolate failures: if leave query errors (e.g. missing Firestore index),
-    // attendance records still load and display correctly.
+
+    const todayKeyVal = getTodayKey();
+    let pastRecords = [];
+    let pastLeaves  = [];
+    let liveToday   = null;
+
+    const merge = () => {
+      // Today's live record always goes to the top, replacing any version
+      // returned by the historical fetch (which may be stale)
+      const attendance = liveToday
+        ? [liveToday, ...pastRecords.filter(r => r.date !== todayKeyVal)]
+        : pastRecords;
+      const attendanceDates = new Set(attendance.map(r => r.date));
+      const filteredLeaves  = pastLeaves.filter(l => !attendanceDates.has(l.date));
+      const merged = [
+        ...attendance.map(r => ({ ...r, _type: 'attendance' })),
+        ...filteredLeaves.map(l => ({ ...l, _type: 'leave' })),
+      ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+      setRecords(merged);
+    };
+
+    // Real-time subscription for today's record — updates instantly on any change
+    const unsubToday = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
+      liveToday = record ? { ...record } : null;
+      merge();
+    });
+
+    // One-time historical fetch for past records (excluding today, covered by subscription)
     const attendancePromise = AttendanceService.getEmployeeHistory(profile.id, 60).catch(() => []);
     const leavesPromise     = LeaveService.getEmployeeLeaveHistory(profile.id, 60).catch(() => []);
 
     Promise.all([attendancePromise, leavesPromise]).then(([attendance, leaves]) => {
-      // Don't show a leave entry for a date that already has an attendance record
-      const attendanceDates = new Set((attendance ?? []).map(r => r.date));
-      const filteredLeaves  = (leaves ?? []).filter(l => !attendanceDates.has(l.date));
-
-      const merged = [
-        ...(attendance ?? []).map(r => ({ ...r, _type: 'attendance' })),
-        ...filteredLeaves.map(l => ({ ...l, _type: 'leave' })),
-      ].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-
-      setRecords(merged);
+      pastRecords = (attendance ?? []).filter(r => r.date !== todayKeyVal);
+      pastLeaves  = leaves ?? [];
+      merge();
       setLoading(false);
     });
+
+    return () => unsubToday();
   }, [profile?.id]);
 
   // ── Attendance rate over last 30 days ────────────────────────────────

@@ -116,7 +116,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: '✅ Checked In',
         body:  `Welcome ${employeeName}! Attendance marked at ${time}.`,
-        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', color: '#059669', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyCheckIn error:', err);
@@ -128,7 +128,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: '🏁 Checked Out',
         body:  `Goodbye ${employeeName}! Checked out at ${time}.`,
-        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', color: '#2563EB', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyCheckOut error:', err);
@@ -143,7 +143,7 @@ class NotificationService {
         body:  adminRemark
           ? `Admin: "${adminRemark}"`
           : approved ? 'Your leave request has been approved.' : 'Your leave request was not approved.',
-        android: { channelId: CHANNEL_LEAVE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_LEAVE, smallIcon: 'ic_launcher', color: approved ? '#059669' : '#DC2626', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyLeaveStatus error:', err);
@@ -156,7 +156,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: '🟣 Overtime Started',
         body:  'You\'ve completed your shift hours and are now in overtime. Remember to check out when done.',
-        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', color: '#7C3AED', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyOvertime error:', err);
@@ -172,7 +172,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: '⚠️ No Checkout Recorded',
         body:  'Your shift ended without a checkout or status confirmation. Your attendance has been marked as "No Checkout Recorded". Contact your admin if this is incorrect.',
-        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', color: '#D97706', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyNoCheckout error:', err);
@@ -268,7 +268,7 @@ class NotificationService {
         body:  isLate
           ? `${employeeName} arrived late at ${time}.`
           : `${employeeName} checked in at ${time}.`,
-        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', color: isLate ? '#D97706' : '#059669', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminCheckIn error:', err);
@@ -280,7 +280,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: `🏁 ${employeeName} Checked Out`,
         body:  `${employeeName} left at ${time}.`,
-        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', color: '#2563EB', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminCheckOut error:', err);
@@ -292,7 +292,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: `🏢 ${employeeName} — Client Visit`,
         body:  `${employeeName} has left the office for a client visit.`,
-        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', color: '#DC2626', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminClientVisit error:', err);
@@ -304,7 +304,7 @@ class NotificationService {
       await notifee.displayNotification({
         title: '📋 New Leave Request',
         body:  `${employeeName} requested leave for ${date}.`,
-        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        android: { channelId: CHANNEL_ADMIN, smallIcon: 'ic_launcher', color: '#0284C7', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminLeaveRequest error:', err);

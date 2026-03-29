@@ -354,7 +354,14 @@ class AttendanceService {
         const checkInMs   = data.checkInTime?.toDate?.()?.getTime()
           ?? (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
         const hoursElapsed = (Date.now() - checkInMs) / (1000 * 60 * 60);
-        if (hoursElapsed < 24) return;
+
+        // Override the 24h window if a shift-end warning was sent and the 1-hour
+        // deadline has already passed — this catches client_visit and other
+        // statuses where the employee simply didn't check out after shift end.
+        const warningMs = data.shiftEndWarningAt?.toDate?.()?.getTime?.() ?? 0;
+        const deadlinePassed = warningMs > 0 && Date.now() > warningMs + 60 * 60 * 1000;
+
+        if (hoursElapsed < 24 && !deadlinePassed) return;
 
         // Close at end of that calendar day (23:59:00 local time)
         const closeTime = new Date(data.date + 'T23:59:00').toISOString();

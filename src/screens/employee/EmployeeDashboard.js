@@ -644,27 +644,35 @@ const EmployeeDashboard = () => {
     return               { key: WORK_STATUS.ON_LEAVE, label: 'On Leave',       emoji: '🔵', enabled: !todayRecord, disabledHint: 'Only when not checked in' };
   })();
 
+  // Build a human-readable hint that explains WHY a chip is disabled and HOW to fix it
+  const officeChipHint = (() => {
+    if (checkedOut)            return 'Your work day is complete for today';
+    if (!scanning)             return 'Scanner not running — tap "Start Scanning" below to begin';
+    if (beaconInRange && !todayRecord) return 'You\'re in the office — attendance is being recorded, please wait a moment';
+    return 'Office beacon not found — make sure you\'re inside the building and that Bluetooth & Location are enabled on your device';
+  })();
+
   const statusChips = [
     {
       key: WORK_STATUS.WORKING,
       label: 'Working',
       emoji: '🟢',
       enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Not in range',
+      disabledHint: officeChipHint,
     },
     {
       key: WORK_STATUS.ON_BREAK,
       label: 'On Break',
       emoji: '🟡',
       enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Not in range',
+      disabledHint: officeChipHint,
     },
     {
       key: WORK_STATUS.CLIENT_VISIT,
       label: 'Client Visit',
       emoji: '🔴',
       enabled: inOffice,
-      disabledHint: checkedOut ? 'Work day completed' : beaconInRange ? 'Check in first' : 'Not in range',
+      disabledHint: officeChipHint,
     },
     leaveChip,
   ];

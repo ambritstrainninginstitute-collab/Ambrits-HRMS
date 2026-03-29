@@ -54,6 +54,7 @@ const AdminDashboard = () => {
   const [stats, setStats]               = useState({ total: 0, present: 0, late: 0 });
   const [refreshing, setRefreshing]     = useState(false);
   const [activeFilter, setActiveFilter] = useState('all');
+  const [employeeMap, setEmployeeMap]   = useState({});
 
   // Pulse animation for beacon indicator
   const pulse = useRef(new Animated.Value(1)).current;
@@ -77,6 +78,17 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (profile?.id) NotificationService.init(profile.id);
   }, [profile?.id]);
+
+  // ── Employee profile map (for navigation to EmployeeDetailScreen) ────
+  useEffect(() => {
+    firestore().collection('users').where('role', '==', ROLES.EMPLOYEE).get()
+      .then(snap => {
+        const map = {};
+        snap.docs.forEach(d => { map[d.id] = { id: d.id, ...d.data() }; });
+        setEmployeeMap(map);
+      })
+      .catch(() => {});
+  }, []);
 
   // ── Absent / no-show check ───────────────────────────────────────────
   // Runs once per calendar day, 2 hours after office start.
@@ -296,7 +308,15 @@ const AdminDashboard = () => {
     const wDot      = workStatusDot(wStatus);
 
     return (
-      <View style={styles.recordCard}>
+      <TouchableOpacity
+        style={styles.recordCard}
+        onPress={() => navigation.navigate('EmployeeDetail', {
+          employeeId:   item.employeeId,
+          employeeName: item.employeeName,
+          employeeData: employeeMap[item.employeeId] ?? {},
+        })}
+        activeOpacity={0.8}
+      >
         <View style={[styles.recordLeftBar, { backgroundColor: dotColor }]} />
         <View style={styles.recordBody}>
           <View style={styles.recordTopRow}>
@@ -345,7 +365,7 @@ const AdminDashboard = () => {
             )}
           </View>
         </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 

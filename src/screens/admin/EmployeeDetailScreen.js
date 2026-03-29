@@ -23,6 +23,7 @@ import {
   formatTime,
   formatDate,
   formatDateShort,
+  getTodayKey,
   lateByMinutes,
   workStatusColor,
   workStatusLabel,
@@ -193,17 +194,40 @@ const EmployeeDetailScreen = () => {
   const route = useRoute();
   const { employeeId, employeeName, employeeData } = route.params ?? {};
 
-  const [records, setRecords]     = useState([]);
-  const [loading, setLoading]     = useState(true);
+  const [records, setRecords]       = useState([]);
+  const [loading, setLoading]       = useState(true);
   const [expandedId, setExpandedId] = useState(null);
 
   useEffect(() => {
-    let cancelled = false;
+    if (!employeeId) { setLoading(false); return; }
+
+    const todayKeyVal = getTodayKey();
+    let pastRecords = [];
+    let liveToday   = null;
+
+    const merge = () => {
+      const all = liveToday
+        ? [liveToday, ...pastRecords.filter(r => r.date !== todayKeyVal)]
+        : pastRecords;
+      setRecords(all);
+    };
+
+    // Real-time subscription for today's record
+    const unsubToday = AttendanceService.subscribeTodayRecord(employeeId, (record) => {
+      liveToday = record ? { ...record } : null;
+      merge();
+    });
+
+    // One-time fetch for historical records (past dates, not today)
     AttendanceService.getEmployeeHistory(employeeId, 30)
-      .then(data => { if (!cancelled) setRecords(data); })
+      .then(data => {
+        pastRecords = (data ?? []).filter(r => r.date !== todayKeyVal);
+        merge();
+      })
       .catch(err => console.error('[EmployeeDetail]', err))
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      .finally(() => setLoading(false));
+
+    return () => unsubToday();
   }, [employeeId]);
 
   const monthlyStats = useMemo(() => {
@@ -395,7 +419,13 @@ const EmployeeDetailScreen = () => {
                 <View style={{ flex: 1, marginLeft: 14 }}>
                   <Text style={styles.empName}>{employeeName ?? '—'}</Text>
                   <Text style={styles.empMeta}>ID: {employeeData?.employeeId ?? '—'}</Text>
-                  <Text style={styles.empMeta} numberOfLines={1}>{employeeData?.email ?? '—'}</Text>
+                  {employeeData?.email ? <Text style={styles.empMeta} numberOfLines={1}>{employeeData.email}</Text> : null}
+                  {employeeData?.phone ? <Text style={styles.empMeta}>📞 {employeeData.phone}</Text> : null}
+                  {(employeeData?.jobTitle || employeeData?.department) ? (
+                    <Text style={styles.empMeta} numberOfLines={1}>
+                      {[employeeData.jobTitle, employeeData.department].filter(Boolean).join(' · ')}
+                    </Text>
+                  ) : null}
                   {joinDate && <Text style={styles.empJoined}>Joined {joinDate}</Text>}
                 </View>
                 <View style={[styles.currentStatusBadge, { backgroundColor: statusColor + '20', borderColor: statusColor }]}>
