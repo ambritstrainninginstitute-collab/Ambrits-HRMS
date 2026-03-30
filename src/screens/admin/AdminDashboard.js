@@ -488,7 +488,7 @@ const AdminDashboard = () => {
                     onPress={() => setActiveFilter(opt.key)}
                     activeOpacity={0.75}
                   >
-                    <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]} numberOfLines={1}>
+                    <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
                       {opt.label}
                     </Text>
                   </TouchableOpacity>
@@ -605,7 +605,7 @@ const styles = StyleSheet.create({
   rateTrack: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
   rateFill: { height: '100%', borderRadius: 4 },
 
-  filterBar: { marginBottom: 4 },
+  filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
   filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   filterPill: {
     paddingHorizontal: 14,

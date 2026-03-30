@@ -326,6 +326,7 @@ const RequestsScreen = () => {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0, flexShrink: 0, marginBottom: 4 }}
             contentContainerStyle={styles.filterRow}
           >
             {FILTER_OPTIONS.map(f => {
@@ -339,7 +340,7 @@ const RequestsScreen = () => {
                   onPress={() => setFilter(f.key)}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.pillTxt, filter === f.key && styles.pillTxtActive]} numberOfLines={1}>
+                  <Text style={[styles.pillTxt, filter === f.key && styles.pillTxtActive]}>
                     {f.label} {count > 0 ? `(${count})` : ''}
                   </Text>
                 </TouchableOpacity>

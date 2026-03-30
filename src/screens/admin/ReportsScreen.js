@@ -468,7 +468,6 @@ const ReportsScreen = () => {
             >
               <Text
                 style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}
-                numberOfLines={1}
               >
                 {opt.label}
                 {opt.key === 'on_time' && ` (${summary.onTime})`}
@@ -567,7 +566,7 @@ const styles = StyleSheet.create({
   summaryVal: { fontSize: 16, fontWeight: '800' },
   summaryLbl: { fontSize: 9, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3, textAlign: 'center' },
 
-  filterBar: { marginBottom: 4 },
+  filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
   filterContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   filterPill: {
     paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
