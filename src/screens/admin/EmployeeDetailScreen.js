@@ -197,6 +197,8 @@ const EmployeeDetailScreen = () => {
   const [records, setRecords]       = useState([]);
   const [loading, setLoading]       = useState(true);
   const [expandedId, setExpandedId] = useState(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [emailExpanded, setEmailExpanded] = useState(false);
 
   useEffect(() => {
     if (!employeeId) { setLoading(false); return; }
@@ -412,26 +414,66 @@ const EmployeeDetailScreen = () => {
           <>
             {/* Employee Info Card */}
             <View style={styles.infoCard}>
-              <View style={styles.infoCardTop}>
-                <View style={[styles.avatar, { backgroundColor: bgColor + '22' }]}>
-                  <Text style={[styles.avatarText, { color: bgColor }]}>{initials}</Text>
+              {/* Colored Header */}
+              <View style={[styles.profileHeader, { backgroundColor: bgColor + '10' }]}>
+                {/* Avatar with accent ring */}
+                <View style={[styles.avatarRing, { borderColor: bgColor + '35' }]}>
+                  <View style={[styles.avatar, { backgroundColor: bgColor + '20' }]}>
+                    <Text style={[styles.avatarText, { color: bgColor }]}>{initials}</Text>
+                  </View>
                 </View>
-                <View style={{ flex: 1, marginLeft: 14 }}>
-                  <Text style={styles.empName}>{employeeName ?? '—'}</Text>
-                  <Text style={styles.empMeta}>ID: {employeeData?.employeeId ?? '—'}</Text>
-                  {employeeData?.email ? <Text style={styles.empMeta} numberOfLines={1}>{employeeData.email}</Text> : null}
-                  {employeeData?.phone ? <Text style={styles.empMeta}>📞 {employeeData.phone}</Text> : null}
-                  {(employeeData?.jobTitle || employeeData?.department) ? (
-                    <Text style={styles.empMeta} numberOfLines={1}>
-                      {[employeeData.jobTitle, employeeData.department].filter(Boolean).join(' · ')}
-                    </Text>
-                  ) : null}
-                  {joinDate && <Text style={styles.empJoined}>Joined {joinDate}</Text>}
-                </View>
-                <View style={[styles.currentStatusBadge, { backgroundColor: statusColor + '20', borderColor: statusColor }]}>
+                <Text style={styles.empName}>{employeeName ?? '—'}</Text>
+                {employeeData?.jobTitle ? (
+                  <Text style={styles.empRole}>
+                    {employeeData.jobTitle}
+                  </Text>
+                ) : null}
+                <View style={[styles.currentStatusBadge, { backgroundColor: statusColor + '18', borderColor: statusColor + '50' }]}>
+                  <View style={[styles.statusDotInline, { backgroundColor: statusColor }]} />
                   <Text style={[styles.currentStatusTxt, { color: statusColor }]}>{statusLabel}</Text>
                 </View>
               </View>
+
+              {/* Toggle Details Row */}
+              <TouchableOpacity
+                style={styles.toggleRow}
+                onPress={() => setDetailsOpen(prev => !prev)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.toggleLabel}>
+                  {detailsOpen ? 'Hide Details' : 'View Details'}
+                </Text>
+                <Text style={styles.toggleChevron}>{detailsOpen ? '▲' : '▼'}</Text>
+              </TouchableOpacity>
+
+              {/* Collapsible 2×2 Detail Grid */}
+              {detailsOpen && (
+                <View style={styles.detailGrid}>
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailLabel}>Employee ID</Text>
+                    <Text selectable style={styles.detailValue}>{employeeData?.employeeId ?? '—'}</Text>
+                  </View>
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailLabel}>Phone</Text>
+                    <Text selectable style={styles.detailValue}>{employeeData?.phone ?? '—'}</Text>
+                  </View>
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailLabel}>Email</Text>
+                    <Text selectable style={styles.detailValue}>{employeeData?.email ?? '—'}</Text>
+                  </View>
+                  <View style={styles.detailItem}>
+                    <Text style={styles.detailLabel}>Department</Text>
+                    <Text selectable style={styles.detailValue}>{employeeData?.department ?? '—'}</Text>
+                  </View>
+                </View>
+              )}
+
+              {/* Join Date Footer */}
+              {joinDate && (
+                <View style={styles.joinFooter}>
+                  <Text style={styles.empJoined}>📅  Joined {joinDate}</Text>
+                </View>
+              )}
             </View>
 
             {/* Monthly Summary */}
@@ -504,24 +546,92 @@ const styles = StyleSheet.create({
   // Employee info
   infoCard: {
     backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    margin: 16,
-    marginBottom: 12,
-    elevation: 2,
+    borderRadius: 20,
+    marginHorizontal: 16,
+    marginVertical: 16,
+    elevation: 4,
     shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 5 },
+    overflow: 'hidden',
   },
-  infoCardTop: { flexDirection: 'row', alignItems: 'center' },
-  avatar: { width: 56, height: 56, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
-  avatarText: { fontSize: 20, fontWeight: '800' },
-  empName: { fontSize: 16, fontWeight: '800', color: COLORS.text, marginBottom: 2 },
-  empMeta: { fontSize: 12, color: COLORS.textSecondary },
-  empJoined: { fontSize: 11, color: COLORS.textMuted, marginTop: 3 },
-  currentStatusBadge: { borderRadius: 12, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 5, marginLeft: 8, alignSelf: 'flex-start' },
-  currentStatusTxt: { fontSize: 10, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.3 },
+  profileHeader: {
+    alignItems: 'center',
+    paddingTop: 28,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
+    borderBottomWidth: 0,
+  },
+  avatarRing: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  avatar: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  avatarText: { fontSize: 26, fontWeight: '800' },
+  empName: { fontSize: 20, fontWeight: '800', color: COLORS.text, textAlign: 'center', marginBottom: 3 },
+  empRole: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary, textAlign: 'center', marginBottom: 12 },
+  currentStatusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 20,
+    borderWidth: 1.5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    gap: 7,
+  },
+  statusDotInline: { width: 8, height: 8, borderRadius: 4 },
+  currentStatusTxt: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+
+  // Toggle row
+  toggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    gap: 6,
+  },
+  toggleLabel: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
+  toggleChevron: { fontSize: 10, color: COLORS.primary, fontWeight: '700' },
+
+  // Detail grid
+  detailGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 20,
+    paddingTop: 4,
+    paddingBottom: 16,
+  },
+  detailItem: {
+    width: '50%',
+    paddingVertical: 8,
+    paddingRight: 8,
+  },
+  detailLabel: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
+  detailValue: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+
+  joinFooter: {
+    backgroundColor: COLORS.background,
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  empJoined: { fontSize: 12, color: COLORS.textMuted, fontWeight: '500' },
 
   // Summary
   summaryCard: {

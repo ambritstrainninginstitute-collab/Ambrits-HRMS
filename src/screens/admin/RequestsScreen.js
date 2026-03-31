@@ -12,6 +12,7 @@ import {
   TouchableOpacity, ActivityIndicator, ScrollView, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 
 import LeaveService from '../../services/LeaveService';
 import NotificationService from '../../services/NotificationService';
@@ -27,6 +28,7 @@ const FILTER_OPTIONS = [
 
 const RequestsScreen = () => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
 
   const [segment,     setSegment]     = useState('requests'); // 'requests' | 'alerts'
   const [requests,    setRequests]    = useState([]);
@@ -167,7 +169,15 @@ const RequestsScreen = () => {
           {/* Header row */}
           <View style={styles.cardHeaderRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.empName}>{item.employeeName ?? '—'}</Text>
+              <TouchableOpacity
+                onPress={() => navigation.navigate('EmployeeDetail', {
+                  employeeId:   item.employeeId,
+                  employeeName: item.employeeName,
+                })}
+                activeOpacity={0.6}
+              >
+                <Text style={[styles.empName, { color: COLORS.primary }]}>{item.employeeName ?? '—'}</Text>
+              </TouchableOpacity>
               <Text style={styles.cardDate}>{formatDate(item.date)}</Text>
             </View>
             <View style={[styles.statusBadge, { backgroundColor: statusBg(item.status) }]}>

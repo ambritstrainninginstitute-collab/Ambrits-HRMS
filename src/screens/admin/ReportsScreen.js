@@ -11,10 +11,11 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
   TouchableOpacity, ActivityIndicator, ScrollView,
+  TextInput, Modal, Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { format, subDays, addDays } from 'date-fns';
+import { format, subDays, addDays, startOfMonth, endOfMonth, getDay, getDaysInMonth, setMonth, setYear, isSameDay } from 'date-fns';
 
 import { firestore } from '../../config/firebase';
 import AttendanceService from '../../services/AttendanceService';
@@ -197,6 +198,19 @@ const ReportsScreen = () => {
   const [employeeMap, setEmployeeMap]   = useState({});
   const [activeFilter, setActiveFilter] = useState('all');
   const [expandedId, setExpandedId]     = useState(null);
+  const [searchQuery, setSearchQuery]   = useState('');
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [calViewDate, setCalViewDate]   = useState(new Date());
+  const [calMode, setCalMode]           = useState('day'); // 'day' | 'month' | 'year'
+  const [selectedDepts, setSelectedDepts] = useState(['All']);
+
+  const availableDepts = useMemo(() => {
+    const depts = new Set(['All']);
+    Object.values(employeeMap).forEach(emp => {
+      if (emp.department) depts.add(emp.department);
+    });
+    return Array.from(depts).sort();
+  }, [employeeMap]);
 
   const dateKey  = format(selectedDate, 'yyyy-MM-dd');
   const todayKey = format(new Date(), 'yyyy-MM-dd');
@@ -260,11 +274,23 @@ const ReportsScreen = () => {
   }, [records]);
 
   const filteredRecords = useMemo(() => {
-    if (activeFilter === 'all') return records;
-    if (activeFilter === 'on_time') return records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT);
-    if (activeFilter === 'late')    return records.filter(r => r.status === ATTENDANCE_STATUS.LATE);
-    return records;
-  }, [records, activeFilter]);
+    let result = records;
+    if (activeFilter === 'on_time') result = result.filter(r => r.status === ATTENDANCE_STATUS.PRESENT);
+    else if (activeFilter === 'late') result = result.filter(r => r.status === ATTENDANCE_STATUS.LATE);
+
+    if (selectedDepts.length > 0 && !selectedDepts.includes('All')) {
+      result = result.filter(r => {
+        const emp = employeeMap[r.employeeId];
+        return emp?.department && selectedDepts.includes(emp.department);
+      });
+    }
+
+    if (searchQuery.trim()) {
+      const q = searchQuery.trim().toLowerCase();
+      result = result.filter(r => (r.employeeName ?? '').toLowerCase().includes(q));
+    }
+    return result;
+  }, [records, activeFilter, searchQuery, selectedDepts, employeeMap]);
 
   const renderRecord = ({ item, index }) => {
     const color      = statusColor(item.status);
@@ -402,6 +428,60 @@ const ReportsScreen = () => {
     );
   };
 
+  // ── Custom Picker Modal ─────────────────────────────────────────────────────
+  const PickerModal = ({ visible, onClose, onSelect, options, title, selectedKeys, multi = false }) => (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
+        <View style={styles.pickerSheet}>
+          <View style={styles.pickerHeader}>
+            <Text style={styles.pickerTitle}>{title}</Text>
+            <TouchableOpacity onPress={onClose}><Text style={styles.closeTxt}>Done</Text></TouchableOpacity>
+          </View>
+          <FlatList
+            data={options}
+            keyExtractor={item => item.key}
+            renderItem={({ item }) => {
+              const isActive = multi
+                ? selectedKeys.includes(item.key)
+                : selectedKeys === item.key;
+
+              return (
+                <TouchableOpacity
+                  style={[styles.pickerItem, isActive && styles.pickerItemActive]}
+                  onPress={() => {
+                    if (multi) {
+                      if (item.key === 'All') {
+                        onSelect(['All']);
+                      } else {
+                        let next = selectedKeys.filter(k => k !== 'All');
+                        if (next.includes(item.key)) {
+                          next = next.filter(k => k !== item.key);
+                        } else {
+                          next.push(item.key);
+                        }
+                        if (next.length === 0) next = ['All'];
+                        onSelect(next);
+                      }
+                    } else {
+                      onSelect(item.key);
+                      onClose();
+                    }
+                  }}
+                >
+                  <Text style={[styles.pickerItemTxt, isActive && styles.pickerItemTxtActive]}>{item.label}</Text>
+                  {isActive && <Text style={styles.checkIcon}>✓</Text>}
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+
+  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
+  const [deptPickerOpen, setDeptPickerOpen]     = useState(false);
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
@@ -414,7 +494,7 @@ const ReportsScreen = () => {
         <TouchableOpacity style={styles.arrow} onPress={() => changeDate('prev')}>
           <Text style={styles.arrowTxt}>‹</Text>
         </TouchableOpacity>
-        <View style={styles.dateLabelWrap}>
+        <TouchableOpacity style={styles.dateLabelWrap} onPress={() => { setCalViewDate(selectedDate); setCalendarOpen(true); }} activeOpacity={0.6}>
           <Text style={styles.dateLabel}>{formatDate(dateKey)}</Text>
           {dateKey === todayKey ? (
             <View style={styles.todayBadge}>
@@ -424,8 +504,10 @@ const ReportsScreen = () => {
             <View style={[styles.todayBadge, { backgroundColor: COLORS.border }]}>
               <Text style={[styles.todayBadgeTxt, { color: COLORS.textSecondary }]}>Sunday · Holiday</Text>
             </View>
-          ) : null}
-        </View>
+          ) : (
+            <Text style={styles.tapToPickTxt}>▼ Tap to pick date</Text>
+          )}
+        </TouchableOpacity>
         <TouchableOpacity
           style={[styles.arrow, isFuture && styles.arrowDisabled]}
           onPress={() => !isFuture && changeDate('next')}
@@ -450,33 +532,75 @@ const ReportsScreen = () => {
         ))}
       </View>
 
-      {/* Filter bar */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterContent}
-        style={styles.filterBar}
-      >
-        {FILTER_OPTIONS.map(opt => {
-          const isActive = activeFilter === opt.key;
-          return (
-            <TouchableOpacity
-              key={opt.key}
-              style={[styles.filterPill, isActive && styles.filterPillActive]}
-              onPress={() => setActiveFilter(opt.key)}
-              activeOpacity={0.75}
-            >
-              <Text
-                style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}
+      {/* Search bar */}
+      <View style={styles.searchWrap}>
+        <Text style={styles.searchIcon}>🔍</Text>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search by employee name..."
+          placeholderTextColor={COLORS.textMuted}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          returnKeyType="search"
+          clearButtonMode="while-editing"
+        />
+        {searchQuery.length > 0 && (
+          <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearBtn}>
+            <Text style={styles.clearBtnTxt}>✕</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
+      {/* Status Filter Bar */}
+      <View style={styles.filterBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterBarContent}
+        >
+          {FILTER_OPTIONS.map(opt => {
+            const isActive = activeFilter === opt.key;
+            return (
+              <TouchableOpacity
+                key={opt.key}
+                style={[styles.filterPill, isActive && styles.filterPillActive]}
+                onPress={() => setActiveFilter(opt.key)}
+                activeOpacity={0.7}
               >
-                {opt.label}
-                {opt.key === 'on_time' && ` (${summary.onTime})`}
-                {opt.key === 'late'    && ` (${summary.late})`}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+                <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      {/* Department Dropdown */}
+      <View style={styles.deptRow}>
+        <TouchableOpacity
+          style={styles.deptBtn}
+          onPress={() => setDeptPickerOpen(true)}
+        >
+          <Text style={styles.deptLbl}>Filter by Department</Text>
+          <View style={styles.deptValRow}>
+            <Text style={styles.deptVal} numberOfLines={1}>
+              {selectedDepts.join(', ')}
+            </Text>
+            <Text style={styles.deptIcon}>▼</Text>
+          </View>
+        </TouchableOpacity>
+      </View>
+
+      <PickerModal
+        visible={deptPickerOpen}
+        onClose={() => setDeptPickerOpen(false)}
+        onSelect={setSelectedDepts}
+        options={availableDepts.map(d => ({ key: d, label: d }))}
+        title="Filter by Department"
+        selectedKeys={selectedDepts}
+        multi={true}
+      />
 
       {/* Records */}
       {isSunday ? (
@@ -516,6 +640,141 @@ const ReportsScreen = () => {
           }
         />
       )}
+
+      {/* Calendar Modal */}
+      <Modal visible={calendarOpen} transparent animationType="fade" onRequestClose={() => setCalendarOpen(false)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setCalendarOpen(false)}>
+          <TouchableOpacity activeOpacity={1} style={styles.calendarCard}>
+
+            {/* Header — tappable month and year */}
+            <View style={styles.calHeader}>
+              <TouchableOpacity onPress={() => {
+                if (calMode === 'day') setCalViewDate(prev => setMonth(prev, prev.getMonth() - 1));
+                else if (calMode === 'year') setCalViewDate(prev => setYear(prev, prev.getFullYear() - 12));
+              }}>
+                <Text style={styles.calNav}>‹</Text>
+              </TouchableOpacity>
+              <View style={styles.calTitleRow}>
+                <TouchableOpacity onPress={() => setCalMode(calMode === 'month' ? 'day' : 'month')}>
+                  <Text style={[styles.calTitlePart, calMode === 'month' && styles.calTitleActive]}>
+                    {format(calViewDate, 'MMMM')}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setCalMode(calMode === 'year' ? 'day' : 'year')}>
+                  <Text style={[styles.calTitlePart, calMode === 'year' && styles.calTitleActive]}>
+                    {format(calViewDate, 'yyyy')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity onPress={() => {
+                if (calMode === 'day') setCalViewDate(prev => setMonth(prev, prev.getMonth() + 1));
+                else if (calMode === 'year') setCalViewDate(prev => setYear(prev, prev.getFullYear() + 12));
+              }}>
+                <Text style={styles.calNav}>›</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* ── YEAR MODE (Roll) ── */}
+            {calMode === 'year' && (
+              <View style={styles.calYearRollWrap}>
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={styles.calYearRollContent}
+                >
+                  {Array.from({ length: 41 }, (_, i) => {
+                    const y = new Date().getFullYear() - 20 + i;
+                    const isActive = calViewDate.getFullYear() === y;
+                    return (
+                      <TouchableOpacity
+                        key={y}
+                        style={[styles.calYearRollItem, isActive && styles.calYearRollItemActive]}
+                        onPress={() => {
+                          setCalViewDate(prev => setYear(prev, y));
+                          setCalMode('month');
+                        }}
+                      >
+                        <Text style={[styles.calYearRollTxt, isActive && styles.calYearRollTxtActive]}>
+                          {y}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+
+            {/* ── MONTH MODE ── */}
+            {calMode === 'month' && (
+              <View style={styles.calPickerGrid}>
+                {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => {
+                  const isActive = calViewDate.getMonth() === i;
+                  const isCurrent = new Date().getMonth() === i && calViewDate.getFullYear() === new Date().getFullYear();
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      style={[styles.calPickerCell, isActive && styles.calPickerCellActive, isCurrent && !isActive && styles.calPickerCellCurrent]}
+                      onPress={() => { setCalViewDate(prev => setMonth(prev, i)); setCalMode('day'); }}
+                      activeOpacity={0.6}
+                    >
+                      <Text style={[styles.calPickerTxt, isActive && styles.calPickerTxtActive, isCurrent && !isActive && { color: COLORS.primary }]}>{m}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* ── DAY MODE ── */}
+            {calMode === 'day' && (
+              <>
+                {/* Weekday labels */}
+                <View style={styles.calWeekRow}>
+                  {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
+                    <Text key={d} style={styles.calWeekDay}>{d}</Text>
+                  ))}
+                </View>
+                {/* Day grid */}
+                <View style={styles.calGrid}>
+                  {(() => {
+                    const firstDay = getDay(startOfMonth(calViewDate));
+                    const totalDays = getDaysInMonth(calViewDate);
+                    const today = new Date();
+                    const cells = [];
+                    for (let i = 0; i < firstDay; i++) cells.push(<View key={`e${i}`} style={styles.calCell} />);
+                    for (let d = 1; d <= totalDays; d++) {
+                      const cellDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth(), d);
+                      const isToday = isSameDay(cellDate, today);
+                      const isSelected = isSameDay(cellDate, selectedDate);
+                      const isFut = cellDate > today;
+                      cells.push(
+                        <TouchableOpacity
+                          key={d}
+                          style={[styles.calCell, isSelected && styles.calCellSelected, isToday && !isSelected && styles.calCellToday]}
+                          onPress={() => { if (!isFut) { setSelectedDate(cellDate); setCalendarOpen(false); setCalMode('day'); }}}
+                          disabled={isFut}
+                          activeOpacity={0.6}
+                        >
+                          <Text style={[
+                            styles.calDayTxt,
+                            isSelected && styles.calDayTxtSelected,
+                            isToday && !isSelected && { color: COLORS.primary, fontWeight: '800' },
+                            isFut && { color: COLORS.border },
+                          ]}>{d}</Text>
+                        </TouchableOpacity>
+                      );
+                    }
+                    return cells;
+                  })()}
+                </View>
+              </>
+            )}
+
+            {/* Today shortcut */}
+            <TouchableOpacity style={styles.calTodayBtn} onPress={() => { setSelectedDate(new Date()); setCalendarOpen(false); setCalMode('day'); }}>
+              <Text style={styles.calTodayBtnTxt}>Go to Today</Text>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };
@@ -560,21 +819,73 @@ const styles = StyleSheet.create({
     borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2,
   },
   todayBadgeTxt: { fontSize: 10, fontWeight: '700', color: COLORS.primary, textTransform: 'uppercase' },
+  tapToPickTxt: { fontSize: 10, color: COLORS.textMuted, marginTop: 3 },
 
   summaryRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 4, gap: 8 },
   summaryCard: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
   summaryVal: { fontSize: 16, fontWeight: '800' },
   summaryLbl: { fontSize: 9, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3, textAlign: 'center' },
 
-  filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
-  filterContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  // Status Pills
+  filterBarWrap: { marginBottom: 8 },
+  filterBarContent: { paddingHorizontal: 16, gap: 8, paddingBottom: 4 },
   filterPill: {
-    paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20,
-    backgroundColor: COLORS.card, borderWidth: 1.5, borderColor: COLORS.border,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
   },
   filterPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
   filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   filterPillTxtActive: { color: COLORS.white },
+
+  // Dept Dropdown
+  deptRow: { paddingHorizontal: 16, marginBottom: 12 },
+  deptBtn: {
+    backgroundColor: COLORS.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  deptLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', fontWeight: '700', marginBottom: 2 },
+  deptValRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  deptVal: { fontSize: 14, fontWeight: '700', color: COLORS.text },
+  deptIcon: { fontSize: 10, color: COLORS.textMuted },
+
+  pickerSheet: {
+    backgroundColor: COLORS.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '70%',
+    paddingBottom: 40,
+    marginTop: 'auto',
+  },
+  pickerHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  pickerTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  closeTxt: { color: COLORS.primary, fontWeight: '700', fontSize: 15 },
+  pickerItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 20,
+    borderBottomWidth: 0.5,
+    borderBottomColor: COLORS.border,
+  },
+  pickerItemActive: { backgroundColor: COLORS.primaryLight + '44' },
+  pickerItemTxt: { fontSize: 15, color: COLORS.text },
+  pickerItemTxtActive: { color: COLORS.primary, fontWeight: '700' },
+  checkIcon: { color: COLORS.primary, fontSize: 18 },
 
   listHeader: { paddingHorizontal: 16, paddingBottom: 8 },
   listHeaderTxt: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
@@ -646,6 +957,113 @@ const styles = StyleSheet.create({
   emptyIcon: { fontSize: 40, marginBottom: 12 },
   emptyTxt: { fontSize: 15, fontWeight: '700', color: COLORS.textSecondary },
   emptyHint: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
+
+  // Search bar
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    backgroundColor: COLORS.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    height: 44,
+  },
+  searchIcon: { fontSize: 16, marginRight: 8, opacity: 0.6 },
+  searchInput: { flex: 1, fontSize: 14, color: COLORS.text, paddingVertical: 0 },
+  clearBtn: { padding: 4 },
+  clearBtnTxt: { fontSize: 16, color: COLORS.textMuted, fontWeight: '700' },
+
+  // Calendar modal
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  calendarCard: {
+    width: Dimensions.get('window').width - 48,
+    backgroundColor: COLORS.card,
+    borderRadius: 20,
+    padding: 20,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
+  },
+  calHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  calNav: { fontSize: 28, color: COLORS.primary, fontWeight: '700', paddingHorizontal: 8 },
+  calTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  calTitlePart: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  calTitleActive: { color: COLORS.primary, textDecorationLine: 'underline' },
+
+  // Month & Year picker grids (3×4)
+  calPickerGrid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 },
+  calPickerCell: {
+    width: '25%',
+    paddingVertical: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 12,
+  },
+  calPickerCellActive: { backgroundColor: COLORS.primary },
+  calPickerCellCurrent: { backgroundColor: COLORS.primaryLight },
+  calPickerTxt: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  calPickerTxtActive: { color: COLORS.white, fontWeight: '800' },
+
+  // Day mode
+  calWeekRow: { flexDirection: 'row', marginBottom: 6 },
+  calWeekDay: { width: `${100/7}%`, textAlign: 'center', fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
+  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calCell: {
+    width: `${100/7}%`,
+    aspectRatio: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  calCellSelected: { backgroundColor: COLORS.primary, borderRadius: 20 },
+  calCellToday: { backgroundColor: COLORS.primaryLight, borderRadius: 20 },
+  calDayTxt: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  calDayTxtSelected: { color: COLORS.white, fontWeight: '800' },
+  calTodayBtn: {
+    marginTop: 14,
+    alignSelf: 'center',
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderRadius: 16,
+  },
+  calTodayBtnTxt: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
+
+  // Department pills
+  deptPill: {
+    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
+    backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border,
+  },
+  deptPillActive: { backgroundColor: COLORS.info, borderColor: COLORS.info },
+  deptPillTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textSecondary },
+  deptPillTxtActive: { color: COLORS.white },
+
+  // Year mode (roll)
+  calYearRollWrap: { height: 260, marginBottom: 10 },
+  calYearRollContent: { paddingVertical: 10 },
+  calYearRollItem: {
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 12,
+    marginHorizontal: 40,
+  },
+  calYearRollItemActive: { backgroundColor: COLORS.primaryLight },
+  calYearRollTxt: { fontSize: 18, fontWeight: '600', color: COLORS.textSecondary },
+  calYearRollTxtActive: { color: COLORS.primary, fontWeight: '800', fontSize: 22 },
 });
 
 export default ReportsScreen;
