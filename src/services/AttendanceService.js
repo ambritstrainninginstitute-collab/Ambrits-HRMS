@@ -194,7 +194,7 @@ class AttendanceService {
   /**
    * Update a user's work status — also appends timestamped entry to statusHistory.
    */
-  async updateWorkStatus(employeeId, status) {
+  async updateWorkStatus(employeeId, status, { autoSet = false } = {}) {
     const nowISO = new Date().toISOString();
     try {
       await firestore().collection('users').doc(employeeId).update({
@@ -208,9 +208,11 @@ class AttendanceService {
         .where('employeeId', '==', employeeId).limit(1).get();
       if (!snap.empty) {
         const prevStatus = snap.docs[0].data().workStatus;
+        const historyEntry = { status, timestamp: nowISO };
+        if (autoSet) historyEntry.autoSet = true;
         await snap.docs[0].ref.update({
           workStatus: status,
-          statusHistory: firestore.FieldValue.arrayUnion({ status, timestamp: nowISO }),
+          statusHistory: firestore.FieldValue.arrayUnion(historyEntry),
         });
 
         // ── Client Visit alert (only on transition TO client_visit) ───────
@@ -510,10 +512,10 @@ class AttendanceService {
       const warningMs = data.shiftEndWarningAt.toDate?.()?.getTime() ?? 0;
       if (Date.now() <= warningMs + 60 * 60 * 1000) return; // 1 hour not yet passed
 
-      // Check if any status was updated AFTER the warning fired
+      // Check if employee MANUALLY updated status after the warning fired
       const history = data.statusHistory ?? [];
       const confirmedAfterWarning = history.some(h => {
-        if (h.status === 'offline') return false;
+        if (h.status === 'offline' || h.autoSet) return false;
         return new Date(h.timestamp).getTime() > warningMs;
       });
 
@@ -539,6 +541,112 @@ class AttendanceService {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  }
+  /**
+   * Admin-side re-check: close all stale open records for today.
+   * Called when the admin dashboard loads — catches records that the employee's
+   * phone didn't close (phone dead, app killed, background handler failed).
+   */
+  async adminReCheckOpenRecords() {
+    try {
+      const dateKey = getTodayKey();
+      const snap = await attendanceRef(dateKey)
+        .where('checkOutTime', '==', null)
+        .get();
+
+      if (snap.empty) return 0;
+
+      const settings = await this._getOfficeSettings();
+      const now = Date.now();
+      const batch = firestore().batch();
+      let count = 0;
+
+      for (const doc of snap.docs) {
+        const data = doc.data();
+        const warningMs = data.shiftEndWarningAt?.toDate?.()?.getTime() ?? 0;
+
+        // Only auto-close if the 1-hour deadline has passed
+        // If no warning was sent, use shift end + 1h as the deadline
+        let deadlineMs;
+        if (warningMs > 0) {
+          deadlineMs = warningMs + 60 * 60 * 1000;
+        } else {
+          const today = new Date();
+          const shiftEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(),
+            settings.endHour ?? 18, settings.endMinute ?? 0, 0);
+          deadlineMs = shiftEnd.getTime() + 60 * 60 * 1000;
+        }
+
+        if (now <= deadlineMs) continue; // deadline hasn't passed yet
+
+        // Check if employee manually confirmed after warning
+        if (warningMs > 0) {
+          const history = data.statusHistory ?? [];
+          const manuallyConfirmed = history.some(h => {
+            if (h.status === 'offline' || h.autoSet) return false;
+            return new Date(h.timestamp).getTime() > warningMs;
+          });
+          if (manuallyConfirmed) continue;
+        }
+
+        const nowISO = new Date().toISOString();
+        const sessions = data.sessions ?? [];
+        const updatedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 && !s.checkOutTime
+                ? { ...s, checkOutTime: nowISO }
+                : s
+            )
+          : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+
+        batch.update(doc.ref, {
+          checkOutTime:    firestore.FieldValue.serverTimestamp(),
+          workStatus:      'offline',
+          sessions:        updatedSessions,
+          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
+          autoCloseReason: 'admin_recheck',
+        });
+
+        // Update employee profile to offline
+        const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
+        batch.update(userRef, {
+          currentStatus:   'offline',
+          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+
+        count++;
+      }
+
+      if (count > 0) {
+        await batch.commit();
+        // Update parent attendance doc
+        await firestore()
+          .collection(COLLECTIONS.ATTENDANCE)
+          .doc(dateKey)
+          .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
+        console.log(`[AttendanceService] Admin re-check: auto-closed ${count} stale record(s)`);
+      }
+
+      return count;
+    } catch (err) {
+      console.warn('[AttendanceService] adminReCheckOpenRecords error:', err.message);
+      return 0;
+    }
+  }
+
+  /** @private Fetch office settings (for admin re-check, where SettingsService may be ready) */
+  async _getOfficeSettings() {
+    try {
+      const settings = SettingsService.getSettings();
+      if (settings.endHour != null) return settings;
+    } catch {}
+    const defaults = { endHour: 18, endMinute: 0, minWorkHours: 8 };
+    try {
+      const doc = await firestore().collection('config').doc('officeSettings').get();
+      return doc.exists ? { ...defaults, ...doc.data() } : defaults;
+    } catch {
+      return defaults;
+    }
   }
 }
 

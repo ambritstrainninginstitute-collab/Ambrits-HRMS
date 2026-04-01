@@ -26,7 +26,7 @@ import NotificationService from '../../services/NotificationService';
 import LeaveService from '../../services/LeaveService';
 import SettingsService from '../../services/SettingsService';
 import { firestore } from '../../config/firebase';
-import { COLORS, ATTENDANCE_STATUS, ROLES } from '../../utils/constants';
+import { COLORS, ATTENDANCE_STATUS, ROLES, COLLECTIONS } from '../../utils/constants';
 import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusDot, workStatusLabel } from '../../utils/helpers';
 
 // Module-level guard — runs the absent check at most once per calendar day
@@ -50,11 +50,12 @@ const AdminDashboard = () => {
 
   const [beaconOn, setBeaconOn]         = useState(false);
   const [beaconLoading, setBeaconLoading] = useState(false);
-  const [records, setRecords]           = useState([]);
-  const [stats, setStats]               = useState({ total: 0, present: 0, late: 0 });
-  const [refreshing, setRefreshing]     = useState(false);
+  const [records, setRecords]     = useState([]);
+  const [totalEmployees, setTotalEmployees] = useState(0);
+  const [loading, setLoading]           = useState(true);
   const [activeFilter, setActiveFilter] = useState('all');
   const [employeeMap, setEmployeeMap]   = useState({});
+  const [refreshing, setRefreshing]     = useState(false);
 
   // Pulse animation for beacon indicator
   const pulse = useRef(new Animated.Value(1)).current;
@@ -78,6 +79,14 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (profile?.id) NotificationService.init(profile.id);
   }, [profile?.id]);
+
+  // ── Re-check stale open records on admin login ──────────────────────
+  // Catches employees whose phone was dead or app handler failed.
+  useEffect(() => {
+    AttendanceService.adminReCheckOpenRecords()
+      .then(count => { if (count > 0) console.log(`[Admin] Re-check closed ${count} stale record(s)`); })
+      .catch(() => {});
+  }, []);
 
   // ── Employee profile map (for navigation to EmployeeDetailScreen) ────
   useEffect(() => {
@@ -157,14 +166,20 @@ const AdminDashboard = () => {
   const firstSnapshotRef  = useRef(true);
 
   useEffect(() => {
+    const unsub = firestore()
+      .collection(COLLECTIONS.USERS)
+      .where('role', '==', ROLES.EMPLOYEE)
+      .onSnapshot(snap => {
+        setTotalEmployees(snap?.size ?? 0);
+      });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
     const dateKey = getTodayKey();
     const unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
       setRecords(data ?? []);
-      setStats({
-        total:   data?.length ?? 0,
-        present: data?.length ?? 0,
-        late:    data?.filter(r => r.status === ATTENDANCE_STATUS.LATE).length ?? 0,
-      });
+      // Notification logic follows...
 
       if (firstSnapshotRef.current) {
         // First load — seed prevRecordMapRef with current state so subsequent
@@ -339,7 +354,7 @@ const AdminDashboard = () => {
               </View>
             </View>
           </View>
-          <Text style={styles.recordId}>ID: {item.employeeId ?? '—'}</Text>
+          <Text style={styles.recordId}>ID: {employeeMap[item.employeeId]?.employeeId ?? item.employeeId ?? '—'}</Text>
           <View style={styles.recordTimesRow}>
             <View style={styles.recordTimeItem}>
               <Text style={styles.recordTimeLbl}>In</Text>
@@ -369,7 +384,8 @@ const AdminDashboard = () => {
     );
   };
 
-  const attendanceRate = stats.total > 0 ? Math.round((stats.present + stats.late) / stats.total * 100) : 0;
+  const totalCheckedIn = records.length;
+  const attendanceRate = totalEmployees > 0 ? Math.round(totalCheckedIn / totalEmployees * 100) : 0;
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -435,9 +451,9 @@ const AdminDashboard = () => {
             {/* Stats Row */}
             <View style={styles.statsRow}>
               {[
-                { label: 'Present', value: stats.present, color: COLORS.success, bg: COLORS.successLight, filter: 'present_today' },
-                { label: 'Late',    value: stats.late,    color: COLORS.warning, bg: COLORS.warningLight, filter: 'late_today' },
-                { label: 'Total',   value: stats.total,   color: COLORS.primary, bg: COLORS.primaryLight, filter: 'all' },
+                { label: 'Present', value: records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length, color: COLORS.success, bg: COLORS.successLight, filter: 'present_today' },
+                { label: 'Late',    value: records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length,    color: COLORS.warning, bg: COLORS.warningLight, filter: 'late_today' },
+                { label: 'Total',   value: totalEmployees,                                              color: COLORS.primary, bg: COLORS.primaryLight, filter: 'all' },
               ].map(s => (
                 <TouchableOpacity
                   key={s.label}
@@ -453,11 +469,11 @@ const AdminDashboard = () => {
             </View>
 
             {/* Attendance Rate Bar */}
-            {stats.total > 0 && (
+            {totalEmployees > 0 && (
               <View style={styles.rateCard}>
                 <View style={styles.rateHeader}>
                   <Text style={styles.rateTxt}>
-                    {stats.present + stats.late}/{stats.total} checked in today
+                    {totalCheckedIn}/{totalEmployees} checked in today
                   </Text>
                   <Text style={[styles.ratePct, { color: attendanceRate >= 80 ? COLORS.success : COLORS.warning }]}>
                     {attendanceRate}%
@@ -488,7 +504,7 @@ const AdminDashboard = () => {
                     onPress={() => setActiveFilter(opt.key)}
                     activeOpacity={0.75}
                   >
-                    <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]} numberOfLines={1}>
+                    <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
                       {opt.label}
                     </Text>
                   </TouchableOpacity>
@@ -605,7 +621,7 @@ const styles = StyleSheet.create({
   rateTrack: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
   rateFill: { height: '100%', borderRadius: 4 },
 
-  filterBar: { marginBottom: 4 },
+  filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
   filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
   filterPill: {
     paddingHorizontal: 14,

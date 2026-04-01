@@ -4,9 +4,9 @@
  * join date, and a remove action.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  View, Text, FlatList, StyleSheet,
+  View, Text, FlatList, StyleSheet, Modal,
   TouchableOpacity, TextInput, Alert, ActivityIndicator, ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -27,7 +27,6 @@ const STATUS_FILTERS = [
   { key: 'late_today',    label: 'Late Today' },
 ];
 
-// Avatar color palette — pick by first char code so same employee always same color
 const AVATAR_COLORS = [
   '#2563EB', '#7C3AED', '#059669', '#D97706',
   '#DC2626', '#0284C7', '#DB2777', '#65A30D',
@@ -43,17 +42,33 @@ const EmployeeManagement = () => {
   const [search, setSearch]                 = useState('');
   const [loading, setLoading]               = useState(true);
   const [statusFilter, setStatusFilter]     = useState(route.params?.initialFilter ?? 'all');
-  // Map of employeeId → 'present' | 'late' for today's attendance
+  const [selectedDepts, setSelectedDepts]   = useState(['All']);
   const [todayAttendance, setTodayAttendance] = useState({});
 
-  // React to navigation params changing (e.g. tapping a stat on AdminDashboard)
+  const [deptPickerOpen, setDeptPickerOpen]     = useState(false);
+
+  const availableDepts = useMemo(() => {
+    const depts = new Set(['All']);
+    employees.forEach(emp => {
+      if (emp.department) depts.add(emp.department);
+    });
+    return Array.from(depts).sort();
+  }, [employees]);
+
+  const statsSummary = useMemo(() => {
+    const total   = employees.length;
+    const working = employees.filter(e => e.currentStatus === 'working').length;
+    const breaks  = employees.filter(e => e.currentStatus === 'on_break').length;
+    const offline = employees.filter(e => !e.currentStatus || e.currentStatus === 'offline').length;
+    return { total, working, breaks, offline };
+  }, [employees]);
+
   useEffect(() => {
     if (route.params?.initialFilter !== undefined) {
       setStatusFilter(route.params.initialFilter);
     }
   }, [route.params?.initialFilter]);
 
-  // Subscribe to employee profiles
   useEffect(() => {
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
@@ -72,12 +87,11 @@ const EmployeeManagement = () => {
     return () => unsub();
   }, []);
 
-  // Subscribe to today's attendance records for present_today / late_today filters
   useEffect(() => {
     const unsub = AttendanceService.subscribeToDate(getTodayKey(), (records) => {
       const map = {};
       records.forEach(r => {
-        if (r.employeeId) map[r.employeeId] = r.status; // 'present' | 'late'
+        if (r.employeeId) map[r.employeeId] = r.status;
       });
       setTodayAttendance(map);
     });
@@ -102,8 +116,12 @@ const EmployeeManagement = () => {
       list = list.filter(e => (e.currentStatus ?? 'offline') === statusFilter);
     }
 
+    if (selectedDepts.length > 0 && !selectedDepts.includes('All')) {
+      list = list.filter(e => e.department && selectedDepts.includes(e.department));
+    }
+
     setFiltered(list);
-  }, [search, employees, statusFilter, todayAttendance]);
+  }, [search, employees, statusFilter, todayAttendance, selectedDepts]);
 
   const confirmRemove = (employee) => {
     Alert.alert(
@@ -133,7 +151,6 @@ const EmployeeManagement = () => {
       ? formatDate(item.createdAt.toDate?.().toISOString().slice(0, 10) ?? '')
       : null;
     const statusDot   = item.currentStatus ? workStatusDot(item.currentStatus) : '⚫';
-    const dotColor    = item.currentStatus ? workStatusColor(item.currentStatus) : COLORS.textMuted;
 
     return (
       <TouchableOpacity
@@ -174,17 +191,79 @@ const EmployeeManagement = () => {
     );
   };
 
+  const PickerModal = ({ visible, onClose, onSelect, options, title, selectedKeys, multi = false }) => (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
+        <View style={styles.pickerSheet}>
+          <View style={styles.pickerHeader}>
+            <Text style={styles.pickerTitle}>{title}</Text>
+            <TouchableOpacity onPress={onClose}><Text style={styles.closeTxt}>Done</Text></TouchableOpacity>
+          </View>
+          <FlatList
+            data={options}
+            keyExtractor={item => item.key}
+            renderItem={({ item }) => {
+              const isActive = multi
+                ? selectedKeys.includes(item.key)
+                : selectedKeys === item.key;
+
+              return (
+                <TouchableOpacity
+                  style={[styles.pickerItem, isActive && styles.pickerItemActive]}
+                  onPress={() => {
+                    if (multi) {
+                      if (item.key === 'All') {
+                        onSelect(['All']);
+                      } else {
+                        let next = selectedKeys.filter(k => k !== 'All');
+                        if (next.includes(item.key)) {
+                          next = next.filter(k => k !== item.key);
+                        } else {
+                          next.push(item.key);
+                        }
+                        if (next.length === 0) next = ['All'];
+                        onSelect(next);
+                      }
+                    } else {
+                      onSelect(item.key);
+                      onClose();
+                    }
+                  }}
+                >
+                  <Text style={[styles.pickerItemTxt, isActive && styles.pickerItemTxtActive]}>{item.label}</Text>
+                  {isActive && <Text style={styles.checkIcon}>✓</Text>}
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <View>
           <Text style={styles.title}>Employees</Text>
-          <Text style={styles.count}>{employees.length} registered</Text>
+          <Text style={styles.headerSubtitle}>Manage your organization's workforce</Text>
         </View>
       </View>
 
-      {/* Search */}
+      <View style={styles.summaryRow}>
+        {[
+          { label: 'Total',  val: statsSummary.total,   color: COLORS.primary, bg: COLORS.primaryLight },
+          { label: 'Active', val: statsSummary.working, color: COLORS.success, bg: COLORS.successLight },
+          { label: 'Break',  val: statsSummary.breaks,  color: COLORS.warning, bg: COLORS.warningLight },
+          { label: 'Off',    val: statsSummary.offline, color: COLORS.textMuted, bg: COLORS.background },
+        ].map(s => (
+          <View key={s.label} style={[styles.summaryCard, { backgroundColor: s.bg }]}>
+            <Text style={[styles.summaryVal, { color: s.color }]}>{s.val}</Text>
+            <Text style={[styles.summaryLbl, { color: s.color }]}>{s.label}</Text>
+          </View>
+        ))}
+      </View>
+
       <View style={styles.searchWrap}>
         <Text style={styles.searchIcon}>🔍</Text>
         <TextInput
@@ -198,29 +277,51 @@ const EmployeeManagement = () => {
         />
       </View>
 
-      {/* Status Filter Bar */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterBarContent}
-        style={styles.filterBar}
-      >
-        {STATUS_FILTERS.map(opt => {
-          const isActive = statusFilter === opt.key;
-          return (
-            <TouchableOpacity
-              key={opt.key}
-              style={[styles.filterPill, isActive && styles.filterPillActive]}
-              onPress={() => setStatusFilter(opt.key)}
-              activeOpacity={0.75}
-            >
-              <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]} numberOfLines={1}>
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <View style={styles.filterBarWrap}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterBarContent}
+        >
+          {STATUS_FILTERS.map(opt => {
+            const isActive = statusFilter === opt.key;
+            return (
+              <TouchableOpacity
+                key={opt.key}
+                style={[styles.filterPill, isActive && styles.filterPillActive]}
+                onPress={() => setStatusFilter(opt.key)}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
+
+      <View style={styles.deptRow}>
+        <TouchableOpacity style={styles.deptBtn} onPress={() => setDeptPickerOpen(true)}>
+          <Text style={styles.deptLbl}>Filter by Department</Text>
+          <View style={styles.deptValRow}>
+            <Text style={styles.deptVal} numberOfLines={1}>
+              {selectedDepts.join(', ')}
+            </Text>
+            <Text style={styles.deptIcon}>▼</Text>
+          </View>
+        </TouchableOpacity>
+      </View>
+
+      <PickerModal
+        visible={deptPickerOpen}
+        onClose={() => setDeptPickerOpen(false)}
+        onSelect={setSelectedDepts}
+        options={availableDepts.map(d => ({ key: d, label: d }))}
+        title="Filter by Department"
+        selectedKeys={selectedDepts}
+        multi={true}
+      />
 
       {loading ? (
         <View style={styles.loaderWrap}>
@@ -236,18 +337,7 @@ const EmployeeManagement = () => {
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>👥</Text>
-              <Text style={styles.emptyText}>
-                {search
-                  ? 'No employees match your search.'
-                  : statusFilter !== 'all'
-                    ? `No employees with "${STATUS_FILTERS.find(f => f.key === statusFilter)?.label ?? statusFilter}" status.`
-                    : 'No employees registered yet.'}
-              </Text>
-              {search ? (
-                <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn}>
-                  <Text style={styles.clearBtnTxt}>Clear search</Text>
-                </TouchableOpacity>
-              ) : null}
+              <Text style={styles.emptyText}>No employees found.</Text>
             </View>
           }
         />
@@ -258,50 +348,27 @@ const EmployeeManagement = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
-
-  header: {
-    backgroundColor: COLORS.card,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  title: { fontSize: 20, fontWeight: '800', color: COLORS.text },
-  count: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-
+  header: { paddingHorizontal: 20, paddingVertical: 16 },
+  title: { fontSize: 24, fontWeight: '800', color: COLORS.text },
+  headerSubtitle: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  summaryRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 12, gap: 8 },
+  summaryCard: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  summaryVal: { fontSize: 16, fontWeight: '800' },
+  summaryLbl: { fontSize: 9, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3 },
   searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 16,
-    marginVertical: 12,
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    elevation: 1,
+    marginHorizontal: 16, marginBottom: 12, backgroundColor: COLORS.card,
+    borderRadius: 14, borderWidth: 1, borderColor: COLORS.border,
+    paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', height: 50,
   },
   searchIcon: { fontSize: 15, marginRight: 8 },
-  searchInput: {
-    flex: 1,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: COLORS.text,
-  },
-
-  loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loaderTxt: { marginTop: 12, fontSize: 14, color: COLORS.textSecondary },
-
-  filterBar: { marginBottom: 4 },
-  filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  searchInput: { flex: 1, fontSize: 15, color: COLORS.text },
+  
+  // Status Pills
+  filterBarWrap: { marginBottom: 8 },
+  filterBarContent: { paddingHorizontal: 16, gap: 8, paddingBottom: 4 },
   filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 20,
     backgroundColor: COLORS.card,
     borderWidth: 1.5,
@@ -311,66 +378,54 @@ const styles = StyleSheet.create({
   filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
   filterPillTxtActive: { color: COLORS.white },
 
-  listContent: { paddingHorizontal: 16, paddingBottom: 32 },
-
-  card: {
+  // Dept Dropdown
+  deptRow: { paddingHorizontal: 16, marginBottom: 12 },
+  deptBtn: {
     backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  avatarText: { fontSize: 18, fontWeight: '800' },
+  deptLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', fontWeight: '700', marginBottom: 2 },
+  deptValRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  deptVal: { fontSize: 14, fontWeight: '700', color: COLORS.text },
+  deptIcon: { fontSize: 10, color: COLORS.textMuted },
 
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  pickerSheet: { backgroundColor: COLORS.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '70%', paddingBottom: 40 },
+  pickerHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  pickerTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
+  closeTxt: { color: COLORS.primary, fontWeight: '700', fontSize: 15 },
+  pickerItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 20, borderBottomWidth: 0.5, borderBottomColor: COLORS.border },
+  pickerItemActive: { backgroundColor: COLORS.primaryLight + '44' },
+  pickerItemTxt: { fontSize: 15, color: COLORS.text },
+  pickerItemTxtActive: { color: COLORS.primary, fontWeight: '700' },
+  checkIcon: { color: COLORS.primary, fontSize: 18 },
+  loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loaderTxt: { marginTop: 12, fontSize: 14, color: COLORS.textSecondary },
+  listContent: { paddingHorizontal: 16, paddingBottom: 32 },
+  card: {
+    backgroundColor: COLORS.card, borderRadius: 16, padding: 14, marginBottom: 10,
+    flexDirection: 'row', alignItems: 'center', elevation: 2, shadowColor: '#000',
+    shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 },
+  },
+  avatar: { width: 48, height: 48, borderRadius: 24, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
+  avatarText: { fontSize: 18, fontWeight: '800' },
   info: { flex: 1, marginRight: 10 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3 },
   statusDot: { fontSize: 11 },
   name: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1 },
-  roleBadge: {
-    backgroundColor: COLORS.primaryLight,
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
+  roleBadge: { backgroundColor: COLORS.primaryLight, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
   roleTxt: { fontSize: 10, fontWeight: '700', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.3 },
   meta: { fontSize: 12, color: COLORS.textSecondary },
   joined: { fontSize: 11, color: COLORS.textMuted, marginTop: 3 },
-
-  removeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: COLORS.errorLight,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  removeTxt: { fontSize: 12, color: COLORS.error, fontWeight: '800' },
-
+  removeBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FEE2E2', justifyContent: 'center', alignItems: 'center' },
+  removeTxt: { fontSize: 12, color: '#DC2626', fontWeight: '800' },
   empty: { alignItems: 'center', paddingTop: 60 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },
-  emptyText: { fontSize: 15, fontWeight: '600', color: COLORS.textSecondary, textAlign: 'center' },
-  clearBtn: {
-    marginTop: 14,
-    backgroundColor: COLORS.primaryLight,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  clearBtnTxt: { fontSize: 14, color: COLORS.primary, fontWeight: '600' },
+  emptyText: { color: COLORS.textSecondary, fontSize: 15, textAlign: 'center' },
 });
 
 export default EmployeeManagement;

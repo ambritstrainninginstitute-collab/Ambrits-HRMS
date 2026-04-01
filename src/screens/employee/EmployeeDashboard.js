@@ -195,7 +195,11 @@ const EmployeeDashboard = () => {
     // Overtime = office end OR check-in + minWorkHours, whichever is later
     const minHoursAt  = new Date(checkInDate.getTime() + minWorkHours * 60 * 60 * 1000);
     const overtimeAt  = new Date(Math.max(shiftEnd.getTime(), minHoursAt.getTime()));
-    if (overtimeAt > midnight) return;
+
+    // For late check-ins (e.g. 4:30 PM + 8h = 12:30 AM), overtime can't fire today.
+    // But we MUST still schedule shift-end warning + deadline so auto-close works.
+    // Only skip the overtime setTimeout, not the entire useEffect.
+    const canSetOvertimeToday = overtimeAt <= midnight;
 
     // If warning was already sent in a previous app session, restore the ref
     if (todayRecord.shiftEndWarningAt) {
@@ -212,18 +216,24 @@ const EmployeeDashboard = () => {
     const firstName        = profileRef.current?.name?.split(' ')[0] ?? 'there';
 
     // ── Schedule system-bar notifications (AlarmManager, survive app kill) ──
+    // Always schedule — the background handler (NotifeeBackgroundHandler) will
+    // handle Firestore writes even for late check-ins where overtime can't trigger.
     if (msUntilShiftEnd > 0) {
-      NotificationService.scheduleShiftEndWarning(firstName, shiftEnd.getTime(), deadlineMs);
+      NotificationService.scheduleShiftEndWarning(
+        firstName, shiftEnd.getTime(), deadlineMs,
+        profileRef.current?.id, getTodayKey(),
+      );
     }
 
     // ── Path A: auto-set OVERTIME when threshold is reached (app must be open) ─
-    const overtimeTimer = msUntilOvertime <= 0 ? null : setTimeout(async () => {
+    // Skip if overtime would fire past midnight (late check-ins).
+    const overtimeTimer = (!canSetOvertimeToday || msUntilOvertime <= 0) ? null : setTimeout(async () => {
       const rec = todayRecordRef.current;
       if (!rec || rec.checkOutTime) return;
 
       const metMinHours = (Date.now() - checkInDate.getTime()) >= minWorkHours * 60 * 60 * 1000;
       if (metMinHours) {
-        AttendanceService.updateWorkStatus(profileRef.current?.id, WORK_STATUS.OVERTIME)
+        AttendanceService.updateWorkStatus(profileRef.current?.id, WORK_STATUS.OVERTIME, { autoSet: true })
           .catch(err => console.warn('[Dashboard] overtime set error:', err));
         NotificationService.notifyOvertime();
       }
@@ -250,10 +260,17 @@ const EmployeeDashboard = () => {
       const rec = todayRecordRef.current;
       if (!rec || rec.checkOutTime) return;
 
-      // Confirmed if any status was updated after the warning fired
-      const warningFiredAt  = shiftEndWarningFiredAtRef.current;
-      const statusUpdatedAt = profileRef.current?.statusUpdatedAt?.toMillis?.() ?? 0;
-      if (warningFiredAt && statusUpdatedAt > warningFiredAt) return;
+      // Confirmed if employee MANUALLY updated status after the warning fired.
+      // Ignore system-auto-set overtime — check statusHistory for manual entries.
+      const warningFiredAt = shiftEndWarningFiredAtRef.current;
+      if (warningFiredAt) {
+        const history = rec.statusHistory ?? [];
+        const manuallyConfirmed = history.some((h) => {
+          if (h.status === 'offline' || h.autoSet) return false;
+          return new Date(h.timestamp).getTime() > warningFiredAt;
+        });
+        if (manuallyConfirmed) return;
+      }
 
       // Auto-close the record
       await AttendanceService.autoCloseRecord(

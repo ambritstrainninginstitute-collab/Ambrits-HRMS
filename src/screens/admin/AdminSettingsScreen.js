@@ -31,27 +31,18 @@ const AdminSettingsScreen = () => {
   const insets = useSafeAreaInsets();
 
   const [settings, setSettings]     = useState(DEFAULT_SETTINGS);
-  const [adminCode, setAdminCode]   = useState('');
-  const [newAdminCode, setNewAdminCode] = useState('');
   const [loading, setLoading]       = useState(true);
   const [saving, setSaving]         = useState(false);
-  const [savingCode, setSavingCode] = useState(false);
 
   // Load settings and admin code from Firestore
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
       try {
-        const [settingsDoc, codeDoc] = await Promise.all([
-          firestore().collection('config').doc('officeSettings').get(),
-          firestore().collection('config').doc('adminCode').get(),
-        ]);
+        const settingsDoc = await firestore().collection('config').doc('officeSettings').get();
         if (!cancelled) {
           if (settingsDoc.exists) {
             setSettings({ ...DEFAULT_SETTINGS, ...settingsDoc.data() });
-          }
-          if (codeDoc.exists) {
-            setAdminCode(codeDoc.data()?.value ?? '');
           }
         }
       } catch (err) {
@@ -91,32 +82,6 @@ const AdminSettingsScreen = () => {
     }
   };
 
-  const handleUpdateAdminCode = async () => {
-    const code = newAdminCode.trim();
-    if (code.length < 4) {
-      Alert.alert('Invalid Code', 'Admin code must be at least 4 characters.');
-      return;
-    }
-    Alert.alert('Update Admin Code', `Set new admin code to "${code}"?`, [
-      { text: 'Cancel' },
-      {
-        text: 'Update',
-        onPress: async () => {
-          setSavingCode(true);
-          try {
-            await firestore().collection('config').doc('adminCode').set({ value: code });
-            setAdminCode(code);
-            setNewAdminCode('');
-            Alert.alert('Updated', 'Admin code has been updated.');
-          } catch (err) {
-            Alert.alert('Error', err?.message ?? 'Could not update admin code.');
-          } finally {
-            setSavingCode(false);
-          }
-        },
-      },
-    ]);
-  };
 
   const updateSetting = (key, value) => {
     setSettings(prev => ({ ...prev, [key]: value }));
@@ -277,39 +242,6 @@ const AdminSettingsScreen = () => {
           }
         </TouchableOpacity>
 
-        {/* Admin Code Card */}
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Admin Code</Text>
-          <Text style={styles.cardDesc}>Current code used for admin registration.</Text>
-          <View style={styles.currentCodeRow}>
-            <Text style={styles.currentCodeLabel}>Current code:</Text>
-            <View style={styles.currentCodeBadge}>
-              <Text style={styles.currentCodeValue}>{adminCode || '—'}</Text>
-            </View>
-          </View>
-
-          <Text style={[styles.fieldLabel, { marginTop: 16 }]}>New Admin Code</Text>
-          <TextInput
-            style={styles.codeInput}
-            value={newAdminCode}
-            onChangeText={setNewAdminCode}
-            placeholder="Enter new admin code…"
-            placeholderTextColor={COLORS.textMuted}
-            autoCapitalize="characters"
-            returnKeyType="done"
-          />
-          <TouchableOpacity
-            style={[styles.codeBtn, savingCode && styles.saveBtnDisabled]}
-            onPress={handleUpdateAdminCode}
-            disabled={savingCode}
-            activeOpacity={0.8}
-          >
-            {savingCode
-              ? <ActivityIndicator color={COLORS.white} />
-              : <Text style={styles.codeBtnTxt}>Update Admin Code</Text>
-            }
-          </TouchableOpacity>
-        </View>
 
       </ScrollView>
     </View>
@@ -403,40 +335,6 @@ const styles = StyleSheet.create({
   saveBtnDisabled: { opacity: 0.6 },
   saveBtnTxt: { color: COLORS.white, fontSize: 15, fontWeight: '700', letterSpacing: 0.3 },
 
-  currentCodeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8 },
-  currentCodeLabel: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
-  currentCodeBadge: {
-    backgroundColor: COLORS.primaryLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  currentCodeValue: { fontSize: 16, fontWeight: '800', color: COLORS.primary, letterSpacing: 1 },
-
-  codeInput: {
-    backgroundColor: COLORS.background,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: COLORS.text,
-    marginBottom: 12,
-    fontWeight: '600',
-  },
-  codeBtn: {
-    backgroundColor: COLORS.secondary,
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    elevation: 2,
-    shadowColor: COLORS.secondary,
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
-  },
-  codeBtnTxt: { color: COLORS.white, fontSize: 14, fontWeight: '700' },
 });
 
 export default AdminSettingsScreen;

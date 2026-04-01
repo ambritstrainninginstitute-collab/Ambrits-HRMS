@@ -194,8 +194,10 @@ class NotificationService {
    * @param {string} firstName     — employee's first name
    * @param {number} shiftEndMs    — Unix timestamp (ms) for shift end
    * @param {number} deadlineMs    — Unix timestamp (ms) for 1-hour deadline
+   * @param {string} employeeId    — employee's Firestore doc ID
+   * @param {string} dateKey       — attendance date key (YYYY-MM-DD)
    */
-  async scheduleShiftEndWarning(firstName, shiftEndMs, deadlineMs) {
+  async scheduleShiftEndWarning(firstName, shiftEndMs, deadlineMs, employeeId, dateKey) {
     try {
       // ── Warning at shift end ────────────────────────────────────────────
       await notifee.createTriggerNotification(
@@ -208,6 +210,11 @@ class NotificationService {
             smallIcon:   'ic_launcher',
             importance:  AndroidImportance.HIGH,
             pressAction: { id: 'default' },
+          },
+          data: {
+            action:     'shift_end_warning',
+            employeeId: employeeId || '',
+            dateKey:    dateKey || '',
           },
         },
         {
@@ -228,6 +235,11 @@ class NotificationService {
             smallIcon:   'ic_launcher',
             importance:  AndroidImportance.HIGH,
             pressAction: { id: 'default' },
+          },
+          data: {
+            action:     'shift_end_deadline',
+            employeeId: employeeId || '',
+            dateKey:    dateKey || '',
           },
         },
         {
