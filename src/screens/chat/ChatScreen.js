@@ -13,6 +13,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
+import { activeChatConvId } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
 import ChatService from '../../services/ChatService';
@@ -138,13 +139,21 @@ export default function ChatScreen() {
     return unsub;
   }, [conversationId]);
 
-  // ── Mark messages as read when screen is focused ─────────────────────
+  // ── Mark read + suppress notifications when screen is focused ────────
 
   useFocusEffect(
     useCallback(() => {
+      // Tell the global notification hook we're viewing this conversation
+      activeChatConvId.current = conversationId;
+
       if (!isBroadcast) {
         ChatService.markRead(conversationId, user.uid).catch(console.error);
       }
+
+      return () => {
+        // Clear when navigating away so notifications resume
+        activeChatConvId.current = null;
+      };
     }, [conversationId, user.uid, isBroadcast]),
   );
 

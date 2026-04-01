@@ -32,6 +32,7 @@ import { COLLECTIONS } from '../utils/constants';
 const CHANNEL_ATTENDANCE = 'attendance';
 const CHANNEL_ADMIN      = 'admin';
 const CHANNEL_LEAVE      = 'leave';
+const CHANNEL_CHAT       = 'chat';
 
 // ── Stable notification IDs for cancellable scheduled alerts ─────────────────
 // Using fixed IDs means re-scheduling replaces the previous alarm cleanly.
@@ -65,6 +66,13 @@ class NotificationService {
       await notifee.createChannel({
         id:         CHANNEL_LEAVE,
         name:       'Leave Updates',
+        importance: AndroidImportance.HIGH,
+        visibility: AndroidVisibility.PUBLIC,
+        sound:      'default',
+      });
+      await notifee.createChannel({
+        id:         CHANNEL_CHAT,
+        name:       'Messages',
         importance: AndroidImportance.HIGH,
         visibility: AndroidVisibility.PUBLIC,
         sound:      'default',
@@ -308,6 +316,38 @@ class NotificationService {
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminClientVisit error:', err);
+    }
+  }
+
+  // ── Chat notifications ─────────────────────────────────────────────────────
+
+  /**
+   * Show a local system notification for an incoming chat message.
+   * Call this when a new message arrives and the user is NOT viewing that chat.
+   *
+   * @param {string} senderName   — display name of the sender
+   * @param {string} messageText  — the message text (truncated if long)
+   * @param {string} conversationId — used to deduplicate notifications
+   */
+  async notifyChatMessage(senderName, messageText, conversationId) {
+    try {
+      const body = messageText.length > 80
+        ? messageText.slice(0, 77) + '...'
+        : messageText;
+      await notifee.displayNotification({
+        id:    `chat_${conversationId}`,   // same ID per conv → replaces, no spam
+        title: `💬 ${senderName}`,
+        body,
+        android: {
+          channelId:   CHANNEL_CHAT,
+          smallIcon:   'ic_launcher',
+          color:       '#2563EB',
+          pressAction: { id: 'default' },
+          importance:  AndroidImportance.HIGH,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyChatMessage error:', err);
     }
   }
 

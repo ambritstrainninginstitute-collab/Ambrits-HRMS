@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { COLORS, ROLES } from '../utils/constants';
 import LeaveService from '../services/LeaveService';
 import ChatService from '../services/ChatService';
+import NotificationService from '../services/NotificationService';
 
 // Auth screens
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -27,6 +28,9 @@ import HistoryScreen from '../screens/employee/HistoryScreen';
 // Chat screens (shared by both roles)
 import ConversationsScreen from '../screens/chat/ConversationsScreen';
 import ChatScreen from '../screens/chat/ChatScreen';
+
+// Profile screen (shared by both roles)
+import ProfileScreen from '../screens/profile/ProfileScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab   = createBottomTabNavigator();
@@ -71,11 +75,64 @@ const tabBarOptions = (route) => ({
   tabBarIcon: ({ focused }) => <TabIcon route={route} focused={focused} />,
 });
 
+// ── Shared chat notification hook ────────────────────────────────────
+// Fires a local system notification whenever a new message arrives while
+// the user is NOT currently viewing that specific chat screen.
+// activeChatRef is a shared ref set by ChatScreen when it gains/loses focus.
+export const activeChatConvId = { current: null };
+
+function useChatNotifications(userId) {
+  useEffect(() => {
+    if (!userId) return;
+
+    const lastSeenTimestamp = {};
+    const rtdbUnsubs = [];
+
+    const fsUnsub = ChatService.subscribeConversations(userId, convs => {
+      convs.forEach(conv => {
+        const convId = conv.id;
+        if (lastSeenTimestamp[convId] !== undefined) return;
+
+        // Seed with now so old messages don't trigger notifications on mount
+        lastSeenTimestamp[convId] = Date.now();
+
+        const unsub = ChatService.listenMessages(convId, msgs => {
+          if (!msgs.length) return;
+          const latest = msgs[msgs.length - 1];
+
+          if (latest.senderId === userId) return;
+          if ((latest.timestamp || 0) <= lastSeenTimestamp[convId]) return;
+
+          lastSeenTimestamp[convId] = latest.timestamp || Date.now();
+
+          // Don't notify if user is already looking at this conversation
+          if (activeChatConvId.current === convId) return;
+
+          NotificationService.notifyChatMessage(
+            latest.senderName || 'New message',
+            latest.text,
+            convId,
+          );
+        });
+
+        rtdbUnsubs.push(unsub);
+      });
+    });
+
+    return () => {
+      fsUnsub();
+      rtdbUnsubs.forEach(u => u && u());
+    };
+  }, [userId]);
+}
+
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
   const { user } = useAuth();
   const [requestBadge, setRequestBadge] = useState(0);
   const [chatBadge, setChatBadge]       = useState(0);
+
+  useChatNotifications(user.uid);
 
   useEffect(() => {
     let pending = 0;
@@ -119,6 +176,7 @@ const AdminStack = () => (
     <Stack.Screen name="AdminTabs"      component={AdminTabs} />
     <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
     <Stack.Screen name="Chat"           component={ChatScreen} />
+    <Stack.Screen name="Profile"        component={ProfileScreen} />
   </Stack.Navigator>
 );
 
@@ -126,6 +184,8 @@ const AdminStack = () => (
 const EmployeeTabs = () => {
   const { user } = useAuth();
   const [chatBadge, setChatBadge] = useState(0);
+
+  useChatNotifications(user.uid);
 
   useEffect(() => {
     const unsub = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
@@ -152,6 +212,7 @@ const EmployeeStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false }}>
     <Stack.Screen name="EmployeeTabs" component={EmployeeTabs} />
     <Stack.Screen name="Chat"         component={ChatScreen} />
+    <Stack.Screen name="Profile"      component={ProfileScreen} />
   </Stack.Navigator>
 );
 

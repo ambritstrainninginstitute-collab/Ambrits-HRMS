@@ -348,17 +348,40 @@ export default function ConversationsScreen() {
       });
   }, [employees, convMap, user.uid, isAdmin, searchQuery]);
 
-  // ── Employee: admin conv ──────────────────────────────────────────────
+  // ── Employee: all conversations (supports multiple admins) ───────────
 
-  const adminConvId = useMemo(() => {
-    if (!adminProfile) return null;
-    return ChatService.getConversationId(user.uid, adminProfile.id);
-  }, [adminProfile, user.uid]);
+  const employeeItems = useMemo(() => {
+    if (isAdmin) return [];
+    const q = searchQuery.trim().toLowerCase();
+    const shownUids = new Set();
+    const items = [];
 
-  const adminConv = useMemo(
-    () => (adminConvId ? conversations.find(c => c.id === adminConvId) || null : null),
-    [adminConvId, conversations],
-  );
+    // Real conversations first (most recent first)
+    [...conversations]
+      .sort((a, b) => {
+        const aT = a.lastMessageTime?.toMillis?.() ?? 0;
+        const bT = b.lastMessageTime?.toMillis?.() ?? 0;
+        return bT - aT;
+      })
+      .forEach(conv => {
+        const profiles = conv.participantProfiles || {};
+        const otherUid = Object.keys(profiles).find(uid => uid !== user.uid);
+        if (!otherUid || shownUids.has(otherUid)) return;
+        const other = { id: otherUid, ...profiles[otherUid] };
+        if (q && !other.name?.toLowerCase().includes(q) && !conv.lastMessage?.toLowerCase().includes(q)) return;
+        items.push({ conv, other });
+        shownUids.add(otherUid);
+      });
+
+    // If admin profile known but no conversation yet — show entry so employee can initiate
+    if (adminProfile && !shownUids.has(adminProfile.id)) {
+      if (!q || adminProfile.name?.toLowerCase().includes(q)) {
+        items.push({ conv: null, other: adminProfile });
+      }
+    }
+
+    return items;
+  }, [conversations, adminProfile, user.uid, isAdmin, searchQuery]);
 
   // ── Navigation ────────────────────────────────────────────────────────
 
@@ -410,40 +433,16 @@ export default function ConversationsScreen() {
     );
   }
 
-  // Pinned broadcast + section header rendered as FlatList header
+  // Pinned broadcast header — shared between admin and employee FlatLists
   const ListHeader = (
     <View>
-      {/* ── Pinned broadcast ── */}
       <SectionHeader label="PINNED" />
       <BroadcastRow conv={broadcastConv} onPress={openBroadcast} isAdmin={isAdmin} />
       <Separator />
-
-      {/* ── Direct messages section header ── */}
       <SectionHeader
         label={isAdmin ? 'EMPLOYEES' : 'DIRECT MESSAGES'}
-        count={isAdmin ? employees.length : undefined}
+        count={isAdmin ? adminItems.length : undefined}
       />
-
-      {/* Employee view: admin conversation */}
-      {!isAdmin && adminProfile && (
-        <>
-          <ConvRow
-            name={adminProfile.name}
-            role="admin"
-            preview={adminConv?.lastMessage}
-            time={adminConv?.lastMessageTime}
-            unread={adminConv?.unreadCount?.[user.uid] ?? 0}
-            onPress={() => openDirectChat(adminProfile)}
-            onAvatarPress={undefined}
-          />
-          <Separator />
-        </>
-      )}
-      {!isAdmin && !adminProfile && (
-        <View style={styles.noAdminBox}>
-          <Text style={styles.noAdminText}>No admin account found yet.</Text>
-        </View>
-      )}
     </View>
   );
 
@@ -518,12 +517,31 @@ export default function ConversationsScreen() {
         />
       ) : (
         <FlatList
-          data={[]}
-          keyExtractor={() => ''}
+          data={employeeItems}
+          keyExtractor={item => item.other.id}
           ListHeaderComponent={ListHeader}
-          renderItem={null}
+          ItemSeparatorComponent={Separator}
+          renderItem={({ item }) => (
+            <ConvRow
+              name={item.other.name}
+              role={item.other.jobTitle || (item.other.role === 'admin' ? 'Admin' : null)}
+              preview={item.conv?.lastMessage}
+              time={item.conv?.lastMessageTime}
+              unread={item.conv?.unreadCount?.[user.uid] ?? 0}
+              onPress={() => openDirectChat(item.other)}
+              onAvatarPress={undefined}
+            />
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyIcon}>💬</Text>
+              <Text style={styles.emptyTitle}>No conversations yet</Text>
+              <Text style={styles.emptySub}>Your admin will start a chat with you</Text>
+            </View>
+          }
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         />
       )}
 
@@ -679,9 +697,6 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   allBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-
-  noAdminBox:  { alignItems: 'center', paddingVertical: 20 },
-  noAdminText: { fontSize: 13, color: COLORS.textMuted },
 
   emptyState: { alignItems: 'center', paddingVertical: 48, paddingHorizontal: 40 },
   emptyIcon:  { fontSize: 44, marginBottom: 12 },
