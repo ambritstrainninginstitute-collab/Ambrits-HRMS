@@ -10,6 +10,7 @@
  *       senderRole  : 'admin' | 'employee'
  *       timestamp   : number  (ServerValue.TIMESTAMP)
  *       readBy      : { [uid]: true }
+ *       deliveredTo : { [uid]: true }
  *
  *   Firestore  →  conversation metadata (onSnapshot for conversation list)
  *     /conversations/{conversationId}
@@ -251,6 +252,10 @@ class ChatService {
       snap.forEach(child => {
         if (!child.val().readBy?.[userId]) {
           updates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
+          // Also mark as delivered if it happened to be read but not marked delivered yet
+          if (!child.val().deliveredTo?.[userId]) {
+            updates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+          }
         }
       });
       if (Object.keys(updates).length > 0) {
@@ -258,6 +263,34 @@ class ChatService {
       }
     } catch (e) {
       console.error('[ChatService] markRead:', e);
+    }
+  }
+
+  /**
+   * Mark all messages in a conversation as delivered for the given user.
+   * This is called when the recipient's app receives the messages in the listener.
+   */
+  async markDelivered(conversationId, userId) {
+    try {
+      const snap = await database()
+        .ref(`/chats/${conversationId}/messages`)
+        .orderByChild('timestamp')
+        .limitToLast(50)
+        .once('value');
+
+      const updates = {};
+      snap.forEach(child => {
+        const val = child.val();
+        if (val.senderId !== userId && !val.deliveredTo?.[userId]) {
+          updates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+        }
+      });
+
+      if (Object.keys(updates).length > 0) {
+        await database().ref().update(updates);
+      }
+    } catch (e) {
+      console.error('[ChatService] markDelivered:', e);
     }
   }
 

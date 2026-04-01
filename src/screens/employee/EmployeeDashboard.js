@@ -717,21 +717,12 @@ const EmployeeDashboard = () => {
               {(profile?.name ?? '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()}
             </Text>
           </View>
-          <Text style={styles.headerProfileLabel}>Profile</Text>
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.greeting}>Hello, {profile?.name?.split(' ')[0] ?? 'there'}</Text>
           <Text style={styles.dateText}>{formatDateLong(getTodayKey())}</Text>
         </View>
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => Alert.alert('Sign out', 'Are you sure?', [
-            { text: 'Cancel' },
-            { text: 'Sign Out', style: 'destructive', onPress: logout },
-          ])}
-        >
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </TouchableOpacity>
+
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -1039,7 +1030,6 @@ const styles = StyleSheet.create({
   },
   headerProfileBtn: {
     alignItems: 'center',
-    gap: 2,
   },
   headerAvatar: {
     width: 40,
@@ -1050,17 +1040,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerAvatarText: { fontSize: 15, fontWeight: '700', color: COLORS.white },
-  headerProfileLabel: { fontSize: 10, color: COLORS.primary, fontWeight: '600' },
   greeting: { fontSize: 18, fontWeight: '700', color: COLORS.text },
   dateText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  logoutBtn: {
-    backgroundColor: COLORS.errorLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    marginLeft: 10,
-  },
-  logoutText: { fontSize: 13, color: COLORS.error, fontWeight: '600' },
 
   scrollContent: { paddingTop: 16, paddingBottom: 40 },
 

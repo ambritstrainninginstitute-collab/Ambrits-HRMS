@@ -13,8 +13,9 @@ import { COLORS, COLLECTIONS } from '../../utils/constants';
 const ProfileScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile, isAdmin, logout } = useAuth();
 
+  const [isEditing,  setIsEditing]  = useState(false);
   const [name,       setName]       = useState('');
   const [email,      setEmail]      = useState('');
   const [phone,      setPhone]      = useState('');
@@ -55,10 +56,11 @@ const ProfileScreen = () => {
           name:       trimmedName,
           email:      email.trim(),
           phone:      phone.trim() || null,
-          jobTitle:   jobTitle.trim() || null,
-          department: department.trim() || null,
+          // We only allow editing Name, Email, and Phone as per requested change.
+          // Job Title and Department are display-only here.
         });
       setDirty(false);
+      setIsEditing(false);
       Alert.alert('Success', 'Profile updated successfully.');
     } catch (err) {
       Alert.alert('Error', 'Could not save changes. Please try again.');
@@ -67,12 +69,30 @@ const ProfileScreen = () => {
     }
   };
 
+  const toggleEdit = () => {
+    if (isEditing && dirty) {
+      handleSave();
+    } else {
+      setIsEditing(!isEditing);
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign Out', style: 'destructive', onPress: logout },
+    ]);
+  };
+
   const initials = (profile?.name ?? '?')
     .split(' ')
+    .filter(Boolean)
     .map(w => w[0])
     .slice(0, 2)
     .join('')
     .toUpperCase();
+
+  const avatarBg = COLORS.primary;
 
   return (
     <KeyboardAvoidingView
@@ -86,7 +106,19 @@ const ProfileScreen = () => {
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>My Profile</Text>
-          <View style={{ width: 40 }} />
+          <TouchableOpacity 
+            onPress={toggleEdit} 
+            disabled={saving}
+            style={[styles.editBtn, isEditing && styles.saveModeBtn]}
+          >
+            {saving ? (
+              <ActivityIndicator size="small" color={COLORS.white} />
+            ) : (
+              <Text style={[styles.editBtnText, isEditing && styles.saveModeBtnText]}>
+                {isEditing ? 'Save' : 'Edit'}
+              </Text>
+            )}
+          </TouchableOpacity>
         </View>
 
         <ScrollView
@@ -94,94 +126,86 @@ const ProfileScreen = () => {
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 32 }]}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Avatar */}
-          <View style={styles.avatarSection}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initials}</Text>
+          {/* Professional Avatar Section (from Admin-style) */}
+          <View style={styles.profileHeader}>
+            <View style={[styles.avatarRing, { borderColor: avatarBg + '35' }]}>
+              <View style={[styles.avatar, { backgroundColor: avatarBg + '20' }]}>
+                <Text style={[styles.avatarText, { color: avatarBg }]}>{initials || '?'}</Text>
+              </View>
             </View>
-            <Text style={styles.avatarName}>{profile?.name ?? ''}</Text>
-            <View style={styles.rolePill}>
-              <Text style={styles.roleText}>
+            <Text style={styles.empName}>{profile?.name ?? '—'}</Text>
+            <View style={[styles.roleBadge, { backgroundColor: COLORS.primaryLight, borderColor: COLORS.primary + '50' }]}>
+              <Text style={styles.roleBadgeTxt}>
                 {profile?.role === 'admin' ? 'Administrator' : 'Employee'}
               </Text>
             </View>
           </View>
 
-          {/* Read-only info */}
+          {/* Account Card (Read-only) */}
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Account Info</Text>
-            <InfoRow label="Employee ID" value={profile?.employeeId ?? '—'} />
-            <InfoRow label="Role" value={profile?.role === 'admin' ? 'Administrator' : 'Employee'} />
+            <Text style={styles.sectionTitle}>Account Information</Text>
+            <View style={styles.grid}>
+              <GridItem label="Employee ID" value={profile?.employeeId ?? '—'} />
+              <GridItem label="Role" value={profile?.role === 'admin' ? 'Admin' : 'Employee'} />
+            </View>
           </View>
 
-          {/* Editable fields */}
+          {/* Personal Card (Editable) */}
           <View style={styles.card}>
             <Text style={styles.sectionTitle}>Personal Details</Text>
-
-            <Field
-              label="Full Name"
-              value={name}
-              onChangeText={handleChange(setName)}
-              placeholder="Your full name"
-              autoCapitalize="words"
-            />
-            <Field
-              label="Email"
-              value={email}
-              onChangeText={handleChange(setEmail)}
-              placeholder="your@email.com"
-              keyboardType="email-address"
-              autoCapitalize="none"
-              note="Used for display. Login email can only be changed from account settings."
-            />
-            <Field
-              label="Phone Number"
-              value={phone}
-              onChangeText={handleChange(setPhone)}
-              placeholder="+60 12-345 6789"
-              keyboardType="phone-pad"
-              last={!isAdmin}
-            />
-
-            {isAdmin ? (
+            {isEditing ? (
               <>
                 <Field
-                  label="Job Title"
-                  value={jobTitle}
-                  onChangeText={handleChange(setJobTitle)}
-                  placeholder="e.g. Software Engineer"
+                  label="Full Name"
+                  value={name}
+                  onChangeText={handleChange(setName)}
+                  placeholder="Your full name"
                   autoCapitalize="words"
                 />
                 <Field
-                  label="Department"
-                  value={department}
-                  onChangeText={handleChange(setDepartment)}
-                  placeholder="e.g. Engineering"
-                  autoCapitalize="words"
+                  label="Email"
+                  value={email}
+                  onChangeText={handleChange(setEmail)}
+                  placeholder="your@email.com"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+                <Field
+                  label="Phone Number"
+                  value={phone}
+                  onChangeText={handleChange(setPhone)}
+                  placeholder="+60 123 4567"
+                  keyboardType="phone-pad"
                   last
                 />
               </>
             ) : (
               <>
-                <InfoRow label="Job Title"  value={jobTitle  || '—'} />
-                <InfoRow label="Department" value={department || '—'} last />
+                <InfoRow label="Full Name" value={name || '—'} />
+                <InfoRow label="Email"     value={email || '—'} />
+                <InfoRow label="Phone"     value={phone || '—'} last />
               </>
             )}
           </View>
 
-          {/* Save button */}
+          {/* Work Card (Read-only) */}
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>Work Details</Text>
+            <View style={styles.grid}>
+              <GridItem label="Job Title"  value={jobTitle || '—'} />
+              <GridItem label="Department" value={department || '—'} />
+            </View>
+          </View>
+
+          {/* Sign Out Button */}
           <TouchableOpacity
-            style={[styles.saveBtn, (!dirty || saving) && styles.saveBtnDisabled]}
-            onPress={handleSave}
-            disabled={!dirty || saving}
-            activeOpacity={0.8}
+            style={styles.logoutBtn}
+            onPress={handleLogout}
+            activeOpacity={0.7}
           >
-            {saving ? (
-              <ActivityIndicator color={COLORS.white} />
-            ) : (
-              <Text style={styles.saveBtnText}>Save Changes</Text>
-            )}
+            <Text style={styles.logoutBtnText}>Sign Out</Text>
           </TouchableOpacity>
+
         </ScrollView>
       </View>
     </KeyboardAvoidingView>
@@ -197,7 +221,14 @@ const InfoRow = ({ label, value, last }) => (
   </View>
 );
 
-const Field = ({ label, value, onChangeText, placeholder, keyboardType, autoCapitalize, note, last }) => (
+const GridItem = ({ label, value }) => (
+  <View style={styles.gridItem}>
+    <Text style={styles.gridLabel}>{label}</Text>
+    <Text style={styles.gridValue}>{value}</Text>
+  </View>
+);
+
+const Field = ({ label, value, onChangeText, placeholder, keyboardType, autoCapitalize, last }) => (
   <View style={[styles.fieldWrap, !last && styles.fieldBorder]}>
     <Text style={styles.fieldLabel}>{label}</Text>
     <TextInput
@@ -210,7 +241,6 @@ const Field = ({ label, value, onChangeText, placeholder, keyboardType, autoCapi
       autoCapitalize={autoCapitalize ?? 'sentences'}
       returnKeyType="done"
     />
-    {note ? <Text style={styles.fieldNote}>{note}</Text> : null}
   </View>
 );
 
@@ -232,111 +262,156 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.card,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
   },
   backBtn: {
     width: 40,
     height: 40,
-    borderRadius: 12,
+    borderRadius: 20,
     backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backArrow: {
     fontSize: 20,
-    color: COLORS.text,
-    fontWeight: '600',
+    color: COLORS.primary,
+    fontWeight: '700',
   },
   headerTitle: {
     fontSize: 17,
-    fontWeight: '700',
+    fontWeight: '800',
     color: COLORS.text,
+  },
+  editBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: COLORS.background,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+  },
+  saveModeBtn: {
+    backgroundColor: COLORS.success,
+    borderColor: COLORS.success,
+  },
+  editBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  saveModeBtnText: {
+    color: COLORS.white,
   },
 
   scroll: {
     padding: 16,
-    gap: 14,
+    gap: 16,
   },
 
-  // Avatar section
-  avatarSection: {
+  // Profile Header (Styled like Admin-view)
+  profileHeader: {
     alignItems: 'center',
-    paddingVertical: 24,
-  },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.3,
+    paddingVertical: 20,
+    backgroundColor: COLORS.card,
+    borderRadius: 24,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.05,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
-  avatarText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: COLORS.white,
+  avatarRing: {
+    width: 90,
+    height: 90,
+    borderRadius: 45,
+    borderWidth: 3,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 12,
   },
-  avatarName: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: COLORS.text,
-    marginBottom: 6,
+  avatar: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  rolePill: {
-    backgroundColor: COLORS.primaryLight,
+  avatarText: { fontSize: 28, fontWeight: '800' },
+  empName: { fontSize: 22, fontWeight: '800', color: COLORS.text, textAlign: 'center', marginBottom: 8 },
+  roleBadge: {
     paddingHorizontal: 14,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 20,
+    borderWidth: 1,
   },
-  roleText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.primary,
-  },
+  roleBadgeTxt: { fontSize: 11, fontWeight: '800', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
 
   // Card
   card: {
     backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 18,
+    borderRadius: 20,
+    padding: 20,
+    elevation: 1,
     shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
+    shadowOpacity: 0.03,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 2 },
   },
   sectionTitle: {
-    fontSize: 13,
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+    marginBottom: 16,
+  },
+
+  // Grid Info
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  gridItem: {
+    width: '50%',
+    marginBottom: 4,
+  },
+  gridLabel: {
+    fontSize: 10,
     fontWeight: '700',
     color: COLORS.textMuted,
     textTransform: 'uppercase',
-    letterSpacing: 0.6,
-    marginBottom: 14,
+    marginBottom: 4,
+  },
+  gridValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.text,
   },
 
-  // Info rows (read-only)
+  // Info rows
   infoRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
   infoLabel: {
     fontSize: 14,
     color: COLORS.textSecondary,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   infoValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
     color: COLORS.text,
+    flex: 1,
+    textAlign: 'right',
   },
 
   // Editable fields
@@ -348,49 +423,36 @@ const styles = StyleSheet.create({
     borderBottomColor: COLORS.border,
   },
   fieldLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: COLORS.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
     marginBottom: 6,
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   fieldInput: {
     fontSize: 15,
     color: COLORS.text,
-    paddingVertical: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 0,
+    fontWeight: '600',
     borderBottomWidth: 1.5,
-    borderBottomColor: COLORS.border,
-  },
-  fieldNote: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    marginTop: 4,
-    fontStyle: 'italic',
+    borderBottomColor: COLORS.primary + '30',
   },
 
-  // Save button
-  saveBtn: {
-    backgroundColor: COLORS.primary,
-    borderRadius: 14,
+  // Sign out button
+  logoutBtn: {
+    marginTop: 10,
     paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: COLORS.errorLight,
     alignItems: 'center',
-    marginTop: 4,
-    shadowColor: COLORS.primary,
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    borderWidth: 1,
+    borderColor: COLORS.error + '20',
   },
-  saveBtnDisabled: {
-    backgroundColor: COLORS.textMuted,
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  saveBtnText: {
-    fontSize: 16,
+  logoutBtnText: {
+    fontSize: 15,
     fontWeight: '700',
-    color: COLORS.white,
+    color: COLORS.error,
   },
 });
 

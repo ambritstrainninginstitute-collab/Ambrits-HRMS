@@ -11,8 +11,10 @@ import {
   ActivityIndicator,
   SafeAreaView,
   StatusBar,
+  Image,
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activeChatConvId } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
@@ -61,16 +63,29 @@ const AVATAR_COLORS = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#0284C7'];
 const avatarBg = name => AVATAR_COLORS[(name?.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
 
 // ── Read receipt ticks ────────────────────────────────────────────────
-const Ticks = ({ read }) => (
-  <View style={styles.ticksWrap}>
-    <Text style={[styles.tick, read ? styles.tickRead : styles.tickSent]}>✔</Text>
-    <Text style={[styles.tick, styles.tickOverlap, read ? styles.tickRead : styles.tickSent]}>✔</Text>
-  </View>
-);
+const Ticks = ({ status }) => {
+  // status: 'sent' | 'delivered' | 'read'
+  const isRead      = status === 'read';
+  const isDelivered = status === 'delivered' || isRead;
+  const tickColor   = isRead ? '#34B7F1' : 'rgba(255,255,255,0.6)';
+
+  return (
+    <View style={styles.ticksWrap}>
+      {isDelivered ? (
+        <>
+          <Text style={[styles.tick, { color: tickColor }]}>✔</Text>
+          <Text style={[styles.tick, styles.tickOverlap, { color: tickColor }]}>✔</Text>
+        </>
+      ) : (
+        <Text style={[styles.tick, { color: 'rgba(255,255,255,0.6)' }]}>✔</Text>
+      )}
+    </View>
+  );
+};
 
 // ── Message bubble ────────────────────────────────────────────────────
 
-const MessageBubble = ({ item, isMine, showSenderName, readByOther }) => (
+const MessageBubble = ({ item, isMine, showSenderName, status }) => (
   <View style={[styles.msgRow, isMine ? styles.msgRowMine : styles.msgRowTheirs]}>
     {!isMine && (
       <View style={[styles.msgAvatar, { backgroundColor: avatarBg(item.senderName) }]}>
@@ -95,7 +110,7 @@ const MessageBubble = ({ item, isMine, showSenderName, readByOther }) => (
           <Text style={[styles.msgTime, isMine ? styles.msgTimeMine : styles.msgTimeTheirs]}>
             {formatMsgTime(item.timestamp)}
           </Text>
-          {isMine && <Ticks read={readByOther} />}
+          {isMine && <Ticks status={status} />}
         </View>
       </View>
     </View>
@@ -115,6 +130,7 @@ const DateDivider = ({ timestamp }) => (
 // ── Main Screen ───────────────────────────────────────────────────────
 
 export default function ChatScreen() {
+  const insets     = useSafeAreaInsets();
   const navigation = useNavigation();
   const route      = useRoute();
   const { conversationId, otherName, otherRole, otherJobTitle, otherUserId, otherUserData, isBroadcast, isReadOnly } = route.params;
@@ -135,9 +151,14 @@ export default function ChatScreen() {
       setLoading(false);
       // Auto-scroll to latest message
       setTimeout(() => flatListRef.current?.scrollToEnd({ animated: msgs.length > 0 }), 80);
+
+      // Mark as delivered if we're not the sender and not broadcast
+      if (!isBroadcast && msgs.length > 0) {
+        ChatService.markDelivered(conversationId, user.uid).catch(() => {});
+      }
     });
     return unsub;
-  }, [conversationId]);
+  }, [conversationId, user.uid, isBroadcast]);
 
   // ── Mark read + suppress notifications when screen is focused ────────
 
@@ -193,10 +214,18 @@ export default function ChatScreen() {
     // Show sender name in broadcast channel when the sender changes
     const showSender   = isBroadcast && !isMine &&
       (!prevMsg || prevMsg.senderId !== item.senderId);
-    // Read receipt: true if any key in readBy belongs to someone other than sender
-    const readByOther  = isMine && item.readBy
-      ? Object.keys(item.readBy).some(uid => uid !== user.uid)
-      : false;
+
+    // Calculate message status (sent/delivered/read)
+    let status = 'sent';
+    if (isMine && !isBroadcast && item.readBy) {
+      const readByOther = Object.keys(item.readBy).some(uid => uid !== user.uid);
+      if (readByOther) {
+        status = 'read';
+      } else if (item.deliveredTo) {
+        const deliveredToOther = Object.keys(item.deliveredTo).some(uid => uid !== user.uid);
+        if (deliveredToOther) status = 'delivered';
+      }
+    }
 
     return (
       <View>
@@ -205,7 +234,7 @@ export default function ChatScreen() {
           item={item}
           isMine={isMine}
           showSenderName={showSender}
-          readByOther={readByOther}
+          status={status}
         />
       </View>
     );
@@ -216,8 +245,8 @@ export default function ChatScreen() {
   // ── UI ────────────────────────────────────────────────────────────────
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar backgroundColor={COLORS.primary} barStyle="light-content" />
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+      <StatusBar backgroundColor="#fff" barStyle="dark-content" />
 
       {/* ── Header ── */}
       <View style={styles.header}>
@@ -239,20 +268,26 @@ export default function ChatScreen() {
             }
           }}
         >
-          <View style={[
-            styles.headerAvatar,
-            { backgroundColor: isBroadcast ? COLORS.secondary : COLORS.primary },
-          ]}>
-            <Text style={styles.headerAvatarText}>
-              {isBroadcast ? '📢' : getInitials(otherName)}
-            </Text>
+          <View style={styles.headerAvatarWrap}>
+            <View style={[
+              styles.headerAvatar,
+              { backgroundColor: isBroadcast ? COLORS.secondary + '20' : COLORS.primary + '15' },
+            ]}>
+              <Text style={[
+                styles.headerAvatarText,
+                { color: isBroadcast ? COLORS.secondary : COLORS.primary }
+              ]}>
+                {isBroadcast ? '📢' : getInitials(otherName)}
+              </Text>
+            </View>
+            {!isBroadcast && <View style={styles.onlineDot} />}
           </View>
 
           <View style={styles.headerInfo}>
             <Text style={styles.headerName} numberOfLines={1}>{otherName}</Text>
             <Text style={styles.headerSub}>
               {isBroadcast
-                ? (isAdmin ? 'Broadcast channel · Admin only can write' : 'Read-only announcements')
+                ? (isAdmin ? 'Broadcast channel · Admin only' : 'Read-only announcements')
                 : (otherJobTitle || (otherRole
                     ? otherRole.charAt(0).toUpperCase() + otherRole.slice(1)
                     : 'Direct message'))}
@@ -336,23 +371,27 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 8,
+    backgroundColor: '#fff',
+    paddingHorizontal: 10,
     paddingVertical: 10,
-    elevation: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    elevation: 3,
     shadowColor: '#000',
-    shadowOpacity: 0.15,
-    shadowRadius: 6,
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  backBtn:          { padding: 6, marginRight: 2 },
-  backArrow:        { fontSize: 28, color: '#fff', lineHeight: 30, fontWeight: '300' },
-  headerCenter:     { flex: 1, flexDirection: 'row', alignItems: 'center' },
-  headerAvatar:     { width: 42, height: 42, borderRadius: 21, justifyContent: 'center', alignItems: 'center', marginRight: 10, backgroundColor: 'rgba(255,255,255,0.25)' },
-  headerAvatarText: { color: '#fff', fontWeight: '700', fontSize: 14 },
+  backBtn:          { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  backArrow:        { fontSize: 32, color: COLORS.text, lineHeight: 34, fontWeight: '300' },
+  headerCenter:     { flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: 4 },
+  headerAvatarWrap: { position: 'relative' },
+  headerAvatar:     { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  headerAvatarText: { fontWeight: '800', fontSize: 13 },
+  onlineDot:        { position: 'absolute', bottom: -1, right: 10, width: 10, height: 10, borderRadius: 5, backgroundColor: COLORS.success, borderWidth: 2, borderColor: '#fff' },
   headerInfo:       { flex: 1 },
-  headerName:       { fontSize: 16, fontWeight: '700', color: '#fff' },
-  headerSub:        { fontSize: 11, color: 'rgba(255,255,255,0.8)', marginTop: 1 },
+  headerName:       { fontSize: 16, fontWeight: '800', color: COLORS.text },
+  headerSub:        { fontSize: 11, color: COLORS.textSecondary, marginTop: 1 },
 
   // Messages list
   msgList:      { paddingHorizontal: 10, paddingVertical: 14, paddingBottom: 10 },
@@ -447,11 +486,9 @@ const styles = StyleSheet.create({
   msgTimeTheirs: { color: '#999' },
 
   // Ticks
-  ticksWrap:   { flexDirection: 'row', alignItems: 'center', width: 18 },
-  tick:        { fontSize: 11, fontWeight: '700' },
+  ticksWrap:   { flexDirection: 'row', alignItems: 'center', width: 18, marginLeft: 2 },
+  tick:        { fontSize: 11, fontWeight: '900' },
   tickOverlap: { marginLeft: -7 },
-  tickSent:    { color: 'rgba(255,255,255,0.65)' },
-  tickRead:    { color: '#93C5FD' },
 
   // Input bar
   inputBar: {
