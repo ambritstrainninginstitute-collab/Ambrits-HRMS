@@ -6,6 +6,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useAuth } from '../context/AuthContext';
 import { COLORS, ROLES } from '../utils/constants';
 import LeaveService from '../services/LeaveService';
+import ChatService from '../services/ChatService';
 
 // Auth screens
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -23,18 +24,23 @@ import RequestsScreen from '../screens/admin/RequestsScreen';
 import EmployeeDashboard from '../screens/employee/EmployeeDashboard';
 import HistoryScreen from '../screens/employee/HistoryScreen';
 
+// Chat screens (shared by both roles)
+import ConversationsScreen from '../screens/chat/ConversationsScreen';
+import ChatScreen from '../screens/chat/ChatScreen';
+
 const Stack = createNativeStackNavigator();
 const Tab   = createBottomTabNavigator();
 
 // ── Tab icon map ─────────────────────────────────────────────────────
 const ICONS = {
-  Dashboard: { icon: '📊', label: 'Dashboard' },
-  Employees: { icon: '👥', label: 'Employees' },
-  Reports:   { icon: '📅', label: 'Reports' },
-  Requests:  { icon: '🔔', label: 'Requests' },
-  Settings:  { icon: '⚙️', label: 'Settings' },
-  Home:      { icon: '🏠', label: 'Home' },
-  History:   { icon: '📋', label: 'History' },
+  Dashboard:     { icon: '📊', label: 'Dashboard' },
+  Employees:     { icon: '👥', label: 'Employees' },
+  Reports:       { icon: '📅', label: 'Reports' },
+  Requests:      { icon: '🔔', label: 'Requests' },
+  Conversations: { icon: '💬', label: 'Messages' },
+  Settings:      { icon: '⚙️', label: 'Settings' },
+  Home:          { icon: '🏠', label: 'Home' },
+  History:       { icon: '📋', label: 'History' },
 };
 
 const TabIcon = ({ route, focused }) => (
@@ -67,33 +73,42 @@ const tabBarOptions = (route) => ({
 
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
-  const [badgeCount, setBadgeCount] = useState(0);
+  const { user } = useAuth();
+  const [requestBadge, setRequestBadge] = useState(0);
+  const [chatBadge, setChatBadge]       = useState(0);
 
   useEffect(() => {
-    // Track pending leave requests and unread alerts separately so the badge
-    // always reflects the true sum even if one stream updates before the other.
     let pending = 0;
     let unread  = 0;
-    const update = () => setBadgeCount(pending + unread);
+    const updateRequests = () => setRequestBadge(pending + unread);
 
-    const unsubPending = LeaveService.subscribePendingCount(n => { pending = n; update(); });
-    const unsubAlerts  = LeaveService.subscribeUnreadAlertsCount(n => { unread = n; update(); });
-    return () => { unsubPending(); unsubAlerts(); };
-  }, []);
+    const unsubPending = LeaveService.subscribePendingCount(n => { pending = n; updateRequests(); });
+    const unsubAlerts  = LeaveService.subscribeUnreadAlertsCount(n => { unread = n; updateRequests(); });
+    const unsubChat    = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
+
+    return () => { unsubPending(); unsubAlerts(); unsubChat(); };
+  }, [user.uid]);
 
   return (
     <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
-      <Tab.Screen name="Dashboard" component={AdminDashboard}    options={{ tabBarLabel: 'Dashboard' }} />
-      <Tab.Screen name="Employees" component={EmployeeManagement} options={{ tabBarLabel: 'Employees' }} />
-      <Tab.Screen name="Reports"   component={ReportsScreen}      options={{ tabBarLabel: 'Reports' }} />
-      <Tab.Screen name="Requests"  component={RequestsScreen}
+      <Tab.Screen name="Dashboard"     component={AdminDashboard}      options={{ tabBarLabel: 'Dashboard' }} />
+      <Tab.Screen name="Employees"     component={EmployeeManagement}  options={{ tabBarLabel: 'Employees' }} />
+      <Tab.Screen name="Reports"       component={ReportsScreen}       options={{ tabBarLabel: 'Reports' }} />
+      <Tab.Screen name="Requests"      component={RequestsScreen}
         options={{
           tabBarLabel: 'Requests',
-          tabBarBadge: badgeCount > 0 ? badgeCount : undefined,
+          tabBarBadge: requestBadge > 0 ? requestBadge : undefined,
           tabBarBadgeStyle: { backgroundColor: COLORS.error, fontSize: 10 },
         }}
       />
-      <Tab.Screen name="Settings"  component={AdminSettingsScreen} options={{ tabBarLabel: 'Settings' }} />
+      <Tab.Screen name="Conversations" component={ConversationsScreen}
+        options={{
+          tabBarLabel: 'Messages',
+          tabBarBadge: chatBadge > 0 ? chatBadge : undefined,
+          tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
+        }}
+      />
+      <Tab.Screen name="Settings"      component={AdminSettingsScreen} options={{ tabBarLabel: 'Settings' }} />
     </Tab.Navigator>
   );
 };
@@ -101,17 +116,43 @@ const AdminTabs = () => {
 // ── Admin stack (tabs + push screens) ────────────────────────────────
 const AdminStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false }}>
-    <Stack.Screen name="AdminTabs"       component={AdminTabs} />
-    <Stack.Screen name="EmployeeDetail"  component={EmployeeDetailScreen} />
+    <Stack.Screen name="AdminTabs"      component={AdminTabs} />
+    <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
+    <Stack.Screen name="Chat"           component={ChatScreen} />
   </Stack.Navigator>
 );
 
 // ── Employee tab navigator ────────────────────────────────────────────
-const EmployeeTabs = () => (
-  <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
-    <Tab.Screen name="Home"    component={EmployeeDashboard} options={{ tabBarLabel: 'Home' }} />
-    <Tab.Screen name="History" component={HistoryScreen}     options={{ tabBarLabel: 'History' }} />
-  </Tab.Navigator>
+const EmployeeTabs = () => {
+  const { user } = useAuth();
+  const [chatBadge, setChatBadge] = useState(0);
+
+  useEffect(() => {
+    const unsub = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
+    return unsub;
+  }, [user.uid]);
+
+  return (
+    <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
+      <Tab.Screen name="Home"          component={EmployeeDashboard}   options={{ tabBarLabel: 'Home' }} />
+      <Tab.Screen name="Conversations" component={ConversationsScreen}
+        options={{
+          tabBarLabel: 'Messages',
+          tabBarBadge: chatBadge > 0 ? chatBadge : undefined,
+          tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
+        }}
+      />
+      <Tab.Screen name="History"       component={HistoryScreen}       options={{ tabBarLabel: 'History' }} />
+    </Tab.Navigator>
+  );
+};
+
+// ── Employee stack (tabs + chat push screen) ──────────────────────────
+const EmployeeStack = () => (
+  <Stack.Navigator screenOptions={{ headerShown: false }}>
+    <Stack.Screen name="EmployeeTabs" component={EmployeeTabs} />
+    <Stack.Screen name="Chat"         component={ChatScreen} />
+  </Stack.Navigator>
 );
 
 // ── Root navigator ────────────────────────────────────────────────────
@@ -169,9 +210,9 @@ const AppNavigator = () => {
           <Stack.Screen name="Register" component={RegisterScreen} />
         </>
       ) : profile?.role === ROLES.ADMIN ? (
-        <Stack.Screen name="AdminApp" component={AdminStack} />
+        <Stack.Screen name="AdminApp"    component={AdminStack} />
       ) : (
-        <Stack.Screen name="EmployeeApp" component={EmployeeTabs} />
+        <Stack.Screen name="EmployeeApp" component={EmployeeStack} />
       )}
     </Stack.Navigator>
   );

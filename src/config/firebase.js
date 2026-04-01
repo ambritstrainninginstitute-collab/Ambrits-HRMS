@@ -3,5 +3,6 @@
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import messaging from '@react-native-firebase/messaging';
+import database from '@react-native-firebase/database';
 
-export { auth, firestore, messaging };
+export { auth, firestore, messaging, database };
