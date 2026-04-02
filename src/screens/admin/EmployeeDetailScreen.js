@@ -12,13 +12,17 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, StyleSheet, FlatList,
   TouchableOpacity, ActivityIndicator,
+  Modal, TextInput, Alert, ScrollView,
+  KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
-import { COLORS } from '../../utils/constants';
+import { firestore } from '../../config/firebase';
+import { useAuth } from '../../context/AuthContext';
+import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
 import {
   formatTime,
   formatDate,
@@ -177,14 +181,138 @@ function buildTimeline(item) {
   return events;
 }
 
-// ── Avatar helpers ─────────────────────────────────────────────────────────────
-const AVATAR_COLORS = ['#2563EB','#7C3AED','#059669','#D97706','#DC2626','#0284C7','#DB2777','#65A30D'];
-const avatarColor   = (name = '') => AVATAR_COLORS[(name.charCodeAt(0) || 0) % AVATAR_COLORS.length];
-const getInitials   = (name = '') => {
-  const parts = name.trim().split(' ').filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
-  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+// ── Edit Modal ────────────────────────────────────────────────────────────────
+const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
+  const [role, setRole] = useState(employee?.role || ROLES.EMPLOYEE);
+  const [dept, setDept] = useState(employee?.department || '');
+  const [jobTitle, setJobTitle] = useState(employee?.jobTitle || '');
+  const [loading, setLoading] = useState(false);
+
+  // Sync state if employee changes
+  useEffect(() => {
+    if (visible && employee) {
+      setRole(employee.role || ROLES.EMPLOYEE);
+      setDept(employee.department || '');
+      setJobTitle(employee.jobTitle || '');
+    }
+  }, [visible, employee]);
+
+  const handleSave = async () => {
+    setLoading(true);
+    try {
+      await onSave({
+        role,
+        department: dept.trim(),
+        jobTitle: jobTitle.trim()
+      });
+      onClose();
+    } catch (err) {
+      Alert.alert('Update Failed', err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={onClose}
+        >
+          <TouchableOpacity
+            style={styles.editCard}
+            activeOpacity={1}
+            onPress={() => {}} // prevent closing when clicking inside
+          >
+            <View style={styles.editHeader}>
+              <Text style={styles.editTitle}>Edit Employee Profile</Text>
+              <TouchableOpacity onPress={onClose} style={styles.editCloseBtn}>
+                <Text style={styles.editCloseTxt}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <Text style={styles.fieldLabel}>Full Name</Text>
+              <TextInput
+                style={[styles.fieldInput, { backgroundColor: COLORS.background, color: COLORS.textMuted }]}
+                value={employee?.name}
+                editable={false}
+              />
+              <Text style={styles.fieldNote}>Name cannot be changed by administrator.</Text>
+
+              <Text style={styles.fieldLabel}>Job Title</Text>
+              <TextInput
+                style={styles.fieldInput}
+                placeholder="e.g. Senior Developer"
+                value={jobTitle}
+                onChangeText={setJobTitle}
+              />
+
+              <Text style={styles.fieldLabel}>Department</Text>
+              <TextInput
+                style={styles.fieldInput}
+                placeholder="e.g. Engineering"
+                value={dept}
+                onChangeText={setDept}
+              />
+
+              <Text style={styles.fieldLabel}>Role</Text>
+              <View style={styles.roleToggleRow}>
+                <TouchableOpacity
+                  style={[
+                    styles.roleToggleBtn,
+                    role === ROLES.EMPLOYEE && styles.roleToggleBtnActive
+                  ]}
+                  onPress={() => setRole(ROLES.EMPLOYEE)}
+                >
+                  <Text style={[
+                    styles.roleToggleTxt,
+                    role === ROLES.EMPLOYEE && styles.roleToggleTxtActive
+                  ]}>Employee</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[
+                    styles.roleToggleBtn,
+                    role === ROLES.ADMIN && styles.roleToggleBtnActiveAdmin
+                  ]}
+                  onPress={() => setRole(ROLES.ADMIN)}
+                >
+                  <Text style={[
+                    styles.roleToggleTxt,
+                    role === ROLES.ADMIN && styles.roleToggleTxtActive
+                  ]}>Admin</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={styles.fieldNote}>
+                Changing to Admin grants full access to system reports and settings.
+              </Text>
+
+              <TouchableOpacity
+                style={[styles.saveProfileBtn, loading && { opacity: 0.7 }]}
+                onPress={handleSave}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color={COLORS.white} />
+                ) : (
+                  <Text style={styles.saveProfileBtnTxt}>Save Changes</Text>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.cancelLink} onPress={onClose}>
+                <Text style={styles.cancelLinkTxt}>Cancel</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
 };
 
 // ── Component ──────────────────────────────────────────────────────────────────
@@ -193,12 +321,28 @@ const EmployeeDetailScreen = () => {
   const navigation = useNavigation();
   const route = useRoute();
   const { employeeId, employeeName, employeeData } = route.params ?? {};
+  const { isAdmin } = useAuth();
 
+  const [employeeProfile, setEmployeeProfile] = useState(employeeData);
   const [records, setRecords]       = useState([]);
   const [loading, setLoading]       = useState(true);
   const [expandedId, setExpandedId] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [emailExpanded, setEmailExpanded] = useState(false);
+  const [editModalVisible, setEditModalVisible] = useState(false);
+
+  useEffect(() => {
+    if (!employeeId) return;
+    const unsub = firestore()
+      .collection(COLLECTIONS.USERS)
+      .doc(employeeId)
+      .onSnapshot(doc => {
+        if (doc.exists) {
+          setEmployeeProfile({ id: doc.id, ...doc.data() });
+        }
+      }, err => console.error('[EmployeeDetail] Profile Listener Error:', err));
+
+    return () => unsub();
+  }, [employeeId]);
 
   useEffect(() => {
     if (!employeeId) { setLoading(false); return; }
@@ -251,12 +395,22 @@ const EmployeeDetailScreen = () => {
 
   const bgColor  = avatarColor(employeeName ?? '');
   const initials = getInitials(employeeName ?? '');
-  const joinDate = employeeData?.createdAt
-    ? formatDate(employeeData.createdAt.toDate?.().toISOString().slice(0, 10) ?? '')
+  const joinDate = employeeProfile?.createdAt
+    ? formatDate(employeeProfile.createdAt.toDate?.().toISOString().slice(0, 10) ?? '')
     : null;
-  const currentStatus = employeeData?.currentStatus ?? null;
+  const currentStatus = employeeProfile?.currentStatus ?? null;
   const statusColor   = workStatusColor(currentStatus);
   const statusLabel   = currentStatus ? workStatusLabel(currentStatus) : 'Offline';
+
+  const handleUpdateProfile = async (updates) => {
+    try {
+      await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update(updates);
+      Alert.alert('Success', 'Employee profile updated successfully.');
+    } catch (err) {
+      console.error('[EmployeeDetail] Update error:', err);
+      throw err;
+    }
+  };
 
   // ── Render each day card ────────────────────────────────────────────────────
   const renderRecord = ({ item, index }) => {
@@ -402,7 +556,17 @@ const EmployeeDetailScreen = () => {
           <Text style={styles.backArrow}>←</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{employeeName ?? 'Employee Detail'}</Text>
-        <View style={{ width: 40 }} />
+        {isAdmin ? (
+          <TouchableOpacity
+            style={styles.editBtnHeader}
+            onPress={() => setEditModalVisible(true)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Text style={styles.editBtnTextHeader}>Edit</Text>
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 40 }} />
+        )}
       </View>
 
       <FlatList
@@ -423,15 +587,20 @@ const EmployeeDetailScreen = () => {
                   </View>
                 </View>
                 <Text style={styles.empName}>{employeeName ?? '—'}</Text>
-                {employeeData?.jobTitle ? (
+                {employeeProfile?.jobTitle ? (
                   <Text style={styles.empRole}>
-                    {employeeData.jobTitle}
+                    {employeeProfile.jobTitle}
                   </Text>
                 ) : null}
                 <View style={[styles.currentStatusBadge, { backgroundColor: statusColor + '18', borderColor: statusColor + '50' }]}>
                   <View style={[styles.statusDotInline, { backgroundColor: statusColor }]} />
                   <Text style={[styles.currentStatusTxt, { color: statusColor }]}>{statusLabel}</Text>
                 </View>
+                {employeeProfile?.role === ROLES.ADMIN && (
+                   <View style={styles.adminBadge}>
+                     <Text style={styles.adminBadgeTxt}>ADMINISTRATOR</Text>
+                   </View>
+                )}
               </View>
 
               {/* Toggle Details Row */}
@@ -451,19 +620,19 @@ const EmployeeDetailScreen = () => {
                 <View style={styles.detailGrid}>
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>Employee ID</Text>
-                    <Text selectable style={styles.detailValue}>{employeeData?.employeeId ?? '—'}</Text>
+                    <Text selectable style={styles.detailValue}>{employeeProfile?.employeeId ?? '—'}</Text>
                   </View>
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>Phone</Text>
-                    <Text selectable style={styles.detailValue}>{employeeData?.phone ?? '—'}</Text>
+                    <Text selectable style={styles.detailValue}>{employeeProfile?.phone ?? '—'}</Text>
                   </View>
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>Email</Text>
-                    <Text selectable style={styles.detailValue}>{employeeData?.email ?? '—'}</Text>
+                    <Text selectable style={styles.detailValue}>{employeeProfile?.email ?? '—'}</Text>
                   </View>
                   <View style={styles.detailItem}>
                     <Text style={styles.detailLabel}>Department</Text>
-                    <Text selectable style={styles.detailValue}>{employeeData?.department ?? '—'}</Text>
+                    <Text selectable style={styles.detailValue}>{employeeProfile?.department ?? '—'}</Text>
                   </View>
                 </View>
               )}
@@ -515,6 +684,12 @@ const EmployeeDetailScreen = () => {
             </View>
           )
         }
+      />
+      <EditProfileModal
+        visible={editModalVisible}
+        employee={employeeProfile}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleUpdateProfile}
       />
     </View>
   );
@@ -722,6 +897,134 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
   emptyIcon: { fontSize: 40, marginBottom: 12 },
   emptyText: { fontSize: 15, fontWeight: '600', color: COLORS.textSecondary, textAlign: 'center' },
+
+  // Edit Modal Styles
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'flex-end',
+  },
+  editCard: {
+    backgroundColor: COLORS.card,
+    borderTopLeftRadius: 30,
+    borderTopRightRadius: 30,
+    padding: 24,
+    paddingBottom: Platform.OS === 'ios' ? 40 : 24,
+    maxHeight: '90%',
+  },
+  editHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  editTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.text,
+  },
+  editCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: COLORS.background,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  editCloseTxt: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    fontWeight: '700',
+  },
+  fieldNote: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    marginTop: -10,
+    marginBottom: 16,
+    fontStyle: 'italic',
+  },
+  roleToggleRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 12,
+  },
+  roleToggleBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    backgroundColor: COLORS.card,
+  },
+  roleToggleBtnActive: {
+    borderColor: COLORS.primary,
+    backgroundColor: COLORS.primaryLight,
+  },
+  roleToggleBtnActiveAdmin: {
+    borderColor: COLORS.secondary,
+    backgroundColor: COLORS.secondaryLight,
+  },
+  roleToggleTxt: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
+  roleToggleTxtActive: {
+    color: COLORS.text,
+  },
+  saveProfileBtn: {
+    backgroundColor: COLORS.primary,
+    paddingVertical: 15,
+    borderRadius: 14,
+    alignItems: 'center',
+    marginTop: 10,
+    elevation: 4,
+    shadowColor: COLORS.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  saveProfileBtnTxt: {
+    color: COLORS.white,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  cancelLink: {
+    alignItems: 'center',
+    paddingVertical: 15,
+  },
+  cancelLinkTxt: {
+    fontSize: 15,
+    color: COLORS.textSecondary,
+    fontWeight: '600',
+  },
+  editBtnHeader: {
+    backgroundColor: COLORS.primary + '15',
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  editBtnTextHeader: {
+    color: COLORS.primary,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  adminBadge: {
+    marginTop: 8,
+    backgroundColor: COLORS.secondary + '15',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: COLORS.secondary + '30',
+  },
+  adminBadgeTxt: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: COLORS.secondary,
+    letterSpacing: 0.5,
+  },
 });
 
 export default EmployeeDetailScreen;
