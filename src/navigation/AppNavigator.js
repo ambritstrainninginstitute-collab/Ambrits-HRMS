@@ -11,7 +11,6 @@ import NotificationService from '../services/NotificationService';
 
 // Auth screens
 import LoginScreen from '../screens/auth/LoginScreen';
-import RegisterScreen from '../screens/auth/RegisterScreen';
 
 // Admin screens
 import AdminDashboard from '../screens/admin/AdminDashboard';
@@ -240,8 +239,7 @@ const AppNavigator = () => {
     <Stack.Navigator screenOptions={{ headerShown: false }}>
       {!user ? (
         <>
-          <Stack.Screen name="Login"    component={LoginScreen} />
-          <Stack.Screen name="Register" component={RegisterScreen} />
+          <Stack.Screen name="Login" component={LoginScreen} />
         </>
       ) : profile?.role === ROLES.ADMIN ? (
         <Stack.Screen name="AdminApp"    component={AdminStack} />

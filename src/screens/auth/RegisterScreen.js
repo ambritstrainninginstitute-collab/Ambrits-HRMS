@@ -12,7 +12,6 @@ const RegisterScreen = ({ navigation }) => {
   const [name, setName]           = useState('');
   const [email, setEmail]         = useState('');
   const [password, setPassword]   = useState('');
-  const [employeeId, setEmpId]    = useState('');
   const [phone, setPhone]         = useState('');
   const [jobTitle, setJobTitle]   = useState('');
   const [department, setDept]     = useState('');
@@ -35,7 +34,6 @@ const RegisterScreen = ({ navigation }) => {
         name: name.trim(),
         email: email.trim().toLowerCase(),
         password,
-        employeeId: employeeId.trim().toUpperCase(),
         phone: phone.trim(),
         jobTitle: jobTitle.trim(),
         department: department.trim(),
@@ -80,10 +78,6 @@ const RegisterScreen = ({ navigation }) => {
             placeholderTextColor={COLORS.textSecondary}
             value={password} onChangeText={setPassword} secureTextEntry />
 
-          <Text style={styles.label}>Employee ID (optional)</Text>
-          <TextInput style={styles.input} placeholder="EMP001"
-            placeholderTextColor={COLORS.textSecondary}
-            value={employeeId} onChangeText={setEmpId} autoCapitalize="characters" />
 
           <Text style={styles.label}>Phone Number</Text>
           <TextInput style={styles.input} placeholder="+1 234 567 8900"

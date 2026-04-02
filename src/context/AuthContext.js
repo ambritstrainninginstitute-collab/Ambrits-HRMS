@@ -102,6 +102,54 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
+  const resetPassword = async (email) => {
+    await auth().sendPasswordResetEmail(email.trim().toLowerCase());
+  };
+
+  // Creates a new user account without signing out the current admin.
+  // Uses the Firebase Auth REST API so the client session is unaffected.
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role }) => {
+    const API_KEY = 'AIzaSyBaawl25g9st1_yRRmspX8Kknx7qQSaH6M';
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password, returnSecureToken: false }),
+      }
+    );
+    const data = await response.json();
+    if (!response.ok) {
+      const msg = data.error?.message || 'Failed to create user account.';
+      throw new Error(msg.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()));
+    }
+    const uid = data.localId;
+
+    let resolvedEmployeeId = employeeId?.trim().toUpperCase() || null;
+    if (!resolvedEmployeeId && role === ROLES.EMPLOYEE) {
+      const counterRef = firestore().collection('config').doc('employeeCounter');
+      await firestore().runTransaction(async (tx) => {
+        const counterDoc = await tx.get(counterRef);
+        const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
+        const next = current + 1;
+        tx.set(counterRef, { count: next }, { merge: true });
+        resolvedEmployeeId = `TZ-${String(next).padStart(3, '0')}`;
+      });
+    }
+
+    await firestore().collection(COLLECTIONS.USERS).doc(uid).set({
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      role,
+      employeeId: resolvedEmployeeId || uid.slice(0, 8).toUpperCase(),
+      phone: phone?.trim() || null,
+      jobTitle: jobTitle?.trim() || null,
+      department: department?.trim() || null,
+      fcmToken: null,
+      createdAt: firestore.FieldValue.serverTimestamp(),
+    });
+  };
+
   const logout = async () => {
     await auth().signOut();
   };
@@ -109,7 +157,7 @@ export const AuthProvider = ({ children }) => {
   const isAdmin = profile?.role === ROLES.ADMIN;
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, isAdmin, login, register, logout }}>
+    <AuthContext.Provider value={{ user, profile, loading, isAdmin, login, register, resetPassword, adminCreateUser, logout }}>
       {children}
     </AuthContext.Provider>
   );
