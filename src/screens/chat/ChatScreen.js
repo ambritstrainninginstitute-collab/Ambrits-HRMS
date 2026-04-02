@@ -250,7 +250,7 @@ export default function ChatScreen() {
 
       {/* ── Header ── */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7}>
           <Text style={styles.backArrow}>‹</Text>
         </TouchableOpacity>
 
@@ -382,8 +382,29 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  backBtn:          { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
-  backArrow:        { fontSize: 32, color: COLORS.text, lineHeight: 34, fontWeight: '300' },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  backArrow: {
+    fontSize: 28,
+    color: COLORS.primary,
+    fontWeight: '700',
+    textAlign: 'center',
+    includeFontPadding: false,
+    marginLeft: -3,
+  },
   headerCenter:     { flex: 1, flexDirection: 'row', alignItems: 'center', marginLeft: 4 },
   headerAvatarWrap: { position: 'relative' },
   headerAvatar:     { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 12 },

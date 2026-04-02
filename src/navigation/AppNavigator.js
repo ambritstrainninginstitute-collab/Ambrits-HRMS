@@ -39,7 +39,7 @@ const ICONS = {
   Dashboard:     { icon: '📊', label: 'Dashboard' },
   Employees:     { icon: '👥', label: 'Employees' },
   Reports:       { icon: '📅', label: 'Reports' },
-  Requests:      { icon: '🔔', label: 'Requests' },
+  Notifications: { icon: '🔔', label: 'Notifications' },
   Conversations: { icon: '💬', label: 'Messages' },
   Settings:      { icon: '⚙️', label: 'Settings' },
   Home:          { icon: '🏠', label: 'Home' },
@@ -151,7 +151,7 @@ const AdminTabs = () => {
 const AdminStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false }}>
     <Stack.Screen name="AdminTabs"      component={AdminTabs} />
-    <Stack.Screen name="Requests"       component={RequestsScreen} />
+    <Stack.Screen name="Notifications"  component={RequestsScreen} />
     <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
     <Stack.Screen name="Chat"           component={ChatScreen} />
     <Stack.Screen name="Profile"        component={ProfileScreen} />

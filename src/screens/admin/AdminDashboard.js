@@ -416,7 +416,7 @@ const AdminDashboard = () => {
         </View>
         <TouchableOpacity
           style={styles.bellBtn}
-          onPress={() => navigation.navigate('Requests')}
+          onPress={() => navigation.navigate('Notifications')}
           activeOpacity={0.8}
         >
           <Text style={styles.bellIcon}>🔔</Text>

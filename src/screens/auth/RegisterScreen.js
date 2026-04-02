@@ -17,6 +17,8 @@ const RegisterScreen = ({ navigation }) => {
   const [department, setDept]     = useState('');
   const [isAdmin, setIsAdmin]     = useState(false);
   const [adminCode, setAdminCode] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showAdminCode, setShowAdminCode] = useState(false);
   const [loading, setLoading]     = useState(false);
 
   const handleRegister = async () => {
@@ -74,9 +76,23 @@ const RegisterScreen = ({ navigation }) => {
             keyboardType="email-address" autoCapitalize="none" autoCorrect={false} />
 
           <Text style={styles.label}>Password *</Text>
-          <TextInput style={styles.input} placeholder="Min. 6 characters"
-            placeholderTextColor={COLORS.textSecondary}
-            value={password} onChangeText={setPassword} secureTextEntry />
+          <View style={styles.passwordContainer}>
+            <TextInput
+              style={styles.inputFlex}
+              placeholder="Min. 6 characters"
+              placeholderTextColor={COLORS.textSecondary}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity
+              style={styles.eyeBtn}
+              onPress={() => setShowPassword(!showPassword)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={styles.eyeIcon}>{showPassword ? '👁️' : '🔒'}</Text>
+            </TouchableOpacity>
+          </View>
 
 
           <Text style={styles.label}>Phone Number</Text>
@@ -109,9 +125,23 @@ const RegisterScreen = ({ navigation }) => {
           {isAdmin && (
             <>
               <Text style={styles.label}>Admin Registration Code</Text>
-              <TextInput style={styles.input} placeholder="Enter admin code"
-                placeholderTextColor={COLORS.textSecondary}
-                value={adminCode} onChangeText={setAdminCode} secureTextEntry />
+              <View style={styles.passwordContainer}>
+                <TextInput
+                  style={styles.inputFlex}
+                  placeholder="Enter admin code"
+                  placeholderTextColor={COLORS.textSecondary}
+                  value={adminCode}
+                  onChangeText={setAdminCode}
+                  secureTextEntry={!showAdminCode}
+                />
+                <TouchableOpacity
+                  style={styles.eyeBtn}
+                  onPress={() => setShowAdminCode(!showAdminCode)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Text style={styles.eyeIcon}>{showAdminCode ? '👁️' : '🔒'}</Text>
+                </TouchableOpacity>
+              </View>
               <Text style={styles.hint}>
                 Contact your IT department for the admin registration code.
               </Text>
@@ -157,8 +187,35 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, fontWeight: '600', color: COLORS.text, marginBottom: 6 },
   input: {
     borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 12,
-    paddingHorizontal: 14, paddingVertical: 12, fontSize: 15,
+    paddingHorizontal: 14, fontSize: 15,
     color: COLORS.text, marginBottom: 16, backgroundColor: COLORS.background,
+    height: 52,
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    marginBottom: 16,
+    backgroundColor: COLORS.background,
+    overflow: 'hidden',
+    height: 52,
+  },
+  inputFlex: {
+    flex: 1,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: COLORS.text,
+  },
+  eyeBtn: {
+    paddingHorizontal: 16,
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eyeIcon: {
+    fontSize: 18,
   },
   row: {
     flexDirection: 'row', justifyContent: 'space-between',

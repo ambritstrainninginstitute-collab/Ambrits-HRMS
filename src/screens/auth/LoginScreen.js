@@ -11,6 +11,7 @@ const LoginScreen = () => {
   const { login, resetPassword } = useAuth();
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading]   = useState(false);
 
   // Forgot password modal state
@@ -89,14 +90,23 @@ const LoginScreen = () => {
           />
 
           <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="••••••••"
-            placeholderTextColor={COLORS.textSecondary}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
+          <View style={styles.passwordContainer}>
+            <TextInput
+              style={styles.inputFlex}
+              placeholder="••••••••"
+              placeholderTextColor={COLORS.textSecondary}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity
+              style={styles.eyeBtn}
+              onPress={() => setShowPassword(!showPassword)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={styles.eyeIcon}>{showPassword ? '👁️' : '🔒'}</Text>
+            </TouchableOpacity>
+          </View>
 
           {/* Forgot Password link */}
           <TouchableOpacity style={styles.forgotWrap} onPress={openForgotPassword} activeOpacity={0.7}>
@@ -232,11 +242,38 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 12,
     fontSize: 15,
     color: COLORS.text,
     marginBottom: 16,
     backgroundColor: COLORS.background,
+    height: 52,
+  },
+  passwordContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    marginBottom: 16,
+    backgroundColor: COLORS.background,
+    overflow: 'hidden',
+    height: 52,
+  },
+  inputFlex: {
+    flex: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: COLORS.text,
+  },
+  eyeBtn: {
+    paddingHorizontal: 16,
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eyeIcon: {
+    fontSize: 18,
   },
   forgotWrap: { alignItems: 'flex-end', marginTop: -8, marginBottom: 20 },
   forgotLink: { fontSize: 13, fontWeight: '600', color: COLORS.primary },

@@ -33,9 +33,16 @@ import {
   workStatusLabel,
   statusColor as getStatusColor,
   statusBgColor as getStatusBgColor,
+  getInitials,
 } from '../../utils/helpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+const AVATAR_COLORS = [
+  '#2563EB', '#7C3AED', '#059669', '#D97706',
+  '#DC2626', '#0284C7', '#DB2777', '#65A30D',
+];
+const avatarColor = (name = '') => AVATAR_COLORS[(name.charCodeAt(0) || 0) % AVATAR_COLORS.length];
 
 function fmtMins(mins) {
   if (!mins || mins <= 0) return '—';
@@ -183,27 +190,39 @@ function buildTimeline(item) {
 
 // ── Edit Modal ────────────────────────────────────────────────────────────────
 const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
-  const [role, setRole] = useState(employee?.role || ROLES.EMPLOYEE);
-  const [dept, setDept] = useState(employee?.department || '');
+  const [name, setName]         = useState(employee?.name || '');
+  const [email, setEmail]       = useState(employee?.email || '');
+  const [phone, setPhone]       = useState(employee?.phone || '');
+  const [employeeId, setEmployeeId] = useState(employee?.employeeId || '');
   const [jobTitle, setJobTitle] = useState(employee?.jobTitle || '');
-  const [loading, setLoading] = useState(false);
+  const [dept, setDept]         = useState(employee?.department || '');
+  const [loading, setLoading]   = useState(false);
 
-  // Sync state if employee changes
   useEffect(() => {
     if (visible && employee) {
-      setRole(employee.role || ROLES.EMPLOYEE);
-      setDept(employee.department || '');
+      setName(employee.name || '');
+      setEmail(employee.email || '');
+      setPhone(employee.phone || '');
+      setEmployeeId(employee.employeeId || '');
       setJobTitle(employee.jobTitle || '');
+      setDept(employee.department || '');
     }
   }, [visible, employee]);
 
   const handleSave = async () => {
+    if (!name.trim()) {
+      Alert.alert('Missing Field', 'Name is required.');
+      return;
+    }
     setLoading(true);
     try {
       await onSave({
-        role,
-        department: dept.trim(),
-        jobTitle: jobTitle.trim()
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        phone: phone.trim() || null,
+        employeeId: employeeId.trim() || null,
+        jobTitle: jobTitle.trim() || null,
+        department: dept.trim() || null,
       });
       onClose();
     } catch (err) {
@@ -227,7 +246,7 @@ const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
           <TouchableOpacity
             style={styles.editCard}
             activeOpacity={1}
-            onPress={() => {}} // prevent closing when clicking inside
+            onPress={() => {}}
           >
             <View style={styles.editHeader}>
               <Text style={styles.editTitle}>Edit Employee Profile</Text>
@@ -239,13 +258,42 @@ const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <Text style={styles.fieldLabel}>Full Name</Text>
               <TextInput
-                style={[styles.fieldInput, { backgroundColor: COLORS.background, color: COLORS.textMuted }]}
-                value={employee?.name}
-                editable={false}
+                style={styles.fieldInput}
+                placeholder="e.g. John Smith"
+                value={name}
+                onChangeText={setName}
               />
-              <Text style={styles.fieldNote}>Name cannot be changed by administrator.</Text>
 
-              <Text style={styles.fieldLabel}>Job Title</Text>
+              <Text style={styles.fieldLabel}>Email</Text>
+              <TextInput
+                style={styles.fieldInput}
+                placeholder="e.g. john@company.com"
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+              <Text style={styles.fieldNote}>Updates profile email only. Login email is managed separately.</Text>
+
+              <Text style={styles.fieldLabel}>Phone Number</Text>
+              <TextInput
+                style={styles.fieldInput}
+                placeholder="e.g. +1 555 000 0000"
+                value={phone}
+                onChangeText={setPhone}
+                keyboardType="phone-pad"
+              />
+
+              <Text style={styles.fieldLabel}>Employee ID</Text>
+              <TextInput
+                style={styles.fieldInput}
+                placeholder="e.g. TZ-001"
+                value={employeeId}
+                onChangeText={setEmployeeId}
+                autoCapitalize="characters"
+              />
+
+              <Text style={styles.fieldLabel}>Position / Job Title</Text>
               <TextInput
                 style={styles.fieldInput}
                 placeholder="e.g. Senior Developer"
@@ -260,37 +308,6 @@ const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
                 value={dept}
                 onChangeText={setDept}
               />
-
-              <Text style={styles.fieldLabel}>Role</Text>
-              <View style={styles.roleToggleRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.roleToggleBtn,
-                    role === ROLES.EMPLOYEE && styles.roleToggleBtnActive
-                  ]}
-                  onPress={() => setRole(ROLES.EMPLOYEE)}
-                >
-                  <Text style={[
-                    styles.roleToggleTxt,
-                    role === ROLES.EMPLOYEE && styles.roleToggleTxtActive
-                  ]}>Employee</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[
-                    styles.roleToggleBtn,
-                    role === ROLES.ADMIN && styles.roleToggleBtnActiveAdmin
-                  ]}
-                  onPress={() => setRole(ROLES.ADMIN)}
-                >
-                  <Text style={[
-                    styles.roleToggleTxt,
-                    role === ROLES.ADMIN && styles.roleToggleTxtActive
-                  ]}>Admin</Text>
-                </TouchableOpacity>
-              </View>
-              <Text style={styles.fieldNote}>
-                Changing to Admin grants full access to system reports and settings.
-              </Text>
 
               <TouchableOpacity
                 style={[styles.saveProfileBtn, loading && { opacity: 0.7 }]}
@@ -552,8 +569,8 @@ const EmployeeDetailScreen = () => {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-          <Text style={styles.backArrow}>←</Text>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7}>
+          <Text style={styles.backArrow}>‹</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle} numberOfLines={1}>{employeeName ?? 'Employee Detail'}</Text>
         {isAdmin ? (
@@ -712,8 +729,29 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
-  backArrow: { fontSize: 20, color: COLORS.primary, fontWeight: '700' },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  backArrow: {
+    fontSize: 28,
+    color: COLORS.primary,
+    fontWeight: '700',
+    textAlign: 'center',
+    includeFontPadding: false,
+    marginLeft: -3,
+  },
   headerTitle: { flex: 1, fontSize: 17, fontWeight: '800', color: COLORS.text, textAlign: 'center', marginHorizontal: 8 },
 
   listContent: { paddingBottom: 40 },
@@ -1009,6 +1047,13 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: '700',
     fontSize: 14,
+  },
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: COLORS.text, marginBottom: 6 },
+  fieldInput: {
+    borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 12,
+    paddingHorizontal: 14, fontSize: 15,
+    color: COLORS.text, marginBottom: 16, backgroundColor: COLORS.background,
+    height: 52,
   },
   adminBadge: {
     marginTop: 8,

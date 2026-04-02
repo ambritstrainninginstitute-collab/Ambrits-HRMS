@@ -103,6 +103,8 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
   const [phone, setPhone]         = useState('');
   const [jobTitle, setJobTitle]   = useState('');
   const [department, setDept]     = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm]   = useState(false);
   const [loading, setLoading]     = useState(false);
 
   const isAdmin = role === ROLES.ADMIN;
@@ -110,6 +112,7 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
   const reset = () => {
     setName(''); setEmail(''); setPassword(''); setConfirmPw('');
     setPhone(''); setJobTitle(''); setDept('');
+    setShowPassword(false); setShowConfirm(false);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -198,24 +201,40 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
               />
 
               <Text style={styles.fieldLabel}>Password</Text>
-              <TextInput
-                style={styles.fieldInput}
-                placeholder="Min. 6 characters"
-                placeholderTextColor={COLORS.textMuted}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-              />
+              <View style={styles.fieldContainer}>
+                <TextInput
+                  style={styles.fieldInputFlex}
+                  placeholder="Min. 6 characters"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPassword}
+                />
+                <TouchableOpacity
+                  style={styles.eyeBtn}
+                  onPress={() => setShowPassword(!showPassword)}
+                >
+                  <Text style={styles.eyeTxt}>{showPassword ? '👁️' : '🔒'}</Text>
+                </TouchableOpacity>
+              </View>
 
               <Text style={styles.fieldLabel}>Confirm Password</Text>
-              <TextInput
-                style={styles.fieldInput}
-                placeholder="Re-enter password"
-                placeholderTextColor={COLORS.textMuted}
-                value={confirmPw}
-                onChangeText={setConfirmPw}
-                secureTextEntry
-              />
+              <View style={styles.fieldContainer}>
+                <TextInput
+                  style={styles.fieldInputFlex}
+                  placeholder="Re-enter password"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={confirmPw}
+                  onChangeText={setConfirmPw}
+                  secureTextEntry={!showConfirm}
+                />
+                <TouchableOpacity
+                  style={styles.eyeBtn}
+                  onPress={() => setShowConfirm(!showConfirm)}
+                >
+                  <Text style={styles.eyeTxt}>{showConfirm ? '👁️' : '🔒'}</Text>
+                </TouchableOpacity>
+              </View>
 
               {/* Optional fields */}
               <View style={[styles.sectionLabel, { marginTop: 8 }]}>
@@ -764,8 +783,35 @@ const styles = StyleSheet.create({
   fieldLabel: { fontSize: 13, fontWeight: '600', color: COLORS.text, marginBottom: 6 },
   fieldInput: {
     borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 12,
-    paddingHorizontal: 14, paddingVertical: 12, fontSize: 15,
+    paddingHorizontal: 14, fontSize: 15,
     color: COLORS.text, marginBottom: 16, backgroundColor: COLORS.background,
+    height: 52,
+  },
+  fieldContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    marginBottom: 16,
+    backgroundColor: COLORS.background,
+    overflow: 'hidden',
+    height: 52,
+  },
+  fieldInputFlex: {
+    flex: 1,
+    paddingHorizontal: 14,
+    fontSize: 15,
+    color: COLORS.text,
+  },
+  eyeBtn: {
+    paddingHorizontal: 16,
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  eyeTxt: {
+    fontSize: 18,
   },
   submitBtn: {
     borderRadius: 12, paddingVertical: 15,
