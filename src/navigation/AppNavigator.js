@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -129,14 +129,8 @@ function useChatNotifications(userId) {
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
   const { user } = useAuth();
-  const [chatBadge, setChatBadge] = useState(0);
 
   useChatNotifications(user.uid);
-
-  useEffect(() => {
-    const unsubChat = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
-    return () => { unsubChat(); };
-  }, [user.uid]);
 
   return (
     <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
@@ -146,7 +140,6 @@ const AdminTabs = () => {
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
-          tabBarBadge: chatBadge > 0 ? chatBadge : undefined,
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />
@@ -169,14 +162,8 @@ const AdminStack = () => (
 // ── Employee tab navigator ────────────────────────────────────────────
 const EmployeeTabs = () => {
   const { user } = useAuth();
-  const [chatBadge, setChatBadge] = useState(0);
 
   useChatNotifications(user.uid);
-
-  useEffect(() => {
-    const unsub = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
-    return unsub;
-  }, [user.uid]);
 
   return (
     <Tab.Navigator screenOptions={({ route }) => tabBarOptions(route)}>
@@ -184,7 +171,6 @@ const EmployeeTabs = () => {
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
-          tabBarBadge: chatBadge > 0 ? chatBadge : undefined,
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />

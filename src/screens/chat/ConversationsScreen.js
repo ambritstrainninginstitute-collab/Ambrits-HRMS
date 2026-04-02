@@ -260,6 +260,16 @@ export default function ConversationsScreen() {
   const [searchQuery, setSearchQuery]     = useState('');
   const [showNewChat, setShowNewChat]     = useState(false);
 
+  // ── Tab badge: total unread count ─────────────────────────────────────
+  useEffect(() => {
+    const unsub = ChatService.subscribeUnreadCount(user.uid, count => {
+      navigation.setOptions({
+        tabBarBadge: count > 0 ? count : undefined,
+      });
+    });
+    return unsub;
+  }, [user.uid, navigation]);
+
   useEffect(() => {
     const subs = [];
 
