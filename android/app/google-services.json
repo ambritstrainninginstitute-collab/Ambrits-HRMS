@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "157352217728",
+    "firebase_url": "https://attendance-app-982d8-default-rtdb.firebaseio.com",
     "project_id": "attendance-app-982d8",
     "storage_bucket": "attendance-app-982d8.firebasestorage.app"
   },

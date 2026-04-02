@@ -17,6 +17,7 @@ import {
   Modal, TextInput, KeyboardAvoidingView, Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 
 import { useAuth } from '../../context/AuthContext';
@@ -30,6 +31,7 @@ import { formatTime, getTodayKey, formatDate, formatDateLong, workStatusColor, w
 
 const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
   const { profile, logout } = useAuth();
 
   const [todayRecord, setTodayRecord]     = useState(null);
@@ -709,19 +711,18 @@ const EmployeeDashboard = () => {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <View style={{ flex: 1 }}>
+        <TouchableOpacity onPress={() => navigation.navigate('Profile')} activeOpacity={0.8} style={styles.headerProfileBtn}>
+          <View style={styles.headerAvatar}>
+            <Text style={styles.headerAvatarText}>
+              {(profile?.name ?? '?').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()}
+            </Text>
+          </View>
+        </TouchableOpacity>
+        <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.greeting}>Hello, {profile?.name?.split(' ')[0] ?? 'there'}</Text>
           <Text style={styles.dateText}>{formatDateLong(getTodayKey())}</Text>
         </View>
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => Alert.alert('Sign out', 'Are you sure?', [
-            { text: 'Cancel' },
-            { text: 'Sign Out', style: 'destructive', onPress: logout },
-          ])}
-        >
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </TouchableOpacity>
+
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -1027,16 +1028,20 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
+  headerProfileBtn: {
+    alignItems: 'center',
+  },
+  headerAvatar: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerAvatarText: { fontSize: 15, fontWeight: '700', color: COLORS.white },
   greeting: { fontSize: 18, fontWeight: '700', color: COLORS.text },
   dateText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  logoutBtn: {
-    backgroundColor: COLORS.errorLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    marginLeft: 10,
-  },
-  logoutText: { fontSize: 13, color: COLORS.error, fontWeight: '600' },
 
   scrollContent: { paddingTop: 16, paddingBottom: 40 },
 

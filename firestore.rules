@@ -18,9 +18,12 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow create: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null &&
+        (request.auth.uid == userId ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
       allow read: if request.auth != null &&
         (request.auth.uid == userId ||
+         resource.data.role == 'admin' ||
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
       allow update: if request.auth != null &&
         (request.auth.uid == userId ||
@@ -48,6 +51,44 @@ service cloud.firestore {
     // (lets authenticated users query across all /attendance/*/records subcollections)
     match /{path=**}/records/{recordId} {
       allow read: if request.auth != null;
+    }
+
+    // ── Chat conversations ──────────────────────────────────────────────
+    // A conversation document can be read/written by:
+    //   • any participant listed in the participants array
+    //   • any admin (admins manage broadcast and can open any direct chat)
+    //   • any authenticated user for the broadcast document (participants: [] by design)
+    match /conversations/{conversationId} {
+      allow read: if request.auth != null &&
+        (conversationId == 'broadcast' ||
+         request.auth.uid in resource.data.participants ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+
+      allow create: if request.auth != null;
+
+      allow update: if request.auth != null &&
+        (request.auth.uid in resource.data.participants ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+
+      allow delete: if false;
+    }
+
+    // ── Leave requests and Admin Alerts ────────────────────────────────
+    match /leaveRequests/{id} {
+      allow read: if request.auth != null &&
+        (resource.data.employeeId == request.auth.uid ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow create: if request.auth != null;
+      allow update: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /adminAlerts/{id} {
+      allow read: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
   }
 }

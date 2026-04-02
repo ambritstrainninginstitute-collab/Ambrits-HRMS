@@ -154,7 +154,7 @@ class LeaveService {
     return firestore()
       .collection('adminAlerts')
       .where('read', '==', false)
-      .limit(50)
+      .limit(200)
       .onSnapshot(
         snap => {
           const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));

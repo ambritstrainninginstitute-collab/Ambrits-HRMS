@@ -6,10 +6,11 @@
  *   Alerts         — checkout reminders and system notifications
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput,
   TouchableOpacity, ActivityIndicator, ScrollView, Alert,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -30,7 +31,7 @@ const RequestsScreen = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
 
-  const [segment,     setSegment]     = useState('requests'); // 'requests' | 'alerts'
+  const [segment,     setSegment]     = useState('alerts'); // 'alerts' | 'requests'
   const [requests,    setRequests]    = useState([]);
   const [alerts,      setAlerts]      = useState([]);
   const [loading,     setLoading]     = useState(true);
@@ -39,6 +40,9 @@ const RequestsScreen = () => {
   const [remarks,     setRemarks]     = useState({});  // { [id]: string }
   const [resolvingId, setResolvingId] = useState(null);
   const [dismissingId,setDismissingId]= useState(null);
+
+  const scrollViewRef = useRef(null);
+  const screenWidth    = Dimensions.get('window').width;
 
   useEffect(() => {
     let prevPendingIds = null; // null = first load, don't notify
@@ -106,6 +110,18 @@ const RequestsScreen = () => {
         },
       },
     ]);
+  };
+
+  const scrollToSegment = (key) => {
+    setSegment(key);
+    const index = key === 'alerts' ? 0 : 1;
+    scrollViewRef.current?.scrollTo({ x: index * screenWidth, animated: true });
+  };
+
+  const onMomentumScrollEnd = (e) => {
+    const x = e.nativeEvent.contentOffset.x;
+    const index = Math.round(x / screenWidth);
+    setSegment(index === 0 ? 'alerts' : 'requests');
   };
 
   // ── Helpers ───────────────────────────────────────────────────────
@@ -292,10 +308,21 @@ const RequestsScreen = () => {
 
       {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>Requests</Text>
-          <Text style={styles.subtitle}>Leave requests & alerts</Text>
+        <View style={styles.headerLeft}>
+          <TouchableOpacity 
+            onPress={() => navigation.goBack()} 
+            style={styles.backBtn}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.backArrow}>‹</Text>
+          </TouchableOpacity>
+          <View>
+            <Text style={styles.title}>Notifications</Text>
+            <Text style={styles.subtitle}>Leave requests & alerts</Text>
+          </View>
         </View>
+
         {segment === 'alerts' && alerts.length > 0 && (
           <TouchableOpacity style={styles.dismissAllBtn} onPress={handleDismissAll} activeOpacity={0.8}>
             <Text style={styles.dismissAllTxt}>Dismiss all</Text>
@@ -306,13 +333,13 @@ const RequestsScreen = () => {
       {/* Segment control */}
       <View style={styles.segmentWrap}>
         {[
-          { key: 'requests', label: 'Leave Requests', badge: pendingCount },
           { key: 'alerts',   label: 'Alerts',         badge: alerts.length },
+          { key: 'requests', label: 'Leave Requests', badge: pendingCount },
         ].map(seg => (
           <TouchableOpacity
             key={seg.key}
             style={[styles.segBtn, segment === seg.key && styles.segBtnActive]}
-            onPress={() => setSegment(seg.key)}
+            onPress={() => scrollToSegment(seg.key)}
             activeOpacity={0.8}
           >
             <Text style={[styles.segTxt, segment === seg.key && styles.segTxtActive]}>
@@ -329,9 +356,39 @@ const RequestsScreen = () => {
         ))}
       </View>
 
-      {/* ── Leave Requests ── */}
-      {segment === 'requests' && (
-        <>
+      {/* ── Tab Content (Horizontal Swiping) ── */}
+      <ScrollView
+        ref={scrollViewRef}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onMomentumScrollEnd={onMomentumScrollEnd}
+        // Use a fixed width for each page — ensures swiping lands exactly on the screen edge
+        decelerationRate="fast"
+      >
+        {/* ── Alerts Page ── */}
+        <View style={{ width: screenWidth }}>
+          {alerts.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyIcon}>🔔</Text>
+              <Text style={styles.emptyTitle}>No unread alerts</Text>
+              <Text style={styles.emptyDesc}>
+                Overtime reminders and system notifications will appear here.
+              </Text>
+            </View>
+          ) : (
+            <FlatList
+              data={alerts}
+              keyExtractor={item => item.id}
+              renderItem={renderAlert}
+              contentContainerStyle={styles.listContent}
+              showsVerticalScrollIndicator={false}
+            />
+          )}
+        </View>
+
+        {/* ── Leave Requests Page ── */}
+        <View style={{ width: screenWidth }}>
           {/* Filter pills */}
           <ScrollView
             horizontal
@@ -381,29 +438,8 @@ const RequestsScreen = () => {
               showsVerticalScrollIndicator={false}
             />
           )}
-        </>
-      )}
-
-      {/* ── Alerts ── */}
-      {segment === 'alerts' && (
-        alerts.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>🔔</Text>
-            <Text style={styles.emptyTitle}>No unread alerts</Text>
-            <Text style={styles.emptyDesc}>
-              Overtime reminders and system notifications will appear here.
-            </Text>
-          </View>
-        ) : (
-          <FlatList
-            data={alerts}
-            keyExtractor={item => item.id}
-            renderItem={renderAlert}
-            contentContainerStyle={styles.listContent}
-            showsVerticalScrollIndicator={false}
-          />
-        )
-      )}
+        </View>
+      </ScrollView>
 
     </View>
   );
@@ -415,21 +451,49 @@ const styles = StyleSheet.create({
 
   header: {
     backgroundColor: COLORS.card,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
-    elevation: 2,
+    elevation: 3,
     shadowColor: '#000',
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.1,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
   },
-  title:    { fontSize: 20, fontWeight: '800', color: COLORS.text },
-  subtitle: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: COLORS.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  backArrow: {
+    fontSize: 28,
+    color: COLORS.primary,
+    fontWeight: '700',
+    textAlign: 'center',
+    includeFontPadding: false,
+    marginLeft: -3,
+  },
+  title:    { fontSize: 18, fontWeight: '800', color: COLORS.text },
+  subtitle: { fontSize: 12, color: COLORS.textSecondary, marginTop: 1 },
   dismissAllBtn: {
     backgroundColor: COLORS.errorLight,
     borderRadius: 10,
