@@ -70,5 +70,23 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // ── Leave requests and Admin Alerts ────────────────────────────────
+    match /leaveRequests/{id} {
+      allow read: if request.auth != null &&
+        (resource.data.employeeId == request.auth.uid ||
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      allow create: if request.auth != null;
+      allow update: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    match /adminAlerts/{id} {
+      allow read: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow create: if request.auth != null;
+      allow update, delete: if request.auth != null &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
   }
 }

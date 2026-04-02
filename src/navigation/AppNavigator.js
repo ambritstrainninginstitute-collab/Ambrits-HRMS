@@ -129,21 +129,13 @@ function useChatNotifications(userId) {
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
   const { user } = useAuth();
-  const [requestBadge, setRequestBadge] = useState(0);
-  const [chatBadge, setChatBadge]       = useState(0);
+  const [chatBadge, setChatBadge] = useState(0);
 
   useChatNotifications(user.uid);
 
   useEffect(() => {
-    let pending = 0;
-    let unread  = 0;
-    const updateRequests = () => setRequestBadge(pending + unread);
-
-    const unsubPending = LeaveService.subscribePendingCount(n => { pending = n; updateRequests(); });
-    const unsubAlerts  = LeaveService.subscribeUnreadAlertsCount(n => { unread = n; updateRequests(); });
-    const unsubChat    = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
-
-    return () => { unsubPending(); unsubAlerts(); unsubChat(); };
+    const unsubChat = ChatService.subscribeUnreadCount(user.uid, n => setChatBadge(n));
+    return () => { unsubChat(); };
   }, [user.uid]);
 
   return (
@@ -151,13 +143,6 @@ const AdminTabs = () => {
       <Tab.Screen name="Dashboard"     component={AdminDashboard}      options={{ tabBarLabel: 'Dashboard' }} />
       <Tab.Screen name="Employees"     component={EmployeeManagement}  options={{ tabBarLabel: 'Employees' }} />
       <Tab.Screen name="Reports"       component={ReportsScreen}       options={{ tabBarLabel: 'Reports' }} />
-      <Tab.Screen name="Requests"      component={RequestsScreen}
-        options={{
-          tabBarLabel: 'Requests',
-          tabBarBadge: requestBadge > 0 ? requestBadge : undefined,
-          tabBarBadgeStyle: { backgroundColor: COLORS.error, fontSize: 10 },
-        }}
-      />
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
@@ -174,6 +159,7 @@ const AdminTabs = () => {
 const AdminStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false }}>
     <Stack.Screen name="AdminTabs"      component={AdminTabs} />
+    <Stack.Screen name="Requests"       component={RequestsScreen} />
     <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
     <Stack.Screen name="Chat"           component={ChatScreen} />
     <Stack.Screen name="Profile"        component={ProfileScreen} />
@@ -210,9 +196,10 @@ const EmployeeTabs = () => {
 // ── Employee stack (tabs + chat push screen) ──────────────────────────
 const EmployeeStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false }}>
-    <Stack.Screen name="EmployeeTabs" component={EmployeeTabs} />
-    <Stack.Screen name="Chat"         component={ChatScreen} />
-    <Stack.Screen name="Profile"      component={ProfileScreen} />
+    <Stack.Screen name="EmployeeTabs"   component={EmployeeTabs} />
+    <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
+    <Stack.Screen name="Chat"           component={ChatScreen} />
+    <Stack.Screen name="Profile"        component={ProfileScreen} />
   </Stack.Navigator>
 );
 

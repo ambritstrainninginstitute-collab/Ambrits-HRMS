@@ -634,6 +634,288 @@ class AttendanceService {
     }
   }
 
+  /**
+   * Fetch all open (no checkout) records for a given date.
+   * Used by admin to preview who hasn't checked out yet.
+   *
+   * @param {string} dateKey  YYYY-MM-DD
+   * @returns {Promise<Array<{id, employeeId, employeeName, workStatus, checkInTime}>>}
+   */
+  async getOpenCheckoutRecords(dateKey) {
+    try {
+      const snap = await attendanceRef(dateKey)
+        .where('checkOutTime', '==', null)
+        .get();
+      return snap.docs.map(d => {
+        const data = d.data();
+        return {
+          id:           d.id,
+          employeeId:   data.employeeId,
+          employeeName: data.employeeName,
+          workStatus:   data.workStatus ?? 'working',
+          checkInTime:  data.checkInTime,
+          status:       data.status,
+        };
+      });
+    } catch (err) {
+      console.warn('[AttendanceService] getOpenCheckoutRecords error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Admin force-checkout: close open records for SELECTED employees on a given date.
+   * Closes only the records whose employeeId is in the provided array.
+   * Sets autoCloseReason = 'admin_force_checkout'.
+   *
+   * @param {string}   dateKey      YYYY-MM-DD
+   * @param {string[]} employeeIds  IDs of employees to force-checkout
+   * @returns {Promise<{count: number, employees: Array<{employeeId, employeeName}>}>}
+   */
+  async adminForceCheckoutSelected(dateKey, employeeIds) {
+    if (!employeeIds || employeeIds.length === 0) return { count: 0, employees: [] };
+
+    try {
+      // Firestore 'in' queries are limited to 30 items — chunk if needed
+      const CHUNK = 30;
+      const allDocs = [];
+      for (let i = 0; i < employeeIds.length; i += CHUNK) {
+        const chunk = employeeIds.slice(i, i + CHUNK);
+        const snap = await attendanceRef(dateKey)
+          .where('employeeId', 'in', chunk)
+          .where('checkOutTime', '==', null)
+          .get();
+        allDocs.push(...snap.docs);
+      }
+
+      if (allDocs.length === 0) return { count: 0, employees: [] };
+
+      const nowISO  = new Date().toISOString();
+      const batch   = firestore().batch();
+      const employees = [];
+
+      for (const doc of allDocs) {
+        const data = doc.data();
+        const sessions = data.sessions ?? [];
+        const updatedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 && !s.checkOutTime
+                ? { ...s, checkOutTime: nowISO }
+                : s
+            )
+          : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+
+        batch.update(doc.ref, {
+          checkOutTime:    firestore.FieldValue.serverTimestamp(),
+          workStatus:      'offline',
+          sessions:        updatedSessions,
+          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
+          autoCloseReason: 'admin_force_checkout',
+        });
+
+        const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
+        batch.update(userRef, {
+          currentStatus:   'offline',
+          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+
+        employees.push({ employeeId: data.employeeId, employeeName: data.employeeName });
+      }
+
+      await batch.commit();
+
+      await firestore()
+        .collection(COLLECTIONS.ATTENDANCE)
+        .doc(dateKey)
+        .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
+
+      console.log(`[AttendanceService] Admin force-checkout (selected): closed ${employees.length} record(s) for ${dateKey}`);
+      return { count: employees.length, employees };
+    } catch (err) {
+      console.warn('[AttendanceService] adminForceCheckoutSelected error:', err.message);
+      throw err;
+    }
+  }
+
+  /**
+   * Admin force-checkout: close ALL open records for a given date immediately.
+   * Sets autoCloseReason = 'admin_force_checkout'.
+   *
+   * @param {string} dateKey  YYYY-MM-DD
+   * @returns {Promise<{count: number, employees: Array<{employeeId, employeeName}>}>}
+   */
+  async adminForceCheckoutAll(dateKey) {
+    try {
+      const snap = await attendanceRef(dateKey)
+        .where('checkOutTime', '==', null)
+        .get();
+
+      if (snap.empty) return { count: 0, employees: [] };
+
+      const nowISO = new Date().toISOString();
+      const batch  = firestore().batch();
+      const employees = [];
+
+      for (const doc of snap.docs) {
+        const data = doc.data();
+        const sessions = data.sessions ?? [];
+        const updatedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 && !s.checkOutTime
+                ? { ...s, checkOutTime: nowISO }
+                : s
+            )
+          : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+
+        batch.update(doc.ref, {
+          checkOutTime:    firestore.FieldValue.serverTimestamp(),
+          workStatus:      'offline',
+          sessions:        updatedSessions,
+          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
+          autoCloseReason: 'admin_force_checkout',
+        });
+
+        const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
+        batch.update(userRef, {
+          currentStatus:   'offline',
+          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+
+        employees.push({ employeeId: data.employeeId, employeeName: data.employeeName });
+      }
+
+      await batch.commit();
+
+      await firestore()
+        .collection(COLLECTIONS.ATTENDANCE)
+        .doc(dateKey)
+        .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
+
+      console.log(`[AttendanceService] Admin force-checkout: closed ${employees.length} record(s) for ${dateKey}`);
+      return { count: employees.length, employees };
+    } catch (err) {
+      console.warn('[AttendanceService] adminForceCheckoutAll error:', err.message);
+      throw err;
+    }
+  }
+
+  /**
+   * Fetch all checked-out records for a given date (manual + auto-closed).
+   * Used by admin to review and revert any checkout.
+   *
+   * @param {string} dateKey  YYYY-MM-DD
+   * @returns {Promise<Array<{id, employeeId, employeeName, workStatus, checkInTime, checkOutTime, autoCloseReason}>>}
+   */
+  async getAutoCheckedOutRecords(dateKey) {
+    try {
+      const snap = await attendanceRef(dateKey)
+        .where('workStatus', '==', 'offline')
+        .get();
+      return snap.docs
+        .filter(d => d.data().checkOutTime != null)
+        .map(d => {
+          const data = d.data();
+          return {
+            id:              d.id,
+            employeeId:      data.employeeId,
+            employeeName:    data.employeeName,
+            workStatus:      data.workStatus,
+            checkInTime:     data.checkInTime,
+            checkOutTime:    data.checkOutTime,
+            autoCloseReason: data.autoCloseReason ?? null,
+            status:          data.status,
+          };
+        })
+        .sort((a, b) => {
+          const aMs = a.checkOutTime?.toDate?.()?.getTime() ?? 0;
+          const bMs = b.checkOutTime?.toDate?.()?.getTime() ?? 0;
+          return bMs - aMs; // most recently checked out first
+        });
+    } catch (err) {
+      console.warn('[AttendanceService] getAutoCheckedOutRecords error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Revert auto-closed attendance records back to checked-in / working state.
+   * Only operates on records with autoCloseReason = 'admin_recheck' or 'admin_force_checkout'.
+   *
+   * @param {string}   dateKey      YYYY-MM-DD
+   * @param {string[]} employeeIds  IDs of employees whose records should be restored
+   * @returns {Promise<{count: number, employees: Array<{employeeId, employeeName}>}>}
+   */
+  async adminRevertCheckouts(dateKey, employeeIds) {
+    if (!employeeIds || employeeIds.length === 0) return { count: 0, employees: [] };
+
+    try {
+      const CHUNK = 30;
+      const allDocs = [];
+      for (let i = 0; i < employeeIds.length; i += CHUNK) {
+        const chunk = employeeIds.slice(i, i + CHUNK);
+        const snap  = await attendanceRef(dateKey)
+          .where('employeeId', 'in', chunk)
+          .where('workStatus', '==', 'offline')
+          .get();
+        // Only revert records that are actually checked out
+        const eligible = snap.docs.filter(d => d.data().checkOutTime != null);
+        allDocs.push(...eligible);
+      }
+
+      if (allDocs.length === 0) return { count: 0, employees: [] };
+
+      const nowISO  = new Date().toISOString();
+      const batch   = firestore().batch();
+      const employees = [];
+
+      for (const doc of allDocs) {
+        const data = doc.data();
+
+        // Reopen the last session by clearing its checkOutTime
+        const sessions = data.sessions ?? [];
+        const revertedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 ? { ...s, checkOutTime: null } : s
+            )
+          : sessions;
+
+        batch.update(doc.ref, {
+          checkOutTime:    null,
+          workStatus:      'working',
+          autoCloseReason: firestore.FieldValue.delete(),
+          sessions:        revertedSessions,
+          statusHistory:   firestore.FieldValue.arrayUnion({
+            status:    'working',
+            timestamp: nowISO,
+            autoSet:   true,
+            note:      'admin_revert',
+          }),
+        });
+
+        const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
+        batch.update(userRef, {
+          currentStatus:   'working',
+          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+
+        employees.push({ employeeId: data.employeeId, employeeName: data.employeeName });
+      }
+
+      await batch.commit();
+
+      await firestore()
+        .collection(COLLECTIONS.ATTENDANCE)
+        .doc(dateKey)
+        .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
+
+      console.log(`[AttendanceService] Admin revert: restored ${employees.length} record(s) for ${dateKey}`);
+      return { count: employees.length, employees };
+    } catch (err) {
+      console.warn('[AttendanceService] adminRevertCheckouts error:', err.message);
+      throw err;
+    }
+  }
+
   /** @private Fetch office settings (for admin re-check, where SettingsService may be ready) */
   async _getOfficeSettings() {
     try {

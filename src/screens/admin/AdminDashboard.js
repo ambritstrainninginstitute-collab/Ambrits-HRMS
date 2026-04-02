@@ -56,6 +56,7 @@ const AdminDashboard = () => {
   const [activeFilter, setActiveFilter] = useState('all');
   const [employeeMap, setEmployeeMap]   = useState({});
   const [refreshing, setRefreshing]     = useState(false);
+  const [requestBadge, setRequestBadge] = useState(0);
 
   // Pulse animation for beacon indicator
   const pulse = useRef(new Animated.Value(1)).current;
@@ -79,6 +80,16 @@ const AdminDashboard = () => {
   useEffect(() => {
     if (profile?.id) NotificationService.init(profile.id);
   }, [profile?.id]);
+
+  // ── Request badge (pending leaves + unread alerts) ───────────────────
+  useEffect(() => {
+    let pending = 0;
+    let unread  = 0;
+    const update = () => setRequestBadge(pending + unread);
+    const unsubPending = LeaveService.subscribePendingCount(n => { pending = n; update(); });
+    const unsubAlerts  = LeaveService.subscribeUnreadAlertsCount(n => { unread  = n; update(); });
+    return () => { unsubPending(); unsubAlerts(); };
+  }, []);
 
   // ── Re-check stale open records on admin login ──────────────────────
   // Catches employees whose phone was dead or app handler failed.
@@ -404,13 +415,16 @@ const AdminDashboard = () => {
           <Text style={styles.dateText}>{formatDateLong(getTodayKey())}</Text>
         </View>
         <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={() => Alert.alert('Sign out', 'Are you sure?', [
-            { text: 'Cancel' },
-            { text: 'Sign Out', style: 'destructive', onPress: logout },
-          ])}
+          style={styles.bellBtn}
+          onPress={() => navigation.navigate('Requests')}
+          activeOpacity={0.8}
         >
-          <Text style={styles.logoutText}>Sign Out</Text>
+          <Text style={styles.bellIcon}>🔔</Text>
+          {requestBadge > 0 && (
+            <View style={styles.bellBadge}>
+              <Text style={styles.bellBadgeTxt}>{requestBadge > 99 ? '99+' : requestBadge}</Text>
+            </View>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -577,14 +591,21 @@ const styles = StyleSheet.create({
   headerProfileLabel: { fontSize: 10, color: COLORS.primary, fontWeight: '600' },
   greeting: { fontSize: 18, fontWeight: '700', color: COLORS.text },
   dateText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  logoutBtn: {
-    backgroundColor: COLORS.errorLight,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    marginLeft: 10,
+  bellBtn: { padding: 6, position: 'relative' },
+  bellIcon: { fontSize: 24 },
+  bellBadge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    backgroundColor: COLORS.error,
+    borderRadius: 9,
+    minWidth: 18,
+    height: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
   },
-  logoutText: { fontSize: 13, color: COLORS.error, fontWeight: '600' },
+  bellBadgeTxt: { fontSize: 10, fontWeight: '700', color: COLORS.white },
 
   listContent: { paddingBottom: 32 },
 

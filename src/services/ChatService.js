@@ -141,7 +141,12 @@ class ChatService {
       }
     });
 
-    await firestore().collection('conversations').doc(conversationId).update(updateData);
+    // Use set({ merge: true }) instead of update() for resiliency.
+    // This handles cases where the document might not exist yet (e.g. race condition with navigation).
+    await firestore()
+      .collection('conversations')
+      .doc(conversationId)
+      .set(updateData, { merge: true });
   }
 
   // ── Real-time listeners ──────────────────────────────────────────────

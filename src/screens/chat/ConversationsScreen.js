@@ -394,25 +394,26 @@ export default function ConversationsScreen() {
     });
   }, [navigation, isAdmin]);
 
-  const openDirectChat = useCallback(async (targetProfile) => {
-    try {
-      const convId = await ChatService.ensureConversation(
-        { id: user.uid, name: profile.name, role: profile.role, employeeId: profile.employeeId },
-        { id: targetProfile.id, name: targetProfile.name, role: targetProfile.role, employeeId: targetProfile.employeeId },
-      );
-      navigation.navigate('Chat', {
-        conversationId: convId,
-        otherName:     targetProfile.name,
-        otherRole:     targetProfile.role,
-        otherJobTitle: targetProfile.jobTitle || null,
-        otherUserId:   targetProfile.id,
-        otherUserData: targetProfile,
-        isBroadcast:   false,
-        isReadOnly:    false,
-      });
-    } catch (e) {
-      console.error('[ConversationsScreen] openDirectChat:', e);
-    }
+  const openDirectChat = useCallback((targetProfile) => {
+    // Generate the ID locally and navigate immediately (no delay)
+    const convId = ChatService.getConversationId(user.uid, targetProfile.id);
+
+    navigation.navigate('Chat', {
+      conversationId: convId,
+      otherName:     targetProfile.name,
+      otherRole:     targetProfile.role,
+      otherJobTitle: targetProfile.jobTitle || null,
+      otherUserId:   targetProfile.id,
+      otherUserData: targetProfile,
+      isBroadcast:   false,
+      isReadOnly:    false,
+    });
+
+    // Make sure the conversation document exists in Firestore (silent background call)
+    ChatService.ensureConversation(
+      { id: user.uid, name: profile.name, role: profile.role, employeeId: profile.employeeId },
+      { id: targetProfile.id, name: targetProfile.name, role: targetProfile.role, employeeId: targetProfile.employeeId },
+    ).catch(e => console.warn('[ConversationsScreen] ensureConversation:', e));
   }, [user.uid, profile, navigation]);
 
   const openEmployeeProfile = useCallback((emp) => {
