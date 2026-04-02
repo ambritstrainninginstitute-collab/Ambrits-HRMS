@@ -263,8 +263,11 @@ const EmployeeDashboard = () => {
       const rec = todayRecordRef.current;
       if (!rec || rec.checkOutTime) return;
 
-      // Confirmed if employee MANUALLY updated status after the warning fired.
-      // Ignore system-auto-set overtime — check statusHistory for manual entries.
+      // Do not auto-close if the employee confirmed presence after the warning.
+      // Two ways confirmation can happen:
+      //   1. Manual: employee explicitly updated their status (autoSet = false)
+      //   2. System overtime: the system auto-set overtime because minimum work
+      //      hours were already met — the employee is legitimately still working
       const warningFiredAt = shiftEndWarningFiredAtRef.current;
       if (warningFiredAt) {
         const history = rec.statusHistory ?? [];
@@ -273,6 +276,13 @@ const EmployeeDashboard = () => {
           return new Date(h.timestamp).getTime() > warningFiredAt;
         });
         if (manuallyConfirmed) return;
+
+        // If system auto-flagged overtime (min hours met), skip auto-close
+        const systemConfirmedOvertime = history.some((h) =>
+          h.status === 'overtime' && h.autoSet === true &&
+          new Date(h.timestamp).getTime() > warningFiredAt,
+        );
+        if (systemConfirmedOvertime) return;
       }
 
       // Auto-close the record

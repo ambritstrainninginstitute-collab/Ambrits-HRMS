@@ -126,13 +126,28 @@ async function handleShiftEndDeadline(employeeId, dateKey) {
   // Check if any status was updated AFTER the warning fired
   if (warningMs > 0) {
     const history = data.statusHistory ?? [];
-    const confirmedAfterWarning = history.some((h) => {
+
+    // A manual status update (non-autoSet) after the warning = employee confirmed presence
+    const manuallyConfirmed = history.some((h) => {
       if (h.status === 'offline') return false;
-      if (h.autoSet) return false; // ignore system-generated status changes
+      if (h.autoSet) return false;
       return new Date(h.timestamp).getTime() > warningMs;
     });
-    if (confirmedAfterWarning) {
-      console.log('[BgHandler] deadline: employee confirmed after warning, skipping auto-close');
+    if (manuallyConfirmed) {
+      console.log('[BgHandler] deadline: employee manually confirmed after warning, skipping auto-close');
+      return;
+    }
+
+    // If the system itself auto-set the employee to OVERTIME after the warning,
+    // that means they already met the minimum work-hours requirement and are
+    // legitimately still at the office. Do NOT auto-close them in this case —
+    // they should stay checked-in until they manually check out.
+    const systemConfirmedOvertime = history.some((h) =>
+      h.status === 'overtime' && h.autoSet === true &&
+      new Date(h.timestamp).getTime() > warningMs,
+    );
+    if (systemConfirmedOvertime) {
+      console.log('[BgHandler] deadline: system auto-confirmed overtime (min hours met), skipping auto-close');
       return;
     }
   }
