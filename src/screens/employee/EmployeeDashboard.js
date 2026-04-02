@@ -214,7 +214,20 @@ const EmployeeDashboard = () => {
 
     const msUntilShiftEnd  = shiftEnd.getTime()  - now.getTime();
     const msUntilOvertime  = overtimeAt.getTime() - now.getTime();
-    const deadlineMs       = shiftEnd.getTime()  + 60 * 60 * 1000; // shiftEnd + 1h
+    // Deadline = overtimeAt + 1h  (= max(shiftEnd, checkIn+minWorkHours) + 1h).
+    //
+    // This is the critical fix: admin sets minWorkHours = 9. For a 10:54 AM
+    // check-in, overtimeAt = 7:54 PM, so the deadline fires at 8:54 PM — AFTER
+    // the employee has had a chance to reach minimum hours and get auto-flagged
+    // as overtime. The old code used shiftEnd+1h (7:00 PM) which fired before
+    // the employee could ever hit their minimum hours, making minWorkHours
+    // effectively ignored for late check-ins.
+    //
+    // When overtime can't fire today (extreme late check-in, e.g. 4 PM + 9h =
+    // 1 AM), fall back to shiftEnd+1h so the record is still eventually closed.
+    const deadlineMs = canSetOvertimeToday
+      ? overtimeAt.getTime() + 60 * 60 * 1000   // respects minWorkHours
+      : shiftEnd.getTime()  + 60 * 60 * 1000;   // fallback: past-midnight overtime
     const msUntilDeadline  = deadlineMs - now.getTime();
     const firstName        = profileRef.current?.name?.split(' ')[0] ?? 'there';
 
