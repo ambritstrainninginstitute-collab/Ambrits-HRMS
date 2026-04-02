@@ -92,6 +92,11 @@ const RolePickerModal = ({ visible, onClose, onSelect }) => (
   </Modal>
 );
 
+// ── Schedule constants (reused in registration modal) ────────────────────────
+const SCHED_GRACE_OPTIONS    = [0, 5, 10, 15, 20, 30];
+const SCHED_MIN_WORK_OPTIONS = [4, 5, 6, 7, 8, 9, 10];
+const padH = (n) => String(parseInt(n, 10) || 0).padStart(2, '0');
+
 // ── Registration Form Modal ───────────────────────────────────────────
 const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
   const { adminCreateUser } = useAuth();
@@ -107,12 +112,25 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
   const [showConfirm, setShowConfirm]   = useState(false);
   const [loading, setLoading]     = useState(false);
 
+  // Work schedule (employee only — admins always use global settings)
+  const [useCustomSched, setUseCustomSched]   = useState(false);
+  const [schStartHour,   setSchStartHour]     = useState('9');
+  const [schStartMin,    setSchStartMin]      = useState('0');
+  const [schEndHour,     setSchEndHour]       = useState('18');
+  const [schEndMin,      setSchEndMin]        = useState('0');
+  const [schGrace,       setSchGrace]         = useState(15);
+  const [schMinHours,    setSchMinHours]      = useState(8);
+
   const isAdmin = role === ROLES.ADMIN;
 
   const reset = () => {
     setName(''); setEmail(''); setPassword(''); setConfirmPw('');
     setPhone(''); setJobTitle(''); setDept('');
     setShowPassword(false); setShowConfirm(false);
+    setUseCustomSched(false);
+    setSchStartHour('9'); setSchStartMin('0');
+    setSchEndHour('18'); setSchEndMin('0');
+    setSchGrace(15); setSchMinHours(8);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -130,9 +148,31 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
       Alert.alert('Password Mismatch', 'Passwords do not match.');
       return;
     }
+
+    // Validate custom schedule if enabled
+    let workSchedule = { useCustomSchedule: false };
+    if (!isAdmin && useCustomSched) {
+      const sh = parseInt(schStartHour, 10);
+      const sm = parseInt(schStartMin,  10);
+      const eh = parseInt(schEndHour,   10);
+      const em = parseInt(schEndMin,    10);
+      if (isNaN(sh) || sh < 0 || sh > 23) { Alert.alert('Invalid Schedule', 'Start hour must be 0–23.'); return; }
+      if (isNaN(sm) || sm < 0 || sm > 59) { Alert.alert('Invalid Schedule', 'Start minute must be 0–59.'); return; }
+      if (isNaN(eh) || eh < 0 || eh > 23) { Alert.alert('Invalid Schedule', 'End hour must be 0–23.'); return; }
+      if (isNaN(em) || em < 0 || em > 59) { Alert.alert('Invalid Schedule', 'End minute must be 0–59.'); return; }
+      if (sh * 60 + sm >= eh * 60 + em)   { Alert.alert('Invalid Schedule', 'Start time must be before end time.'); return; }
+      workSchedule = {
+        useCustomSchedule: true,
+        startHour: sh, startMinute: sm,
+        endHour: eh,   endMinute: em,
+        lateGraceMinutes: schGrace,
+        minWorkHours: schMinHours,
+      };
+    }
+
     setLoading(true);
     try {
-      await adminCreateUser({ name, email, password, phone, jobTitle, department, role });
+      await adminCreateUser({ name, email, password, phone, jobTitle, department, role, workSchedule });
       reset();
       onSuccess(role);
     } catch (err) {
@@ -268,6 +308,136 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
                 onChangeText={setPhone}
                 keyboardType="phone-pad"
               />
+
+              {/* Work Schedule — only shown when creating an Employee account */}
+              {!isAdmin && (
+                <>
+                  <View style={[styles.sectionLabel, { marginTop: 8 }]}>
+                    <Text style={styles.sectionLabelTxt}>WORK SCHEDULE</Text>
+                  </View>
+
+                  {/* Toggle row */}
+                  <TouchableOpacity
+                    style={regSchedStyles.toggleRow}
+                    onPress={() => setUseCustomSched(v => !v)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={regSchedStyles.toggleLabel}>Custom Schedule</Text>
+                      <Text style={regSchedStyles.toggleSub}>
+                        {useCustomSched
+                          ? 'Enter custom shift times below'
+                          : 'Will use the global office hours'}
+                      </Text>
+                    </View>
+                    <View style={[regSchedStyles.pill, useCustomSched && regSchedStyles.pillOn]}>
+                      <View style={[regSchedStyles.thumb, useCustomSched && regSchedStyles.thumbOn]} />
+                    </View>
+                  </TouchableOpacity>
+
+                  {useCustomSched && (
+                    <>
+                      {/* Start time */}
+                      <Text style={regSchedStyles.timeLabel}>Shift Start Time</Text>
+                      <View style={regSchedStyles.timeRow}>
+                        <View style={regSchedStyles.timeField}>
+                          <Text style={regSchedStyles.timeFieldLbl}>Hour (0–23)</Text>
+                          <TextInput
+                            style={regSchedStyles.timeInput}
+                            value={schStartHour}
+                            onChangeText={setSchStartHour}
+                            keyboardType="number-pad"
+                            maxLength={2}
+                            placeholder="9"
+                            placeholderTextColor={COLORS.textMuted}
+                          />
+                        </View>
+                        <Text style={regSchedStyles.timeSep}>:</Text>
+                        <View style={regSchedStyles.timeField}>
+                          <Text style={regSchedStyles.timeFieldLbl}>Min (0–59)</Text>
+                          <TextInput
+                            style={regSchedStyles.timeInput}
+                            value={schStartMin}
+                            onChangeText={setSchStartMin}
+                            keyboardType="number-pad"
+                            maxLength={2}
+                            placeholder="0"
+                            placeholderTextColor={COLORS.textMuted}
+                          />
+                        </View>
+                        <Text style={regSchedStyles.timePreview}>
+                          {`${padH(schStartHour)}:${padH(schStartMin)}`}
+                        </Text>
+                      </View>
+
+                      {/* End time */}
+                      <Text style={regSchedStyles.timeLabel}>Shift End Time</Text>
+                      <View style={regSchedStyles.timeRow}>
+                        <View style={regSchedStyles.timeField}>
+                          <Text style={regSchedStyles.timeFieldLbl}>Hour (0–23)</Text>
+                          <TextInput
+                            style={regSchedStyles.timeInput}
+                            value={schEndHour}
+                            onChangeText={setSchEndHour}
+                            keyboardType="number-pad"
+                            maxLength={2}
+                            placeholder="18"
+                            placeholderTextColor={COLORS.textMuted}
+                          />
+                        </View>
+                        <Text style={regSchedStyles.timeSep}>:</Text>
+                        <View style={regSchedStyles.timeField}>
+                          <Text style={regSchedStyles.timeFieldLbl}>Min (0–59)</Text>
+                          <TextInput
+                            style={regSchedStyles.timeInput}
+                            value={schEndMin}
+                            onChangeText={setSchEndMin}
+                            keyboardType="number-pad"
+                            maxLength={2}
+                            placeholder="0"
+                            placeholderTextColor={COLORS.textMuted}
+                          />
+                        </View>
+                        <Text style={regSchedStyles.timePreview}>
+                          {`${padH(schEndHour)}:${padH(schEndMin)}`}
+                        </Text>
+                      </View>
+
+                      {/* Grace period */}
+                      <Text style={regSchedStyles.timeLabel}>Late Grace Period</Text>
+                      <View style={regSchedStyles.chipRow}>
+                        {SCHED_GRACE_OPTIONS.map(g => (
+                          <TouchableOpacity
+                            key={g}
+                            style={[regSchedStyles.chip, schGrace === g && regSchedStyles.chipActive]}
+                            onPress={() => setSchGrace(g)}
+                          >
+                            <Text style={[regSchedStyles.chipTxt, schGrace === g && regSchedStyles.chipTxtActive]}>
+                              {g === 0 ? 'None' : `${g}m`}
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+
+                      {/* Min work hours */}
+                      <Text style={regSchedStyles.timeLabel}>Minimum Work Hours</Text>
+                      <View style={regSchedStyles.chipRow}>
+                        {SCHED_MIN_WORK_OPTIONS.map(h => (
+                          <TouchableOpacity
+                            key={h}
+                            style={[regSchedStyles.chip, schMinHours === h && regSchedStyles.chipActive]}
+                            onPress={() => setSchMinHours(h)}
+                          >
+                            <Text style={[regSchedStyles.chipTxt, schMinHours === h && regSchedStyles.chipTxtActive]}>
+                              {h}h
+                            </Text>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </>
+                  )}
+                </>
+              )}
 
               {/* Submit */}
               <TouchableOpacity
@@ -821,6 +991,29 @@ const styles = StyleSheet.create({
   submitBtnTxt: { color: COLORS.white, fontSize: 16, fontWeight: '700' },
   cancelBtn: { alignItems: 'center', paddingVertical: 14 },
   cancelBtnTxt: { fontSize: 15, color: COLORS.textSecondary, fontWeight: '600' },
+});
+
+// Styles scoped to the schedule section inside RegistrationModal
+const regSchedStyles = StyleSheet.create({
+  toggleRow:   { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.background, borderRadius: 12, padding: 14, marginBottom: 16, gap: 12 },
+  toggleLabel: { fontSize: 14, fontWeight: '700', color: COLORS.text, marginBottom: 2 },
+  toggleSub:   { fontSize: 12, color: COLORS.textSecondary },
+  pill:        { width: 44, height: 26, borderRadius: 13, backgroundColor: COLORS.border, justifyContent: 'center', paddingHorizontal: 3 },
+  pillOn:      { backgroundColor: COLORS.primary },
+  thumb:       { width: 20, height: 20, borderRadius: 10, backgroundColor: COLORS.white, elevation: 2, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+  thumbOn:     { alignSelf: 'flex-end' },
+  timeLabel:   { fontSize: 12, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8, marginTop: 4 },
+  timeRow:     { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 14 },
+  timeField:   { flex: 1 },
+  timeFieldLbl:{ fontSize: 10, color: COLORS.textMuted, fontWeight: '600', marginBottom: 4 },
+  timeInput:   { borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 10, paddingHorizontal: 10, fontSize: 18, fontWeight: '700', color: COLORS.text, height: 48, backgroundColor: COLORS.background, textAlign: 'center' },
+  timeSep:     { fontSize: 22, fontWeight: '700', color: COLORS.textMuted, paddingBottom: 10 },
+  timePreview: { fontSize: 15, fontWeight: '800', color: COLORS.primary, paddingBottom: 10, minWidth: 48, textAlign: 'right' },
+  chipRow:     { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 },
+  chip:        { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.background },
+  chipActive:    { borderColor: COLORS.primary, backgroundColor: COLORS.primaryLight },
+  chipTxt:       { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary },
+  chipTxtActive: { color: COLORS.primary, fontWeight: '700' },
 });
 
 export default EmployeeManagement;

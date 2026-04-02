@@ -134,7 +134,7 @@ export const AuthProvider = ({ children }) => {
 
   // Creates a new user account without signing out the current admin.
   // Uses the Firebase Auth REST API so the client session is unaffected.
-  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role }) => {
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
     const API_KEY = 'AIzaSyBaawl25g9st1_yRRmspX8Kknx7qQSaH6M';
     const response = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
@@ -172,6 +172,11 @@ export const AuthProvider = ({ children }) => {
       jobTitle: jobTitle?.trim() || null,
       department: department?.trim() || null,
       fcmToken: null,
+      // Persist the work schedule chosen during registration.
+      // For admins this is always { useCustomSchedule: false } (they don't
+      // have attendance records). For employees the admin may have set a
+      // custom schedule at registration time; fall back to global otherwise.
+      workSchedule: workSchedule ?? { useCustomSchedule: false },
       createdAt: firestore.FieldValue.serverTimestamp(),
     });
   };

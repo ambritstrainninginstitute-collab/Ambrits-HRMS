@@ -976,6 +976,39 @@ const EmployeeDashboard = () => {
           ))}
         </View>
 
+        {/* Your Schedule card — read-only view of effective office timings */}
+        {(() => {
+          const sched = SettingsService.getSettingsForUser(profile);
+          const isCustom = profile?.workSchedule?.useCustomSchedule === true;
+          const p2 = (n) => String(n ?? 0).padStart(2, '0');
+          return (
+            <View style={styles.infoCard}>
+              <View style={styles.schedCardHeader}>
+                <Text style={[styles.infoTitle, { marginBottom: 0 }]}>Your Schedule</Text>
+                {isCustom && (
+                  <View style={styles.schedCustomBadge}>
+                    <Text style={styles.schedCustomTxt}>Custom</Text>
+                  </View>
+                )}
+              </View>
+              {[
+                { label: 'Shift Start', val: `${p2(sched.startHour)}:${p2(sched.startMinute)}` },
+                { label: 'Shift End',   val: `${p2(sched.endHour)}:${p2(sched.endMinute)}` },
+                { label: 'Late Grace',  val: `${sched.lateGraceMinutes} min` },
+                { label: 'Min Hours',   val: `${sched.minWorkHours}h` },
+              ].map(({ label, val }) => (
+                <View key={label} style={styles.infoRow}>
+                  <Text style={styles.infoLabel}>{label}</Text>
+                  <Text style={[styles.infoVal, { color: COLORS.primary }]}>{val}</Text>
+                </View>
+              ))}
+              {!isCustom && (
+                <Text style={styles.schedGlobalNote}>These are the global office hours set by your admin.</Text>
+              )}
+            </View>
+          );
+        })()}
+
       </ScrollView>
 
       {/* ── Leave Request Modal ──────────────────────────────────────── */}
@@ -1241,6 +1274,12 @@ const styles = StyleSheet.create({
   },
   infoLabel: { fontSize: 13, color: COLORS.textSecondary },
   infoVal: { fontSize: 13, fontWeight: '600', color: COLORS.text, maxWidth: '55%', textAlign: 'right' },
+
+  // Schedule card extras
+  schedCardHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  schedCustomBadge: { backgroundColor: COLORS.primaryLight, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: COLORS.primary + '40' },
+  schedCustomTxt:   { fontSize: 10, fontWeight: '800', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  schedGlobalNote:  { fontSize: 11, color: COLORS.textMuted, marginTop: 8, fontStyle: 'italic' },
 
   // Leave request banner
   leaveBanner: {
