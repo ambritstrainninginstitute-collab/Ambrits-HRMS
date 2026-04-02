@@ -36,7 +36,16 @@ class AttendanceService {
    * - First check-in of the day → create new record
    * - Already has a record (checked in or checked out) → no-op
    */
-  async markCheckIn(employeeId, employeeName, beaconDeviceId, rssi) {
+  /**
+   * @param {string}      employeeId
+   * @param {string}      employeeName
+   * @param {string}      beaconDeviceId
+   * @param {number}      rssi
+   * @param {object|null} userProfile  Pass the employee's Firestore profile so
+   *                                   per-user office schedule overrides apply.
+   *                                   Falls back to global settings when null.
+   */
+  async markCheckIn(employeeId, employeeName, beaconDeviceId, rssi, userProfile = null) {
     const dateKey = getTodayKey();
     const ref = attendanceRef(dateKey);
     const nowISO = new Date().toISOString();
@@ -53,7 +62,7 @@ class AttendanceService {
 
     // ── First check-in of the day ────────────────────────────────────────
     const now = new Date();
-    const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
+    const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettingsForUser(userProfile);
     const lateThresholdMinutes = startHour * 60 + startMinute + lateGraceMinutes;
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
     const status = nowMinutes > lateThresholdMinutes
@@ -111,8 +120,12 @@ class AttendanceService {
 
   /**
    * Mark check-out. Closes the active session and appends to statusHistory.
+   *
+   * @param {string}      employeeId
+   * @param {object|null} userProfile  Pass the employee's Firestore profile so
+   *                                   per-user office schedule overrides apply.
    */
-  async markCheckOut(employeeId) {
+  async markCheckOut(employeeId, userProfile = null) {
     const dateKey = getTodayKey();
     const ref = attendanceRef(dateKey);
     const nowISO = new Date().toISOString();
@@ -129,7 +142,7 @@ class AttendanceService {
     const data = doc.data();
 
     // ── Checkout alerts ──────────────────────────────────────────────────
-    const { endHour, endMinute } = SettingsService.getSettings();
+    const { endHour, endMinute } = SettingsService.getSettingsForUser(userProfile);
     const now          = new Date();
     const nowMins      = now.getHours() * 60 + now.getMinutes();
     const officeEndMin = endHour * 60 + endMinute;

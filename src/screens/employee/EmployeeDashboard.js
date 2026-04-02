@@ -177,7 +177,8 @@ const EmployeeDashboard = () => {
     if (!todayRecord?.checkInTime || todayRecord.checkOutTime) return;
     if (shiftEndScheduledRef.current) return;
 
-    const { endHour, endMinute, minWorkHours } = SettingsService.getSettings();
+    // Use per-user schedule if the employee has a custom one, otherwise global
+    const { endHour, endMinute, minWorkHours } = SettingsService.getSettingsForUser(profileRef.current);
     const now = new Date();
 
     // Shift end time for today
@@ -513,6 +514,7 @@ const EmployeeDashboard = () => {
         profile?.name,
         deviceId,
         rssi,
+        profile,   // pass profile so per-user schedule is used for late detection
       );
 
       if (!result.alreadyCheckedIn) {
@@ -609,7 +611,7 @@ const EmployeeDashboard = () => {
             if (shiftEndTimerRef.current) { clearTimeout(shiftEndTimerRef.current); shiftEndTimerRef.current = null; }
             if (deadlineTimerRef.current) { clearTimeout(deadlineTimerRef.current); deadlineTimerRef.current = null; }
 
-            await AttendanceService.markCheckOut(profile.id);
+            await AttendanceService.markCheckOut(profile.id, profile);
             await stopScan();
             const coTimeStr = formatTime(new Date());
             const firstName = profile?.name?.split(' ')[0] ?? 'there';

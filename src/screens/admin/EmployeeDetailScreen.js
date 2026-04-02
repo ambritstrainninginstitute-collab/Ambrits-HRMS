@@ -188,6 +188,270 @@ function buildTimeline(item) {
   return events;
 }
 
+// ── Work Schedule Modal ───────────────────────────────────────────────────────
+
+const GRACE_OPTIONS    = [0, 5, 10, 15, 20, 30];
+const MIN_WORK_OPTIONS = [4, 5, 6, 7, 8, 9, 10];
+
+const DEFAULT_SCHEDULE = {
+  useCustomSchedule: false,
+  startHour: 9, startMinute: 0,
+  endHour: 18,  endMinute: 0,
+  lateGraceMinutes: 15,
+  minWorkHours: 8,
+};
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtScheduleTime(h, m) { return `${pad(h)}:${pad(m)}`; }
+
+const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, onSave }) => {
+  const merged = { ...DEFAULT_SCHEDULE, ...globalSettings, ...(currentSchedule?.useCustomSchedule ? currentSchedule : {}) };
+
+  const [useCustom,  setUseCustom]  = useState(merged.useCustomSchedule);
+  const [startHour,  setStartHour]  = useState(String(merged.startHour));
+  const [startMin,   setStartMin]   = useState(String(merged.startMinute));
+  const [endHour,    setEndHour]    = useState(String(merged.endHour));
+  const [endMin,     setEndMin]     = useState(String(merged.endMinute));
+  const [grace,      setGrace]      = useState(merged.lateGraceMinutes);
+  const [minHours,   setMinHours]   = useState(merged.minWorkHours);
+  const [saving,     setSaving]     = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      const m2 = { ...DEFAULT_SCHEDULE, ...globalSettings, ...(currentSchedule?.useCustomSchedule ? currentSchedule : {}) };
+      setUseCustom(currentSchedule?.useCustomSchedule ?? false);
+      setStartHour(String(m2.startHour));
+      setStartMin(String(m2.startMinute));
+      setEndHour(String(m2.endHour));
+      setEndMin(String(m2.endMinute));
+      setGrace(m2.lateGraceMinutes);
+      setMinHours(m2.minWorkHours);
+    }
+  }, [visible, currentSchedule, globalSettings]);
+
+  const handleSave = async () => {
+    const sh = parseInt(startHour, 10);
+    const sm = parseInt(startMin, 10);
+    const eh = parseInt(endHour, 10);
+    const em = parseInt(endMin, 10);
+    if (isNaN(sh) || sh < 0 || sh > 23) { Alert.alert('Invalid Input', 'Start hour must be 0–23.'); return; }
+    if (isNaN(sm) || sm < 0 || sm > 59) { Alert.alert('Invalid Input', 'Start minute must be 0–59.'); return; }
+    if (isNaN(eh) || eh < 0 || eh > 23) { Alert.alert('Invalid Input', 'End hour must be 0–23.'); return; }
+    if (isNaN(em) || em < 0 || em > 59) { Alert.alert('Invalid Input', 'End minute must be 0–59.'); return; }
+    if (sh * 60 + sm >= eh * 60 + em)   { Alert.alert('Invalid Input', 'Start time must be before end time.'); return; }
+
+    setSaving(true);
+    try {
+      await onSave({
+        useCustomSchedule: useCustom,
+        startHour: sh, startMinute: sm,
+        endHour: eh,   endMinute: em,
+        lateGraceMinutes: grace,
+        minWorkHours: minHours,
+      });
+      onClose();
+    } catch (err) {
+      Alert.alert('Save Failed', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <TouchableOpacity style={wsStyles.overlay} activeOpacity={1} onPress={onClose}>
+          <TouchableOpacity style={wsStyles.sheet} activeOpacity={1} onPress={() => {}}>
+            <View style={wsStyles.header}>
+              <Text style={wsStyles.title}>Work Schedule</Text>
+              <TouchableOpacity onPress={onClose} style={wsStyles.closeBtn}>
+                <Text style={wsStyles.closeTxt}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {/* Global fallback note */}
+              <View style={wsStyles.noteBox}>
+                <Text style={wsStyles.noteTxt}>
+                  When disabled, this employee uses the global office hours set in Admin Settings.
+                </Text>
+              </View>
+
+              {/* Toggle */}
+              <TouchableOpacity
+                style={wsStyles.toggleRow}
+                onPress={() => setUseCustom(v => !v)}
+                activeOpacity={0.8}
+              >
+                <View style={wsStyles.toggleInfo}>
+                  <Text style={wsStyles.toggleLabel}>Custom Schedule</Text>
+                  <Text style={wsStyles.toggleSub}>
+                    {useCustom ? 'Using individual timings below' : 'Using global office timings'}
+                  </Text>
+                </View>
+                <View style={[wsStyles.togglePill, useCustom && wsStyles.togglePillOn]}>
+                  <View style={[wsStyles.toggleThumb, useCustom && wsStyles.toggleThumbOn]} />
+                </View>
+              </TouchableOpacity>
+
+              {useCustom && (
+                <>
+                  {/* Start time */}
+                  <Text style={wsStyles.sectionLabel}>Shift Start Time</Text>
+                  <View style={wsStyles.timeRow}>
+                    <View style={wsStyles.timeField}>
+                      <Text style={wsStyles.timeFieldLabel}>Hour (0–23)</Text>
+                      <TextInput
+                        style={wsStyles.timeInput}
+                        value={startHour}
+                        onChangeText={setStartHour}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        placeholder="9"
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+                    <Text style={wsStyles.timeSep}>:</Text>
+                    <View style={wsStyles.timeField}>
+                      <Text style={wsStyles.timeFieldLabel}>Minute (0–59)</Text>
+                      <TextInput
+                        style={wsStyles.timeInput}
+                        value={startMin}
+                        onChangeText={setStartMin}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        placeholder="0"
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+                    <Text style={wsStyles.timePreview}>
+                      {fmtScheduleTime(parseInt(startHour, 10) || 0, parseInt(startMin, 10) || 0)}
+                    </Text>
+                  </View>
+
+                  {/* End time */}
+                  <Text style={wsStyles.sectionLabel}>Shift End Time</Text>
+                  <View style={wsStyles.timeRow}>
+                    <View style={wsStyles.timeField}>
+                      <Text style={wsStyles.timeFieldLabel}>Hour (0–23)</Text>
+                      <TextInput
+                        style={wsStyles.timeInput}
+                        value={endHour}
+                        onChangeText={setEndHour}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        placeholder="18"
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+                    <Text style={wsStyles.timeSep}>:</Text>
+                    <View style={wsStyles.timeField}>
+                      <Text style={wsStyles.timeFieldLabel}>Minute (0–59)</Text>
+                      <TextInput
+                        style={wsStyles.timeInput}
+                        value={endMin}
+                        onChangeText={setEndMin}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                        placeholder="0"
+                        placeholderTextColor={COLORS.textMuted}
+                      />
+                    </View>
+                    <Text style={wsStyles.timePreview}>
+                      {fmtScheduleTime(parseInt(endHour, 10) || 0, parseInt(endMin, 10) || 0)}
+                    </Text>
+                  </View>
+
+                  {/* Grace period */}
+                  <Text style={wsStyles.sectionLabel}>Late Grace Period</Text>
+                  <View style={wsStyles.chipRow}>
+                    {GRACE_OPTIONS.map(g => (
+                      <TouchableOpacity
+                        key={g}
+                        style={[wsStyles.chip, grace === g && wsStyles.chipActive]}
+                        onPress={() => setGrace(g)}
+                      >
+                        <Text style={[wsStyles.chipTxt, grace === g && wsStyles.chipTxtActive]}>
+                          {g === 0 ? 'None' : `${g} min`}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  {/* Minimum work hours */}
+                  <Text style={wsStyles.sectionLabel}>Minimum Work Hours</Text>
+                  <View style={wsStyles.chipRow}>
+                    {MIN_WORK_OPTIONS.map(h => (
+                      <TouchableOpacity
+                        key={h}
+                        style={[wsStyles.chip, minHours === h && wsStyles.chipActive]}
+                        onPress={() => setMinHours(h)}
+                      >
+                        <Text style={[wsStyles.chipTxt, minHours === h && wsStyles.chipTxtActive]}>
+                          {h}h
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[wsStyles.saveBtn, saving && { opacity: 0.7 }]}
+                onPress={handleSave}
+                disabled={saving}
+              >
+                {saving
+                  ? <ActivityIndicator color={COLORS.white} />
+                  : <Text style={wsStyles.saveBtnTxt}>Save Schedule</Text>
+                }
+              </TouchableOpacity>
+              <TouchableOpacity style={wsStyles.cancelLink} onPress={onClose}>
+                <Text style={wsStyles.cancelLinkTxt}>Cancel</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+};
+
+const wsStyles = StyleSheet.create({
+  overlay:    { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  sheet:      { backgroundColor: COLORS.card, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24, maxHeight: '90%' },
+  header:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  title:      { fontSize: 20, fontWeight: '800', color: COLORS.text },
+  closeBtn:   { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
+  closeTxt:   { fontSize: 14, color: COLORS.textSecondary, fontWeight: '700' },
+  noteBox:    { backgroundColor: COLORS.primaryLight ?? '#EFF6FF', borderRadius: 10, padding: 12, marginBottom: 16 },
+  noteTxt:    { fontSize: 12, color: COLORS.primary, fontWeight: '500', lineHeight: 17 },
+  toggleRow:  { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.background, borderRadius: 14, padding: 14, marginBottom: 20, gap: 12 },
+  toggleInfo: { flex: 1 },
+  toggleLabel:{ fontSize: 15, fontWeight: '700', color: COLORS.text },
+  toggleSub:  { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  togglePill: { width: 44, height: 26, borderRadius: 13, backgroundColor: COLORS.border, justifyContent: 'center', paddingHorizontal: 3 },
+  togglePillOn:  { backgroundColor: COLORS.primary },
+  toggleThumb:   { width: 20, height: 20, borderRadius: 10, backgroundColor: COLORS.white, elevation: 2, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+  toggleThumbOn: { alignSelf: 'flex-end' },
+  sectionLabel:  { fontSize: 12, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, marginTop: 4 },
+  timeRow:  { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 18 },
+  timeField:{ flex: 1 },
+  timeFieldLabel: { fontSize: 10, color: COLORS.textMuted, fontWeight: '600', marginBottom: 4 },
+  timeInput:{ borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 10, paddingHorizontal: 12, fontSize: 18, fontWeight: '700', color: COLORS.text, height: 48, backgroundColor: COLORS.background, textAlign: 'center' },
+  timeSep:  { fontSize: 22, fontWeight: '700', color: COLORS.textMuted, paddingBottom: 10 },
+  timePreview: { fontSize: 16, fontWeight: '800', color: COLORS.primary, paddingBottom: 10, minWidth: 50, textAlign: 'right' },
+  chipRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  chip:     { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.background },
+  chipActive:    { borderColor: COLORS.primary, backgroundColor: COLORS.primaryLight ?? '#EFF6FF' },
+  chipTxt:       { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  chipTxtActive: { color: COLORS.primary, fontWeight: '700' },
+  saveBtn:       { backgroundColor: COLORS.primary, paddingVertical: 15, borderRadius: 14, alignItems: 'center', marginTop: 6, elevation: 4, shadowColor: COLORS.primary, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  saveBtnTxt:    { color: COLORS.white, fontSize: 16, fontWeight: '700' },
+  cancelLink:    { alignItems: 'center', paddingVertical: 14 },
+  cancelLinkTxt: { fontSize: 15, color: COLORS.textSecondary, fontWeight: '600' },
+});
+
 // ── Edit Modal ────────────────────────────────────────────────────────────────
 const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
   const [name, setName]         = useState(employee?.name || '');
@@ -346,6 +610,15 @@ const EmployeeDetailScreen = () => {
   const [expandedId, setExpandedId] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const [scheduleModalVisible, setScheduleModalVisible] = useState(false);
+  const [globalSettings, setGlobalSettings] = useState(null);
+
+  // Load global office settings once (needed as baseline for schedule modal)
+  useEffect(() => {
+    firestore().collection('config').doc('officeSettings').get()
+      .then(doc => { if (doc.exists) setGlobalSettings(doc.data()); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!employeeId) return;
@@ -427,6 +700,13 @@ const EmployeeDetailScreen = () => {
       console.error('[EmployeeDetail] Update error:', err);
       throw err;
     }
+  };
+
+  const handleUpdateSchedule = async (schedule) => {
+    await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({ workSchedule: schedule });
+    Alert.alert('Saved', schedule.useCustomSchedule
+      ? 'Custom work schedule applied.'
+      : 'Reverted to global office hours.');
   };
 
   // ── Render each day card ────────────────────────────────────────────────────
@@ -681,6 +961,54 @@ const EmployeeDetailScreen = () => {
               </View>
             </View>
 
+            {/* Work Schedule card (admin only) */}
+            {isAdmin && (
+              <View style={styles.summaryCard}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <Text style={styles.summaryTitle}>Work Schedule</Text>
+                  <TouchableOpacity
+                    style={styles.editBtnHeader}
+                    onPress={() => setScheduleModalVisible(true)}
+                  >
+                    <Text style={styles.editBtnTextHeader}>Manage</Text>
+                  </TouchableOpacity>
+                </View>
+                {(() => {
+                  const ws = employeeProfile?.workSchedule;
+                  if (ws?.useCustomSchedule) {
+                    return (
+                      <View style={{ gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.primary }} />
+                          <Text style={{ fontSize: 13, color: COLORS.primary, fontWeight: '700' }}>Custom schedule active</Text>
+                        </View>
+                        <Text style={{ fontSize: 13, color: COLORS.text }}>
+                          {`${pad(ws.startHour)}:${pad(ws.startMinute ?? 0)}  –  ${pad(ws.endHour)}:${pad(ws.endMinute ?? 0)}`}
+                        </Text>
+                        <Text style={{ fontSize: 12, color: COLORS.textSecondary }}>
+                          {`Grace: ${ws.lateGraceMinutes ?? 15} min  ·  Min hours: ${ws.minWorkHours ?? 8}h`}
+                        </Text>
+                      </View>
+                    );
+                  }
+                  const gs = globalSettings;
+                  return (
+                    <View style={{ gap: 6 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.textMuted }} />
+                        <Text style={{ fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' }}>Using global office hours</Text>
+                      </View>
+                      {gs && (
+                        <Text style={{ fontSize: 13, color: COLORS.text }}>
+                          {`${pad(gs.startHour ?? 9)}:${pad(gs.startMinute ?? 0)}  –  ${pad(gs.endHour ?? 18)}:${pad(gs.endMinute ?? 0)}`}
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })()}
+              </View>
+            )}
+
             {/* History header */}
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionTitle}>Attendance History</Text>
@@ -707,6 +1035,13 @@ const EmployeeDetailScreen = () => {
         employee={employeeProfile}
         onClose={() => setEditModalVisible(false)}
         onSave={handleUpdateProfile}
+      />
+      <WorkScheduleModal
+        visible={scheduleModalVisible}
+        currentSchedule={employeeProfile?.workSchedule}
+        globalSettings={globalSettings}
+        onClose={() => setScheduleModalVisible(false)}
+        onSave={handleUpdateSchedule}
       />
     </View>
   );

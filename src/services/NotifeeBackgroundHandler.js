@@ -28,14 +28,28 @@ const attendanceRef = (dateKey) =>
     .collection('records');
 
 /**
- * Fetch office settings directly from Firestore (SettingsService singleton
- * may not be initialised in headless mode).
+ * Fetch effective office settings for a specific employee directly from
+ * Firestore (SettingsService singleton may not be initialised in headless
+ * mode).
+ *
+ * Resolution order:
+ *   1. Employee's own workSchedule (if useCustomSchedule === true)
+ *   2. Global /config/officeSettings
+ *   3. Hard-coded defaults
  */
-async function getOfficeSettings() {
-  const defaults = { endHour: 18, endMinute: 0, minWorkHours: 8 };
+async function getOfficeSettingsForEmployee(employeeId) {
+  const defaults = { startHour: 9, startMinute: 0, endHour: 18, endMinute: 0, lateGraceMinutes: 15, minWorkHours: 8 };
   try {
-    const doc = await firestore().collection('config').doc('officeSettings').get();
-    return doc.exists ? { ...defaults, ...doc.data() } : defaults;
+    const [globalDoc, userDoc] = await Promise.all([
+      firestore().collection('config').doc('officeSettings').get(),
+      firestore().collection('users').doc(employeeId).get(),
+    ]);
+    const global = globalDoc.exists ? { ...defaults, ...globalDoc.data() } : defaults;
+    const ws = userDoc.exists ? userDoc.data()?.workSchedule : null;
+    if (ws?.useCustomSchedule) {
+      return { ...global, ...ws };
+    }
+    return global;
   } catch {
     return defaults;
   }
@@ -68,8 +82,8 @@ async function handleShiftEndWarning(employeeId, dateKey) {
     });
   }
 
-  // Auto-set overtime if minimum work hours are met
-  const settings = await getOfficeSettings();
+  // Auto-set overtime if minimum work hours are met (using this employee's schedule)
+  const settings = await getOfficeSettingsForEmployee(employeeId);
   const checkInMs = data.checkInTime?.toDate?.()?.getTime() ?? 0;
   if (checkInMs <= 0) return;
 

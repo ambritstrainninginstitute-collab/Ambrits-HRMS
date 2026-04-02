@@ -54,8 +54,27 @@ class SettingsService {
     this._settings = { ...DEFAULTS };
   }
 
-  /** Returns the current cached settings, falling back to defaults */
+  /** Returns the current cached global settings, falling back to defaults */
   getSettings() {
+    return this._settings;
+  }
+
+  /**
+   * Returns the effective settings for a specific user.
+   *
+   * If the user's Firestore profile contains a `workSchedule` object with
+   * `useCustomSchedule: true`, those values override the global settings.
+   * Any field not specified in the user's schedule falls back to the global
+   * setting, which in turn falls back to DEFAULTS.
+   *
+   * @param {object|null} userProfile  The user's Firestore profile object
+   *                                   (or null to return global settings).
+   */
+  getSettingsForUser(userProfile) {
+    const ws = userProfile?.workSchedule;
+    if (ws?.useCustomSchedule) {
+      return { ...this._settings, ...ws };
+    }
     return this._settings;
   }
 }
