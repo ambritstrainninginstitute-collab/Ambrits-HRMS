@@ -339,13 +339,15 @@ class AttendanceService {
   }
 
   /**
-   * Close any unchecked-out records from previous days.
+   * Return all previous-day records where the employee checked in but never
+   * checked out AND has not yet submitted a missed-checkout reason.
    *
-   * Called on EmployeeDashboard mount. Handles the case where an employee
-   * never checked out — their record is closed at 23:59 of that day so it
-   * does not permanently pollute the dashboard and history.
+   * Sorted oldest-first so the UI always asks about the earliest missed day.
+   *
+   * @param {string} employeeId
+   * @returns {Promise<Array<{id, dateKey, date, checkInTime, employeeName}>>}
    */
-  async closeOpenPreviousRecords(employeeId) {
+  async getMissedCheckouts(employeeId) {
     const todayKey = getTodayKey();
     try {
       const snap = await firestore()
@@ -354,189 +356,166 @@ class AttendanceService {
         .where('checkOutTime', '==', null)
         .get();
 
-      if (snap.empty) return;
-
-      const batch = firestore().batch();
-      let count = 0;
-
-      snap.docs.forEach((doc) => {
-        const data = doc.data();
-        if (data.date === todayKey) return; // never touch today's open record
-
-        // Safety window: don't close a record whose check-in was within the last
-        // 24 hours — this protects night-shift employees who checked in yesterday
-        // evening and may still be working past midnight.
-        const checkInMs   = data.checkInTime?.toDate?.()?.getTime()
-          ?? (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
-        const hoursElapsed = (Date.now() - checkInMs) / (1000 * 60 * 60);
-
-        // Override the 24h window if a shift-end warning was sent and the 1-hour
-        // deadline has already passed — this catches client_visit and other
-        // statuses where the employee simply didn't check out after shift end.
-        const warningMs = data.shiftEndWarningAt?.toDate?.()?.getTime?.() ?? 0;
-        const deadlinePassed = warningMs > 0 && Date.now() > warningMs + 60 * 60 * 1000;
-
-        if (hoursElapsed < 24 && !deadlinePassed) return;
-
-        // Close at end of that calendar day (23:59:00 local time)
-        const closeTime = new Date(data.date + 'T23:59:00').toISOString();
-        const sessions  = data.sessions ?? [];
-        const updatedSessions = sessions.length > 0
-          ? sessions.map((s, idx) =>
-              idx === sessions.length - 1 && !s.checkOutTime
-                ? { ...s, checkOutTime: closeTime }
-                : s
-            )
-          : [{
-              checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? closeTime,
-              checkOutTime: closeTime,
-            }];
-
-        // Choose a reason: if we sent a shift-end warning, use that label; otherwise generic
-        const closeReason = data.shiftEndWarningAt
-          ? 'no_status_confirmation'
-          : 'missed_checkout';
-
-        batch.update(doc.ref, {
-          checkOutTime:    closeTime,
-          workStatus:      'offline',
-          sessions:        updatedSessions,
-          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: closeTime }),
-          autoCloseReason: closeReason,
-        });
-        count++;
-      });
-
-      if (count > 0) {
-        await batch.commit();
-        // Sync user profile to offline only if no active record today
-        await firestore().collection('users').doc(employeeId).update({
-          currentStatus:   'offline',
-          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
-        });
-        console.log(`[AttendanceService] Auto-closed ${count} unchecked-out record(s) from previous days`);
-      }
+      return snap.docs
+        .map(d => ({ id: d.id, dateKey: d.ref.parent.parent.id, ...d.data() }))
+        .filter(r => {
+          if (r.date === todayKey) return false;           // never ask about today
+          if (r.missedCheckout?.status) return false;      // already submitted/handled
+          return true;
+        })
+        .sort((a, b) => (a.date < b.date ? -1 : 1));      // oldest first
     } catch (err) {
-      console.warn('[AttendanceService] closeOpenPreviousRecords error:', err.message);
+      console.warn('[AttendanceService] getMissedCheckouts error:', err.message);
+      return [];
     }
   }
 
   /**
-   * Record that the shift-end warning was sent to this employee.
-   * Stored on the attendance record so closeOpenPreviousRecords / checkShiftEndDeadline
-   * can detect it even after the app was killed and reopened.
-   */
-  async markShiftEndWarning(employeeId) {
-    try {
-      const dateKey = getTodayKey();
-      const snap = await attendanceRef(dateKey)
-        .where('employeeId', '==', employeeId)
-        .where('checkOutTime', '==', null)
-        .limit(1).get();
-      if (!snap.empty) {
-        await snap.docs[0].ref.update({
-          shiftEndWarningAt: firestore.FieldValue.serverTimestamp(),
-        });
-      }
-    } catch (err) {
-      console.warn('[AttendanceService] markShiftEndWarning error:', err.message);
-    }
-  }
-
-  /**
-   * Auto-close an employee's open record with a reason flag.
-   * Called when the 1-hour post-shift-end deadline passes without a status update.
+   * Employee submits a missed-checkout reason + claimed time.
+   * The official checkOutTime stays null until admin verifies.
    *
    * @param {string} employeeId
-   * @param {'no_status_confirmation'|'missed_checkout'} reason
+   * @param {string} dateKey          YYYY-MM-DD of the missed day
+   * @param {string} recordId         Firestore doc ID of the record
+   * @param {string} reason           Free-text reason from employee
+   * @param {string} claimedCheckoutTime  ISO string of the time they claim to have left
    */
-  async autoCloseRecord(employeeId, reason) {
-    const dateKey = getTodayKey();
-    const snap = await attendanceRef(dateKey)
-      .where('employeeId', '==', employeeId)
-      .where('checkOutTime', '==', null)
-      .limit(1).get();
+  async submitMissedCheckoutReason(employeeId, dateKey, recordId, reason, claimedCheckoutTime) {
+    const submittedAt = new Date().toISOString();
+    const ref = attendanceRef(dateKey).doc(recordId);
 
-    if (snap.empty) return;
+    await ref.update({
+      missedCheckout: {
+        reason,
+        claimedCheckoutTime,
+        submittedAt,
+        status: 'pending_admin',
+      },
+      pendingVerification: true,
+    });
 
-    const doc  = snap.docs[0];
-    const data = doc.data();
-    const nowISO = new Date().toISOString();
+    // Alert admin
+    try {
+      const snap = await ref.get();
+      const empName = snap.data()?.employeeName ?? 'Employee';
+      await firestore().collection('adminAlerts').add({
+        type:         'missed_checkout_reason',
+        employeeId,
+        employeeName: empName,
+        date:         dateKey,
+        message:      `${empName} submitted a missed-checkout reason for ${dateKey} — awaiting your verification`,
+        createdAt:    firestore.FieldValue.serverTimestamp(),
+        dismissed:    false,
+      });
+    } catch (err) {
+      console.warn('[AttendanceService] missed checkout alert error:', err.message);
+    }
 
+    console.log('[AttendanceService] Missed checkout reason submitted:', employeeId, dateKey);
+  }
+
+  /**
+   * Admin verifies a missed-checkout claim.
+   *
+   * action === 'approve':
+   *   - Sets checkOutTime to the employee's claimed time
+   *   - Closes the last open session with that time
+   *
+   * action === 'reject':
+   *   - Sets checkOutTime to adminOverrideTime (admin's corrected time)
+   *   - Saves an optional adminRemark on the record
+   *
+   * @param {string} dateKey
+   * @param {string} recordId
+   * @param {'approve'|'reject'} action
+   * @param {string} adminId
+   * @param {object} opts  { adminRemark?: string, adminOverrideTime?: string (ISO) }
+   */
+  async adminVerifyMissedCheckout(dateKey, recordId, action, adminId, opts = {}) {
+    const ref = attendanceRef(dateKey).doc(recordId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new Error('Record not found');
+
+    const data = snap.data();
+    const verifiedAt = new Date().toISOString();
+
+    const finalCheckoutISO = action === 'approve'
+      ? data.missedCheckout?.claimedCheckoutTime
+      : opts.adminOverrideTime;
+
+    if (!finalCheckoutISO) throw new Error('No checkout time available to set');
+
+    const finalCheckoutDate = new Date(finalCheckoutISO);
+
+    // Close the last open session with the final time
     const sessions = data.sessions ?? [];
     const updatedSessions = sessions.length > 0
       ? sessions.map((s, idx) =>
           idx === sessions.length - 1 && !s.checkOutTime
-            ? { ...s, checkOutTime: nowISO }
+            ? { ...s, checkOutTime: finalCheckoutISO }
             : s
         )
-      : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+      : [{
+          checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? finalCheckoutISO,
+          checkOutTime: finalCheckoutISO,
+        }];
 
-    await doc.ref.update({
-      checkOutTime:    firestore.FieldValue.serverTimestamp(),
-      workStatus:      'offline',
-      sessions:        updatedSessions,
-      statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
-      autoCloseReason: reason,
+    const missedCheckoutUpdate = {
+      ...data.missedCheckout,
+      status: action === 'approve' ? 'approved' : 'rejected',
+      adminId,
+      verifiedAt,
+      ...(action === 'reject' && opts.adminOverrideTime
+        ? { adminOverrideTime: opts.adminOverrideTime }
+        : {}),
+      ...(opts.adminRemark ? { adminRemark: opts.adminRemark } : {}),
+    };
+
+    await ref.update({
+      checkOutTime:      firestore.Timestamp.fromDate(finalCheckoutDate),
+      workStatus:        'offline',
+      sessions:          updatedSessions,
+      statusHistory:     firestore.FieldValue.arrayUnion({
+        status:    'offline',
+        timestamp: finalCheckoutISO,
+        note:      action === 'approve' ? 'verified_by_admin' : 'corrected_by_admin',
+      }),
+      missedCheckout:    missedCheckoutUpdate,
+      pendingVerification: firestore.FieldValue.delete(),
     });
 
-    await firestore()
-      .collection(COLLECTIONS.ATTENDANCE)
-      .doc(dateKey)
-      .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
-
+    // Sync user profile if this was today (edge case)
     try {
-      await firestore().collection('users').doc(employeeId).update({
+      await firestore().collection('users').doc(data.employeeId).update({
         currentStatus:   'offline',
         statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
       });
-    } catch (err) {
-      console.error('[AttendanceService] autoCloseRecord profile update error:', err.message);
-    }
+    } catch (_) {}
 
-    console.log('[AttendanceService] Auto-closed record for:', employeeId, 'reason:', reason);
+    console.log('[AttendanceService] Missed checkout verified:', action, recordId);
   }
 
   /**
-   * Run on EmployeeDashboard mount (after closeOpenPreviousRecords).
+   * Admin: fetch all records across all dates that have a pending employee
+   * missed-checkout submission awaiting verification.
    *
-   * Handles the case where:
-   *   - The app was killed after the shift-end warning was sent
-   *   - The 1-hour deadline passed while the app was dead
-   *   - The employee re-opens the app AFTER the deadline
-   *
-   * In this case the scheduled notifee deadline notification already fired
-   * (via AlarmManager), but the Firestore auto-close could not run.
-   * This method detects that and applies the auto-close retroactively.
+   * @returns {Promise<Array<{id, dateKey, employeeId, employeeName, checkInTime, missedCheckout}>>}
    */
-  async checkShiftEndDeadline(employeeId) {
+  async getPendingVerifications() {
     try {
-      const dateKey = getTodayKey();
-      const snap = await attendanceRef(dateKey)
-        .where('employeeId', '==', employeeId)
-        .where('checkOutTime', '==', null)
-        .limit(1).get();
+      const snap = await firestore()
+        .collectionGroup('records')
+        .where('pendingVerification', '==', true)
+        .get();
 
-      if (snap.empty) return;
-
-      const data = snap.docs[0].data();
-      if (!data.shiftEndWarningAt) return; // warning was never sent
-
-      const warningMs = data.shiftEndWarningAt.toDate?.()?.getTime() ?? 0;
-      if (Date.now() <= warningMs + 60 * 60 * 1000) return; // 1 hour not yet passed
-
-      // Check if employee MANUALLY updated status after the warning fired
-      const history = data.statusHistory ?? [];
-      const confirmedAfterWarning = history.some(h => {
-        if (h.status === 'offline' || h.autoSet) return false;
-        return new Date(h.timestamp).getTime() > warningMs;
-      });
-
-      if (confirmedAfterWarning) return; // they confirmed they were still in
-
-      await this.autoCloseRecord(employeeId, 'no_status_confirmation');
+      return snap.docs.map(d => ({
+        id:      d.id,
+        dateKey: d.ref.parent.parent.id,
+        ...d.data(),
+      }));
     } catch (err) {
-      console.warn('[AttendanceService] checkShiftEndDeadline error:', err.message);
+      console.warn('[AttendanceService] getPendingVerifications error:', err.message);
+      return [];
     }
   }
 
@@ -554,97 +533,6 @@ class AttendanceService {
     const h = Math.floor(mins / 60);
     const m = mins % 60;
     return h > 0 ? `${h}h ${m}m` : `${m}m`;
-  }
-  /**
-   * Admin-side re-check: close all stale open records for today.
-   * Called when the admin dashboard loads — catches records that the employee's
-   * phone didn't close (phone dead, app killed, background handler failed).
-   */
-  async adminReCheckOpenRecords() {
-    try {
-      const dateKey = getTodayKey();
-      const snap = await attendanceRef(dateKey)
-        .where('checkOutTime', '==', null)
-        .get();
-
-      if (snap.empty) return 0;
-
-      const settings = await this._getOfficeSettings();
-      const now = Date.now();
-      const batch = firestore().batch();
-      let count = 0;
-
-      for (const doc of snap.docs) {
-        const data = doc.data();
-        const warningMs = data.shiftEndWarningAt?.toDate?.()?.getTime() ?? 0;
-
-        // Only auto-close if the 1-hour deadline has passed
-        // If no warning was sent, use shift end + 1h as the deadline
-        let deadlineMs;
-        if (warningMs > 0) {
-          deadlineMs = warningMs + 60 * 60 * 1000;
-        } else {
-          const today = new Date();
-          const shiftEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate(),
-            settings.endHour ?? 18, settings.endMinute ?? 0, 0);
-          deadlineMs = shiftEnd.getTime() + 60 * 60 * 1000;
-        }
-
-        if (now <= deadlineMs) continue; // deadline hasn't passed yet
-
-        // Check if employee manually confirmed after warning
-        if (warningMs > 0) {
-          const history = data.statusHistory ?? [];
-          const manuallyConfirmed = history.some(h => {
-            if (h.status === 'offline' || h.autoSet) return false;
-            return new Date(h.timestamp).getTime() > warningMs;
-          });
-          if (manuallyConfirmed) continue;
-        }
-
-        const nowISO = new Date().toISOString();
-        const sessions = data.sessions ?? [];
-        const updatedSessions = sessions.length > 0
-          ? sessions.map((s, idx) =>
-              idx === sessions.length - 1 && !s.checkOutTime
-                ? { ...s, checkOutTime: nowISO }
-                : s
-            )
-          : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
-
-        batch.update(doc.ref, {
-          checkOutTime:    firestore.FieldValue.serverTimestamp(),
-          workStatus:      'offline',
-          sessions:        updatedSessions,
-          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
-          autoCloseReason: 'admin_recheck',
-        });
-
-        // Update employee profile to offline
-        const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
-        batch.update(userRef, {
-          currentStatus:   'offline',
-          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
-        });
-
-        count++;
-      }
-
-      if (count > 0) {
-        await batch.commit();
-        // Update parent attendance doc
-        await firestore()
-          .collection(COLLECTIONS.ATTENDANCE)
-          .doc(dateKey)
-          .set({ date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
-        console.log(`[AttendanceService] Admin re-check: auto-closed ${count} stale record(s)`);
-      }
-
-      return count;
-    } catch (err) {
-      console.warn('[AttendanceService] adminReCheckOpenRecords error:', err.message);
-      return 0;
-    }
   }
 
   /**

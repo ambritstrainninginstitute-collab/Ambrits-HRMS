@@ -23,7 +23,6 @@ import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
-import SettingsService from '../../services/SettingsService';
 import LeaveService from '../../services/LeaveService';
 import NotificationService from '../../services/NotificationService';
 import { COLORS, WORK_STATUS, OFFICE_HOURS } from '../../utils/constants';
@@ -53,13 +52,17 @@ const EmployeeDashboard = () => {
   const todayRecordRef            = useRef(null);
   const durationTimer             = useRef(null);
   const profileRef                = useRef(null);       // stable ref to latest profile
-  const shiftEndScheduledRef      = useRef(false);      // prevent double-scheduling
-  const shiftEndTimerRef          = useRef(null);       // setTimeout for in-app warning
-  const overtimeTimerRef          = useRef(null);       // setTimeout for overtime auto-set
-  const deadlineTimerRef          = useRef(null);       // setTimeout for 1h deadline
-  const shiftEndWarningFiredAtRef = useRef(null);       // ms timestamp when warning fired
   const prevLeaveStatusRef        = useRef(null);
   const leaveFirstLoadRef         = useRef(true);
+
+  // ── Missed checkout state ────────────────────────────────────────────
+  const [missedRecords,      setMissedRecords]      = useState([]);
+  const [missedIdx,          setMissedIdx]          = useState(0);
+  const [missedReason,       setMissedReason]       = useState('');
+  const [missedHour,         setMissedHour]         = useState(6);
+  const [missedMinute,       setMissedMinute]       = useState(0);
+  const [missedAmPm,         setMissedAmPm]         = useState('PM');
+  const [submittingMissed,   setSubmittingMissed]   = useState(false);
 
   // Keep profileRef in sync so setTimeout callbacks always have the latest profile
   useEffect(() => { profileRef.current = profile; }, [profile]);
@@ -101,10 +104,17 @@ const EmployeeDashboard = () => {
 
     NotificationService.init(profile.id);
 
-    // Auto-close open records from previous days
-    AttendanceService.closeOpenPreviousRecords(profile.id);
-    // Check if the 1-hour post-shift deadline passed while the app was killed
-    AttendanceService.checkShiftEndDeadline(profile.id);
+    // Check for any previous-day records where employee didn't checkout
+    AttendanceService.getMissedCheckouts(profile.id).then(records => {
+      if (records.length > 0) {
+        setMissedRecords(records);
+        setMissedIdx(0);
+        setMissedReason('');
+        setMissedHour(6);
+        setMissedMinute(0);
+        setMissedAmPm('PM');
+      }
+    });
 
     const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
       updateTodayRecord(record);
@@ -155,177 +165,6 @@ const EmployeeDashboard = () => {
     return () => unsub();
   }, [profile?.id]);
 
-  // ── Shift-end logic (schedules ONCE per check-in) ─────────────────────
-  //
-  // Two-path behaviour at office end time:
-  //
-  //  Path A — Met minimum working hours:
-  //    → Auto-set status to OVERTIME (system-detected, not manual)
-  //    → Scheduled system notification: "Shift ended, still here? Update status"
-  //    → 1-hour deadline: if no status update → auto-close as "no_status_confirmation"
-  //
-  //  Path B — Did NOT meet minimum working hours:
-  //    → Scheduled system notification: "Shift ended, please check out"
-  //    → 1-hour deadline: same auto-close behaviour
-  //
-  // Scheduled notifications use notifee TriggerType.TIMESTAMP (AlarmManager)
-  // so they fire even when the app is completely killed.
-  //
-  // When employee updates any status AFTER the warning fires → confirmed
-  // in-office → deadline timer and scheduled notification are cancelled.
-  useEffect(() => {
-    if (!todayRecord?.checkInTime || todayRecord.checkOutTime) return;
-    if (shiftEndScheduledRef.current) return;
-
-    // Use per-user schedule if the employee has a custom one, otherwise global
-    const { endHour, endMinute, minWorkHours } = SettingsService.getSettingsForUser(profileRef.current);
-    const now = new Date();
-
-    // Shift end time for today
-    const shiftEnd = new Date(now);
-    shiftEnd.setHours(endHour, endMinute, 0, 0);
-
-    // Midnight safety guard
-    const midnight = new Date(now);
-    midnight.setHours(23, 59, 0, 0);
-    if (shiftEnd > midnight) return;
-
-    // Resolve check-in time
-    const checkInDate = todayRecord.checkInTime?.toDate
-      ? todayRecord.checkInTime.toDate()
-      : new Date(todayRecord.checkInTime);
-
-    // Overtime = office end OR check-in + minWorkHours, whichever is later
-    const minHoursAt  = new Date(checkInDate.getTime() + minWorkHours * 60 * 60 * 1000);
-    const overtimeAt  = new Date(Math.max(shiftEnd.getTime(), minHoursAt.getTime()));
-
-    // For late check-ins (e.g. 4:30 PM + 8h = 12:30 AM), overtime can't fire today.
-    // But we MUST still schedule shift-end warning + deadline so auto-close works.
-    // Only skip the overtime setTimeout, not the entire useEffect.
-    const canSetOvertimeToday = overtimeAt <= midnight;
-
-    // If warning was already sent in a previous app session, restore the ref
-    if (todayRecord.shiftEndWarningAt) {
-      shiftEndWarningFiredAtRef.current =
-        todayRecord.shiftEndWarningAt.toDate?.()?.getTime() ?? null;
-    }
-
-    shiftEndScheduledRef.current = true;
-
-    const msUntilShiftEnd  = shiftEnd.getTime()  - now.getTime();
-    const msUntilOvertime  = overtimeAt.getTime() - now.getTime();
-    // Deadline = overtimeAt + 1h  (= max(shiftEnd, checkIn+minWorkHours) + 1h).
-    //
-    // This is the critical fix: admin sets minWorkHours = 9. For a 10:54 AM
-    // check-in, overtimeAt = 7:54 PM, so the deadline fires at 8:54 PM — AFTER
-    // the employee has had a chance to reach minimum hours and get auto-flagged
-    // as overtime. The old code used shiftEnd+1h (7:00 PM) which fired before
-    // the employee could ever hit their minimum hours, making minWorkHours
-    // effectively ignored for late check-ins.
-    //
-    // When overtime can't fire today (extreme late check-in, e.g. 4 PM + 9h =
-    // 1 AM), fall back to shiftEnd+1h so the record is still eventually closed.
-    const deadlineMs = canSetOvertimeToday
-      ? overtimeAt.getTime() + 60 * 60 * 1000   // respects minWorkHours
-      : shiftEnd.getTime()  + 60 * 60 * 1000;   // fallback: past-midnight overtime
-    const msUntilDeadline  = deadlineMs - now.getTime();
-    const firstName        = profileRef.current?.name?.split(' ')[0] ?? 'there';
-
-    // ── Schedule system-bar notifications (AlarmManager, survive app kill) ──
-    // Always schedule — the background handler (NotifeeBackgroundHandler) will
-    // handle Firestore writes even for late check-ins where overtime can't trigger.
-    if (msUntilShiftEnd > 0) {
-      NotificationService.scheduleShiftEndWarning(
-        firstName, shiftEnd.getTime(), deadlineMs,
-        profileRef.current?.id, getTodayKey(),
-      );
-    }
-
-    // ── Path A: auto-set OVERTIME when threshold is reached (app must be open) ─
-    // Skip if overtime would fire past midnight (late check-ins).
-    const overtimeTimer = (!canSetOvertimeToday || msUntilOvertime <= 0) ? null : setTimeout(async () => {
-      const rec = todayRecordRef.current;
-      if (!rec || rec.checkOutTime) return;
-
-      const metMinHours = (Date.now() - checkInDate.getTime()) >= minWorkHours * 60 * 60 * 1000;
-      if (metMinHours) {
-        AttendanceService.updateWorkStatus(profileRef.current?.id, WORK_STATUS.OVERTIME, { autoSet: true })
-          .catch(err => console.warn('[Dashboard] overtime set error:', err));
-        NotificationService.notifyOvertime();
-      }
-    }, msUntilOvertime);
-
-    // ── In-app alert at shift end (only visible if app is in foreground) ──────
-    const warningTimer = msUntilShiftEnd <= 0 ? null : setTimeout(async () => {
-      const rec = todayRecordRef.current;
-      if (!rec || rec.checkOutTime) return;
-
-      // Mark warning timestamp on the record (for app-kill recovery)
-      shiftEndWarningFiredAtRef.current = Date.now();
-      AttendanceService.markShiftEndWarning(profileRef.current?.id).catch(() => {});
-
-      Alert.alert(
-        '⏰ Shift Has Ended',
-        'Your shift is over. Are you still in the office?\n\nUpdate your status in the app within 1 hour to confirm you are working overtime.\n\nNo response will mark your attendance as "No Checkout Recorded".',
-        [{ text: 'Got it' }],
-      );
-    }, msUntilShiftEnd);
-
-    // ── 1-hour deadline: auto-close if no status update (app must be open) ───
-    const deadlineTimer = msUntilDeadline <= 0 ? null : setTimeout(async () => {
-      const rec = todayRecordRef.current;
-      if (!rec || rec.checkOutTime) return;
-
-      // Do not auto-close if the employee confirmed presence after the warning.
-      // Two ways confirmation can happen:
-      //   1. Manual: employee explicitly updated their status (autoSet = false)
-      //   2. System overtime: the system auto-set overtime because minimum work
-      //      hours were already met — the employee is legitimately still working
-      const warningFiredAt = shiftEndWarningFiredAtRef.current;
-      if (warningFiredAt) {
-        const history = rec.statusHistory ?? [];
-        const manuallyConfirmed = history.some((h) => {
-          if (h.status === 'offline' || h.autoSet) return false;
-          return new Date(h.timestamp).getTime() > warningFiredAt;
-        });
-        if (manuallyConfirmed) return;
-
-        // If system auto-flagged overtime (min hours met), skip auto-close
-        const systemConfirmedOvertime = history.some((h) =>
-          h.status === 'overtime' && h.autoSet === true &&
-          new Date(h.timestamp).getTime() > warningFiredAt,
-        );
-        if (systemConfirmedOvertime) return;
-      }
-
-      // Auto-close the record
-      await AttendanceService.autoCloseRecord(
-        profileRef.current?.id,
-        'no_status_confirmation',
-      ).catch(err => console.warn('[Dashboard] autoCloseRecord error:', err));
-
-      // Immediate in-app notification + admin alert
-      NotificationService.notifyNoCheckout();
-      LeaveService.createAdminAlert({
-        type:         'checkout_reminder',
-        employeeId:   profileRef.current?.id,
-        employeeName: profileRef.current?.name ?? 'Unknown',
-        date:         getTodayKey(),
-        message:      `${profileRef.current?.name ?? 'Employee'} did not confirm status after shift end — marked as no checkout`,
-      }).catch(() => {});
-    }, Math.max(0, msUntilDeadline));
-
-    overtimeTimerRef.current  = overtimeTimer;
-    shiftEndTimerRef.current  = warningTimer;
-    deadlineTimerRef.current  = deadlineTimer;
-
-    return () => {
-      if (overtimeTimer)  clearTimeout(overtimeTimer);
-      if (warningTimer)   clearTimeout(warningTimer);
-      if (deadlineTimer)  clearTimeout(deadlineTimer);
-    };
-  }, [todayRecord?.checkInTime]); // re-runs only when check-in time changes
-
   // ── Poll BLEService.isBeaconInRange() to keep beaconInRange state fresh ──
   // React state only updates on events (handleBeaconDetected / handleBeaconLost),
   // but handleBeaconLost waits 60 s. This poll updates state within ~3 s of
@@ -369,10 +208,7 @@ const EmployeeDashboard = () => {
   // The user must explicitly press "Stop Scanning" to end the session.
   useEffect(() => {
     return () => {
-      if (durationTimer.current)    clearInterval(durationTimer.current);
-      if (overtimeTimerRef.current) clearTimeout(overtimeTimerRef.current);
-      if (shiftEndTimerRef.current) clearTimeout(shiftEndTimerRef.current);
-      if (deadlineTimerRef.current) clearTimeout(deadlineTimerRef.current);
+      if (durationTimer.current) clearInterval(durationTimer.current);
     };
   }, []);
 
@@ -589,17 +425,6 @@ const EmployeeDashboard = () => {
     if (newStatus === WORK_STATUS.CLIENT_VISIT && (!liveBeacon || !todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE     && todayRecord) return;
 
-    // If the shift-end warning has already fired and the employee is updating their
-    // status, they're confirming they're still in the office → cancel the 1-hour
-    // deadline timer and its scheduled notification.
-    if (shiftEndWarningFiredAtRef.current && !checkedOut) {
-      if (deadlineTimerRef.current) {
-        clearTimeout(deadlineTimerRef.current);
-        deadlineTimerRef.current = null;
-      }
-      NotificationService.cancelShiftEndNotifications();
-    }
-
     setCurrentStatus(newStatus);
     try {
       await AttendanceService.updateWorkStatus(profile.id, newStatus);
@@ -629,11 +454,6 @@ const EmployeeDashboard = () => {
         style: 'destructive',
         onPress: async () => {
           try {
-            // Cancel shift-end scheduled notifications — no longer needed
-            NotificationService.cancelShiftEndNotifications();
-            if (shiftEndTimerRef.current) { clearTimeout(shiftEndTimerRef.current); shiftEndTimerRef.current = null; }
-            if (deadlineTimerRef.current) { clearTimeout(deadlineTimerRef.current); deadlineTimerRef.current = null; }
-
             await AttendanceService.markCheckOut(profile.id, profile);
             await stopScan();
             const coTimeStr = formatTime(new Date());
@@ -723,6 +543,47 @@ const EmployeeDashboard = () => {
 
   const activeStatusColor = workStatusColor(currentStatus);
 
+  // ── Missed checkout helpers ──────────────────────────────────────────
+  const currentMissed = missedRecords[missedIdx] ?? null;
+
+  const handleMissedSubmit = async () => {
+    if (!currentMissed || !missedReason.trim()) return;
+    setSubmittingMissed(true);
+    try {
+      // Build ISO from employee-entered time
+      const h24 = missedAmPm === 'PM'
+        ? (missedHour === 12 ? 12 : missedHour + 12)
+        : (missedHour === 12 ? 0  : missedHour);
+      const base = new Date(currentMissed.date + 'T00:00:00');
+      base.setHours(h24, missedMinute, 0, 0);
+      const claimedISO = base.toISOString();
+
+      await AttendanceService.submitMissedCheckoutReason(
+        profile.id,
+        currentMissed.dateKey,
+        currentMissed.id,
+        missedReason.trim(),
+        claimedISO,
+      );
+
+      // Advance to next missed record, or close modal when all done
+      const next = missedIdx + 1;
+      if (next < missedRecords.length) {
+        setMissedIdx(next);
+        setMissedReason('');
+        setMissedHour(6);
+        setMissedMinute(0);
+        setMissedAmPm('PM');
+      } else {
+        setMissedRecords([]);
+      }
+    } catch (err) {
+      Alert.alert('Error', err.message);
+    } finally {
+      setSubmittingMissed(false);
+    }
+  };
+
   // ── Loading ──────────────────────────────────────────────────────────
   if (initLoading) {
     return (
@@ -734,6 +595,102 @@ const EmployeeDashboard = () => {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+
+      {/* ── Missed Checkout Modal (blocking) ─────────────────────────── */}
+      <Modal
+        visible={!!currentMissed}
+        transparent={false}
+        animationType="slide"
+        onRequestClose={() => {}} // non-dismissable
+      >
+        <KeyboardAvoidingView
+          style={{ flex: 1, backgroundColor: COLORS.background ?? '#F9FAFB' }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <ScrollView contentContainerStyle={mcStyles.scroll} keyboardShouldPersistTaps="handled">
+            <View style={mcStyles.iconWrap}>
+              <Text style={mcStyles.icon}>⚠️</Text>
+            </View>
+            <Text style={mcStyles.title}>Missed Checkout</Text>
+            <Text style={mcStyles.subtitle}>
+              You did not check out on{' '}
+              <Text style={mcStyles.dateHighlight}>
+                {currentMissed ? formatDateLong(currentMissed.date) : ''}
+              </Text>
+              .{'\n'}Please provide your reason and the time you actually left.
+            </Text>
+
+            {missedRecords.length > 1 && (
+              <Text style={mcStyles.counter}>
+                {missedIdx + 1} of {missedRecords.length} missed checkouts
+              </Text>
+            )}
+
+            {/* Reason input */}
+            <Text style={mcStyles.label}>Reason</Text>
+            <TextInput
+              style={mcStyles.textInput}
+              placeholder="e.g. Forgot to check out before leaving"
+              placeholderTextColor="#9CA3AF"
+              value={missedReason}
+              onChangeText={setMissedReason}
+              multiline
+              numberOfLines={3}
+              maxLength={300}
+            />
+
+            {/* Time picker */}
+            <Text style={mcStyles.label}>Time you actually left</Text>
+            <View style={mcStyles.timeRow}>
+              {/* Hour */}
+              <View style={mcStyles.spinBox}>
+                <TouchableOpacity onPress={() => setMissedHour(h => h === 12 ? 1 : h + 1)} style={mcStyles.spinBtn}>
+                  <Text style={mcStyles.spinArrow}>▲</Text>
+                </TouchableOpacity>
+                <Text style={mcStyles.spinVal}>{String(missedHour).padStart(2, '0')}</Text>
+                <TouchableOpacity onPress={() => setMissedHour(h => h === 1 ? 12 : h - 1)} style={mcStyles.spinBtn}>
+                  <Text style={mcStyles.spinArrow}>▼</Text>
+                </TouchableOpacity>
+              </View>
+              <Text style={mcStyles.timeSep}>:</Text>
+              {/* Minute */}
+              <View style={mcStyles.spinBox}>
+                <TouchableOpacity onPress={() => setMissedMinute(m => (m + 5) % 60)} style={mcStyles.spinBtn}>
+                  <Text style={mcStyles.spinArrow}>▲</Text>
+                </TouchableOpacity>
+                <Text style={mcStyles.spinVal}>{String(missedMinute).padStart(2, '0')}</Text>
+                <TouchableOpacity onPress={() => setMissedMinute(m => (m - 5 + 60) % 60)} style={mcStyles.spinBtn}>
+                  <Text style={mcStyles.spinArrow}>▼</Text>
+                </TouchableOpacity>
+              </View>
+              {/* AM/PM */}
+              <TouchableOpacity
+                style={mcStyles.ampmBtn}
+                onPress={() => setMissedAmPm(v => v === 'AM' ? 'PM' : 'AM')}
+              >
+                <Text style={mcStyles.ampmTxt}>{missedAmPm}</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={[mcStyles.submitBtn, (!missedReason.trim() || submittingMissed) && mcStyles.submitBtnDisabled]}
+              onPress={handleMissedSubmit}
+              disabled={!missedReason.trim() || submittingMissed}
+              activeOpacity={0.85}
+            >
+              {submittingMissed
+                ? <ActivityIndicator color="#fff" />
+                : <Text style={mcStyles.submitTxt}>Submit &amp; Continue</Text>
+              }
+            </TouchableOpacity>
+
+            <Text style={mcStyles.note}>
+              Your claimed time will be reviewed and verified by your admin before it is recorded officially.
+            </Text>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.navigate('Profile')} activeOpacity={0.8} style={styles.headerProfileBtn}>
@@ -961,54 +918,6 @@ const EmployeeDashboard = () => {
           </TouchableOpacity>
         )}
 
-        {/* Employee info card */}
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Your Profile</Text>
-          {[
-            { label: 'Name',        val: profile?.name },
-            { label: 'Employee ID', val: profile?.employeeId },
-            { label: 'Email',       val: profile?.email },
-          ].map(({ label, val }) => (
-            <View key={label} style={styles.infoRow}>
-              <Text style={styles.infoLabel}>{label}</Text>
-              <Text style={styles.infoVal} numberOfLines={1}>{val ?? '—'}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Your Schedule card — read-only view of effective office timings */}
-        {(() => {
-          const sched = SettingsService.getSettingsForUser(profile);
-          const isCustom = profile?.workSchedule?.useCustomSchedule === true;
-          const p2 = (n) => String(n ?? 0).padStart(2, '0');
-          return (
-            <View style={styles.infoCard}>
-              <View style={styles.schedCardHeader}>
-                <Text style={[styles.infoTitle, { marginBottom: 0 }]}>Your Schedule</Text>
-                {isCustom && (
-                  <View style={styles.schedCustomBadge}>
-                    <Text style={styles.schedCustomTxt}>Custom</Text>
-                  </View>
-                )}
-              </View>
-              {[
-                { label: 'Shift Start', val: `${p2(sched.startHour)}:${p2(sched.startMinute)}` },
-                { label: 'Shift End',   val: `${p2(sched.endHour)}:${p2(sched.endMinute)}` },
-                { label: 'Late Grace',  val: `${sched.lateGraceMinutes} min` },
-                { label: 'Min Hours',   val: `${sched.minWorkHours}h` },
-              ].map(({ label, val }) => (
-                <View key={label} style={styles.infoRow}>
-                  <Text style={styles.infoLabel}>{label}</Text>
-                  <Text style={[styles.infoVal, { color: COLORS.primary }]}>{val}</Text>
-                </View>
-              ))}
-              {!isCustom && (
-                <Text style={styles.schedGlobalNote}>These are the global office hours set by your admin.</Text>
-              )}
-            </View>
-          );
-        })()}
-
       </ScrollView>
 
       {/* ── Leave Request Modal ──────────────────────────────────────── */}
@@ -1066,6 +975,34 @@ const EmployeeDashboard = () => {
     </View>
   );
 };
+
+const mcStyles = StyleSheet.create({
+  scroll:          { flexGrow: 1, padding: 24, paddingTop: 60 },
+  iconWrap:        { alignItems: 'center', marginBottom: 12 },
+  icon:            { fontSize: 48 },
+  title:           { fontSize: 22, fontWeight: '700', color: '#111827', textAlign: 'center', marginBottom: 8 },
+  subtitle:        { fontSize: 15, color: '#4B5563', textAlign: 'center', lineHeight: 22, marginBottom: 6 },
+  dateHighlight:   { fontWeight: '700', color: '#D97706' },
+  counter:         { textAlign: 'center', color: '#6B7280', fontSize: 13, marginBottom: 16 },
+  label:           { fontSize: 14, fontWeight: '600', color: '#374151', marginTop: 20, marginBottom: 6 },
+  textInput:       {
+    borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10,
+    padding: 12, fontSize: 15, color: '#111827',
+    backgroundColor: '#fff', minHeight: 80, textAlignVertical: 'top',
+  },
+  timeRow:         { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
+  spinBox:         { alignItems: 'center', backgroundColor: '#fff', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingVertical: 6, paddingHorizontal: 14 },
+  spinBtn:         { padding: 6 },
+  spinArrow:       { fontSize: 14, color: '#6B7280' },
+  spinVal:         { fontSize: 24, fontWeight: '700', color: '#111827', minWidth: 36, textAlign: 'center' },
+  timeSep:         { fontSize: 28, fontWeight: '700', color: '#374151' },
+  ampmBtn:         { backgroundColor: COLORS.primary, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10 },
+  ampmTxt:         { color: '#fff', fontWeight: '700', fontSize: 16 },
+  submitBtn:       { backgroundColor: COLORS.primary, borderRadius: 12, paddingVertical: 16, alignItems: 'center', marginTop: 28 },
+  submitBtnDisabled: { opacity: 0.45 },
+  submitTxt:       { color: '#fff', fontWeight: '700', fontSize: 16 },
+  note:            { textAlign: 'center', color: '#9CA3AF', fontSize: 12, marginTop: 16, lineHeight: 18 },
+});
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
@@ -1250,36 +1187,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
   },
   checkoutBtnTxt: { color: COLORS.white, fontSize: 15, fontWeight: '700', letterSpacing: 0.3 },
-
-  infoCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  infoTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text, marginBottom: 12 },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-  },
-  infoLabel: { fontSize: 13, color: COLORS.textSecondary },
-  infoVal: { fontSize: 13, fontWeight: '600', color: COLORS.text, maxWidth: '55%', textAlign: 'right' },
-
-  // Schedule card extras
-  schedCardHeader:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
-  schedCustomBadge: { backgroundColor: COLORS.primaryLight, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1, borderColor: COLORS.primary + '40' },
-  schedCustomTxt:   { fontSize: 10, fontWeight: '800', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
-  schedGlobalNote:  { fontSize: 11, color: COLORS.textMuted, marginTop: 8, fontStyle: 'italic' },
 
   // Leave request banner
   leaveBanner: {
