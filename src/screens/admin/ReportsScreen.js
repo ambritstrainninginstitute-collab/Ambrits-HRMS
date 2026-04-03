@@ -11,7 +11,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
   TouchableOpacity, ActivityIndicator, ScrollView,
-  TextInput, Modal, Dimensions,
+  TextInput, Modal, Dimensions, Share, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -176,6 +176,43 @@ function buildTimeline(item) {
   }
 
   return events;
+}
+
+// ── CSV generator ─────────────────────────────────────────────────────────────
+function generateCSV(rangeMap, empMap) {
+  const headers = [
+    'Date', 'Employee Name', 'Employee ID', 'Department', 'Job Title', 'Phone',
+    'Status', 'Check-In Time', 'Check-Out Time',
+    'Working Hours (mins)', 'Break Time (mins)', 'Total Time (mins)', 'Sessions', 'Work Status',
+  ];
+  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+  const lines = [headers.map(esc).join(',')];
+  Object.keys(rangeMap).sort().forEach(dateKey => {
+    (rangeMap[dateKey] ?? []).forEach(rec => {
+      const emp = empMap[rec.employeeId] ?? {};
+      const { workMins, breakMins, totalMins } = computeWorkBreak(rec);
+      const toDate = t => t?.toDate ? t.toDate() : (t ? new Date(t) : null);
+      const fmtHHMM = t => { if (!t) return ''; const d = toDate(t); return d ? `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` : ''; };
+      lines.push([
+        esc(dateKey),
+        esc(rec.employeeName ?? ''),
+        esc(emp.employeeId ?? rec.employeeId?.slice(0, 8) ?? ''),
+        esc(emp.department ?? ''),
+        esc(emp.jobTitle ?? ''),
+        esc(emp.phone ?? ''),
+        esc((rec.status ?? '').toUpperCase()),
+        esc(fmtHHMM(rec.checkInTime)),
+        esc(rec.checkOutTime ? fmtHHMM(rec.checkOutTime) : 'Still In'),
+        esc(workMins),
+        esc(breakMins),
+        esc(totalMins),
+        esc(rec.sessions?.length ?? 1),
+        esc(rec.workStatus ?? ''),
+      ].join(','));
+    });
+  });
+  return lines.join('\n');
 }
 
 // ── Filter options ─────────────────────────────────────────────────────────────
@@ -482,11 +519,49 @@ const ReportsScreen = () => {
   const [statusPickerOpen, setStatusPickerOpen] = useState(false);
   const [deptPickerOpen, setDeptPickerOpen]     = useState(false);
 
+  // ── Export state ────────────────────────────────────────────────────────────
+  const [exportOpen, setExportOpen]               = useState(false);
+  const [exportStart, setExportStart]             = useState(() => subDays(new Date(), 6));
+  const [exportEnd, setExportEnd]                 = useState(() => new Date());
+  const [exportPickTarget, setExportPickTarget]   = useState(null); // 'start' | 'end' | null
+  const [expCalView, setExpCalView]               = useState(() => new Date());
+  const [expCalMode, setExpCalMode]               = useState('day');
+  const [exportLoading, setExportLoading]         = useState(false);
+
+  const handleExport = async () => {
+    setExportLoading(true);
+    try {
+      const startKey = format(exportStart, 'yyyy-MM-dd');
+      const endKey   = format(exportEnd,   'yyyy-MM-dd');
+      const rangeMap = await AttendanceService.getRecordsForDateRange(startKey, endKey);
+      const totalRows = Object.values(rangeMap).reduce((s, r) => s + r.length, 0);
+      if (totalRows === 0) {
+        Alert.alert('No Data', 'No attendance records found for the selected date range.');
+        return;
+      }
+      const csv = generateCSV(rangeMap, employeeMap);
+      await Share.share({
+        message: csv,
+        title: `Attendance_${startKey}_to_${endKey}.csv`,
+        subject: `Attendance Report ${startKey} to ${endKey}`,
+      });
+    } catch (err) {
+      if (err?.message !== 'User did not share') {
+        Alert.alert('Export Failed', err?.message ?? 'Could not export data. Please try again.');
+      }
+    } finally {
+      setExportLoading(false);
+    }
+  };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.pageTitle}>Attendance Report</Text>
+        <TouchableOpacity style={styles.exportBtn} onPress={() => setExportOpen(true)}>
+          <Text style={styles.exportBtnTxt}>📊 Export</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Date navigator */}
@@ -641,6 +716,256 @@ const ReportsScreen = () => {
         />
       )}
 
+      {/* ── Export Modal ─────────────────────────────────────────────────── */}
+      <Modal
+        visible={exportOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { setExportOpen(false); setExportPickTarget(null); }}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.exportSheet}>
+            {/* Sheet header */}
+            <View style={styles.exportSheetHeader}>
+              <TouchableOpacity onPress={() => { setExportOpen(false); setExportPickTarget(null); }}>
+                <Text style={styles.exportCancelTxt}>Cancel</Text>
+              </TouchableOpacity>
+              <Text style={styles.exportSheetTitle}>Export to Excel</Text>
+              <View style={{ width: 60 }} />
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+
+              {/* Date Range Buttons */}
+              <Text style={styles.exportSectionLbl}>Date Range</Text>
+              <View style={styles.exportDatesRow}>
+                <TouchableOpacity
+                  style={[styles.exportDateBtn, exportPickTarget === 'start' && styles.exportDateBtnActive]}
+                  onPress={() => {
+                    if (exportPickTarget === 'start') { setExportPickTarget(null); return; }
+                    setExpCalView(exportStart);
+                    setExpCalMode('day');
+                    setExportPickTarget('start');
+                  }}
+                >
+                  <Text style={styles.exportDateBtnLbl}>FROM</Text>
+                  <Text style={styles.exportDateBtnVal}>{format(exportStart, 'MMM d, yyyy')}</Text>
+                </TouchableOpacity>
+                <Text style={styles.exportDateArrow}>→</Text>
+                <TouchableOpacity
+                  style={[styles.exportDateBtn, exportPickTarget === 'end' && styles.exportDateBtnActive]}
+                  onPress={() => {
+                    if (exportPickTarget === 'end') { setExportPickTarget(null); return; }
+                    setExpCalView(exportEnd);
+                    setExpCalMode('day');
+                    setExportPickTarget('end');
+                  }}
+                >
+                  <Text style={styles.exportDateBtnLbl}>TO</Text>
+                  <Text style={styles.exportDateBtnVal}>{format(exportEnd, 'MMM d, yyyy')}</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Inline calendar — shown when a date is being picked */}
+              {exportPickTarget !== null && (
+                <View style={styles.exportCal}>
+                  {/* Cal header */}
+                  <View style={styles.calHeader}>
+                    <TouchableOpacity onPress={() => {
+                      if (expCalMode === 'day') setExpCalView(prev => setMonth(prev, prev.getMonth() - 1));
+                      else if (expCalMode === 'year') setExpCalView(prev => setYear(prev, prev.getFullYear() - 10));
+                    }}>
+                      <Text style={styles.calNav}>‹</Text>
+                    </TouchableOpacity>
+                    <View style={styles.calTitleRow}>
+                      <TouchableOpacity onPress={() => setExpCalMode(expCalMode === 'month' ? 'day' : 'month')}>
+                        <Text style={[styles.calTitlePart, expCalMode === 'month' && styles.calTitleActive]}>
+                          {format(expCalView, 'MMMM')}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity onPress={() => setExpCalMode(expCalMode === 'year' ? 'day' : 'year')}>
+                        <Text style={[styles.calTitlePart, expCalMode === 'year' && styles.calTitleActive]}>
+                          {format(expCalView, 'yyyy')}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <TouchableOpacity onPress={() => {
+                      if (expCalMode === 'day') setExpCalView(prev => setMonth(prev, prev.getMonth() + 1));
+                      else if (expCalMode === 'year') setExpCalView(prev => setYear(prev, prev.getFullYear() + 10));
+                    }}>
+                      <Text style={styles.calNav}>›</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Year picker */}
+                  {expCalMode === 'year' && (
+                    <View style={{ maxHeight: 180 }}>
+                      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.calYearRollContent}>
+                        {Array.from({ length: 10 }, (_, i) => {
+                          const y = new Date().getFullYear() - 4 + i;
+                          const isActive = expCalView.getFullYear() === y;
+                          return (
+                            <TouchableOpacity
+                              key={y}
+                              style={[styles.calYearRollItem, isActive && styles.calYearRollItemActive]}
+                              onPress={() => { setExpCalView(prev => setYear(prev, y)); setExpCalMode('month'); }}
+                            >
+                              <Text style={[styles.calYearRollTxt, isActive && styles.calYearRollTxtActive]}>{y}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  )}
+
+                  {/* Month picker */}
+                  {expCalMode === 'month' && (
+                    <View style={styles.calPickerGrid}>
+                      {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => {
+                        const isActive = expCalView.getMonth() === i;
+                        return (
+                          <TouchableOpacity
+                            key={m}
+                            style={[styles.calPickerCell, isActive && styles.calPickerCellActive]}
+                            onPress={() => { setExpCalView(prev => setMonth(prev, i)); setExpCalMode('day'); }}
+                          >
+                            <Text style={[styles.calPickerTxt, isActive && styles.calPickerTxtActive]}>{m}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {/* Day grid */}
+                  {expCalMode === 'day' && (
+                    <>
+                      <View style={styles.calWeekRow}>
+                        {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
+                          <Text key={d} style={styles.calWeekDay}>{d}</Text>
+                        ))}
+                      </View>
+                      <View style={styles.calGrid}>
+                        {(() => {
+                          const firstDay  = getDay(startOfMonth(expCalView));
+                          const totalDays = getDaysInMonth(expCalView);
+                          const today     = new Date();
+                          const cells     = [];
+                          for (let i = 0; i < firstDay; i++) cells.push(<View key={`e${i}`} style={styles.calCell} />);
+                          for (let d = 1; d <= totalDays; d++) {
+                            const cellDate  = new Date(expCalView.getFullYear(), expCalView.getMonth(), d);
+                            const isFut     = cellDate > today;
+                            const isStart   = isSameDay(cellDate, exportStart);
+                            const isEnd     = isSameDay(cellDate, exportEnd);
+                            const isSelected = exportPickTarget === 'start' ? isStart : isEnd;
+                            const inRange   = cellDate >= exportStart && cellDate <= exportEnd;
+                            cells.push(
+                              <TouchableOpacity
+                                key={d}
+                                style={[
+                                  styles.calCell,
+                                  isSelected && styles.calCellSelected,
+                                  !isSelected && inRange && styles.calCellInRange,
+                                ]}
+                                onPress={() => {
+                                  if (isFut) return;
+                                  if (exportPickTarget === 'start') {
+                                    setExportStart(cellDate);
+                                    if (cellDate > exportEnd) setExportEnd(cellDate);
+                                    setExportPickTarget('end');
+                                    setExpCalView(exportEnd > cellDate ? exportEnd : cellDate);
+                                  } else {
+                                    if (cellDate < exportStart) {
+                                      setExportStart(cellDate);
+                                      setExportEnd(exportStart);
+                                    } else {
+                                      setExportEnd(cellDate);
+                                    }
+                                    setExportPickTarget(null);
+                                  }
+                                }}
+                                disabled={isFut}
+                              >
+                                <Text style={[
+                                  styles.calDayTxt,
+                                  isSelected && styles.calDayTxtSelected,
+                                  !isSelected && inRange && { color: COLORS.primary },
+                                  isFut && { color: COLORS.border },
+                                ]}>{d}</Text>
+                              </TouchableOpacity>
+                            );
+                          }
+                          return cells;
+                        })()}
+                      </View>
+                    </>
+                  )}
+                </View>
+              )}
+
+              {/* Quick presets */}
+              <Text style={styles.exportSectionLbl}>Quick Select</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.exportPresetsRow}>
+                {[
+                  { label: 'Today',       fn: () => { setExportStart(new Date()); setExportEnd(new Date()); } },
+                  { label: 'Last 7 Days', fn: () => { setExportStart(subDays(new Date(), 6)); setExportEnd(new Date()); } },
+                  { label: 'This Month',  fn: () => { setExportStart(startOfMonth(new Date())); setExportEnd(new Date()); } },
+                  { label: 'Last 30 Days',fn: () => { setExportStart(subDays(new Date(), 29)); setExportEnd(new Date()); } },
+                  {
+                    label: 'Last Month',
+                    fn: () => {
+                      const lastDay = subDays(startOfMonth(new Date()), 1);
+                      setExportStart(startOfMonth(lastDay));
+                      setExportEnd(lastDay);
+                    },
+                  },
+                ].map(p => (
+                  <TouchableOpacity
+                    key={p.label}
+                    style={styles.exportPreset}
+                    onPress={() => { p.fn(); setExportPickTarget(null); }}
+                  >
+                    <Text style={styles.exportPresetTxt}>{p.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* Range summary */}
+              <View style={styles.exportInfoBox}>
+                <Text style={styles.exportInfoTxt}>
+                  {`${Math.max(1, Math.round((exportEnd - exportStart) / 86400000) + 1)} day(s)  ·  ${format(exportStart, 'MMM d')} – ${format(exportEnd, 'MMM d, yyyy')}`}
+                </Text>
+                <Text style={styles.exportInfoSub}>
+                  All employee records in this range will be exported
+                </Text>
+              </View>
+
+              {/* Columns preview */}
+              <View style={styles.exportColumnsBox}>
+                <Text style={styles.exportColumnsTxt}>
+                  Columns: Date · Employee · ID · Department · Job Title · Phone · Status · Check-In · Check-Out · Working Hrs · Break · Total · Sessions · Work Status
+                </Text>
+              </View>
+
+              {/* Export button */}
+              <TouchableOpacity
+                style={[styles.exportDoBtn, exportLoading && { opacity: 0.6 }]}
+                onPress={handleExport}
+                disabled={exportLoading}
+              >
+                {exportLoading
+                  ? <ActivityIndicator color="#fff" size="small" />
+                  : <Text style={styles.exportDoBtnTxt}>📤  Export CSV for Excel</Text>
+                }
+              </TouchableOpacity>
+
+              <Text style={styles.exportHint}>
+                Save the CSV file and open it in Microsoft Excel or Google Sheets for analysis.
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
       {/* Calendar Modal */}
       <Modal visible={calendarOpen} transparent animationType="fade" onRequestClose={() => setCalendarOpen(false)}>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setCalendarOpen(false)}>
@@ -793,8 +1118,106 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 2 },
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   pageTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text },
+
+  // Export button (header)
+  exportBtn: {
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  exportBtnTxt: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
+
+  // Export modal sheet
+  exportSheet: {
+    backgroundColor: COLORS.card,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    maxHeight: '93%',
+    marginTop: 'auto',
+  },
+  exportSheetHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  exportSheetTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  exportCancelTxt: { color: COLORS.textSecondary, fontWeight: '600', fontSize: 15, width: 60 },
+
+  exportSectionLbl: {
+    fontSize: 11, color: COLORS.textMuted, textTransform: 'uppercase',
+    fontWeight: '700', letterSpacing: 0.5,
+    marginTop: 20, marginBottom: 10, paddingHorizontal: 20,
+  },
+  exportDatesRow: {
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 20, gap: 10,
+  },
+  exportDateBtn: {
+    flex: 1, backgroundColor: COLORS.background, borderRadius: 14,
+    padding: 14, borderWidth: 1.5, borderColor: COLORS.border,
+  },
+  exportDateBtnActive: { borderColor: COLORS.primary, backgroundColor: '#EFF6FF' },
+  exportDateBtnLbl: {
+    fontSize: 9, color: COLORS.textMuted, fontWeight: '800',
+    textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4,
+  },
+  exportDateBtnVal: { fontSize: 15, fontWeight: '700', color: COLORS.text },
+  exportDateArrow: { fontSize: 18, color: COLORS.textMuted, fontWeight: '600' },
+
+  exportCal: {
+    marginHorizontal: 20, marginTop: 12,
+    backgroundColor: COLORS.background,
+    borderRadius: 16, padding: 12,
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+
+  exportPresetsRow: { paddingHorizontal: 20, gap: 8 },
+  exportPreset: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
+  },
+  exportPresetTxt: { color: COLORS.primary, fontSize: 13, fontWeight: '700' },
+
+  exportInfoBox: {
+    marginHorizontal: 20, marginTop: 16,
+    backgroundColor: COLORS.infoLight,
+    borderRadius: 12, padding: 14,
+  },
+  exportInfoTxt: { color: COLORS.info, fontSize: 14, fontWeight: '700', textAlign: 'center' },
+  exportInfoSub: { color: COLORS.info, fontSize: 11, textAlign: 'center', marginTop: 4, opacity: 0.8 },
+
+  exportColumnsBox: {
+    marginHorizontal: 20, marginTop: 10,
+    backgroundColor: COLORS.background,
+    borderRadius: 10, padding: 12,
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  exportColumnsTxt: { color: COLORS.textMuted, fontSize: 10, lineHeight: 16 },
+
+  exportDoBtn: {
+    marginHorizontal: 20, marginTop: 16,
+    backgroundColor: COLORS.primary,
+    borderRadius: 16, paddingVertical: 16,
+    alignItems: 'center',
+  },
+  exportDoBtnTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
+  exportHint: {
+    fontSize: 12, color: COLORS.textMuted,
+    textAlign: 'center', marginTop: 12, marginHorizontal: 32,
+  },
+
+  // In-range day highlight for export calendar
+  calCellInRange: { backgroundColor: '#DBEAFE' },
 
   datePicker: {
     flexDirection: 'row',

@@ -817,6 +817,41 @@ class AttendanceService {
     }
   }
 
+  /**
+   * Fetch all attendance records for an inclusive date range.
+   * Returns { [YYYY-MM-DD]: records[] } — dates with no records get an empty array.
+   *
+   * @param {string} startDateKey  'YYYY-MM-DD'
+   * @param {string} endDateKey    'YYYY-MM-DD'
+   */
+  async getRecordsForDateRange(startDateKey, endDateKey) {
+    // Build every date key in the range
+    const dateKeys = [];
+    const cursor = new Date(startDateKey + 'T00:00:00');
+    const end    = new Date(endDateKey   + 'T00:00:00');
+    while (cursor <= end) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getDate()).padStart(2, '0');
+      dateKeys.push(`${y}-${m}-${d}`);
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    // Fetch all dates in parallel
+    const results = await Promise.all(
+      dateKeys.map(dateKey =>
+        attendanceRef(dateKey)
+          .get()
+          .then(snap => ({ dateKey, records: snap.docs.map(d => ({ id: d.id, ...d.data() })) }))
+          .catch(() => ({ dateKey, records: [] }))
+      )
+    );
+
+    const map = {};
+    results.forEach(({ dateKey, records }) => { map[dateKey] = records; });
+    return map;
+  }
+
   /** @private Fetch office settings (for admin re-check, where SettingsService may be ready) */
   async _getOfficeSettings() {
     try {
