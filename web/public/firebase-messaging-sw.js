@@ -20,12 +20,12 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-  apiKey:            'AIzaSyBaawl25g9st1_yRRmspX8Kknx7qQSaH6M',
+  apiKey:            'AIzaSy8NCh-srEPeruNzhAqkz_IrxzsbcBgQuLI',
   authDomain:        'attendance-app-982d8.firebaseapp.com',
   projectId:         'attendance-app-982d8',
   storageBucket:     'attendance-app-982d8.firebasestorage.app',
   messagingSenderId: '157352217728',
-  appId:             'REPLACE_WITH_WEB_APP_ID',   // ← set this after creating web app in Firebase console
+  appId:             '1:157352217728:web:8a45cc4da67c904bf6ea65',
   databaseURL:       'https://attendance-app-982d8-default-rtdb.firebaseio.com',
 });
 

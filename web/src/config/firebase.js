@@ -35,12 +35,12 @@ import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
-  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSyBaawl25g9st1_yRRmspX8Kknx7qQSaH6M',
+  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSy8NCh-srEPeruNzhAqkz_IrxzsbcBgQuLI',
   authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN        || 'attendance-app-982d8.firebaseapp.com',
   projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID         || 'attendance-app-982d8',
   storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET     || 'attendance-app-982d8.firebasestorage.app',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '157352217728',
-  appId:             import.meta.env.VITE_FIREBASE_APP_ID             || 'REPLACE_WITH_WEB_APP_ID',
+  appId:             import.meta.env.VITE_FIREBASE_APP_ID             || '1:157352217728:web:8a45cc4da67c904bf6ea65',
   databaseURL:       import.meta.env.VITE_FIREBASE_DATABASE_URL       || 'https://attendance-app-982d8-default-rtdb.firebaseio.com',
 };
 
