@@ -9,22 +9,40 @@ export const AuthProvider = ({ children }) => {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const timeoutRef = useRef(null);
+  // Holds the unsubscribe fn for the active Firestore profile listener.
+  // Must be cleaned up before creating a new one (prevents listener leaks on
+  // token refreshes, which cause onAuthStateChanged to fire multiple times).
+  const profileUnsubRef = useRef(null);
 
   useEffect(() => {
     const unsubscribeAuth = auth().onAuthStateChanged((firebaseUser) => {
       // Clear any pending timeout from a previous auth state
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
 
+      // Always tear down the previous profile listener before creating a new
+      // one. Firebase's onAuthStateChanged ignores any return value from its
+      // callback, so without this the old listener leaks and can fire later
+      // with stale data or errors — the root cause of spurious auto-logouts.
+      if (profileUnsubRef.current) {
+        profileUnsubRef.current();
+        profileUnsubRef.current = null;
+      }
+
       if (firebaseUser) {
         setUser(firebaseUser);
 
-        const unsubscribeProfile = firestore()
+        // Track whether we ever successfully loaded the profile in this
+        // listener's lifetime. Used to decide if an error should clear state.
+        let profileEverLoaded = false;
+
+        profileUnsubRef.current = firestore()
           .collection(COLLECTIONS.USERS)
           .doc(firebaseUser.uid)
           .onSnapshot((doc) => {
             if (doc.exists) {
               // Profile found — clear timeout and finish loading
               if (timeoutRef.current) clearTimeout(timeoutRef.current);
+              profileEverLoaded = true;
               setProfile({ id: doc.id, ...doc.data() });
               setLoading(false);
             } else {
@@ -38,15 +56,15 @@ export const AuthProvider = ({ children }) => {
               }, 10000);
             }
           }, (_err) => {
-            // Firestore error (e.g. rules denied read) — stop loading
-            setProfile(null);
-            setLoading(false);
+            // Firestore error (network blip, rules denial, etc.).
+            // If the profile was already loaded successfully, don't wipe it —
+            // a transient error should not log the user out of an active
+            // session. Only clear state on the initial load failure.
+            if (!profileEverLoaded) {
+              setProfile(null);
+              setLoading(false);
+            }
           });
-
-        return () => {
-          unsubscribeProfile();
-          if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        };
       } else {
         setUser(null);
         setProfile(null);
@@ -54,7 +72,15 @@ export const AuthProvider = ({ children }) => {
       }
     });
 
-    return () => unsubscribeAuth();
+    return () => {
+      unsubscribeAuth();
+      // Clean up the profile listener when the AuthProvider unmounts
+      if (profileUnsubRef.current) {
+        profileUnsubRef.current();
+        profileUnsubRef.current = null;
+      }
+      if (timeoutRef.current) clearTimeout(timeoutRef.current);
+    };
   }, []);
 
   const login = async (email, password) => {
@@ -108,7 +134,7 @@ export const AuthProvider = ({ children }) => {
 
   // Creates a new user account without signing out the current admin.
   // Uses the Firebase Auth REST API so the client session is unaffected.
-  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role }) => {
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
     const API_KEY = 'AIzaSyBaawl25g9st1_yRRmspX8Kknx7qQSaH6M';
     const response = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
@@ -146,6 +172,11 @@ export const AuthProvider = ({ children }) => {
       jobTitle: jobTitle?.trim() || null,
       department: department?.trim() || null,
       fcmToken: null,
+      // Persist the work schedule chosen during registration.
+      // For admins this is always { useCustomSchedule: false } (they don't
+      // have attendance records). For employees the admin may have set a
+      // custom schedule at registration time; fall back to global otherwise.
+      workSchedule: workSchedule ?? { useCustomSchedule: false },
       createdAt: firestore.FieldValue.serverTimestamp(),
     });
   };

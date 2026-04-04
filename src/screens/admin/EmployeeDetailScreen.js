@@ -8,12 +8,12 @@
  *   - Expanded (tap): full day timeline
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, FlatList,
   TouchableOpacity, ActivityIndicator,
   Modal, TextInput, Alert, ScrollView,
-  KeyboardAvoidingView, Platform,
+  KeyboardAvoidingView, Platform, Animated, LayoutAnimation, UIManager,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -43,6 +43,156 @@ const AVATAR_COLORS = [
   '#DC2626', '#0284C7', '#DB2777', '#65A30D',
 ];
 const avatarColor = (name = '') => AVATAR_COLORS[(name.charCodeAt(0) || 0) % AVATAR_COLORS.length];
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
+
+// ── Interactive Widgets ──────────────────────────────────────────────────────
+
+
+// ── Wheel Picker ──────────────────────────────────────────────────────────────
+
+const WHEEL_ITEM_H = 60;
+
+const WheelColumn = ({ items, selectedIdx, onSelect, width = 80 }) => {
+  const ref        = useRef(null);
+  const [activeIdx, setActiveIdx] = useState(selectedIdx);
+  // Prevents scroll events emitted by programmatic scrollTo from re-calling onSelect
+  const progRef    = useRef(false);
+  // Tracks whether a momentum scroll followed the drag (to avoid double-commit)
+  const hasMomentum = useRef(false);
+
+  useEffect(() => {
+    progRef.current = true;
+    ref.current?.scrollTo({ y: selectedIdx * WHEEL_ITEM_H, animated: false });
+    setActiveIdx(selectedIdx);
+    const t = setTimeout(() => { progRef.current = false; }, 150);
+    return () => clearTimeout(t);
+  }, [selectedIdx]);
+
+  const commit = (y) => {
+    if (progRef.current) return;
+    const idx = Math.min(Math.max(0, Math.round(y / WHEEL_ITEM_H)), items.length - 1);
+    setActiveIdx(idx);
+    onSelect(idx);
+  };
+
+  return (
+    <View style={{ width, height: WHEEL_ITEM_H * 5, overflow: 'hidden' }}>
+      {/* selection band */}
+      <View pointerEvents="none" style={tpStyles.selBand} />
+
+      <ScrollView
+        ref={ref}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={WHEEL_ITEM_H}
+        decelerationRate="fast"
+        onScrollBeginDrag={() => { hasMomentum.current = false; }}
+        onMomentumScrollBegin={() => { hasMomentum.current = true; }}
+        onMomentumScrollEnd={e => commit(e.nativeEvent.contentOffset.y)}
+        onScrollEndDrag={e => {
+          // onScrollEndDrag fires before onMomentumScrollBegin; wait briefly to
+          // see if momentum follows — if so, onMomentumScrollEnd handles commit.
+          const y = e.nativeEvent.contentOffset.y;
+          setTimeout(() => { if (!hasMomentum.current) commit(y); }, 80);
+        }}
+        contentContainerStyle={{ paddingVertical: WHEEL_ITEM_H * 2 }}
+      >
+        {items.map((item, idx) => {
+          const isSel = idx === activeIdx;
+          return (
+            <TouchableOpacity
+              key={idx}
+              activeOpacity={0.7}
+              style={{ height: WHEEL_ITEM_H, justifyContent: 'center', alignItems: 'center' }}
+              onPress={() => {
+                if (progRef.current) return;
+                progRef.current = true;
+                setActiveIdx(idx);
+                onSelect(idx);
+                ref.current?.scrollTo({ y: idx * WHEEL_ITEM_H, animated: true });
+                setTimeout(() => { progRef.current = false; }, 400);
+              }}
+            >
+              <Text style={[tpStyles.wheelItem, isSel && tpStyles.wheelItemSel]}>
+                {item}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
+    </View>
+  );
+};
+
+// ── Time Picker Modal ─────────────────────────────────────────────────────────
+
+const HOURS_12 = Array.from({ length: 12 }, (_, i) => String(i + 1));
+const MINUTES  = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
+const PERIODS  = ['AM', 'PM'];
+
+const TimePickerModal = ({ visible, title, hour24, minute, onConfirm, onCancel }) => {
+  const toState = (h24, m) => {
+    const pIdx = h24 >= 12 ? 1 : 0;
+    const h12  = h24 % 12 || 12;
+    return { hIdx: h12 - 1, mIdx: m, pIdx };
+  };
+
+  const [hIdx, setHIdx] = useState(0);
+  const [mIdx, setMIdx] = useState(0);
+  const [pIdx, setPIdx] = useState(0);
+
+  useEffect(() => {
+    if (visible) {
+      const s = toState(hour24, minute);
+      setHIdx(s.hIdx); setMIdx(s.mIdx); setPIdx(s.pIdx);
+    }
+  }, [visible, hour24, minute]);
+
+  const handleConfirm = () => {
+    const h12 = hIdx + 1;
+    const h24 = pIdx === 0 ? (h12 === 12 ? 0 : h12) : (h12 === 12 ? 12 : h12 + 12);
+    onConfirm(h24, mIdx);
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={tpStyles.overlay}>
+        <View style={tpStyles.popup}>
+          <Text style={tpStyles.popupTitle}>{title}</Text>
+          <View style={tpStyles.wheelsRow}>
+            <WheelColumn items={HOURS_12} selectedIdx={hIdx} onSelect={setHIdx} width={72} />
+            <Text style={tpStyles.colonSep}>:</Text>
+            <WheelColumn items={MINUTES}  selectedIdx={mIdx} onSelect={setMIdx} width={72} />
+            <WheelColumn items={PERIODS}  selectedIdx={pIdx} onSelect={setPIdx} width={64} />
+          </View>
+          <TouchableOpacity style={tpStyles.doneBtn} onPress={handleConfirm}>
+            <Text style={tpStyles.doneTxt}>Done</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={onCancel} style={tpStyles.cancelLnk}>
+            <Text style={tpStyles.cancelLnkTxt}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+};
+
+const tpStyles = StyleSheet.create({
+  overlay:     { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
+  popup:       { backgroundColor: COLORS.card, borderRadius: 24, padding: 24, width: 320, alignItems: 'center', elevation: 16, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
+  popupTitle:  { fontSize: 13, fontWeight: '800', color: COLORS.textMuted, marginBottom: 20, letterSpacing: 1.2, textTransform: 'uppercase' },
+  wheelsRow:   { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  colonSep:    { fontSize: 36, fontWeight: '700', color: COLORS.text, marginBottom: 4, paddingHorizontal: 2 },
+  wheelItem:   { fontSize: 28, fontWeight: '400', color: COLORS.border },
+  wheelItemSel:{ fontSize: 44, fontWeight: '800', color: COLORS.primary },
+  selBand:     { position: 'absolute', top: WHEEL_ITEM_H * 2, left: 0, right: 0, height: WHEEL_ITEM_H, borderTopWidth: 1.5, borderBottomWidth: 1.5, borderColor: COLORS.primary + '30', backgroundColor: COLORS.primary + '08', zIndex: 1 },
+  doneBtn:     { marginTop: 20, backgroundColor: COLORS.primary, borderRadius: 14, paddingVertical: 13, paddingHorizontal: 40, alignSelf: 'stretch', alignItems: 'center', elevation: 4, shadowColor: COLORS.primary, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  doneTxt:     { color: COLORS.white, fontSize: 16, fontWeight: '700' },
+  cancelLnk:   { paddingVertical: 12 },
+  cancelLnkTxt:{ color: COLORS.textSecondary, fontSize: 14, fontWeight: '600' },
+});
 
 function fmtMins(mins) {
   if (!mins || mins <= 0) return '—';
@@ -164,10 +314,9 @@ function buildTimeline(item) {
     }
 
     if (hasOut) {
-      const outEntry = item.statusHistory?.find(h => h.status === 'offline');
       events.push({
         key: 'checkout',
-        time: outEntry ? formatTime(new Date(outEntry.timestamp)) : formatTime(item.checkOutTime),
+        time: formatTime(item.checkOutTime),
         label: duration ? `Checked Out · ${duration}` : 'Checked Out',
         color: COLORS.primary,
         filled: true,
@@ -187,6 +336,250 @@ function buildTimeline(item) {
 
   return events;
 }
+
+// ── Work Schedule Modal ───────────────────────────────────────────────────────
+
+const GRACE_OPTIONS    = [0, 5, 10, 15, 20, 30];
+const MIN_WORK_OPTIONS = [4, 5, 6, 7, 8, 9, 10];
+
+const DEFAULT_SCHEDULE = {
+  useCustomSchedule: false,
+  startHour: 9, startMinute: 0,
+  endHour: 18,  endMinute: 0,
+  lateGraceMinutes: 15,
+  minWorkHours: 8,
+};
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtScheduleTime(h, m) { return `${pad(h)}:${pad(m)}`; }
+
+const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, onSave }) => {
+  const merged = { ...DEFAULT_SCHEDULE, ...globalSettings, ...(currentSchedule?.useCustomSchedule ? currentSchedule : {}) };
+
+  const [useCustom,  setUseCustom]  = useState(merged.useCustomSchedule);
+  const [startH,     setStartH]     = useState(merged.startHour);
+  const [startM,     setStartM]     = useState(merged.startMinute);
+  const [endH,       setEndH]       = useState(merged.endHour);
+  const [endM,       setEndM]       = useState(merged.endMinute);
+  const [grace,      setGrace]      = useState(merged.lateGraceMinutes);
+  const [minHours,   setMinHours]   = useState(merged.minWorkHours);
+  const [saving,     setSaving]     = useState(false);
+  const [pickerTarget, setPickerTarget] = useState(null); // 'start' | 'end' | null
+
+  useEffect(() => {
+    if (visible) {
+      const m2 = { ...DEFAULT_SCHEDULE, ...globalSettings, ...(currentSchedule?.useCustomSchedule ? currentSchedule : {}) };
+      setUseCustom(currentSchedule?.useCustomSchedule ?? false);
+      setStartH(m2.startHour);
+      setStartM(m2.startMinute);
+      setEndH(m2.endHour);
+      setEndM(m2.endMinute);
+      setGrace(m2.lateGraceMinutes);
+      setMinHours(m2.minWorkHours);
+    }
+  }, [visible, currentSchedule, globalSettings]);
+
+  const handleSave = async () => {
+    if (startH * 60 + startM >= endH * 60 + endM) {
+      Alert.alert('Invalid Schedule', 'Start time must be strictly before end time.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSave({
+        useCustomSchedule: useCustom,
+        startHour: startH, startMinute: startM,
+        endHour: endH,   endMinute: endM,
+        lateGraceMinutes: grace,
+        minWorkHours: minHours,
+      });
+      onClose();
+    } catch (err) {
+      Alert.alert('Save Failed', err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const fmtDisplay = (h, m) => {
+    const period = h >= 12 ? 'PM' : 'AM';
+    const dispH  = h % 12 || 12;
+    return `${dispH}:${pad(m)} ${period}`;
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <TouchableOpacity style={wsStyles.overlay} activeOpacity={1} onPress={onClose}>
+          <TouchableOpacity style={wsStyles.sheet} activeOpacity={1} onPress={() => {}}>
+            <View style={wsStyles.header}>
+              <Text style={wsStyles.title}>Work Schedule</Text>
+              <TouchableOpacity onPress={onClose} style={wsStyles.closeBtn}>
+                <Text style={wsStyles.closeTxt}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              {/* Global fallback note */}
+              <View style={wsStyles.noteBox}>
+                <Text style={wsStyles.noteTxt}>
+                  When disabled, this employee uses the global office hours set in Admin Settings.
+                </Text>
+              </View>
+
+              {/* Toggle */}
+              <TouchableOpacity
+                style={wsStyles.toggleRow}
+                onPress={() => setUseCustom(v => !v)}
+                activeOpacity={0.8}
+              >
+                <View style={wsStyles.toggleInfo}>
+                  <Text style={wsStyles.toggleLabel}>Custom Schedule</Text>
+                  <Text style={wsStyles.toggleSub}>
+                    {useCustom ? 'Using individual timings below' : 'Using global office timings'}
+                  </Text>
+                </View>
+                <View style={[wsStyles.togglePill, useCustom && wsStyles.togglePillOn]}>
+                  <View style={[wsStyles.toggleThumb, useCustom && wsStyles.toggleThumbOn]} />
+                </View>
+              </TouchableOpacity>
+
+              {useCustom && (
+                <View style={wsStyles.customContainer}>
+                  {/* Shift Time Rows */}
+                  <View style={wsStyles.timeRowGrid}>
+                    <TouchableOpacity
+                      style={wsStyles.timeCard}
+                      onPress={() => setPickerTarget('start')}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={wsStyles.timeCardLabel}>SHIFT START</Text>
+                      <Text style={wsStyles.timeCardValue}>{fmtDisplay(startH, startM)}</Text>
+                      <Text style={wsStyles.timeCardHint}>Tap to edit</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={wsStyles.timeCard}
+                      onPress={() => setPickerTarget('end')}
+                      activeOpacity={0.75}
+                    >
+                      <Text style={wsStyles.timeCardLabel}>SHIFT END</Text>
+                      <Text style={wsStyles.timeCardValue}>{fmtDisplay(endH, endM)}</Text>
+                      <Text style={wsStyles.timeCardHint}>Tap to edit</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Grace period */}
+                  <Text style={wsStyles.sectionLabel}>Late Grace Period</Text>
+                  <View style={wsStyles.chipRow}>
+                    {GRACE_OPTIONS.map(g => (
+                      <TouchableOpacity
+                        key={g}
+                        style={[wsStyles.chip, grace === g && wsStyles.chipActive]}
+                        onPress={() => setGrace(g)}
+                      >
+                        <Text style={[wsStyles.chipTxt, grace === g && wsStyles.chipTxtActive]}>
+                          {g === 0 ? 'None' : `${g} min`}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+
+                  {/* Minimum work hours */}
+                  <Text style={wsStyles.sectionLabel}>Minimum Work Hours</Text>
+                  <View style={wsStyles.chipRow}>
+                    {MIN_WORK_OPTIONS.map(h => (
+                      <TouchableOpacity
+                        key={h}
+                        style={[wsStyles.chip, minHours === h && wsStyles.chipActive]}
+                        onPress={() => setMinHours(h)}
+                      >
+                        <Text style={[wsStyles.chipTxt, minHours === h && wsStyles.chipTxtActive]}>
+                          {h}h
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              <TimePickerModal
+                visible={pickerTarget !== null}
+                title={pickerTarget === 'start' ? 'Shift Start' : 'Shift End'}
+                hour24={pickerTarget === 'start' ? startH : endH}
+                minute={pickerTarget === 'start' ? startM : endM}
+                onConfirm={(h, m) => {
+                  if (pickerTarget === 'start') { setStartH(h); setStartM(m); }
+                  else { setEndH(h); setEndM(m); }
+                  setPickerTarget(null);
+                }}
+                onCancel={() => setPickerTarget(null)}
+              />
+
+              <TouchableOpacity
+                style={[wsStyles.saveBtn, saving && { opacity: 0.7 }]}
+                onPress={handleSave}
+                disabled={saving}
+              >
+                {saving
+                  ? <ActivityIndicator color={COLORS.white} />
+                  : <Text style={wsStyles.saveBtnTxt}>Save Schedule</Text>
+                }
+              </TouchableOpacity>
+              <TouchableOpacity style={wsStyles.cancelLink} onPress={onClose}>
+                <Text style={wsStyles.cancelLinkTxt}>Cancel</Text>
+              </TouchableOpacity>
+            </ScrollView>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+};
+
+const wsStyles = StyleSheet.create({
+  overlay:    { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
+  sheet:      { backgroundColor: COLORS.card, borderTopLeftRadius: 30, borderTopRightRadius: 30, padding: 24, paddingBottom: Platform.OS === 'ios' ? 40 : 24, maxHeight: '90%' },
+  header:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  title:      { fontSize: 20, fontWeight: '800', color: COLORS.text },
+  closeBtn:   { width: 32, height: 32, borderRadius: 16, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
+  closeTxt:   { fontSize: 14, color: COLORS.textSecondary, fontWeight: '700' },
+  noteBox:    { backgroundColor: COLORS.primaryLight ?? '#EFF6FF', borderRadius: 10, padding: 12, marginBottom: 16 },
+  noteTxt:    { fontSize: 12, color: COLORS.primary, fontWeight: '500', lineHeight: 17 },
+  toggleRow:  { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.background, borderRadius: 14, padding: 14, marginBottom: 20, gap: 12 },
+  toggleInfo: { flex: 1 },
+  toggleLabel:{ fontSize: 15, fontWeight: '700', color: COLORS.text },
+  toggleSub:  { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  togglePill: { width: 44, height: 26, borderRadius: 13, backgroundColor: COLORS.border, justifyContent: 'center', paddingHorizontal: 3 },
+  togglePillOn:  { backgroundColor: COLORS.primary },
+  toggleThumb:   { width: 20, height: 20, borderRadius: 10, backgroundColor: COLORS.white, elevation: 2, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+  toggleThumbOn: { alignSelf: 'flex-end' },
+  sectionLabel:  { fontSize: 12, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 10, marginTop: 4 },
+  timeRow:  { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginBottom: 18 },
+  timeField:{ flex: 1 },
+  timeFieldLabel: { fontSize: 10, color: COLORS.textMuted, fontWeight: '600', marginBottom: 4 },
+  timeInput:{ borderWidth: 1.5, borderColor: COLORS.border, borderRadius: 10, paddingHorizontal: 12, fontSize: 18, fontWeight: '700', color: COLORS.text, height: 48, backgroundColor: COLORS.background, textAlign: 'center' },
+  timeSep:  { fontSize: 22, fontWeight: '700', color: COLORS.textMuted, paddingBottom: 10 },
+  timePreview: { fontSize: 16, fontWeight: '800', color: COLORS.primary, paddingBottom: 10, minWidth: 50, textAlign: 'right' },
+  chipRow:  { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 },
+  chip:     { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1.5, borderColor: COLORS.border, backgroundColor: COLORS.background },
+  chipActive:    { borderColor: COLORS.primary, backgroundColor: COLORS.primaryLight ?? '#EFF6FF' },
+  chipTxt:       { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
+  chipTxtActive: { color: COLORS.primary, fontWeight: '700' },
+  saveBtn:       { backgroundColor: COLORS.primary, paddingVertical: 15, borderRadius: 14, alignItems: 'center', marginTop: 12, elevation: 4, shadowColor: COLORS.primary, shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  saveBtnTxt:    { color: COLORS.white, fontSize: 16, fontWeight: '700' },
+  cancelLink:    { alignItems: 'center', paddingVertical: 14 },
+  cancelLinkTxt: { fontSize: 15, color: COLORS.textSecondary, fontWeight: '600' },
+
+  // Time Cards
+  customContainer: { paddingVertical: 10 },
+  timeRowGrid:     { flexDirection: 'row', gap: 12, marginBottom: 24 },
+  timeCard:        { flex: 1, backgroundColor: COLORS.background, borderRadius: 16, borderWidth: 1.5, borderColor: COLORS.border, paddingVertical: 16, alignItems: 'center' },
+  timeCardLabel:   { fontSize: 10, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 1, marginBottom: 6 },
+  timeCardValue:   { fontSize: 22, fontWeight: '800', color: COLORS.primary },
+  timeCardHint:    { fontSize: 10, color: COLORS.textSecondary, marginTop: 4 },
+});
 
 // ── Edit Modal ────────────────────────────────────────────────────────────────
 const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
@@ -345,7 +738,34 @@ const EmployeeDetailScreen = () => {
   const [loading, setLoading]       = useState(true);
   const [expandedId, setExpandedId] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsAnim = useRef(new Animated.Value(0)).current;
   const [editModalVisible, setEditModalVisible] = useState(false);
+  const [scheduleModalVisible, setScheduleModalVisible] = useState(false);
+  const [globalSettings, setGlobalSettings] = useState(null);
+
+  // ── Admin missed-checkout verification ───────────────────────────────
+  const [verifyTarget, setVerifyTarget]   = useState(null); // { item, dateKey, recordId }
+  const [rejectMode,   setRejectMode]     = useState(false);
+  const [rejectRemark, setRejectRemark]   = useState('');
+  const [rejectHour,   setRejectHour]     = useState(6);
+  const [rejectMinute, setRejectMinute]   = useState(0);
+  const [rejectAmPm,   setRejectAmPm]     = useState('PM');
+  const [verifying,    setVerifying]      = useState(false);
+
+  useEffect(() => {
+    Animated.timing(detailsAnim, {
+      toValue: detailsOpen ? 1 : 0,
+      duration: 300,
+      useNativeDriver: false,
+    }).start();
+  }, [detailsOpen]);
+
+  // Load global office settings once (needed as baseline for schedule modal)
+  useEffect(() => {
+    firestore().collection('config').doc('officeSettings').get()
+      .then(doc => { if (doc.exists) setGlobalSettings(doc.data()); })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!employeeId) return;
@@ -429,6 +849,52 @@ const EmployeeDetailScreen = () => {
     }
   };
 
+  const handleUpdateSchedule = async (schedule) => {
+    await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({ workSchedule: schedule });
+    Alert.alert('Saved', schedule.useCustomSchedule
+      ? 'Custom work schedule applied.'
+      : 'Reverted to global office hours.');
+  };
+
+  const handleVerify = async (action, target) => {
+    const tgt = target ?? verifyTarget;
+    if (!tgt) return;
+    setVerifying(true);
+    try {
+      let adminOverrideTime;
+      if (action === 'reject') {
+        const h24 = rejectAmPm === 'PM'
+          ? (rejectHour === 12 ? 12 : rejectHour + 12)
+          : (rejectHour === 12 ? 0 : rejectHour);
+        const base = new Date(tgt.item.date + 'T00:00:00');
+        base.setHours(h24, rejectMinute, 0, 0);
+        adminOverrideTime = base.toISOString();
+      }
+
+      await AttendanceService.adminVerifyMissedCheckout(
+        tgt.dateKey,
+        tgt.recordId,
+        action,
+        'admin',
+        { adminRemark: rejectRemark.trim() || undefined, adminOverrideTime },
+      );
+
+      setVerifyTarget(null);
+      setRejectMode(false);
+      setRejectRemark('');
+      Alert.alert(
+        action === 'approve' ? 'Approved' : 'Rejected',
+        action === 'approve'
+          ? 'Checkout time has been approved and recorded.'
+          : 'Checkout time has been corrected and recorded.',
+      );
+    } catch (err) {
+      Alert.alert('Error', err.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   // ── Render each day card ────────────────────────────────────────────────────
   const renderRecord = ({ item, index }) => {
     const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
@@ -470,13 +936,25 @@ const EmployeeDetailScreen = () => {
             </View>
           </View>
 
-          {/* Auto-close warning */}
-          {item.autoCloseReason && (
-            <View style={styles.autoCloseBadge}>
-              <Text style={styles.autoCloseTxt}>
-                {item.autoCloseReason === 'no_status_confirmation'
-                  ? '⚠️  No checkout recorded — status not confirmed'
-                  : '⚠️  Checkout not recorded — auto-closed'}
+          {/* Missed checkout banner */}
+          {item.missedCheckout && !item.checkOutTime && item.missedCheckout.status === 'pending_admin' && (
+            <View style={styles.pendingBadge}>
+              <Text style={styles.pendingBadgeTxt}>
+                🕐  Checkout pending admin verification
+              </Text>
+            </View>
+          )}
+          {item.missedCheckout?.status === 'approved' && (
+            <View style={[styles.pendingBadge, { backgroundColor: '#D1FAE5' }]}>
+              <Text style={[styles.pendingBadgeTxt, { color: '#065F46' }]}>
+                ✅  Checkout time verified by admin
+              </Text>
+            </View>
+          )}
+          {item.missedCheckout?.status === 'rejected' && (
+            <View style={[styles.pendingBadge, { backgroundColor: '#FEE2E2' }]}>
+              <Text style={[styles.pendingBadgeTxt, { color: '#991B1B' }]}>
+                ✏️  Checkout time corrected by admin
               </Text>
             </View>
           )}
@@ -492,14 +970,25 @@ const EmployeeDetailScreen = () => {
             <View style={styles.timeDivider} />
             <View style={styles.timeItem}>
               <Text style={styles.timeLbl}>Check Out</Text>
-              <Text style={styles.timeVal}>
-                {item.checkOutTime ? formatTime(item.checkOutTime) : item.autoCloseReason ? '—' : 'Still In'}
-              </Text>
+              {item.checkOutTime ? (
+                <Text style={styles.timeVal}>{formatTime(item.checkOutTime)}</Text>
+              ) : item.missedCheckout?.status === 'pending_admin' ? (
+                <View>
+                  <Text style={[styles.timeVal, { color: '#D97706', fontSize: 11 }]}>
+                    Claimed: {formatTime(new Date(item.missedCheckout.claimedCheckoutTime))}
+                  </Text>
+                  <Text style={{ fontSize: 10, color: '#D97706' }}>Pending verification</Text>
+                </View>
+              ) : (
+                <Text style={styles.timeVal}>Still In</Text>
+              )}
             </View>
             <View style={styles.timeDivider} />
             <View style={styles.timeItem}>
               <Text style={styles.timeLbl}>Total</Text>
-              <Text style={[styles.timeVal, { color: COLORS.primary }]}>{fmtMins(totalMins)}</Text>
+              <Text style={[styles.timeVal, { color: COLORS.primary }]}>
+                {item.checkOutTime ? fmtMins(totalMins) : '—'}
+              </Text>
             </View>
           </View>
 
@@ -560,6 +1049,50 @@ const EmployeeDetailScreen = () => {
               })}
             </View>
           )}
+
+          {/* Admin verification panel — shown when expanded and pending */}
+          {isExpanded && item.missedCheckout?.status === 'pending_admin' && !item.checkOutTime && (
+            <View style={vStyles.panel}>
+              <Text style={vStyles.panelTitle}>Missed Checkout Claim</Text>
+              <View style={vStyles.row}>
+                <Text style={vStyles.lbl}>Reason:</Text>
+                <Text style={vStyles.val}>{item.missedCheckout.reason}</Text>
+              </View>
+              <View style={vStyles.row}>
+                <Text style={vStyles.lbl}>Claimed time:</Text>
+                <Text style={[vStyles.val, { color: '#D97706', fontWeight: '700' }]}>
+                  {formatTime(new Date(item.missedCheckout.claimedCheckoutTime))}
+                </Text>
+              </View>
+              <View style={vStyles.btnRow}>
+                <TouchableOpacity
+                  style={vStyles.approveBtn}
+                  onPress={() => {
+                    const tgt = { item, dateKey: item.date, recordId: item.id };
+                    Alert.alert(
+                      'Approve Claimed Time',
+                      `Set checkout to ${formatTime(new Date(item.missedCheckout.claimedCheckoutTime))} as stated by the employee?`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: 'Approve', onPress: () => handleVerify('approve', tgt) },
+                      ],
+                    );
+                  }}
+                >
+                  <Text style={vStyles.approveTxt}>Approve</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={vStyles.rejectBtn}
+                  onPress={() => {
+                    setVerifyTarget({ item, dateKey: item.date, recordId: item.id });
+                    setRejectMode(true);
+                  }}
+                >
+                  <Text style={vStyles.rejectTxt}>Reject &amp; Correct</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -567,6 +1100,74 @@ const EmployeeDetailScreen = () => {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+
+      {/* ── Reject & Correct Modal ─────────────────────────────────────── */}
+      <Modal
+        visible={rejectMode && !!verifyTarget}
+        transparent
+        animationType="slide"
+        onRequestClose={() => { setRejectMode(false); setVerifyTarget(null); }}
+      >
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <TouchableOpacity style={vStyles.overlay} activeOpacity={1} onPress={() => { setRejectMode(false); setVerifyTarget(null); }}>
+            <TouchableOpacity style={vStyles.sheet} activeOpacity={1} onPress={() => {}}>
+              <Text style={vStyles.sheetTitle}>Correct Checkout Time</Text>
+              <Text style={vStyles.sheetSub}>
+                Enter the actual checkout time for{' '}
+                <Text style={{ fontWeight: '700' }}>{verifyTarget?.item?.date ?? ''}</Text>
+              </Text>
+
+              <Text style={vStyles.sheetLbl}>Correct time</Text>
+              <View style={vStyles.timeRow}>
+                <View style={vStyles.spinBox}>
+                  <TouchableOpacity onPress={() => setRejectHour(h => h === 12 ? 1 : h + 1)} style={vStyles.spinBtn}>
+                    <Text style={vStyles.spinArrow}>▲</Text>
+                  </TouchableOpacity>
+                  <Text style={vStyles.spinVal}>{String(rejectHour).padStart(2, '0')}</Text>
+                  <TouchableOpacity onPress={() => setRejectHour(h => h === 1 ? 12 : h - 1)} style={vStyles.spinBtn}>
+                    <Text style={vStyles.spinArrow}>▼</Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={vStyles.timeSep}>:</Text>
+                <View style={vStyles.spinBox}>
+                  <TouchableOpacity onPress={() => setRejectMinute(m => (m + 5) % 60)} style={vStyles.spinBtn}>
+                    <Text style={vStyles.spinArrow}>▲</Text>
+                  </TouchableOpacity>
+                  <Text style={vStyles.spinVal}>{String(rejectMinute).padStart(2, '0')}</Text>
+                  <TouchableOpacity onPress={() => setRejectMinute(m => (m - 5 + 60) % 60)} style={vStyles.spinBtn}>
+                    <Text style={vStyles.spinArrow}>▼</Text>
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity style={vStyles.ampmBtn} onPress={() => setRejectAmPm(v => v === 'AM' ? 'PM' : 'AM')}>
+                  <Text style={vStyles.ampmTxt}>{rejectAmPm}</Text>
+                </TouchableOpacity>
+              </View>
+
+              <Text style={vStyles.sheetLbl}>Remark (optional)</Text>
+              <TextInput
+                style={vStyles.remarkInput}
+                placeholder="e.g. CCTV confirms 5:30 PM departure"
+                placeholderTextColor="#9CA3AF"
+                value={rejectRemark}
+                onChangeText={setRejectRemark}
+                multiline
+              />
+
+              <TouchableOpacity
+                style={[vStyles.confirmBtn, verifying && { opacity: 0.5 }]}
+                onPress={() => handleVerify('reject')}
+                disabled={verifying}
+              >
+                {verifying
+                  ? <ActivityIndicator color="#fff" />
+                  : <Text style={vStyles.confirmTxt}>Save Corrected Time</Text>
+                }
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </TouchableOpacity>
+        </KeyboardAvoidingView>
+      </Modal>
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backBtn} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} activeOpacity={0.7}>
@@ -623,41 +1224,104 @@ const EmployeeDetailScreen = () => {
               {/* Toggle Details Row */}
               <TouchableOpacity
                 style={styles.toggleRow}
-                onPress={() => setDetailsOpen(prev => !prev)}
+                onPress={() => {
+                  LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                  setDetailsOpen(prev => !prev);
+                }}
                 activeOpacity={0.7}
               >
-                <Text style={styles.toggleLabel}>
-                  {detailsOpen ? 'Hide Details' : 'View Details'}
-                </Text>
-                <Text style={styles.toggleChevron}>{detailsOpen ? '▲' : '▼'}</Text>
+                <View style={styles.toggleLine} />
+                <View style={styles.togglePill}>
+                  <Text style={styles.toggleLabel}>
+                    {detailsOpen ? 'Hide Profile Details' : 'View Full Profile Details'}
+                  </Text>
+                  <Text style={styles.toggleChevron}>{detailsOpen ? '▲' : '▼'}</Text>
+                </View>
+                <View style={styles.toggleLine} />
               </TouchableOpacity>
 
-              {/* Collapsible 2×2 Detail Grid */}
+              {/* Collapsible Details */}
               {detailsOpen && (
-                <View style={styles.detailGrid}>
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>Employee ID</Text>
-                    <Text selectable style={styles.detailValue}>{employeeProfile?.employeeId ?? '—'}</Text>
+                <View style={styles.expandedContent}>
+                  {/* Account Details Section */}
+                  <View style={styles.detailSection}>
+                    <Text style={styles.sectionHeading}>Account Details</Text>
+                    <View style={styles.detailGrid}>
+                      <View style={styles.detailItem}>
+                        <Text style={styles.detailLabel}>Employee ID</Text>
+                        <Text selectable style={styles.detailValue}>{employeeProfile?.employeeId ?? '—'}</Text>
+                      </View>
+                      <View style={styles.detailItem}>
+                        <Text style={styles.detailLabel}>Department</Text>
+                        <Text selectable style={styles.detailValue}>{employeeProfile?.department ?? '—'}</Text>
+                      </View>
+                      <View style={styles.detailItem}>
+                        <Text style={styles.detailLabel}>Phone</Text>
+                        <Text selectable style={styles.detailValue}>{employeeProfile?.phone ?? '—'}</Text>
+                      </View>
+                      <View style={styles.detailItem}>
+                        <Text style={styles.detailLabel}>Email</Text>
+                        <Text selectable style={styles.detailValue}>{employeeProfile?.email ?? '—'}</Text>
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>Phone</Text>
-                    <Text selectable style={styles.detailValue}>{employeeProfile?.phone ?? '—'}</Text>
-                  </View>
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>Email</Text>
-                    <Text selectable style={styles.detailValue}>{employeeProfile?.email ?? '—'}</Text>
-                  </View>
-                  <View style={styles.detailItem}>
-                    <Text style={styles.detailLabel}>Department</Text>
-                    <Text selectable style={styles.detailValue}>{employeeProfile?.department ?? '—'}</Text>
-                  </View>
+
+                  {/* Work Schedule Section (Admin only) */}
+                  {isAdmin && (
+                    <View style={[styles.detailSection, styles.scheduleSection]}>
+                      <View style={styles.sectionHeaderInner}>
+                        <Text style={styles.sectionHeading}>Work Schedule</Text>
+                        <TouchableOpacity
+                          style={styles.manageBtn}
+                          onPress={() => setScheduleModalVisible(true)}
+                        >
+                          <Text style={styles.manageBtnTxt}>Manage</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {(() => {
+                        const ws = employeeProfile?.workSchedule;
+
+                        if (ws?.useCustomSchedule) {
+                          return (
+                            <View style={styles.scheduleInfoBox}>
+                              <View style={styles.scheduleStatusRow}>
+                                <View style={[styles.statusDotSmall, { backgroundColor: COLORS.primary }]} />
+                                <Text style={styles.scheduleStatusTxt}>Individual Custom Schedule</Text>
+                              </View>
+                              <Text style={styles.scheduleTimeTxt}>
+                                {`${pad(ws.startHour)}:${pad(ws.startMinute ?? 0)}  –  ${pad(ws.endHour)}:${pad(ws.endMinute ?? 0)}`}
+                              </Text>
+                              <Text style={styles.scheduleMetaTxt}>
+                                {`Grace: ${ws.lateGraceMinutes ?? 15} min  ·  Min Work: ${ws.minWorkHours ?? 8}h`}
+                              </Text>
+                            </View>
+                          );
+                        }
+                        const gs = globalSettings;
+                        return (
+                          <View style={styles.scheduleInfoBox}>
+                            <View style={styles.scheduleStatusRow}>
+                              <View style={[styles.statusDotSmall, { backgroundColor: COLORS.textMuted }]} />
+                              <Text style={[styles.scheduleStatusTxt, { color: COLORS.textSecondary }]}>Using Company Office Timings</Text>
+                            </View>
+                            {gs && (
+                              <Text style={styles.scheduleTimeTxt}>
+                                {`${pad(gs.startHour ?? 9)}:${pad(gs.startMinute ?? 0)}  –  ${pad(gs.endHour ?? 18)}:${pad(gs.endMinute ?? 0)}`}
+                              </Text>
+                            )}
+                          </View>
+                        );
+                      })()}
+                    </View>
+                  )}
                 </View>
               )}
 
               {/* Join Date Footer */}
               {joinDate && (
                 <View style={styles.joinFooter}>
-                  <Text style={styles.empJoined}>📅  Joined {joinDate}</Text>
+                  <Text style={styles.empJoined}>📅 Joined {joinDate}</Text>
                 </View>
               )}
             </View>
@@ -707,6 +1371,13 @@ const EmployeeDetailScreen = () => {
         employee={employeeProfile}
         onClose={() => setEditModalVisible(false)}
         onSave={handleUpdateProfile}
+      />
+      <WorkScheduleModal
+        visible={scheduleModalVisible}
+        currentSchedule={employeeProfile?.workSchedule}
+        globalSettings={globalSettings}
+        onClose={() => setScheduleModalVisible(false)}
+        onSave={handleUpdateSchedule}
       />
     </View>
   );
@@ -810,23 +1481,76 @@ const styles = StyleSheet.create({
   // Toggle row
   toggleRow: {
     flexDirection: 'row',
-    justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    gap: 8,
+  },
+  toggleLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: COLORS.border,
+  },
+  togglePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.background,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     gap: 6,
   },
-  toggleLabel: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
-  toggleChevron: { fontSize: 10, color: COLORS.primary, fontWeight: '700' },
+  toggleLabel: { fontSize: 11, fontWeight: '700', color: COLORS.primary, textTransform: 'uppercase', letterSpacing: 0.5 },
+  toggleChevron: { fontSize: 9, color: COLORS.primary, fontWeight: '800' },
+
+  // Expanded Content
+  expandedContent: {
+    paddingHorizontal: 16,
+    paddingBottom: 16,
+    backgroundColor: COLORS.background,
+  },
+  detailSection: {
+    marginBottom: 20,
+  },
+  scheduleSection: {
+    backgroundColor: COLORS.primaryLight,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.primary + '15',
+  },
+  sectionHeaderInner: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  sectionHeading: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 1,
+  },
+  manageBtn: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 6,
+  },
+  manageBtnTxt: {
+    color: COLORS.white,
+    fontSize: 11,
+    fontWeight: '700',
+  },
 
   // Detail grid
   detailGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: 20,
-    paddingTop: 4,
-    paddingBottom: 16,
+    marginTop: 4,
   },
   detailItem: {
     width: '50%',
@@ -834,17 +1558,48 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   detailLabel: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 },
-  detailValue: { fontSize: 14, fontWeight: '600', color: COLORS.text },
+  detailValue: { fontSize: 13, fontWeight: '600', color: COLORS.text },
+
+  // Schedule Info Box
+  scheduleInfoBox: {
+    gap: 4,
+  },
+  scheduleStatusRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  statusDotSmall: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  scheduleStatusTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.primary,
+  },
+  scheduleTimeTxt: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.text,
+    marginVertical: 2,
+  },
+  scheduleMetaTxt: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: '500',
+  },
 
   joinFooter: {
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.background + '50',
     paddingVertical: 10,
     paddingHorizontal: 20,
     alignItems: 'center',
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
   },
-  empJoined: { fontSize: 12, color: COLORS.textMuted, fontWeight: '500' },
+  empJoined: { fontSize: 11, color: COLORS.textMuted, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
 
   // Summary
   summaryCard: {
@@ -1070,6 +1825,45 @@ const styles = StyleSheet.create({
     color: COLORS.secondary,
     letterSpacing: 0.5,
   },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 16,
+    paddingHorizontal: 16,
+  },
+  pendingBadge:    { backgroundColor: '#FEF3C7', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 6 },
+  pendingBadgeTxt: { fontSize: 12, color: '#92400E', fontWeight: '600' },
+});
+
+// ── Verification panel + reject modal styles ──────────────────────────────────
+const vStyles = StyleSheet.create({
+  panel:       { marginTop: 14, padding: 14, backgroundColor: '#FFFBEB', borderRadius: 10, borderWidth: 1, borderColor: '#FCD34D' },
+  panelTitle:  { fontWeight: '700', fontSize: 14, color: '#92400E', marginBottom: 8 },
+  row:         { flexDirection: 'row', gap: 6, marginBottom: 6, flexWrap: 'wrap' },
+  lbl:         { fontSize: 13, color: '#6B7280', fontWeight: '600' },
+  val:         { fontSize: 13, color: '#111827', flex: 1 },
+  btnRow:      { flexDirection: 'row', gap: 10, marginTop: 12 },
+  approveBtn:  { flex: 1, backgroundColor: '#059669', borderRadius: 8, paddingVertical: 10, alignItems: 'center' },
+  approveTxt:  { color: '#fff', fontWeight: '700', fontSize: 14 },
+  rejectBtn:   { flex: 1, backgroundColor: '#fff', borderRadius: 8, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: '#DC2626' },
+  rejectTxt:   { color: '#DC2626', fontWeight: '700', fontSize: 14 },
+  // reject modal
+  overlay:     { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  sheet:       { backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, paddingBottom: 36 },
+  sheetTitle:  { fontSize: 18, fontWeight: '700', color: '#111827', marginBottom: 4 },
+  sheetSub:    { fontSize: 14, color: '#6B7280', marginBottom: 16 },
+  sheetLbl:    { fontSize: 14, fontWeight: '600', color: '#374151', marginTop: 14, marginBottom: 6 },
+  timeRow:     { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  spinBox:     { alignItems: 'center', backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 12 },
+  spinBtn:     { padding: 6 },
+  spinArrow:   { fontSize: 13, color: '#6B7280' },
+  spinVal:     { fontSize: 22, fontWeight: '700', color: '#111827', minWidth: 32, textAlign: 'center' },
+  timeSep:     { fontSize: 24, fontWeight: '700', color: '#374151' },
+  ampmBtn:     { backgroundColor: COLORS.primary, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10 },
+  ampmTxt:     { color: '#fff', fontWeight: '700', fontSize: 15 },
+  remarkInput: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, padding: 12, fontSize: 14, color: '#111827', backgroundColor: '#fff', minHeight: 60, textAlignVertical: 'top' },
+  confirmBtn:  { backgroundColor: '#DC2626', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 20 },
+  confirmTxt:  { color: '#fff', fontWeight: '700', fontSize: 16 },
 });
 
 export default EmployeeDetailScreen;

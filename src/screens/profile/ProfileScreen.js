@@ -8,6 +8,7 @@ import { useNavigation } from '@react-navigation/native';
 
 import { useAuth } from '../../context/AuthContext';
 import { firestore } from '../../config/firebase';
+import SettingsService from '../../services/SettingsService';
 import { COLORS, COLLECTIONS } from '../../utils/constants';
 
 const ProfileScreen = () => {
@@ -196,6 +197,36 @@ const ProfileScreen = () => {
               <GridItem label="Department" value={department || '—'} />
             </View>
           </View>
+
+          {/* Work Schedule Card (Read-only) — Only for Employees */}
+          {!isAdmin && (
+            <View style={styles.card}>
+              <View style={styles.schedHeader}>
+                <Text style={styles.sectionTitle}>Work Schedule</Text>
+                {profile?.workSchedule?.useCustomSchedule && (
+                  <View style={styles.customBadge}>
+                    <Text style={styles.customBadgeTxt}>Custom</Text>
+                  </View>
+                )}
+              </View>
+              {(() => {
+                const sched = SettingsService.getSettingsForUser(profile);
+                const p2 = (n) => String(n ?? 0).padStart(2, '0');
+                const isCustom = profile?.workSchedule?.useCustomSchedule === true;
+                return (
+                  <>
+                    <View style={styles.grid}>
+                      <GridItem label="Shift Start" value={`${p2(sched.startHour)}:${p2(sched.startMinute)}`} />
+                      <GridItem label="Shift End"   value={`${p2(sched.endHour)}:${p2(sched.endMinute)}`} />
+                    </View>
+                    {!isCustom && (
+                      <Text style={styles.schedNote}>Global office hours apply.</Text>
+                    )}
+                  </>
+                );
+              })()}
+            </View>
+          )}
 
           {/* Sign Out Button */}
           <TouchableOpacity
@@ -463,6 +494,35 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: COLORS.error,
+  },
+
+  // Schedule extras
+  schedHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  customBadge: {
+    backgroundColor: COLORS.primaryLight,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: COLORS.primary + '30',
+    marginTop: -16, // align with section title
+  },
+  customBadgeTxt: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: COLORS.primary,
+    textTransform: 'uppercase',
+  },
+  schedNote: {
+    fontSize: 11,
+    color: COLORS.textMuted,
+    fontStyle: 'italic',
+    marginTop: 12,
   },
 });
 

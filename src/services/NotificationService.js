@@ -23,7 +23,6 @@
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
-  TriggerType,
 } from '@notifee/react-native';
 import { messaging, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../utils/constants';
@@ -33,11 +32,6 @@ const CHANNEL_ATTENDANCE = 'attendance';
 const CHANNEL_ADMIN      = 'admin';
 const CHANNEL_LEAVE      = 'leave';
 const CHANNEL_CHAT       = 'chat';
-
-// ── Stable notification IDs for cancellable scheduled alerts ─────────────────
-// Using fixed IDs means re-scheduling replaces the previous alarm cleanly.
-const NOTIF_ID_SHIFT_END_WARNING  = 'shift_end_warning';
-const NOTIF_ID_SHIFT_END_DEADLINE = 'shift_end_deadline';
 
 class NotificationService {
 
@@ -171,111 +165,26 @@ class NotificationService {
     }
   }
 
-  /**
-   * Immediate: employee did not confirm status after shift end — record was
-   * auto-closed. Fires when the app is open at the 1-hour deadline.
-   */
-  async notifyNoCheckout() {
+  async notifyMissedCheckoutVerified(action, date, adminRemark) {
+    const approved = action === 'approve';
     try {
       await notifee.displayNotification({
-        title: '⚠️ No Checkout Recorded',
-        body:  'Your shift ended without a checkout or status confirmation. Your attendance has been marked as "No Checkout Recorded". Contact your admin if this is incorrect.',
-        android: { channelId: CHANNEL_ATTENDANCE, smallIcon: 'ic_launcher', color: '#D97706', pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+        title: approved ? '✅ Checkout Verified' : '✏️ Checkout Time Corrected',
+        body: adminRemark
+          ? `${date}: "${adminRemark}"`
+          : approved
+            ? `Your claimed checkout time for ${date} has been approved.`
+            : `Admin has corrected your checkout time for ${date}.`,
+        android: {
+          channelId:   CHANNEL_ATTENDANCE,
+          smallIcon:   'ic_launcher',
+          color:       approved ? '#059669' : '#D97706',
+          pressAction: { id: 'default' },
+          importance:  AndroidImportance.HIGH,
+        },
       });
     } catch (err) {
-      console.warn('[NotificationService] notifyNoCheckout error:', err);
-    }
-  }
-
-  // ── Employee SCHEDULED notifications (survive app kill via AlarmManager) ───
-
-  /**
-   * Schedule two trigger notifications:
-   *
-   *  1. At shiftEndMs — "Shift ended, update status to confirm overtime"
-   *  2. At shiftEndMs + 3600000 — "No response, marked as no checkout"
-   *
-   * Uses Android AlarmManager (TriggerType.TIMESTAMP + allowWhileIdle: true).
-   * Fires even when the app is completely killed. Replaces any previously
-   * scheduled notifications with the same fixed IDs.
-   *
-   * @param {string} firstName     — employee's first name
-   * @param {number} shiftEndMs    — Unix timestamp (ms) for shift end
-   * @param {number} deadlineMs    — Unix timestamp (ms) for 1-hour deadline
-   * @param {string} employeeId    — employee's Firestore doc ID
-   * @param {string} dateKey       — attendance date key (YYYY-MM-DD)
-   */
-  async scheduleShiftEndWarning(firstName, shiftEndMs, deadlineMs, employeeId, dateKey) {
-    try {
-      // ── Warning at shift end ────────────────────────────────────────────
-      await notifee.createTriggerNotification(
-        {
-          id:    NOTIF_ID_SHIFT_END_WARNING,
-          title: '⏰ Shift Has Ended',
-          body:  `${firstName}, your shift is over. Still in the office? Open the app and update your status within 1 hour to confirm you're working overtime. No response will mark you as "No Checkout Recorded".`,
-          android: {
-            channelId:   CHANNEL_ATTENDANCE,
-            smallIcon:   'ic_launcher',
-            importance:  AndroidImportance.HIGH,
-            pressAction: { id: 'default' },
-          },
-          data: {
-            action:     'shift_end_warning',
-            employeeId: employeeId || '',
-            dateKey:    dateKey || '',
-          },
-        },
-        {
-          type:         TriggerType.TIMESTAMP,
-          timestamp:    shiftEndMs,
-          alarmManager: { allowWhileIdle: true },
-        },
-      );
-
-      // ── 1-hour deadline notification ────────────────────────────────────
-      await notifee.createTriggerNotification(
-        {
-          id:    NOTIF_ID_SHIFT_END_DEADLINE,
-          title: '⚠️ No Status Update — Marked as No Checkout',
-          body:  'You didn\'t update your status after your shift ended. You\'ve been marked as "No Checkout Recorded". Contact your admin if this is incorrect.',
-          android: {
-            channelId:   CHANNEL_ATTENDANCE,
-            smallIcon:   'ic_launcher',
-            importance:  AndroidImportance.HIGH,
-            pressAction: { id: 'default' },
-          },
-          data: {
-            action:     'shift_end_deadline',
-            employeeId: employeeId || '',
-            dateKey:    dateKey || '',
-          },
-        },
-        {
-          type:         TriggerType.TIMESTAMP,
-          timestamp:    deadlineMs,
-          alarmManager: { allowWhileIdle: true },
-        },
-      );
-
-      console.log('[NotificationService] Shift-end warnings scheduled:', {
-        warning:  new Date(shiftEndMs).toLocaleTimeString(),
-        deadline: new Date(deadlineMs).toLocaleTimeString(),
-      });
-    } catch (err) {
-      console.warn('[NotificationService] scheduleShiftEndWarning error:', err);
-    }
-  }
-
-  /**
-   * Cancel both scheduled shift-end notifications.
-   * Call this when the employee manually checks out before shift end.
-   */
-  async cancelShiftEndNotifications() {
-    try {
-      await notifee.cancelNotification(NOTIF_ID_SHIFT_END_WARNING);
-      await notifee.cancelNotification(NOTIF_ID_SHIFT_END_DEADLINE);
-    } catch (err) {
-      console.warn('[NotificationService] cancelShiftEndNotifications error:', err);
+      console.warn('[NotificationService] notifyMissedCheckoutVerified error:', err);
     }
   }
 

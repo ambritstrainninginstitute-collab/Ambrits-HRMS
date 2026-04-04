@@ -91,13 +91,6 @@ const AdminDashboard = () => {
     return () => { unsubPending(); unsubAlerts(); };
   }, []);
 
-  // ── Re-check stale open records on admin login ──────────────────────
-  // Catches employees whose phone was dead or app handler failed.
-  useEffect(() => {
-    AttendanceService.adminReCheckOpenRecords()
-      .then(count => { if (count > 0) console.log(`[Admin] Re-check closed ${count} stale record(s)`); })
-      .catch(() => {});
-  }, []);
 
   // ── Employee profile map (for navigation to EmployeeDetailScreen) ────
   useEffect(() => {
