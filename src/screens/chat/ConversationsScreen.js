@@ -260,16 +260,28 @@ export default function ConversationsScreen() {
   const [searchQuery, setSearchQuery]     = useState('');
   const [showNewChat, setShowNewChat]     = useState(false);
 
-  // ── Tab badge: total unread count ─────────────────────────────────────
+  // ── Tab badge ─────────────────────────────────────────────────────────
+
+  // Admin: derive unread total from conversations state (updated by subscribeConversationsByIds)
+  // This is more reliable than array-contains query which misses docs without 'participants'.
   useEffect(() => {
+    if (!isAdmin) return;
+    const total = conversations.reduce(
+      (sum, conv) => sum + (conv.unreadCount?.[user.uid] ?? 0), 0,
+    );
+    navigation.setOptions({ tabBarBadge: total > 0 ? total : undefined });
+  }, [isAdmin, conversations, user.uid, navigation]);
+
+  // Employee: Firestore subscription for unread tab badge
+  useEffect(() => {
+    if (isAdmin) return;
     const unsub = ChatService.subscribeUnreadCount(user.uid, count => {
-      navigation.setOptions({
-        tabBarBadge: count > 0 ? count : undefined,
-      });
+      navigation.setOptions({ tabBarBadge: count > 0 ? count : undefined });
     });
     return unsub;
-  }, [user.uid, navigation]);
+  }, [isAdmin, user.uid, navigation]);
 
+  // ── Broadcast + employees + employee-side conversations ───────────────
   useEffect(() => {
     const subs = [];
 
@@ -277,6 +289,7 @@ export default function ConversationsScreen() {
     ChatService.ensureBroadcast().catch(console.error);
 
     if (isAdmin) {
+      // Load employees list (conversations subscription handled in separate effect below)
       subs.push(
         firestore()
           .collection('users')
@@ -285,12 +298,6 @@ export default function ConversationsScreen() {
             snap => setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
             () => setEmployees([]),
           ),
-      );
-      subs.push(
-        ChatService.subscribeConversations(user.uid, convs => {
-          setConversations(convs);
-          setLoading(false);
-        }),
       );
     } else {
       // Try fetching admin profile directly
@@ -324,6 +331,20 @@ export default function ConversationsScreen() {
     const timer = setTimeout(() => setLoading(false), 3000);
     return () => { clearTimeout(timer); subs.forEach(u => u && u()); };
   }, [user.uid, isAdmin]);
+
+  // ── Admin conversations: subscribe by document ID ─────────────────────
+  // Querying by known IDs avoids relying on the 'participants' array-contains
+  // query, which misses documents where 'participants' was never written
+  // (race condition: sendMessage created the doc before ensureConversation ran).
+  // Re-subscribes automatically whenever the employees list changes.
+  useEffect(() => {
+    if (!isAdmin || employees.length === 0) return;
+    const convIds = employees.map(emp => ChatService.getConversationId(user.uid, emp.id));
+    return ChatService.subscribeConversationsByIds(convIds, convs => {
+      setConversations(convs);
+      setLoading(false);
+    });
+  }, [isAdmin, employees, user.uid]);
 
   // ── Admin: merge + search filter ─────────────────────────────────────
 
@@ -494,6 +515,7 @@ export default function ConversationsScreen() {
         <FlatList
           data={adminItems}
           keyExtractor={item => item.convId}
+          extraData={conversations}
           ListHeaderComponent={ListHeader}
           ItemSeparatorComponent={Separator}
           renderItem={({ item }) => (
@@ -530,6 +552,7 @@ export default function ConversationsScreen() {
         <FlatList
           data={employeeItems}
           keyExtractor={item => item.other.id}
+          extraData={conversations}
           ListHeaderComponent={ListHeader}
           ItemSeparatorComponent={Separator}
           renderItem={({ item }) => (

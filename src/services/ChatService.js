@@ -74,6 +74,29 @@ class ChatService {
         createdAt: firestore.FieldValue.serverTimestamp(),
         updatedAt: firestore.FieldValue.serverTimestamp(),
       });
+    } else {
+      // Doc may have been created by sendMessage (race condition) without full metadata.
+      // Patch participants and participantProfiles if they are missing or incomplete.
+      const data = snap.data();
+      const hasParticipants =
+        Array.isArray(data.participants) &&
+        data.participants.includes(currentProfile.id) &&
+        data.participants.includes(otherProfile.id);
+      if (!hasParticipants) {
+        await ref.update({
+          participants: [currentProfile.id, otherProfile.id],
+          [`participantProfiles.${currentProfile.id}`]: {
+            name: currentProfile.name,
+            role: currentProfile.role,
+            employeeId: currentProfile.employeeId || null,
+          },
+          [`participantProfiles.${otherProfile.id}`]: {
+            name: otherProfile.name,
+            role: otherProfile.role,
+            employeeId: otherProfile.employeeId || null,
+          },
+        });
+      }
     }
 
     return conversationId;
@@ -141,6 +164,12 @@ class ChatService {
       }
     });
 
+    // Always keep the participants array in sync so the array-contains query works
+    // even when sendMessage creates the doc before ensureConversation runs.
+    if (participants.length > 0) {
+      updateData.participants = participants;
+    }
+
     // Use set({ merge: true }) instead of update() for resiliency.
     // This handles cases where the document might not exist yet (e.g. race condition with navigation).
     await firestore()
@@ -195,6 +224,55 @@ class ChatService {
         },
         () => callback([]),
       );
+  }
+
+  /**
+   * Subscribe to specific conversation documents by their IDs.
+   * Used for the admin view so the list works even when 'participants' is not
+   * yet set on older documents (bypasses the array-contains query limitation).
+   * Batches into groups of 30 to respect the Firestore 'in' operator limit.
+   * Returns an unsubscribe function.
+   */
+  subscribeConversationsByIds(convIds, callback) {
+    if (convIds.length === 0) {
+      callback([]);
+      return () => {};
+    }
+
+    const BATCH = 30;
+    const batches = [];
+    for (let i = 0; i < convIds.length; i += BATCH) {
+      batches.push(convIds.slice(i, i + BATCH));
+    }
+
+    // One result array per batch; merged and emitted on every update
+    const batchResults = batches.map(() => []);
+    const unsubs = [];
+
+    const emit = () => {
+      const all = batchResults.flat().sort((a, b) => {
+        const aT = a.lastMessageTime?.toMillis?.() ?? 0;
+        const bT = b.lastMessageTime?.toMillis?.() ?? 0;
+        return bT - aT;
+      });
+      callback(all);
+    };
+
+    batches.forEach((batch, idx) => {
+      const unsub = firestore()
+        .collection('conversations')
+        .where(firestore.FieldPath.documentId(), 'in', batch)
+        .onSnapshot(
+          snap => {
+            batchResults[idx] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            emit();
+          },
+          () => emit(),
+        );
+      unsubs.push(unsub);
+    });
+
+    return () => unsubs.forEach(u => u && u());
   }
 
   /**

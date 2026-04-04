@@ -35,7 +35,7 @@ import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
-  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSy8NCh-srEPeruNzhAqkz_IrxzsbcBgQuLI',
+  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSyBNCh-srEPeruNzhAqkz_IrxzsbcBpQuLI',
   authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN        || 'attendance-app-982d8.firebaseapp.com',
   projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID         || 'attendance-app-982d8',
   storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET     || 'attendance-app-982d8.firebasestorage.app',

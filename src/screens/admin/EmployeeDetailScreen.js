@@ -801,16 +801,14 @@ const EmployeeDetailScreen = () => {
       merge();
     });
 
-    // One-time fetch for historical records (past dates, not today)
-    AttendanceService.getEmployeeHistory(employeeId, 30)
-      .then(data => {
-        pastRecords = (data ?? []).filter(r => r.date !== todayKeyVal);
-        merge();
-      })
-      .catch(err => console.error('[EmployeeDetail]', err))
-      .finally(() => setLoading(false));
+    // Real-time subscription for historical records (past dates, not today)
+    const unsubHistory = AttendanceService.subscribeEmployeeHistory(employeeId, 30, (data) => {
+      pastRecords = (data ?? []).filter(r => r.date !== todayKeyVal);
+      merge();
+      setLoading(false);
+    });
 
-    return () => unsubToday();
+    return () => { unsubToday(); unsubHistory(); };
   }, [employeeId]);
 
   const monthlyStats = useMemo(() => {
