@@ -11,8 +11,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
   TouchableOpacity, ActivityIndicator, ScrollView,
-  TextInput, Modal, Dimensions, Share, Alert,
+  TextInput, Modal, Dimensions, Alert,
 } from 'react-native';
+import RNFS from 'react-native-fs';
+import RNShare from 'react-native-share';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { format, subDays, addDays, startOfMonth, endOfMonth, getDay, getDaysInMonth, setMonth, setYear, isSameDay } from 'date-fns';
@@ -212,6 +214,76 @@ function generateCSV(rangeMap, empMap) {
       ].join(','));
     });
   });
+  return lines.join('\n');
+}
+
+// ── Matrix CSV generator (multi-day: employees as rows, days as columns) ──────
+function generateMatrixCSV(dateKeys, rangeMap, empMap) {
+  // Quick lookup: dateKey → { employeeId → record }
+  const byDateEmp = {};
+  dateKeys.forEach(dk => {
+    byDateEmp[dk] = {};
+    (rangeMap[dk] ?? []).forEach(rec => {
+      byDateEmp[dk][rec.employeeId] = rec;
+    });
+  });
+
+  // Non-admin employees sorted by name
+  const employees = Object.entries(empMap)
+    .filter(([, e]) => e.role !== 'admin')
+    .sort((a, b) => (a[1].name ?? '').localeCompare(b[1].name ?? ''));
+
+  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+  // Day column headers — DD-MMM format (e.g. 28-Mar)
+  const dayLabels = dateKeys.map(dk => {
+    const d = new Date(dk + 'T00:00:00');
+    return `${String(d.getDate()).padStart(2, '0')}-${d.toLocaleString('en', { month: 'short' })}`;
+  });
+
+  const headers = [
+    'Employee Name', 'Emp ID', 'Department', 'Job Title',
+    ...dayLabels,
+    'Present', 'Late', 'Absent', 'Sundays', 'Total Work (mins)', 'Avg/Day (mins)', 'Attendance %',
+  ];
+
+  const lines = [headers.map(esc).join(',')];
+
+  employees.forEach(([uid, emp]) => {
+    let presentCount = 0, lateCount = 0, absentCount = 0, sundayCount = 0, totalWork = 0;
+    const cells = dateKeys.map(dk => {
+      const d = new Date(dk + 'T00:00:00');
+      if (d.getDay() === 0) { sundayCount++; return 'S'; }
+      const rec = byDateEmp[dk][uid];
+      if (!rec) { absentCount++; return 'A'; }
+      const { workMins } = computeWorkBreak(rec);
+      totalWork += workMins;
+      if ((rec.status ?? '').toLowerCase() === 'late') { lateCount++; return 'L'; }
+      presentCount++;
+      return 'P';
+    });
+
+    const workedDays   = presentCount + lateCount;
+    const workingDays  = dateKeys.length - sundayCount;
+    const avgPerDay    = workedDays > 0 ? Math.round(totalWork / workedDays) : 0;
+    const attendancePct = workingDays > 0 ? Math.round((workedDays / workingDays) * 100) : 0;
+
+    lines.push([
+      esc(emp.name ?? ''),
+      esc(emp.employeeId ?? uid.slice(0, 8)),
+      esc(emp.department ?? ''),
+      esc(emp.jobTitle ?? ''),
+      ...cells.map(esc),
+      esc(presentCount),
+      esc(lateCount),
+      esc(absentCount),
+      esc(sundayCount),
+      esc(totalWork),
+      esc(avgPerDay),
+      esc(`${attendancePct}%`),
+    ].join(','));
+  });
+
   return lines.join('\n');
 }
 
@@ -539,11 +611,25 @@ const ReportsScreen = () => {
         Alert.alert('No Data', 'No attendance records found for the selected date range.');
         return;
       }
-      const csv = generateCSV(rangeMap, employeeMap);
-      await Share.share({
-        message: csv,
-        title: `Attendance_${startKey}_to_${endKey}.csv`,
-        subject: `Attendance Report ${startKey} to ${endKey}`,
+
+      const isMultiDay = startKey !== endKey;
+      const dateKeys   = Object.keys(rangeMap).sort();
+      const csv        = isMultiDay
+        ? generateMatrixCSV(dateKeys, rangeMap, employeeMap)
+        : generateCSV(rangeMap, employeeMap);
+      const filename = `Attendance_${startKey}_to_${endKey}.csv`;
+
+      // Write CSV to app cache dir (writable on all Android versions without permissions).
+      const path = `${RNFS.CachesDirectoryPath}/${filename}`;
+      await RNFS.writeFile(path, csv, 'utf8');
+
+      await RNShare.open({
+        url:           `file://${path}`,
+        type:          'text/csv',
+        filename,
+        title:         'Export Attendance Report',
+        subject:       `Attendance Report ${startKey} to ${endKey}`,
+        failOnCancel:  false,
       });
     } catch (err) {
       if (err?.message !== 'User did not share') {
@@ -959,7 +1045,7 @@ const ReportsScreen = () => {
               </TouchableOpacity>
 
               <Text style={styles.exportHint}>
-                Save the CSV file and open it in Microsoft Excel or Google Sheets for analysis.
+                The share sheet will offer options to open directly in Google Sheets, save to Drive, send via email, etc.
               </Text>
             </ScrollView>
           </View>

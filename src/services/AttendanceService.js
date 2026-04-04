@@ -294,6 +294,25 @@ class AttendanceService {
   }
 
   /**
+   * Real-time listener for an employee's attendance history.
+   * Fires immediately and on every subsequent change (e.g. admin verifies a
+   * missed checkout), so the HistoryScreen stays up-to-date without a refresh.
+   *
+   * Uses the same collectionGroup index as getEmployeeHistory.
+   */
+  subscribeEmployeeHistory(employeeId, limitCount = 60, callback) {
+    return firestore()
+      .collectionGroup('records')
+      .where('employeeId', '==', employeeId)
+      .orderBy('checkInTime', 'desc')
+      .limit(limitCount)
+      .onSnapshot(
+        snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        err  => { console.warn('[AttendanceService] subscribeEmployeeHistory:', err.message); callback([]); },
+      );
+  }
+
+  /**
    * Get a specific employee's record for a given date.
    */
   async getEmployeeRecordForDate(employeeId, dateKey) {
@@ -405,7 +424,7 @@ class AttendanceService {
         date:         dateKey,
         message:      `${empName} submitted a missed-checkout reason for ${dateKey} — awaiting your verification`,
         createdAt:    firestore.FieldValue.serverTimestamp(),
-        dismissed:    false,
+        read:         false,
       });
     } catch (err) {
       console.warn('[AttendanceService] missed checkout alert error:', err.message);
@@ -484,11 +503,18 @@ class AttendanceService {
       pendingVerification: firestore.FieldValue.delete(),
     });
 
-    // Sync user profile if this was today (edge case)
+    // Sync user profile — also writes a notification field so the employee's
+    // device (which subscribes to the user document) can show an in-app alert.
     try {
       await firestore().collection('users').doc(data.employeeId).update({
         currentStatus:   'offline',
         statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        lastMissedCheckoutVerification: {
+          date:        dateKey,
+          action,
+          adminRemark: opts.adminRemark ?? null,
+          verifiedAt,
+        },
       });
     } catch (_) {}
 

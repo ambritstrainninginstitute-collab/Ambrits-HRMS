@@ -29,13 +29,21 @@ function computeWorkBreak(record) {
 
   let totalMins = 0;
   if (sessions.length > 0) {
-    for (const s of sessions) {
+    for (let i = 0; i < sessions.length; i++) {
+      const s = sessions[i];
       if (!s.checkInTime) continue;
-      const inT  = new Date(s.checkInTime);
-      const outT = s.checkOutTime
-        ? new Date(s.checkOutTime)
-        : (record.checkOutTime ? null : now);
-      if (!outT) continue;
+      const inT = new Date(s.checkInTime);
+      let outT;
+      if (s.checkOutTime) {
+        outT = new Date(s.checkOutTime);
+      } else if (i === sessions.length - 1 && record.checkOutTime) {
+        // Last session wasn't updated (e.g. auto-close set record.checkOutTime but not sessions)
+        outT = record.checkOutTime?.toDate ? record.checkOutTime.toDate() : new Date(record.checkOutTime);
+      } else if (!record.checkOutTime) {
+        outT = now;
+      } else {
+        continue;
+      }
       const diff = Math.floor((outT - inT) / 60000);
       if (diff > 0) totalMins += diff;
     }
@@ -83,10 +91,19 @@ function buildTimelineEvents(item) {
   let duration = null;
   if (item.sessions && item.sessions.length > 0) {
     let totalMins = 0;
-    item.sessions.forEach(s => {
-      if (s.checkInTime && s.checkOutTime) {
-        totalMins += Math.floor((new Date(s.checkOutTime) - new Date(s.checkInTime)) / 60000);
+    item.sessions.forEach((s, idx) => {
+      if (!s.checkInTime) return;
+      const inT = new Date(s.checkInTime);
+      let outT;
+      if (s.checkOutTime) {
+        outT = new Date(s.checkOutTime);
+      } else if (idx === item.sessions.length - 1 && item.checkOutTime) {
+        outT = item.checkOutTime?.toDate ? item.checkOutTime.toDate() : new Date(item.checkOutTime);
+      } else {
+        return;
       }
+      const diff = Math.floor((outT - inT) / 60000);
+      if (diff > 0) totalMins += diff;
     });
     if (totalMins > 0) {
       const h = Math.floor(totalMins / 60);
@@ -167,10 +184,11 @@ function buildTimelineEvents(item) {
     }
 
     if (hasOut) {
-      const outEntry = item.statusHistory?.find(h => h.status === 'offline');
+      // Always use record.checkOutTime — statusHistory offline timestamp is when the
+      // auto-close operation *ran*, which may differ from the actual checkout time.
       events.push({
         key: 'checkout',
-        time: outEntry ? formatTime(new Date(outEntry.timestamp)) : formatTime(item.checkOutTime),
+        time: formatTime(item.checkOutTime),
         label: duration ? `Checked Out · ${duration}` : 'Checked Out',
         color: COLORS.primary,
         filled: true,
@@ -228,18 +246,21 @@ const HistoryScreen = () => {
       merge();
     });
 
-    // One-time historical fetch for past records (excluding today, covered by subscription)
-    const attendancePromise = AttendanceService.getEmployeeHistory(profile.id, 60).catch(() => []);
-    const leavesPromise     = LeaveService.getEmployeeLeaveHistory(profile.id, 60).catch(() => []);
-
-    Promise.all([attendancePromise, leavesPromise]).then(([attendance, leaves]) => {
+    // Real-time subscription for past records — fires immediately and again
+    // whenever any record changes (e.g. admin verifies a missed checkout).
+    const unsubHistory = AttendanceService.subscribeEmployeeHistory(profile.id, 60, (attendance) => {
       pastRecords = (attendance ?? []).filter(r => r.date !== todayKeyVal);
-      pastLeaves  = leaves ?? [];
       merge();
       setLoading(false);
     });
 
-    return () => unsubToday();
+    // Leaves are still a one-time fetch (they don't change in real-time here)
+    LeaveService.getEmployeeLeaveHistory(profile.id, 60).catch(() => []).then(leaves => {
+      pastLeaves = leaves ?? [];
+      merge();
+    });
+
+    return () => { unsubToday(); unsubHistory(); };
   }, [profile?.id]);
 
   // ── Attendance rate over last 30 days ────────────────────────────────
@@ -382,8 +403,32 @@ const HistoryScreen = () => {
             </View>
           </View>
 
-          {/* Auto-close warning badge */}
-          {item.autoCloseReason && (
+          {/* Missed checkout verification status (takes priority over auto-close banner) */}
+          {item.missedCheckout?.status === 'approved' && (
+            <View style={[styles.autoCloseBadge, { backgroundColor: '#D1FAE5', borderLeftColor: '#059669' }]}>
+              <Text style={[styles.autoCloseTxt, { color: '#065F46' }]}>
+                ✅  Checkout time verified by admin
+                {item.missedCheckout.adminRemark ? `\nAdmin: "${item.missedCheckout.adminRemark}"` : ''}
+              </Text>
+            </View>
+          )}
+          {item.missedCheckout?.status === 'rejected' && (
+            <View style={[styles.autoCloseBadge, { backgroundColor: '#FEF3C7', borderLeftColor: '#D97706' }]}>
+              <Text style={[styles.autoCloseTxt, { color: '#92400E' }]}>
+                ✏️  Checkout time corrected by admin
+                {item.missedCheckout.adminRemark ? `\nAdmin: "${item.missedCheckout.adminRemark}"` : ''}
+              </Text>
+            </View>
+          )}
+          {item.missedCheckout?.status === 'pending_admin' && (
+            <View style={[styles.autoCloseBadge, { backgroundColor: '#EFF6FF', borderLeftColor: '#3B82F6' }]}>
+              <Text style={[styles.autoCloseTxt, { color: '#1D4ED8' }]}>
+                ⏳  Claimed checkout time pending admin verification
+              </Text>
+            </View>
+          )}
+          {/* Auto-close warning — only shown when not yet resolved via missed-checkout flow */}
+          {item.autoCloseReason && !item.missedCheckout?.status && (
             <View style={styles.autoCloseBadge}>
               <Text style={styles.autoCloseTxt}>
                 {item.autoCloseReason === 'no_status_confirmation'

@@ -165,6 +165,29 @@ class NotificationService {
     }
   }
 
+  async notifyMissedCheckoutVerified(action, date, adminRemark) {
+    const approved = action === 'approve';
+    try {
+      await notifee.displayNotification({
+        title: approved ? '✅ Checkout Verified' : '✏️ Checkout Time Corrected',
+        body: adminRemark
+          ? `${date}: "${adminRemark}"`
+          : approved
+            ? `Your claimed checkout time for ${date} has been approved.`
+            : `Admin has corrected your checkout time for ${date}.`,
+        android: {
+          channelId:   CHANNEL_ATTENDANCE,
+          smallIcon:   'ic_launcher',
+          color:       approved ? '#059669' : '#D97706',
+          pressAction: { id: 'default' },
+          importance:  AndroidImportance.HIGH,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyMissedCheckoutVerified error:', err);
+    }
+  }
+
   // ── Admin immediate notifications ──────────────────────────────────────────
 
   async notifyAdminCheckIn(employeeName, time, isLate) {

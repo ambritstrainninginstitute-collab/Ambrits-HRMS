@@ -7,6 +7,14 @@
         { "fieldPath": "employeeId", "order": "ASCENDING"  },
         { "fieldPath": "checkInTime", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "records",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "employeeId",   "order": "ASCENDING" },
+        { "fieldPath": "checkOutTime", "order": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

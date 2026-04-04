@@ -54,6 +54,9 @@ const EmployeeDashboard = () => {
   const profileRef                = useRef(null);       // stable ref to latest profile
   const prevLeaveStatusRef        = useRef(null);
   const leaveFirstLoadRef         = useRef(true);
+  const missedRecordsRef          = useRef([]);         // mirror of missedRecords for BLE callback
+  const missedCheckReadyRef       = useRef(false);      // true once getMissedCheckouts has resolved
+  const lastVerifRef              = useRef(null);       // tracks last seen verifiedAt to avoid duplicate alerts
 
   // ── Missed checkout state ────────────────────────────────────────────
   const [missedRecords,      setMissedRecords]      = useState([]);
@@ -73,6 +76,25 @@ const EmployeeDashboard = () => {
       setCurrentStatus(profile.currentStatus ?? null);
     }
   }, [profile?.currentStatus]);
+
+  // Notify employee when admin verifies a missed checkout
+  useEffect(() => {
+    const v = profile?.lastMissedCheckoutVerification;
+    if (!v?.verifiedAt) return;
+    // Initialise ref on first load — don't fire for pre-existing verifications
+    if (lastVerifRef.current === null) { lastVerifRef.current = v.verifiedAt; return; }
+    if (v.verifiedAt === lastVerifRef.current) return;
+    lastVerifRef.current = v.verifiedAt;
+
+    const approved = v.action === 'approve';
+    Alert.alert(
+      approved ? 'Checkout Verified' : 'Checkout Time Corrected',
+      approved
+        ? `Your claimed checkout time for ${v.date} has been approved.`
+        : `Admin has corrected your checkout time for ${v.date}.${v.adminRemark ? `\n\nAdmin: "${v.adminRemark}"` : ''}`,
+    );
+    NotificationService.notifyMissedCheckoutVerified(v.action, v.date, v.adminRemark);
+  }, [profile?.lastMissedCheckoutVerification?.verifiedAt]);
 
   const updateTodayRecord = (record) => {
     todayRecordRef.current = record;
@@ -104,8 +126,11 @@ const EmployeeDashboard = () => {
 
     NotificationService.init(profile.id);
 
-    // Check for any previous-day records where employee didn't checkout
+    // Check for any previous-day records where employee didn't checkout.
+    // Must resolve before BLE auto-checkin is allowed (missedCheckReadyRef gates it).
     AttendanceService.getMissedCheckouts(profile.id).then(records => {
+      missedRecordsRef.current   = records;
+      missedCheckReadyRef.current = true;
       if (records.length > 0) {
         setMissedRecords(records);
         setMissedIdx(0);
@@ -365,6 +390,16 @@ const EmployeeDashboard = () => {
     if (markingRef.current) return;
     // Single session per day — if any record exists (checked in OR checked out), skip
     if (currentRecord) return;
+    // Block checkin until missed-checkout fetch has resolved
+    if (!missedCheckReadyRef.current) return;
+    // Block checkin until all previous missed checkouts are resolved
+    if (missedRecordsRef.current.length > 0) {
+      Alert.alert(
+        'Missed Checkout',
+        'You did not check out on a previous day. Please resolve it before checking in today.',
+      );
+      return;
+    }
 
     markingRef.current = true;
     try {
@@ -575,6 +610,7 @@ const EmployeeDashboard = () => {
         setMissedMinute(0);
         setMissedAmPm('PM');
       } else {
+        missedRecordsRef.current = [];
         setMissedRecords([]);
       }
     } catch (err) {

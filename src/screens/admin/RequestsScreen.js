@@ -139,36 +139,39 @@ const RequestsScreen = () => {
   }[s] ?? COLORS.border);
 
   const alertIcon = (type) => ({
-    check_in:          '✅',
-    check_out:         '🏁',
-    leave_request:     '📋',
-    checkout_reminder: '⏰',
-    late_arrival:      '🕐',
-    early_checkout:    '🚪',
-    client_visit:      '🏢',
-    absent:            '❌',
+    check_in:               '✅',
+    check_out:              '🏁',
+    leave_request:          '📋',
+    checkout_reminder:      '⏰',
+    late_arrival:           '🕐',
+    early_checkout:         '🚪',
+    client_visit:           '🏢',
+    absent:                 '❌',
+    missed_checkout_reason: '⚠️',
   }[type] ?? '🔔');
 
   const alertTitle = (type) => ({
-    check_in:          'Employee Checked In',
-    check_out:         'Employee Checked Out',
-    leave_request:     'New Leave Request',
-    checkout_reminder: 'Overtime — No Checkout',
-    late_arrival:      'Late Arrival',
-    early_checkout:    'Early Checkout',
-    client_visit:      'Employee on Client Visit',
-    absent:            'Employee Absent',
+    check_in:               'Employee Checked In',
+    check_out:              'Employee Checked Out',
+    leave_request:          'New Leave Request',
+    checkout_reminder:      'Overtime — No Checkout',
+    late_arrival:           'Late Arrival',
+    early_checkout:         'Early Checkout',
+    client_visit:           'Employee on Client Visit',
+    absent:                 'Employee Absent',
+    missed_checkout_reason: 'Missed Checkout Reason Submitted',
   }[type] ?? 'Alert');
 
   const alertIconBg = (type) => ({
-    check_in:          COLORS.successLight,
-    check_out:         COLORS.primaryLight,
-    leave_request:     COLORS.primaryLight,
-    checkout_reminder: COLORS.warningLight,
-    late_arrival:      COLORS.warningLight,
-    early_checkout:    COLORS.warningLight,
-    client_visit:      COLORS.infoLight,
-    absent:            COLORS.errorLight,
+    check_in:               COLORS.successLight,
+    check_out:              COLORS.primaryLight,
+    leave_request:          COLORS.primaryLight,
+    checkout_reminder:      COLORS.warningLight,
+    late_arrival:           COLORS.warningLight,
+    early_checkout:         COLORS.warningLight,
+    client_visit:           COLORS.infoLight,
+    absent:                 COLORS.errorLight,
+    missed_checkout_reason: COLORS.warningLight,
   }[type] ?? COLORS.warningLight);
 
   // ── Renderers ─────────────────────────────────────────────────────
