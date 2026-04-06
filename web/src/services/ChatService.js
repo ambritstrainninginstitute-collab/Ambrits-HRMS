@@ -27,7 +27,7 @@ import { database, firestore } from '../config/firebase';
 
 const CONV_COLLECTION      = 'conversations';
 const MSGS_RTDB_PREFIX     = 'messages';
-const BROADCAST_CHANNEL_ID = 'broadcast_announcements';
+const BROADCAST_CHANNEL_ID = 'broadcast';
 
 class ChatService {
   /**
@@ -37,32 +37,32 @@ class ChatService {
     // Check if conversation exists
     const q = query(
       collection(firestore, CONV_COLLECTION),
-      where('participantIds', 'array-contains', currentUserId),
+      where('participants', 'array-contains', currentUserId),
     );
     const snap = await getDocs(q);
     for (const d of snap.docs) {
       const data = d.data();
-      if (data.participantIds.includes(otherUserId)) {
+      if (data.participants && data.participants.includes(otherUserId)) {
         return { id: d.id, ...data };
       }
     }
 
     // Create new
     const ref = await addDoc(collection(firestore, CONV_COLLECTION), {
-      participantIds:    [currentUserId, otherUserId],
+      participants:      [currentUserId, otherUserId],
       participantNames:  { [currentUserId]: currentUserName, [otherUserId]: otherUserName },
       lastMessage:       '',
-      lastMessageAt:     firestoreTS(),
+      lastMessageTime:   firestoreTS(),
       unread:            { [currentUserId]: 0, [otherUserId]: 0 },
     });
-    return { id: ref.id, participantIds: [currentUserId, otherUserId] };
+    return { id: ref.id, participants: [currentUserId, otherUserId] };
   }
 
   subscribeToConversations(userId, callback) {
     const q = query(
       collection(firestore, CONV_COLLECTION),
-      where('participantIds', 'array-contains', userId),
-      orderBy('lastMessageAt', 'desc'),
+      where('participants', 'array-contains', userId),
+      orderBy('lastMessageTime', 'desc'),
     );
     return onSnapshot(q, (snap) => {
       callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
@@ -98,9 +98,9 @@ class ChatService {
         isBroadcast:   true,
         adminId,
         adminName,
-        participantIds: [adminId],
+        participants:  [adminId],
         lastMessage:    '',
-        lastMessageAt:  firestoreTS(),
+        lastMessageTime: firestoreTS(),
         createdAt:      firestoreTS(),
       });
     }
@@ -129,12 +129,12 @@ class ChatService {
     // Find the recipient to increment their unread count
     const convSnap = await getDoc(doc(firestore, CONV_COLLECTION, conversationId));
     const convData = convSnap.exists() ? convSnap.data() : null;
-    const recipientId = convData?.participantIds?.find((id) => id !== senderId);
+    const recipientId = (convData?.participants || convData?.participantIds)?.find((id) => id !== senderId);
 
     // Update conversation metadata in Firestore
     const update = {
       lastMessage:   text.length > 80 ? text.slice(0, 77) + '...' : text,
-      lastMessageAt: firestoreTS(),
+      lastMessageTime: firestoreTS(),
     };
     if (recipientId && !convData?.isBroadcast) {
       update[`unread.${recipientId}`] = increment(1);
@@ -157,7 +157,7 @@ class ChatService {
   subscribeTotalUnreadCount(userId, callback) {
     const q = query(
       collection(firestore, CONV_COLLECTION),
-      where('participantIds', 'array-contains', userId),
+      where('participants', 'array-contains', userId),
     );
     return onSnapshot(q, (snap) => {
       let total = 0;

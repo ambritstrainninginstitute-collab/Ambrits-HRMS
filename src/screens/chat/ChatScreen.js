@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -149,8 +149,6 @@ export default function ChatScreen() {
     const unsub = ChatService.listenMessages(conversationId, msgs => {
       setMessages(msgs);
       setLoading(false);
-      // Auto-scroll to latest message
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: msgs.length > 0 }), 80);
 
       // Mark as delivered if we're not the sender and not broadcast
       if (!isBroadcast && msgs.length > 0) {
@@ -240,6 +238,8 @@ export default function ChatScreen() {
     );
   }, [user.uid, isBroadcast, messages]);
 
+  const reversedMessages = useMemo(() => [...messages].reverse(), [messages]);
+
   const canSend = !isReadOnly && inputText.trim().length > 0 && !sending;
 
   // ── UI ────────────────────────────────────────────────────────────────
@@ -309,17 +309,15 @@ export default function ChatScreen() {
         ) : (
           <FlatList
             ref={flatListRef}
-            data={messages}
+            data={reversedMessages}
             keyExtractor={item => item.id}
             renderItem={renderItem}
+            inverted
             contentContainerStyle={[
               styles.msgList,
               messages.length === 0 && styles.msgListEmpty,
             ]}
             showsVerticalScrollIndicator={false}
-            onContentSizeChange={() =>
-              flatListRef.current?.scrollToEnd({ animated: false })
-            }
             ListEmptyComponent={null}
           />
         )}

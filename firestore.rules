@@ -55,19 +55,22 @@ service cloud.firestore {
 
     // ── Chat conversations ──────────────────────────────────────────────
     // A conversation document can be read/written by:
-    //   • any participant listed in the participants array
+    //   • any participant (checked via participants or participantIds array)
     //   • any admin (admins manage broadcast and can open any direct chat)
-    //   • any authenticated user for the broadcast document (participants: [] by design)
+    //   • any authenticated user for the broadcast document
     match /conversations/{conversationId} {
       allow read: if request.auth != null &&
-        (conversationId == 'broadcast_announcements' ||
+        (conversationId == 'broadcast' || 
+         conversationId == 'broadcast_announcements' ||
+         request.auth.uid in resource.data.participants ||
          request.auth.uid in resource.data.participantIds ||
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
 
       allow create: if request.auth != null;
 
       allow update: if request.auth != null &&
-        (request.auth.uid in resource.data.participantIds ||
+        (request.auth.uid in resource.data.participants ||
+         request.auth.uid in resource.data.participantIds ||
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
 
       allow delete: if false;

@@ -7,7 +7,7 @@ import { firestore } from '../../config/firebase';
 import { toast } from '../../components/Toast';
 import { format, isToday, isYesterday } from 'date-fns';
 
-const BROADCAST_ID = 'broadcast_announcements';
+const BROADCAST_ID = 'broadcast';
 
 function fmtDateDivider(ts) {
   if (!ts) return null;
@@ -81,7 +81,7 @@ export default function ChatScreen() {
     headerTitle = 'Announcements';
     headerSub   = isAdmin ? 'Broadcast channel · Admin only' : 'Read-only announcements';
   } else if (convData) {
-    const otherId = convData.participantIds?.find((id) => id !== profile?.id);
+    const otherId = (convData.participants || convData.participantIds)?.find((id) => id !== profile?.id);
     headerTitle   = convData.participantNames?.[otherId] || 'Chat';
   }
 

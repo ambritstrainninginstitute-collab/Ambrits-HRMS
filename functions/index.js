@@ -31,8 +31,9 @@ const RTDB_INSTANCE = 'attendance-app-982d8-default-rtdb';
 
 /** Fetch FCM tokens for all users with a given role. */
 async function getTokensForRole(role) {
+  // We use lowercase 'admin' and 'employee' as the standard in the app.
   const snap = await db.collection('users')
-    .where('role', '==', role)
+    .where('role', '==', role.toLowerCase())
     .get();
 
   const tokens = [];
@@ -257,32 +258,44 @@ exports.onNewChatMessage = onValueCreated(
 
     if (!msg || !msg.senderId || !msg.text) return;
 
-    // Get conversation metadata from Firestore to find the recipient
-    const convDoc = await db.collection('conversations').doc(conversationId).get();
-    if (!convDoc.exists) {
-      logger.warn(`[FCM] Conversation ${conversationId} not found in Firestore`);
-      return;
+    // 1. Fetch conversation metadata from Firestore to get participant names/type
+    const convSnap = await db.collection('conversations').doc(conversationId).get();
+    let convData = convSnap.exists ? convSnap.data() : null;
+    const isBroadcast = convData?.type === 'broadcast';
+
+    // Determine participants. If Firestore doc doesn't exist (new chat race condition),
+    // we infer them from the conversation ID if it's a direct chat (UID1_UID2).
+    let participants = convData?.participants || [];
+    if (participants.length === 0 && !isBroadcast) {
+      // Basic heuristic: split by '_' and assume they are UIDs
+      participants = conversationId.split('_').filter(p => !!p);
+      logger.info(`[FCM] Document missing for ${conversationId}. Inferred participants:`, participants);
     }
 
-    const conv = convDoc.data();
+    if (participants.length === 0 && !isBroadcast) {
+      logger.warn(`[FCM] No participants found for ${conversationId}. Exiting.`);
+      return;
+    }
 
     const body = (msg.text || '').length > 80
       ? msg.text.slice(0, 77) + '...'
       : msg.text;
 
     // ── Broadcast / Announcements channel ─────────────────────────────
-    // participantIds[] is intentionally empty on the broadcast doc.
-    // Send to ALL employees except the sender.
-    if (conv.type === 'broadcast') {
-      const tokens = await getTokensForRole('employee');
+    if (isBroadcast) {
+      const [empTokens, adminTokens] = await Promise.all([
+        getTokensForRole('employee'),
+        getTokensForRole('admin'),
+      ]);
+      const tokens = [...empTokens, ...adminTokens];
 
-      // Exclude sender's own token so they don't get a notification for their own announcement
+      // Exclude sender's own token
       const senderDoc = await db.collection('users').doc(msg.senderId).get();
       const senderToken = senderDoc.exists ? senderDoc.data().fcmToken : null;
-      const recipientTokens = tokens.filter(t => t !== senderToken);
+      const recipientTokens = tokens.filter(t => (t && t !== senderToken));
 
       if (!recipientTokens.length) {
-        logger.info('[FCM] No employee tokens for broadcast');
+        logger.info('[FCM] No recipient tokens for broadcast');
         return;
       }
 
@@ -292,13 +305,13 @@ exports.onNewChatMessage = onValueCreated(
         { type: 'announcement', conversationId, senderId: msg.senderId, channel: 'chat' }
       );
 
-      logger.info(`[FCM] Announcement pushed to ${recipientTokens.length} employee(s)`);
+      logger.info(`[FCM] Announcement pushed to ${recipientTokens.length} user(s)`);
       return;
     }
 
     // ── Direct 1-to-1 conversation ─────────────────────────────────────
-    const participants = conv.participants || [];
-    const recipientId  = participants.find((uid) => uid !== msg.senderId);
+    // recipients are anyone in participants who is NOT the sender
+    const recipientId = participants.find((uid) => uid !== msg.senderId);
 
     if (!recipientId) {
       logger.info('[FCM] No recipient found for conversation', conversationId);

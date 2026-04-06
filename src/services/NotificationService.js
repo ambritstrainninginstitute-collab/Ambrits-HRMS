@@ -93,10 +93,14 @@ class NotificationService {
 
       const token = await messaging().getToken();
       if (token && userId) {
-        await firestore()
-          .collection(COLLECTIONS.USERS)
-          .doc(userId)
-          .update({ fcmToken: token });
+        // Only update if token actually changed, to save Firestore writes
+        const snap = await firestore().collection(COLLECTIONS.USERS).doc(userId).get();
+        if (snap.exists && (snap.data().fcmToken !== token || snap.data().fcmPlatform !== 'mobile')) {
+          await firestore()
+            .collection(COLLECTIONS.USERS)
+            .doc(userId)
+            .update({ fcmToken: token, fcmPlatform: 'mobile' });
+        }
       }
       messaging().onTokenRefresh(async (newToken) => {
         if (userId) {

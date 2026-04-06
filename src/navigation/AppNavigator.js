@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -149,9 +149,21 @@ function useChatNotifications(userId) {
   }, [userId]);
 }
 
+// ── Hook: Real-time unread count ───────────────────────────────────────
+const useTotalUnreadCount = (userId) => {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!userId) { setUnread(0); return; }
+    const unsub = ChatService.subscribeUnreadCount(userId, setUnread);
+    return () => unsub();
+  }, [userId]);
+  return unread;
+};
+
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
   const { user, profile } = useAuth();
+  const unreadCount = useTotalUnreadCount(user?.uid);
 
   // Save the admin's FCM token as soon as the tab navigator mounts.
   // This is the earliest reliable point where both user and profile are
@@ -160,8 +172,8 @@ const AdminTabs = () => {
   // screen hasn't rendered yet — which is why admins were missing from
   // the getTokensForRole('admin') query in the Cloud Function.
   useEffect(() => {
-    if (profile?.id) NotificationService.init(profile.id);
-  }, [profile?.id]);
+    if (user?.uid) NotificationService.init(user.uid);
+  }, [user?.uid]);
 
   useChatNotifications(user.uid);
 
@@ -173,6 +185,7 @@ const AdminTabs = () => {
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
+          tabBarBadge: unreadCount > 0 ? unreadCount : null,
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />
@@ -195,6 +208,11 @@ const AdminStack = () => (
 // ── Employee tab navigator ────────────────────────────────────────────
 const EmployeeTabs = () => {
   const { user } = useAuth();
+  const unreadCount = useTotalUnreadCount(user?.uid);
+
+  useEffect(() => {
+    if (user?.uid) NotificationService.init(user.uid);
+  }, [user?.uid]);
 
   useChatNotifications(user.uid);
 
@@ -204,6 +222,7 @@ const EmployeeTabs = () => {
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
+          tabBarBadge: unreadCount > 0 ? unreadCount : null,
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />

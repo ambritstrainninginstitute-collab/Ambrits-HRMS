@@ -11,6 +11,7 @@ import {
   TextInput,
   Modal,
   Pressable,
+  RefreshControl,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
@@ -273,6 +274,18 @@ export default function ConversationsScreen() {
   }, [isAdmin, conversations, user.uid, navigation]);
 
   // Employee: Firestore subscription for unread tab badge
+  const [refreshing, setRefreshing] = useState(false);
+
+  const fetchConvs = useCallback(() => {
+    if (!profile?.id) return;
+    setRefreshing(true);
+    // subscribeConversations is already real-time, but we call it here to "ping" it
+    ChatService.subscribeConversations(profile.id, convs => {
+      setConversations(convs);
+      setRefreshing(false);
+    });
+  }, [profile?.id]);
+
   useEffect(() => {
     if (isAdmin) return;
     const unsub = ChatService.subscribeUnreadCount(user.uid, count => {
@@ -373,8 +386,8 @@ export default function ConversationsScreen() {
         );
       })
       .sort((a, b) => {
-        const aTime = a.conv?.lastMessageTime?.toMillis?.() ?? 0;
-        const bTime = b.conv?.lastMessageTime?.toMillis?.() ?? 0;
+        const aTime = a.conv?.lastMessageTime?.toMillis?.() ?? (a.conv?.lastMessageTime ? new Date(a.conv.lastMessageTime).getTime() : 0);
+        const bTime = b.conv?.lastMessageTime?.toMillis?.() ?? (b.conv?.lastMessageTime ? new Date(b.conv.lastMessageTime).getTime() : 0);
         return bTime - aTime;
       });
   }, [employees, convMap, user.uid, isAdmin, searchQuery]);
@@ -390,8 +403,8 @@ export default function ConversationsScreen() {
     // Real conversations first (most recent first)
     [...conversations]
       .sort((a, b) => {
-        const aT = a.lastMessageTime?.toMillis?.() ?? 0;
-        const bT = b.lastMessageTime?.toMillis?.() ?? 0;
+        const aT = a.lastMessageTime?.toMillis?.() ?? (a.lastMessageTime ? new Date(a.lastMessageTime).getTime() : 0);
+        const bT = b.lastMessageTime?.toMillis?.() ?? (b.lastMessageTime ? new Date(b.lastMessageTime).getTime() : 0);
         return bT - aT;
       })
       .forEach(conv => {

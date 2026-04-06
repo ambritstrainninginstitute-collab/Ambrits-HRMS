@@ -128,14 +128,14 @@ export default function ConversationsScreen() {
         ) : (
           <div style={{ padding: '8px 16px 0' }}>
             {convs.map((conv) => {
-              const otherId   = conv.participantIds?.find((id) => id !== profile?.id);
+              const otherId   = (conv.participants || conv.participantIds)?.find((id) => id !== profile?.id);
               const otherName = conv.participantNames?.[otherId] || 'Unknown';
               return (
                 <ConvRow
                   key={conv.id}
                   name={otherName}
                   lastMessage={conv.lastMessage}
-                  lastMessageAt={conv.lastMessageAt}
+                  lastMessageTime={conv.lastMessageTime || conv.lastMessageAt}
                   unreadCount={conv.unread?.[profile?.id] || 0}
                   onClick={() => navigate(`/chat/${conv.id}`)}
                 />
@@ -212,14 +212,14 @@ function BroadcastRow({ conv, isAdmin, onClick }) {
           </div>
         )}
       </div>
-      {conv?.lastMessageAt && (
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>{fmtTime(conv.lastMessageAt)}</div>
+      {conv?.lastMessageTime && (
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>{fmtTime(conv.lastMessageTime)}</div>
       )}
     </div>
   );
 }
 
-function ConvRow({ name, lastMessage, lastMessageAt, unreadCount, onClick }) {
+function ConvRow({ name, lastMessage, lastMessageTime, unreadCount, onClick }) {
   const initials = (name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
   const bg       = avatarColor(name);
 
@@ -236,7 +236,7 @@ function ConvRow({ name, lastMessage, lastMessageAt, unreadCount, onClick }) {
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-        {lastMessageAt && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{fmtTime(lastMessageAt)}</div>}
+        {lastMessageTime && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{fmtTime(lastMessageTime)}</div>}
         {unreadCount > 0 && (
           <div style={{ background: 'var(--primary)', color: '#fff', borderRadius: '50%', width: 18, height: 18, fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {unreadCount > 9 ? '9+' : unreadCount}

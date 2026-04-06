@@ -155,27 +155,27 @@ class ChatService {
       lastMessageTime: firestore.FieldValue.serverTimestamp(),
       lastSenderId: senderId,
       updatedAt: firestore.FieldValue.serverTimestamp(),
+      type: participants.length === 0 ? 'broadcast' : 'direct',
+      participants: participants || [],
     };
 
     // Increment unread count for every participant except the sender
-    participants.forEach(uid => {
-      if (uid !== senderId) {
-        updateData[`unreadCount.${uid}`] = firestore.FieldValue.increment(1);
-      }
-    });
-
-    // Always keep the participants array in sync so the array-contains query works
-    // even when sendMessage creates the doc before ensureConversation runs.
-    if (participants.length > 0) {
-      updateData.participants = participants;
+    if (participants && participants.length > 0) {
+      participants.forEach(uid => {
+        if (uid !== senderId) {
+          updateData[`unreadCount.${uid}`] = firestore.FieldValue.increment(1);
+        }
+      });
     }
 
-    // Use set({ merge: true }) instead of update() for resiliency.
-    // This handles cases where the document might not exist yet (e.g. race condition with navigation).
-    await firestore()
-      .collection('conversations')
-      .doc(conversationId)
-      .set(updateData, { merge: true });
+    try {
+      await firestore()
+        .collection('conversations')
+        .doc(conversationId)
+        .set(updateData, { merge: true });
+    } catch (err) {
+      console.error('[ChatService] Error updating Firestore metadata:', err);
+    }
   }
 
   // ── Real-time listeners ──────────────────────────────────────────────
