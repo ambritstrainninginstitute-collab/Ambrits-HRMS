@@ -151,7 +151,17 @@ function useChatNotifications(userId) {
 
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+
+  // Save the admin's FCM token as soon as the tab navigator mounts.
+  // This is the earliest reliable point where both user and profile are
+  // available. Doing it here (rather than only inside AdminDashboard)
+  // guarantees the token is written to Firestore even if the dashboard
+  // screen hasn't rendered yet — which is why admins were missing from
+  // the getTokensForRole('admin') query in the Cloud Function.
+  useEffect(() => {
+    if (profile?.id) NotificationService.init(profile.id);
+  }, [profile?.id]);
 
   useChatNotifications(user.uid);
 

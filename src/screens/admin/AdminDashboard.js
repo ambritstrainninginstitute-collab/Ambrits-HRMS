@@ -76,11 +76,6 @@ const AdminDashboard = () => {
     }
   }, [beaconOn]);
 
-  // ── Init FCM ────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (profile?.id) NotificationService.init(profile.id);
-  }, [profile?.id]);
-
   // ── Request badge + admin leave-request notification ─────────────────
   // subscribeAllRequests is used here (instead of subscribePendingCount) so we
   // can detect brand-new pending IDs and fire a notification for each one.

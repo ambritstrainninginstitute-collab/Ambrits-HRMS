@@ -273,7 +273,7 @@ exports.onNewChatMessage = onValueCreated(
     // ── Broadcast / Announcements channel ─────────────────────────────
     // participantIds[] is intentionally empty on the broadcast doc.
     // Send to ALL employees except the sender.
-    if (conv.isBroadcast) {
+    if (conv.type === 'broadcast') {
       const tokens = await getTokensForRole('employee');
 
       // Exclude sender's own token so they don't get a notification for their own announcement
