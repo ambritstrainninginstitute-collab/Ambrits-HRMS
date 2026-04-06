@@ -87,6 +87,7 @@ function useChatNotifications(userId) {
     const lastSeenTimestamp = {};
     const rtdbUnsubs = [];
 
+    // ── Direct conversations ───────────────────────────────────────────
     const fsUnsub = ChatService.subscribeConversations(userId, convs => {
       convs.forEach(conv => {
         const convId = conv.id;
@@ -117,6 +118,29 @@ function useChatNotifications(userId) {
         rtdbUnsubs.push(unsub);
       });
     });
+
+    // ── Broadcast / Announcements channel ─────────────────────────────
+    // The broadcast conversation uses participants:[] so it never appears
+    // in subscribeConversations (array-contains query). Subscribe separately.
+    lastSeenTimestamp['broadcast'] = Date.now(); // seed to skip old messages
+    const broadcastUnsub = ChatService.listenMessages('broadcast', msgs => {
+      if (!msgs.length) return;
+      const latest = msgs[msgs.length - 1];
+
+      if (latest.senderId === userId) return; // don't notify the sender
+      if ((latest.timestamp || 0) <= lastSeenTimestamp['broadcast']) return;
+
+      lastSeenTimestamp['broadcast'] = latest.timestamp || Date.now();
+
+      if (activeChatConvId.current === 'broadcast') return;
+
+      NotificationService.notifyChatMessage(
+        `📢 ${latest.senderName || 'Announcement'}`,
+        latest.text,
+        'broadcast',
+      );
+    });
+    rtdbUnsubs.push(broadcastUnsub);
 
     return () => {
       fsUnsub();

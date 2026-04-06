@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { doc, onSnapshot, collection, query, where, orderBy, limit, getDocs } from 'firebase/firestore';
+import { doc, setDoc, onSnapshot, collection, query, where, orderBy, limit, getDocs, serverTimestamp } from 'firebase/firestore';
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
@@ -34,11 +35,15 @@ export const AuthProvider = ({ children }) => {
           (snap) => {
             if (snap.exists()) {
               if (timeoutRef.current) clearTimeout(timeoutRef.current);
+              if (!profileEverLoaded) {
+                // Init notifications only on the first load, not on every update.
+                // NotificationService guards against duplicate calls internally,
+                // but saving the token triggers another snapshot → infinite loop.
+                NotificationService.init(firebaseUser.uid).catch(() => {});
+              }
               profileEverLoaded = true;
               setProfile({ id: snap.id, ...snap.data() });
               setLoading(false);
-              // init push notifications after profile is loaded
-              NotificationService.init(firebaseUser.uid).catch(() => {});
             } else {
               if (timeoutRef.current) return;
               timeoutRef.current = setTimeout(() => {
@@ -74,8 +79,26 @@ export const AuthProvider = ({ children }) => {
   const resetPassword = (email) =>
     sendPasswordResetEmail(auth, email.trim().toLowerCase());
 
+  const register = async ({ name, email, password, phone, jobTitle, department, isAdmin, adminCode }) => {
+    const ADMIN_CODE = 'ADMIN2024'; // Must match Android app
+    if (isAdmin && adminCode !== ADMIN_CODE) {
+      throw new Error('Invalid admin registration code.');
+    }
+    const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+    const uid  = cred.user.uid;
+    await setDoc(doc(firestore, COLLECTIONS.USERS, uid), {
+      name:       name.trim(),
+      email:      email.trim().toLowerCase(),
+      phone:      phone?.trim() ?? '',
+      jobTitle:   jobTitle?.trim() ?? '',
+      department: department?.trim() ?? '',
+      role:       isAdmin ? 'admin' : 'employee',
+      createdAt:  serverTimestamp(),
+    });
+  };
+
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, logout, resetPassword }}>
+    <AuthContext.Provider value={{ user, profile, loading, login, logout, resetPassword, register }}>
       {children}
     </AuthContext.Provider>
   );

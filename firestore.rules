@@ -60,14 +60,14 @@ service cloud.firestore {
     //   • any authenticated user for the broadcast document (participants: [] by design)
     match /conversations/{conversationId} {
       allow read: if request.auth != null &&
-        (conversationId == 'broadcast' ||
-         request.auth.uid in resource.data.participants ||
+        (conversationId == 'broadcast_announcements' ||
+         request.auth.uid in resource.data.participantIds ||
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
 
       allow create: if request.auth != null;
 
       allow update: if request.auth != null &&
-        (request.auth.uid in resource.data.participants ||
+        (request.auth.uid in resource.data.participantIds ||
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
 
       allow delete: if false;

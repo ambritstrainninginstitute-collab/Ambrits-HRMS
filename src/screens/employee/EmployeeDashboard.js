@@ -190,6 +190,36 @@ const EmployeeDashboard = () => {
     return () => unsub();
   }, [profile?.id]);
 
+  // ── Overtime auto-detection ─────────────────────────────────────────
+  // Fires when office hours end and the employee is still checked in.
+  // If the app is opened after end time, triggers after a short delay
+  // to allow todayRecord to finish loading.
+  useEffect(() => {
+    if (!profile?.id) return;
+
+    const triggerOvertimeIfNeeded = async () => {
+      const record = todayRecordRef.current;
+      if (!record?.checkInTime || record?.checkOutTime) return; // not in or already out
+      if (record?.workStatus === WORK_STATUS.OVERTIME) return;  // already marked
+      try {
+        await AttendanceService.updateWorkStatus(profile.id, WORK_STATUS.OVERTIME);
+        NotificationService.notifyOvertime();
+      } catch (err) {
+        console.warn('[Dashboard] overtime trigger error:', err);
+      }
+    };
+
+    const now = new Date();
+    const endTime = new Date();
+    endTime.setHours(OFFICE_HOURS.endHour, OFFICE_HOURS.endMinute, 0, 0);
+    const msUntilEnd = endTime.getTime() - now.getTime();
+
+    // Already past end of day — check after 2 s to let todayRecord load first
+    const delay = msUntilEnd > 0 ? msUntilEnd : 2000;
+    const timerId = setTimeout(triggerOvertimeIfNeeded, delay);
+    return () => clearTimeout(timerId);
+  }, [profile?.id]);
+
   // ── Poll BLEService.isBeaconInRange() to keep beaconInRange state fresh ──
   // React state only updates on events (handleBeaconDetected / handleBeaconLost),
   // but handleBeaconLost waits 60 s. This poll updates state within ~3 s of

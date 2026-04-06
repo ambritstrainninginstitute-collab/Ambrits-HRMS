@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 
 import LeaveService from '../../services/LeaveService';
-import NotificationService from '../../services/NotificationService';
 import { COLORS } from '../../utils/constants';
 import { formatDate, formatTime } from '../../utils/helpers';
 
@@ -45,22 +44,11 @@ const RequestsScreen = () => {
   const screenWidth    = Dimensions.get('window').width;
 
   useEffect(() => {
-    let prevPendingIds = null; // null = first load, don't notify
-
+    // Notification for new leave requests is handled in AdminDashboard (always mounted).
+    // This screen only needs the data for display — no duplicate notification here.
     const unsubReq = LeaveService.subscribeAllRequests(data => {
       setRequests(data);
       setLoading(false);
-
-      // Notify admin on the device when a NEW pending leave request arrives
-      const pendingNow = (data ?? []).filter(r => r.status === 'pending');
-      if (prevPendingIds !== null) {
-        pendingNow.forEach(req => {
-          if (!prevPendingIds.has(req.id)) {
-            NotificationService.notifyAdminLeaveRequest(req.employeeName, req.date);
-          }
-        });
-      }
-      prevPendingIds = new Set(pendingNow.map(r => r.id));
     });
     const unsubAlerts = LeaveService.subscribeUnreadAlerts(data => setAlerts(data));
     return () => { unsubReq(); unsubAlerts(); };

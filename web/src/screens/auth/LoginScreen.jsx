@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../components/Toast';
+import RegisterScreen from './RegisterScreen';
 
 export default function LoginScreen() {
   const { login, resetPassword } = useAuth();
 
+  const [showRegister, setShowRegister] = useState(false);
   const [email,        setEmail]        = useState('');
   const [password,     setPassword]     = useState('');
   const [showPw,       setShowPw]       = useState(false);
@@ -15,6 +17,10 @@ export default function LoginScreen() {
   const [fpEmail,   setFpEmail]   = useState('');
   const [fpLoading, setFpLoading] = useState(false);
   const [fpSent,    setFpSent]    = useState(false);
+
+  if (showRegister) {
+    return <RegisterScreen onBack={() => setShowRegister(false)} />;
+  }
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -117,12 +123,13 @@ export default function LoginScreen() {
           </form>
         </div>
 
-        {/* Info note */}
-        <div style={s.infoBox}>
-          <span>🔒</span>
-          <span style={{ fontSize: 13, color: 'var(--info)' }}>
-            Account registration is managed by your administrator.
-          </span>
+        {/* Register link */}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 8 }}>
+          <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Don't have an account?</span>
+          <button type="button" onClick={() => setShowRegister(true)}
+            style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+            Register
+          </button>
         </div>
       </div>
 

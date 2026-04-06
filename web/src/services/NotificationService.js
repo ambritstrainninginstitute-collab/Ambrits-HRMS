@@ -4,16 +4,14 @@
  * Handles:
  *  - Requesting browser notification permission
  *  - Getting + saving the FCM Web Push token to Firestore
- *  - Refreshing the token when it rotates
- *  - Registering the FCM service worker (firebase-messaging-sw.js)
- *  - Listening for foreground messages
+ *  - Listening for foreground messages (background is handled by sw.js via firebase-messaging-sw.js)
  *
- * Background messages are handled entirely by firebase-messaging-sw.js.
- *
- * iOS notes:
- *  - Push notifications require iOS 16.4+ AND the PWA added to Home Screen.
- *  - Safari does not support FCM's JavaScript SDK — it uses the Web Push
- *    standard instead, which FCM supports via the same token flow.
+ * Architecture note:
+ *  There is only ONE service worker for scope / — the Vite-generated sw.js.
+ *  That SW loads firebase-messaging-sw.js via importScripts(), which registers
+ *  the onBackgroundMessage handler. We must NOT register firebase-messaging-sw.js
+ *  as a separate service worker or the two SWs fight for scope / and background
+ *  notifications break whenever sw.js wins the takeover race.
  */
 
 import { getToken, onMessage } from 'firebase/messaging';
@@ -23,12 +21,17 @@ import { COLLECTIONS } from '../config/constants';
 
 class NotificationService {
   _foregroundUnsub = null;
+  _initialized     = false;
 
   /**
    * Call once after the user logs in.
-   * Registers the FCM service worker, requests permission, saves token.
+   * Uses the already-registered Vite sw.js (which includes the FCM handler)
+   * to obtain the push token. Safe to call multiple times — guards internally.
    */
   async init(userId) {
+    if (this._initialized) return;
+    this._initialized = true;
+
     try {
       const messaging = await getMessagingInstance();
       if (!messaging) {
@@ -36,27 +39,22 @@ class NotificationService {
         return;
       }
 
-      // Register our dedicated FCM service worker (separate from Vite's SW)
-      let swReg = null;
-      try {
-        swReg = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-          scope: '/',
-        });
-      } catch (swErr) {
-        console.warn('[NotificationService] SW registration failed:', swErr);
-        return;
-      }
-
       // Request permission
       const permission = await Notification.requestPermission();
       if (permission !== 'granted') {
         console.warn('[NotificationService] Notification permission denied.');
+        this._initialized = false; // allow retry if user later grants permission
         return;
       }
 
+      // Use the Vite-managed sw.js registration — it already has the FCM handler
+      // embedded via importScripts('/firebase-messaging-sw.js').
+      // navigator.serviceWorker.ready resolves with the active registration.
+      const swReg = await navigator.serviceWorker.ready;
+
       // Get FCM token
       const token = await getToken(messaging, {
-        vapidKey:        VAPID_KEY,
+        vapidKey:                  VAPID_KEY,
         serviceWorkerRegistration: swReg,
       });
 
@@ -64,12 +62,13 @@ class NotificationService {
         await this._saveToken(userId, token);
       }
 
-      // Listen for foreground messages and show a custom toast/notification
+      // Listen for foreground messages and dispatch a custom event for the UI
       this._foregroundUnsub = onMessage(messaging, (payload) => {
         this._handleForegroundMessage(payload);
       });
     } catch (err) {
       console.warn('[NotificationService] init error:', err);
+      this._initialized = false; // allow retry on transient errors
     }
   }
 
@@ -84,10 +83,6 @@ class NotificationService {
     }
   }
 
-  /**
-   * Show an in-app toast for foreground notifications.
-   * Dispatches a custom DOM event that the UI layer can listen to.
-   */
   _handleForegroundMessage(payload) {
     const { title, body } = payload.notification || {};
     const detail = { title: title || 'Attendance App', body: body || '', data: payload.data || {} };
@@ -99,6 +94,7 @@ class NotificationService {
       this._foregroundUnsub();
       this._foregroundUnsub = null;
     }
+    this._initialized = false;
   }
 }
 

@@ -1,21 +1,16 @@
 /**
- * Firebase Cloud Messaging Service Worker
+ * Firebase Cloud Messaging handler.
  *
- * This file MUST live at the root of your domain (served from /public).
- * It handles background push notifications when the PWA is closed or in the
- * background — on both Android (Chrome) and iOS 16.4+ (Safari, added to home screen).
+ * This file is NOT registered as its own service worker.
+ * It is loaded via importScripts() inside the Vite-generated sw.js so that
+ * there is only ONE active service worker for scope /.
  *
- * HOW IT WORKS:
- *  1. FCM sends a push message to this service worker
- *  2. The service worker wakes up (even if the app is closed/killed on Android)
- *  3. It shows a system notification using self.registration.showNotification()
- *  4. User taps → service worker opens/focuses the app
- *
- * NOTE: Update the firebaseConfig values to match your Firebase project.
- * These MUST match the values in src/config/firebase.js.
+ * Background push flow:
+ *  1. FCM sends a push to the active service worker (sw.js)
+ *  2. sw.js importScripts this file at startup, so onBackgroundMessage is registered
+ *  3. This handler shows the system notification when the app is closed/killed
  */
 
-// Import Firebase scripts for the service worker environment
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
@@ -32,49 +27,44 @@ firebase.initializeApp({
 const messaging = firebase.messaging();
 
 /**
- * Handle background messages.
- * This fires when a notification arrives and the app is NOT in the foreground.
- * FCM automatically shows the notification if the payload has a "notification"
- * field — but we override here to add custom actions / icons.
+ * Handle background messages (app closed or in background).
+ * FCM would auto-show a notification from the "notification" field, but we
+ * override here so we can attach custom data, actions, and correct tag.
  */
 messaging.onBackgroundMessage((payload) => {
-  console.log('[FCM SW] Background message received:', payload);
+  const { title, body, icon } = payload.notification || {};
+  // payload.data is the flat key→value map from the Cloud Function's data field
+  const data = payload.data || {};
 
-  const { title, body, icon, data = {} } = payload.notification || {};
   const notificationTitle = title || 'Attendance App';
   const notificationOptions = {
-    body:    body  || '',
-    icon:    icon  || '/icons/icon-192.png',
+    body:    body || '',
+    icon:    icon || '/icons/icon-192.png',
     badge:   '/icons/badge-72.png',
     tag:     data.tag  || 'attendance-notification',
-    data:    data,
+    data,                        // stored on the notification so notificationclick can read it
     actions: [],
     vibrate: [200, 100, 200],
   };
 
-  // Add contextual actions based on notification type
   if (data.type === 'leave_request') {
-    notificationOptions.actions = [
-      { action: 'open', title: 'View Request' },
-    ];
+    notificationOptions.actions = [{ action: 'open', title: 'View Request' }];
   } else if (data.type === 'chat') {
-    notificationOptions.actions = [
-      { action: 'open_chat', title: 'Open Chat' },
-    ];
+    notificationOptions.actions = [{ action: 'open_chat', title: 'Open Chat' }];
   }
 
   return self.registration.showNotification(notificationTitle, notificationOptions);
 });
 
 /**
- * Handle notification click — open the app or navigate to a specific screen.
+ * Handle notification click — open or focus the app and navigate.
  */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
-  const data      = event.notification.data || {};
-  const action    = event.action;
-  let targetUrl   = '/';
+  const data     = event.notification.data || {};
+  const action   = event.action;
+  let targetUrl  = data.url || '/';
 
   if (action === 'open_chat' && data.conversationId) {
     targetUrl = `/chat/${data.conversationId}`;
@@ -86,23 +76,15 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // If the app is already open, focus it and navigate
       for (const client of clientList) {
         if (client.url.includes(self.location.origin) && 'focus' in client) {
           client.postMessage({ type: 'NAVIGATE', url: targetUrl });
           return client.focus();
         }
       }
-      // Otherwise open a new window
       if (clients.openWindow) {
         return clients.openWindow(targetUrl);
       }
     }),
   );
 });
-
-/**
- * Service worker install + activate — take control immediately
- */
-self.addEventListener('install',  () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
