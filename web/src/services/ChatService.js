@@ -53,7 +53,7 @@ class ChatService {
       participantNames:  { [currentUserId]: currentUserName, [otherUserId]: otherUserName },
       lastMessage:       '',
       lastMessageTime:   firestoreTS(),
-      unread:            { [currentUserId]: 0, [otherUserId]: 0 },
+      unreadCount:       { [currentUserId]: 0, [otherUserId]: 0 },
     });
     return { id: ref.id, participants: [currentUserId, otherUserId] };
   }
@@ -137,7 +137,7 @@ class ChatService {
       lastMessageTime: firestoreTS(),
     };
     if (recipientId && !convData?.isBroadcast) {
-      update[`unread.${recipientId}`] = increment(1);
+      update[`unreadCount.${recipientId}`] = increment(1);
     }
     await updateDoc(doc(firestore, CONV_COLLECTION, conversationId), update);
   }
@@ -146,7 +146,7 @@ class ChatService {
   async markAsRead(conversationId, userId) {
     try {
       await updateDoc(doc(firestore, CONV_COLLECTION, conversationId), {
-        [`unread.${userId}`]: 0,
+        [`unreadCount.${userId}`]: 0,
       });
     } catch {
       // Non-critical — ignore
@@ -162,7 +162,7 @@ class ChatService {
     return onSnapshot(q, (snap) => {
       let total = 0;
       snap.docs.forEach((d) => {
-        total += d.data().unread?.[userId] || 0;
+        total += d.data().unreadCount?.[userId] || 0;
       });
       callback(total);
     });

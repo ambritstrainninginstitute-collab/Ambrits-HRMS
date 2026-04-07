@@ -261,13 +261,20 @@ exports.onNewChatMessage = onValueCreated(
     // 1. Fetch conversation metadata from Firestore to get participant names/type
     const convSnap = await db.collection('conversations').doc(conversationId).get();
     let convData = convSnap.exists ? convSnap.data() : null;
-    const isBroadcast = convData?.type === 'broadcast';
 
-    // Determine participants. If Firestore doc doesn't exist (new chat race condition),
-    // we infer them from the conversation ID if it's a direct chat (UID1_UID2).
-    let participants = convData?.participants || [];
+    // Determine if this is a broadcast channel (broadcast | broadcast_announcements)
+    // or if the document metadata says so.
+    const isBroadcast = 
+      conversationId === 'broadcast' || 
+      conversationId === 'broadcast_announcements' ||
+      convData?.type === 'broadcast' || 
+      convData?.isBroadcast === true;
+
+    // Determine participants. Support both "participants" and "participantIds" field names.
+    let participants = convData?.participants || convData?.participantIds || [];
+
     if (participants.length === 0 && !isBroadcast) {
-      // Basic heuristic: split by '_' and assume they are UIDs
+      // Basic heuristic: split by '_' and assume they are UIDs (uid1_uid2 format)
       participants = conversationId.split('_').filter(p => !!p);
       logger.info(`[FCM] Document missing for ${conversationId}. Inferred participants:`, participants);
     }

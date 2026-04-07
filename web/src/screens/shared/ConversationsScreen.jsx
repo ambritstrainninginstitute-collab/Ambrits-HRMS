@@ -136,7 +136,7 @@ export default function ConversationsScreen() {
                   name={otherName}
                   lastMessage={conv.lastMessage}
                   lastMessageTime={conv.lastMessageTime || conv.lastMessageAt}
-                  unreadCount={conv.unread?.[profile?.id] || 0}
+                  unreadCount={conv.unreadCount?.[profile?.id] || 0}
                   onClick={() => navigate(`/chat/${conv.id}`)}
                 />
               );
