@@ -1,381 +1,248 @@
-/**
- * Firebase Cloud Functions — Attendance App Push Notifications
- *
- * These functions send FCM push notifications so users receive alerts
- * even when the Android app is completely killed.
- *
- * Functions:
- *   1. onAdminAlertCreated      — any adminAlerts doc → push to all admins
- *   2. onLeaveStatusChanged     — leaveRequests status update → push to employee
- *   3. onMissedCheckoutVerified — users doc update → push to employee
- *   4. onNewChatMessage         — RTDB new message → push to recipient
- *   5. sendPushNotification     — callable: admin sends manual push
- */
-
-const { initializeApp }  = require('firebase-admin/app');
-const { getFirestore }   = require('firebase-admin/firestore');
-const { getMessaging }   = require('firebase-admin/messaging');
 const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
 const { onValueCreated } = require('firebase-functions/v2/database');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
-const { logger }         = require('firebase-functions');
+const { setGlobalOptions } = require('firebase-functions/v2');
 
-initializeApp();
-const db        = getFirestore();
-const messaging = getMessaging();
+// Set global options (e.g. region)
+setGlobalOptions({ region: 'us-central1' });
 
-// ── Realtime Database instance name (just the ID, not the full URL) ──────────
-const RTDB_INSTANCE = 'attendance-app-982d8-default-rtdb';
+let _admin;
+let _db;
+let _messaging;
 
-// ── FCM helpers ───────────────────────────────────────────────────────────────
-
-/** Fetch FCM tokens for all users with a given role. */
-async function getTokensForRole(role) {
-  // We use lowercase 'admin' and 'employee' as the standard in the app.
-  const snap = await db.collection('users')
-    .where('role', '==', role.toLowerCase())
-    .get();
-
-  const tokens = [];
-  snap.forEach((doc) => {
-    const token = doc.data().fcmToken;
-    if (token) tokens.push(token);
-  });
-  return tokens;
+function getAdmin() {
+  if (!_admin) {
+    _admin = require('firebase-admin');
+    _admin.initializeApp();
+  }
+  return _admin;
 }
 
-/** Fetch FCM token for a single user. Returns null if not found. */
-async function getTokenForUser(userId) {
-  const doc = await db.collection('users').doc(userId).get();
-  if (!doc.exists) return null;
-  return doc.data().fcmToken || null;
+function getDb() {
+  if (!_db) {
+    _db = getAdmin().firestore();
+  }
+  return _db;
 }
 
-/**
- * Send a push to a single FCM token.
- * Silently ignores stale / invalid tokens.
- */
-async function sendToToken(token, notification, data = {}) {
-  const stringData = Object.fromEntries(
-    Object.entries(data).map(([k, v]) => [k, String(v)])
-  );
+function getMessaging() {
+  if (!_messaging) {
+    _messaging = getAdmin().messaging();
+  }
+  return _messaging;
+}
 
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Fetch all tokens for a user (Main doc + subcollection) */
+async function getTokensForUser(userId) {
   try {
-    await messaging.send({
-      token,
+    const db = getDb();
+    const tokens = new Set();
+    const docRef = db.collection('users').doc(userId);
+    
+    const [userDoc, subSnap] = await Promise.all([
+      docRef.get(),
+      docRef.collection('fcmTokens').get().catch(() => null)
+    ]);
+
+    if (userDoc.exists && userDoc.data().fcmToken) {
+      tokens.add(userDoc.data().fcmToken);
+    }
+    
+    if (subSnap && !subSnap.empty) {
+      subSnap.forEach(d => {
+        if (d.data().token) tokens.add(d.data().token);
+      });
+    }
+
+    return [...tokens];
+  } catch (err) {
+    console.error(`Error fetching tokens for ${userId}:`, err);
+    return [];
+  }
+}
+
+/** Fetch tokens for all users with a specific role */
+async function getTokensForRole(role) {
+  try {
+    const db = getDb();
+    const snap = await db.collection('users').where('role', '==', role.toLowerCase()).get();
+    const allTokens = [];
+    
+    for (const doc of snap.docs) {
+      const userTokens = await getTokensForUser(doc.id);
+      allTokens.push(...userTokens);
+    }
+    
+    return [...new Set(allTokens)];
+  } catch (err) {
+    console.error(`Error fetching role tokens for ${role}:`, err);
+    return [];
+  }
+}
+
+/** Broadcast to many tokens */
+async function sendToMany(tokens, notification, data = {}) {
+  if (!tokens || tokens.length === 0) return;
+  
+  const messaging = getMessaging();
+  const stringData = {};
+  for (const [key, value] of Object.entries(data)) {
+    stringData[key] = String(value);
+  }
+
+  const messages = tokens.map(token => ({
+    token,
+    notification: {
+      title: notification.title,
+      body: notification.body,
+    },
+    android: {
+      priority: 'high',
+      notification: {
+        channelId: data.channel || 'attendance',
+        sound: 'default',
+      },
+    },
+    webpush: {
       notification: {
         title: notification.title,
-        body:  notification.body,
+        body: notification.body,
+        icon: '/icon-192x192.png',
       },
-      android: {
-        priority: 'high',
-        notification: {
-          channelId: data.channel || 'attendance',
-          sound:     'default',
-        },
-      },
-      apns: {
-        payload: { aps: { sound: 'default', badge: 1 } },
-      },
-      data: stringData,
-    });
+      fcmOptions: { link: '/' },
+    },
+    apns: {
+      payload: { aps: { sound: 'default', badge: 1 } },
+    },
+    data: stringData,
+  }));
+
+  try {
+    const response = await messaging.sendEach(messages);
+    console.log(`Successfully sent ${response.successCount} messages.`);
   } catch (err) {
-    if (
-      err.code === 'messaging/registration-token-not-registered' ||
-      err.code === 'messaging/invalid-registration-token'
-    ) {
-      logger.warn('[FCM] Stale token removed from message:', err.code);
-    } else {
-      logger.error('[FCM] sendToToken error:', err.code, err.message);
-    }
+    console.error('Error in sendToMany:', err);
   }
 }
 
-/** Send a push to multiple FCM tokens in parallel. */
-async function sendToMany(tokens, notification, data = {}) {
-  if (!tokens.length) return;
-  await Promise.allSettled(
-    tokens.map((token) => sendToToken(token, notification, data))
-  );
-}
+// ── Triggers ─────────────────────────────────────────────────────────────────
 
-// ── Notification title builder for admin alerts ───────────────────────────────
+// 1. Admin Alert Created (Firestore v2)
+exports.onAdminAlertCreated = onDocumentCreated('adminAlerts/{docId}', async (event) => {
+  const data = event.data.data();
+  if (!data) return;
 
-function buildAdminAlertTitle(type, employeeName) {
-  const name = employeeName || 'Employee';
-  switch (type) {
-    case 'check_in':       return `${name} Checked In`;
-    case 'late_arrival':   return `Late Check-In — ${name}`;
-    case 'check_out':      return `${name} Checked Out`;
-    case 'early_checkout': return `Early Checkout — ${name}`;
-    case 'leave_request':  return 'New Leave Request';
-    case 'absent':         return `Absent — ${name}`;
-    case 'client_visit':          return `${name} — Client Visit`;
-    case 'missed_checkout_reason': return `${name} — Missed Checkout`;
-    default:                       return 'Admin Alert';
+  const title = data.title || 'Admin Alert';
+  const body = data.message || 'Notification from employee';
+
+  const tokens = await getTokensForRole('admin');
+  await sendToMany(tokens, { title, body }, {
+    type: data.type || 'admin_alert',
+    channel: 'admin'
+  });
+});
+
+// 2. Leave Status Changed (Firestore v2)
+exports.onLeaveStatusChanged = onDocumentUpdated('leaveRequests/{docId}', async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+
+  if (!before || !after || before.status === after.status || after.status === 'pending') return;
+
+  const tokens = await getTokensForUser(after.employeeId);
+  if (tokens.length === 0) return;
+
+  const approved = after.status === 'approved';
+  await sendToMany(tokens, {
+    title: approved ? 'Leave Approved' : 'Leave Not Approved',
+    body: after.adminRemark || (approved ? 'Your leave has been approved.' : 'Your leave was rejected.')
+  }, {
+    type: 'leave_status',
+    channel: 'leave'
+  });
+});
+
+// 3. Missed Checkout Verified (Firestore v2)
+exports.onMissedCheckoutVerified = onDocumentUpdated('users/{userId}', async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  
+  if (!before || !after) return;
+  const newVerif = after.lastMissedCheckoutVerification;
+  if (!newVerif || newVerif.verifiedAt === before.lastMissedCheckoutVerification?.verifiedAt) return;
+
+  const tokens = await getTokensForUser(event.params.userId);
+  await sendToMany(tokens, {
+    title: 'Checkout Verified',
+    body: `Admin verified your checkout for ${newVerif.date}`
+  }, {
+    type: 'missed_checkout_verified',
+    channel: 'attendance'
+  });
+});
+
+// 4. New Chat Message (Realtime Database v2)
+exports.onNewChatMessage = onValueCreated('/chats/{conversationId}/messages/{messageId}', async (event) => {
+  const msg = event.data.val();
+  if (!msg || !msg.senderId) return;
+
+  const db = getDb();
+  const { conversationId } = event.params;
+  const convSnap = await db.collection('conversations').doc(conversationId).get();
+  const convData = convSnap.exists ? convSnap.data() : null;
+
+  const isBroadcast = conversationId.includes('broadcast') || convData?.type === 'broadcast';
+  let participants = convData?.participants || convData?.participantIds || [];
+  
+  if (participants.length === 0) {
+    participants = conversationId.split('_').filter(p => !!p);
   }
-}
 
-// ── Function 1: Any admin alert created → push all admins ────────────────────
-//
-// Every significant employee event (check-in, check-out, late, early checkout,
-// leave request, absent, client visit) writes to /adminAlerts/{id}.
-// This single function handles ALL of them — no need for separate check-in /
-// check-out triggers.
+  const body = (msg.text || '').length > 80 ? msg.text.slice(0, 77) + '...' : msg.text;
 
-exports.onAdminAlertCreated = onDocumentCreated(
-  'adminAlerts/{docId}',
-  async (event) => {
-    const data = event.data.data();
-    if (!data) return;
-
-    const title = buildAdminAlertTitle(data.type, data.employeeName);
-    const body  = data.message || title;
-
+  if (isBroadcast) {
     const tokens = await getTokensForRole('admin');
-    if (!tokens.length) {
-      logger.info('[FCM] No admin tokens found');
-      return;
-    }
+    const filteredTokens = tokens.filter(t => t !== msg.senderToken); 
+    await sendToMany(filteredTokens, { title: 'Broadcast', body }, { type: 'chat', channel: 'chat' });
+    return;
+  }
 
-    await sendToMany(tokens, { title, body }, {
-      type:    data.type || 'admin_alert',
-      channel: 'admin',
+  const recipients = participants.filter(uid => uid !== msg.senderId);
+  for (const recipientId of recipients) {
+    const tokens = await getTokensForUser(recipientId);
+    if (tokens.length === 0) continue;
+
+    const userDoc = await db.collection('users').doc(recipientId).get();
+    const isAdminByRole = userDoc.exists && userDoc.data().role === 'admin';
+
+    await sendToMany(tokens, {
+      title: `💬 ${msg.senderName || 'New Message'}`,
+      body
+    }, {
+      type: 'chat',
+      conversationId,
+      channel: isAdminByRole ? 'admin' : 'chat'
     });
-
-    logger.info(`[FCM] Admin alert "${data.type}" sent to ${tokens.length} admin(s)`);
   }
-);
+});
 
-// ── Function 2: Leave request approved / rejected → push employee ─────────────
-//
-// Watches /leaveRequests/{docId} for status changes.
-// Fires only when status transitions away from 'pending' (approved or rejected).
-
-exports.onLeaveStatusChanged = onDocumentUpdated(
-  'leaveRequests/{docId}',
-  async (event) => {
-    const before = event.data.before.data();
-    const after  = event.data.after.data();
-
-    // Only act when status actually changed and is no longer pending
-    if (!before || !after) return;
-    if (before.status === after.status) return;
-    if (after.status === 'pending') return;
-
-    // employeeId is the field name in this app (not userId)
-    const employeeId = after.employeeId;
-    if (!employeeId) {
-      logger.warn('[FCM] leaveRequests doc missing employeeId');
-      return;
-    }
-
-    const token = await getTokenForUser(employeeId);
-    if (!token) {
-      logger.info(`[FCM] No FCM token for employee ${employeeId}`);
-      return;
-    }
-
-    const approved = after.status === 'approved';
-    const title = approved ? 'Leave Approved' : 'Leave Not Approved';
-    const body  = after.adminRemark
-      ? `Admin: "${after.adminRemark}"`
-      : approved
-        ? 'Your leave request has been approved.'
-        : 'Your leave request was not approved.';
-
-    await sendToToken(token, { title, body }, {
-      type:    'leave_status',
-      status:  after.status,
-      channel: 'leave',
-    });
-
-    logger.info(`[FCM] Leave status (${after.status}) pushed to employee ${employeeId}`);
-  }
-);
-
-// ── Function 3: Admin verifies missed checkout → push employee ────────────────
-//
-// When an admin resolves an employee's missed checkout, AttendanceService writes
-// a lastMissedCheckoutVerification field to the user's Firestore doc.
-// Detected by comparing verifiedAt before/after.
-
-exports.onMissedCheckoutVerified = onDocumentUpdated(
-  'users/{userId}',
-  async (event) => {
-    const before = event.data.before.data();
-    const after  = event.data.after.data();
-    if (!before || !after) return;
-
-    const prevVerif = before.lastMissedCheckoutVerification;
-    const newVerif  = after.lastMissedCheckoutVerification;
-
-    // No new verification or same verification as before — skip
-    if (!newVerif?.verifiedAt) return;
-    if (prevVerif?.verifiedAt === newVerif.verifiedAt) return;
-
-    // FCM token is on the same user doc
-    const token = after.fcmToken;
-    if (!token) {
-      logger.info(`[FCM] No FCM token for user ${event.params.userId}`);
-      return;
-    }
-
-    const approved = newVerif.action === 'approve';
-    const title = approved ? 'Checkout Verified' : 'Checkout Time Corrected';
-    const body  = newVerif.adminRemark
-      ? `${newVerif.date}: "${newVerif.adminRemark}"`
-      : approved
-        ? `Your claimed checkout time for ${newVerif.date} has been approved.`
-        : `Admin has corrected your checkout time for ${newVerif.date}.`;
-
-    await sendToToken(token, { title, body }, {
-      type:    'missed_checkout_verified',
-      action:  newVerif.action || '',
-      channel: 'attendance',
-    });
-
-    logger.info(`[FCM] Missed checkout verified (${newVerif.action}) pushed to ${event.params.userId}`);
-  }
-);
-
-// ── Function 4: New chat message → push recipient ─────────────────────────────
-//
-// Messages are stored in Realtime Database at:
-//   /chats/{conversationId}/messages/{messageId}
-//
-// Conversation metadata (participants array) is in Firestore at:
-//   /conversations/{conversationId}
-
-exports.onNewChatMessage = onValueCreated(
-  {
-    ref:      '/chats/{conversationId}/messages/{messageId}',
-    instance: RTDB_INSTANCE,
-  },
-  async (event) => {
-    const { conversationId } = event.params;
-    const msg = event.data.val();
-
-    if (!msg || !msg.senderId || !msg.text) return;
-
-    // 1. Fetch conversation metadata from Firestore to get participant names/type
-    const convSnap = await db.collection('conversations').doc(conversationId).get();
-    let convData = convSnap.exists ? convSnap.data() : null;
-
-    // Determine if this is a broadcast channel (broadcast | broadcast_announcements)
-    // or if the document metadata says so.
-    const isBroadcast = 
-      conversationId === 'broadcast' || 
-      conversationId === 'broadcast_announcements' ||
-      convData?.type === 'broadcast' || 
-      convData?.isBroadcast === true;
-
-    // Determine participants. Support both "participants" and "participantIds" field names.
-    let participants = convData?.participants || convData?.participantIds || [];
-
-    if (participants.length === 0 && !isBroadcast) {
-      // Basic heuristic: split by '_' and assume they are UIDs (uid1_uid2 format)
-      participants = conversationId.split('_').filter(p => !!p);
-      logger.info(`[FCM] Document missing for ${conversationId}. Inferred participants:`, participants);
-    }
-
-    if (participants.length === 0 && !isBroadcast) {
-      logger.warn(`[FCM] No participants found for ${conversationId}. Exiting.`);
-      return;
-    }
-
-    const body = (msg.text || '').length > 80
-      ? msg.text.slice(0, 77) + '...'
-      : msg.text;
-
-    // ── Broadcast / Announcements channel ─────────────────────────────
-    if (isBroadcast) {
-      const [empTokens, adminTokens] = await Promise.all([
-        getTokensForRole('employee'),
-        getTokensForRole('admin'),
-      ]);
-      const tokens = [...empTokens, ...adminTokens];
-
-      // Exclude sender's own token
-      const senderDoc = await db.collection('users').doc(msg.senderId).get();
-      const senderToken = senderDoc.exists ? senderDoc.data().fcmToken : null;
-      const recipientTokens = tokens.filter(t => (t && t !== senderToken));
-
-      if (!recipientTokens.length) {
-        logger.info('[FCM] No recipient tokens for broadcast');
-        return;
-      }
-
-      await sendToMany(
-        recipientTokens,
-        { title: `📢 ${msg.senderName || 'Announcement'}`, body },
-        { type: 'announcement', conversationId, senderId: msg.senderId, channel: 'chat' }
-      );
-
-      logger.info(`[FCM] Announcement pushed to ${recipientTokens.length} user(s)`);
-      return;
-    }
-
-    // ── Direct 1-to-1 conversation ─────────────────────────────────────
-    // recipients are anyone in participants who is NOT the sender
-    const recipientId = participants.find((uid) => uid !== msg.senderId);
-
-    if (!recipientId) {
-      logger.info('[FCM] No recipient found for conversation', conversationId);
-      return;
-    }
-
-    const token = await getTokenForUser(recipientId);
-    if (!token) {
-      logger.info(`[FCM] No FCM token for recipient ${recipientId}`);
-      return;
-    }
-
-    await sendToToken(
-      token,
-      { title: `💬 ${msg.senderName || 'New message'}`, body },
-      { type: 'chat', conversationId, senderId: msg.senderId, channel: 'chat' }
-    );
-
-    logger.info(`[FCM] Chat message pushed to ${recipientId} in conv ${conversationId}`);
-  }
-);
-
-// ── Function 5: Callable — admin sends a manual push ─────────────────────────
-//
-// Admin can call this from the app to push a custom message to:
-//   - a specific user (pass targetUserId), or
-//   - all users (omit targetUserId)
-
+// 5. Manual Push (Https Callable v2)
 exports.sendPushNotification = onCall(async (request) => {
   if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Must be signed in.');
+    throw new HttpsError('unauthenticated', 'Login required');
   }
-
-  const callerDoc = await db.collection('users').doc(request.auth.uid).get();
-  if (!callerDoc.exists || callerDoc.data().role !== 'admin') {
-    throw new HttpsError('permission-denied', 'Admins only.');
-  }
-
+  
   const { targetUserId, title, body } = request.data;
-  if (!title || !body) {
-    throw new HttpsError('invalid-argument', 'title and body are required.');
+  const tokens = targetUserId ? await getTokensForUser(targetUserId) : await getTokensForRole('admin');
+
+  if (tokens.length === 0) {
+    return { success: false, reason: 'No tokens found' };
   }
 
-  if (targetUserId) {
-    const token = await getTokenForUser(targetUserId);
-    if (!token) return { success: false, reason: 'No FCM token for this user.' };
-
-    await sendToToken(token, { title, body }, { type: 'manual', channel: 'admin' });
-    return { success: true, sent: 1 };
-  }
-
-  // Broadcast to everyone
-  const [empTokens, adminTokens] = await Promise.all([
-    getTokensForRole('employee'),
-    getTokensForRole('admin'),
-  ]);
-  const allTokens = [...empTokens, ...adminTokens];
-  await sendToMany(allTokens, { title, body }, { type: 'manual', channel: 'admin' });
-  return { success: true, sent: allTokens.length };
+  await sendToMany(tokens, { title, body }, { type: 'manual', channel: 'admin' });
+  return { success: true, count: tokens.length };
 });
+
+
