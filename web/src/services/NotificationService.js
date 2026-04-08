@@ -15,7 +15,7 @@
  */
 
 import { getToken, onMessage } from 'firebase/messaging';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, setDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { getMessagingInstance, firestore, VAPID_KEY } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 
@@ -74,9 +74,15 @@ class NotificationService {
 
   async _saveToken(userId, token) {
     try {
+      // Save web token to subcollection — does NOT overwrite the mobile FCM token
+      // in the main doc, so Android push continues to work when the app is killed.
+      await setDoc(
+        doc(collection(firestore, COLLECTIONS.USERS, userId, 'fcmTokens'), token),
+        { token, platform: 'web', lastSeen: serverTimestamp() }
+      );
+      // Keep a reference field on the main doc for debugging, but leave fcmToken alone.
       await updateDoc(doc(firestore, COLLECTIONS.USERS, userId), {
-        fcmToken:    token,
-        fcmPlatform: 'web',
+        fcmTokenWeb: token,
       });
     } catch (err) {
       console.warn('[NotificationService] Failed to save FCM token:', err);

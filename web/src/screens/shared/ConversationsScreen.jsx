@@ -111,6 +111,7 @@ export default function ConversationsScreen() {
             <BroadcastRow
               conv={broadcastConv}
               isAdmin={isAdmin}
+              userId={profile?.id}
               onClick={openBroadcast}
             />
           </div>
@@ -194,27 +195,46 @@ export default function ConversationsScreen() {
   );
 }
 
-function BroadcastRow({ conv, isAdmin, onClick }) {
+function BroadcastRow({ conv, isAdmin, userId, onClick }) {
+  // Employees see an unread badge when there's a new announcement they haven't seen
+  const hasUnread = !isAdmin && conv?.lastMessageTime && (
+    !conv.lastSeenAt?.[userId] ||
+    (() => {
+      const lastMsgMs = conv.lastMessageTime?.toDate
+        ? conv.lastMessageTime.toDate().getTime()
+        : (conv.lastMessageTime?.seconds * 1000);
+      const seenMs = conv.lastSeenAt[userId]?.readAt?.toDate
+        ? conv.lastSeenAt[userId].readAt.toDate().getTime()
+        : (conv.lastSeenAt[userId]?.readAt?.seconds * 1000);
+      return lastMsgMs > seenMs;
+    })()
+  );
+
   return (
     <div onClick={onClick}
-      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 14, background: '#EFF6FF', border: '1.5px solid #BFDBFE', marginBottom: 4, cursor: 'pointer' }}>
+      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 14, background: '#EFF6FF', border: `1.5px solid ${hasUnread ? '#2563EB' : '#BFDBFE'}`, marginBottom: 4, cursor: 'pointer' }}>
       <div style={{ width: 46, height: 46, borderRadius: 14, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>
         📢
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 800, fontSize: 15 }}>Announcements</div>
+        <div style={{ fontWeight: hasUnread ? 800 : 700, fontSize: 15 }}>Announcements</div>
         <div style={{ fontSize: 12, color: '#2563EB', fontWeight: 600 }}>
           {isAdmin ? 'Broadcast channel · Admin only' : 'Read-only announcements'}
         </div>
         {conv?.lastMessage && (
-          <div style={{ fontSize: 13, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
+          <div style={{ fontSize: 13, color: hasUnread ? 'var(--text)' : 'var(--text-secondary)', fontWeight: hasUnread ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
             {conv.lastMessage}
           </div>
         )}
       </div>
-      {conv?.lastMessageTime && (
-        <div style={{ fontSize: 11, color: 'var(--text-muted)', flexShrink: 0 }}>{fmtTime(conv.lastMessageTime)}</div>
-      )}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+        {conv?.lastMessageTime && (
+          <div style={{ fontSize: 11, color: hasUnread ? '#2563EB' : 'var(--text-muted)' }}>{fmtTime(conv.lastMessageTime)}</div>
+        )}
+        {hasUnread && (
+          <div style={{ width: 10, height: 10, borderRadius: '50%', background: '#2563EB' }} />
+        )}
+      </div>
     </div>
   );
 }

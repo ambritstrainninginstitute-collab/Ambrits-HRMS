@@ -150,9 +150,14 @@ export default function ChatScreen() {
       setMessages(msgs);
       setLoading(false);
 
-      // Mark as delivered if we're not the sender and not broadcast
       if (!isBroadcast && msgs.length > 0) {
+        // Mark as delivered so the sender sees delivery ticks
         ChatService.markDelivered(conversationId, user.uid).catch(() => {});
+        // Also mark as read if this screen is currently active — clears the
+        // badge for messages that arrive while the user is already in the chat
+        if (activeChatConvId.current === conversationId) {
+          ChatService.markRead(conversationId, user.uid).catch(() => {});
+        }
       }
     });
     return unsub;

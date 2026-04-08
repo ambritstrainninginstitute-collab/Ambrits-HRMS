@@ -142,6 +142,15 @@ class ChatService {
     await updateDoc(doc(firestore, CONV_COLLECTION, conversationId), update);
   }
 
+  /** Mark the broadcast channel as seen by this user (for unread badge + read receipts). */
+  async markBroadcastSeen(userId, userName) {
+    try {
+      await updateDoc(doc(firestore, CONV_COLLECTION, BROADCAST_CHANNEL_ID), {
+        [`lastSeenAt.${userId}`]: { name: userName, readAt: firestoreTS() },
+      });
+    } catch { /* non-critical */ }
+  }
+
   /** Mark all messages in a conversation as read for the given user. */
   async markAsRead(conversationId, userId) {
     try {

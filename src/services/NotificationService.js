@@ -93,17 +93,58 @@ class NotificationService {
 
       const token = await messaging().getToken();
       if (token && userId) {
-        // Only update if token actually changed, to save Firestore writes
+        // Fetch user profile to check role
         const snap = await firestore().collection(COLLECTIONS.USERS).doc(userId).get();
-        if (snap.exists && (snap.data().fcmToken !== token || snap.data().fcmPlatform !== 'mobile')) {
-          await firestore()
-            .collection(COLLECTIONS.USERS)
-            .doc(userId)
-            .update({ fcmToken: token, fcmPlatform: 'mobile' });
+        if (snap.exists) {
+          const userData = snap.data();
+          const isAdmin = userData.role === 'admin';
+
+          if (isAdmin) {
+            // For Admins: save to a subcollection to support multiple devices
+            await firestore()
+              .collection(COLLECTIONS.USERS)
+              .doc(userId)
+              .collection('fcmTokens')
+              .doc(token)
+              .set({
+                token,
+                platform: 'mobile',
+                lastSeen: firestore.FieldValue.serverTimestamp(),
+              });
+            
+            // Also update the main doc for backward compatibility (legacy functions)
+            if (userData.fcmToken !== token) {
+              await firestore()
+                .collection(COLLECTIONS.USERS)
+                .doc(userId)
+                .update({ fcmToken: token, fcmPlatform: 'mobile' });
+            }
+          } else {
+            // For Employees: keep using the single field to stay simple
+            if (userData.fcmToken !== token || userData.fcmPlatform !== 'mobile') {
+              await firestore()
+                .collection(COLLECTIONS.USERS)
+                .doc(userId)
+                .update({ fcmToken: token, fcmPlatform: 'mobile' });
+            }
+          }
         }
       }
       messaging().onTokenRefresh(async (newToken) => {
         if (userId) {
+          const snap = await firestore().collection(COLLECTIONS.USERS).doc(userId).get();
+          if (snap.exists && snap.data().role === 'admin') {
+            await firestore()
+              .collection(COLLECTIONS.USERS)
+              .doc(userId)
+              .collection('fcmTokens')
+              .doc(newToken)
+              .set({
+                token: newToken,
+                platform: 'mobile',
+                lastSeen: firestore.FieldValue.serverTimestamp(),
+              });
+          }
           await firestore()
             .collection(COLLECTIONS.USERS)
             .doc(userId)

@@ -52,7 +52,8 @@ const RequestsScreen = () => {
 
   const [alertFilter, setAlertFilter] = useState('all');
 
-  const scrollViewRef = useRef(null);
+  const scrollViewRef   = useRef(null);
+  const [outerScrollEnabled, setOuterScrollEnabled] = useState(true);
   const screenWidth    = Dimensions.get('window').width;
 
   useEffect(() => {
@@ -395,9 +396,9 @@ const RequestsScreen = () => {
         ref={scrollViewRef}
         horizontal
         pagingEnabled
+        scrollEnabled={outerScrollEnabled}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumScrollEnd}
-        // Use a fixed width for each page — ensures swiping lands exactly on the screen edge
         decelerationRate="fast"
       >
         {/* ── Alerts Page ── */}
@@ -408,6 +409,9 @@ const RequestsScreen = () => {
             showsHorizontalScrollIndicator={false}
             style={{ flexGrow: 0, flexShrink: 0, marginBottom: 4 }}
             contentContainerStyle={styles.filterRow}
+            onTouchStart={() => setOuterScrollEnabled(false)}
+            onTouchEnd={() => setOuterScrollEnabled(true)}
+            onTouchCancel={() => setOuterScrollEnabled(true)}
           >
             {ALERT_FILTER_OPTIONS.map(f => {
               const count = f.key === 'all'
@@ -472,6 +476,9 @@ const RequestsScreen = () => {
             showsHorizontalScrollIndicator={false}
             style={{ flexGrow: 0, flexShrink: 0, marginBottom: 4 }}
             contentContainerStyle={styles.filterRow}
+            onTouchStart={() => setOuterScrollEnabled(false)}
+            onTouchEnd={() => setOuterScrollEnabled(true)}
+            onTouchCancel={() => setOuterScrollEnabled(true)}
           >
             {FILTER_OPTIONS.map(f => {
               const count = f.key === 'all'

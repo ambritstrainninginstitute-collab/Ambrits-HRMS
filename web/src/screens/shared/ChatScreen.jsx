@@ -17,7 +17,6 @@ function fmtDateDivider(ts) {
   return format(d, 'EEEE, d MMMM yyyy');
 }
 
-// Inject date dividers into messages array
 function withDividers(messages) {
   const result = [];
   let lastDateKey = null;
@@ -35,6 +34,33 @@ function withDividers(messages) {
   return result;
 }
 
+/** Count how many users have seen a broadcast message (lastSeenAt.readAt >= message timestamp). */
+function getReadCount(messageTimestamp, lastSeenAt) {
+  if (!lastSeenAt || !messageTimestamp) return 0;
+  return Object.values(lastSeenAt).filter(({ readAt }) => {
+    if (!readAt) return false;
+    const readAtMs = readAt?.toDate ? readAt.toDate().getTime() : (readAt?.seconds * 1000);
+    return readAtMs >= messageTimestamp;
+  }).length;
+}
+
+/** Get list of users who have read a broadcast message. */
+function getReadByList(messageTimestamp, lastSeenAt) {
+  if (!lastSeenAt || !messageTimestamp) return [];
+  return Object.entries(lastSeenAt)
+    .filter(([, { readAt }]) => {
+      if (!readAt) return false;
+      const readAtMs = readAt?.toDate ? readAt.toDate().getTime() : (readAt?.seconds * 1000);
+      return readAtMs >= messageTimestamp;
+    })
+    .map(([uid, { name, readAt }]) => ({
+      uid,
+      name,
+      readAtMs: readAt?.toDate ? readAt.toDate().getTime() : (readAt?.seconds * 1000),
+    }))
+    .sort((a, b) => a.readAtMs - b.readAtMs);
+}
+
 export default function ChatScreen() {
   const { conversationId } = useParams();
   const { profile }        = useAuth();
@@ -42,30 +68,45 @@ export default function ChatScreen() {
   const isAdmin            = profile?.role === 'admin';
   const isBroadcast        = conversationId === BROADCAST_ID;
 
-  const [messages,  setMessages]  = useState([]);
-  const [text,      setText]      = useState('');
-  const [sending,   setSending]   = useState(false);
-  const [convData,  setConvData]  = useState(null);
+  const [messages,        setMessages]        = useState([]);
+  const [text,            setText]            = useState('');
+  const [sending,         setSending]         = useState(false);
+  const [convData,        setConvData]        = useState(null);
+  const [broadcastData,   setBroadcastData]   = useState(null);
+  const [readReceiptsMsg, setReadReceiptsMsg] = useState(null); // message to show receipts for
   const bottomRef = useRef(null);
 
-  // Load conversation metadata
+  // Load conversation metadata (direct chats)
   useEffect(() => {
+    if (isBroadcast) return;
     getDoc(doc(firestore, 'conversations', conversationId)).then((snap) => {
       if (snap.exists()) setConvData({ id: snap.id, ...snap.data() });
     }).catch(() => {});
-  }, [conversationId]);
+  }, [conversationId, isBroadcast]);
 
-  // Subscribe to messages
+  // Subscribe to broadcast doc for lastSeenAt data
   useEffect(() => {
-    const unsub = ChatService.subscribeToMessages(conversationId, setMessages);
+    if (!isBroadcast) return;
+    return ChatService.subscribeToBroadcastChannel((bc) => setBroadcastData(bc));
+  }, [isBroadcast]);
+
+  // Subscribe to messages — also clears unread count whenever new messages arrive
+  useEffect(() => {
+    const unsub = ChatService.subscribeToMessages(conversationId, (msgs) => {
+      setMessages(msgs);
+      // Reset unread badge in real-time while user is in the conversation
+      if (!isBroadcast && profile?.id) {
+        ChatService.markAsRead(conversationId, profile.id);
+      }
+    });
     return unsub;
-  }, [conversationId]);
+  }, [conversationId, isBroadcast, profile?.id]);
 
-  // Mark conversation as read when opened
+  // Mark broadcast as seen when employee opens it
   useEffect(() => {
-    if (!profile?.id || !conversationId || conversationId === BROADCAST_ID) return;
-    ChatService.markAsRead(conversationId, profile.id);
-  }, [conversationId, profile?.id]);
+    if (!isBroadcast || !profile?.id) return;
+    ChatService.markBroadcastSeen(profile.id, profile.name || 'Unknown');
+  }, [isBroadcast, profile?.id, profile?.name]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -102,6 +143,8 @@ export default function ChatScreen() {
       setSending(false);
     }
   };
+
+  const lastSeenAt = broadcastData?.lastSeenAt || {};
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
@@ -143,8 +186,11 @@ export default function ChatScreen() {
             );
           }
 
-          const isMine = item.senderId === profile?.id;
-          const ts     = item.timestamp ? format(new Date(item.timestamp), 'HH:mm') : '';
+          const isMine    = item.senderId === profile?.id;
+          const ts        = item.timestamp ? format(new Date(item.timestamp), 'HH:mm') : '';
+          const readCount = isBroadcast && isAdmin && isMine
+            ? getReadCount(item.timestamp, lastSeenAt)
+            : 0;
 
           return (
             <div key={item.id} style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', marginBottom: 8 }}>
@@ -165,8 +211,16 @@ export default function ChatScreen() {
                 }}>
                   {item.text}
                 </div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, textAlign: isMine ? 'right' : 'left', marginLeft: 4, marginRight: 4 }}>
-                  {ts}
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, textAlign: isMine ? 'right' : 'left', marginLeft: 4, marginRight: 4, display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', alignItems: 'center', gap: 6 }}>
+                  <span>{ts}</span>
+                  {/* Read receipt indicator for admin's broadcast messages */}
+                  {isBroadcast && isAdmin && isMine && (
+                    <button
+                      onClick={() => setReadReceiptsMsg(item)}
+                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: readCount > 0 ? '#2563EB' : 'var(--text-muted)', fontSize: 10, fontWeight: 700, padding: '0 2px', display: 'flex', alignItems: 'center', gap: 2 }}>
+                      👁 {readCount}
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -197,6 +251,73 @@ export default function ChatScreen() {
           📢 Read-only · Admin announcements only
         </div>
       )}
+
+      {/* Read receipts modal */}
+      {readReceiptsMsg && (
+        <ReadReceiptsModal
+          message={readReceiptsMsg}
+          lastSeenAt={lastSeenAt}
+          onClose={() => setReadReceiptsMsg(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function ReadReceiptsModal({ message, lastSeenAt, onClose }) {
+  const readers = getReadByList(message.timestamp, lastSeenAt);
+  const ts      = message.timestamp ? format(new Date(message.timestamp), 'HH:mm') : '';
+
+  return (
+    <div className="modal-overlay modal-center" onClick={onClose}>
+      <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 17 }}>Message Info</div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>Sent at {ts}</div>
+          </div>
+          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: 'var(--text-muted)', lineHeight: 1 }}>✕</button>
+        </div>
+
+        {/* Message preview */}
+        <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '10px 14px', fontSize: 14, color: 'var(--text)', marginBottom: 16, border: '1px solid var(--border)' }}>
+          {message.text}
+        </div>
+
+        {/* Read by section */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+          <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>👁 Read by</span>
+          <span style={{ background: '#2563EB', color: '#fff', borderRadius: 99, fontSize: 11, fontWeight: 800, padding: '2px 8px' }}>{readers.length}</span>
+        </div>
+
+        <div style={{ overflowY: 'auto', flex: 1 }}>
+          {readers.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: 13 }}>
+              No one has read this message yet.
+            </div>
+          ) : (
+            readers.map(({ uid, name, readAtMs }) => {
+              const initials = (name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+              const colors   = ['#2563EB','#7C3AED','#059669','#D97706','#DC2626','#0284C7','#DB2777','#65A30D'];
+              const bg       = colors[(name?.charCodeAt(0) || 0) % colors.length];
+              const readTime = readAtMs ? format(new Date(readAtMs), 'dd/MM/yyyy \'at\' HH:mm') : '';
+              return (
+                <div key={uid} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
+                  <div style={{ width: 38, height: 38, borderRadius: '50%', background: bg, color: '#fff', fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {initials}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>{name}</div>
+                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{readTime}</div>
+                  </div>
+                  <div style={{ fontSize: 14, color: '#2563EB' }}>✓✓</div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
     </div>
   );
 }
