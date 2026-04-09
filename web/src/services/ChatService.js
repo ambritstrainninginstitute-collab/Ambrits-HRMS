@@ -7,6 +7,8 @@ import {
   query as dbQuery,
   orderByChild,
   limitToLast,
+  get,
+  update,
 } from 'firebase/database';
 import {
   collection,
@@ -127,6 +129,7 @@ class ChatService {
       senderName,
       text,
       timestamp: serverTimestamp(),
+      readBy: { [senderId]: true },
     });
 
     // Find the recipient to increment their unread count
@@ -142,8 +145,22 @@ class ChatService {
       'lastMessageTime', firestoreTS(),
     ];
 
-    if (recipientId && !convData?.isBroadcast) {
-      // Use FieldPath to ensure we're targeting the nested map, not a flat field.
+    if (convData?.isBroadcast) {
+      // For broadcast messages, increment unread count for ALL employees
+      try {
+        const usersSnap = await getDocs(
+          query(collection(firestore, 'users'), where('role', '==', 'employee'))
+        );
+        usersSnap.docs.forEach((uDoc) => {
+          if (uDoc.id !== senderId) {
+            updateArgs.push(new FieldPath('unreadCount', uDoc.id), increment(1));
+          }
+        });
+      } catch (err) {
+        console.error('[ChatService] Error incrementing broadcast unread counts:', err);
+      }
+    } else if (recipientId) {
+      // Normal direct chat
       updateArgs.push(new FieldPath('unreadCount', recipientId), increment(1));
     }
 
@@ -159,23 +176,55 @@ class ChatService {
     } catch { /* non-critical */ }
   }
 
-  /** Mark all messages in a conversation as read for the given user. */
   async markAsRead(conversationId, userId) {
-    try {
-      const docRef = doc(firestore, CONV_COLLECTION, conversationId);
-      
-      // 1. Optimistic local update: Reset the nested map field to 0.
-      await updateDoc(docRef, new FieldPath('unreadCount', userId), 0);
+    if (!conversationId || !userId) return;
+    console.log(`[ChatService] markAsRead for ${conversationId} (user: ${userId})`);
 
-      // 2. Server-side cleanup: Call Cloud Function to reliably purge flat fields.
-      console.log('[ChatService] Calling Cloud Function markChatAsRead for full cleanup...');
-      const markChatAsRead = httpsCallable(functions, 'markChatAsRead');
-      markChatAsRead({ conversationId, userId })
-        .then(result => console.log('[ChatService] Cloud Function cleanup success:', result.data))
-        .catch(err => console.error('[ChatService] Cloud Function cleanup failed:', err));
-    } catch (e) {
-      console.error('[ChatService] markAsRead error:', e);
-    }
+    const docRef = doc(firestore, CONV_COLLECTION, conversationId);
+
+    // 1. Firestore updates (background)
+    const firestorePromise = (async () => {
+      try {
+        // Optimistic local update: Reset the nested map field to 0.
+        await updateDoc(docRef, new FieldPath('unreadCount', userId), 0);
+
+        // Server-side cleanup: Call Cloud Function to reliably purge flat fields.
+        const markChatAsReadFn = httpsCallable(functions, 'markChatAsRead');
+        markChatAsReadFn({ conversationId, userId })
+          .then(result => console.log('[ChatService] CF cleanup success:', result.data))
+          .catch(err => console.error('[ChatService] CF cleanup failed:', err));
+      } catch (e) {
+        console.warn('[ChatService] Firestore markAsRead (non-critical):', e);
+      }
+    })();
+
+    // 2. RTDB updates (crucial for "Message Info" stats)
+    const rtdbPromise = (async () => {
+      try {
+        const msgsRef = dbRef(database, `messages/${conversationId}`);
+        const q = dbQuery(msgsRef, orderByChild('timestamp'), limitToLast(100));
+        const snap = await get(q);
+
+        if (!snap.exists()) return;
+
+        const updates = {};
+        snap.forEach((child) => {
+          const val = child.val();
+          if (!val.readBy?.[userId]) {
+            updates[`messages/${conversationId}/${child.key}/readBy/${userId}`] = true;
+          }
+        });
+
+        if (Object.keys(updates).length > 0) {
+          await update(dbRef(database), updates);
+          console.log(`[ChatService] RTDB marked ${Object.keys(updates).length} messages read`);
+        }
+      } catch (e) {
+        console.error('[ChatService] RTDB markAsRead failure:', e);
+      }
+    })();
+
+    return Promise.allSettled([firestorePromise, rtdbPromise]);
   }
 
   /** Subscribe to the total unread message count across all conversations for a user. */

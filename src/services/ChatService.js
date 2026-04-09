@@ -345,44 +345,60 @@ class ChatService {
    * Resets the unread counter in Firestore and stamps readBy in Realtime DB.
    */
   async markRead(conversationId, userId) {
-    console.log(`[ChatService] markRead called for conv: ${conversationId}, user: ${userId}`);
-    try {
-      const docRef = firestore().collection('conversations').doc(conversationId);
+    if (!conversationId || !userId) return;
+    console.log(`[ChatService] markRead for ${conversationId} (user: ${userId})`);
 
-      // 1. Optimistic local update: Reset the nested map field (read by UI) to 0.
-      await docRef.update(new firestore.FieldPath('unreadCount', userId), 0);
+    const docRef = firestore().collection('conversations').doc(conversationId);
 
-      // 2. Server-side cleanup: Call Cloud Function to reliably purge flat fields.
-      // The Admin SDK can target literal dots in field names, which the client SDK cannot.
-      console.log(`[ChatService] Calling Cloud Function markChatAsRead for full cleanup...`);
-      functions()
-        .httpsCallable('markChatAsRead')({ conversationId, userId })
-        .then(result => console.log('[ChatService] Cloud Function cleanup success:', result.data))
-        .catch(err => console.error('[ChatService] Cloud Function cleanup failed:', err));
-
-      // Stamp readBy on last 50 messages in Realtime DB
-      const dbSnap = await database()
-        .ref(`/chats/${conversationId}/messages`)
-        .orderByChild('timestamp')
-        .limitToLast(50)
-        .once('value');
-
-      const rtdbUpdates = {};
-      dbSnap.forEach(child => {
-        if (!child.val().readBy?.[userId]) {
-          rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
-          // Also mark as delivered if it happened to be read but not marked delivered yet
-          if (!child.val().deliveredTo?.[userId]) {
-            rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
-          }
-        }
-      });
-      if (Object.keys(rtdbUpdates).length > 0) {
-        await database().ref().update(rtdbUpdates);
+    // 1. Reset unread counts in Firestore (background, non-blocking)
+    // We update the local nested field normally, and call the Cloud Function for the "flat" legacy fields.
+    const firestorePromise = (async () => {
+      try {
+        await docRef.update(new firestore.FieldPath('unreadCount', userId), 0);
+        
+        // Call Cloud Function for legacy field cleanup
+        functions()
+          .httpsCallable('markChatAsRead')({ conversationId, userId })
+          .then(res => console.log('[ChatService] CF cleanup success:', res.data))
+          .catch(err => console.error('[ChatService] CF cleanup failed:', err));
+      } catch (e) {
+        console.warn('[ChatService] Firestore markRead (non-critical):', e);
       }
-    } catch (e) {
-      console.error('[ChatService] markRead:', e);
-    }
+    })();
+
+    // 2. Stamp readBy in Realtime DB (crucial for "Message Info" stats)
+    const rtdbPromise = (async () => {
+      try {
+        const dbSnap = await database()
+          .ref(`/chats/${conversationId}/messages`)
+          .orderByChild('timestamp')
+          .limitToLast(100) // Increased to catch older unread messages
+          .once('value');
+
+        if (!dbSnap.exists()) return;
+
+        const rtdbUpdates = {};
+        dbSnap.forEach(child => {
+          const val = child.val();
+          if (!val.readBy?.[userId]) {
+            rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
+            if (!val.deliveredTo?.[userId]) {
+              rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+            }
+          }
+        });
+
+        if (Object.keys(rtdbUpdates).length > 0) {
+          await database().ref().update(rtdbUpdates);
+          console.log(`[ChatService] RTDB marked ${Object.keys(rtdbUpdates).length} messages read`);
+        }
+      } catch (e) {
+        console.error('[ChatService] RTDB markRead failure:', e);
+      }
+    })();
+
+    // Return once both are initiated (user shouldn't wait for total completion to see UI update)
+    return Promise.allSettled([firestorePromise, rtdbPromise]);
   }
 
   /**

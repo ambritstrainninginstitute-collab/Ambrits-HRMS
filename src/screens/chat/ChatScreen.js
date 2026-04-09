@@ -129,7 +129,12 @@ const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress }) =>
 
 // ── Message Info Modal (admin broadcast only) ─────────────────────────
 
-const MessageInfoModal = ({ visible, message, employees, onClose }) => {
+const MessageInfoModal = ({ visible, messageId, allMessages, employees, onClose }) => {
+  const message = useMemo(
+    () => allMessages.find(m => m.id === messageId),
+    [allMessages, messageId]
+  );
+
   if (!message) return null;
 
   const readByUids = new Set(
@@ -219,7 +224,7 @@ export default function ChatScreen() {
   const [inputText, setInputText]   = useState('');
   const [sending, setSending]       = useState(false);
   const [loading, setLoading]       = useState(true);
-  const [selectedMsg, setSelectedMsg] = useState(null);
+  const [selectedMsgId, setSelectedMsgId] = useState(null);
   const [showMsgInfo, setShowMsgInfo] = useState(false);
   const [infoEmployees, setInfoEmployees] = useState([]);
   const employeesCacheRef = useRef(null);
@@ -337,7 +342,7 @@ export default function ChatScreen() {
       ? async () => {
           const emps = await fetchEmployeesForInfo();
           setInfoEmployees(emps);
-          setSelectedMsg(item);
+          setSelectedMsgId(item.id);
           setShowMsgInfo(true);
         }
       : undefined;
@@ -367,9 +372,10 @@ export default function ChatScreen() {
       {/* Message Info Modal */}
       <MessageInfoModal
         visible={showMsgInfo}
-        message={selectedMsg}
+        messageId={selectedMsgId}
+        allMessages={messages}
         employees={infoEmployees}
-        onClose={() => { setShowMsgInfo(false); setSelectedMsg(null); }}
+        onClose={() => { setShowMsgInfo(false); setSelectedMsgId(null); }}
       />
       <StatusBar backgroundColor="#fff" barStyle="dark-content" />
 
