@@ -245,4 +245,33 @@ exports.sendPushNotification = onCall(async (request) => {
   return { success: true, count: tokens.length };
 });
 
+// 6. Mark Conversation Read (Https Callable v2)
+// This is used to reliably purge "flat" unreadCount fields with dots in them.
+exports.markChatAsRead = onCall(async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Login required');
+  }
 
+  const { conversationId, userId } = request.data;
+  if (!conversationId || !userId) {
+    throw new HttpsError('invalid-argument', 'conversationId and userId are required');
+  }
+
+  try {
+    const db = getDb();
+    const admin = getAdmin();
+    const docRef = db.collection('conversations').doc(conversationId);
+
+    // Admin SDK: new FieldPath('a.b') is treated as LITEAL field name.
+    // This is the only reliable way to delete fields named exactly "unreadCount.UID".
+    await docRef.update(
+      new admin.firestore.FieldPath(`unreadCount.${userId}`), admin.firestore.FieldValue.delete(),
+      new admin.firestore.FieldPath('unreadCount', userId), 0
+    );
+
+    return { success: true };
+  } catch (err) {
+    console.error(`Error marking chat read: ${conversationId} for ${userId}`, err);
+    throw new HttpsError('internal', err.message);
+  }
+});

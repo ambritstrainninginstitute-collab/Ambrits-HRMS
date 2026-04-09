@@ -33,6 +33,7 @@ import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
+import { getFunctions } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSyBNCh-srEPeruNzhAqkz_IrxzsbcBpQuLI',
@@ -51,6 +52,7 @@ const app = initializeApp(firebaseConfig);
 export const auth      = getAuth(app);
 export const firestore = getFirestore(app);
 export const database  = getDatabase(app);
+export const functions = getFunctions(app);
 
 // Messaging is not supported in all browsers (e.g. Safari < 16.4, Firefox)
 // Always use this helper instead of calling getMessaging() directly

@@ -26,7 +26,7 @@
  *       updatedAt           : Timestamp
  */
 
-import { database, firestore } from '../config/firebase';
+import { database, firestore, functions } from '../config/firebase';
 
 class ChatService {
   // ── Conversation ID helpers ──────────────────────────────────────────
@@ -159,20 +159,27 @@ class ChatService {
       participants: participants || [],
     };
 
-    // Increment unread count for every participant except the sender
-    if (participants && participants.length > 0) {
-      participants.forEach(uid => {
-        if (uid !== senderId) {
-          updateData[`unreadCount.${uid}`] = firestore.FieldValue.increment(1);
-        }
-      });
-    }
-
     try {
-      await firestore()
-        .collection('conversations')
-        .doc(conversationId)
-        .set(updateData, { merge: true });
+      const docRef = firestore().collection('conversations').doc(conversationId);
+      await docRef.update(updateData);
+
+      // Increment unread count for every participant except the sender.
+      // Use FieldPath to explicitly target the nested unreadCount map so we
+      // never accidentally write to a legacy flat field.
+      if (participants && participants.length > 0) {
+        const unreadArgs = [];
+        participants.forEach(uid => {
+          if (uid !== senderId) {
+            unreadArgs.push(
+              new firestore.FieldPath('unreadCount', uid),
+              firestore.FieldValue.increment(1),
+            );
+          }
+        });
+        if (unreadArgs.length > 0) {
+          await docRef.update(...unreadArgs);
+        }
+      }
     } catch (err) {
       console.error('[ChatService] Error updating Firestore metadata:', err);
     }
@@ -203,6 +210,26 @@ class ChatService {
     return () => ref.off('value', handler);
   }
 
+  /** Normalizes conversation data to handle legacy flat-field unread counts. */
+  normalizeConversation(data) {
+    if (!data) return data;
+    const normalized = { ...data };
+    if (!normalized.unreadCount) normalized.unreadCount = {};
+
+    // Merge flat fields (e.g. "unreadCount.UID") into the nested unreadCount map.
+    // These flat fields are the ones actually being incremented on new messages,
+    // so they hold the true unread counts. markRead resets both flat and nested to 0.
+    Object.keys(normalized).forEach(key => {
+      if (key.startsWith('unreadCount.')) {
+        const uid = key.slice('unreadCount.'.length);
+        normalized.unreadCount[uid] = normalized[key] ?? 0;
+        delete normalized[key];
+      }
+    });
+
+    return normalized;
+  }
+
   /**
    * Subscribe to direct conversations for a user (Firestore onSnapshot).
    * Sorted by lastMessageTime descending client-side.
@@ -214,7 +241,7 @@ class ChatService {
       .where('participants', 'array-contains', userId)
       .onSnapshot(
         snap => {
-          const convs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          const convs = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
           convs.sort((a, b) => {
             const aTime = a.lastMessageTime?.toMillis?.() ?? 0;
             const bTime = b.lastMessageTime?.toMillis?.() ?? 0;
@@ -264,7 +291,7 @@ class ChatService {
         .where(firestore.FieldPath.documentId(), 'in', batch)
         .onSnapshot(
           snap => {
-            batchResults[idx] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            batchResults[idx] = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
             emit();
           },
           () => emit(),
@@ -284,7 +311,7 @@ class ChatService {
       .collection('conversations')
       .doc('broadcast')
       .onSnapshot(
-        snap => callback(snap.exists ? { id: snap.id, ...snap.data() } : null),
+        snap => callback(snap.exists ? this.normalizeConversation({ id: snap.id, ...snap.data() }) : null),
         () => callback(null),
       );
   }
@@ -302,7 +329,8 @@ class ChatService {
         snap => {
           let total = 0;
           snap.docs.forEach(d => {
-            total += d.data().unreadCount?.[userId] ?? 0;
+            const data = this.normalizeConversation(d.data());
+            total += data.unreadCount?.[userId] ?? 0;
           });
           callback(total);
         },
@@ -317,32 +345,40 @@ class ChatService {
    * Resets the unread counter in Firestore and stamps readBy in Realtime DB.
    */
   async markRead(conversationId, userId) {
+    console.log(`[ChatService] markRead called for conv: ${conversationId}, user: ${userId}`);
     try {
-      // Reset Firestore unread counter
-      await firestore()
-        .collection('conversations')
-        .doc(conversationId)
-        .update({ [`unreadCount.${userId}`]: 0 });
+      const docRef = firestore().collection('conversations').doc(conversationId);
+
+      // 1. Optimistic local update: Reset the nested map field (read by UI) to 0.
+      await docRef.update(new firestore.FieldPath('unreadCount', userId), 0);
+
+      // 2. Server-side cleanup: Call Cloud Function to reliably purge flat fields.
+      // The Admin SDK can target literal dots in field names, which the client SDK cannot.
+      console.log(`[ChatService] Calling Cloud Function markChatAsRead for full cleanup...`);
+      functions()
+        .httpsCallable('markChatAsRead')({ conversationId, userId })
+        .then(result => console.log('[ChatService] Cloud Function cleanup success:', result.data))
+        .catch(err => console.error('[ChatService] Cloud Function cleanup failed:', err));
 
       // Stamp readBy on last 50 messages in Realtime DB
-      const snap = await database()
+      const dbSnap = await database()
         .ref(`/chats/${conversationId}/messages`)
         .orderByChild('timestamp')
         .limitToLast(50)
         .once('value');
 
-      const updates = {};
-      snap.forEach(child => {
+      const rtdbUpdates = {};
+      dbSnap.forEach(child => {
         if (!child.val().readBy?.[userId]) {
-          updates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
+          rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
           // Also mark as delivered if it happened to be read but not marked delivered yet
           if (!child.val().deliveredTo?.[userId]) {
-            updates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+            rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
           }
         }
       });
-      if (Object.keys(updates).length > 0) {
-        await database().ref().update(updates);
+      if (Object.keys(rtdbUpdates).length > 0) {
+        await database().ref().update(rtdbUpdates);
       }
     } catch (e) {
       console.error('[ChatService] markRead:', e);
@@ -375,6 +411,79 @@ class ChatService {
     } catch (e) {
       console.error('[ChatService] markDelivered:', e);
     }
+  }
+
+  // ── Broadcast helpers ────────────────────────────────────────────────
+
+  /**
+   * Send a broadcast announcement and increment unread count for every employee.
+   * Unlike sendMessage (which needs participants passed in), this fetches
+   * all employee UIDs from Firestore so employees see the unread badge.
+   */
+  async sendBroadcastMessage(senderId, senderName, senderRole, text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+
+    // 1. Write message to Realtime Database
+    const msgRef = database().ref('/chats/broadcast/messages').push();
+    await msgRef.set({
+      text: trimmed,
+      senderId,
+      senderName,
+      senderRole,
+      timestamp: database.ServerValue.TIMESTAMP,
+      readBy: { [senderId]: true },
+    });
+
+    // 2. Build Firestore metadata update
+    const updateData = {
+      lastMessage: trimmed,
+      lastMessageTime: firestore.FieldValue.serverTimestamp(),
+      lastSenderId: senderId,
+      updatedAt: firestore.FieldValue.serverTimestamp(),
+      type: 'broadcast',
+    };
+
+    try {
+      const docRef = firestore().collection('conversations').doc('broadcast');
+      await docRef.update(updateData);
+
+      // Increment unread count for every employee using FieldPath to target
+      // the nested unreadCount map explicitly (avoids creating flat fields).
+      const empSnap = await firestore()
+        .collection('users')
+        .where('role', '==', 'employee')
+        .get();
+      if (!empSnap.empty) {
+        const unreadArgs = [];
+        empSnap.docs.forEach(doc => {
+          unreadArgs.push(
+            new firestore.FieldPath('unreadCount', doc.id),
+            firestore.FieldValue.increment(1),
+          );
+        });
+        await docRef.update(...unreadArgs);
+      }
+    } catch (err) {
+      console.error('[ChatService] Error updating broadcast metadata:', err);
+    }
+  }
+
+  /**
+   * Subscribe to broadcast unread count for a specific user.
+   * Returns an unsubscribe function.
+   */
+  subscribeBroadcastUnread(userId, callback) {
+    return firestore()
+      .collection('conversations')
+      .doc('broadcast')
+      .onSnapshot(
+        snap => {
+          const data = this.normalizeConversation(snap.data());
+          callback(data?.unreadCount?.[userId] ?? 0);
+        },
+        () => callback(0),
+      );
   }
 
   // ── Utilities ────────────────────────────────────────────────────────

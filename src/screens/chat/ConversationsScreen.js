@@ -71,7 +71,7 @@ const Avatar = ({ name, size = 50, bg, onPress }) => {
 
 // ── Broadcast row ─────────────────────────────────────────────────────
 
-const BroadcastRow = ({ conv, onPress, isAdmin }) => {
+const BroadcastRow = ({ conv, onPress, isAdmin, unread }) => {
   const hasMessage = !!conv?.lastMessage;
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} activeOpacity={0.65}>
@@ -80,22 +80,29 @@ const BroadcastRow = ({ conv, onPress, isAdmin }) => {
       </View>
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>
-          <Text style={styles.rowName} numberOfLines={1}>Announcements</Text>
+          <Text style={[styles.rowName, unread > 0 && styles.rowNameBold]} numberOfLines={1}>Announcements</Text>
           {conv?.lastMessageTime
-            ? <Text style={styles.rowTime}>{formatTime(conv.lastMessageTime)}</Text>
+            ? <Text style={[styles.rowTime, unread > 0 && styles.rowTimeBold]}>{formatTime(conv.lastMessageTime)}</Text>
             : null}
         </View>
         <View style={styles.rowBottom}>
-          <Text style={[styles.rowPreview, !hasMessage && styles.rowPreviewMuted]} numberOfLines={1}>
+          <Text style={[styles.rowPreview, unread > 0 && styles.rowPreviewBold, !hasMessage && styles.rowPreviewMuted]} numberOfLines={1}>
             {hasMessage
               ? conv.lastMessage
               : isAdmin ? 'Broadcast to all employees' : 'Read-only announcements'}
           </Text>
-          {isAdmin && (
-            <View style={styles.allBadge}>
-              <Text style={styles.allBadgeText}>ALL</Text>
-            </View>
-          )}
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            {isAdmin && (
+              <View style={styles.allBadge}>
+                <Text style={styles.allBadgeText}>ALL</Text>
+              </View>
+            )}
+            {unread > 0 && (
+              <View style={[styles.unreadBadge, { marginLeft: 6 }]}>
+                <Text style={styles.unreadText}>{unread > 99 ? '99+' : unread}</Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
     </TouchableOpacity>
@@ -260,6 +267,7 @@ export default function ConversationsScreen() {
   const [loading, setLoading]             = useState(true);
   const [searchQuery, setSearchQuery]     = useState('');
   const [showNewChat, setShowNewChat]     = useState(false);
+  const [broadcastUnread, setBroadcastUnread] = useState(0);
 
   // ── Tab badge ─────────────────────────────────────────────────────────
 
@@ -288,10 +296,31 @@ export default function ConversationsScreen() {
 
   useEffect(() => {
     if (isAdmin) return;
-    const unsub = ChatService.subscribeUnreadCount(user.uid, count => {
-      navigation.setOptions({ tabBarBadge: count > 0 ? count : undefined });
+    
+    // Subscribe to both direct and broadcast unread counts
+    let directCount = 0;
+    let broadcastCount = 0;
+
+    const updateBadge = () => {
+      const total = directCount + broadcastCount;
+      navigation.setOptions({ tabBarBadge: total > 0 ? total : undefined });
+    };
+
+    const unsubDirect = ChatService.subscribeUnreadCount(user.uid, count => {
+      directCount = count;
+      updateBadge();
     });
-    return unsub;
+
+    const unsubBroadcast = ChatService.subscribeBroadcastUnread(user.uid, count => {
+      broadcastCount = count;
+      setBroadcastUnread(count);
+      updateBadge();
+    });
+
+    return () => {
+      unsubDirect();
+      unsubBroadcast();
+    };
   }, [isAdmin, user.uid, navigation]);
 
   // ── Broadcast + employees + employee-side conversations ───────────────
@@ -482,7 +511,7 @@ export default function ConversationsScreen() {
   const ListHeader = (
     <View>
       <SectionHeader label="PINNED" />
-      <BroadcastRow conv={broadcastConv} onPress={openBroadcast} isAdmin={isAdmin} />
+      <BroadcastRow conv={broadcastConv} onPress={openBroadcast} isAdmin={isAdmin} unread={broadcastUnread} />
       <Separator />
       <SectionHeader
         label={isAdmin ? 'EMPLOYEES' : 'DIRECT MESSAGES'}

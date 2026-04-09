@@ -22,8 +22,11 @@ import {
   getDoc,
   getDocs,
   increment,
+  deleteField,
+  FieldPath,
 } from 'firebase/firestore';
-import { database, firestore } from '../config/firebase';
+import { database, firestore, functions } from '../config/firebase';
+import { httpsCallable } from 'firebase/functions';
 
 const CONV_COLLECTION      = 'conversations';
 const MSGS_RTDB_PREFIX     = 'messages';
@@ -65,7 +68,7 @@ class ChatService {
       orderBy('lastMessageTime', 'desc'),
     );
     return onSnapshot(q, (snap) => {
-      callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      callback(snap.docs.map((d) => this.normalizeConversation({ id: d.id, ...d.data() })));
     });
   }
 
@@ -132,14 +135,19 @@ class ChatService {
     const recipientId = (convData?.participants || convData?.participantIds)?.find((id) => id !== senderId);
 
     // Update conversation metadata in Firestore
-    const update = {
-      lastMessage:   text.length > 80 ? text.slice(0, 77) + '...' : text,
-      lastMessageTime: firestoreTS(),
-    };
+    const docRef = doc(firestore, CONV_COLLECTION, conversationId);
+    const updateArgs = [
+      docRef,
+      'lastMessage', text.length > 80 ? text.slice(0, 77) + '...' : text,
+      'lastMessageTime', firestoreTS(),
+    ];
+
     if (recipientId && !convData?.isBroadcast) {
-      update[`unreadCount.${recipientId}`] = increment(1);
+      // Use FieldPath to ensure we're targeting the nested map, not a flat field.
+      updateArgs.push(new FieldPath('unreadCount', recipientId), increment(1));
     }
-    await updateDoc(doc(firestore, CONV_COLLECTION, conversationId), update);
+
+    await updateDoc(...updateArgs);
   }
 
   /** Mark the broadcast channel as seen by this user (for unread badge + read receipts). */
@@ -154,11 +162,19 @@ class ChatService {
   /** Mark all messages in a conversation as read for the given user. */
   async markAsRead(conversationId, userId) {
     try {
-      await updateDoc(doc(firestore, CONV_COLLECTION, conversationId), {
-        [`unreadCount.${userId}`]: 0,
-      });
-    } catch {
-      // Non-critical — ignore
+      const docRef = doc(firestore, CONV_COLLECTION, conversationId);
+      
+      // 1. Optimistic local update: Reset the nested map field to 0.
+      await updateDoc(docRef, new FieldPath('unreadCount', userId), 0);
+
+      // 2. Server-side cleanup: Call Cloud Function to reliably purge flat fields.
+      console.log('[ChatService] Calling Cloud Function markChatAsRead for full cleanup...');
+      const markChatAsRead = httpsCallable(functions, 'markChatAsRead');
+      markChatAsRead({ conversationId, userId })
+        .then(result => console.log('[ChatService] Cloud Function cleanup success:', result.data))
+        .catch(err => console.error('[ChatService] Cloud Function cleanup failed:', err));
+    } catch (e) {
+      console.error('[ChatService] markAsRead error:', e);
     }
   }
 
@@ -171,10 +187,29 @@ class ChatService {
     return onSnapshot(q, (snap) => {
       let total = 0;
       snap.docs.forEach((d) => {
-        total += d.data().unreadCount?.[userId] || 0;
+        const data = this.normalizeConversation(d.data());
+        total += data.unreadCount?.[userId] || 0;
       });
       callback(total);
     });
+  }
+
+  /** Normalizes conversation data to handle legacy flat-field unread counts. */
+  normalizeConversation(data) {
+    if (!data) return data;
+    const normalized = { ...data };
+    if (!normalized.unreadCount) normalized.unreadCount = {};
+
+    // Merge flat fields (e.g. "unreadCount.UID") into the nested unreadCount map.
+    Object.keys(normalized).forEach(key => {
+      if (key.startsWith('unreadCount.')) {
+        const uid = key.slice('unreadCount.'.length);
+        normalized.unreadCount[uid] = normalized[key] ?? 0;
+        delete normalized[key];
+      }
+    });
+
+    return normalized;
   }
 }
 
