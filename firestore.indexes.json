@@ -15,6 +15,14 @@
         { "fieldPath": "employeeId",   "order": "ASCENDING" },
         { "fieldPath": "checkOutTime", "order": "ASCENDING" }
       ]
+    },
+    {
+      "collectionId": "conversations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "participants",    "arrayConfig": "CONTAINS" },
+        { "fieldPath": "lastMessageTime", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

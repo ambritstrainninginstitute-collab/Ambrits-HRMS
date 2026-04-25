@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -87,6 +87,7 @@ function useChatNotifications(userId) {
     const lastSeenTimestamp = {};
     const rtdbUnsubs = [];
 
+    // ── Direct conversations ───────────────────────────────────────────
     const fsUnsub = ChatService.subscribeConversations(userId, convs => {
       convs.forEach(conv => {
         const convId = conv.id;
@@ -118,6 +119,29 @@ function useChatNotifications(userId) {
       });
     });
 
+    // ── Broadcast / Announcements channel ─────────────────────────────
+    // The broadcast conversation uses participants:[] so it never appears
+    // in subscribeConversations (array-contains query). Subscribe separately.
+    lastSeenTimestamp['broadcast'] = Date.now(); // seed to skip old messages
+    const broadcastUnsub = ChatService.listenMessages('broadcast', msgs => {
+      if (!msgs.length) return;
+      const latest = msgs[msgs.length - 1];
+
+      if (latest.senderId === userId) return; // don't notify the sender
+      if ((latest.timestamp || 0) <= lastSeenTimestamp['broadcast']) return;
+
+      lastSeenTimestamp['broadcast'] = latest.timestamp || Date.now();
+
+      if (activeChatConvId.current === 'broadcast') return;
+
+      NotificationService.notifyChatMessage(
+        `📢 ${latest.senderName || 'Announcement'}`,
+        latest.text,
+        'broadcast',
+      );
+    });
+    rtdbUnsubs.push(broadcastUnsub);
+
     return () => {
       fsUnsub();
       rtdbUnsubs.forEach(u => u && u());
@@ -125,9 +149,31 @@ function useChatNotifications(userId) {
   }, [userId]);
 }
 
+// ── Hook: Real-time unread count ───────────────────────────────────────
+const useTotalUnreadCount = (userId) => {
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!userId) { setUnread(0); return; }
+    const unsub = ChatService.subscribeUnreadCount(userId, setUnread);
+    return () => unsub();
+  }, [userId]);
+  return unread;
+};
+
 // ── Admin tab navigator ───────────────────────────────────────────────
 const AdminTabs = () => {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
+  const unreadCount = useTotalUnreadCount(user?.uid);
+
+  // Save the admin's FCM token as soon as the tab navigator mounts.
+  // This is the earliest reliable point where both user and profile are
+  // available. Doing it here (rather than only inside AdminDashboard)
+  // guarantees the token is written to Firestore even if the dashboard
+  // screen hasn't rendered yet — which is why admins were missing from
+  // the getTokensForRole('admin') query in the Cloud Function.
+  useEffect(() => {
+    if (user?.uid) NotificationService.init(user.uid);
+  }, [user?.uid]);
 
   useChatNotifications(user.uid);
 
@@ -139,6 +185,7 @@ const AdminTabs = () => {
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
+          tabBarBadge: unreadCount > 0 ? unreadCount : null,
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />
@@ -161,6 +208,11 @@ const AdminStack = () => (
 // ── Employee tab navigator ────────────────────────────────────────────
 const EmployeeTabs = () => {
   const { user } = useAuth();
+  const unreadCount = useTotalUnreadCount(user?.uid);
+
+  useEffect(() => {
+    if (user?.uid) NotificationService.init(user.uid);
+  }, [user?.uid]);
 
   useChatNotifications(user.uid);
 
@@ -170,6 +222,7 @@ const EmployeeTabs = () => {
       <Tab.Screen name="Conversations" component={ConversationsScreen}
         options={{
           tabBarLabel: 'Messages',
+          tabBarBadge: unreadCount > 0 ? unreadCount : null,
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />

@@ -1,0 +1,232 @@
+import React, { useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { toast } from '../../components/Toast';
+import RegisterScreen from './RegisterScreen';
+
+export default function LoginScreen() {
+  const { login, resetPassword } = useAuth();
+
+  const [showRegister, setShowRegister] = useState(false);
+  const [email,        setEmail]        = useState('');
+  const [password,     setPassword]     = useState('');
+  const [showPw,       setShowPw]       = useState(false);
+  const [loading,      setLoading]      = useState(false);
+
+  // Forgot password
+  const [fpOpen,    setFpOpen]    = useState(false);
+  const [fpEmail,   setFpEmail]   = useState('');
+  const [fpLoading, setFpLoading] = useState(false);
+  const [fpSent,    setFpSent]    = useState(false);
+
+  if (showRegister) {
+    return <RegisterScreen onBack={() => setShowRegister(false)} />;
+  }
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    if (!email.trim() || !password) {
+      toast.error('Please enter your email and password.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await login(email, password);
+    } catch (err) {
+      toast.error(err.message || 'Login failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = async (e) => {
+    e.preventDefault();
+    if (!fpEmail.trim()) { toast.error('Enter your email address.'); return; }
+    setFpLoading(true);
+    try {
+      await resetPassword(fpEmail);
+      setFpSent(true);
+    } catch (err) {
+      toast.error(err.message || 'Failed to send reset email.');
+    } finally {
+      setFpLoading(false);
+    }
+  };
+
+  return (
+    <div style={s.root}>
+      <div style={s.inner}>
+        {/* Header */}
+        <div style={s.header}>
+          <div style={s.logoBox}><span style={s.logoText}>A</span></div>
+          <h1 style={s.appName}>Attendance App</h1>
+          <p style={s.tagline}>Track presence. Effortlessly.</p>
+        </div>
+
+        {/* Card */}
+        <div className="card" style={s.card}>
+          <h2 style={s.title}>Welcome back</h2>
+          <p style={{ color: 'var(--text-secondary)', fontSize: 14, marginBottom: 24 }}>Sign in to your account</p>
+
+          <form onSubmit={handleLogin}>
+            <div className="input-group">
+              <label className="input-label">Email</label>
+              <input
+                className="input"
+                type="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
+              />
+            </div>
+
+            <div className="input-group">
+              <label className="input-label">Password</label>
+              <div style={s.pwWrap}>
+                <input
+                  className="input"
+                  type={showPw ? 'text' : 'password'}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  style={{ paddingRight: 48 }}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw(!showPw)}
+                  style={s.eyeBtn}
+                  tabIndex={-1}
+                >
+                  {showPw ? '👁️' : '🔒'}
+                </button>
+              </div>
+            </div>
+
+            <div style={{ textAlign: 'right', marginTop: -8, marginBottom: 20 }}>
+              <button
+                type="button"
+                onClick={() => { setFpEmail(email.trim()); setFpSent(false); setFpOpen(true); }}
+                style={s.forgotLink}
+              >
+                Forgot password?
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg btn-full"
+              disabled={loading}
+            >
+              {loading ? <span className="spinner" /> : 'Sign In'}
+            </button>
+          </form>
+        </div>
+
+        {/* Register link */}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 8 }}>
+          <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Don't have an account?</span>
+          <button type="button" onClick={() => setShowRegister(true)}
+            style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+            Register
+          </button>
+        </div>
+      </div>
+
+      {/* Forgot password modal */}
+      {fpOpen && (
+        <div className="modal-overlay modal-center" onClick={() => setFpOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <div style={{ textAlign: 'center', marginBottom: 20 }}>
+              <div style={{ fontSize: 40 }}>🔑</div>
+            </div>
+
+            {!fpSent ? (
+              <form onSubmit={handleReset}>
+                <h3 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8, textAlign: 'center' }}>Reset Password</h3>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)', textAlign: 'center', marginBottom: 24 }}>
+                  Enter the email linked to your account and we'll send a reset link.
+                </p>
+                <div className="input-group">
+                  <label className="input-label">Email Address</label>
+                  <input
+                    className="input"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={fpEmail}
+                    onChange={(e) => setFpEmail(e.target.value)}
+                  />
+                </div>
+                <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={fpLoading}>
+                  {fpLoading ? <span className="spinner" /> : 'Send Reset Link'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-full"
+                  style={{ marginTop: 12 }}
+                  onClick={() => setFpOpen(false)}
+                >
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: 44, marginBottom: 8 }}>✅</div>
+                <h3 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Email Sent!</h3>
+                <p style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 24 }}>
+                  A password reset link has been sent to <strong>{fpEmail}</strong>.
+                  Check your inbox and spam folder.
+                </p>
+                <button className="btn btn-primary btn-lg btn-full" onClick={() => setFpOpen(false)}>
+                  Back to Sign In
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const s = {
+  root: {
+    minHeight: '100vh',
+    background: 'var(--bg)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    overflowY: 'auto',
+  },
+  inner: { width: '100%', maxWidth: 420 },
+  header: { textAlign: 'center', marginBottom: 32 },
+  logoBox: {
+    width: 68, height: 68, borderRadius: 20,
+    background: 'var(--primary)',
+    display: 'inline-flex',
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 12,
+  },
+  logoText: { fontSize: 34, fontWeight: 800, color: '#fff' },
+  appName: { fontSize: 24, fontWeight: 800, marginBottom: 4 },
+  tagline: { fontSize: 14, color: 'var(--text-secondary)' },
+  card: { padding: 28, marginBottom: 16 },
+  title: { fontSize: 20, fontWeight: 700, marginBottom: 4 },
+  pwWrap: { position: 'relative' },
+  eyeBtn: {
+    position: 'absolute', right: 12, top: '50%', transform: 'translateY(-50%)',
+    background: 'none', border: 'none', cursor: 'pointer', fontSize: 18,
+    padding: '4px 6px',
+  },
+  forgotLink: {
+    background: 'none', border: 'none',
+    color: 'var(--primary)', fontSize: 13, fontWeight: 600,
+    cursor: 'pointer',
+  },
+  infoBox: {
+    display: 'flex', gap: 10, alignItems: 'center',
+    background: 'var(--info-light)', borderRadius: 12,
+    padding: '14px 16px',
+  },
+};

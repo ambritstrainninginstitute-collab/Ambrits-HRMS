@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 
 import LeaveService from '../../services/LeaveService';
-import NotificationService from '../../services/NotificationService';
 import { COLORS } from '../../utils/constants';
 import { formatDate, formatTime } from '../../utils/helpers';
 
@@ -25,6 +24,16 @@ const FILTER_OPTIONS = [
   { key: 'approved', label: 'Approved' },
   { key: 'rejected', label: 'Rejected' },
   { key: 'all',      label: 'All' },
+];
+
+const ALERT_FILTER_OPTIONS = [
+  { key: 'all',          label: 'All' },
+  { key: 'late_arrival', label: 'Late Arrival' },
+  { key: 'check_in',     label: 'Check In' },
+  { key: 'check_out',    label: 'Check Out' },
+  { key: 'leave_request',label: 'Requests' },
+  { key: 'early_exit',   label: 'Early Exit' },
+  { key: 'others',       label: 'Others' },
 ];
 
 const RequestsScreen = () => {
@@ -41,26 +50,18 @@ const RequestsScreen = () => {
   const [resolvingId, setResolvingId] = useState(null);
   const [dismissingId,setDismissingId]= useState(null);
 
-  const scrollViewRef = useRef(null);
+  const [alertFilter, setAlertFilter] = useState('all');
+
+  const scrollViewRef   = useRef(null);
+  const [outerScrollEnabled, setOuterScrollEnabled] = useState(true);
   const screenWidth    = Dimensions.get('window').width;
 
   useEffect(() => {
-    let prevPendingIds = null; // null = first load, don't notify
-
+    // Notification for new leave requests is handled in AdminDashboard (always mounted).
+    // This screen only needs the data for display — no duplicate notification here.
     const unsubReq = LeaveService.subscribeAllRequests(data => {
       setRequests(data);
       setLoading(false);
-
-      // Notify admin on the device when a NEW pending leave request arrives
-      const pendingNow = (data ?? []).filter(r => r.status === 'pending');
-      if (prevPendingIds !== null) {
-        pendingNow.forEach(req => {
-          if (!prevPendingIds.has(req.id)) {
-            NotificationService.notifyAdminLeaveRequest(req.employeeName, req.date);
-          }
-        });
-      }
-      prevPendingIds = new Set(pendingNow.map(r => r.id));
     });
     const unsubAlerts = LeaveService.subscribeUnreadAlerts(data => setAlerts(data));
     return () => { unsubReq(); unsubAlerts(); };
@@ -69,6 +70,15 @@ const RequestsScreen = () => {
   const filteredRequests = requests.filter(r =>
     filter === 'all' ? true : r.status === filter
   );
+
+  const filteredAlerts = alerts.filter(a => {
+    if (alertFilter === 'all') return true;
+    if (alertFilter === 'others') {
+      return ['checkout_reminder', 'client_visit', 'absent', 'missed_checkout_reason'].includes(a.type);
+    }
+    if (alertFilter === 'early_exit') return a.type === 'early_checkout';
+    return a.type === alertFilter;
+  });
 
   const pendingCount = requests.filter(r => r.status === 'pending').length;
 
@@ -110,6 +120,21 @@ const RequestsScreen = () => {
         },
       },
     ]);
+  };
+
+  const handleAlertPress = (item) => {
+    if (item.type === 'leave_request') {
+      // Switch to Leave Requests tab and set filter to pending
+      scrollToSegment('requests');
+      setFilter('pending');
+    } else if (item.employeeId) {
+      // Navigate to Employee Detail
+      navigation.navigate('EmployeeDetail', {
+        employeeId:   item.employeeId,
+        employeeName: item.employeeName,
+        initialDate:  item.date, // Pass date to focus on it
+      });
+    }
   };
 
   const scrollToSegment = (key) => {
@@ -279,7 +304,11 @@ const RequestsScreen = () => {
   };
 
   const renderAlert = ({ item }) => (
-    <View style={styles.alertCard}>
+    <TouchableOpacity
+      style={styles.alertCard}
+      onPress={() => handleAlertPress(item)}
+      activeOpacity={0.7}
+    >
       <View style={[styles.alertIconWrap, { backgroundColor: alertIconBg(item.type) }]}>
         <Text style={styles.alertEmoji}>{alertIcon(item.type)}</Text>
       </View>
@@ -292,7 +321,10 @@ const RequestsScreen = () => {
       </View>
       <TouchableOpacity
         style={styles.dismissBtn}
-        onPress={() => handleDismissAlert(item.id)}
+        onPress={(e) => {
+          e.stopPropagation(); // Don't trigger card press
+          handleDismissAlert(item.id);
+        }}
         disabled={dismissingId === item.id}
         activeOpacity={0.7}
       >
@@ -301,7 +333,7 @@ const RequestsScreen = () => {
           : <Text style={styles.dismissBtnTxt}>Dismiss</Text>
         }
       </TouchableOpacity>
-    </View>
+    </TouchableOpacity>
   );
 
   // ── Render ────────────────────────────────────────────────────────
@@ -364,13 +396,51 @@ const RequestsScreen = () => {
         ref={scrollViewRef}
         horizontal
         pagingEnabled
+        scrollEnabled={outerScrollEnabled}
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumScrollEnd}
-        // Use a fixed width for each page — ensures swiping lands exactly on the screen edge
         decelerationRate="fast"
       >
         {/* ── Alerts Page ── */}
         <View style={{ width: screenWidth }}>
+          {/* Filter pills for alerts */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0, flexShrink: 0, marginBottom: 4 }}
+            contentContainerStyle={styles.filterRow}
+            onTouchStart={() => setOuterScrollEnabled(false)}
+            onTouchEnd={() => setOuterScrollEnabled(true)}
+            onTouchCancel={() => setOuterScrollEnabled(true)}
+          >
+            {ALERT_FILTER_OPTIONS.map(f => {
+              const count = f.key === 'all'
+                ? alerts.length
+                : alerts.filter(a => {
+                    if (f.key === 'others') {
+                      return ['checkout_reminder', 'client_visit', 'absent', 'missed_checkout_reason'].includes(a.type);
+                    }
+                    if (f.key === 'early_exit') return a.type === 'early_checkout';
+                    return a.type === f.key;
+                  }).length;
+              
+              if (count === 0 && f.key !== 'all') return null;
+
+              return (
+                <TouchableOpacity
+                  key={f.key}
+                  style={[styles.pill, alertFilter === f.key && styles.pillActive]}
+                  onPress={() => setAlertFilter(f.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.pillTxt, alertFilter === f.key && styles.pillTxtActive]}>
+                    {f.label} {count > 0 ? `(${count})` : ''}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
           {alerts.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyIcon}>🔔</Text>
@@ -379,9 +449,17 @@ const RequestsScreen = () => {
                 Overtime reminders and system notifications will appear here.
               </Text>
             </View>
+          ) : filteredAlerts.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyIcon}>🔍</Text>
+              <Text style={styles.emptyTitle}>No matching alerts</Text>
+              <Text style={styles.emptyDesc}>
+                Try selecting a different filter.
+              </Text>
+            </View>
           ) : (
             <FlatList
-              data={alerts}
+              data={filteredAlerts}
               keyExtractor={item => item.id}
               renderItem={renderAlert}
               contentContainerStyle={styles.listContent}
@@ -398,6 +476,9 @@ const RequestsScreen = () => {
             showsHorizontalScrollIndicator={false}
             style={{ flexGrow: 0, flexShrink: 0, marginBottom: 4 }}
             contentContainerStyle={styles.filterRow}
+            onTouchStart={() => setOuterScrollEnabled(false)}
+            onTouchEnd={() => setOuterScrollEnabled(true)}
+            onTouchCancel={() => setOuterScrollEnabled(true)}
           >
             {FILTER_OPTIONS.map(f => {
               const count = f.key === 'all'

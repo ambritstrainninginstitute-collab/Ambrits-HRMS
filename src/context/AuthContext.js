@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS, ROLES } from '../utils/constants';
+import SettingsService from '../services/SettingsService';
 
 const AuthContext = createContext(null);
 
@@ -30,6 +31,7 @@ export const AuthProvider = ({ children }) => {
 
       if (firebaseUser) {
         setUser(firebaseUser);
+        SettingsService.init();
 
         // Track whether we ever successfully loaded the profile in this
         // listener's lifetime. Used to decide if an error should clear state.
@@ -68,6 +70,7 @@ export const AuthProvider = ({ children }) => {
       } else {
         setUser(null);
         setProfile(null);
+        SettingsService.dispose();
         setLoading(false);
       }
     });

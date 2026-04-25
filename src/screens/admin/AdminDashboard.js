@@ -76,19 +76,32 @@ const AdminDashboard = () => {
     }
   }, [beaconOn]);
 
-  // ── Init FCM ────────────────────────────────────────────────────────
+  // ── Request badge + admin leave-request notification ─────────────────
+  // subscribeAllRequests is used here (instead of subscribePendingCount) so we
+  // can detect brand-new pending IDs and fire a notification for each one.
+  // The first snapshot is silenced (prevPendingIds === null) to avoid replaying
+  // old requests every time the admin opens the app.
   useEffect(() => {
-    if (profile?.id) NotificationService.init(profile.id);
-  }, [profile?.id]);
+    let unread = 0;
+    const updateBadge = (pendingCount) => setRequestBadge(pendingCount + unread);
 
-  // ── Request badge (pending leaves + unread alerts) ───────────────────
-  useEffect(() => {
-    let pending = 0;
-    let unread  = 0;
-    const update = () => setRequestBadge(pending + unread);
-    const unsubPending = LeaveService.subscribePendingCount(n => { pending = n; update(); });
-    const unsubAlerts  = LeaveService.subscribeUnreadAlertsCount(n => { unread  = n; update(); });
-    return () => { unsubPending(); unsubAlerts(); };
+    let prevPendingIds = null; // null = first load, skip notifications
+    const unsubRequests = LeaveService.subscribeAllRequests(data => {
+      const pendingNow = (data ?? []).filter(r => r.status === 'pending');
+      updateBadge(pendingNow.length);
+
+      if (prevPendingIds !== null) {
+        pendingNow.forEach(req => {
+          if (!prevPendingIds.has(req.id)) {
+            NotificationService.notifyAdminLeaveRequest(req.employeeName, req.date);
+          }
+        });
+      }
+      prevPendingIds = new Set(pendingNow.map(r => r.id));
+    });
+
+    const unsubAlerts = LeaveService.subscribeUnreadAlertsCount(n => { unread = n; updateBadge(prevPendingIds?.size ?? 0); });
+    return () => { unsubRequests(); unsubAlerts(); };
   }, []);
 
 

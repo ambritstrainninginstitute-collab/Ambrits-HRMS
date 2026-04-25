@@ -1,0 +1,324 @@
+import React, { useState, useEffect } from 'react';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { firestore } from '../../config/firebase';
+import { useAuth } from '../../context/AuthContext';
+import { toast } from '../../components/Toast';
+import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
+
+const DEFAULT = {
+  startHour: 9, startMinute: 0,
+  endHour: 18,  endMinute: 0,
+  lateGraceMinutes: 15,
+  minWorkHours: 8,
+};
+const GRACE_OPTIONS    = [0, 5, 10, 15, 20, 30];
+const MIN_WORK_OPTIONS = [4, 5, 6, 7, 8, 9, 10];
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function fmtH(h, m) {
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12    = h % 12 || 12;
+  return `${h12}:${pad(m)} ${period}`;
+}
+
+export default function AdminSettingsScreen({ onBack }) {
+  const { profile } = useAuth();
+  const [settings,    setSettings]    = useState(DEFAULT);
+  const [temp,        setTemp]        = useState(DEFAULT);
+  const [loading,     setLoading]     = useState(true);
+  const [saving,      setSaving]      = useState(false);
+  const [isEditing,   setIsEditing]   = useState(false);
+  const [btnLoading,  setBtnLoading]  = useState(false);
+
+  // Force checkout modal
+  const [modalOpen,   setModalOpen]   = useState(false);
+  const [activeRecs,  setActiveRecs]  = useState([]);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [submitting,  setSubmitting]  = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const d = await getDoc(doc(firestore, 'config', 'officeSettings'));
+        if (d.exists()) {
+          const data = { ...DEFAULT, ...d.data() };
+          setSettings(data);
+          setTemp(data);
+        }
+      } catch {}
+      setLoading(false);
+    })();
+  }, []);
+
+  const handleSave = async () => {
+    if (temp.endHour * 60 + temp.endMinute <= temp.startHour * 60 + temp.startMinute) {
+      toast.error('Work end time must be after start time.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        startHour:        +temp.startHour,
+        startMinute:      +temp.startMinute,
+        endHour:          +temp.endHour,
+        endMinute:        +temp.endMinute,
+        lateGraceMinutes: +temp.lateGraceMinutes,
+        minWorkHours:     +temp.minWorkHours,
+      };
+      await setDoc(doc(firestore, 'config', 'officeSettings'), payload);
+      setSettings(payload);
+      setIsEditing(false);
+      toast.success('Office configuration saved.');
+    } catch (err) {
+      toast.error(err.message || 'Could not save settings.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancel = () => { setTemp({ ...settings }); setIsEditing(false); };
+  const upd = (k, v) => setTemp((p) => ({ ...p, [k]: v }));
+
+  const openModal = async () => {
+    setBtnLoading(true);
+    try {
+      const recs = await AttendanceService.getOpenCheckoutRecords(getTodayKey());
+      setActiveRecs(recs);
+      setSelectedIds(new Set(recs.map((r) => r.id)));
+      setModalOpen(true);
+    } catch { toast.error('Could not load records.'); }
+    finally { setBtnLoading(false); }
+  };
+
+  const doForceCheckout = async () => {
+    if (selectedIds.size === 0) return;
+    if (!window.confirm(`Force checkout ${selectedIds.size} employee(s)? This cannot be undone.`)) return;
+    setSubmitting(true);
+    try {
+      await AttendanceService.forceCheckoutEmployees([...selectedIds]);
+      toast.success(`${selectedIds.size} employee(s) checked out.`);
+      setModalOpen(false);
+    } catch { toast.error('Force checkout failed.'); }
+    finally { setSubmitting(false); }
+  };
+
+  if (loading) {
+    return (
+      <div className="page">
+        <PageHeader onBack={onBack} />
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="spinner spinner-dark" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page">
+      <PageHeader onBack={onBack} />
+
+      <div className="page-scroll">
+        <div style={{ padding: 16 }}>
+
+          {/* Office Hours Section */}
+          <div className="card" style={s.section}>
+            <div style={s.sectionHead}>
+              <div>
+                <div style={s.sectionTitle}>OFFICE HOURS</div>
+                <div style={s.sectionDesc}>Operational timings for employee attendance.</div>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {isEditing && (
+                  <button onClick={handleCancel} style={s.cancelBtn}>Cancel</button>
+                )}
+                <button
+                  onClick={isEditing ? handleSave : () => { setTemp({ ...settings }); setIsEditing(true); }}
+                  style={{ ...s.editBtn, ...(isEditing ? s.saveBtn : {}) }}
+                  disabled={saving}
+                >
+                  {saving ? <span className="spinner" style={{ width: 14, height: 14 }} /> : isEditing ? 'Save' : 'Edit Rule'}
+                </button>
+              </div>
+            </div>
+
+            <div style={s.timeRow}>
+              <TimeField label="Starts At" hour={temp.startHour} minute={temp.startMinute}
+                onHour={(v) => upd('startHour', v)} onMin={(v) => upd('startMinute', v)}
+                disabled={!isEditing} />
+              <TimeField label="Ends At" hour={temp.endHour} minute={temp.endMinute}
+                onHour={(v) => upd('endHour', v)} onMin={(v) => upd('endMinute', v)}
+                disabled={!isEditing} />
+            </div>
+
+            {!isEditing && (
+              <div style={s.timeDisplay}>
+                🕘 {fmtH(settings.startHour, settings.startMinute)} — {fmtH(settings.endHour, settings.endMinute)}
+              </div>
+            )}
+
+            <div style={{ marginTop: 16 }}>
+              <div style={s.fieldLabel}>Late Grace Period (minutes)</div>
+              <div style={s.pillRow}>
+                {GRACE_OPTIONS.map((v) => (
+                  <button key={v}
+                    onClick={() => isEditing && upd('lateGraceMinutes', v)}
+                    style={{ ...s.pill, ...(temp.lateGraceMinutes === v ? s.pillActive : {}), cursor: isEditing ? 'pointer' : 'default' }}>
+                    {v} min
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <div style={s.fieldLabel}>Minimum Work Hours</div>
+              <div style={s.pillRow}>
+                {MIN_WORK_OPTIONS.map((v) => (
+                  <button key={v}
+                    onClick={() => isEditing && upd('minWorkHours', v)}
+                    style={{ ...s.pill, ...(temp.minWorkHours === v ? s.pillActive : {}), cursor: isEditing ? 'pointer' : 'default' }}>
+                    {v}h
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Force Checkout Section */}
+          <div className="card" style={s.section}>
+            <div style={s.sectionTitle}>MANUAL CHECKOUT</div>
+            <div style={s.sectionDesc}>
+              Force checkout employees who are still checked in, or revert an auto-system checkout.
+            </div>
+            <button onClick={openModal} disabled={btnLoading}
+              style={{ ...s.editBtn, marginTop: 16, width: '100%', justifyContent: 'center' }}>
+              {btnLoading ? <span className="spinner" style={{ width: 14, height: 14 }} /> : 'Manage Checkouts'}
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      {/* Force Checkout Modal */}
+      {modalOpen && (
+        <div className="modal-overlay modal-center" onClick={() => !submitting && setModalOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '80vh', overflowY: 'auto' }}>
+            <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Manage Checkouts</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>
+              {activeRecs.length} employee(s) still checked in today.
+            </p>
+
+            {activeRecs.length === 0 ? (
+              <div style={{ textAlign: 'center', padding: 24, color: 'var(--text-secondary)' }}>
+                <div style={{ fontSize: 32, marginBottom: 8 }}>✅</div>
+                All employees have been checked out.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                    {selectedIds.size} selected
+                  </span>
+                  <button
+                    onClick={() => setSelectedIds(
+                      selectedIds.size === activeRecs.length
+                        ? new Set()
+                        : new Set(activeRecs.map((r) => r.id))
+                    )}
+                    style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+                    {selectedIds.size === activeRecs.length ? 'Deselect All' : 'Select All'}
+                  </button>
+                </div>
+
+                {activeRecs.map((rec) => {
+                  const isSel = selectedIds.has(rec.id);
+                  return (
+                    <div key={rec.id}
+                      onClick={() => setSelectedIds((prev) => {
+                        const next = new Set(prev);
+                        isSel ? next.delete(rec.id) : next.add(rec.id);
+                        return next;
+                      })}
+                      style={{ ...s.empRow, ...(isSel ? s.empRowSel : {}) }}>
+                      <div style={{ ...s.checkbox, ...(isSel ? s.checkboxSel : {}) }}>
+                        {isSel && <span style={{ color: '#fff', fontSize: 12 }}>✓</span>}
+                      </div>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{rec.userName || rec.employeeName || '—'}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                          Checked in {rec.checkInTimeMs ? new Date(rec.checkInTimeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
+                  <button onClick={() => setModalOpen(false)} style={{ ...s.cancelBtn, flex: 1, padding: '11px 0' }}>
+                    Cancel
+                  </button>
+                  <button onClick={doForceCheckout} disabled={submitting || selectedIds.size === 0}
+                    style={{ flex: 2, background: 'var(--error)', color: '#fff', border: 'none', borderRadius: 10, padding: '11px 0', fontWeight: 700, fontSize: 14, cursor: 'pointer', opacity: selectedIds.size === 0 ? 0.5 : 1 }}>
+                    {submitting ? <span className="spinner" /> : `Force Checkout (${selectedIds.size})`}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PageHeader({ onBack }) {
+  return (
+    <div style={{ background: 'var(--primary)', color: '#fff', padding: '16px 16px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+      <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: 0 }}>←</button>
+      <div style={{ fontSize: 18, fontWeight: 700 }}>System Settings</div>
+    </div>
+  );
+}
+
+function TimeField({ label, hour, minute, onHour, onMin, disabled }) {
+  return (
+    <div style={{ flex: 1 }}>
+      <div style={s.fieldLabel}>{label}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <input
+          type="number" min={0} max={23} value={hour}
+          onChange={(e) => onHour(+e.target.value)}
+          disabled={disabled}
+          style={{ ...s.timeInput, opacity: disabled ? 0.6 : 1 }}
+        />
+        <span style={{ fontWeight: 700, fontSize: 18 }}>:</span>
+        <input
+          type="number" min={0} max={59} value={String(minute).padStart(2, '0')}
+          onChange={(e) => onMin(+e.target.value)}
+          disabled={disabled}
+          style={{ ...s.timeInput, opacity: disabled ? 0.6 : 1 }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const s = {
+  section:    { padding: 20, marginBottom: 14 },
+  sectionHead:{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  sectionTitle:{ fontSize: 12, fontWeight: 800, color: 'var(--text-muted)', letterSpacing: 1.2, marginBottom: 4 },
+  sectionDesc: { fontSize: 13, color: 'var(--text-secondary)' },
+  timeRow:    { display: 'flex', gap: 16 },
+  timeDisplay:{ marginTop: 12, fontSize: 15, fontWeight: 600, color: 'var(--text)', background: 'var(--bg)', borderRadius: 10, padding: '10px 14px', textAlign: 'center' },
+  fieldLabel: { fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 },
+  timeInput:  { width: 56, border: '1.5px solid var(--border)', borderRadius: 8, padding: '8px 10px', fontSize: 16, fontWeight: 700, textAlign: 'center', background: 'var(--bg)' },
+  pillRow:    { display: 'flex', flexWrap: 'wrap', gap: 8 },
+  pill:       { padding: '6px 14px', borderRadius: 20, border: '1.5px solid var(--border)', background: 'var(--bg)', fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', cursor: 'pointer' },
+  pillActive: { background: 'var(--primary)', borderColor: 'var(--primary)', color: '#fff' },
+  editBtn:    { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '8px 16px', background: 'var(--primary-light)', color: 'var(--primary)', border: 'none', borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: 'pointer' },
+  saveBtn:    { background: 'var(--primary)', color: '#fff' },
+  cancelBtn:  { padding: '8px 14px', background: 'var(--bg)', color: 'var(--text-secondary)', border: '1.5px solid var(--border)', borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer' },
+  empRow:     { display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, border: '1.5px solid var(--border)', marginBottom: 8, cursor: 'pointer' },
+  empRowSel:  { borderColor: 'var(--primary)', background: 'var(--primary-light)' },
+  checkbox:   { width: 22, height: 22, borderRadius: 6, border: '2px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center' },
+  checkboxSel:{ background: 'var(--primary)', borderColor: 'var(--primary)' },
+};

@@ -14,6 +14,7 @@ import {
   TouchableOpacity, ActivityIndicator,
   Modal, TextInput, Alert, ScrollView,
   KeyboardAvoidingView, Platform, Animated, LayoutAnimation, UIManager,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -742,6 +743,8 @@ const EmployeeDetailScreen = () => {
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [scheduleModalVisible, setScheduleModalVisible] = useState(false);
   const [globalSettings, setGlobalSettings] = useState(null);
+  const flatListRef = useRef(null);
+  const scrolledToDateRef = useRef(null); // track which date we scrolled to
 
   // ── Admin missed-checkout verification ───────────────────────────────
   const [verifyTarget, setVerifyTarget]   = useState(null); // { item, dateKey, recordId }
@@ -801,17 +804,51 @@ const EmployeeDetailScreen = () => {
       merge();
     });
 
-    // One-time fetch for historical records (past dates, not today)
-    AttendanceService.getEmployeeHistory(employeeId, 30)
-      .then(data => {
-        pastRecords = (data ?? []).filter(r => r.date !== todayKeyVal);
-        merge();
-      })
-      .catch(err => console.error('[EmployeeDetail]', err))
-      .finally(() => setLoading(false));
+    // Real-time subscription for historical records (past dates, not today)
+    const unsubHistory = AttendanceService.subscribeEmployeeHistory(employeeId, 30, (data) => {
+      pastRecords = (data ?? []).filter(r => r.date !== todayKeyVal);
+      merge();
+      setLoading(false);
+    });
 
-    return () => unsubToday();
+    return () => { unsubToday(); unsubHistory(); };
   }, [employeeId]);
+
+  // ── Handle initialDate from params (navigation from Alert) ───────
+  useEffect(() => {
+    if (route.params?.initialDate && records.length > 0) {
+      const dateToFind = route.params.initialDate;
+      
+      // If we already scrolled to this specific date, don't do it again
+      if (scrolledToDateRef.current === dateToFind) return;
+
+      const idx = records.findIndex(r => r.date === dateToFind);
+      if (idx !== -1) {
+        scrolledToDateRef.current = dateToFind;
+        
+        // Expand the item
+        setExpandedId(records[idx].id ?? records[idx].date);
+        
+        // Delay to allow expansion animation + list rendering to settle
+        // We use a bit more time for expansion to complete
+        setTimeout(() => {
+          if (flatListRef.current) {
+            try {
+              flatListRef.current.scrollToIndex({ 
+                index: idx, 
+                animated: true, 
+                viewPosition: 0, // Top of viewport
+                viewOffset: 0,
+              });
+            } catch (err) {
+              // If index not yet rendered, the onScrollToIndexFailed handler will take over
+              console.warn('[EmployeeDetail] scrollToIndex failed:', err);
+            }
+          }
+        }, 1000);
+      }
+    }
+  }, [route.params?.initialDate, records]);
 
   const monthlyStats = useMemo(() => {
     const total   = records.length;
@@ -1188,10 +1225,14 @@ const EmployeeDetailScreen = () => {
       </View>
 
       <FlatList
+        ref={flatListRef}
         data={records}
         keyExtractor={item => item.id ?? Math.random().toString()}
         renderItem={renderRecord}
         contentContainerStyle={styles.listContent}
+        onScrollToIndexFailed={info => {
+          flatListRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+        }}
         ListHeaderComponent={
           <>
             {/* Employee Info Card */}
@@ -1425,7 +1466,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { flex: 1, fontSize: 17, fontWeight: '800', color: COLORS.text, textAlign: 'center', marginHorizontal: 8 },
 
-  listContent: { paddingBottom: 40 },
+  listContent: { paddingBottom: Dimensions.get('window').height * 0.7 },
 
   // Employee info
   infoCard: {
