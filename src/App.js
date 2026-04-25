@@ -11,15 +11,12 @@ import { COLORS } from './utils/constants';
 
 const App = () => {
   useEffect(() => {
-    SettingsService.init();
-
     // Foreground handler: same logic as the background handler so that
     // shift-end / deadline Firestore writes happen even when the app is open
     // (the setTimeout-based timers in EmployeeDashboard are kept as a fallback).
     const unsubNotifee = notifee.onForegroundEvent(onNotifeeBackgroundEvent);
 
     return () => {
-      SettingsService.dispose();
       unsubNotifee();
     };
   }, []);
