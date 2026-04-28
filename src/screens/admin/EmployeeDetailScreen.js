@@ -64,6 +64,14 @@ const WheelColumn = ({ items, selectedIdx, onSelect, width = 80 }) => {
   // Tracks whether a momentum scroll followed the drag (to avoid double-commit)
   const hasMomentum = useRef(false);
 
+  // snapToOffsets is more reliable than snapToInterval on Android; combined with a
+  // numeric decelerationRate it lets a hard fling traverse multiple items instead
+  // of locking to the next neighbour.
+  const snapOffsets = useMemo(
+    () => items.map((_, i) => i * WHEEL_ITEM_H),
+    [items.length],
+  );
+
   useEffect(() => {
     progRef.current = true;
     ref.current?.scrollTo({ y: selectedIdx * WHEEL_ITEM_H, animated: false });
@@ -87,8 +95,10 @@ const WheelColumn = ({ items, selectedIdx, onSelect, width = 80 }) => {
       <ScrollView
         ref={ref}
         showsVerticalScrollIndicator={false}
-        snapToInterval={WHEEL_ITEM_H}
-        decelerationRate="fast"
+        snapToOffsets={snapOffsets}
+        snapToAlignment="start"
+        disableIntervalMomentum={false}
+        decelerationRate={Platform.OS === 'ios' ? 'fast' : 0.92}
         onScrollBeginDrag={() => { hasMomentum.current = false; }}
         onMomentumScrollBegin={() => { hasMomentum.current = true; }}
         onMomentumScrollEnd={e => commit(e.nativeEvent.contentOffset.y)}
@@ -96,7 +106,17 @@ const WheelColumn = ({ items, selectedIdx, onSelect, width = 80 }) => {
           // onScrollEndDrag fires before onMomentumScrollBegin; wait briefly to
           // see if momentum follows — if so, onMomentumScrollEnd handles commit.
           const y = e.nativeEvent.contentOffset.y;
-          setTimeout(() => { if (!hasMomentum.current) commit(y); }, 80);
+          setTimeout(() => {
+            if (hasMomentum.current) return;
+            const idx = Math.min(Math.max(0, Math.round(y / WHEEL_ITEM_H)), items.length - 1);
+            // Slow drags skip momentum entirely — animate to the snap target ourselves.
+            if (y !== idx * WHEEL_ITEM_H) {
+              progRef.current = true;
+              ref.current?.scrollTo({ y: idx * WHEEL_ITEM_H, animated: true });
+              setTimeout(() => { progRef.current = false; }, 250);
+            }
+            commit(y);
+          }, 80);
         }}
         contentContainerStyle={{ paddingVertical: WHEEL_ITEM_H * 2 }}
       >
@@ -1029,15 +1049,17 @@ const EmployeeDetailScreen = () => {
             </View>
           </View>
 
-          {/* Working / Break row */}
+          {/* Worked / Break row */}
           {totalMins > 0 && (
             <View style={styles.hoursRow}>
               <View style={styles.hourItem}>
                 <View style={[styles.hourDot, { backgroundColor: COLORS.success }]} />
-                <Text style={styles.hourLbl}>Working</Text>
-                <Text style={[styles.hourVal, { color: COLORS.success }]}>{fmtMins(workMins)}</Text>
+                <Text style={styles.hourLbl}>Worked</Text>
+                <Text style={[styles.hourVal, { color: COLORS.success }]}>
+                  {item.checkOutTime ? fmtMins(workMins) : '—'}
+                </Text>
               </View>
-              {breakMins > 0 && (
+              {item.checkOutTime && breakMins > 0 && (
                 <View style={styles.hourItem}>
                   <View style={[styles.hourDot, { backgroundColor: COLORS.warning }]} />
                   <Text style={styles.hourLbl}>Break</Text>
@@ -1156,28 +1178,25 @@ const EmployeeDetailScreen = () => {
 
               <Text style={vStyles.sheetLbl}>Correct time</Text>
               <View style={vStyles.timeRow}>
-                <View style={vStyles.spinBox}>
-                  <TouchableOpacity onPress={() => setRejectHour(h => h === 12 ? 1 : h + 1)} style={vStyles.spinBtn}>
-                    <Text style={vStyles.spinArrow}>▲</Text>
-                  </TouchableOpacity>
-                  <Text style={vStyles.spinVal}>{String(rejectHour).padStart(2, '0')}</Text>
-                  <TouchableOpacity onPress={() => setRejectHour(h => h === 1 ? 12 : h - 1)} style={vStyles.spinBtn}>
-                    <Text style={vStyles.spinArrow}>▼</Text>
-                  </TouchableOpacity>
-                </View>
+                <WheelColumn
+                  items={HOURS_12}
+                  selectedIdx={rejectHour - 1}
+                  onSelect={i => setRejectHour(i + 1)}
+                  width={64}
+                />
                 <Text style={vStyles.timeSep}>:</Text>
-                <View style={vStyles.spinBox}>
-                  <TouchableOpacity onPress={() => setRejectMinute(m => (m + 5) % 60)} style={vStyles.spinBtn}>
-                    <Text style={vStyles.spinArrow}>▲</Text>
-                  </TouchableOpacity>
-                  <Text style={vStyles.spinVal}>{String(rejectMinute).padStart(2, '0')}</Text>
-                  <TouchableOpacity onPress={() => setRejectMinute(m => (m - 5 + 60) % 60)} style={vStyles.spinBtn}>
-                    <Text style={vStyles.spinArrow}>▼</Text>
-                  </TouchableOpacity>
-                </View>
-                <TouchableOpacity style={vStyles.ampmBtn} onPress={() => setRejectAmPm(v => v === 'AM' ? 'PM' : 'AM')}>
-                  <Text style={vStyles.ampmTxt}>{rejectAmPm}</Text>
-                </TouchableOpacity>
+                <WheelColumn
+                  items={MINUTES}
+                  selectedIdx={rejectMinute}
+                  onSelect={setRejectMinute}
+                  width={64}
+                />
+                <WheelColumn
+                  items={PERIODS}
+                  selectedIdx={rejectAmPm === 'AM' ? 0 : 1}
+                  onSelect={i => setRejectAmPm(PERIODS[i])}
+                  width={64}
+                />
               </View>
 
               <Text style={vStyles.sheetLbl}>Remark (optional)</Text>
@@ -1894,14 +1913,8 @@ const vStyles = StyleSheet.create({
   sheetTitle:  { fontSize: 18, fontWeight: '700', color: '#111827', marginBottom: 4 },
   sheetSub:    { fontSize: 14, color: '#6B7280', marginBottom: 16 },
   sheetLbl:    { fontSize: 14, fontWeight: '600', color: '#374151', marginTop: 14, marginBottom: 6 },
-  timeRow:     { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  spinBox:     { alignItems: 'center', backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, paddingVertical: 4, paddingHorizontal: 12 },
-  spinBtn:     { padding: 6 },
-  spinArrow:   { fontSize: 13, color: '#6B7280' },
-  spinVal:     { fontSize: 22, fontWeight: '700', color: '#111827', minWidth: 32, textAlign: 'center' },
-  timeSep:     { fontSize: 24, fontWeight: '700', color: '#374151' },
-  ampmBtn:     { backgroundColor: COLORS.primary, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10 },
-  ampmTxt:     { color: '#fff', fontWeight: '700', fontSize: 15 },
+  timeRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  timeSep:     { fontSize: 28, fontWeight: '700', color: '#374151', paddingHorizontal: 2 },
   remarkInput: { borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 10, padding: 12, fontSize: 14, color: '#111827', backgroundColor: '#fff', minHeight: 60, textAlignVertical: 'top' },
   confirmBtn:  { backgroundColor: '#DC2626', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 20 },
   confirmTxt:  { color: '#fff', fontWeight: '700', fontSize: 16 },

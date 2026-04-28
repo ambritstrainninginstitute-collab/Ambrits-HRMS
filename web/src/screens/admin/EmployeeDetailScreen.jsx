@@ -238,9 +238,9 @@ function DayCard({ record, expanded, onToggle, onVerify }) {
             <span>In: {checkIn ? checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
             <span>Out: {checkOut ? checkOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
           </div>
-          {(workMins > 0 || breakMins > 0) && (
+          {checkOut && (workMins > 0 || breakMins > 0) && (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
-              Working: {fmtMins(workMins)}{breakMins > 0 ? ` · Break: ${fmtMins(breakMins)}` : ''}
+              Worked: {fmtMins(workMins)}{breakMins > 0 ? ` · Break: ${fmtMins(breakMins)}` : ''}
             </div>
           )}
         </div>

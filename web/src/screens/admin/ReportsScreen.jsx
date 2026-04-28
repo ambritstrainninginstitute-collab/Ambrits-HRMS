@@ -185,9 +185,9 @@ function ReportCard({ record, expanded, onToggle }) {
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
           <TimeBox label="Check In"    value={checkIn  ? checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} />
           <TimeBox label="Check Out"   value={checkOut ? checkOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} />
-          <TimeBox label="Work Time"   value={fmtMins(workMins)} />
+          <TimeBox label="Worked"      value={checkOut ? fmtMins(workMins) : '—'} />
         </div>
-        {breakMins > 0 && (
+        {checkOut && breakMins > 0 && (
           <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-muted)' }}>
             Break: {fmtMins(breakMins)} · Total: {fmtMins(workMins + breakMins)}
           </div>

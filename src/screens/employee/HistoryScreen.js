@@ -456,19 +456,23 @@ const HistoryScreen = () => {
             <View style={styles.timeDivider} />
             <View style={styles.timeItem}>
               <Text style={styles.timeLbl}>Total</Text>
-              <Text style={[styles.timeVal, { color: COLORS.primary }]}>{fmtMins(totalMins)}</Text>
+              <Text style={[styles.timeVal, { color: COLORS.primary }]}>
+                {item.checkOutTime ? fmtMins(totalMins) : '—'}
+              </Text>
             </View>
           </View>
 
-          {/* Work / break hours row */}
+          {/* Worked / break hours row */}
           {totalMins > 0 && (
             <View style={styles.hoursRow}>
               <View style={styles.hourItem}>
                 <View style={[styles.hourDot, { backgroundColor: COLORS.success }]} />
-                <Text style={styles.hourLbl}>Working</Text>
-                <Text style={[styles.hourVal, { color: COLORS.success }]}>{fmtMins(workMins)}</Text>
+                <Text style={styles.hourLbl}>Worked</Text>
+                <Text style={[styles.hourVal, { color: COLORS.success }]}>
+                  {item.checkOutTime ? fmtMins(workMins) : '—'}
+                </Text>
               </View>
-              {breakMins > 0 && (
+              {item.checkOutTime && breakMins > 0 && (
                 <View style={styles.hourItem}>
                   <View style={[styles.hourDot, { backgroundColor: COLORS.warning }]} />
                   <Text style={styles.hourLbl}>Break</Text>

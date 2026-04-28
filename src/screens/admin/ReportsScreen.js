@@ -473,7 +473,7 @@ const ReportsScreen = () => {
             <View style={styles.timeItem}>
               <Text style={styles.timeLbl}>Total</Text>
               <Text style={[styles.timeVal, { color: COLORS.primary }]}>
-                {fmtMins(totalMins)}
+                {item.checkOutTime ? fmtMins(totalMins) : '—'}
               </Text>
             </View>
           </View>
@@ -482,13 +482,17 @@ const ReportsScreen = () => {
           <View style={styles.hoursRow}>
             <View style={styles.hourItem}>
               <View style={[styles.hourDot, { backgroundColor: COLORS.success }]} />
-              <Text style={styles.hourLbl}>Working</Text>
-              <Text style={[styles.hourVal, { color: COLORS.success }]}>{fmtMins(workMins)}</Text>
+              <Text style={styles.hourLbl}>Worked</Text>
+              <Text style={[styles.hourVal, { color: COLORS.success }]}>
+                {item.checkOutTime ? fmtMins(workMins) : '—'}
+              </Text>
             </View>
             <View style={styles.hourItem}>
               <View style={[styles.hourDot, { backgroundColor: COLORS.warning }]} />
               <Text style={styles.hourLbl}>Break</Text>
-              <Text style={[styles.hourVal, { color: COLORS.warning }]}>{fmtMins(breakMins)}</Text>
+              <Text style={[styles.hourVal, { color: COLORS.warning }]}>
+                {item.checkOutTime ? fmtMins(breakMins) : '—'}
+              </Text>
             </View>
             {(item.sessions?.length ?? 0) > 1 && (
               <View style={styles.hourItem}>

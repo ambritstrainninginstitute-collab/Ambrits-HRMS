@@ -113,8 +113,8 @@ function RecordCard({ record, expanded, onToggle }) {
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
           <TimeCol label="Check In"  value={checkIn  ? checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} />
           <TimeCol label="Check Out" value={checkOut ? checkOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} />
-          <TimeCol label="Work"      value={fmtMins(workMins)} />
-          {breakMins > 0 && <TimeCol label="Break" value={fmtMins(breakMins)} />}
+          <TimeCol label="Worked"    value={checkOut ? fmtMins(workMins) : '—'} />
+          {checkOut && breakMins > 0 && <TimeCol label="Break" value={fmtMins(breakMins)} />}
         </div>
       </div>
 
