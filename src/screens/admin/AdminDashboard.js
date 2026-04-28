@@ -564,27 +564,24 @@ const AdminDashboard = () => {
             {/* Visual Insights */}
             <View style={styles.chartsContainer}>
               {/* Today's Breakdown Pie Chart */}
-              <View style={[styles.chartCard, { paddingVertical: 16 }]}>
+              <View style={styles.chartCard}>
                 <Text style={styles.chartTitle}>Today's Status</Text>
-                <View style={[styles.pieContainer, { justifyContent: 'center', gap: 32 }]}>
+                <View style={styles.pieContainer}>
                   {hasPieData ? (
                     <PieChart
                       data={pieData}
                       donut
-                      showGradient
-                      sectionAutoFocus
-                      focusOnPress
                       showText
                       textColor={COLORS.white}
-                      radius={50}
-                      innerRadius={32}
+                      radius={60}
+                      innerRadius={40}
                       textSize={12}
                       innerCircleColor={COLORS.card}
                       centerLabelComponent={() => {
                         return (
                           <View style={{justifyContent: 'center', alignItems: 'center'}}>
-                            <Text style={{fontSize: 26, fontWeight: '800', color: COLORS.text}}>{totalCheckedIn}</Text>
-                            <Text style={{fontSize: 10, color: COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5}}>Total</Text>
+                            <Text style={{fontSize: 22, fontWeight: 'bold', color: COLORS.text}}>{totalCheckedIn}</Text>
+                            <Text style={{fontSize: 10, color: COLORS.textSecondary}}>Total</Text>
                           </View>
                         );
                       }}
@@ -606,7 +603,6 @@ const AdminDashboard = () => {
                       <View key={i} style={styles.legendItem}>
                         <View style={[styles.legendDot, {backgroundColor: item.color}]} />
                         <Text style={styles.legendText}>{item.label}</Text>
-                        <Text style={styles.legendCount}>{item.count}</Text>
                       </View>
                     ))}
                   </View>
@@ -618,38 +614,27 @@ const AdminDashboard = () => {
                 <View style={styles.chartCard}>
                   <Text style={styles.chartTitle}>7-Day Trend</Text>
                   <Text style={styles.chartSub}>Present vs Late Arrivals</Text>
-                  <View style={[styles.lineChartWrapper, { marginTop: 4 }]}>
+                  <View style={styles.lineChartWrapper}>
                     <LineChart
-                      areaChart
                       data={lineDataPresent}
                       data2={lineDataLate}
-                      height={110}
-                      width={Dimensions.get('window').width - 70}
-                      spacing={(Dimensions.get('window').width - 100) / 6}
-                      initialSpacing={20}
+                      height={140}
+                      width={Dimensions.get('window').width - 80}
+                      spacing={40}
+                      initialSpacing={10}
                       color1={COLORS.success}
                       color2={COLORS.warning}
                       textColor1={COLORS.success}
-                      dataPointsHeight={8}
-                      dataPointsWidth={8}
-                      dataPointsColor1={COLORS.white}
-                      dataPointsColor2={COLORS.white}
-                      customDataPoint1={() => <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.success, borderWidth: 2, borderColor: COLORS.white}} />}
-                      customDataPoint2={() => <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.warning, borderWidth: 2, borderColor: COLORS.white}} />}
+                      dataPointsHeight={6}
+                      dataPointsWidth={6}
+                      dataPointsColor1={COLORS.success}
+                      dataPointsColor2={COLORS.warning}
                       textShiftY={-5}
                       textFontSize={10}
-                      thickness={4}
-                      startFillColor1={COLORS.success}
-                      startFillColor2={COLORS.warning}
-                      startOpacity1={0.3}
-                      startOpacity2={0.3}
-                      endFillColor1={COLORS.success}
-                      endFillColor2={COLORS.warning}
-                      endOpacity1={0.0}
-                      endOpacity2={0.0}
+                      thickness={3}
                       hideRules
                       hideYAxisText
-                      yAxisColor="transparent"
+                      yAxisColor={COLORS.border}
                       xAxisColor={COLORS.border}
                       curved
                       animateOnDataChange
@@ -830,12 +815,11 @@ const styles = StyleSheet.create({
   pieContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
   emptyChart: { width: 120, height: 120, borderRadius: 60, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
   emptyChartTxt: { fontSize: 12, color: COLORS.textMuted },
-  legendContainer: { justifyContent: 'center', gap: 10, paddingLeft: 10 },
+  legendContainer: { justifyContent: 'center', gap: 8 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 12, height: 12, borderRadius: 6 },
-  legendText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500', width: 50 },
-  legendCount: { fontSize: 14, fontWeight: '800', color: COLORS.text, marginLeft: 4 },
-  lineChartWrapper: { marginLeft: -15, marginTop: 15 },
+  legendDot: { width: 10, height: 10, borderRadius: 5 },
+  legendText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
+  lineChartWrapper: { marginLeft: -10, marginTop: 10 },
 
   filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
   filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
