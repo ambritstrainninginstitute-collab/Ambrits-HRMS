@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
+import { BarChart } from 'react-native-gifted-charts';
 
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
@@ -884,7 +885,24 @@ const EmployeeDetailScreen = () => {
       });
     const avgMins  = durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
     const avgHours = avgMins > 0 ? `${Math.floor(avgMins / 60)}h ${avgMins % 60}m` : '—';
-    return { total, present, late, rate, avgHours };
+    
+    // Bar Chart Data (last 14 days for better fit)
+    const recentRecords = [...records].slice(0, 14).reverse();
+    const barData = recentRecords.map(r => {
+      let hours = 0;
+      if (r.checkInTime && r.checkOutTime) {
+        const s = r.checkInTime?.toDate ? r.checkInTime.toDate() : new Date(r.checkInTime);
+        const e = r.checkOutTime?.toDate ? r.checkOutTime.toDate() : new Date(r.checkOutTime);
+        hours = (e - s) / 3600000; // convert ms to hours
+      }
+      return {
+        value: Number(hours.toFixed(1)),
+        label: r.date ? r.date.slice(8, 10) : '', // just the day number
+        frontColor: hours >= 8 ? COLORS.success : hours > 0 ? COLORS.warning : COLORS.border,
+      };
+    });
+
+    return { total, present, late, rate, avgHours, barData };
   }, [records]);
 
   const bgColor  = avatarColor(employeeName ?? '');
@@ -1403,6 +1421,33 @@ const EmployeeDetailScreen = () => {
                   </View>
                 ))}
               </View>
+
+              {/* Hours Worked Bar Chart */}
+              {monthlyStats.barData && monthlyStats.barData.length > 0 && (
+                <View style={styles.barChartContainer}>
+                  <Text style={styles.chartTitle}>Hours Worked (Last 14 Days)</Text>
+                  <View style={{ marginLeft: -10, marginTop: 10 }}>
+                    <BarChart
+                      data={monthlyStats.barData}
+                      width={Dimensions.get('window').width - 80}
+                      height={120}
+                      barWidth={14}
+                      spacing={10}
+                      roundedTop
+                      roundedBottom
+                      hideRules
+                      xAxisThickness={1}
+                      yAxisThickness={0}
+                      yAxisTextStyle={{ color: COLORS.textMuted, fontSize: 10 }}
+                      noOfSections={4}
+                      maxValue={12}
+                      xAxisColor={COLORS.border}
+                      isAnimated
+                      animationDuration={800}
+                    />
+                  </View>
+                </View>
+              )}
             </View>
 
             {/* History header */}
@@ -1679,6 +1724,8 @@ const styles = StyleSheet.create({
   summaryItem: { alignItems: 'center', minWidth: 56 },
   summaryValue: { fontSize: 18, fontWeight: '800' },
   summaryLabel: { fontSize: 10, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
+  barChartContainer: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: COLORS.border },
+  chartTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 8, letterSpacing: 0.5 },
 
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 10 },
   sectionTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },

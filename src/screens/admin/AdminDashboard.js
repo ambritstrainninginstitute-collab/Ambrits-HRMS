@@ -13,11 +13,15 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View, Text, Switch, FlatList, StyleSheet,
   TouchableOpacity, Alert, RefreshControl,
-  ActivityIndicator, Platform, Animated, ScrollView, AppState,
+  ActivityIndicator, Platform, Animated, ScrollView, AppState, Dimensions
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
+
+import { PieChart, LineChart } from 'react-native-gifted-charts';
+import LinearGradient from 'react-native-linear-gradient';
+import { subDays, format } from 'date-fns';
 
 import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
@@ -57,6 +61,7 @@ const AdminDashboard = () => {
   const [employeeMap, setEmployeeMap]   = useState({});
   const [refreshing, setRefreshing]     = useState(false);
   const [requestBadge, setRequestBadge] = useState(0);
+  const [weeklyTrend, setWeeklyTrend]   = useState([]);
 
   // Pulse animation for beacon indicator
   const pulse = useRef(new Animated.Value(1)).current;
@@ -114,6 +119,28 @@ const AdminDashboard = () => {
         setEmployeeMap(map);
       })
       .catch(() => {});
+  }, []);
+
+  // ── Weekly trend fetching ────────────────────────────────────────────
+  useEffect(() => {
+    const fetchWeeklyTrend = async () => {
+      try {
+        const trend = [];
+        for (let i = 6; i >= 0; i--) {
+          const d = subDays(new Date(), i);
+          const dateKey = format(d, 'yyyy-MM-dd');
+          const snap = await firestore().collection('attendance').doc(dateKey).collection('records').get();
+          const recs = snap.docs.map(doc => doc.data());
+          const present = recs.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
+          const late = recs.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
+          trend.push({ label: format(d, 'EEE'), value: present + late, present, late, dateKey });
+        }
+        setWeeklyTrend(trend);
+      } catch (err) {
+        console.warn('Failed to fetch weekly trend', err);
+      }
+    };
+    fetchWeeklyTrend();
   }, []);
 
   // ── Absent / no-show check ───────────────────────────────────────────
@@ -404,6 +431,24 @@ const AdminDashboard = () => {
   const totalCheckedIn = records.length;
   const attendanceRate = totalEmployees > 0 ? Math.round(totalCheckedIn / totalEmployees * 100) : 0;
 
+  // Chart Data Preparation
+  const workingCount = records.filter(r => r.workStatus === 'working' || (!r.workStatus && !r.checkOutTime)).length;
+  const breakCount   = records.filter(r => r.workStatus === 'on_break').length;
+  const clientCount  = records.filter(r => r.workStatus === 'client_visit').length;
+  const leftCount    = records.filter(r => !!r.checkOutTime).length;
+
+  const pieData = [
+    { value: workingCount, color: COLORS.success, text: workingCount > 0 ? String(workingCount) : '' },
+    { value: breakCount,   color: COLORS.warning, text: breakCount > 0 ? String(breakCount) : '' },
+    { value: clientCount,  color: COLORS.primary, text: clientCount > 0 ? String(clientCount) : '' },
+    { value: leftCount,    color: COLORS.textMuted, text: leftCount > 0 ? String(leftCount) : '' },
+  ].filter(d => d.value > 0);
+
+  const hasPieData = pieData.length > 0;
+
+  const lineDataPresent = weeklyTrend.map(d => ({ value: d.present, label: d.label }));
+  const lineDataLate    = weeklyTrend.map(d => ({ value: d.late, label: d.label }));
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
@@ -515,6 +560,105 @@ const AdminDashboard = () => {
                 </View>
               </View>
             )}
+
+            {/* Visual Insights */}
+            <View style={styles.chartsContainer}>
+              {/* Today's Breakdown Pie Chart */}
+              <View style={[styles.chartCard, { paddingVertical: 16 }]}>
+                <Text style={styles.chartTitle}>Today's Status</Text>
+                <View style={[styles.pieContainer, { justifyContent: 'center', gap: 32 }]}>
+                  {hasPieData ? (
+                    <PieChart
+                      data={pieData}
+                      donut
+                      showGradient
+                      sectionAutoFocus
+                      focusOnPress
+                      showText
+                      textColor={COLORS.white}
+                      radius={50}
+                      innerRadius={32}
+                      textSize={12}
+                      innerCircleColor={COLORS.card}
+                      centerLabelComponent={() => {
+                        return (
+                          <View style={{justifyContent: 'center', alignItems: 'center'}}>
+                            <Text style={{fontSize: 26, fontWeight: '800', color: COLORS.text}}>{totalCheckedIn}</Text>
+                            <Text style={{fontSize: 10, color: COLORS.textSecondary, textTransform: 'uppercase', letterSpacing: 0.5}}>Total</Text>
+                          </View>
+                        );
+                      }}
+                    />
+                  ) : (
+                    <View style={styles.emptyChart}>
+                      <Text style={styles.emptyChartTxt}>No data yet</Text>
+                    </View>
+                  )}
+                  
+                  {/* Legend */}
+                  <View style={styles.legendContainer}>
+                    {[
+                      {label: 'Working', color: COLORS.success, count: workingCount},
+                      {label: 'Break', color: COLORS.warning, count: breakCount},
+                      {label: 'Client', color: COLORS.primary, count: clientCount},
+                      {label: 'Left', color: COLORS.textMuted, count: leftCount},
+                    ].map((item, i) => item.count > 0 && (
+                      <View key={i} style={styles.legendItem}>
+                        <View style={[styles.legendDot, {backgroundColor: item.color}]} />
+                        <Text style={styles.legendText}>{item.label}</Text>
+                        <Text style={styles.legendCount}>{item.count}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              </View>
+
+              {/* Weekly Trend Line Chart */}
+              {weeklyTrend.length > 0 && (
+                <View style={styles.chartCard}>
+                  <Text style={styles.chartTitle}>7-Day Trend</Text>
+                  <Text style={styles.chartSub}>Present vs Late Arrivals</Text>
+                  <View style={[styles.lineChartWrapper, { marginTop: 4 }]}>
+                    <LineChart
+                      areaChart
+                      data={lineDataPresent}
+                      data2={lineDataLate}
+                      height={110}
+                      width={Dimensions.get('window').width - 70}
+                      spacing={(Dimensions.get('window').width - 100) / 6}
+                      initialSpacing={20}
+                      color1={COLORS.success}
+                      color2={COLORS.warning}
+                      textColor1={COLORS.success}
+                      dataPointsHeight={8}
+                      dataPointsWidth={8}
+                      dataPointsColor1={COLORS.white}
+                      dataPointsColor2={COLORS.white}
+                      customDataPoint1={() => <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.success, borderWidth: 2, borderColor: COLORS.white}} />}
+                      customDataPoint2={() => <View style={{width: 8, height: 8, borderRadius: 4, backgroundColor: COLORS.warning, borderWidth: 2, borderColor: COLORS.white}} />}
+                      textShiftY={-5}
+                      textFontSize={10}
+                      thickness={4}
+                      startFillColor1={COLORS.success}
+                      startFillColor2={COLORS.warning}
+                      startOpacity1={0.3}
+                      startOpacity2={0.3}
+                      endFillColor1={COLORS.success}
+                      endFillColor2={COLORS.warning}
+                      endOpacity1={0.0}
+                      endOpacity2={0.0}
+                      hideRules
+                      hideYAxisText
+                      yAxisColor="transparent"
+                      xAxisColor={COLORS.border}
+                      curved
+                      animateOnDataChange
+                      animationDuration={1000}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
 
             {/* Filter Bar */}
             <ScrollView
@@ -669,6 +813,29 @@ const styles = StyleSheet.create({
   ratePct: { fontSize: 14, fontWeight: '800' },
   rateTrack: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
   rateFill: { height: '100%', borderRadius: 4 },
+
+  chartsContainer: { paddingHorizontal: 16, marginBottom: 12, gap: 12 },
+  chartCard: {
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    padding: 16,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  chartTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
+  chartSub: { fontSize: 12, color: COLORS.textSecondary, marginBottom: 16 },
+  pieContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
+  emptyChart: { width: 120, height: 120, borderRadius: 60, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
+  emptyChartTxt: { fontSize: 12, color: COLORS.textMuted },
+  legendContainer: { justifyContent: 'center', gap: 10, paddingLeft: 10 },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendDot: { width: 12, height: 12, borderRadius: 6 },
+  legendText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500', width: 50 },
+  legendCount: { fontSize: 14, fontWeight: '800', color: COLORS.text, marginLeft: 4 },
+  lineChartWrapper: { marginLeft: -15, marginTop: 15 },
 
   filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
   filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
