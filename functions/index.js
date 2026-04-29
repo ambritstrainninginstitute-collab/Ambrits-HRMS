@@ -63,18 +63,19 @@ async function getTokensForUser(userId) {
   }
 }
 
-/** Fetch tokens for all users with a specific role */
-async function getTokensForRole(role) {
+/** Fetch tokens for all users with a specific role, optionally excluding a UID */
+async function getTokensForRole(role, excludeUid = null) {
   try {
     const db = getDb();
     const snap = await db.collection('users').where('role', '==', role.toLowerCase()).get();
     const allTokens = [];
-    
+
     for (const doc of snap.docs) {
+      if (excludeUid && doc.id === excludeUid) continue;
       const userTokens = await getTokensForUser(doc.id);
       allTokens.push(...userTokens);
     }
-    
+
     return [...new Set(allTokens)];
   } catch (err) {
     console.error(`Error fetching role tokens for ${role}:`, err);
@@ -203,9 +204,17 @@ exports.onNewChatMessage = onValueCreated('/chats/{conversationId}/messages/{mes
   const body = (msg.text || '').length > 80 ? msg.text.slice(0, 77) + '...' : msg.text;
 
   if (isBroadcast) {
-    const tokens = await getTokensForRole('admin');
-    const filteredTokens = tokens.filter(t => t !== msg.senderToken); 
-    await sendToMany(filteredTokens, { title: 'Broadcast', body }, { type: 'chat', channel: 'chat' });
+    // Notify every employee + every other admin, excluding the sender.
+    const [employeeTokens, adminTokens] = await Promise.all([
+      getTokensForRole('employee', msg.senderId),
+      getTokensForRole('admin', msg.senderId),
+    ]);
+    const tokens = [...new Set([...employeeTokens, ...adminTokens])];
+    await sendToMany(
+      tokens,
+      { title: `📢 ${msg.senderName || 'Announcement'}`, body },
+      { type: 'broadcast', conversationId, channel: 'chat' }
+    );
     return;
   }
 
