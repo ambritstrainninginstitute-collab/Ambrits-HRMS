@@ -295,8 +295,13 @@ function BeaconHero({ checkIn, total, present, late, pending, teamPct, on, onTog
             aria-label={on ? 'Stop beacon' : 'Start beacon'}
           >
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-              <path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+              <path
+                d="M6.5 8 L17.5 16 L12 20 L12 4 L17.5 8 L6.5 16"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
           </button>
         </div>

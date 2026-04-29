@@ -11,16 +11,15 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, Switch, FlatList, StyleSheet,
+  View, Text, FlatList, StyleSheet,
   TouchableOpacity, Alert, RefreshControl,
-  ActivityIndicator, Platform, Animated, ScrollView, AppState, Dimensions
+  ActivityIndicator, Platform, Animated, ScrollView, AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
 
-import { PieChart, LineChart } from 'react-native-gifted-charts';
-import LinearGradient from 'react-native-linear-gradient';
+import Svg, { Circle, Defs, RadialGradient, Stop, G, Path } from 'react-native-svg';
 import { subDays, format } from 'date-fns';
 
 import { useAuth } from '../../context/AuthContext';
@@ -30,8 +29,45 @@ import NotificationService from '../../services/NotificationService';
 import LeaveService from '../../services/LeaveService';
 import SettingsService from '../../services/SettingsService';
 import { firestore } from '../../config/firebase';
-import { COLORS, ATTENDANCE_STATUS, ROLES, COLLECTIONS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDateLong, workStatusColor, workStatusDot, workStatusLabel } from '../../utils/helpers';
+import { ATTENDANCE_STATUS, ROLES, COLLECTIONS } from '../../utils/constants';
+import { formatTime, getTodayKey, workStatusLabel } from '../../utils/helpers';
+
+// ── Design palette (dashboard-only — independent of global COLORS) ─────────
+const D = {
+  bg: '#F6F5F1', bgAlt: '#EFEDE6', card: '#FFFFFF',
+  ink: '#0E0E10', ink2: '#3A3A40', ink3: '#7A7A82',
+  line: '#E2DFD7', cardLine: '#ECEAE3',
+  green: '#2BA974',  greenSoft: '#E5F2EC',
+  orange: '#E8763B', orangeSoft: '#FAEBDD',
+  blue: '#3B6BE5',   blueSoft: '#E1E9FB',
+  violet: '#7A5BD8', violetSoft: '#ECE6FB',
+  red: '#D9434F',    redSoft: '#FADCDF',
+  gray: '#9CA0A6',   graySoft: '#EDEDEE',
+};
+
+// Inline Bluetooth glyph — the classic stylized "B" rune.
+const BeaconIcon = ({ color = '#fff', size = 30 }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+    <Path
+      d="M6.5 8 L17.5 16 L12 20 L12 4 L17.5 8 L6.5 16"
+      stroke={color}
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      fill="none"
+    />
+  </Svg>
+);
+
+// Map an attendance record to a design tone (color + soft bg).
+const toneFor = (record) => {
+  if (record.workStatus === 'on_break')     return { color: D.blue,   soft: D.blueSoft,   label: 'BREAK' };
+  if (record.workStatus === 'client_visit') return { color: D.violet, soft: D.violetSoft, label: 'FIELD' };
+  if (record.workStatus === 'on_leave')     return { color: D.gray,   soft: D.graySoft,   label: 'LEAVE' };
+  if (record.workStatus === 'overtime')     return { color: D.red,    soft: D.redSoft,    label: 'OT' };
+  if (record.status === ATTENDANCE_STATUS.LATE) return { color: D.orange, soft: D.orangeSoft, label: 'LATE' };
+  return { color: D.green, soft: D.greenSoft, label: 'WORKING' };
+};
 
 // Module-level guard — runs the absent check at most once per calendar day
 // per app session (resets to null on app restart).
@@ -63,23 +99,53 @@ const AdminDashboard = () => {
   const [requestBadge, setRequestBadge] = useState(0);
   const [weeklyTrend, setWeeklyTrend]   = useState([]);
 
-  // Pulse animation for beacon indicator
-  const pulse = useRef(new Animated.Value(1)).current;
+  // Beacon ripple animations — two concentric rings, second offset by 700ms.
+  // Each ring drives both scale (0.6 → 2.2) and opacity (0.7 → 0) over 1.4s.
+  const ripple1Scale   = useRef(new Animated.Value(0.6)).current;
+  const ripple1Opacity = useRef(new Animated.Value(0)).current;
+  const ripple2Scale   = useRef(new Animated.Value(0.6)).current;
+  const ripple2Opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    if (beaconOn) {
-      const anim = Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulse, { toValue: 1.4, duration: 800, useNativeDriver: true }),
-          Animated.timing(pulse, { toValue: 1,   duration: 800, useNativeDriver: true }),
-        ])
-      );
-      anim.start();
-      return () => anim.stop();
-    } else {
-      pulse.setValue(1);
+    if (!beaconOn) {
+      ripple1Scale.setValue(0.6); ripple1Opacity.setValue(0);
+      ripple2Scale.setValue(0.6); ripple2Opacity.setValue(0);
+      return;
     }
+    const makeRipple = (scale, opacity, delay) => Animated.loop(
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.parallel([
+          Animated.timing(scale,   { toValue: 2.2, duration: 1400, useNativeDriver: true }),
+          Animated.sequence([
+            Animated.timing(opacity, { toValue: 0.7, duration: 0,    useNativeDriver: true }),
+            Animated.timing(opacity, { toValue: 0,   duration: 1400, useNativeDriver: true }),
+          ]),
+        ]),
+        Animated.timing(scale, { toValue: 0.6, duration: 0, useNativeDriver: true }),
+      ])
+    );
+    const a = makeRipple(ripple1Scale, ripple1Opacity, 0);
+    const b = makeRipple(ripple2Scale, ripple2Opacity, 700);
+    a.start(); b.start();
+    return () => { a.stop(); b.stop(); };
   }, [beaconOn]);
+
+  // Bar-rise animation for the 7-day pulse — animates each bar's fill height
+  // from 0 → 1, staggered by index.
+  const barAnims = useRef(Array.from({ length: 7 }, () => new Animated.Value(0))).current;
+  useEffect(() => {
+    if (!weeklyTrend.length) return;
+    const animations = weeklyTrend.map((_, i) =>
+      Animated.timing(barAnims[i], {
+        toValue: 1,
+        duration: 600,
+        delay: i * 50,
+        useNativeDriver: false, // animating height
+      })
+    );
+    Animated.parallel(animations).start();
+  }, [weeklyTrend.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Request badge + admin leave-request notification ─────────────────
   // subscribeAllRequests is used here (instead of subscribePendingCount) so we
@@ -356,15 +422,12 @@ const AdminDashboard = () => {
 
   // ── Render each attendance record ────────────────────────────────────
   const renderRecord = ({ item }) => {
-    const isPresent = item.status === ATTENDANCE_STATUS.PRESENT;
     const isLate    = item.status === ATTENDANCE_STATUS.LATE;
-    const dotColor  = isPresent ? COLORS.success : isLate ? COLORS.warning : COLORS.error;
-    const bgColor   = isPresent ? COLORS.successLight : isLate ? COLORS.warningLight : COLORS.errorLight;
+    const tone      = toneFor(item);
     const duration  = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
     const stillIn   = !item.checkOutTime;
+    const empCode   = employeeMap[item.employeeId]?.employeeId ?? item.employeeId ?? '—';
     const wStatus   = item.workStatus ?? null;
-    const wColor    = workStatusColor(wStatus);
-    const wDot      = workStatusDot(wStatus);
 
     return (
       <TouchableOpacity
@@ -376,82 +439,113 @@ const AdminDashboard = () => {
         })}
         activeOpacity={0.8}
       >
-        <View style={[styles.recordLeftBar, { backgroundColor: dotColor }]} />
+        <View style={[styles.recordLeftBar, { backgroundColor: tone.color }]} />
         <View style={styles.recordBody}>
           <View style={styles.recordTopRow}>
             <View style={styles.recordNameRow}>
-              <Text style={styles.recordStatusDot}>{wDot}</Text>
-              <Text style={styles.recordName}>{item.employeeName ?? '—'}</Text>
+              <View style={[styles.recordDot, { backgroundColor: tone.color }]} />
+              <Text style={styles.recordName} numberOfLines={1}>{item.employeeName ?? '—'}</Text>
+              <Text style={styles.recordIdInline}>ID: {empCode}</Text>
             </View>
-            <View style={{ flexDirection: 'row', gap: 6 }}>
+            <View style={styles.recordTagRow}>
               {wStatus && (
-                <View style={[styles.badge, { backgroundColor: wColor + '20' }]}>
-                  <Text style={[styles.badgeText, { color: wColor }]}>
+                <View style={[styles.tagPill, { backgroundColor: tone.soft }]}>
+                  <Text style={[styles.tagPillTxt, { color: tone.color }]}>
                     {workStatusLabel(wStatus).toUpperCase()}
                   </Text>
                 </View>
               )}
-              <View style={[styles.badge, { backgroundColor: bgColor }]}>
-                <Text style={[styles.badgeText, { color: dotColor }]}>
-                  {item.status?.toUpperCase() ?? '—'}
-                </Text>
-              </View>
+              {isLate && (
+                <View style={[styles.tagPill, { backgroundColor: D.orangeSoft }]}>
+                  <Text style={[styles.tagPillTxt, { color: D.orange }]}>LATE</Text>
+                </View>
+              )}
             </View>
           </View>
-          <Text style={styles.recordId}>ID: {employeeMap[item.employeeId]?.employeeId ?? item.employeeId ?? '—'}</Text>
+
           <View style={styles.recordTimesRow}>
             <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>In</Text>
-              <Text style={[styles.recordTimeVal, { color: COLORS.success }]}>
+              <Text style={styles.recordTimeLbl}>IN</Text>
+              <Text style={[styles.recordTimeVal, { color: D.green }]}>
                 {formatTime(item.checkInTime)}
               </Text>
             </View>
             <View style={styles.timeDivider} />
             <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>Out</Text>
-              <Text style={styles.recordTimeVal}>
+              <Text style={styles.recordTimeLbl}>OUT</Text>
+              <Text style={[styles.recordTimeVal, { color: D.ink }]}>
                 {stillIn ? 'Still in' : formatTime(item.checkOutTime)}
               </Text>
             </View>
-            {duration && (
-              <>
-                <View style={styles.timeDivider} />
-                <View style={styles.recordTimeItem}>
-                  <Text style={styles.recordTimeLbl}>Duration</Text>
-                  <Text style={[styles.recordTimeVal, { color: COLORS.primary }]}>{duration}</Text>
-                </View>
-              </>
-            )}
+            <View style={styles.timeDivider} />
+            <View style={styles.recordTimeItem}>
+              <Text style={styles.recordTimeLbl}>DURATION</Text>
+              <Text style={[styles.recordTimeVal, { color: D.blue }]}>
+                {duration ?? '—'}
+              </Text>
+            </View>
           </View>
         </View>
       </TouchableOpacity>
     );
   };
 
+  // ── Aggregates ───────────────────────────────────────────────────────
   const totalCheckedIn = records.length;
+  const presentCount   = records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
+  const lateCount      = records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
+  const pendingCount   = Math.max(0, totalEmployees - totalCheckedIn);
   const attendanceRate = totalEmployees > 0 ? Math.round(totalCheckedIn / totalEmployees * 100) : 0;
 
-  // Chart Data Preparation
-  const workingCount = records.filter(r => r.workStatus === 'working' || (!r.workStatus && !r.checkOutTime)).length;
-  const breakCount   = records.filter(r => r.workStatus === 'on_break').length;
-  const clientCount  = records.filter(r => r.workStatus === 'client_visit').length;
-  const leftCount    = records.filter(r => !!r.checkOutTime).length;
+  // Spectrum / legend buckets (working = default for checked-in employees with no specific status)
+  const breakCount    = records.filter(r => r.workStatus === 'on_break').length;
+  const fieldCount    = records.filter(r => r.workStatus === 'client_visit').length;
+  const leaveCount    = records.filter(r => r.workStatus === 'on_leave').length;
+  const workingCount  = records.filter(r =>
+    !r.checkOutTime && r.workStatus !== 'on_break' && r.workStatus !== 'client_visit' && r.workStatus !== 'on_leave'
+  ).length;
+  const absentCount   = pendingCount;
+  const spectrum = [
+    { key: 'working', count: workingCount, color: D.green,  label: 'Working' },
+    { key: 'field',   count: fieldCount,   color: D.violet, label: 'Field'   },
+    { key: 'break',   count: breakCount,   color: D.blue,   label: 'Break'   },
+    { key: 'late',    count: lateCount,    color: D.orange, label: 'Late'    },
+    { key: 'leave',   count: leaveCount,   color: D.gray,   label: 'Leave'   },
+    { key: 'absent',  count: absentCount,  color: D.red,    label: 'Absent'  },
+  ];
 
-  const pieData = [
-    { value: workingCount, color: COLORS.success, text: workingCount > 0 ? String(workingCount) : '' },
-    { value: breakCount,   color: COLORS.warning, text: breakCount > 0 ? String(breakCount) : '' },
-    { value: clientCount,  color: COLORS.primary, text: clientCount > 0 ? String(clientCount) : '' },
-    { value: leftCount,    color: COLORS.textMuted, text: leftCount > 0 ? String(leftCount) : '' },
-  ].filter(d => d.value > 0);
+  // Yesterday's total (for "vs yesterday" delta) — second-to-last entry in weeklyTrend.
+  const yesterdayTotal = weeklyTrend.length >= 2 ? weeklyTrend[weeklyTrend.length - 2].value : 0;
+  const deltaPct = yesterdayTotal > 0
+    ? Math.round(((totalCheckedIn - yesterdayTotal) / yesterdayTotal) * 100)
+    : null;
 
-  const hasPieData = pieData.length > 0;
+  // 7-day pulse — average attendance %
+  const avgPct = weeklyTrend.length && totalEmployees > 0
+    ? Math.round(
+        weeklyTrend.reduce((sum, d) => sum + d.value, 0) /
+        (weeklyTrend.length * totalEmployees) * 100,
+      )
+    : 0;
+  const pulseMax = Math.max(1, ...weeklyTrend.map(d => d.value));
+  const todayKey = getTodayKey();
 
-  const lineDataPresent = weeklyTrend.map(d => ({ value: d.present, label: d.label }));
-  const lineDataLate    = weeklyTrend.map(d => ({ value: d.late, label: d.label }));
+  // Beacon hero — concentric SVG geometry. The decorative SVG sits behind the
+  // hero content at 0.5 opacity, sized 380×380 (square so circles aren't
+  // squashed). It's positioned absolute and clipped by the card's overflow.
+  const HERO_SIZE = 380;
+
+  // Today's status — ring math (84×84, r=36, track + fill via dasharray)
+  const RING_R = 36;
+  const RING_C = 2 * Math.PI * RING_R;
+  const ringFill = RING_C * (attendanceRate / 100);
+
+  // Header date in the format "Tuesday · 28 Apr 2026"
+  const headerDate = format(new Date(), 'EEEE · dd MMM yyyy');
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
+      {/* Header — kept the same structure (avatar + greeting + bell badge) */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.navigate('Profile')} activeOpacity={0.8} style={styles.headerProfileBtn}>
           <View style={styles.headerAvatar}>
@@ -459,11 +553,10 @@ const AdminDashboard = () => {
               {(profile?.name ?? 'A').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()}
             </Text>
           </View>
-          <Text style={styles.headerProfileLabel}>Profile</Text>
         </TouchableOpacity>
         <View style={{ flex: 1, marginLeft: 12 }}>
           <Text style={styles.greeting}>Good day, {profile?.name?.split(' ')[0] ?? 'Admin'}</Text>
-          <Text style={styles.dateText}>{formatDateLong(getTodayKey())}</Text>
+          <Text style={styles.dateText}>{headerDate}</Text>
         </View>
         <TouchableOpacity
           style={styles.bellBtn}
@@ -485,167 +578,215 @@ const AdminDashboard = () => {
         renderItem={renderRecord}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={COLORS.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={D.green} />
         }
         ListHeaderComponent={
           <>
-            {/* Beacon Toggle Card */}
-            <View style={[styles.beaconCard, beaconOn && styles.beaconCardActive]}>
-              <View style={styles.beaconLeft}>
-                <View style={styles.beaconIconWrap}>
-                  <Animated.View
-                    style={[
-                      styles.beaconPulse,
-                      { transform: [{ scale: pulse }], backgroundColor: beaconOn ? COLORS.success + '40' : 'transparent' },
-                    ]}
-                  />
-                  <View style={[styles.beaconDot, { backgroundColor: beaconOn ? COLORS.success : COLORS.textMuted }]} />
-                </View>
+            {/* ─── Section 1: Beacon hero ─────────────────────────── */}
+            <View style={styles.heroCard}>
+              {/* Decorative concentric circles + radial gradient */}
+              <View pointerEvents="none" style={styles.heroSvgWrap}>
+                <Svg width={HERO_SIZE} height={HERO_SIZE} viewBox="0 0 380 380">
+                  <Defs>
+                    <RadialGradient id="heroGrad" cx="50%" cy="50%" r="50%">
+                      <Stop offset="0%"   stopColor={D.green} stopOpacity="0.18" />
+                      <Stop offset="100%" stopColor={D.green} stopOpacity="0" />
+                    </RadialGradient>
+                  </Defs>
+                  <G>
+                    <Circle cx="190" cy="190" r="180" stroke={D.line} strokeWidth="1" fill="url(#heroGrad)" />
+                    <Circle cx="190" cy="190" r="130" stroke={D.line} strokeWidth="1" fill="none" />
+                    <Circle cx="190" cy="190" r="80"  stroke={D.line} strokeWidth="1" fill="none" />
+                  </G>
+                </Svg>
+              </View>
+
+              <View style={styles.heroRow}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.beaconTitle}>Attendance Beacon</Text>
-                  <Text style={styles.beaconSub}>
-                    {beaconLoading ? 'Please wait…'
-                      : beaconOn ? 'Broadcasting — employees can check in'
-                      : 'Beacon is OFF — tap to activate'}
+                  <Text style={styles.heroLabel}>ATTENDANCE BEACON</Text>
+                  <View style={styles.heroNumRow}>
+                    <Text style={styles.heroNum}>{totalCheckedIn}</Text>
+                    <Text style={styles.heroNumDen}>/{totalEmployees || 0}</Text>
+                  </View>
+                  <Text style={styles.heroSub}>
+                    checked in · <Text style={styles.heroSubPct}>{attendanceRate}% of team active</Text>
                   </Text>
                 </View>
-              </View>
-              {beaconLoading
-                ? <ActivityIndicator color={COLORS.primary} />
-                : <Switch
-                    value={beaconOn}
-                    onValueChange={toggleBeacon}
-                    trackColor={{ false: COLORS.border, true: COLORS.success }}
-                    thumbColor={COLORS.white}
-                  />
-              }
-            </View>
 
-            {/* Stats Row */}
-            <View style={styles.statsRow}>
-              {[
-                { label: 'Present', value: records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length, color: COLORS.success, bg: COLORS.successLight, filter: 'present_today' },
-                { label: 'Late',    value: records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length,    color: COLORS.warning, bg: COLORS.warningLight, filter: 'late_today' },
-                { label: 'Total',   value: totalEmployees,                                              color: COLORS.primary, bg: COLORS.primaryLight, filter: 'all' },
-              ].map(s => (
+                {/* Beacon button + ripples */}
                 <TouchableOpacity
-                  key={s.label}
-                  style={[styles.statCard, { backgroundColor: s.bg }]}
-                  onPress={() => navigation.navigate('Employees', { initialFilter: s.filter })}
-                  activeOpacity={0.75}
+                  activeOpacity={0.85}
+                  disabled={beaconLoading}
+                  onPress={() => toggleBeacon(!beaconOn)}
+                  style={styles.beaconBtnWrap}
                 >
-                  <Text style={[styles.statValue, { color: s.color }]}>{s.value}</Text>
-                  <Text style={[styles.statLabel, { color: s.color }]}>{s.label}</Text>
-                  <Text style={[styles.statTap, { color: s.color }]}>tap to view ›</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Attendance Rate Bar */}
-            {totalEmployees > 0 && (
-              <View style={styles.rateCard}>
-                <View style={styles.rateHeader}>
-                  <Text style={styles.rateTxt}>
-                    {totalCheckedIn}/{totalEmployees} checked in today
-                  </Text>
-                  <Text style={[styles.ratePct, { color: attendanceRate >= 80 ? COLORS.success : COLORS.warning }]}>
-                    {attendanceRate}%
-                  </Text>
-                </View>
-                <View style={styles.rateTrack}>
-                  <View style={[styles.rateFill, {
-                    width: `${attendanceRate}%`,
-                    backgroundColor: attendanceRate >= 80 ? COLORS.success : COLORS.warning,
+                  <Animated.View style={[styles.beaconRipple, {
+                    backgroundColor: beaconOn ? D.green : 'transparent',
+                    opacity: ripple1Opacity,
+                    transform: [{ scale: ripple1Scale }],
                   }]} />
-                </View>
-              </View>
-            )}
-
-            {/* Visual Insights */}
-            <View style={styles.chartsContainer}>
-              {/* Today's Breakdown Pie Chart */}
-              <View style={styles.chartCard}>
-                <Text style={styles.chartTitle}>Today's Status</Text>
-                <View style={styles.pieContainer}>
-                  {hasPieData ? (
-                    <PieChart
-                      data={pieData}
-                      donut
-                      showText
-                      textColor={COLORS.white}
-                      radius={60}
-                      innerRadius={40}
-                      textSize={12}
-                      innerCircleColor={COLORS.card}
-                      centerLabelComponent={() => {
-                        return (
-                          <View style={{justifyContent: 'center', alignItems: 'center'}}>
-                            <Text style={{fontSize: 22, fontWeight: 'bold', color: COLORS.text}}>{totalCheckedIn}</Text>
-                            <Text style={{fontSize: 10, color: COLORS.textSecondary}}>Total</Text>
-                          </View>
-                        );
-                      }}
-                    />
-                  ) : (
-                    <View style={styles.emptyChart}>
-                      <Text style={styles.emptyChartTxt}>No data yet</Text>
-                    </View>
-                  )}
-                  
-                  {/* Legend */}
-                  <View style={styles.legendContainer}>
-                    {[
-                      {label: 'Working', color: COLORS.success, count: workingCount},
-                      {label: 'Break', color: COLORS.warning, count: breakCount},
-                      {label: 'Client', color: COLORS.primary, count: clientCount},
-                      {label: 'Left', color: COLORS.textMuted, count: leftCount},
-                    ].map((item, i) => item.count > 0 && (
-                      <View key={i} style={styles.legendItem}>
-                        <View style={[styles.legendDot, {backgroundColor: item.color}]} />
-                        <Text style={styles.legendText}>{item.label}</Text>
-                      </View>
-                    ))}
+                  <Animated.View style={[styles.beaconRipple, {
+                    backgroundColor: beaconOn ? D.green : 'transparent',
+                    opacity: ripple2Opacity,
+                    transform: [{ scale: ripple2Scale }],
+                  }]} />
+                  <View style={[styles.beaconBtn, { backgroundColor: beaconOn ? D.green : D.bgAlt }]}>
+                    {beaconLoading
+                      ? <ActivityIndicator color={beaconOn ? '#fff' : D.ink} />
+                      : <BeaconIcon color={beaconOn ? '#fff' : D.ink2} size={30} />
+                    }
                   </View>
-                </View>
+                </TouchableOpacity>
               </View>
 
-              {/* Weekly Trend Line Chart */}
-              {weeklyTrend.length > 0 && (
-                <View style={styles.chartCard}>
-                  <Text style={styles.chartTitle}>7-Day Trend</Text>
-                  <Text style={styles.chartSub}>Present vs Late Arrivals</Text>
-                  <View style={styles.lineChartWrapper}>
-                    <LineChart
-                      data={lineDataPresent}
-                      data2={lineDataLate}
-                      height={140}
-                      width={Dimensions.get('window').width - 80}
-                      spacing={40}
-                      initialSpacing={10}
-                      color1={COLORS.success}
-                      color2={COLORS.warning}
-                      textColor1={COLORS.success}
-                      dataPointsHeight={6}
-                      dataPointsWidth={6}
-                      dataPointsColor1={COLORS.success}
-                      dataPointsColor2={COLORS.warning}
-                      textShiftY={-5}
-                      textFontSize={10}
-                      thickness={3}
-                      hideRules
-                      hideYAxisText
-                      yAxisColor={COLORS.border}
-                      xAxisColor={COLORS.border}
-                      curved
-                      animateOnDataChange
-                      animationDuration={1000}
-                    />
-                  </View>
+              {/* Segmented progress */}
+              <View style={styles.segTrack}>
+                {totalEmployees > 0 && (
+                  <>
+                    <View style={{ flex: presentCount, backgroundColor: D.green }} />
+                    <View style={{ flex: lateCount,    backgroundColor: D.orange }} />
+                    <View style={{ flex: pendingCount, backgroundColor: D.bgAlt }} />
+                  </>
+                )}
+              </View>
+
+              <View style={styles.segLegendRow}>
+                <View style={styles.segLegendItem}>
+                  <View style={[styles.segDot, { backgroundColor: D.green }]} />
+                  <Text style={styles.segLegendTxt}>Present {presentCount}</Text>
                 </View>
-              )}
+                <View style={styles.segLegendItem}>
+                  <View style={[styles.segDot, { backgroundColor: D.orange }]} />
+                  <Text style={styles.segLegendTxt}>Late {lateCount}</Text>
+                </View>
+                <View style={styles.segLegendItem}>
+                  <View style={[styles.segDot, { backgroundColor: D.ink3 }]} />
+                  <Text style={styles.segLegendTxt}>Pending {pendingCount}</Text>
+                </View>
+              </View>
             </View>
 
-            {/* Filter Bar */}
+            {/* ─── Section 2: Today's status ─────────────────────── */}
+            <View style={styles.card}>
+              <View style={styles.statusRow}>
+                {/* 84x84 ring */}
+                <View style={styles.ringWrap}>
+                  <Svg width={84} height={84} viewBox="0 0 84 84" style={{ transform: [{ rotate: '-90deg' }] }}>
+                    <Circle cx="42" cy="42" r={RING_R} stroke={D.bgAlt} strokeWidth="8" fill="none" />
+                    <Circle
+                      cx="42" cy="42" r={RING_R}
+                      stroke={D.green} strokeWidth="8" fill="none"
+                      strokeLinecap="round"
+                      strokeDasharray={`${ringFill} ${RING_C}`}
+                    />
+                  </Svg>
+                  <View style={styles.ringInner} pointerEvents="none">
+                    <Text style={styles.ringPct}>{attendanceRate}%</Text>
+                    <Text style={styles.ringSubLbl}>ACTIVE</Text>
+                  </View>
+                </View>
+
+                <View style={{ flex: 1, marginLeft: 16 }}>
+                  <Text style={styles.kicker}>TODAY'S STATUS</Text>
+                  <View style={styles.statusNumRow}>
+                    <Text style={styles.statusNum}>{totalCheckedIn}</Text>
+                    <Text style={styles.statusNumDen}>/{totalEmployees || 0}</Text>
+                    {deltaPct !== null && (
+                      <Text style={[styles.statusDelta, { color: deltaPct >= 0 ? D.green : D.red }]}>
+                        {deltaPct >= 0 ? '↑' : '↓'}{Math.abs(deltaPct)}%
+                      </Text>
+                    )}
+                  </View>
+                  <Text style={styles.statusVs}>vs yesterday at this hour</Text>
+                </View>
+              </View>
+
+              {/* Spectrum bar */}
+              <View style={styles.spectrumRow}>
+                {spectrum.map((s, i) => (
+                  <View
+                    key={s.key}
+                    style={{
+                      flex: Math.max(s.count, 0.001),
+                      backgroundColor: s.count > 0 ? s.color : D.bgAlt,
+                      marginLeft: i === 0 ? 0 : 2,
+                      borderRadius: 2,
+                      height: 8,
+                    }}
+                  />
+                ))}
+              </View>
+
+              {/* Legend chips */}
+              <View style={styles.legendWrap}>
+                {spectrum.map(s => (
+                  <View key={s.key} style={styles.legendChip}>
+                    <View style={[styles.legendSquare, { backgroundColor: s.color }]} />
+                    <Text style={styles.legendChipTxt}>{s.label} {s.count}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            {/* ─── Section 3: 7-day pulse ────────────────────────── */}
+            <View style={styles.card}>
+              <View style={styles.pulseHeadRow}>
+                <View>
+                  <Text style={styles.cardTitle}>7-day pulse</Text>
+                  <Text style={styles.cardSub}>Avg. attendance {avgPct}%</Text>
+                </View>
+                <View style={styles.pulseLegendRow}>
+                  <View style={[styles.legendSquare, { backgroundColor: D.green }]} />
+                  <Text style={styles.legendChipTxt}>present</Text>
+                  <View style={[styles.legendSquare, { backgroundColor: D.orange, marginLeft: 10 }]} />
+                  <Text style={styles.legendChipTxt}>late</Text>
+                </View>
+              </View>
+
+              <View style={styles.pulseBarsRow}>
+                {weeklyTrend.map((d, i) => {
+                  const ratio   = d.value / pulseMax;
+                  const isToday = d.dateKey === todayKey;
+                  const lateRatio = d.value > 0 ? d.late / d.value : 0;
+                  return (
+                    <View key={d.dateKey} style={styles.pulseCol}>
+                      <View style={[styles.pulseTrack, isToday && styles.pulseTrackToday]}>
+                        <Animated.View
+                          style={{
+                            position: 'absolute',
+                            left: 0, right: 0, bottom: 0,
+                            height: barAnims[i].interpolate({
+                              inputRange: [0, 1],
+                              outputRange: ['0%', `${ratio * 100}%`],
+                            }),
+                            backgroundColor: D.green,
+                            opacity: 0.85,
+                            borderTopLeftRadius: 4,
+                            borderTopRightRadius: 4,
+                          }}
+                        >
+                          {lateRatio > 0 && (
+                            <View
+                              style={{
+                                position: 'absolute',
+                                top: 0, left: 0, right: 0,
+                                height: `${Math.min(lateRatio * 100, 100)}%`,
+                                backgroundColor: D.orange,
+                                borderTopLeftRadius: 4,
+                                borderTopRightRadius: 4,
+                              }}
+                            />
+                          )}
+                        </Animated.View>
+                      </View>
+                      <Text style={[styles.pulseLbl, isToday && styles.pulseLblToday]}>{d.label}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+
+            {/* ─── Section 4: Filters ────────────────────────────── */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
@@ -672,7 +813,9 @@ const AdminDashboard = () => {
             {/* List Header */}
             <View style={styles.listHeader}>
               <Text style={styles.sectionTitle}>Today's Attendance</Text>
-              <Text style={styles.sectionSub}>{filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''}</Text>
+              <Text style={styles.sectionSub}>
+                {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''}
+              </Text>
             </View>
           </>
         }
@@ -692,207 +835,270 @@ const AdminDashboard = () => {
   );
 };
 
+// Tabular numerals for crisp aligned figures throughout the dashboard.
+const TAB_NUMS = { fontVariant: ['tabular-nums'] };
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: D.bg },
 
+  // ── Header ─────────────────────────────────────────────────────────
   header: {
-    backgroundColor: COLORS.card,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
+    backgroundColor: D.bg,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
   },
-  headerProfileBtn: {
-    alignItems: 'center',
-    gap: 2,
-  },
+  headerProfileBtn: { alignItems: 'center' },
   headerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 36, height: 36, borderRadius: 18,
+    backgroundColor: D.blueSoft,
+    alignItems: 'center', justifyContent: 'center',
   },
-  headerAvatarText: { fontSize: 15, fontWeight: '700', color: COLORS.white },
-  headerProfileLabel: { fontSize: 10, color: COLORS.primary, fontWeight: '600' },
-  greeting: { fontSize: 18, fontWeight: '700', color: COLORS.text },
-  dateText: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
-  bellBtn: { padding: 6, position: 'relative' },
-  bellIcon: { fontSize: 24 },
+  headerAvatarText: { fontSize: 13, fontWeight: '700', color: D.blue },
+  greeting:  { fontSize: 16, fontWeight: '700', color: D.ink },
+  dateText:  { fontSize: 12, color: D.ink3, marginTop: 2 },
+  bellBtn:   { padding: 6, position: 'relative' },
+  bellIcon:  { fontSize: 22 },
   bellBadge: {
-    position: 'absolute',
-    top: 2,
-    right: 2,
-    backgroundColor: COLORS.error,
-    borderRadius: 9,
-    minWidth: 18,
-    height: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
+    position: 'absolute', top: 0, right: 0,
+    backgroundColor: D.red,
+    borderRadius: 10, minWidth: 22, height: 18,
+    alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 5,
   },
-  bellBadgeTxt: { fontSize: 10, fontWeight: '700', color: COLORS.white },
+  bellBadgeTxt: { fontSize: 10, fontWeight: '800', color: '#fff', ...TAB_NUMS },
 
-  listContent: { paddingBottom: 32 },
+  listContent: { paddingBottom: 40 },
 
-  beaconCard: {
-    marginHorizontal: 16,
-    marginTop: 16,
+  // ── Generic card ───────────────────────────────────────────────────
+  card: {
+    marginHorizontal: 14,
     marginBottom: 12,
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
+    backgroundColor: D.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: D.cardLine,
     padding: 16,
+    overflow: 'hidden',
+  },
+  cardTitle: { fontSize: 13, fontWeight: '700', color: D.ink },
+  cardSub:   { fontSize: 11, color: D.ink3, marginTop: 2 },
+  kicker:    { fontSize: 9, fontWeight: '700', color: D.ink3, letterSpacing: 0.6, textTransform: 'uppercase' },
+
+  // ── Section 1: Beacon hero ────────────────────────────────────────
+  heroCard: {
+    marginHorizontal: 14,
+    marginTop: 4,
+    marginBottom: 12,
+    backgroundColor: D.card,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: D.cardLine,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    overflow: 'hidden',
+  },
+  heroSvgWrap: {
+    position: 'absolute',
+    top: -90, right: -120,
+    opacity: 0.5,
+  },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  heroLabel: { fontSize: 9, fontWeight: '700', color: D.ink3, letterSpacing: 0.6, textTransform: 'uppercase' },
+  heroNumRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 6 },
+  heroNum: { fontSize: 56, fontWeight: '800', color: D.ink, letterSpacing: -2, lineHeight: 60, ...TAB_NUMS },
+  heroNumDen: { fontSize: 32, fontWeight: '700', color: D.ink3, letterSpacing: -1, marginLeft: 2, marginBottom: 6, ...TAB_NUMS },
+  heroSub: { fontSize: 12, color: D.ink3, marginTop: 4 },
+  heroSubPct: { color: D.green, fontWeight: '700' },
+
+  beaconBtnWrap: {
+    width: 64, height: 64,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  beaconRipple: {
+    position: 'absolute',
+    width: 64, height: 64, borderRadius: 32,
+  },
+  beaconBtn: {
+    width: 64, height: 64, borderRadius: 32,
+    alignItems: 'center', justifyContent: 'center',
+  },
+
+  segTrack: {
+    flexDirection: 'row',
+    height: 6, marginTop: 14,
+    backgroundColor: D.bgAlt,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  segLegendRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  segLegendItem: { flexDirection: 'row', alignItems: 'center' },
+  segDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
+  segLegendTxt: { fontSize: 11, color: D.ink2, ...TAB_NUMS },
+
+  // ── Section 2: Today's status ─────────────────────────────────────
+  statusRow: { flexDirection: 'row', alignItems: 'center' },
+  ringWrap: {
+    width: 84, height: 84,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  ringInner: {
+    position: 'absolute',
+    width: 84, height: 84,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  ringPct: { fontSize: 22, fontWeight: '700', color: D.ink, ...TAB_NUMS },
+  ringSubLbl: { fontSize: 9, fontWeight: '700', color: D.ink3, letterSpacing: 0.6, marginTop: 1 },
+
+  statusNumRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 4 },
+  statusNum:    { fontSize: 26, fontWeight: '800', color: D.ink, letterSpacing: -1, lineHeight: 30, ...TAB_NUMS },
+  statusNumDen: { fontSize: 16, fontWeight: '700', color: D.ink3, marginLeft: 2, marginBottom: 2, ...TAB_NUMS },
+  statusDelta:  { fontSize: 12, fontWeight: '700', marginLeft: 8, marginBottom: 4, ...TAB_NUMS },
+  statusVs:     { fontSize: 11, color: D.ink3, marginTop: 2 },
+
+  spectrumRow: { flexDirection: 'row', height: 8, marginTop: 14 },
+
+  legendWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginTop: 10,
+  },
+  legendChip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: COLORS.border,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    marginRight: 12,
+    marginTop: 4,
   },
-  beaconCardActive: { borderColor: COLORS.success },
-  beaconLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 12 },
-  beaconIconWrap: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  beaconPulse: { position: 'absolute', width: 36, height: 36, borderRadius: 18 },
-  beaconDot: { width: 14, height: 14, borderRadius: 7 },
-  beaconTitle: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  beaconSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 3, flexShrink: 1 },
+  legendSquare: { width: 8, height: 8, borderRadius: 2, marginRight: 5 },
+  legendChipTxt: { fontSize: 11, color: D.ink2, ...TAB_NUMS },
 
-  statsRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 12, gap: 8 },
-  statCard: {
-    flex: 1,
-    borderRadius: 14,
-    paddingVertical: 14,
-    alignItems: 'center',
+  // ── Section 3: 7-day pulse ────────────────────────────────────────
+  pulseHeadRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 10,
   },
-  statValue: { fontSize: 26, fontWeight: '800' },
-  statLabel: { fontSize: 10, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3 },
-  statTap: { fontSize: 9, fontWeight: '500', marginTop: 4, opacity: 0.6 },
-
-  rateCard: {
-    marginHorizontal: 16,
-    marginBottom: 12,
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 14,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+  pulseLegendRow: { flexDirection: 'row', alignItems: 'center' },
+  pulseBarsRow: { flexDirection: 'row', alignItems: 'flex-end', height: 110 },
+  pulseCol: { flex: 1, marginHorizontal: 4, alignItems: 'center' },
+  pulseTrack: {
+    width: '100%',
+    height: 90,
+    backgroundColor: D.greenSoft,
+    borderRadius: 6,
+    overflow: 'hidden',
   },
-  rateHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
-  rateTxt: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
-  ratePct: { fontSize: 14, fontWeight: '800' },
-  rateTrack: { height: 8, backgroundColor: COLORS.border, borderRadius: 4, overflow: 'hidden' },
-  rateFill: { height: '100%', borderRadius: 4 },
-
-  chartsContainer: { paddingHorizontal: 16, marginBottom: 12, gap: 12 },
-  chartCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 14,
-    padding: 16,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+  pulseTrackToday: {
+    borderWidth: 1.5,
+    borderColor: D.green,
   },
-  chartTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
-  chartSub: { fontSize: 12, color: COLORS.textSecondary, marginBottom: 16 },
-  pieContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around' },
-  emptyChart: { width: 120, height: 120, borderRadius: 60, backgroundColor: COLORS.background, justifyContent: 'center', alignItems: 'center' },
-  emptyChartTxt: { fontSize: 12, color: COLORS.textMuted },
-  legendContainer: { justifyContent: 'center', gap: 8 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '500' },
-  lineChartWrapper: { marginLeft: -10, marginTop: 10 },
+  pulseLbl: { fontSize: 10, color: D.ink3, marginTop: 6 },
+  pulseLblToday: { color: D.ink, fontWeight: '700' },
 
+  // ── Filters ───────────────────────────────────────────────────────
   filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
-  filterBarContent: { paddingHorizontal: 16, paddingVertical: 8, gap: 8, flexDirection: 'row', alignItems: 'center' },
+  filterBarContent: {
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   filterPill: {
     paddingHorizontal: 14,
     paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: COLORS.card,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    borderRadius: 999,
+    backgroundColor: D.card,
+    borderWidth: 1,
+    borderColor: D.line,
+    marginRight: 8,
   },
   filterPillActive: {
-    backgroundColor: COLORS.primary,
-    borderColor: COLORS.primary,
+    backgroundColor: D.blue,
+    borderColor: D.blue,
   },
-  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
-  filterPillTxtActive: { color: COLORS.white },
+  filterPillTxt: { fontSize: 12, fontWeight: '600', color: D.ink2 },
+  filterPillTxtActive: { color: '#fff' },
 
+  // ── List ─────────────────────────────────────────────────────────
   listHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
+    marginTop: 8,
     marginBottom: 8,
   },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  sectionSub: { fontSize: 13, color: COLORS.textSecondary },
+  sectionTitle: { fontSize: 14, fontWeight: '700', color: D.ink },
+  sectionSub:   { fontSize: 11, color: D.ink3, ...TAB_NUMS },
 
   recordCard: {
     flexDirection: 'row',
-    backgroundColor: COLORS.card,
+    backgroundColor: D.card,
     borderRadius: 14,
-    marginHorizontal: 16,
+    borderWidth: 1,
+    borderColor: D.cardLine,
+    marginHorizontal: 14,
     marginBottom: 10,
     overflow: 'hidden',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    position: 'relative',
   },
-  recordLeftBar: { width: 4 },
-  recordBody: { flex: 1, padding: 14 },
-  recordTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  recordLeftBar: {
+    position: 'absolute',
+    top: 0, bottom: 0, left: 0,
+    width: 4,
+  },
+  recordBody: { flex: 1, paddingVertical: 12, paddingHorizontal: 14, paddingLeft: 16 },
+  recordTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
   recordNameRow: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 },
-  recordStatusDot: { fontSize: 12, marginRight: 6 },
-  recordName: { fontSize: 15, fontWeight: '700', color: COLORS.text, flex: 1 },
-  recordId: { fontSize: 12, color: COLORS.textSecondary, marginBottom: 10 },
-
-  badge: {
-    borderRadius: 20,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    alignSelf: 'flex-start',
+  recordDot:  { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
+  recordName: { fontSize: 14, fontWeight: '700', color: D.ink, flexShrink: 1 },
+  recordIdInline: {
+    marginLeft: 8,
+    fontSize: 10,
+    color: D.ink3,
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }),
+    ...TAB_NUMS,
   },
-  badgeText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
+  recordTagRow: { flexDirection: 'row' },
+  tagPill: {
+    paddingHorizontal: 8, paddingVertical: 3,
+    borderRadius: 999,
+    marginLeft: 4,
+  },
+  tagPillTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
 
   recordTimesRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    paddingTop: 10,
+    borderTopColor: D.line,
+    borderStyle: 'dashed',
+    paddingTop: 8,
   },
-  recordTimeItem: { flex: 1, alignItems: 'center' },
-  timeDivider: { width: 1, height: 28, backgroundColor: COLORS.border },
-  recordTimeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
-  recordTimeVal: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+  recordTimeItem: { flex: 1, alignItems: 'flex-start', paddingHorizontal: 6 },
+  timeDivider:    { width: 1, backgroundColor: D.line, alignSelf: 'stretch', marginHorizontal: 4 },
+  recordTimeLbl:  { fontSize: 9, color: D.ink3, letterSpacing: 0.5, marginBottom: 4 },
+  recordTimeVal:  { fontSize: 14, fontWeight: '700', ...TAB_NUMS },
 
-  empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyIcon: { fontSize: 40, marginBottom: 12 },
-  emptyText: { fontSize: 16, fontWeight: '700', color: COLORS.textSecondary, textAlign: 'center' },
-  emptyHint: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
+  empty: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 32 },
+  emptyIcon: { fontSize: 36, marginBottom: 10 },
+  emptyText: { fontSize: 14, fontWeight: '700', color: D.ink2, textAlign: 'center' },
+  emptyHint: { fontSize: 12, color: D.ink3, marginTop: 6, textAlign: 'center' },
 });
 
 export default AdminDashboard;
