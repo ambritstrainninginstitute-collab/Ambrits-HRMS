@@ -23,6 +23,7 @@
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
+  AndroidStyle,
 } from '@notifee/react-native';
 import { messaging, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../utils/constants';
@@ -282,22 +283,44 @@ class NotificationService {
    * @param {string} senderName   — display name of the sender
    * @param {string} messageText  — the message text (truncated if long)
    * @param {string} conversationId — used to deduplicate notifications
+   * @param {object} extra        — optional { isBroadcast }
    */
-  async notifyChatMessage(senderName, messageText, conversationId) {
+  async notifyChatMessage(senderName, messageText, conversationId, extra = {}) {
     try {
-      const body = messageText.length > 80
-        ? messageText.slice(0, 77) + '...'
-        : messageText;
+      const isBroadcast = !!extra.isBroadcast;
+      const cleanSender = (senderName || 'New message').replace(/^[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]\s*/u, '');
+      const title = isBroadcast ? `${cleanSender} — Announcement` : cleanSender;
+
+      const trimmed = (messageText || '').trim();
+      const body = !trimmed
+        ? 'Sent a message'
+        : trimmed.length > 140 ? trimmed.slice(0, 137) + '…' : trimmed;
+
       await notifee.displayNotification({
         id:    `chat_${conversationId}`,   // same ID per conv → replaces, no spam
-        title: `💬 ${senderName}`,
+        title,
         body,
+        data: {
+          type: 'chat',
+          conversationId,
+          isBroadcast: isBroadcast ? '1' : '0',
+          senderName: cleanSender,
+        },
         android: {
-          channelId:   CHANNEL_CHAT,
-          smallIcon:   'ic_launcher',
-          color:       '#2563EB',
-          pressAction: { id: 'default' },
-          importance:  AndroidImportance.HIGH,
+          channelId:        CHANNEL_CHAT,
+          smallIcon:        'ic_launcher',
+          largeIcon:        'ic_launcher',
+          circularLargeIcon: true,
+          color:            isBroadcast ? '#7C3AED' : '#2563EB',
+          showTimestamp:    true,
+          groupId:          'chat_messages',
+          subText:          isBroadcast ? 'Announcement' : 'Message',
+          style:            { type: AndroidStyle.BIGTEXT, text: body },
+          pressAction: {
+            id:           'open_chat',
+            launchActivity: 'default',
+          },
+          importance:       AndroidImportance.HIGH,
         },
       });
     } catch (err) {

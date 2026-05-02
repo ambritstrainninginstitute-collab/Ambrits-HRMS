@@ -2,19 +2,33 @@ import React, { useEffect } from 'react';
 import { StatusBar } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import notifee from '@notifee/react-native';
+import notifee, { EventType } from '@notifee/react-native';
 import { AuthProvider } from './context/AuthContext';
-import AppNavigator from './navigation/AppNavigator';
+import AppNavigator, { navigationRef, navigateToChatNotification } from './navigation/AppNavigator';
 import SettingsService from './services/SettingsService';
 import { onNotifeeBackgroundEvent } from './services/NotifeeBackgroundHandler';
 import { COLORS } from './utils/constants';
 
+const handleNotifeeEvent = ({ type, detail }) => {
+  // Existing background/shift-end behaviour stays intact.
+  onNotifeeBackgroundEvent({ type, detail });
+
+  if (type === EventType.PRESS && detail?.notification?.data?.type === 'chat') {
+    navigateToChatNotification(detail.notification.data);
+  }
+};
+
 const App = () => {
   useEffect(() => {
-    // Foreground handler: same logic as the background handler so that
-    // shift-end / deadline Firestore writes happen even when the app is open
-    // (the setTimeout-based timers in EmployeeDashboard are kept as a fallback).
-    const unsubNotifee = notifee.onForegroundEvent(onNotifeeBackgroundEvent);
+    const unsubNotifee = notifee.onForegroundEvent(handleNotifeeEvent);
+
+    // Cold-start: app was launched by tapping a notification while killed.
+    notifee.getInitialNotification().then(initial => {
+      if (initial?.notification?.data?.type === 'chat') {
+        // Wait a tick for the navigation tree to mount before navigating.
+        setTimeout(() => navigateToChatNotification(initial.notification.data), 600);
+      }
+    }).catch(() => {});
 
     return () => {
       unsubNotifee();
@@ -24,7 +38,7 @@ const App = () => {
     <SafeAreaProvider>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
       <AuthProvider>
-        <NavigationContainer>
+        <NavigationContainer ref={navigationRef}>
           <AppNavigator />
         </NavigationContainer>
       </AuthProvider>

@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { activeChatConvId } from '../../navigation/AppNavigator';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
+import { database } from '../../config/firebase';
 import ChatService from '../../services/ChatService';
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -129,11 +130,28 @@ const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress }) =>
 
 // ── Message Info Modal (admin broadcast only) ─────────────────────────
 
-const MessageInfoModal = ({ visible, messageId, allMessages, employees, onClose }) => {
-  const message = useMemo(
+const MessageInfoModal = ({ visible, conversationId, messageId, allMessages, employees, onClose }) => {
+  // Seed from the parent's snapshot so the preview text shows immediately.
+  const seedMessage = useMemo(
     () => allMessages.find(m => m.id === messageId),
     [allMessages, messageId]
   );
+
+  // Live readBy: subscribe directly to this specific message in RTDB so the
+  // counters and per-employee status update the moment an employee opens the
+  // chat — independent of the parent ChatScreen's listener / re-render cycle.
+  const [liveMessage, setLiveMessage] = useState(null);
+  useEffect(() => {
+    if (!visible || !conversationId || !messageId) return;
+    const ref = database().ref(`/chats/${conversationId}/messages/${messageId}`);
+    const handler = snap => setLiveMessage(snap.val());
+    ref.on('value', handler);
+    return () => ref.off('value', handler);
+  }, [visible, conversationId, messageId]);
+
+  const message = liveMessage
+    ? { id: messageId, ...liveMessage }
+    : seedMessage;
 
   if (!message) return null;
 
@@ -145,8 +163,12 @@ const MessageInfoModal = ({ visible, messageId, allMessages, employees, onClose 
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <Pressable style={miStyles.overlay} onPress={onClose}>
-        <Pressable style={miStyles.sheet} onPress={() => {}}>
+      <View style={miStyles.overlay}>
+        {/* Backdrop sits BEHIND the sheet so taps inside the sheet (and scroll
+            gestures) aren't swallowed by a wrapping Pressable. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+
+        <View style={miStyles.sheet}>
           <View style={miStyles.handle} />
           <Text style={miStyles.title}>Message Info</Text>
 
@@ -174,14 +196,20 @@ const MessageInfoModal = ({ visible, messageId, allMessages, employees, onClose 
           </View>
 
           {/* Employee list */}
-          <ScrollView style={miStyles.list} showsVerticalScrollIndicator={false}>
-            {employees.length === 0 && (
+          <FlatList
+            style={miStyles.list}
+            data={employees}
+            keyExtractor={(item) => item.id}
+            showsVerticalScrollIndicator
+            nestedScrollEnabled
+            contentContainerStyle={{ paddingBottom: 8 }}
+            ListEmptyComponent={
               <Text style={miStyles.emptyHint}>No employees found</Text>
-            )}
-            {employees.map(emp => {
+            }
+            renderItem={({ item: emp }) => {
               const hasRead = readByUids.has(emp.id);
               return (
-                <View key={emp.id} style={miStyles.empRow}>
+                <View style={miStyles.empRow}>
                   <View style={[miStyles.empAvatar, { backgroundColor: avatarBg(emp.name) }]}>
                     <Text style={miStyles.empAvatarText}>{getInitials(emp.name)}</Text>
                   </View>
@@ -193,10 +221,10 @@ const MessageInfoModal = ({ visible, messageId, allMessages, employees, onClose 
                   </View>
                 </View>
               );
-            })}
-          </ScrollView>
-        </Pressable>
-      </Pressable>
+            }}
+          />
+        </View>
+      </View>
     </Modal>
   );
 };
@@ -372,6 +400,7 @@ export default function ChatScreen() {
       {/* Message Info Modal */}
       <MessageInfoModal
         visible={showMsgInfo}
+        conversationId={conversationId}
         messageId={selectedMsgId}
         allMessages={messages}
         employees={infoEmployees}
@@ -501,6 +530,10 @@ const miStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 32,
     elevation: 20,
+    // Bound the sheet so the inner FlatList has a finite area to scroll in;
+    // without this the list grows to fit its content and the user can't reach
+    // entries beyond the visible window.
+    maxHeight: '85%',
   },
   handle:   { width: 40, height: 4, borderRadius: 2, backgroundColor: '#E2E8F0', alignSelf: 'center', marginBottom: 16 },
   title:    { fontSize: 18, fontWeight: '800', color: '#1E293B', marginBottom: 12 },
@@ -518,7 +551,9 @@ const miStyles = StyleSheet.create({
   statNum:    { fontSize: 22, fontWeight: '800', marginBottom: 2 },
   statLabel:  { fontSize: 11, color: '#64748B', fontWeight: '600' },
   statDivider:{ width: 1, height: 36, backgroundColor: '#E2E8F0', marginHorizontal: 4 },
-  list:       { maxHeight: 340 },
+  // flexShrink so the FlatList shares vertical space with the preview/stats
+  // and stops at the sheet's maxHeight, becoming scrollable when needed.
+  list:       { flexShrink: 1 },
   empRow:     { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   empAvatar:  { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
   empAvatarText: { color: '#fff', fontWeight: '700', fontSize: 13 },

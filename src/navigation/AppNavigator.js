@@ -2,12 +2,55 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, View, Text, TouchableOpacity } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNavigationContainerRef } from '@react-navigation/native';
 
 import { useAuth } from '../context/AuthContext';
 import { COLORS, ROLES } from '../utils/constants';
 import LeaveService from '../services/LeaveService';
 import ChatService from '../services/ChatService';
 import NotificationService from '../services/NotificationService';
+
+// Shared navigation ref — used by notifee press handlers to deep-link
+// into the chat section when a notification is tapped.
+export const navigationRef = createNavigationContainerRef();
+
+/**
+ * Deep-link from a tapped chat notification.
+ * Sends the user to the Conversations tab (the "message section"); for the
+ * broadcast channel we have enough data to push straight into the Chat screen.
+ */
+export function navigateToChatNotification(data) {
+  if (!navigationRef.isReady() || !data) return;
+  const { conversationId, isBroadcast, senderName } = data;
+  const broadcast = isBroadcast === '1' || isBroadcast === true;
+
+  // Pick the right top-level stack based on which one is currently mounted.
+  const rootState = navigationRef.getRootState();
+  const root = rootState?.routes?.[rootState.index ?? 0]?.name;
+
+  if (!root || (root !== 'AdminApp' && root !== 'EmployeeApp')) return;
+
+  const tabsScreen = root === 'AdminApp' ? 'AdminTabs' : 'EmployeeTabs';
+
+  // Always land on the Messages tab first — guarantees the user sees their
+  // inbox even if the deeper push fails for any reason.
+  navigationRef.navigate(root, {
+    screen: tabsScreen,
+    params: { screen: 'Conversations' },
+  });
+
+  if (broadcast && conversationId === 'broadcast') {
+    navigationRef.navigate(root, {
+      screen: 'Chat',
+      params: {
+        conversationId: 'broadcast',
+        otherName:      senderName || 'Announcements',
+        isBroadcast:    true,
+        isReadOnly:     root === 'EmployeeApp',
+      },
+    });
+  }
+}
 
 // Auth screens
 import LoginScreen from '../screens/auth/LoginScreen';
@@ -135,9 +178,10 @@ function useChatNotifications(userId) {
       if (activeChatConvId.current === 'broadcast') return;
 
       NotificationService.notifyChatMessage(
-        `📢 ${latest.senderName || 'Announcement'}`,
+        latest.senderName || 'Announcement',
         latest.text,
         'broadcast',
+        { isBroadcast: true },
       );
     });
     rtdbUnsubs.push(broadcastUnsub);
