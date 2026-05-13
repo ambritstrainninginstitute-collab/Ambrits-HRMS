@@ -1,11 +1,13 @@
 {
   "rules": {
-    "messages": {
+    "chats": {
       "$conversationId": {
-        ".read":  "auth != null",
-        ".write": "auth != null",
-        "$messageId": {
-          ".validate": "newData.hasChildren(['text', 'senderId', 'senderName', 'timestamp'])"
+        "messages": {
+          ".read":  "auth != null",
+          ".write": "auth != null",
+          "$messageId": {
+            ".validate": "newData.hasChildren(['text', 'senderId', 'senderName', 'timestamp'])"
+          }
         }
       }
     }

@@ -31,7 +31,7 @@ import { database, firestore, functions } from '../config/firebase';
 import { httpsCallable } from 'firebase/functions';
 
 const CONV_COLLECTION      = 'conversations';
-const MSGS_RTDB_PREFIX     = 'messages';
+const MSGS_RTDB_PREFIX     = 'chats';
 const BROADCAST_CHANNEL_ID = 'broadcast';
 
 class ChatService {
@@ -76,7 +76,7 @@ class ChatService {
 
   subscribeToMessages(conversationId, callback) {
     const msgsRef = dbQuery(
-      dbRef(database, `${MSGS_RTDB_PREFIX}/${conversationId}`),
+      dbRef(database, `${MSGS_RTDB_PREFIX}/${conversationId}/messages`),
       orderByChild('timestamp'),
       limitToLast(100),
     );
@@ -124,7 +124,7 @@ class ChatService {
 
   async sendMessage(conversationId, senderId, senderName, text) {
     // Write to Realtime DB for fast delivery
-    await push(dbRef(database, `${MSGS_RTDB_PREFIX}/${conversationId}`), {
+    await push(dbRef(database, `${MSGS_RTDB_PREFIX}/${conversationId}/messages`), {
       senderId,
       senderName,
       text,
@@ -201,7 +201,7 @@ class ChatService {
     // 2. RTDB updates (crucial for "Message Info" stats)
     const rtdbPromise = (async () => {
       try {
-        const msgsRef = dbRef(database, `messages/${conversationId}`);
+        const msgsRef = dbRef(database, `chats/${conversationId}/messages`);
         const q = dbQuery(msgsRef, orderByChild('timestamp'), limitToLast(100));
         const snap = await get(q);
 
@@ -211,7 +211,7 @@ class ChatService {
         snap.forEach((child) => {
           const val = child.val();
           if (!val.readBy?.[userId]) {
-            updates[`messages/${conversationId}/${child.key}/readBy/${userId}`] = true;
+            updates[`chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
           }
         });
 
