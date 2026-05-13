@@ -95,7 +95,7 @@ export default function AdminSettingsScreen({ onBack }) {
     if (!window.confirm(`Force checkout ${selectedIds.size} employee(s)? This cannot be undone.`)) return;
     setSubmitting(true);
     try {
-      await AttendanceService.forceCheckoutEmployees([...selectedIds]);
+      await AttendanceService.forceCheckoutEmployees([...selectedIds], getTodayKey());
       toast.success(`${selectedIds.size} employee(s) checked out.`);
       setModalOpen(false);
     } catch { toast.error('Force checkout failed.'); }
@@ -243,9 +243,17 @@ export default function AdminSettingsScreen({ onBack }) {
                         {isSel && <span style={{ color: '#fff', fontSize: 12 }}>✓</span>}
                       </div>
                       <div style={{ flex: 1 }}>
-                        <div style={{ fontWeight: 600, fontSize: 14 }}>{rec.userName || rec.employeeName || '—'}</div>
+                        <div style={{ fontWeight: 600, fontSize: 14 }}>{rec.employeeName || rec.userName || rec.employeeId || '—'}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                          Checked in {rec.checkInTimeMs ? new Date(rec.checkInTimeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                          Checked in {
+                            rec.checkInTimeMs
+                              ? new Date(rec.checkInTimeMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                              : rec.checkInTime?.toDate
+                                ? rec.checkInTime.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                : rec.checkInTime
+                                  ? new Date(rec.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                                  : '—'
+                          }
                         </div>
                       </div>
                     </div>

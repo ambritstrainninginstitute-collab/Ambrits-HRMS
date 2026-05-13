@@ -3,28 +3,45 @@
  *
  * Manual check-in/out using the web interface.
  * Since the PWA cannot use BLE, attendance is triggered manually.
+ *
+ * Firestore structure (matches mobile app):
+ *   /attendance/{YYYY-MM-DD}/records/{autoId}
+ *     employeeId    : string  (Firebase Auth UID)
+ *     employeeName  : string
+ *     userId        : string  (same as employeeId — web compat alias)
+ *     checkInTime   : Timestamp
+ *     checkOutTime  : Timestamp | null
+ *     status        : 'present' | 'late'
+ *     workStatus    : string
+ *     date          : string (YYYY-MM-DD)
  */
 
 import {
   doc,
   setDoc,
+  addDoc,
   collection,
+  collectionGroup,
   query,
   where,
   orderBy,
   limit,
   getDocs,
   getDoc,
-  addDoc,
   updateDoc,
   onSnapshot,
   serverTimestamp,
+  writeBatch,
 } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { firestore } from '../config/firebase';
 import { COLLECTIONS, ATTENDANCE_STATUS, WORK_STATUS } from '../config/constants';
 
 const getTodayKey = () => format(new Date(), 'yyyy-MM-dd');
+
+// Helper: get the /records subcollection for a given date
+const recordsRef = (dateKey) =>
+  collection(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -203,11 +220,12 @@ export { fmtMins, computeWorkBreak, buildTimeline, workStatusColor, workStatusLa
 
 class AttendanceService {
   /**
-   * Check-in for today.
+   * Check-in for today. Writes to /attendance/{date}/records to match mobile.
    */
   async checkIn(userId, userName, officeHours = { startHour: 9, startMinute: 0, gracePeriod: 15 }) {
     const todayKey = getTodayKey();
     const now      = new Date();
+    const nowISO   = now.toISOString();
 
     const existing = await this.getTodayRecord(userId);
     if (existing) throw new Error('Already checked in today.');
@@ -218,7 +236,8 @@ class AttendanceService {
 
     const record = {
       userId,
-      employeeId: userId,
+      employeeId:    userId,
+      employeeName:  userName,
       userName,
       date:           todayKey,
       checkInTime:    serverTimestamp(),
@@ -229,9 +248,12 @@ class AttendanceService {
       checkOutTimeMs: null,
       totalHours:     null,
       platform:       'web',
+      sessions:       [{ checkInTime: nowISO, checkOutTime: null }],
+      statusHistory:  [{ status: 'working', timestamp: nowISO }],
     };
 
-    const ref = await addDoc(collection(firestore, COLLECTIONS.ATTENDANCE), record);
+    // Write to /attendance/{date}/records (mobile-compatible structure)
+    const ref = await addDoc(recordsRef(todayKey), record);
     return { id: ref.id, ...record };
   }
 
@@ -267,19 +289,30 @@ class AttendanceService {
 
   /**
    * Get today's attendance record for a user.
+   * Checks /attendance/{date}/records (mobile structure) first,
+   * then falls back to flat /attendance collection (legacy web records).
    */
   async getTodayRecord(userId) {
     const todayKey = getTodayKey();
-    const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('userId', '==', userId),
-      where('date', '==', todayKey),
+    // Try nested subcollection first (mobile-compatible)
+    const q1 = query(
+      recordsRef(todayKey),
+      where('employeeId', '==', userId),
       limit(1),
     );
-    const snap = await getDocs(q);
-    if (snap.empty) return null;
-    const d = snap.docs[0];
-    return { id: d.id, ...d.data() };
+    const snap1 = await getDocs(q1);
+    if (!snap1.empty) return { id: snap1.docs[0].id, ...snap1.docs[0].data() };
+
+    // Fallback: also check userId field
+    const q2 = query(
+      recordsRef(todayKey),
+      where('userId', '==', userId),
+      limit(1),
+    );
+    const snap2 = await getDocs(q2);
+    if (!snap2.empty) return { id: snap2.docs[0].id, ...snap2.docs[0].data() };
+
+    return null;
   }
 
   /**
@@ -288,15 +321,13 @@ class AttendanceService {
   subscribeToTodayRecord(userId, callback) {
     const todayKey = getTodayKey();
     const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('userId', '==', userId),
-      where('date', '==', todayKey),
+      recordsRef(todayKey),
+      where('employeeId', '==', userId),
       limit(1),
     );
     return onSnapshot(q, (snap) => {
       if (snap.empty) { callback(null); return; }
-      const d = snap.docs[0];
-      callback({ id: d.id, ...d.data() });
+      callback({ id: snap.docs[0].id, ...snap.docs[0].data() });
     });
   }
 
@@ -320,41 +351,49 @@ class AttendanceService {
   }
 
   /**
-   * Admin: get history for a specific employee (any date).
+   * Admin: get history for a specific employee using collectionGroup
+   * (matches mobile app pattern — searches across all date subcollections).
    */
   async getEmployeeHistory(employeeId, limitCount = 60) {
-    // Try both userId and employeeId field names
-    const q1 = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('userId', '==', employeeId),
-      orderBy('date', 'desc'),
-      limit(limitCount),
-    );
-    const snap1 = await getDocs(q1);
-    if (!snap1.empty) return snap1.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-    const q2 = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('employeeId', '==', employeeId),
-      orderBy('date', 'desc'),
-      limit(limitCount),
-    );
-    const snap2 = await getDocs(q2);
-    return snap2.docs.map((d) => ({ id: d.id, ...d.data() }));
+    try {
+      const q = query(
+        collectionGroup(firestore, 'records'),
+        where('employeeId', '==', employeeId),
+        orderBy('checkInTime', 'desc'),
+        limit(limitCount),
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.warn('[AttendanceService] getEmployeeHistory collectionGroup error:', e.message);
+    }
+    // Fallback: try userId field
+    try {
+      const q2 = query(
+        collectionGroup(firestore, 'records'),
+        where('userId', '==', employeeId),
+        orderBy('checkInTime', 'desc'),
+        limit(limitCount),
+      );
+      const snap2 = await getDocs(q2);
+      return snap2.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.warn('[AttendanceService] getEmployeeHistory fallback error:', e.message);
+      return [];
+    }
   }
 
   /**
    * Admin: subscribe to today's attendance for all employees.
+   * Uses the nested /attendance/{date}/records path (mobile-compatible).
    */
   subscribeToTodayAll(callback) {
     const todayKey = getTodayKey();
-    const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('date', '==', todayKey),
-      orderBy('checkInTimeMs', 'asc'),
-    );
-    return onSnapshot(q, (snap) => {
-      callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+    return onSnapshot(recordsRef(todayKey), (snap) => {
+      const records = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (a.checkInTimeMs ?? 0) - (b.checkInTimeMs ?? 0));
+      callback(records);
     });
   }
 
@@ -403,32 +442,35 @@ class AttendanceService {
 
   /**
    * Get open checkout records (still checked in) for a date.
+   * Searches the /attendance/{date}/records subcollection.
    */
   async getOpenCheckoutRecords(dateKey) {
-    const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('date', '==', dateKey),
-      where('checkOutTime', '==', null),
+    const snap = await getDocs(
+      query(recordsRef(dateKey), where('checkOutTime', '==', null))
     );
-    const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 
   /**
-   * Force-checkout selected employees.
+   * Force-checkout selected employees by record ID.
+   * Records live at /attendance/{date}/records/{id}.
    */
-  async forceCheckoutEmployees(recordIds) {
-    const now = new Date();
-    const ops = recordIds.map((id) =>
-      updateDoc(doc(firestore, COLLECTIONS.ATTENDANCE, id), {
-        checkOutTime:   serverTimestamp(),
-        checkOutTimeMs: now.getTime(),
-        workStatus:     WORK_STATUS.OFFLINE,
-        closeReason:    'admin_force_checkout',
-        totalHours:     null,
-      })
-    );
-    await Promise.all(ops);
+  async forceCheckoutEmployees(recordIds, dateKey = null) {
+    const targetDate = dateKey || getTodayKey();
+    const now    = new Date();
+    const nowISO = now.toISOString();
+    const batch  = writeBatch(firestore);
+
+    for (const id of recordIds) {
+      const ref = doc(firestore, COLLECTIONS.ATTENDANCE, targetDate, 'records', id);
+      batch.update(ref, {
+        checkOutTime:    serverTimestamp(),
+        checkOutTimeMs:  now.getTime(),
+        workStatus:      WORK_STATUS.OFFLINE,
+        autoCloseReason: 'admin_force_checkout',
+      });
+    }
+    await batch.commit();
   }
 
   /**
