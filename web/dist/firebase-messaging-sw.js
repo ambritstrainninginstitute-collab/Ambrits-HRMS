@@ -15,13 +15,13 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-  apiKey:            'AIzaSy8NCh-srEPeruNzhAqkz_IrxzsbcBgQuLI',
-  authDomain:        'attendance-app-982d8.firebaseapp.com',
-  projectId:         'attendance-app-982d8',
-  storageBucket:     'attendance-app-982d8.firebasestorage.app',
-  messagingSenderId: '157352217728',
-  appId:             '1:157352217728:web:8a45cc4da67c904bf6ea65',
-  databaseURL:       'https://attendance-app-982d8-default-rtdb.firebaseio.com',
+  apiKey:            'AIzaSyDkb5ypDDKTVdfP0SQ8ODk9MC4u2jui2sY',
+  authDomain:        'ambrits-attendance.firebaseapp.com',
+  projectId:         'ambrits-attendance',
+  storageBucket:     'ambrits-attendance.firebasestorage.app',
+  messagingSenderId: '847313092876',
+  appId:             '1:847313092876:web:3108606c923cce6adf8929',
+  databaseURL:       'https://ambrits-attendance-default-rtdb.firebaseio.com',
 });
 
 const messaging = firebase.messaging();

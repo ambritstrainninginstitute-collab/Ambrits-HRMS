@@ -3,7 +3,7 @@
  *
  * HOW TO GET YOUR WEB APP CONFIG:
  *  1. Go to Firebase Console → https://console.firebase.google.com
- *  2. Select project "attendance-app-982d8"
+ *  2. Select project "ambrits-attendance"
  *  3. Project Settings (gear icon) → "Your apps" section
  *  4. Click "Add app" → Web (</>)
  *  5. Register app name (e.g. "Attendance PWA")
@@ -18,13 +18,13 @@
  * ENVIRONMENT VARIABLES:
  *  Create web/.env file (never commit this file) with:
  *
- *  VITE_FIREBASE_API_KEY=AIzaSyBaawl25g9st1_yRRmspX8Kknx7qQSaH6M
- *  VITE_FIREBASE_AUTH_DOMAIN=attendance-app-982d8.firebaseapp.com
- *  VITE_FIREBASE_PROJECT_ID=attendance-app-982d8
- *  VITE_FIREBASE_STORAGE_BUCKET=attendance-app-982d8.firebasestorage.app
- *  VITE_FIREBASE_MESSAGING_SENDER_ID=157352217728
+ *  VITE_FIREBASE_API_KEY=<your-web-api-key>
+ *  VITE_FIREBASE_AUTH_DOMAIN=ambrits-attendance.firebaseapp.com
+ *  VITE_FIREBASE_PROJECT_ID=ambrits-attendance
+ *  VITE_FIREBASE_STORAGE_BUCKET=ambrits-attendance.firebasestorage.app
+ *  VITE_FIREBASE_MESSAGING_SENDER_ID=847313092876
  *  VITE_FIREBASE_APP_ID=<your-web-app-id-from-firebase-console>
- *  VITE_FIREBASE_DATABASE_URL=https://attendance-app-982d8-default-rtdb.firebaseio.com
+ *  VITE_FIREBASE_DATABASE_URL=https://ambrits-attendance-default-rtdb.firebaseio.com
  *  VITE_VAPID_KEY=<your-vapid-key-from-firebase-console>
  */
 
@@ -36,16 +36,16 @@ import { getMessaging, isSupported } from 'firebase/messaging';
 import { getFunctions } from 'firebase/functions';
 
 const firebaseConfig = {
-  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSyBNCh-srEPeruNzhAqkz_IrxzsbcBpQuLI',
-  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN        || 'attendance-app-982d8.firebaseapp.com',
-  projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID         || 'attendance-app-982d8',
-  storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET     || 'attendance-app-982d8.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '157352217728',
-  appId:             import.meta.env.VITE_FIREBASE_APP_ID             || '1:157352217728:web:8a45cc4da67c904bf6ea65',
-  databaseURL:       import.meta.env.VITE_FIREBASE_DATABASE_URL       || 'https://attendance-app-982d8-default-rtdb.firebaseio.com',
+  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSyDkb5ypDDKTVdfP0SQ8ODk9MC4u2jui2sY',
+  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN        || 'ambrits-attendance.firebaseapp.com',
+  projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID         || 'ambrits-attendance',
+  storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET     || 'ambrits-attendance.firebasestorage.app',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '847313092876',
+  appId:             import.meta.env.VITE_FIREBASE_APP_ID             || '1:847313092876:web:3108606c923cce6adf8929',
+  databaseURL:       import.meta.env.VITE_FIREBASE_DATABASE_URL       || 'https://ambrits-attendance-default-rtdb.firebaseio.com',
 };
 
-export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || 'REPLACE_WITH_VAPID_KEY';
+export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || 'BNW8Qu4lblBFO3Kv_gNDHj7sX_nzXNUuLEjnWCKlGWlD5u31X4W0jUMx8-LSL74roHvO-kfdlOj3VwL-gZif8l4';
 
 const app = initializeApp(firebaseConfig);
 
