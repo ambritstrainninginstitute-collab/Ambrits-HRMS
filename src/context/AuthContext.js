@@ -138,10 +138,7 @@ export const AuthProvider = ({ children }) => {
   // Creates a new user account without signing out the current admin.
   // Uses the Firebase Auth REST API so the client session is unaffected.
   const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
-    const API_KEY = auth().app?.options?.apiKey;
-    if (!API_KEY) {
-      throw new Error('Firebase API key is missing from app configuration.');
-    }
+    const API_KEY = 'AIzaSyDkb5ypDDKTVdfP0SQ8ODk9MC4u2jui2sY';
     const response = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
       {
