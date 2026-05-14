@@ -92,7 +92,12 @@ export default function RequestsScreen() {
   const pendingCount = requests.filter((r) => r.status === 'pending').length;
 
   const handleResolve = async (requestId, status) => {
-    const remark = remarks[requestId] ?? '';
+    const remark = (remarks[requestId] ?? '').trim();
+    if (status === 'rejected' && !remark) {
+      toast.error('Please provide a reason for rejection.');
+      setExpandedId(requestId); // Ensure remark field is visible/highlighted
+      return;
+    }
     setResolvingId(requestId + status);
     try {
       await LeaveService.resolveRequest(requestId, status, remark);
@@ -308,29 +313,21 @@ function RequestCard({ req, expanded, remark, onRemark, onToggle, onApprove, onR
         {/* Inline actions for pending */}
         {isPending && (
           <>
-            {/* Remark toggle */}
-            {!expanded ? (
-              <button onClick={onToggle}
-                style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 10 }}>
-                + Add remark (optional)
-              </button>
-            ) : (
-              <div style={{ marginBottom: 10 }}>
-                <textarea
-                  className="input"
-                  value={remark}
-                  onChange={(e) => onRemark(e.target.value)}
-                  placeholder="Admin remark (optional)..."
-                  rows={2}
-                  style={{ resize: 'none', fontSize: 13 }}
-                  onClick={(e) => e.stopPropagation()}
-                />
-                <button onClick={onToggle}
-                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 12, fontWeight: 600, cursor: 'pointer', padding: '4px 0' }}>
-                  Hide remark
-                </button>
-              </div>
-            )}
+            {/* Remark (Mandatory for rejection) */}
+            <div style={{ marginBottom: 12 }}>
+              <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>
+                Admin Remark {remark === '' && <span style={{ color: '#DC2626' }}>(Required for rejection)</span>}
+              </label>
+              <textarea
+                className="input"
+                value={remark}
+                onChange={(e) => onRemark(e.target.value)}
+                placeholder="Enter reason for approval or rejection..."
+                rows={2}
+                style={{ resize: 'none', fontSize: 13, borderColor: (resolving && !remark) ? '#DC2626' : 'var(--border)' }}
+                onClick={(e) => e.stopPropagation()}
+              />
+            </div>
 
             {/* Approve / Reject */}
             <div style={{ display: 'flex', gap: 10 }}>

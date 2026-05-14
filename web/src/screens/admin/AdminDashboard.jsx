@@ -214,22 +214,23 @@ export default function AdminDashboard() {
           </div>
         ) : (
           filtered.map((rec) => {
-            const emp = employees[rec.userId] || employees[rec.employeeId] || {};
+            // Try mapping by UID (userId or employeeId)
+            const empData = employees[rec.userId] || employees[rec.employeeId] || {};
             return (
               <AttendanceCard
                 key={rec.id}
                 record={rec}
-                empData={emp}
+                empData={empData}
                 onClick={() => navigate('/employee-detail', {
                   state: {
                     employee: {
                       id:         rec.userId || rec.employeeId,
-                      name:       rec.userName || emp.name || '—',
-                      email:      emp.email      || '',
-                      phone:      emp.phone      || '',
-                      jobTitle:   emp.jobTitle   || '',
-                      department: emp.department || '',
-                      role:       emp.role       || 'employee',
+                      name:       rec.userName || rec.employeeName || empData.name || '—',
+                      email:      empData.email      || '',
+                      phone:      empData.phone      || '',
+                      jobTitle:   empData.jobTitle   || '',
+                      department: empData.department || '',
+                      role:       empData.role       || 'employee',
                     },
                   },
                 })}
@@ -481,8 +482,8 @@ function AttendanceCard({ record, empData, onClick }) {
   const checkIn  = record.checkInTimeMs  ? format(new Date(record.checkInTimeMs),  'h:mm a') : '—';
   const checkOut = record.checkOutTimeMs ? format(new Date(record.checkOutTimeMs), 'h:mm a') : 'Still in';
   const dur      = AttendanceService.getDuration(record.checkInTimeMs, record.checkOutTimeMs);
-  const name     = record.userName || empData?.name || '—';
-  const empId    = empData?.employeeId || record.employeeId || record.userId || '—';
+  const name     = record.userName || record.employeeName || empData?.name || '—';
+  const empId    = empData?.employeeId || (record.employeeId?.length > 15 ? null : record.employeeId) || '—';
 
   const wsLabel =
     wStatus === 'working'      ? 'WORKING' :

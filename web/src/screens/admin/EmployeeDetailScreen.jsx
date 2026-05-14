@@ -47,6 +47,14 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
   const [adminRemark,  setAdminRemark]  = useState('');
   const [verifying,    setVerifying]    = useState(false);
 
+  // Attendance correction modal
+  const [correctModal, setCorrectModal] = useState(null); // record being corrected
+  const [correctHour,  setCorrectHour]  = useState('06');
+  const [correctMin,   setCorrectMin]   = useState('00');
+  const [correctAmPm,  setCorrectAmPm]  = useState('PM');
+  const [correctReason,setCorrectReason]= useState('');
+  const [correcting,   setCorrecting]   = useState(false);
+
   useEffect(() => {
     AttendanceService.getOfficeSettings().then(setGlobalSettings).catch(() => {});
   }, []);
@@ -67,19 +75,65 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
     return { present, late, onLeave, rate };
   }, [records]);
 
+  const handleCorrect = async () => {
+    if (!correctModal || !correctReason.trim()) {
+      toast.error('Please provide a reason for correction.');
+      return;
+    }
+    setCorrecting(true);
+    try {
+      const dateStr = correctModal.date; // YYYY-MM-DD
+      const hr = parseInt(correctHour);
+      const min = parseInt(correctMin);
+      const h24 = correctAmPm === 'PM' ? (hr === 12 ? 12 : hr + 12) : (hr === 12 ? 0 : hr);
+
+      const newOut = new Date(`${dateStr}T${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`);
+      const checkInMs = correctModal.checkInTimeMs || (correctModal.checkInTime?.toDate ? correctModal.checkInTime.toDate().getTime() : new Date(correctModal.checkInTime).getTime());
+      const diffMs = newOut.getTime() - checkInMs;
+      const totalHrs = parseFloat((diffMs / (1000 * 60 * 60)).toFixed(2));
+
+      const ref = doc(firestore, 'attendance', correctModal.date, 'records', correctModal.id);
+      await updateDoc(ref, {
+        checkOutTime:   newOut,
+        checkOutTimeMs: newOut.getTime(),
+        totalHours:     totalHrs,
+        workStatus:     'offline',
+        correctedAt:    serverTimestamp(),
+        correctedBy:    adminProfile?.id,
+        correctionReason: correctReason,
+        missedCheckoutStatus: 'corrected',
+      });
+
+      toast.success('Attendance corrected.');
+      setCorrectModal(null);
+      setCorrectReason('');
+      // Refresh records
+      AttendanceService.getEmployeeHistory(employee.id, 90).then(setRecords).catch(() => {});
+    } catch (err) {
+      toast.error(err.message || 'Correction failed.');
+    } finally {
+      setCorrecting(false);
+    }
+  };
+
   const handleVerify = async (action) => {
     if (!verifyModal) return;
+    if (action === 'reject') {
+      // Switch to correction mode
+      setCorrectModal(verifyModal);
+      setVerifyModal(null);
+      return;
+    }
     setVerifying(true);
     try {
-      const ref = doc(firestore, 'attendance', verifyModal.id);
+      const ref = doc(firestore, 'attendance', verifyModal.date, 'records', verifyModal.id);
       await updateDoc(ref, {
-        missedCheckoutStatus: action === 'approve' ? 'approved' : 'corrected',
-        missedCheckoutAction: action,
+        missedCheckoutStatus: 'approved',
         adminRemark:          adminRemark || null,
         verifiedAt:           serverTimestamp(),
         verifiedBy:           adminProfile?.id,
       });
-      toast.success(action === 'approve' ? 'Checkout time approved.' : 'Checkout time corrected.');
+      toast.success('Checkout time approved.');
       setVerifyModal(null);
       setAdminRemark('');
       // Refresh records
@@ -152,11 +206,86 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
                 expanded={expandedId === rec.id}
                 onToggle={() => setExpandedId(expandedId === rec.id ? null : rec.id)}
                 onVerify={() => { setVerifyModal(rec); setAdminRemark(''); }}
+                onCorrect={() => {
+                  setCorrectModal(rec);
+                  setCorrectReason('');
+                  const d = rec.checkOutTimeMs ? new Date(rec.checkOutTimeMs) : new Date();
+                  let h = d.getHours();
+                  const m = d.getMinutes();
+                  const ampm = h >= 12 ? 'PM' : 'AM';
+                  h = h % 12 || 12;
+                  setCorrectHour(String(h).padStart(2, '0'));
+                  setCorrectMin(String(m).padStart(2, '0'));
+                  setCorrectAmPm(ampm);
+                }}
               />
             ))
           )}
         </div>
       </div>
+
+      {/* Correct Attendance Modal */}
+      {correctModal && (
+        <div className="modal-overlay modal-center" onClick={() => !correcting && setCorrectModal(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Correct Attendance</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20 }}>
+              Set checkout time for {format(parseISO(correctModal.date), 'MMM d, yyyy')}
+            </p>
+
+            <div style={{ display: 'flex', gap: 8, marginBottom: 20 }}>
+              <div style={{ flex: 1 }}>
+                <label className="input-label">Hour</label>
+                <select className="input" value={correctHour} onChange={(e) => setCorrectHour(e.target.value)}>
+                  {Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map(h => <option key={h} value={h}>{h}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label className="input-label">Min</label>
+                <select className="input" value={correctMin} onChange={(e) => setCorrectMin(e.target.value)}>
+                  {Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0')).map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+              <div style={{ flex: 1 }}>
+                <label className="input-label">AM/PM</label>
+                <select className="input" value={correctAmPm} onChange={(e) => setCorrectAmPm(e.target.value)}>
+                  <option value="AM">AM</option>
+                  <option value="PM">PM</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="input-group">
+              <label className="input-label">Reason for Correction *</label>
+              <textarea
+                className="input"
+                value={correctReason}
+                onChange={(e) => setCorrectReason(e.target.value)}
+                placeholder="e.g. Verified via CCTV, forgot to checkout"
+                rows={3}
+                style={{ resize: 'none' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+              <button
+                className="btn btn-ghost"
+                style={{ flex: 1 }}
+                onClick={() => setCorrectModal(null)}
+                disabled={correcting}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                style={{ flex: 1 }}
+                onClick={handleCorrect}
+                disabled={correcting || !correctReason.trim()}>
+                {correcting ? <span className="spinner" /> : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Verify Modal */}
       {verifyModal && (
@@ -208,7 +337,7 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
   );
 }
 
-function DayCard({ record, expanded, onToggle, onVerify }) {
+function DayCard({ record, expanded, onToggle, onVerify, onCorrect }) {
   const checkIn  = record.checkInTimeMs  ? new Date(record.checkInTimeMs)  : (record.checkInTime?.toDate  ? record.checkInTime.toDate()  : record.checkInTime  ? new Date(record.checkInTime)  : null);
   const checkOut = record.checkOutTimeMs ? new Date(record.checkOutTimeMs) : (record.checkOutTime?.toDate ? record.checkOutTime.toDate() : record.checkOutTime ? new Date(record.checkOutTime) : null);
 
@@ -263,21 +392,28 @@ function DayCard({ record, expanded, onToggle, onVerify }) {
             </div>
           ))}
 
-          {/* Verify missed checkout button */}
-          {hasMissed && (
-            <button onClick={onVerify}
-              style={{ marginTop: 8, width: '100%', padding: '10px 0', background: '#FFFBEB', color: '#D97706', border: '1.5px solid #FDE68A', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-              ⚠️ Verify Missed Checkout
+          {/* Actions */}
+          <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+            <button onClick={(e) => { e.stopPropagation(); onCorrect(); }}
+              style={{ flex: 1, padding: '8px 0', background: 'var(--bg)', border: '1.5px solid var(--border)', borderRadius: 8, fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+              ✎ Correct Attendance
             </button>
-          )}
-          {record.missedCheckoutStatus === 'approved' && (
-            <div style={{ marginTop: 8, padding: '8px 12px', background: '#ECFDF5', borderRadius: 8, fontSize: 13, color: '#059669', fontWeight: 600 }}>
-              ✅ Checkout time verified by admin{record.adminRemark ? ` · "${record.adminRemark}"` : ''}
+            {hasMissed && (
+              <button onClick={(e) => { e.stopPropagation(); onVerify(); }}
+                style={{ flex: 1.5, padding: '8px 0', background: '#FFFBEB', color: '#D97706', border: '1.5px solid #FDE68A', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                ⚠️ Verify Missed Checkout
+              </button>
+            )}
+          </div>
+
+          {record.correctionReason && (
+            <div style={{ marginTop: 10, padding: '8px 12px', background: 'var(--info-light)', borderRadius: 8, fontSize: 12, color: 'var(--info)', fontWeight: 600 }}>
+              💡 Corrected: "{record.correctionReason}"
             </div>
           )}
-          {record.missedCheckoutStatus === 'corrected' && (
-            <div style={{ marginTop: 8, padding: '8px 12px', background: '#FEF2F2', borderRadius: 8, fontSize: 13, color: '#DC2626', fontWeight: 600 }}>
-              🔄 Checkout time corrected by admin{record.adminRemark ? ` · "${record.adminRemark}"` : ''}
+          {record.missedCheckoutStatus === 'approved' && (
+            <div style={{ marginTop: 10, padding: '8px 12px', background: '#ECFDF5', borderRadius: 8, fontSize: 12, color: '#059669', fontWeight: 600 }}>
+              ✅ Verified by admin{record.adminRemark ? ` · "${record.adminRemark}"` : ''}
             </div>
           )}
         </div>
