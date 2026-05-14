@@ -14,6 +14,7 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Alert,
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -113,15 +114,16 @@ const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress }) =>
         {showSenderName && !isMine && (
           <Text style={styles.senderName}>{item.senderName}</Text>
         )}
-        <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs]}>
-          {item.text}
-        </Text>
-        <View style={styles.bubbleMeta}>
-          <Text style={[styles.msgTime, isMine ? styles.msgTimeMine : styles.msgTimeTheirs]}>
-            {formatMsgTime(item.timestamp)}
+          <Text style={[styles.bubbleText, isMine ? styles.bubbleTextMine : styles.bubbleTextTheirs, item.deleted && { fontStyle: 'italic', opacity: 0.8 }]}>
+            {item.text}
           </Text>
-          {isMine && <Ticks status={status} />}
-        </View>
+          <View style={styles.bubbleMeta}>
+            <Text style={[styles.msgTime, isMine ? styles.msgTimeMine : styles.msgTimeTheirs]}>
+              {formatMsgTime(item.timestamp)}
+              {item.edited && !item.deleted && ' · edited'}
+            </Text>
+            {isMine && !item.deleted && <Ticks status={status} />}
+          </View>
       </View>
     </View>
   </Row>
@@ -255,6 +257,7 @@ export default function ChatScreen() {
   const [selectedMsgId, setSelectedMsgId] = useState(null);
   const [showMsgInfo, setShowMsgInfo] = useState(false);
   const [infoEmployees, setInfoEmployees] = useState([]);
+  const [editingMsg, setEditingMsg] = useState(null);
   const employeesCacheRef = useRef(null);
 
   const flatListRef = useRef(null);
@@ -318,7 +321,10 @@ export default function ChatScreen() {
     setInputText('');
     setSending(true);
     try {
-      if (isBroadcast) {
+      if (editingMsg) {
+        await ChatService.editMessage(conversationId, editingMsg.id, text);
+        setEditingMsg(null);
+      } else if (isBroadcast) {
         // sendBroadcastMessage fetches all employees and sets their unreadCount
         await ChatService.sendBroadcastMessage(
           user.uid, profile.name, profile.role, text,
@@ -334,7 +340,7 @@ export default function ChatScreen() {
     } finally {
       setSending(false);
     }
-  }, [inputText, sending, conversationId, user.uid, profile, isBroadcast]);
+  }, [inputText, sending, conversationId, user.uid, profile, isBroadcast, editingMsg]);
 
   // ── Render message rows with date dividers ────────────────────────────
 
@@ -365,13 +371,36 @@ export default function ChatScreen() {
       }
     }
 
-    // Admin can long-press broadcast messages to see who read them
-    const handleLongPress = (isAdmin && isBroadcast && isMine)
-      ? async () => {
-          const emps = await fetchEmployeesForInfo();
-          setInfoEmployees(emps);
-          setSelectedMsgId(item.id);
-          setShowMsgInfo(true);
+    // Admin can long-press messages to edit/delete (or see broadcast info)
+    const handleLongPress = (isAdmin && isMine && !item.deleted)
+      ? () => {
+          const options = ['Edit', 'Delete'];
+          if (isBroadcast) options.push('Message Info');
+          options.push('Cancel');
+
+          Alert.alert(
+            'Message Options',
+            'What would you like to do?',
+            [
+              { text: 'Edit', onPress: () => {
+                setEditingMsg(item);
+                setInputText(item.text);
+              }},
+              { text: 'Delete', style: 'destructive', onPress: () => {
+                Alert.alert('Delete', 'Delete this message for everyone?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Delete', style: 'destructive', onPress: () => ChatService.deleteMessage(conversationId, item.id) }
+                ]);
+              }},
+              ...(isBroadcast ? [{ text: 'Message Info', onPress: async () => {
+                const emps = await fetchEmployeesForInfo();
+                setInfoEmployees(emps);
+                setSelectedMsgId(item.id);
+                setShowMsgInfo(true);
+              }}] : []),
+              { text: 'Cancel', style: 'cancel' }
+            ]
+          );
         }
       : undefined;
 
@@ -484,26 +513,34 @@ export default function ChatScreen() {
 
         {/* ── Input bar ── */}
         {!isReadOnly ? (
-          <View style={styles.inputBar}>
+          <View style={[styles.inputBar, editingMsg && { backgroundColor: '#F0FDF4' }]}>
+            {editingMsg && (
+              <TouchableOpacity 
+                style={styles.cancelEditBtn} 
+                onPress={() => { setEditingMsg(null); setInputText(''); }}
+              >
+                <Text style={styles.cancelEditTxt}>✕</Text>
+              </TouchableOpacity>
+            )}
             <TextInput
               style={styles.input}
               value={inputText}
               onChangeText={setInputText}
-              placeholder={isBroadcast ? 'Write an announcement…' : 'Type a message…'}
+              placeholder={editingMsg ? 'Edit message…' : (isBroadcast ? 'Write an announcement…' : 'Type a message…')}
               placeholderTextColor={COLORS.textMuted}
               multiline
               maxLength={2000}
               returnKeyType="default"
             />
             <TouchableOpacity
-              style={[styles.sendBtn, canSend ? styles.sendBtnActive : styles.sendBtnOff]}
+              style={[styles.sendBtn, canSend ? styles.sendBtnActive : styles.sendBtnOff, editingMsg && { backgroundColor: '#16A34A' }]}
               onPress={handleSend}
               disabled={!canSend}
               activeOpacity={0.8}
             >
               {sending
                 ? <ActivityIndicator size="small" color="#fff" />
-                : <Text style={styles.sendIcon}>➤</Text>}
+                : <Text style={styles.sendIcon}>{editingMsg ? '✓' : '➤'}</Text>}
             </TouchableOpacity>
           </View>
         ) : (
@@ -756,6 +793,9 @@ const styles = StyleSheet.create({
   sendBtnActive: { backgroundColor: COLORS.primary },
   sendBtnOff:    { backgroundColor: '#B0BAC4' },
   sendIcon:      { color: '#fff', fontSize: 18, marginLeft: 2 },
+
+  cancelEditBtn: { padding: 8, marginRight: 4 },
+  cancelEditTxt: { fontSize: 16, color: '#DC2626', fontWeight: '800' },
 
   // Read-only bar
   readOnlyBar: {

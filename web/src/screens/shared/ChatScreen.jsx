@@ -74,6 +74,11 @@ export default function ChatScreen() {
   const [convData,        setConvData]        = useState(null);
   const [broadcastData,   setBroadcastData]   = useState(null);
   const [readReceiptsMsg, setReadReceiptsMsg] = useState(null); // message to show receipts for
+
+  // Edit message state
+  const [editingMsgId,    setEditingMsgId]    = useState(null);
+  const [showOptionsId,   setShowOptionsId]   = useState(null);
+
   const bottomRef = useRef(null);
 
   // Load conversation metadata (direct chats)
@@ -95,8 +100,11 @@ export default function ChatScreen() {
     const unsub = ChatService.subscribeToMessages(conversationId, (msgs) => {
       setMessages(msgs);
       // Reset unread badge in real-time while user is in the conversation
-      if (!isBroadcast && profile?.id) {
-        ChatService.markAsRead(conversationId, profile.id);
+      if (profile?.id) {
+        ChatService.markDelivered(conversationId, profile.id);
+        if (!isBroadcast) {
+          ChatService.markAsRead(conversationId, profile.id);
+        }
       }
     });
     return unsub;
@@ -133,14 +141,37 @@ export default function ChatScreen() {
     if (!text.trim() || !canSend) return;
     setSending(true);
     const msg = text.trim();
-    setText('');
+
     try {
-      await ChatService.sendMessage(conversationId, profile.id, profile.name, msg);
+      if (editingMsgId) {
+        await ChatService.editMessage(conversationId, editingMsgId, msg);
+        setEditingMsgId(null);
+      } else {
+        await ChatService.sendMessage(conversationId, profile.id, profile.name, msg);
+      }
+      setText('');
     } catch {
-      toast.error('Failed to send message.');
-      setText(msg);
+      toast.error(editingMsgId ? 'Failed to update message.' : 'Failed to send message.');
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleEdit = (msg) => {
+    setEditingMsgId(msg.id);
+    setText(msg.text);
+    setShowOptionsId(null);
+  };
+
+  const handleDelete = async (msgId) => {
+    if (!window.confirm('Delete this message?')) return;
+    try {
+      await ChatService.deleteMessage(conversationId, msgId);
+      toast.success('Message deleted.');
+    } catch {
+      toast.error('Failed to delete message.');
+    } finally {
+      setShowOptionsId(null);
     }
   };
 
@@ -193,28 +224,34 @@ export default function ChatScreen() {
             : 0;
 
           return (
-            <div key={item.id} style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', marginBottom: 8 }}>
-              <div style={{ maxWidth: '72%' }}>
+            <div
+              key={item.id}
+              onMouseEnter={() => isAdmin && isMine && setShowOptionsId(item.id)}
+              onMouseLeave={() => setShowOptionsId(null)}
+              style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', marginBottom: 8, position: 'relative' }}
+            >
+              <div style={{ maxWidth: '72%', position: 'relative' }}>
                 {!isMine && (
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2, marginLeft: 4 }}>
                     {item.senderName}
                   </div>
                 )}
                 <div style={{
-                  background: isMine ? 'var(--primary)' : 'var(--surface)',
-                  color:      isMine ? '#fff' : 'var(--text)',
+                  background: item.deleted ? 'var(--bg)' : (isMine ? 'var(--primary)' : 'var(--surface)'),
+                  color:      item.deleted ? 'var(--text-muted)' : (isMine ? '#fff' : 'var(--text)'),
                   borderRadius: isMine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
                   padding: '10px 14px',
                   fontSize: 14,
                   border: isMine ? 'none' : '1px solid var(--border)',
                   boxShadow: 'var(--shadow-sm)',
+                  fontStyle: item.deleted ? 'italic' : 'normal',
                 }}>
                   {item.text}
                 </div>
                 <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, textAlign: isMine ? 'right' : 'left', marginLeft: 4, marginRight: 4, display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', alignItems: 'center', gap: 6 }}>
-                  <span>{ts}</span>
+                  <span>{ts} {item.edited && !item.deleted && '· (edited)'}</span>
                   {/* Read receipt indicator for admin's broadcast messages */}
-                  {isBroadcast && isAdmin && isMine && (
+                  {isBroadcast && isAdmin && isMine && !item.deleted && (
                     <button
                       onClick={() => setReadReceiptsMsg(item)}
                       style={{ background: 'none', border: 'none', cursor: 'pointer', color: readCount > 0 ? '#2563EB' : 'var(--text-muted)', fontSize: 10, fontWeight: 700, padding: '0 2px', display: 'flex', alignItems: 'center', gap: 2 }}>
@@ -222,6 +259,27 @@ export default function ChatScreen() {
                     </button>
                   )}
                 </div>
+
+                {/* Admin options menu */}
+                {isAdmin && isMine && showOptionsId === item.id && !item.deleted && (
+                  <div style={{
+                    position: 'absolute',
+                    top: 0,
+                    [isMine ? 'left' : 'right']: -80,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    background: 'var(--surface)',
+                    padding: 4,
+                    borderRadius: 8,
+                    boxShadow: 'var(--shadow-md)',
+                    border: '1px solid var(--border)',
+                    zIndex: 10,
+                  }}>
+                    <button onClick={() => handleEdit(item)} style={s.optBtn}>Edit</button>
+                    <button onClick={() => handleDelete(item.id)} style={{ ...s.optBtn, color: '#DC2626' }}>Delete</button>
+                  </div>
+                )}
               </div>
             </div>
           );
@@ -232,18 +290,26 @@ export default function ChatScreen() {
       {/* Input bar */}
       {canSend ? (
         <form onSubmit={handleSend} style={s.inputBar}>
+          {editingMsgId && (
+            <button
+              type="button"
+              onClick={() => { setEditingMsgId(null); setText(''); }}
+              style={{ background: 'var(--error-light)', border: 'none', color: 'var(--error)', padding: '0 12px', borderRadius: 12, fontWeight: 600, fontSize: 12 }}>
+              Cancel
+            </button>
+          )}
           <input
             className="input"
             style={{ flex: 1, marginBottom: 0 }}
-            placeholder={isBroadcast ? 'Write an announcement…' : 'Type a message…'}
+            placeholder={editingMsgId ? 'Edit message…' : (isBroadcast ? 'Write an announcement…' : 'Type a message…')}
             value={text}
             onChange={(e) => setText(e.target.value)}
             autoComplete="off"
           />
           <button type="submit" className="btn btn-primary"
             disabled={!text.trim() || sending}
-            style={{ borderRadius: 12, padding: '12px 16px' }}>
-            {sending ? <span className="spinner" style={{ width: 16, height: 16 }} /> : '➤'}
+            style={{ borderRadius: 12, padding: '12px 16px', background: editingMsgId ? '#059669' : 'var(--primary)' }}>
+            {sending ? <span className="spinner" style={{ width: 16, height: 16 }} /> : (editingMsgId ? 'Save' : '➤')}
           </button>
         </form>
       ) : (
@@ -346,5 +412,11 @@ const s = {
     borderTop: '1px solid var(--border)',
     position: 'fixed', bottom: 0, left: 0, right: 0,
     paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+    zIndex: 100,
+  },
+  optBtn: {
+    background: 'none', border: 'none', padding: '6px 12px', fontSize: 12, fontWeight: 600,
+    color: 'var(--text)', cursor: 'pointer', textAlign: 'left', borderRadius: 4,
+    transition: 'background 0.2s',
   },
 };

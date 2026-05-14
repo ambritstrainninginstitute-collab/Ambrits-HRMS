@@ -502,17 +502,32 @@ class ChatService {
       );
   }
 
-  // ── Utilities ────────────────────────────────────────────────────────
+  async deleteMessage(conversationId, messageId) {
+    try {
+      const ref = database().ref(`/chats/${conversationId}/messages/${messageId}`);
+      await ref.update({
+        text: 'This message was deleted',
+        deleted: true,
+        deletedAt: database.ServerValue.TIMESTAMP,
+      });
+    } catch (err) {
+      console.error('[ChatService] deleteMessage error:', err);
+      throw err;
+    }
+  }
 
-  /** Fetch admin profile (first admin user in Firestore). */
-  async getAdminProfile() {
-    const snap = await firestore()
-      .collection('users')
-      .where('role', '==', 'admin')
-      .limit(1)
-      .get();
-    if (snap.empty) return null;
-    return { id: snap.docs[0].id, ...snap.docs[0].data() };
+  async editMessage(conversationId, messageId, newText) {
+    try {
+      const ref = database().ref(`/chats/${conversationId}/messages/${messageId}`);
+      await ref.update({
+        text: newText,
+        edited: true,
+        editedAt: database.ServerValue.TIMESTAMP,
+      });
+    } catch (err) {
+      console.error('[ChatService] editMessage error:', err);
+      throw err;
+    }
   }
 }
 

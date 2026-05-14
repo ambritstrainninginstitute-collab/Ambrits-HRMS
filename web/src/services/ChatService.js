@@ -176,6 +176,30 @@ class ChatService {
     } catch { /* non-critical */ }
   }
 
+  async markDelivered(conversationId, userId) {
+    if (!conversationId || !userId) return;
+    try {
+      const msgsRef = dbRef(database, `chats/${conversationId}/messages`);
+      const q = dbQuery(msgsRef, orderByChild('timestamp'), limitToLast(50));
+      const snap = await get(q);
+      if (!snap.exists()) return;
+
+      const updates = {};
+      snap.forEach((child) => {
+        const val = child.val();
+        if (!val.deliveredTo?.[userId] && !val.readBy?.[userId] && val.senderId !== userId) {
+          updates[`chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+        }
+      });
+
+      if (Object.keys(updates).length > 0) {
+        await update(dbRef(database), updates);
+      }
+    } catch (e) {
+      console.error('[ChatService] markDelivered failure:', e);
+    }
+  }
+
   async markAsRead(conversationId, userId) {
     if (!conversationId || !userId) return;
     console.log(`[ChatService] markAsRead for ${conversationId} (user: ${userId})`);
@@ -259,6 +283,34 @@ class ChatService {
     });
 
     return normalized;
+  }
+
+  async deleteMessage(conversationId, messageId) {
+    try {
+      const ref = dbRef(database, `chats/${conversationId}/messages/${messageId}`);
+      await update(ref, {
+        text: 'This message was deleted',
+        deleted: true,
+        deletedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[ChatService] deleteMessage error:', err);
+      throw err;
+    }
+  }
+
+  async editMessage(conversationId, messageId, newText) {
+    try {
+      const ref = dbRef(database, `chats/${conversationId}/messages/${messageId}`);
+      await update(ref, {
+        text: newText,
+        edited: true,
+        editedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[ChatService] editMessage error:', err);
+      throw err;
+    }
   }
 }
 
