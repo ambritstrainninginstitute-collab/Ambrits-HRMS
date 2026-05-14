@@ -32,13 +32,17 @@ class LeaveService {
    * Submit a new leave request and create an admin alert.
    * Returns the new document ID.
    */
-  async submitRequest(employeeId, employeeName, date, reason) {
+  async submitRequest(employeeId, employeeName, leaveType, startDate, endDate, reason) {
     const reqRef = firestore().collection('leaveRequests').doc();
+    const finalEndDate = leaveType === 'Multi-Day' ? endDate : startDate;
     await reqRef.set({
       id:          reqRef.id,
       employeeId,
       employeeName,
-      date,
+      type:        leaveType,
+      date:        startDate, // Fallback for older code
+      startDate:   startDate,
+      endDate:     finalEndDate,
       reason:      reason.trim(),
       status:      'pending',
       adminRemark: null,
@@ -49,8 +53,8 @@ class LeaveService {
       type:           'leave_request',
       employeeId,
       employeeName,
-      date,
-      message:        `${employeeName} requested leave for ${date}`,
+      date:           startDate,
+      message:        `${employeeName} requested ${leaveType} leave for ${startDate}`,
       leaveRequestId: reqRef.id,
     });
     return reqRef.id;

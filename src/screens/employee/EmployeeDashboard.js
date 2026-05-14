@@ -47,6 +47,9 @@ const EmployeeDashboard = () => {
   const [leaveReason,      setLeaveReason]      = useState('');
   const [leaveSubmitting,  setLeaveSubmitting]  = useState(false);
   const [todayLeaveRequest,setTodayLeaveRequest]= useState(null);
+  const [leaveType,        setLeaveType]        = useState('Full Day');
+  const [leaveStartDate,   setLeaveStartDate]   = useState(getTodayKey());
+  const [leaveEndDate,     setLeaveEndDate]     = useState(getTodayKey());
 
   const markingRef                = useRef(false);
   const todayRecordRef            = useRef(null);
@@ -461,16 +464,26 @@ const EmployeeDashboard = () => {
   // ── Submit leave request ─────────────────────────────────────────────
   const handleSubmitLeave = async () => {
     if (!leaveReason.trim() || leaveSubmitting) return;
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(leaveStartDate) || (leaveType === 'Multi-Day' && !dateRegex.test(leaveEndDate))) {
+      Alert.alert('Invalid Date', 'Please use the format YYYY-MM-DD');
+      return;
+    }
     setLeaveSubmitting(true);
     try {
       await LeaveService.submitRequest(
         profile.id,
         profile.name,
-        getTodayKey(),
+        leaveType,
+        leaveStartDate,
+        leaveEndDate,
         leaveReason.trim(),
       );
       setShowLeaveModal(false);
       setLeaveReason('');
+      setLeaveType('Full Day');
+      setLeaveStartDate(getTodayKey());
+      setLeaveEndDate(getTodayKey());
       Alert.alert(
         'Request Submitted',
         'Your leave request has been sent to the admin. You will be notified once it is reviewed.',
@@ -567,10 +580,10 @@ const EmployeeDashboard = () => {
   // On Leave chip state depends on today's leave request
   const leaveChip = (() => {
     const s = todayLeaveRequest?.status;
-    if (s === 'pending')  return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Pending', emoji: '🟡', enabled: false, disabledHint: 'Your request is under review' };
-    if (s === 'approved') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Approved', emoji: '✅', enabled: false, disabledHint: 'Leave approved for today' };
-    if (s === 'rejected') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Rejected', emoji: '🔵', enabled: !todayRecord, disabledHint: 'Checked in — cannot request leave' };
-    return               { key: WORK_STATUS.ON_LEAVE, label: 'On Leave',       emoji: '🔵', enabled: !todayRecord, disabledHint: 'Only when not checked in' };
+    if (s === 'pending')  return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Pending', emoji: '🟡', enabled: true, disabledHint: '' };
+    if (s === 'approved') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Approved', emoji: '✅', enabled: true, disabledHint: '' };
+    if (s === 'rejected') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Rejected', emoji: '🔵', enabled: true, disabledHint: '' };
+    return               { key: WORK_STATUS.ON_LEAVE, label: 'Request Leave',  emoji: '🔵', enabled: true, disabledHint: '' };
   })();
 
   // Build a human-readable hint that explains WHY a chip is disabled and HOW to fix it
@@ -995,7 +1008,48 @@ const EmployeeDashboard = () => {
           <View style={styles.modalSheet}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Request Leave</Text>
-            <Text style={styles.modalDate}>{formatDate(getTodayKey())}</Text>
+            
+            <Text style={[styles.modalLabel, { marginTop: 16 }]}>LEAVE TYPE</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+              {['Full Day', 'Half Day', 'Multi-Day'].map(t => (
+                <TouchableOpacity
+                  key={t}
+                  style={{
+                    flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center',
+                    borderColor: leaveType === t ? COLORS.primary : COLORS.border,
+                    backgroundColor: leaveType === t ? COLORS.primary + '15' : COLORS.background,
+                  }}
+                  onPress={() => setLeaveType(t)}
+                >
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: leaveType === t ? COLORS.primary : COLORS.textSecondary }}>{t}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.modalLabel}>{leaveType === 'Multi-Day' ? 'START DATE' : 'DATE'}</Text>
+                <TextInput
+                  style={[styles.modalInput, { minHeight: 48, paddingVertical: 12 }]}
+                  placeholder="YYYY-MM-DD"
+                  placeholderTextColor={COLORS.textMuted}
+                  value={leaveStartDate}
+                  onChangeText={setLeaveStartDate}
+                />
+              </View>
+              {leaveType === 'Multi-Day' && (
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.modalLabel}>END DATE</Text>
+                  <TextInput
+                    style={[styles.modalInput, { minHeight: 48, paddingVertical: 12 }]}
+                    placeholder="YYYY-MM-DD"
+                    placeholderTextColor={COLORS.textMuted}
+                    value={leaveEndDate}
+                    onChangeText={setLeaveEndDate}
+                  />
+                </View>
+              )}
+            </View>
 
             <Text style={styles.modalLabel}>REASON FOR LEAVE</Text>
             <TextInput
