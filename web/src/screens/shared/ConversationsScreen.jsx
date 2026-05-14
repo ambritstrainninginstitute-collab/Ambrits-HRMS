@@ -21,8 +21,12 @@ function fmtTime(ts) {
     const diff = now - d;
     if (diff < 60000)  return 'now';
     if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
-    if (diff < 86400000) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    if (diff < 86400000) {
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+    }
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${day}-${month}-${d.getFullYear()}`;
   } catch { return ''; }
 }
 

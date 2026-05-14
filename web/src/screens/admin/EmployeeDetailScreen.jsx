@@ -54,6 +54,11 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
   const [correctAmPm,  setCorrectAmPm]  = useState('PM');
   const [correctReason,setCorrectReason]= useState('');
   const [correcting,   setCorrecting]   = useState(false);
+  
+  // Force checkout modal
+  const [forceModal,   setForceModal]   = useState(null); // record being forced
+  const [forceReason,   setForceReason]   = useState('');
+  const [forcing,      setForcing]      = useState(false);
 
   useEffect(() => {
     AttendanceService.getOfficeSettings().then(setGlobalSettings).catch(() => {});
@@ -113,6 +118,40 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
       toast.error(err.message || 'Correction failed.');
     } finally {
       setCorrecting(false);
+    }
+  };
+
+  const handleForceCheckout = async () => {
+    if (!forceModal || !forceReason.trim()) {
+      toast.error('Please provide a reason for force checkout.');
+      return;
+    }
+    setForcing(true);
+    try {
+      const now = new Date();
+      const checkInMs = forceModal.checkInTimeMs || (forceModal.checkInTime?.toDate ? forceModal.checkInTime.toDate().getTime() : new Date(forceModal.checkInTime).getTime());
+      const diffMs = now.getTime() - checkInMs;
+      const totalHrs = parseFloat((diffMs / (1000 * 60 * 60)).toFixed(2));
+
+      const ref = doc(firestore, 'attendance', forceModal.date, 'records', forceModal.id);
+      await updateDoc(ref, {
+        checkOutTime:   now,
+        checkOutTimeMs: now.getTime(),
+        totalHours:     totalHrs,
+        workStatus:     'offline',
+        correctedAt:    serverTimestamp(),
+        correctedBy:    adminProfile?.id,
+        correctionReason: `[FORCE CHECKOUT] ${forceReason}`,
+      });
+
+      toast.success('Employee forced to checkout.');
+      setForceModal(null);
+      setForceReason('');
+      AttendanceService.getEmployeeHistory(employee.id, 90).then(setRecords).catch(() => {});
+    } catch (err) {
+      toast.error(err.message || 'Force checkout failed.');
+    } finally {
+      setForcing(false);
     }
   };
 
@@ -287,6 +326,47 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
         </div>
       )}
 
+      {/* Force Checkout Modal */}
+      {forceModal && (
+        <div className="modal-overlay modal-center" onClick={() => !forcing && setForceModal(null)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 4 }}>Force Checkout</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 20 }}>
+              End active session for {format(parseISO(forceModal.date), 'dd-MM-yyyy')}
+            </p>
+
+            <div className="input-group">
+              <label className="input-label">Reason for Forced Checkout *</label>
+              <textarea
+                className="input"
+                value={forceReason}
+                onChange={(e) => setForceReason(e.target.value)}
+                placeholder="e.g. Employee forgot to checkout, closing office"
+                rows={3}
+                style={{ resize: 'none' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+              <button
+                className="btn btn-ghost"
+                style={{ flex: 1 }}
+                onClick={() => setForceModal(null)}
+                disabled={forcing}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-primary"
+                style={{ flex: 1, backgroundColor: 'var(--error)', border: 'none' }}
+                onClick={handleForceCheckout}
+                disabled={forcing || !forceReason.trim()}>
+                {forcing ? <span className="spinner" /> : 'Force Checkout Now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Verify Modal */}
       {verifyModal && (
         <div className="modal-overlay modal-center" onClick={() => !verifying && setVerifyModal(null)}>
@@ -298,7 +378,7 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
             <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>
               Claimed checkout: <strong>
                 {verifyModal.claimedCheckoutTime
-                  ? new Date(verifyModal.claimedCheckoutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                  ? format(new Date(verifyModal.claimedCheckoutTime), 'hh:mm a')
                   : '—'}
               </strong>
               {verifyModal.missedCheckoutReason && (
@@ -342,7 +422,7 @@ function DayCard({ record, expanded, onToggle, onVerify, onCorrect }) {
   const checkOut = record.checkOutTimeMs ? new Date(record.checkOutTimeMs) : (record.checkOutTime?.toDate ? record.checkOutTime.toDate() : record.checkOutTime ? new Date(record.checkOutTime) : null);
 
   let dateLabel = record.date;
-  try { dateLabel = format(parseISO(record.date), 'EEE, d MMM yyyy'); } catch {}
+  try { dateLabel = format(parseISO(record.date), 'dd-MM-yyyy'); } catch {}
 
   const { workMins, breakMins } = computeWorkBreak(record);
   const timeline = buildTimeline(record);
@@ -364,8 +444,8 @@ function DayCard({ record, expanded, onToggle, onVerify, onCorrect }) {
             )}
           </div>
           <div style={{ display: 'flex', gap: 16, fontSize: 13, color: 'var(--text-secondary)' }}>
-            <span>In: {checkIn ? checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
-            <span>Out: {checkOut ? checkOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
+            <span>In: {checkIn ? format(checkIn, 'hh:mm a') : '—'}</span>
+            <span>Out: {checkOut ? format(checkOut, 'hh:mm a') : '—'}</span>
           </div>
           {checkOut && (workMins > 0 || breakMins > 0) && (
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>
@@ -402,6 +482,12 @@ function DayCard({ record, expanded, onToggle, onVerify, onCorrect }) {
               <button onClick={(e) => { e.stopPropagation(); onVerify(); }}
                 style={{ flex: 1.5, padding: '8px 0', background: '#FFFBEB', color: '#D97706', border: '1.5px solid #FDE68A', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                 ⚠️ Verify Missed Checkout
+              </button>
+            )}
+            {!checkOut && record.workStatus !== 'offline' && (
+              <button onClick={(e) => { e.stopPropagation(); setForceModal(record); setForceReason(''); }}
+                style={{ flex: 1, padding: '8px 0', background: '#FEF2F2', color: '#DC2626', border: '1.5px solid #FCA5A5', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
+                🛑 Force Checkout
               </button>
             )}
           </div>

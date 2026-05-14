@@ -136,7 +136,7 @@ export default function AdminDashboard() {
         <div onClick={() => navigate('/profile')} style={S.avatar}>{initials}</div>
         <div style={{ flex: 1, marginLeft: 12 }}>
           <div style={S.greeting}>Good day, {firstName}</div>
-          <div style={S.dateRow}>{format(now, 'EEEE · d MMM yyyy')}</div>
+          <div style={S.dateRow}>{format(now, 'EEEE · dd-MM-yyyy')}</div>
         </div>
         <div style={{ position: 'relative' }} onClick={() => navigate('/requests')}>
           <button style={S.bell}>🔔</button>

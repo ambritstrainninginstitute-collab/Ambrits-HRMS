@@ -67,10 +67,15 @@ class ChatService {
     const q = query(
       collection(firestore, CONV_COLLECTION),
       where('participants', 'array-contains', userId),
-      orderBy('lastMessageTime', 'desc'),
     );
     return onSnapshot(q, (snap) => {
-      callback(snap.docs.map((d) => this.normalizeConversation({ id: d.id, ...d.data() })));
+      const convs = snap.docs.map((d) => this.normalizeConversation({ id: d.id, ...d.data() }));
+      convs.sort((a, b) => {
+        const aT = a.lastMessageTime?.toMillis?.() || (a.lastMessageTime?.seconds ? a.lastMessageTime.seconds * 1000 : 0);
+        const bT = b.lastMessageTime?.toMillis?.() || (b.lastMessageTime?.seconds ? b.lastMessageTime.seconds * 1000 : 0);
+        return bT - aT;
+      });
+      callback(convs);
     });
   }
 

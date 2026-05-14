@@ -62,7 +62,7 @@ async function run() {
         checkOutTimeMs: outDate.getTime(),
         totalHours:     totalHrs,
         workStatus:     'offline',
-        autoCloseReason: 'midnight_maintenance',
+        correctionReason: '[SYSTEM] Automated Midnight Checkout',
         missedCheckout: true,
       });
       console.log(`   ✓ ${rec.userName || rec.employeeName || d.id} checked out.`);
