@@ -1,5 +1,5 @@
 // BLE service UUID — all admin beacons advertise this UUID so employees can find them
-export const BLE_SERVICE_UUID = 'A07498CA-AD5B-474E-9D25-0C2CC7E59E57';
+export const BLE_SERVICE_UUID = '3E8FC510-E308-476E-87C4-1D74CDD9FEB1';
 
 // RSSI threshold: -70 dBm ≈ 5–7 metres in an open office
 // Lower the value (e.g. -80) to increase range; raise it (e.g. -60) to tighten range
@@ -64,20 +64,20 @@ export const WORK_STATUS = {
 
 // Colors — full professional palette
 export const COLORS = {
-  primary: '#2563EB',
-  primaryDark: '#1D4ED8',
-  primaryLight: '#EFF6FF',
+  primary: '#004AAD',
+  primaryDark: '#003680',
+  primaryLight: '#E6EDF7',
   secondary: '#7C3AED',
   secondaryLight: '#F5F3FF',
-  success: '#059669',
-  successLight: '#ECFDF5',
+  success: '#7ED957',
+  successLight: '#F2FBEF',
   warning: '#D97706',
-  warningLight: '#FFFBEB',
+  warningLight: '#FEF3C7',
   error: '#DC2626',
   errorLight: '#FEF2F2',
   info: '#0284C7',
   infoLight: '#F0F9FF',
-  background: '#F8FAFC',
+  background: 'transparent',
   surface: '#FFFFFF',
   card: '#FFFFFF',
   text: '#0F172A',

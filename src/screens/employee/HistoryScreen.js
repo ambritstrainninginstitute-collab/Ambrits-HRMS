@@ -57,7 +57,11 @@ function computeWorkBreak(record) {
 
   let breakMins = 0;
   if (statusHistory.length > 1) {
-    const sorted = [...statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    const sorted = [...statusHistory].sort((a, b) => {
+      const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
+    });
     for (let i = 0; i < sorted.length; i++) {
       if (sorted[i].status === 'on_break') {
         const breakStart = new Date(sorted[i].timestamp);
@@ -160,7 +164,11 @@ function buildTimelineEvents(item) {
     }
 
     if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
-      const sorted = [...item.statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      const sorted = [...item.statusHistory].sort((a, b) => {
+        const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
+      });
       let firstWorkingSkipped = false;
       sorted.forEach(h => {
         if (h.status === 'offline') return;

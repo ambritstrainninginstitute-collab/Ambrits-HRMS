@@ -32,6 +32,7 @@ import {
   onSnapshot,
   serverTimestamp,
   writeBatch,
+  
 } from 'firebase/firestore';
 import { format } from 'date-fns';
 import { firestore } from '../config/firebase';
@@ -105,7 +106,7 @@ function buildTimeline(item) {
   const fmtTs = (ts) => {
     if (!ts) return null;
     const d = ts?.toDate ? ts.toDate() : new Date(ts);
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
   };
 
   const checkInTime  = item.checkInTimeMs  ? new Date(item.checkInTimeMs)  : (item.checkInTime?.toDate  ? item.checkInTime.toDate()  : item.checkInTime  ? new Date(item.checkInTime)  : null);
@@ -254,6 +255,8 @@ class AttendanceService {
 
     // Write to /attendance/{date}/records (mobile-compatible structure)
     const ref = await addDoc(recordsRef(todayKey), record);
+
+    // (device history recording intentionally not implemented for web)
     return { id: ref.id, ...record };
   }
 
@@ -471,6 +474,42 @@ class AttendanceService {
       });
     }
     await batch.commit();
+  }
+
+  /**
+   * Export daily report as CSV.
+   */
+  exportDailyReport(date, enriched) {
+    const dateStr = format(date, 'yyyy-MM-dd');
+    const headers = ['Name', 'Status', 'Work Status', 'Department', 'Job Title', 'Check In', 'Check Out', 'Work Minutes', 'Break Minutes'];
+    const rows = enriched.map(r => {
+      const { workMins, breakMins } = computeWorkBreak(r);
+      const checkIn  = r.checkInTimeMs  ? new Date(r.checkInTimeMs).toLocaleTimeString([], { hour12: true }) : '—';
+      const checkOut = r.checkOutTimeMs ? new Date(r.checkOutTimeMs).toLocaleTimeString([], { hour12: true }) : '—';
+      
+      return [
+        `"${r.empData?.name || r.userName || '—'}"`,
+        r.status || '—',
+        r.workStatus || 'offline',
+        `"${r.empData?.department || '—'}"`,
+        `"${r.empData?.jobTitle || '—'}"`,
+        checkIn,
+        checkOut,
+        workMins,
+        breakMins
+      ];
+    });
+
+    const csvContent = [headers.join(','), ...rows.map(row => row.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `Ambrits_Report_${dateStr}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   }
 
   /**

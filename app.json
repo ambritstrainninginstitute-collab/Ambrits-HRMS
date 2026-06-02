@@ -1,4 +1,107 @@
 {
-  "name": "AttendanceApp",
-  "displayName": "Attendance App"
+  "expo": {
+    "name": "Ambrits Attendance",
+    "slug": "ambrits-attandance-",
+    "scheme": "ambritsattendance",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./src/assets/logo.png",
+    "splash": {
+      "image": "./src/assets/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#004AAD"
+    },
+    "ios": {
+      "bundleIdentifier": "com.ambrits.attendance",
+      "supportsTablet": false,
+      "buildNumber": "24",
+      "entitlements": {
+        "aps-environment": "production"
+      },
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "Attendance App uses Bluetooth to detect the office beacon and automatically record your attendance.",
+        "NSBluetoothPeripheralUsageDescription": "Attendance App needs Bluetooth to broadcast the attendance beacon (admin only).",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Attendance App needs location access to scan for the nearby office beacon and mark attendance in the background.",
+        "NSLocationAlwaysUsageDescription": "Attendance App needs always-on location to detect the office beacon even when the app is in the background.",
+        "NSLocationWhenInUseUsageDescription": "Attendance App uses your location to detect the nearby office beacon.",
+        "NSPhotoLibraryUsageDescription": "Attendance App needs access to your photo library to let you select and share reports.",
+        "NSPhotoLibraryAddUsageDescription": "Attendance App needs access to save generated attendance reports to your photo library.",
+        "UIBackgroundModes": [
+          "bluetooth-central",
+          "bluetooth-peripheral",
+          "location",
+          "fetch",
+          "remote-notification"
+        ],
+        "ITSAppUsesNonExemptEncryption": false
+      },
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C61E.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "35F9.1"
+            ]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "85F4.1"
+            ]
+          }
+        ]
+      }
+    },
+    "android": {
+      "package": "com.ambrits.attendance",
+      "versionCode": 22,
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/logo.png",
+        "backgroundColor": "#004AAD"
+      },
+      "googleServicesFile": "./android/app/google-services.json"
+    },
+    "plugins": [
+      "@react-native-firebase/app",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "useFrameworks": "static"
+          }
+        }
+      ],
+      [
+        "react-native-permissions",
+        {
+          "iosPermissions": [
+            "Bluetooth",
+            "LocationAlways",
+            "LocationWhenInUse",
+            "Notifications"
+          ]
+        }
+      ],
+      "./plugins/withModularHeaders"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "72c1c2f0-69e5-44a8-9dc8-be30b971c2a6"
+      }
+    },
+    "owner": "mohammedshaz9"
+  }
 }

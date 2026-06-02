@@ -188,29 +188,47 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
   const bgColor  = avatarColor(employee?.name || '');
 
   return (
-    <div className="page">
+    <div className="page" style={{ background: 'var(--primary)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--primary)', color: '#fff', padding: '16px 16px 20px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-          <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: 0 }}>←</button>
-          <div style={{ fontSize: 17, fontWeight: 700 }}>Employee Details</div>
+      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: 0 }}>←</button>
+            <div style={{ fontSize: 17, fontWeight: 700 }}>Employee Details</div>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              onClick={() => navigate('/edit-employee', { state: { employee } })}
+              style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, color: '#fff', padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              Edit
+            </button>
+            <button
+              onClick={() => { if(window.confirm('Delete this employee and all their history?')) AttendanceService.deleteEmployee(employee.id).then(onBack); }}
+              style={{ background: 'rgba(217,67,79,0.3)', border: 'none', borderRadius: 8, color: '#fff', padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              Delete
+            </button>
+          </div>
         </div>
         {/* Employee profile card */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ width: 56, height: 56, borderRadius: '50%', background: bgColor, border: '3px solid rgba(255,255,255,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20, fontWeight: 800, color: '#fff', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: bgColor, border: '3px solid rgba(255,255,255,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 24, fontWeight: 800, color: '#fff', flexShrink: 0, boxShadow: '0 4px 15px rgba(0,0,0,0.1)' }}>
             {initials}
           </div>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 700 }}>{employee?.name}</div>
-            <div style={{ fontSize: 13, opacity: 0.85 }}>{employee?.jobTitle || employee?.department || employee?.email}</div>
-            {employee?.department && employee?.jobTitle && (
-              <div style={{ fontSize: 12, opacity: 0.7 }}>{employee.department}</div>
-            )}
+            <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>{employee?.name}</div>
+            <div style={{ fontSize: 13, opacity: 0.9, fontWeight: 600 }}>{employee?.jobTitle || 'Team Member'}</div>
+            <div style={{ fontSize: 12, opacity: 0.7 }}>{employee?.department || 'Unassigned'}</div>
           </div>
         </div>
       </div>
 
-      <div className="page-scroll">
+      <div className="page-scroll" style={{ 
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
+        paddingTop: 8
+      }}>
         {/* Stats */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8, padding: '14px 16px 0' }}>
           <MiniStat value={stats.present} label="Present" color="#059669" />

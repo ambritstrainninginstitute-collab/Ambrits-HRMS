@@ -40,10 +40,27 @@ const roleLabel = role => {
   return role.charAt(0).toUpperCase() + role.slice(1);
 };
 
+const getMillis = (ts) => {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  if (ts instanceof Date) return ts.getTime();
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 const formatTime = timestamp => {
   if (!timestamp) return '';
   try {
-    const date = timestamp?.toDate ? timestamp.toDate() : new Date(timestamp);
+    let date;
+    if (timestamp?.toDate && typeof timestamp.toDate === 'function') {
+      date = timestamp.toDate();
+    } else if (timestamp?.seconds !== undefined) {
+      date = new Date(timestamp.seconds * 1000);
+    } else {
+      date = new Date(timestamp);
+    }
+    if (Number.isNaN(date.getTime())) return '';
     const now = new Date();
     const diffMs = now - date;
     const diffDays = Math.floor(diffMs / 86400000);
@@ -167,10 +184,11 @@ const NewChatModal = ({ visible, employees, onSelect, onBroadcastPress, onClose 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return employees;
-    return employees.filter(e =>
-      e.name?.toLowerCase().includes(q) ||
-      e.employeeId?.toLowerCase().includes(q),
-    );
+    return employees.filter(e => {
+      const nameMatch = e.name?.toLowerCase()?.includes(q) ?? false;
+      const idMatch = e.employeeId?.toLowerCase()?.includes(q) ?? false;
+      return nameMatch || idMatch;
+    });
   }, [employees, query]);
 
   const handleClose = () => { setQuery(''); onClose(); };
@@ -358,7 +376,7 @@ export default function ConversationsScreen() {
             for (const conv of convs) {
               const profiles = conv.participantProfiles || {};
               const adminEntry = Object.entries(profiles).find(
-                ([, p]) => p.role === 'admin',
+                ([, p]) => p?.role === 'admin',
               );
               if (adminEntry) {
                 return { id: adminEntry[0], ...adminEntry[1] };
@@ -409,14 +427,13 @@ export default function ConversationsScreen() {
       .filter(({ emp, conv }) => {
         if (!conv?.lastMessage) return false; // hide if no messages yet
         if (!q) return true;
-        return (
-          emp.name?.toLowerCase().includes(q) ||
-          conv?.lastMessage?.toLowerCase().includes(q)
-        );
+        const nameMatch = emp.name?.toLowerCase()?.includes(q) ?? false;
+        const msgMatch = conv?.lastMessage?.toLowerCase()?.includes(q) ?? false;
+        return nameMatch || msgMatch;
       })
       .sort((a, b) => {
-        const aTime = a.conv?.lastMessageTime?.toMillis?.() ?? (a.conv?.lastMessageTime ? new Date(a.conv.lastMessageTime).getTime() : 0);
-        const bTime = b.conv?.lastMessageTime?.toMillis?.() ?? (b.conv?.lastMessageTime ? new Date(b.conv.lastMessageTime).getTime() : 0);
+        const aTime = getMillis(a.conv?.lastMessageTime);
+        const bTime = getMillis(b.conv?.lastMessageTime);
         return bTime - aTime;
       });
   }, [employees, convMap, user.uid, isAdmin, searchQuery]);
@@ -432,8 +449,8 @@ export default function ConversationsScreen() {
     // Real conversations first (most recent first)
     [...conversations]
       .sort((a, b) => {
-        const aT = a.lastMessageTime?.toMillis?.() ?? (a.lastMessageTime ? new Date(a.lastMessageTime).getTime() : 0);
-        const bT = b.lastMessageTime?.toMillis?.() ?? (b.lastMessageTime ? new Date(b.lastMessageTime).getTime() : 0);
+        const aT = getMillis(a.lastMessageTime);
+        const bT = getMillis(b.lastMessageTime);
         return bT - aT;
       })
       .forEach(conv => {
@@ -441,14 +458,17 @@ export default function ConversationsScreen() {
         const otherUid = Object.keys(profiles).find(uid => uid !== user.uid);
         if (!otherUid || shownUids.has(otherUid)) return;
         const other = { id: otherUid, ...profiles[otherUid] };
-        if (q && !other.name?.toLowerCase().includes(q) && !conv.lastMessage?.toLowerCase().includes(q)) return;
+        const nameMatch = other.name?.toLowerCase()?.includes(q) ?? false;
+        const msgMatch = conv.lastMessage?.toLowerCase()?.includes(q) ?? false;
+        if (q && !nameMatch && !msgMatch) return;
         items.push({ conv, other });
         shownUids.add(otherUid);
       });
 
     // If admin profile known but no conversation yet — show entry so employee can initiate
     if (adminProfile && !shownUids.has(adminProfile.id)) {
-      if (!q || adminProfile.name?.toLowerCase().includes(q)) {
+      const adminNameMatch = adminProfile.name?.toLowerCase()?.includes(q) ?? false;
+      if (!q || adminNameMatch) {
         items.push({ conv: null, other: adminProfile });
       }
     }
@@ -468,13 +488,17 @@ export default function ConversationsScreen() {
   }, [navigation, isAdmin]);
 
   const openDirectChat = useCallback((targetProfile) => {
+    if (!targetProfile || !targetProfile.id) {
+      console.warn('[ConversationsScreen] Cannot open direct chat: target profile missing ID');
+      return;
+    }
     // Generate the ID locally and navigate immediately (no delay)
     const convId = ChatService.getConversationId(user.uid, targetProfile.id);
 
     navigation.navigate('Chat', {
       conversationId: convId,
-      otherName:     targetProfile.name,
-      otherRole:     targetProfile.role,
+      otherName:     targetProfile.name || 'Unknown',
+      otherRole:     targetProfile.role || 'employee',
       otherJobTitle: targetProfile.jobTitle || null,
       otherUserId:   targetProfile.id,
       otherUserData: targetProfile,
@@ -484,15 +508,19 @@ export default function ConversationsScreen() {
 
     // Make sure the conversation document exists in Firestore (silent background call)
     ChatService.ensureConversation(
-      { id: user.uid, name: profile.name, role: profile.role, employeeId: profile.employeeId },
-      { id: targetProfile.id, name: targetProfile.name, role: targetProfile.role, employeeId: targetProfile.employeeId },
+      { id: user.uid, name: profile?.name || 'Admin', role: profile?.role || 'admin', employeeId: profile?.employeeId || null },
+      { id: targetProfile.id, name: targetProfile.name || 'Unknown', role: targetProfile.role || 'employee', employeeId: targetProfile.employeeId || null },
     ).catch(e => console.warn('[ConversationsScreen] ensureConversation:', e));
   }, [user.uid, profile, navigation]);
 
   const openEmployeeProfile = useCallback((emp) => {
+    if (!emp || !emp.id) {
+      console.warn('[ConversationsScreen] Cannot open employee profile: target missing ID');
+      return;
+    }
     navigation.navigate('EmployeeDetail', {
       employeeId:   emp.id,
-      employeeName: emp.name,
+      employeeName: emp.name || 'Unknown',
       employeeData: emp,
     });
   }, [navigation]);
@@ -562,8 +590,8 @@ export default function ConversationsScreen() {
           ItemSeparatorComponent={Separator}
           renderItem={({ item }) => (
             <ConvRow
-              name={item.emp.name}
-              role={item.emp.jobTitle || null}
+              name={item.emp?.name || 'Unknown'}
+              role={item.emp?.jobTitle || null}
               preview={item.conv?.lastMessage}
               time={item.conv?.lastMessageTime}
               unread={item.conv?.unreadCount?.[user.uid] ?? 0}
@@ -599,8 +627,8 @@ export default function ConversationsScreen() {
           ItemSeparatorComponent={Separator}
           renderItem={({ item }) => (
             <ConvRow
-              name={item.other.name}
-              role={item.other.jobTitle || (item.other.role === 'admin' ? 'Admin' : null)}
+              name={item.other?.name || 'Unknown'}
+              role={item.other?.jobTitle || (item.other?.role === 'admin' ? 'Admin' : null)}
               preview={item.conv?.lastMessage}
               time={item.conv?.lastMessageTime}
               unread={item.conv?.unreadCount?.[user.uid] ?? 0}

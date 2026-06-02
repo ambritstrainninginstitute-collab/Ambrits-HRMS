@@ -27,6 +27,8 @@ import LeaveService from '../../services/LeaveService';
 import NotificationService from '../../services/NotificationService';
 import { COLORS, WORK_STATUS, OFFICE_HOURS } from '../../utils/constants';
 import { formatTime, getTodayKey, formatDate, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
+import Screen from '../../ui/components/Screen';
+import AppHeader from '../../ui/components/AppHeader';
 
 const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
@@ -271,34 +273,42 @@ const EmployeeDashboard = () => {
   }, []);
 
   const requestBLEPermissions = async () => {
-    const perms = Platform.OS === 'android'
-      ? [
-          PERMISSIONS.ANDROID.BLUETOOTH_SCAN,
-          PERMISSIONS.ANDROID.BLUETOOTH_CONNECT,
-          PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-          PERMISSIONS.ANDROID.POST_NOTIFICATIONS,
-        ]
-      : [
-          PERMISSIONS.IOS.BLUETOOTH_PERIPHERAL,
-          PERMISSIONS.IOS.LOCATION_ALWAYS,
-        ];
+    // Let BleManager handle iOS permissions natively.
+    // react-native-permissions manual check was failing and causing an infinite loop.
+    if (Platform.OS === 'ios') return true;
+
+    const optionalPerms = new Set([PERMISSIONS.ANDROID.POST_NOTIFICATIONS]);
+    const perms = [
+      PERMISSIONS.ANDROID.BLUETOOTH_SCAN,
+      PERMISSIONS.ANDROID.BLUETOOTH_CONNECT,
+      PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
+      PERMISSIONS.ANDROID.POST_NOTIFICATIONS,
+    ];
 
     for (const perm of perms) {
-      if (!perm) continue;
+      if (!perm) {
+        console.error('[Dashboard] Missing BLE permission constant for platform:', Platform.OS);
+        return false;
+      }
       try {
         const status = await check(perm);
         if (status === RESULTS.UNAVAILABLE) continue;
-        if (status !== RESULTS.GRANTED) {
-          const result = await request(perm);
-          if (
-            result !== RESULTS.GRANTED &&
-            result !== RESULTS.UNAVAILABLE &&
-            perm !== PERMISSIONS.ANDROID.POST_NOTIFICATIONS
-          ) {
-            return false;
-          }
+        if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) continue;
+        if (status === RESULTS.BLOCKED) return optionalPerms.has(perm);
+
+        const result = await request(perm);
+        if (
+          result !== RESULTS.GRANTED &&
+          result !== RESULTS.LIMITED &&
+          result !== RESULTS.UNAVAILABLE &&
+          !optionalPerms.has(perm)
+        ) {
+          return false;
         }
-      } catch (_) {}
+      } catch (err) {
+        console.error('[Dashboard] BLE permission check failed:', perm, err);
+        if (!optionalPerms.has(perm)) return false;
+      }
     }
     return true;
   };
@@ -327,7 +337,21 @@ const EmployeeDashboard = () => {
   };
 
   const startScan = async () => {
-    // ── Step 1: Check Bluetooth is powered on ────────────────────────
+    const granted = await requestBLEPermissions();
+    if (!granted) {
+      Alert.alert(
+        'Permissions Required',
+        Platform.OS === 'android'
+          ? 'Bluetooth and Location permissions are needed to scan for the office beacon. Please enable them in App Settings.'
+          : 'Bluetooth permission is needed to scan for the office beacon. Please enable it in App Settings.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open App Settings', onPress: () => openSettings('app') },
+        ],
+      );
+      return;
+    }
+
     try {
       const btOn = await BLEService.isBluetoothOn();
       if (!btOn) {
@@ -341,22 +365,8 @@ const EmployeeDashboard = () => {
         );
         return;
       }
-    } catch (_) {
-      // If BT state check fails, proceed and let scan throw
-    }
-
-    // ── Step 2: Check & request runtime permissions ───────────────────
-    const granted = await requestBLEPermissions();
-    if (!granted) {
-      Alert.alert(
-        'Permissions Required',
-        'Bluetooth and Location permissions are needed to scan for the office beacon. Please enable them in App Settings.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open App Settings', onPress: () => openSettings('app') },
-        ],
-      );
-      return;
+    } catch (err) {
+      console.warn('[Dashboard] Bluetooth state check failed before scan:', err);
     }
 
     // ── Step 3: Check Location services are enabled (Android) ────────
@@ -382,7 +392,17 @@ const EmployeeDashboard = () => {
     } catch (err) {
       setScanning(false);
       const msg = err?.message ?? '';
-      if (msg.toLowerCase().includes('bluetooth') || msg.toLowerCase().includes('powered')) {
+      const lowerMsg = msg.toLowerCase();
+      if (lowerMsg.includes('permission') || lowerMsg.includes('authorized')) {
+        Alert.alert(
+          'Permissions Required',
+          'Bluetooth permission is needed to scan for the office beacon. Please enable it in App Settings.',
+          [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Open App Settings', onPress: () => openSettings('app') },
+          ],
+        );
+      } else if (lowerMsg.includes('bluetooth') || lowerMsg.includes('powered')) {
         Alert.alert(
           'Bluetooth Error',
           'Could not start scan. Make sure Bluetooth is turned on.',
@@ -391,7 +411,7 @@ const EmployeeDashboard = () => {
             { text: 'Open Settings', onPress: () => openSettings('bluetooth') },
           ],
         );
-      } else if (msg.toLowerCase().includes('location')) {
+      } else if (lowerMsg.includes('location')) {
         Alert.alert(
           'Location Error',
           'Scanning requires Location to be enabled.',
@@ -673,7 +693,14 @@ const EmployeeDashboard = () => {
   }
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <Screen>
+      <AppHeader
+        titleTop="Ambrits"
+        titleBottom="Attendance"
+        onPressBell={() => navigation.navigate('Notifications')}
+        onPressProfile={() => navigation.navigate('Profile')}
+      />
+      <View style={styles.body} pointerEvents="box-none">
 
       {/* ── Missed Checkout Modal (blocking) ─────────────────────────── */}
       <Modal
@@ -1092,7 +1119,8 @@ const EmployeeDashboard = () => {
         </KeyboardAvoidingView>
       </Modal>
 
-    </View>
+      </View>
+    </Screen>
   );
 };
 
@@ -1126,6 +1154,14 @@ const mcStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
+  body: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: -18,
+    overflow: 'hidden',
+  },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: COLORS.background },
 
   header: {

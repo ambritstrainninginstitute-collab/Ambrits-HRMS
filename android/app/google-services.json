@@ -8,9 +8,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:847313092876:android:a6f6f50cbccb5c7fdf8929",
+        "mobilesdk_app_id": "1:847313092876:android:9045213e3a254861df8929",
         "android_client_info": {
-          "package_name": "com.attendanceapp"
+          "package_name": "com.ambrits.attendance"
         }
       },
       "oauth_client": [],

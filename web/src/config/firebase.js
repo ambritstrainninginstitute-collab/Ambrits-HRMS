@@ -34,20 +34,30 @@ import { getFirestore } from 'firebase/firestore';
 import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 import { getFunctions } from 'firebase/functions';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+
+function requiredEnv(name) { const v = import.meta.env[name]; if (!v) { throw new Error(`Missing environment variable ${name}`); } return v; }
 
 const firebaseConfig = {
-  apiKey:            import.meta.env.VITE_FIREBASE_API_KEY            || 'AIzaSyDkb5ypDDKTVdfP0SQ8ODk9MC4u2jui2sY',
-  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN        || 'ambrits-attendance.firebaseapp.com',
-  projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID         || 'ambrits-attendance',
-  storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET     || 'ambrits-attendance.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '847313092876',
-  appId:             import.meta.env.VITE_FIREBASE_APP_ID             || '1:847313092876:web:3108606c923cce6adf8929',
-  databaseURL:       import.meta.env.VITE_FIREBASE_DATABASE_URL       || 'https://ambrits-attendance-default-rtdb.firebaseio.com',
+  apiKey:            requiredEnv('VITE_FIREBASE_API_KEY'),
+  authDomain:        requiredEnv('VITE_FIREBASE_AUTH_DOMAIN'),
+  projectId:         requiredEnv('VITE_FIREBASE_PROJECT_ID'),
+  storageBucket:     requiredEnv('VITE_FIREBASE_STORAGE_BUCKET'),
+  messagingSenderId: requiredEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
+  appId:             requiredEnv('VITE_FIREBASE_APP_ID'),
+  databaseURL:       requiredEnv('VITE_FIREBASE_DATABASE_URL'),
 };
 
 export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || 'BNW8Qu4lblBFO3Kv_gNDHj7sX_nzXNUuLEjnWCKlGWlD5u31X4W0jUMx8-LSL74roHvO-kfdlOj3VwL-gZif8l4';
 
 const app = initializeApp(firebaseConfig);
+
+// Initialize Firebase App Check (protects backend resources).
+// The reCAPTCHA site key must be supplied via the env var VITE_FIREBASE_APPCHECK_SITE_KEY.
+const appCheck = initializeAppCheck(app, {
+  provider: new ReCaptchaV3Provider(requiredEnv('VITE_FIREBASE_APPCHECK_SITE_KEY')),
+  isTokenAutoRefreshEnabled: true,
+});
 
 export const auth      = getAuth(app);
 export const firestore = getFirestore(app);

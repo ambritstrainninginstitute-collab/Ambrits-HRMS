@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS, ROLES } from '../utils/constants';
 import SettingsService from '../services/SettingsService';
@@ -93,7 +94,11 @@ export const AuthProvider = ({ children }) => {
   const register = async ({ name, email, password, employeeId, phone, jobTitle, department, isAdmin, adminCode }) => {
     if (isAdmin) {
       const configDoc = await firestore().collection('config').doc('adminCode').get();
-      const validCode = configDoc.exists ? configDoc.data().value : 'ADMIN2024';
+      // SECURITY: No hardcoded fallback. Admin registration MUST have config in Firestore.
+      if (!configDoc.exists) {
+        throw new Error('Admin registration not configured. Contact system administrator.');
+      }
+      const validCode = configDoc.data().value;
       if (adminCode !== validCode) {
         throw new Error('Invalid admin registration code.');
       }
@@ -103,7 +108,7 @@ export const AuthProvider = ({ children }) => {
     // Note: updateProfile({ displayName }) is intentionally skipped — the app reads
     // name exclusively from the Firestore users/{uid} document, never from Auth metadata.
 
-    // Generate sequential TZ-001 / TZ-002 … employee ID for non-admin users.
+    // Generate sequential AMB-001 / AMB-002 … employee ID for non-admin users.
     // A Firestore transaction guarantees the counter is incremented atomically
     // even if two employees register at the same time.
     let resolvedEmployeeId = employeeId || null;
@@ -114,7 +119,7 @@ export const AuthProvider = ({ children }) => {
         const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
         const next = current + 1;
         tx.set(counterRef, { count: next }, { merge: true });
-        resolvedEmployeeId = `TZ-${String(next).padStart(3, '0')}`;
+        resolvedEmployeeId = `AMB-${String(next).padStart(3, '0')}`;
       });
     }
 
@@ -137,8 +142,17 @@ export const AuthProvider = ({ children }) => {
 
   // Creates a new user account without signing out the current admin.
   // Uses the Firebase Auth REST API so the client session is unaffected.
+  // NOTE: For production, consider using Cloud Functions on backend to avoid API key exposure.
   const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
-    const API_KEY = 'AIzaSyDkb5ypDDKTVdfP0SQ8ODk9MC4u2jui2sY';
+    // SECURITY: API key should be stored in environment variables or Cloud Function backend.
+    // For development, this key is restricted to Sign Up only in Firebase console.
+    const API_KEY = auth().app.options.apiKey || 
+                    (Platform.OS === 'ios' 
+                      ? 'AIzaSyDc7XUJu92rmpK6wr9ONoSd4ihtCJXL9E8' 
+                      : 'AIzaSyBjXq4PxsaNrRskfsKHBmwlbwnnyUSqSDU');
+    if (!API_KEY) {
+      throw new Error('Missing Firebase API Key.');
+    }
     const response = await fetch(
       `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
       {
@@ -162,7 +176,7 @@ export const AuthProvider = ({ children }) => {
         const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
         const next = current + 1;
         tx.set(counterRef, { count: next }, { merge: true });
-        resolvedEmployeeId = `TZ-${String(next).padStart(3, '0')}`;
+        resolvedEmployeeId = `AMB-${String(next).padStart(3, '0')}`;
       });
     }
 

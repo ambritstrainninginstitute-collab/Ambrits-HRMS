@@ -20,6 +20,7 @@
     <!-- Foreground service (background BLE scanning) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Required on Android 14+ for BLE advertising foreground service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
@@ -34,7 +35,7 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <application
-        android:name=".MainApplication"
+        android:name="com.attendanceapp.MainApplication"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -43,7 +44,7 @@
         android:usesCleartextTraffic="true">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.attendanceapp.MainActivity"
             android:label="@string/app_name"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
             android:launchMode="singleTask"
@@ -52,6 +53,12 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ambritsattendance" />
             </intent-filter>
         </activity>
 
@@ -67,14 +74,14 @@
         <!-- Background actions foreground service (employee BLE scanner) -->
         <service
             android:name="com.asterinet.react.bgactions.RNBackgroundActionsTask"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="dataSync|location|connectedDevice" />
 
         <!-- Beacon foreground service (admin BLE advertiser — survives app close) -->
         <!-- android:stopWithTask="false" keeps the service running when the user
              swipes the app away from Recent Apps. Without this the OS stops the
              service as soon as the task is removed, regardless of START_STICKY. -->
         <service
-            android:name=".BeaconForegroundService"
+            android:name="com.attendanceapp.BeaconForegroundService"
             android:foregroundServiceType="connectedDevice"
             android:exported="false"
             android:stopWithTask="false" />

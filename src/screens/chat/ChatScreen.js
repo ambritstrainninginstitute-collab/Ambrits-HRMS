@@ -89,11 +89,12 @@ const Ticks = ({ status }) => {
 
 // ── Message bubble ────────────────────────────────────────────────────
 
-const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress }) => {
-  const Row = onLongPress ? TouchableOpacity : View;
+const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress, onPress, seenCount = 0, showSeenCount = false }) => {
+  const Row = (onLongPress || onPress) ? TouchableOpacity : View;
   return (
   <Row
     style={[styles.msgRow, isMine ? styles.msgRowMine : styles.msgRowTheirs]}
+    onPress={onPress}
     onLongPress={onLongPress}
     activeOpacity={onLongPress ? 0.75 : 1}
     delayLongPress={400}
@@ -124,6 +125,9 @@ const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress }) =>
             </Text>
             {isMine && !item.deleted && <Ticks status={status} />}
           </View>
+          {showSeenCount && isMine && !item.deleted && (
+            <Text style={styles.seenCountText}>Seen by {seenCount}</Text>
+          )}
       </View>
     </View>
   </Row>
@@ -133,53 +137,44 @@ const MessageBubble = ({ item, isMine, showSenderName, status, onLongPress }) =>
 // ── Message Info Modal (admin broadcast only) ─────────────────────────
 
 const MessageInfoModal = ({ visible, conversationId, messageId, allMessages, employees, onClose }) => {
-  // Seed from the parent's snapshot so the preview text shows immediately.
   const seedMessage = useMemo(
     () => allMessages.find(m => m.id === messageId),
     [allMessages, messageId]
   );
 
-  // Live readBy: subscribe directly to this specific message in RTDB so the
-  // counters and per-employee status update the moment an employee opens the
-  // chat — independent of the parent ChatScreen's listener / re-render cycle.
   const [liveMessage, setLiveMessage] = useState(null);
   useEffect(() => {
     if (!visible || !conversationId || !messageId) return;
     const ref = database().ref(`/chats/${conversationId}/messages/${messageId}`);
-    const handler = snap => setLiveMessage(snap.val());
+    const handler = (snap) => setLiveMessage(snap.val());
     ref.on('value', handler);
     return () => ref.off('value', handler);
   }, [visible, conversationId, messageId]);
 
-  const message = liveMessage
-    ? { id: messageId, ...liveMessage }
-    : seedMessage;
-
+  const message = liveMessage ? { id: messageId, ...liveMessage } : seedMessage;
   if (!message) return null;
 
   const readByUids = new Set(
     Object.keys(message.readBy || {}).filter(uid => uid !== message.senderId),
   );
-  const readCount  = readByUids.size;
+  const readCount = readByUids.size;
   const totalCount = employees.length;
+  const seenEmployees = employees.filter(emp => readByUids.has(emp.id));
+  const notSeenEmployees = employees.filter(emp => !readByUids.has(emp.id));
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={miStyles.overlay}>
-        {/* Backdrop sits BEHIND the sheet so taps inside the sheet (and scroll
-            gestures) aren't swallowed by a wrapping Pressable. */}
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
 
         <View style={miStyles.sheet}>
           <View style={miStyles.handle} />
           <Text style={miStyles.title}>Message Info</Text>
 
-          {/* Message preview */}
           <View style={miStyles.msgPreview}>
             <Text style={miStyles.msgPreviewText} numberOfLines={3}>{message.text}</Text>
           </View>
 
-          {/* Stats row */}
           <View style={miStyles.statsRow}>
             <View style={miStyles.statItem}>
               <Text style={[miStyles.statNum, { color: '#22C55E' }]}>{readCount}</Text>
@@ -197,42 +192,65 @@ const MessageInfoModal = ({ visible, conversationId, messageId, allMessages, emp
             </View>
           </View>
 
-          {/* Employee list */}
-          <FlatList
-            style={miStyles.list}
-            data={employees}
-            keyExtractor={(item) => item.id}
-            showsVerticalScrollIndicator
-            nestedScrollEnabled
-            contentContainerStyle={{ paddingBottom: 8 }}
-            ListEmptyComponent={
+          <ScrollView style={miStyles.list} showsVerticalScrollIndicator contentContainerStyle={{ paddingBottom: 8 }}>
+            {employees.length === 0 ? (
               <Text style={miStyles.emptyHint}>No employees found</Text>
-            }
-            renderItem={({ item: emp }) => {
-              const hasRead = readByUids.has(emp.id);
-              return (
-                <View style={miStyles.empRow}>
-                  <View style={[miStyles.empAvatar, { backgroundColor: avatarBg(emp.name) }]}>
-                    <Text style={miStyles.empAvatarText}>{getInitials(emp.name)}</Text>
+            ) : (
+              <>
+                <Text style={miStyles.sectionHdr}>Seen ({seenEmployees.length})</Text>
+                {seenEmployees.map((emp) => (
+                  <View key={`seen_${emp.id}`} style={miStyles.empRow}>
+                    <View style={[miStyles.empAvatar, { backgroundColor: avatarBg(emp.name) }]}>
+                      <Text style={miStyles.empAvatarText}>{getInitials(emp.name)}</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={miStyles.empName}>{emp.name}</Text>
+                      <Text style={miStyles.statusRead}>Read at: {formatReadAt(message.readBy?.[emp.id])}</Text>
+                    </View>
                   </View>
-                  <View style={{ flex: 1, marginLeft: 12 }}>
-                    <Text style={miStyles.empName}>{emp.name}</Text>
-                    <Text style={hasRead ? miStyles.statusRead : miStyles.statusUnread}>
-                      {hasRead ? '✓  Read' : '○  Not yet read'}
-                    </Text>
+                ))}
+
+                <Text style={miStyles.sectionHdr}>Not Seen ({notSeenEmployees.length})</Text>
+                {notSeenEmployees.map((emp) => (
+                  <View key={`not_seen_${emp.id}`} style={miStyles.empRow}>
+                    <View style={[miStyles.empAvatar, { backgroundColor: avatarBg(emp.name) }]}>
+                      <Text style={miStyles.empAvatarText}>{getInitials(emp.name)}</Text>
+                    </View>
+                    <View style={{ flex: 1, marginLeft: 12 }}>
+                      <Text style={miStyles.empName}>{emp.name}</Text>
+                      <Text style={miStyles.statusUnread}>? Not yet read</Text>
+                    </View>
                   </View>
-                </View>
-              );
-            }}
-          />
+                ))}
+              </>
+            )}
+          </ScrollView>
         </View>
       </View>
     </Modal>
   );
 };
 
-// ── Date divider ──────────────────────────────────────────────────────
+const formatReadAt = (value) => {
+  if (!value) return '';
+  if (value === true) return 'Read';
+  try {
+    const date = new Date(typeof value === 'number' ? value : Number(value));
+    if (Number.isNaN(date.getTime())) return 'Read';
+    
+    const timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const today = new Date();
+    if (date.toDateString() === today.toDateString()) {
+      return timeStr;
+    }
+    const dateStr = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return `${timeStr} (${dateStr})`;
+  } catch {
+    return 'Read';
+  }
+};
 
+// ?? Date divider ??????????????????????????????????????????????????????????????
 const DateDivider = ({ timestamp }) => (
   <View style={styles.dividerRow}>
     <View style={styles.dividerPill}>
@@ -247,7 +265,8 @@ export default function ChatScreen() {
   const insets     = useSafeAreaInsets();
   const navigation = useNavigation();
   const route      = useRoute();
-  const { conversationId, otherName, otherRole, otherJobTitle, otherUserId, otherUserData, isBroadcast, isReadOnly } = route.params;
+  const routeParams = route.params ?? {};
+  const { conversationId, otherName, otherRole, otherJobTitle, otherUserId, otherUserData, isBroadcast, isReadOnly } = routeParams;
   const { user, profile, isAdmin } = useAuth();
 
   const [messages, setMessages]     = useState([]);
@@ -277,6 +296,7 @@ export default function ChatScreen() {
   // ── Subscribe to messages via Realtime Database ──────────────────────
 
   useEffect(() => {
+    if (!conversationId) return;
     const unsub = ChatService.listenMessages(conversationId, msgs => {
       setMessages(msgs);
       setLoading(false);
@@ -299,6 +319,7 @@ export default function ChatScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      if (!conversationId) return undefined;
       // Tell the global notification hook we're viewing this conversation
       activeChatConvId.current = conversationId;
 
@@ -317,6 +338,7 @@ export default function ChatScreen() {
   const handleSend = useCallback(async () => {
     const text = inputText.trim();
     if (!text || sending) return;
+    if (!conversationId) return;
 
     setInputText('');
     setSending(true);
@@ -327,12 +349,12 @@ export default function ChatScreen() {
       } else if (isBroadcast) {
         // sendBroadcastMessage fetches all employees and sets their unreadCount
         await ChatService.sendBroadcastMessage(
-          user.uid, profile.name, profile.role, text,
+          user.uid, profile?.name || 'Admin', profile?.role || 'admin', text,
         );
       } else {
         const participants = conversationId.split('_');
         await ChatService.sendMessage(
-          conversationId, user.uid, profile.name, profile.role, text, participants,
+          conversationId, user.uid, profile?.name || 'Admin', profile?.role || 'admin', text, participants,
         );
       }
     } catch (e) {
@@ -371,6 +393,13 @@ export default function ChatScreen() {
       }
     }
 
+    const openMessageInfo = async () => {
+      const emps = await fetchEmployeesForInfo();
+      setInfoEmployees(emps);
+      setSelectedMsgId(item.id);
+      setShowMsgInfo(true);
+    };
+
     // Admin can long-press messages to edit/delete (or see broadcast info)
     const handleLongPress = (isAdmin && isMine && !item.deleted)
       ? () => {
@@ -392,17 +421,20 @@ export default function ChatScreen() {
                   { text: 'Delete', style: 'destructive', onPress: () => ChatService.deleteMessage(conversationId, item.id) }
                 ]);
               }},
-              ...(isBroadcast ? [{ text: 'Message Info', onPress: async () => {
-                const emps = await fetchEmployeesForInfo();
-                setInfoEmployees(emps);
-                setSelectedMsgId(item.id);
-                setShowMsgInfo(true);
-              }}] : []),
+              ...(isBroadcast ? [{ text: 'Message Info', onPress: openMessageInfo }] : []),
               { text: 'Cancel', style: 'cancel' }
             ]
           );
         }
       : undefined;
+
+    const handlePress = (isAdmin && isBroadcast && isMine && !item.deleted)
+      ? openMessageInfo
+      : undefined;
+
+    const seenCount = isBroadcast
+      ? Object.keys(item.readBy || {}).filter(uid => uid !== user.uid).length
+      : 0;
 
     return (
       <View>
@@ -412,6 +444,9 @@ export default function ChatScreen() {
           isMine={isMine}
           showSenderName={showSender}
           status={status}
+          seenCount={seenCount}
+          showSeenCount={isAdmin && isBroadcast}
+          onPress={handlePress}
           onLongPress={handleLongPress}
         />
       </View>
@@ -446,9 +481,9 @@ export default function ChatScreen() {
         {/* Avatar + info — tappable to open profile (non-broadcast only) */}
         <TouchableOpacity
           style={styles.headerCenter}
-          activeOpacity={!isBroadcast && otherUserId ? 0.7 : 1}
+          activeOpacity={isAdmin && !isBroadcast && otherUserId ? 0.7 : 1}
           onPress={() => {
-            if (!isBroadcast && otherUserId) {
+            if (isAdmin && !isBroadcast && otherUserId) {
               navigation.navigate('EmployeeDetail', {
                 employeeId:   otherUserId,
                 employeeName: otherName,
@@ -595,6 +630,7 @@ const miStyles = StyleSheet.create({
   empAvatar:  { width: 38, height: 38, borderRadius: 19, justifyContent: 'center', alignItems: 'center' },
   empAvatarText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   empName:    { fontSize: 14, fontWeight: '600', color: '#1E293B' },
+  sectionHdr: { fontSize: 12, fontWeight: '800', color: '#334155', marginTop: 10, marginBottom: 6, textTransform: 'uppercase' },
   statusRead:   { fontSize: 12, color: '#22C55E', fontWeight: '600', marginTop: 1 },
   statusUnread: { fontSize: 12, color: '#94A3B8', marginTop: 1 },
   emptyHint:  { textAlign: 'center', color: '#94A3B8', paddingVertical: 20 },
@@ -746,6 +782,7 @@ const styles = StyleSheet.create({
   msgTime:       { fontSize: 10 },
   msgTimeMine:   { color: 'rgba(255,255,255,0.7)' },
   msgTimeTheirs: { color: '#999' },
+  seenCountText: { fontSize: 10, color: '#C7D2FE', marginTop: 2, alignSelf: 'flex-end' },
 
   // Ticks
   ticksWrap:   { flexDirection: 'row', alignItems: 'center', width: 18, marginLeft: 2 },

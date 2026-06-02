@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
+import { validatePassword } from '../../utils/helpers';
 
 const RegisterScreen = ({ navigation }) => {
   const { register } = useAuth();
@@ -26,10 +27,14 @@ const RegisterScreen = ({ navigation }) => {
       Alert.alert('Missing fields', 'Please fill in your name, email and password.');
       return;
     }
-    if (password.length < 6) {
-      Alert.alert('Weak password', 'Password must be at least 6 characters.');
+    
+    // Validate password strength
+    const pwValidation = validatePassword(password);
+    if (!pwValidation.valid) {
+      Alert.alert('Weak password', pwValidation.message);
       return;
     }
+    
     setLoading(true);
     try {
       await register({
@@ -79,7 +84,7 @@ const RegisterScreen = ({ navigation }) => {
           <View style={styles.passwordContainer}>
             <TextInput
               style={styles.inputFlex}
-              placeholder="Min. 6 characters"
+              placeholder="Min. 8 chars, 1 uppercase, 1 number, 1 symbol"
               placeholderTextColor={COLORS.textSecondary}
               value={password}
               onChangeText={setPassword}

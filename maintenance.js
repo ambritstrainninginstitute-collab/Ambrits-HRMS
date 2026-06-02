@@ -29,7 +29,11 @@ async function run() {
 
   try {
     // 1. Sign in as admin
-    await signInWithEmailAndPassword(auth, 'seed_admin@ambrits.test', 'Test@1234');
+    await signInWithEmailAndPassword(
+  auth,
+  process.env.MAINTENANCE_ADMIN_EMAIL || (() => { throw new Error('Missing MAINTENANCE_ADMIN_EMAIL'); })(),
+  process.env.MAINTENANCE_ADMIN_PASSWORD || (() => { throw new Error('Missing MAINTENANCE_ADMIN_PASSWORD'); })()
+);
     console.log('✅ Admin authenticated');
 
     // 2. Query records that are still 'working' or have no checkout time

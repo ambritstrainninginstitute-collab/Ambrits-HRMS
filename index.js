@@ -6,7 +6,7 @@ import notifee, {
 } from '@notifee/react-native';
 import messaging from '@react-native-firebase/messaging';
 import App from './src/App';
-import { name as appName } from './app.json';
+const appName = 'AttendanceApp';
 import { onNotifeeBackgroundEvent } from './src/services/NotifeeBackgroundHandler';
 
 // Polyfill btoa/atob for Hermes on React Native < 0.74
@@ -111,4 +111,6 @@ messaging().setBackgroundMessageHandler(async (remoteMessage) => {
   }
 });
 
-AppRegistry.registerComponent(appName, () => App);
+AppRegistry.registerComponent('main', () => App);
+AppRegistry.registerComponent('AttendanceApp', () => App);
+

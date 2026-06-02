@@ -1,8 +1,27 @@
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  
+  // Build-time validation: Ensure critical Firebase keys are configured
+  const requiredVars = [
+    'VITE_FIREBASE_API_KEY',
+    'VITE_FIREBASE_AUTH_DOMAIN',
+    'VITE_FIREBASE_PROJECT_ID'
+  ];
+  
+  const missing = requiredVars.filter(v => !env[v]);
+  if (missing.length > 0) {
+    throw new Error(
+      `\n\n❌ BUILD FAILED: Missing required environment variables:\n` +
+      `   ${missing.join(', ')}\n` +
+      `   Please set these in web/.env or system environment variables before building.\n\n`
+    );
+  }
+
+  return {
   plugins: [
     react(),
     VitePWA({
@@ -11,8 +30,8 @@ export default defineConfig({
       filename: 'sw.js',
       includeAssets: ['icons/*.png', 'icons/*.svg', '*.ico'],
       manifest: {
-        name: 'Attendance App',
-        short_name: 'Attendance',
+        name: 'Ambrits Attendance',
+        short_name: 'Ambrits',
         description: 'Employee attendance tracking application',
         theme_color: '#2563EB',
         background_color: '#F8FAFC',
@@ -22,15 +41,9 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: '/icons/icon-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any maskable',
-          },
-          {
-            src: '/icons/icon-512.png',
+            src: '/logo.jpeg',
             sizes: '512x512',
-            type: 'image/png',
+            type: 'image/jpeg',
             purpose: 'any maskable',
           },
         ],
@@ -66,4 +79,5 @@ export default defineConfig({
     outDir: 'dist',
     sourcemap: false,
   },
+};
 });

@@ -9,7 +9,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet, Modal,
   TouchableOpacity, TextInput, Alert, ActivityIndicator,
-  ScrollView, KeyboardAvoidingView, Platform,
+  ScrollView, KeyboardAvoidingView, Platform, RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -17,12 +17,13 @@ import { firestore } from '../../config/firebase';
 import AttendanceService from '../../services/AttendanceService';
 import { useAuth } from '../../context/AuthContext';
 import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
-import { formatDate, getInitials, workStatusDot, getTodayKey } from '../../utils/helpers';
+import { formatDate, getInitials, workStatusDot, getTodayKey, validatePassword } from '../../utils/helpers';
 
 const STATUS_FILTERS = [
   { key: 'all',           label: 'All' },
   { key: 'working',       label: 'Working' },
   { key: 'on_break',      label: 'On Break' },
+  { key: 'client_visit',  label: 'Client Visit' },
   { key: 'on_leave',      label: 'On Leave' },
   { key: 'overtime',      label: 'Overtime' },
   { key: 'offline',       label: 'Offline' },
@@ -140,10 +141,14 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
       Alert.alert('Missing Fields', 'Name, email and password are required.');
       return;
     }
-    if (password.length < 6) {
-      Alert.alert('Weak Password', 'Password must be at least 6 characters.');
+    
+    // Validate password strength
+    const pwValidation = validatePassword(password);
+    if (!pwValidation.valid) {
+      Alert.alert('Weak Password', pwValidation.message);
       return;
     }
+    
     if (password !== confirmPw) {
       Alert.alert('Password Mismatch', 'Passwords do not match.');
       return;
@@ -768,6 +773,17 @@ const EmployeeManagement = () => {
           keyExtractor={item => item.id ?? Math.random().toString()}
           renderItem={renderEmployee}
           contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl 
+              refreshing={loading} 
+              onRefresh={() => {
+                // The onSnapshot already handles updates, but we can simulate a refresh feedback
+                setLoading(true);
+                setTimeout(() => setLoading(false), 800);
+              }} 
+              colors={[COLORS.primary]} 
+            />
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>👥</Text>

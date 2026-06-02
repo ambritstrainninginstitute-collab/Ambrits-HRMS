@@ -102,6 +102,8 @@ class AttendanceService {
       console.error('[AttendanceService] markCheckIn profile update error:', err.message);
     }
 
+    // (device history recording intentionally not implemented here)
+
     // ── Check-in alert (always) — late arrivals get a 'late_arrival' type ──
     const lateByMins = nowMinutes - lateThresholdMinutes;
     LeaveService.createAdminAlert({

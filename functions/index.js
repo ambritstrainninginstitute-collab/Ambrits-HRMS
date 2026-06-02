@@ -1,6 +1,11 @@
-const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const {
+  onDocumentCreated,
+  onDocumentUpdated,
+} = require('firebase-functions/v2/firestore');
 const { onValueCreated } = require('firebase-functions/v2/database');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { verifyAdmin } = require('./src/authHelpers');
+const { enforceRateLimit } = require('./src/rateLimit');
 const { setGlobalOptions } = require('firebase-functions/v2');
 
 // Set global options (e.g. region)
@@ -43,7 +48,10 @@ async function getTokensForUser(userId) {
 
     const [userDoc, subSnap] = await Promise.all([
       docRef.get(),
-      docRef.collection('fcmTokens').get().catch(() => null)
+      docRef
+        .collection('fcmTokens')
+        .get()
+        .catch(() => null),
     ]);
 
     if (userDoc.exists && userDoc.data().fcmToken) {
@@ -51,8 +59,10 @@ async function getTokensForUser(userId) {
     }
 
     if (subSnap && !subSnap.empty) {
-      subSnap.forEach(d => {
-        if (d.data().token) tokens.add(d.data().token);
+      subSnap.forEach((d) => {
+        if (d.data().token) {
+          tokens.add(d.data().token);
+        }
       });
     }
 
@@ -72,23 +82,30 @@ async function getTokensForUser(userId) {
 async function getTokenObjsForUser(userId) {
   try {
     const db = getDb();
-    const out = new Map();   // token → platform (dedupe by token)
+    const out = new Map(); // token → platform (dedupe by token)
     const docRef = db.collection('users').doc(userId);
 
     const [userDoc, subSnap] = await Promise.all([
       docRef.get(),
-      docRef.collection('fcmTokens').get().catch(() => null),
+      docRef
+        .collection('fcmTokens')
+        .get()
+        .catch(() => null),
     ]);
 
     if (userDoc.exists) {
       const u = userDoc.data();
-      if (u.fcmToken) out.set(u.fcmToken, u.fcmPlatform || 'unknown');
+      if (u.fcmToken) {
+        out.set(u.fcmToken, u.fcmPlatform || "unknown");
+      }
     }
 
     if (subSnap && !subSnap.empty) {
-      subSnap.forEach(d => {
+      subSnap.forEach((d) => {
         const v = d.data();
-        if (v.token) out.set(v.token, v.platform || 'unknown');
+        if (v.token) {
+          out.set(v.token, v.platform || "unknown");
+        }
       });
     }
 
@@ -103,11 +120,16 @@ async function getTokenObjsForUser(userId) {
 async function getTokensForRole(role, excludeUid = null) {
   try {
     const db = getDb();
-    const snap = await db.collection('users').where('role', '==', role.toLowerCase()).get();
+    const snap = await db
+      .collection('users')
+      .where('role', '==', role.toLowerCase())
+      .get();
     const allTokens = [];
 
     for (const doc of snap.docs) {
-      if (excludeUid && doc.id === excludeUid) continue;
+      if (excludeUid && doc.id === excludeUid) {
+        continue;
+      }
       const userTokens = await getTokensForUser(doc.id);
       allTokens.push(...userTokens);
     }
@@ -123,11 +145,16 @@ async function getTokensForRole(role, excludeUid = null) {
 async function getTokenObjsForRole(role, excludeUid = null) {
   try {
     const db = getDb();
-    const snap = await db.collection('users').where('role', '==', role.toLowerCase()).get();
+    const snap = await db
+      .collection('users')
+      .where('role', '==', role.toLowerCase())
+      .get();
     const collected = [];
 
     for (const doc of snap.docs) {
-      if (excludeUid && doc.id === excludeUid) continue;
+      if (excludeUid && doc.id === excludeUid) {
+        continue;
+      }
       const objs = await getTokenObjsForUser(doc.id);
       collected.push(...objs);
     }
@@ -135,9 +162,14 @@ async function getTokenObjsForRole(role, excludeUid = null) {
     // Dedupe by token (keep first occurrence's platform)
     const seen = new Map();
     for (const o of collected) {
-      if (!seen.has(o.token)) seen.set(o.token, o.platform);
+      if (!seen.has(o.token)) {
+        seen.set(o.token, o.platform);
+      }
     }
-    return [...seen.entries()].map(([token, platform]) => ({ token, platform }));
+    return [...seen.entries()].map(([token, platform]) => ({
+      token,
+      platform,
+    }));
   } catch (err) {
     console.error(`Error fetching role token objs for ${role}:`, err);
     return [];
@@ -152,7 +184,9 @@ async function getTokenObjsForRole(role, excludeUid = null) {
  * Web behaviour is identical to the previous sendToMany path.
  */
 async function sendChatNotification(tokenObjs, payload) {
-  if (!tokenObjs || tokenObjs.length === 0) return;
+  if (!tokenObjs || tokenObjs.length === 0) {
+    return;
+  }
 
   const messaging = getMessaging();
   const { title, body, conversationId, isBroadcast, senderName } = payload;
@@ -168,15 +202,38 @@ async function sendChatNotification(tokenObjs, payload) {
   };
 
   const messages = tokenObjs.map(({ token, platform }) => {
-    const isMobile = platform === 'mobile';
-    if (isMobile) {
-      // DATA-ONLY for mobile so the OS doesn't auto-render the default UI.
+    if (platform === 'android' || platform === 'mobile') {
+      // Send a standard notification payload so Android OS displays it
+      // reliably even when the app is force-closed or battery-optimized.
       return {
         token,
-        android: { priority: 'high' },
+        notification: { title, body },
+        android: { 
+          priority: 'high',
+          notification: { channelId: 'chat', sound: 'default' }
+        },
         data: baseData,
       };
     }
+
+    if (platform === 'ios') {
+      // iOS requires a notification payload to display a banner in background/terminated states.
+      return {
+        token,
+        notification: { title, body },
+        apns: {
+          payload: {
+            aps: {
+              sound: 'default',
+              badge: 1,
+              alert: { title, body }
+            }
+          }
+        },
+        data: baseData,
+      };
+    }
+
     // Web (and unknown) keep the notification payload exactly as before.
     return {
       token,
@@ -196,8 +253,10 @@ async function sendChatNotification(tokenObjs, payload) {
 
   try {
     const resp = await messaging.sendEach(messages);
-    const mobileCount = tokenObjs.filter(t => t.platform === 'mobile').length;
-    console.log(`Chat: sent ${resp.successCount}/${messages.length} (mobile=${mobileCount})`);
+    const mobileCount = tokenObjs.filter((t) => t.platform === 'mobile').length;
+    console.log(
+      `Chat: sent ${resp.successCount}/${messages.length} (mobile=${mobileCount})`,
+    );
   } catch (err) {
     console.error('Error in sendChatNotification:', err);
   }
@@ -205,15 +264,17 @@ async function sendChatNotification(tokenObjs, payload) {
 
 /** Broadcast to many tokens */
 async function sendToMany(tokens, notification, data = {}) {
-  if (!tokens || tokens.length === 0) return;
-  
+  if (!tokens || tokens.length === 0) {
+    return;
+  }
+
   const messaging = getMessaging();
   const stringData = {};
   for (const [key, value] of Object.entries(data)) {
     stringData[key] = String(value);
   }
 
-  const messages = tokens.map(token => ({
+  const messages = tokens.map((token) => ({
     token,
     notification: {
       title: notification.title,
@@ -251,142 +312,213 @@ async function sendToMany(tokens, notification, data = {}) {
 // ── Triggers ─────────────────────────────────────────────────────────────────
 
 // 1. Admin Alert Created (Firestore v2)
-exports.onAdminAlertCreated = onDocumentCreated('adminAlerts/{docId}', async (event) => {
-  const data = event.data.data();
-  if (!data) return;
+exports.onAdminAlertCreated = onDocumentCreated(
+  'adminAlerts/{docId}',
+  async (event) => {
+    const data = event.data.data();
+    if (!data) {
+      return;
+    }
 
-  const title = data.title || 'Admin Alert';
-  const body = data.message || 'Notification from employee';
+    const title = data.title || 'Admin Alert';
+    const body = data.message || 'Notification from employee';
 
-  const tokens = await getTokensForRole('admin');
-  await sendToMany(tokens, { title, body }, {
-    type: data.type || 'admin_alert',
-    channel: 'admin'
-  });
-});
+    const tokens = await getTokensForRole('admin');
+    await sendToMany(
+      tokens,
+      { title, body },
+      {
+        type: data.type || 'admin_alert',
+        channel: 'admin',
+      },
+    );
+  },
+);
 
 // 2. Leave Status Changed (Firestore v2)
-exports.onLeaveStatusChanged = onDocumentUpdated('leaveRequests/{docId}', async (event) => {
-  const before = event.data.before.data();
-  const after = event.data.after.data();
+exports.onLeaveStatusChanged = onDocumentUpdated(
+  'leaveRequests/{docId}',
+  async (event) => {
+    const before = event.data.before.data();
+    const after = event.data.after.data();
 
-  if (!before || !after || before.status === after.status || after.status === 'pending') return;
+    if (
+      !before ||
+      !after ||
+      before.status === after.status ||
+      after.status === 'pending'
+    ) {
+      return;
+    }
 
-  const tokens = await getTokensForUser(after.employeeId);
-  if (tokens.length === 0) return;
+    const tokens = await getTokensForUser(after.employeeId);
+    if (tokens.length === 0) {
+      return;
+    }
 
-  const approved = after.status === 'approved';
-  await sendToMany(tokens, {
-    title: approved ? 'Leave Approved' : 'Leave Not Approved',
-    body: after.adminRemark || (approved ? 'Your leave has been approved.' : 'Your leave was rejected.')
-  }, {
-    type: 'leave_status',
-    channel: 'leave'
-  });
-});
+    const approved = after.status === 'approved';
+    await sendToMany(
+      tokens,
+      {
+        title: approved ? 'Leave Approved' : 'Leave Not Approved',
+        body:
+          after.adminRemark ||
+          (approved
+            ? 'Your leave has been approved.'
+            : 'Your leave was rejected.'),
+      },
+      {
+        type: 'leave_status',
+        channel: 'leave',
+      },
+    );
+  },
+);
 
 // 3. Missed Checkout Verified (Firestore v2)
-exports.onMissedCheckoutVerified = onDocumentUpdated('users/{userId}', async (event) => {
-  const before = event.data.before.data();
-  const after = event.data.after.data();
-  
-  if (!before || !after) return;
-  const newVerif = after.lastMissedCheckoutVerification;
-  if (!newVerif || newVerif.verifiedAt === before.lastMissedCheckoutVerification?.verifiedAt) return;
+exports.onMissedCheckoutVerified = onDocumentUpdated(
+  'users/{userId}',
+  async (event) => {
+    const before = event.data.before.data();
+    const after = event.data.after.data();
 
-  const tokens = await getTokensForUser(event.params.userId);
-  await sendToMany(tokens, {
-    title: 'Checkout Verified',
-    body: `Admin verified your checkout for ${newVerif.date}`
-  }, {
-    type: 'missed_checkout_verified',
-    channel: 'attendance'
-  });
-});
+    if (!before || !after) {
+      return;
+    }
+    const newVerif = after.lastMissedCheckoutVerification;
+    if (
+      !newVerif ||
+      newVerif.verifiedAt === before.lastMissedCheckoutVerification?.verifiedAt
+    ) {
+      return;
+    }
+
+    const tokens = await getTokensForUser(event.params.userId);
+    await sendToMany(
+      tokens,
+      {
+        title: 'Checkout Verified',
+        body: `Admin verified your checkout for ${newVerif.date}`,
+      },
+      {
+        type: 'missed_checkout_verified',
+        channel: 'attendance',
+      },
+    );
+  },
+);
 
 // 4. New Chat Message (Realtime Database v2)
-exports.onNewChatMessage = onValueCreated('/chats/{conversationId}/messages/{messageId}', async (event) => {
-  const msg = event.data.val();
-  if (!msg || !msg.senderId) return;
+exports.onNewChatMessage = onValueCreated(
+  '/chats/{conversationId}/messages/{messageId}',
+  async (event) => {
+    const msg = event.data.val();
+    if (!msg || !msg.senderId) {
+      return;
+    }
 
-  const db = getDb();
-  const { conversationId } = event.params;
-  const convSnap = await db.collection('conversations').doc(conversationId).get();
-  const convData = convSnap.exists ? convSnap.data() : null;
+    const db = getDb();
+    const { conversationId } = event.params;
+    const convSnap = await db
+      .collection('conversations')
+      .doc(conversationId)
+      .get();
+    const convData = convSnap.exists ? convSnap.data() : null;
 
-  const isBroadcast = conversationId.includes('broadcast') || convData?.type === 'broadcast';
-  let participants = convData?.participants || convData?.participantIds || [];
-  
-  if (participants.length === 0) {
-    participants = conversationId.split('_').filter(p => !!p);
-  }
+    const isBroadcast =
+      conversationId.includes('broadcast') || convData?.type === 'broadcast';
+    let participants = convData?.participants || convData?.participantIds || [];
 
-  const body = (msg.text || '').length > 80 ? msg.text.slice(0, 77) + '...' : msg.text;
+    if (participants.length === 0) {
+      participants = conversationId.split('_').filter((p) => !!p);
+    }
 
-  if (isBroadcast) {
-    // Notify every employee + every other admin, excluding the sender.
-    const [employeeObjs, adminObjs] = await Promise.all([
-      getTokenObjsForRole('employee', msg.senderId),
-      getTokenObjsForRole('admin', msg.senderId),
-    ]);
-    const seen = new Set();
-    const unique = [...employeeObjs, ...adminObjs].filter(o => {
-      if (seen.has(o.token)) return false;
-      seen.add(o.token);
-      return true;
-    });
-    await sendChatNotification(unique, {
-      title: `📢 ${msg.senderName || 'Announcement'}`,
-      body,
-      conversationId,
-      isBroadcast: true,
-      senderName: msg.senderName || 'Announcement',
-    });
-    return;
-  }
+    const body =
+      (msg.text || '').length > 80 ? msg.text.slice(0, 77) + '...' : msg.text;
 
-  const recipients = participants.filter(uid => uid !== msg.senderId);
-  for (const recipientId of recipients) {
-    const tokenObjs = await getTokenObjsForUser(recipientId);
-    if (tokenObjs.length === 0) continue;
+    if (isBroadcast) {
+      // Notify every employee + every other admin, excluding the sender.
+      const [employeeObjs, adminObjs] = await Promise.all([
+        getTokenObjsForRole('employee', msg.senderId),
+        getTokenObjsForRole('admin', msg.senderId),
+      ]);
+      const seen = new Set();
+      const unique = [...employeeObjs, ...adminObjs].filter((o) => {
+        if (seen.has(o.token)) {
+          return false;
+        }
+        seen.add(o.token);
+        return true;
+      });
+      await sendChatNotification(unique, {
+        title: `📢 ${msg.senderName || 'Announcement'}`,
+        body,
+        conversationId,
+        isBroadcast: true,
+        senderName: msg.senderName || 'Announcement',
+      });
+      return;
+    }
 
-    await sendChatNotification(tokenObjs, {
-      title: `💬 ${msg.senderName || 'New Message'}`,
-      body,
-      conversationId,
-      isBroadcast: false,
-      senderName: msg.senderName || 'New Message',
-    });
-  }
-});
+    const recipients = participants.filter((uid) => uid !== msg.senderId);
+    for (const recipientId of recipients) {
+      const tokenObjs = await getTokenObjsForUser(recipientId);
+      if (tokenObjs.length === 0) {
+        continue;
+      }
+
+      await sendChatNotification(tokenObjs, {
+        title: `💬 ${msg.senderName || 'New Message'}`,
+        body,
+        conversationId,
+        isBroadcast: false,
+        senderName: msg.senderName || 'New Message',
+      });
+    }
+  },
+);
 
 // 5. Manual Push (Https Callable v2)
+
 exports.sendPushNotification = onCall(async (request) => {
+  await verifyAdmin(request);
+  await enforceRateLimit(request.auth.uid);
+
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Login required');
   }
-  
+
   const { targetUserId, title, body } = request.data;
-  const tokens = targetUserId ? await getTokensForUser(targetUserId) : await getTokensForRole('admin');
+  const tokens = targetUserId
+    ? await getTokensForUser(targetUserId)
+    : await getTokensForRole('admin');
 
   if (tokens.length === 0) {
     return { success: false, reason: 'No tokens found' };
   }
 
-  await sendToMany(tokens, { title, body }, { type: 'manual', channel: 'admin' });
+  await sendToMany(
+    tokens,
+    { title, body },
+    { type: 'manual', channel: 'admin' },
+  );
   return { success: true, count: tokens.length };
 });
 
 // 6. Mark Conversation Read (Https Callable v2)
 // This is used to reliably purge "flat" unreadCount fields with dots in them.
 exports.markChatAsRead = onCall(async (request) => {
+  await verifyAdmin(request);
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Login required');
   }
 
   const { conversationId, userId } = request.data;
   if (!conversationId || !userId) {
-    throw new HttpsError('invalid-argument', 'conversationId and userId are required');
+    throw new HttpsError(
+      'invalid-argument',
+      'conversationId and userId are required'
+    );
   }
 
   try {
@@ -397,13 +529,18 @@ exports.markChatAsRead = onCall(async (request) => {
     // Admin SDK: new FieldPath('a.b') is treated as LITEAL field name.
     // This is the only reliable way to delete fields named exactly "unreadCount.UID".
     await docRef.update(
-      new admin.firestore.FieldPath(`unreadCount.${userId}`), admin.firestore.FieldValue.delete(),
-      new admin.firestore.FieldPath('unreadCount', userId), 0
+      new admin.firestore.FieldPath(`unreadCount.${userId}`),
+      admin.firestore.FieldValue.delete(),
+      new admin.firestore.FieldPath('unreadCount', userId),
+      0,
     );
 
     return { success: true };
   } catch (err) {
-    console.error(`Error marking chat read: ${conversationId} for ${userId}`, err);
+    console.error(
+      `Error marking chat read: ${conversationId} for ${userId}`,
+      err,
+    );
     throw new HttpsError('internal', err.message);
   }
 });

@@ -5,6 +5,7 @@
         "messages": {
           ".read":  "auth != null",
           ".write": "auth != null",
+          ".indexOn": ["timestamp"],
           "$messageId": {
             ".validate": "newData.hasChildren(['text', 'senderId', 'senderName', 'timestamp'])"
           }

@@ -12,22 +12,32 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "com.attendanceapp"
+    namespace "com.ambrits.attendance"
+
+    def keystoreFile = System.getenv('KEYSTORE_FILE')
+    def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
+    def aliasValue = System.getenv('KEY_ALIAS')
+    def keyPasswordValue = System.getenv('KEY_PASSWORD')
+    def hasReleaseSigning = keystoreFile && keystorePassword && aliasValue && keyPasswordValue
 
     defaultConfig {
-        applicationId "com.attendanceapp"
+        applicationId "com.ambrits.attendance"
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 5
+        versionName "1.4"
     }
 
     signingConfigs {
+        // SECURITY: For Play Store, create a release keystore at android/keystores/release.keystore
+        // and set environment variables: KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
         release {
-            storeFile file("${System.getenv('USERPROFILE')}\\.android\\debug.keystore")
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
+            if (hasReleaseSigning) {
+                storeFile file(keystoreFile)
+                storePassword keystorePassword
+                keyAlias aliasValue
+                keyPassword keyPasswordValue
+            }
         }
     }
 
@@ -36,9 +46,14 @@ android {
             debuggable = true
         }
         release {
-            signingConfig signingConfigs.release
-            minifyEnabled = false
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
+            // If no release keystore is configured, fall back to debug signing so local builds can succeed.
+            // For Play Store builds, make sure the env vars above are set so `hasReleaseSigning` is true.
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            // Enable code shrinking and obfuscation for Play Store
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            debuggable = false
         }
     }
 }

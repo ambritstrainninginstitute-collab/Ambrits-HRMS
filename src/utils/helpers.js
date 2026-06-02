@@ -17,7 +17,7 @@ export const formatTime = (timestamp) => {
 
 export const formatDate = (dateStr) => {
   try {
-    return format(parseISO(dateStr), 'dd MMM yyyy');
+    return format(parseISO(dateStr), 'dd-MM-yyyy');
   } catch {
     return dateStr ?? '';
   }
@@ -143,4 +143,28 @@ export const workStatusDot = (status) => {
     case 'client_visit': return '🔴';
     default:             return '⚫';
   }
+};
+
+/**
+ * Validates password strength for Play Store compliance.
+ * Returns { valid: boolean, message: string }
+ * Requirements: 8+ chars, 1 uppercase, 1 number, 1 special char
+ */
+export const validatePassword = (password) => {
+  if (!password) {
+    return { valid: false, message: 'Password is required.' };
+  }
+  if (password.length < 8) {
+    return { valid: false, message: 'Password must be at least 8 characters.' };
+  }
+  if (!/[A-Z]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one uppercase letter.' };
+  }
+  if (!/[0-9]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one number.' };
+  }
+  if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one special character (!@#$%^&*...).' };
+  }
+  return { valid: true, message: 'Password is strong.' };
 };

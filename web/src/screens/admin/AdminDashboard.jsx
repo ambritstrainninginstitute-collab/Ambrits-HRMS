@@ -10,13 +10,12 @@ import { COLLECTIONS } from '../../config/constants';
 
 // ── Design tokens ──────────────────────────────────────────────────────
 const C = {
-  bg: '#F6F5F1', bgAlt: '#EFEDE6', card: '#FFFFFF',
-  ink: '#0E0E10', ink2: '#3A3A40', ink3: '#7A7A82',
-  line: '#E2DFD7', cardLine: '#ECEAE3',
-  green: '#2BA974',  greenSoft: '#E5F2EC',
-  orange:'#E8763B',  orangeSoft:'#FAEBDD',
-  blue:  '#3B6BE5',  blueSoft:  '#E1E9FB',
-  violet:'#7A5BD8',  violetSoft:'#ECE6FB',
+  bg: '#F0F4FA', bgAlt: '#E2E8F0', card: '#FFFFFF',
+  ink: '#0E0E10',  primary:   '#004AAD',  primarySoft: '#E6EDF7',
+  secondary: '#7ED957',  secondarySoft: '#F2FBEF',
+  green:     '#7ED957',  greenSoft:     '#F2FBEF',
+  yellow:    '#FFDE59',  yellowSoft:    '#FFFCEB',
+  blue:      '#004AAD',  blueSoft:      '#E6EDF7',
   red:   '#D9434F',  redSoft:   '#FADCDF',
   gray:  '#9CA0A6',  graySoft:  '#EDEDEE',
 };
@@ -128,25 +127,69 @@ export default function AdminDashboard() {
   const initials  = (profile?.name ?? 'A').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
   return (
-    <div className="page" style={{ background: C.bg }}>
+    <div className="page" style={{ background: C.primary, position: 'relative', overflow: 'hidden' }}>
       <style>{KEYFRAMES}</style>
 
-      {/* Header */}
-      <div style={S.header}>
-        <div onClick={() => navigate('/profile')} style={S.avatar}>{initials}</div>
-        <div style={{ flex: 1, marginLeft: 12 }}>
-          <div style={S.greeting}>Good day, {firstName}</div>
-          <div style={S.dateRow}>{format(now, 'EEEE · dd-MM-yyyy')}</div>
+      {/* Header (Floating on Blue) */}
+      <div style={{ ...S.header, background: 'transparent', boxShadow: 'none', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+          <img 
+            src="/logo.jpeg" 
+            alt="Ambrits Logo" 
+            style={S.logo}
+            onError={(e) => e.target.style.display = 'none'} 
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#FFFFFF', letterSpacing: -0.5 }}>Ambrits</div>
+            <div style={{ fontSize: 18, fontWeight: 800, color: '#FFFFFF', letterSpacing: -0.5 }}>Attendance</div>
+          </div>
         </div>
-        <div style={{ position: 'relative' }} onClick={() => navigate('/requests')}>
-          <button style={S.bell}>🔔</button>
-          {requestBadge > 0 && (
-            <div style={S.bellBadge}>{requestBadge > 99 ? '99+' : requestBadge}</div>
-          )}
+        
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div style={{ position: 'relative' }} onClick={() => navigate('/requests')}>
+            <button style={{ ...S.bell, position: 'relative', fontSize: 22, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+              🔔
+              {requestBadge > 0 && (
+                <span style={{
+                  position: 'absolute', top: -4, right: -6,
+                  background: '#FF3B30', color: '#fff',
+                  borderRadius: 10, minWidth: 16, height: 16,
+                  fontSize: 10, fontWeight: 800,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  padding: '0 4px', border: '1.5px solid #004AAD'
+                }}>
+                  {requestBadge > 9 ? '9+' : requestBadge}
+                </span>
+              )}
+            </button>
+          </div>
+          <div onClick={() => navigate('/profile')} style={S.avatar}>
+            {initials}
+          </div>
         </div>
       </div>
 
-      <div className="page-scroll" style={{ padding: '0 16px 24px' }}>
+      <div className="page-scroll" style={{ 
+        padding: '0 16px 100px', 
+        position: 'relative', 
+        zIndex: 1, 
+        background: `linear-gradient(135deg, ${C.bg} 0%, #FFFFFF 100%)`,
+        borderTopLeftRadius: 40,
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)'
+      }}>
+        
+        {/* Welcome Greeting Area */}
+        <div style={{ padding: '32px 8px 12px' }}>
+          <div style={{ fontSize: 24, fontWeight: 800, color: C.ink, marginBottom: 4 }}>
+            Welcome back, {firstName}!
+          </div>
+          <div style={{ fontSize: 14, color: C.ink2, fontWeight: 600 }}>
+            {new Date().toLocaleDateString('en-US', { weekday: 'long' })}
+            <span style={{ margin: '0 8px', color: C.primary, opacity: 0.8 }}>•</span>
+            {new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
+          </div>
+        </div>
 
         {/* Section 1 — Beacon hero ─────────────────────────────────────── */}
         <BeaconHero
@@ -295,16 +338,13 @@ function BeaconHero({ checkIn, total, present, late, pending, teamPct, on, onTog
             }}
             aria-label={on ? 'Stop beacon' : 'Start beacon'}
           >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M6.5 8 L17.5 16 L12 20 L12 4 L17.5 8 L6.5 16"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M17.71 7.71L12 2v7.59L7.71 5.29 6.29 6.71l5.3 5.29-5.3 5.29 1.42 1.42L12 14.41V22l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z"/>
             </svg>
           </button>
+          {on && (
+            <div style={{ position: 'absolute', top: -6, right: -8, background: C.green, color: '#fff', fontSize: 8, fontWeight: 900, padding: '2px 6px', borderRadius: 8, letterSpacing: 0.5, boxShadow: '0 2px 6px rgba(126,217,87,0.4)' }}>BLE ON</div>
+          )}
         </div>
       </div>
 
@@ -312,11 +352,11 @@ function BeaconHero({ checkIn, total, present, late, pending, teamPct, on, onTog
       <div style={{ position: 'relative', marginTop: 18 }}>
         <div style={{ display: 'flex', height: 6, borderRadius: 3, overflow: 'hidden', background: C.bgAlt }}>
           <div style={{ width: `${presentW}%`, background: C.green }} />
-          <div style={{ width: `${lateW}%`,    background: C.orange }} />
+          <div style={{ width: `${lateW}%`,    background: C.yellow }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 11, color: C.ink2, fontWeight: 500 }}>
           <Legend dot={C.green}  text={`Present ${present}`} />
-          <Legend dot={C.orange} text={`Late ${late}`} />
+          <Legend dot={C.yellow} text={`Late ${late}`} />
           <Legend dot={C.ink3}   text={`Pending ${pending}`} />
         </div>
       </div>
@@ -332,9 +372,9 @@ function StatusSpectrum({ checkIn, total, teamPct, working, field, breakN, late,
 
   const segs = [
     { key: 'working', n: working, color: C.green,  label: 'Working' },
-    { key: 'field',   n: field,   color: C.violet, label: 'Field' },
+    { key: 'field',   n: field,   color: C.blue,  label: 'Field' },
     { key: 'break',   n: breakN,  color: C.blue,   label: 'Break' },
-    { key: 'late',    n: late,    color: C.orange, label: 'Late' },
+    { key: 'late',    n: late,    color: C.yellow, label: 'Late' },
     { key: 'leave',   n: onLeave, color: C.gray,   label: 'Leave' },
     { key: 'absent',  n: absent,  color: C.red,    label: 'Absent' },
   ];
@@ -412,7 +452,7 @@ function WeeklyPulse({ trend }) {
         </div>
         <div style={{ display: 'flex', gap: 10, fontSize: 10, color: C.ink2 }}>
           <Legend dot={C.green}  text="present" />
-          <Legend dot={C.orange} text="late" />
+          <Legend dot={C.yellow} text="late" />
         </div>
       </div>
 
@@ -437,7 +477,7 @@ function WeeklyPulse({ trend }) {
                     <div style={{
                       position: 'absolute', top: 0, left: 0, right: 0,
                       height: `${Math.max(8, lateRatio * 100)}%`,
-                      background: C.orange, borderRadius: 'inherit',
+                      background: C.yellow, borderRadius: 'inherit',
                     }} />
                   )}
                 </div>
@@ -464,16 +504,16 @@ function AttendanceCard({ record, empData, onClick }) {
 
   // Tone color for left bar
   const tone =
-    wStatus === 'client_visit' ? C.violet :
+    wStatus === 'client_visit' ? C.blue   :
     wStatus === 'on_break'     ? C.blue   :
     wStatus === 'on_leave'     ? C.gray   :
-    wStatus === 'overtime'     ? C.violet :
+    wStatus === 'overtime'     ? C.blue   :
     checkedOut                 ? C.gray   :
-    isLate                     ? C.orange :
+    isLate                     ? C.yellow :
                                  C.green;
 
   const dot =
-    wStatus === 'client_visit' ? C.violet :
+    wStatus === 'client_visit' ? C.blue   :
     wStatus === 'on_break'     ? C.blue   :
     wStatus === 'on_leave'     ? C.gray   :
     checkedOut                 ? C.gray   :
@@ -497,17 +537,17 @@ function AttendanceCard({ record, empData, onClick }) {
   const wsBg =
     wStatus === 'working'      ? C.greenSoft  :
     wStatus === 'on_break'     ? C.blueSoft   :
-    wStatus === 'client_visit' ? C.violetSoft :
+    wStatus === 'client_visit' ? C.primarySoft :
     wStatus === 'on_leave'     ? C.graySoft   :
-    wStatus === 'overtime'     ? C.violetSoft :
+    wStatus === 'overtime'     ? C.primarySoft :
                                  C.graySoft;
 
   const wsColor =
     wStatus === 'working'      ? C.green  :
     wStatus === 'on_break'     ? C.blue   :
-    wStatus === 'client_visit' ? C.violet :
+    wStatus === 'client_visit' ? C.primary :
     wStatus === 'on_leave'     ? C.gray   :
-    wStatus === 'overtime'     ? C.violet :
+    wStatus === 'overtime'     ? C.primary :
                                  C.ink3;
 
   return (
@@ -528,7 +568,7 @@ function AttendanceCard({ record, empData, onClick }) {
               <span style={{ ...S.tag, background: wsBg, color: wsColor }}>{wsLabel}</span>
             )}
             {isLate && (
-              <span style={{ ...S.tag, background: C.orangeSoft, color: C.orange }}>LATE</span>
+              <span style={{ ...S.tag, background: C.yellowSoft, color: C.yellow }}>LATE</span>
             )}
           </div>
         </div>
@@ -566,20 +606,33 @@ function Legend({ dot, text }) {
 const S = {
   header: {
     display: 'flex', alignItems: 'center',
-    padding: '14px 16px', background: C.bg,
+    padding: '20px 20px 24px', background: C.primary,
+    position: 'sticky', top: 0, zIndex: 100,
+    boxShadow: '0 8px 25px rgba(0,74,173,0.12)',
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
   },
+  logo: {
+    height: 48,
+    width: 48,
+    marginRight: 14,
+    objectFit: 'cover',
+    borderRadius: 8,
+  },
+  greeting: { fontSize: 16, fontWeight: 700, color: '#FFFFFF', lineHeight: 1.2 },
+  dateRow:  { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 4, fontWeight: 500 },
   avatar: {
-    width: 36, height: 36, borderRadius: 18,
-    background: C.blueSoft, color: C.blue,
+    width: 38, height: 38, borderRadius: '50%',
+    background: C.primarySoft, color: C.primary,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 12, fontWeight: 700, cursor: 'pointer',
+    fontSize: 12, fontWeight: 800, cursor: 'pointer',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
   },
-  greeting: { fontSize: 16, fontWeight: 700, color: C.ink, letterSpacing: -0.2 },
-  dateRow:  { fontSize: 11, color: C.ink3, marginTop: 1 },
   bell: {
-    width: 38, height: 38, borderRadius: 12, border: `1px solid ${C.line}`,
-    background: C.card, fontSize: 16, cursor: 'pointer',
+    width: 44, height: 44, borderRadius: 14, border: 'none',
+    background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', cursor: 'pointer',
     display: 'flex', alignItems: 'center', justifyContent: 'center',
+    transition: 'background 0.2s',
   },
   bellBadge: {
     position: 'absolute', top: -4, right: -4,
@@ -591,10 +644,11 @@ const S = {
   },
 
   card: {
-    background: C.card,
-    borderRadius: 22,
-    border: `1px solid ${C.cardLine}`,
-    boxShadow: '0 1px 0 rgba(14,14,16,.02)',
+    background: 'rgba(255, 255, 255, 0.95)',
+    backdropFilter: 'blur(10px)',
+    borderRadius: 24,
+    border: `1px solid rgba(255, 255, 255, 0.3)`,
+    boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
   },
 
   kicker: { fontSize: 10, fontWeight: 700, letterSpacing: 0.8, color: C.ink3, textTransform: 'uppercase' },

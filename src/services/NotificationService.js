@@ -25,6 +25,7 @@ import notifee, {
   AndroidVisibility,
   AndroidStyle,
 } from '@notifee/react-native';
+import { Platform } from 'react-native';
 import { messaging, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../utils/constants';
 
@@ -109,7 +110,7 @@ class NotificationService {
               .doc(token)
               .set({
                 token,
-                platform: 'mobile',
+                platform: Platform.OS,
                 lastSeen: firestore.FieldValue.serverTimestamp(),
               });
             
@@ -118,15 +119,15 @@ class NotificationService {
               await firestore()
                 .collection(COLLECTIONS.USERS)
                 .doc(userId)
-                .update({ fcmToken: token, fcmPlatform: 'mobile' });
+                .update({ fcmToken: token, fcmPlatform: Platform.OS });
             }
           } else {
             // For Employees: keep using the single field to stay simple
-            if (userData.fcmToken !== token || userData.fcmPlatform !== 'mobile') {
+            if (userData.fcmToken !== token || userData.fcmPlatform !== Platform.OS) {
               await firestore()
                 .collection(COLLECTIONS.USERS)
                 .doc(userId)
-                .update({ fcmToken: token, fcmPlatform: 'mobile' });
+                .update({ fcmToken: token, fcmPlatform: Platform.OS });
             }
           }
         }
@@ -142,14 +143,14 @@ class NotificationService {
               .doc(newToken)
               .set({
                 token: newToken,
-                platform: 'mobile',
+                platform: Platform.OS,
                 lastSeen: firestore.FieldValue.serverTimestamp(),
               });
           }
           await firestore()
             .collection(COLLECTIONS.USERS)
             .doc(userId)
-            .update({ fcmToken: newToken });
+            .update({ fcmToken: newToken, fcmPlatform: Platform.OS });
         }
       });
     } catch (err) {

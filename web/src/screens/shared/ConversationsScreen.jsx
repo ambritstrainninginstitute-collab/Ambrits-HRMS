@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { collection, getDocs } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import ChatService from '../../services/ChatService';
+import AttendanceService from '../../services/AttendanceService';
 import { firestore } from '../../config/firebase';
 import { COLLECTIONS } from '../../config/constants';
 import { toast } from '../../components/Toast';
@@ -42,6 +43,17 @@ export default function ConversationsScreen() {
   const [showNew,        setShowNew]        = useState(false);
   const [creating,       setCreating]       = useState(false);
   const [searchUser,     setSearchUser]     = useState('');
+  const [searchConv,     setSearchConv]     = useState('');
+  const [attendance,     setAttendance]     = useState({});
+
+  // Subscribe to today's attendance for status dots
+  useEffect(() => {
+    return AttendanceService.subscribeToTodayAll((recs) => {
+      const map = {};
+      recs.forEach((r) => { map[r.userId || r.employeeId] = r; });
+      setAttendance(map);
+    });
+  }, []);
 
   // Subscribe to conversations
   useEffect(() => {
@@ -94,24 +106,50 @@ export default function ConversationsScreen() {
     return !s || u.name?.toLowerCase().includes(s) || u.role?.toLowerCase().includes(s);
   });
 
+  // Filter conversations by search
+  const filteredConvs = convs.filter((conv) => {
+    if (!searchConv.trim()) return true;
+    const otherId   = (conv.participants || conv.participantIds)?.find((id) => id !== profile?.id);
+    const otherName = conv.participantNames?.[otherId] || '';
+    return otherName.toLowerCase().includes(searchConv.toLowerCase());
+  });
+
   return (
-    <div className="page">
+    <div className="page" style={{ background: 'var(--primary)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--primary)', color: '#fff', padding: '20px 16px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px' }}>
         <div>
-          <div style={{ fontSize: 14, opacity: 0.85 }}>Team</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>Messages</div>
+          <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, letterSpacing: 0.5 }}>TEAM</div>
+          <div style={{ fontSize: 22, fontWeight: 800 }}>Messages</div>
         </div>
-        <button onClick={loadUsers}
-          style={{ background: 'rgba(255,255,255,.15)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 13, fontWeight: 700, padding: '7px 14px', cursor: 'pointer' }}>
-          + New Chat
-        </button>
       </div>
 
-      <div className="page-scroll">
+      <div className="page-scroll" style={{ 
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
+        minHeight: 'calc(100vh - 100px)',
+        position: 'relative',
+        paddingBottom: 80
+      }}>
+        {/* Search */}
+        <div style={{ padding: '20px 16px 0' }}>
+          <input
+            className="input"
+            placeholder="🔍  Search messages..."
+            value={searchConv}
+            onChange={(e) => setSearchConv(e.target.value)}
+          />
+        </div>
+
         {/* Broadcast channel — pinned at top */}
         {(isAdmin || broadcastConv) && (
           <div style={{ padding: '12px 16px 0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+              <span style={{ fontSize: 14 }}>📌</span>
+              <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', letterSpacing: 0.5 }}>PINNED</span>
+            </div>
             <BroadcastRow
               conv={broadcastConv}
               isAdmin={isAdmin}
@@ -121,18 +159,24 @@ export default function ConversationsScreen() {
           </div>
         )}
 
+        {/* Direct Messages label */}
+        <div style={{ padding: '16px 16px 0', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 14 }}>💬</span>
+          <span style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-muted)', letterSpacing: 0.5 }}>DIRECT MESSAGES</span>
+        </div>
+
         {/* Direct conversations */}
         {loading ? (
           <div style={{ textAlign: 'center', padding: 40 }}><span className="spinner spinner-dark" /></div>
-        ) : convs.length === 0 ? (
+        ) : filteredConvs.length === 0 ? (
           <div className="empty-state" style={{ paddingTop: 32 }}>
             <div className="icon">💬</div>
-            <div className="title">No direct messages</div>
-            <div className="sub">Start a conversation with a teammate.</div>
+            <div className="title">{searchConv ? 'No matches' : 'No direct messages'}</div>
+            <div className="sub">{searchConv ? 'Try a different search.' : 'Start a conversation with a teammate.'}</div>
           </div>
         ) : (
           <div style={{ padding: '8px 16px 0' }}>
-            {convs.map((conv) => {
+            {filteredConvs.map((conv) => {
               const otherId   = (conv.participants || conv.participantIds)?.find((id) => id !== profile?.id);
               const otherName = conv.participantNames?.[otherId] || 'Unknown';
               return (
@@ -142,12 +186,27 @@ export default function ConversationsScreen() {
                   lastMessage={conv.lastMessage}
                   lastMessageTime={conv.lastMessageTime || conv.lastMessageAt}
                   unreadCount={conv.unreadCount?.[profile?.id] || 0}
+                  status={attendance[otherId]}
                   onClick={() => navigate(`/chat/${conv.id}`)}
                 />
               );
             })}
           </div>
         )}
+
+        {/* Floating + New Chat button */}
+        <button onClick={loadUsers}
+          style={{
+            position: 'fixed', bottom: 80, right: 20,
+            width: 52, height: 52, borderRadius: '50%',
+            background: 'var(--primary)', color: '#fff',
+            border: 'none', fontSize: 26, fontWeight: 300,
+            cursor: 'pointer', boxShadow: '0 4px 16px rgba(0,74,173,0.35)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            zIndex: 50
+          }}>
+          +
+        </button>
       </div>
 
       {/* New conversation modal */}
@@ -168,7 +227,7 @@ export default function ConversationsScreen() {
               <div
                 onClick={() => { setShowNew(false); openBroadcast(); }}
                 style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, background: '#EFF6FF', marginBottom: 10, cursor: 'pointer' }}>
-                <div style={{ width: 40, height: 40, borderRadius: 12, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>📢</div>
+                <div style={{ width: 40, height: 40, borderRadius: 12, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🎙️</div>
                 <div>
                   <div style={{ fontWeight: 700, fontSize: 14 }}>Announcements</div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Broadcast to all employees</div>
@@ -218,7 +277,7 @@ function BroadcastRow({ conv, isAdmin, userId, onClick }) {
     <div onClick={onClick}
       style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 14, background: '#EFF6FF', border: `1.5px solid ${hasUnread ? '#2563EB' : '#BFDBFE'}`, marginBottom: 4, cursor: 'pointer' }}>
       <div style={{ width: 46, height: 46, borderRadius: 14, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>
-        📢
+        🎙️
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontWeight: hasUnread ? 800 : 700, fontSize: 15 }}>Announcements</div>
@@ -243,26 +302,44 @@ function BroadcastRow({ conv, isAdmin, userId, onClick }) {
   );
 }
 
-function ConvRow({ name, lastMessage, lastMessageTime, unreadCount, onClick }) {
+function ConvRow({ name, lastMessage, lastMessageTime, unreadCount, status, onClick }) {
   const initials = (name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
   const bg       = avatarColor(name);
 
+  let statusCol = 'transparent';
+  let statusText = '';
+  if (status) {
+    if (status.workStatus === 'on_break') { statusCol = '#D97706'; statusText = 'Break'; }
+    else if (status.workStatus === 'client_visit') { statusCol = '#D9434F'; statusText = 'Client'; }
+    else if (status.workStatus === 'on_leave') { statusCol = '#004AAD'; statusText = 'Leave'; }
+    else if (status.workStatus === 'overtime') { statusCol = '#7ED957'; statusText = 'OT'; }
+    else if (!status.checkOutTime) { statusCol = '#059669'; statusText = 'Online'; }
+  }
+
   return (
     <div onClick={onClick}
-      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--surface)', border: '1px solid var(--border)', marginBottom: 6, cursor: 'pointer' }}>
-      <div style={{ width: 44, height: 44, borderRadius: '50%', background: bg, color: '#fff', fontSize: 15, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        {initials}
+      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 16, background: '#fff', border: '1px solid var(--border)', marginBottom: 8, cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+      <div style={{ position: 'relative' }}>
+        <div style={{ width: 48, height: 48, borderRadius: '50%', background: bg, color: '#fff', fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          {initials}
+        </div>
+        {statusCol !== 'transparent' && (
+          <div style={{ position: 'absolute', bottom: 0, right: 0, width: 14, height: 14, borderRadius: '50%', background: statusCol, border: '2.5px solid #fff' }} />
+        )}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontWeight: 700, fontSize: 14 }}>{name}</div>
-        <div style={{ fontSize: 13, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>{name}</div>
+          {statusText && <span style={{ fontSize: 9, fontWeight: 800, color: statusCol }}>{statusText.toUpperCase()}</span>}
+        </div>
+        <div style={{ fontSize: 13, color: unreadCount > 0 ? 'var(--text)' : 'var(--text-muted)', fontWeight: unreadCount > 0 ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
           {lastMessage || 'No messages yet'}
         </div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
         {lastMessageTime && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{fmtTime(lastMessageTime)}</div>}
         {unreadCount > 0 && (
-          <div style={{ background: 'var(--primary)', color: '#fff', borderRadius: '50%', width: 18, height: 18, fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ background: 'var(--primary)', color: '#fff', borderRadius: 10, minWidth: 20, height: 20, fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
             {unreadCount > 9 ? '9+' : unreadCount}
           </div>
         )}

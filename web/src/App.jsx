@@ -58,8 +58,9 @@ function AppRoutes() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column', gap: 16 }}>
-        <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#fff', fontWeight: 800 }}>A</div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column', gap: 16, background: '#F8FAFC' }}>
+        <img src="/logo.jpeg" alt="Ambrits" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 16 }} />
+        <div style={{ fontSize: 16, fontWeight: 800, color: '#004AAD', letterSpacing: -0.3 }}>Ambrits Attendance</div>
         <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
       </div>
     );
@@ -77,8 +78,13 @@ function AppRoutes() {
   const inChat  = location.pathname.startsWith('/chat/');
 
   return (
-    <>
-      <Routes>
+    <div style={{ 
+      minHeight: '100vh', 
+      background: 'linear-gradient(135deg, #F0F4FA 0%, #FFFFFF 100%)',
+      position: 'relative'
+    }}>
+      <div style={{ position: 'relative', zIndex: 1 }}>
+        <Routes>
         {/* Employee routes */}
         {!isAdmin && (
           <>
@@ -113,7 +119,8 @@ function AppRoutes() {
       {/* Bottom nav — hidden inside chat screen */}
       {!inChat && <BottomNav />}
       <InstallPrompt />
-    </>
+      </div>
+    </div>
   );
 }
 

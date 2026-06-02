@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  View, Text, TextInput, TouchableOpacity,
+  View, Text, TextInput, TouchableOpacity, Image,
   StyleSheet, ScrollView, KeyboardAvoidingView,
   Platform, Alert, ActivityIndicator, Modal,
 } from 'react-native';
@@ -65,10 +65,11 @@ const LoginScreen = () => {
       <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         {/* Header */}
         <View style={styles.header}>
-          <View style={styles.logoBox}>
-            <Text style={styles.logoText}>A</Text>
-          </View>
-          <Text style={styles.appName}>Attendance App</Text>
+          <Image
+            source={require('../../assets/ambrits_attendance_logo_1779281498186.png')}
+            style={styles.logoImage}
+          />
+          <Text style={styles.appName}>Ambrits Attendance</Text>
           <Text style={styles.tagline}>Track presence. Effortlessly.</Text>
         </View>
 
@@ -215,13 +216,12 @@ const styles = StyleSheet.create({
   flex: { flex: 1, backgroundColor: COLORS.background },
   container: { flexGrow: 1, justifyContent: 'center', padding: 24 },
   header: { alignItems: 'center', marginBottom: 32 },
-  logoBox: {
-    width: 64, height: 64, borderRadius: 18,
-    backgroundColor: COLORS.primary,
-    justifyContent: 'center', alignItems: 'center',
+  logoImage: {
+    width: 80,
+    height: 80,
+    resizeMode: 'contain',
     marginBottom: 12,
   },
-  logoText: { fontSize: 32, fontWeight: '800', color: COLORS.white },
   appName: { fontSize: 22, fontWeight: '700', color: COLORS.text, marginBottom: 4 },
   tagline: { fontSize: 14, color: COLORS.textSecondary },
   card: {

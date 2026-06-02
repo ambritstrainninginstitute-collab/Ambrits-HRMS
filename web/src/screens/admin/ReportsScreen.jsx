@@ -17,7 +17,7 @@ import { COLLECTIONS } from '../../config/constants';
 
 const FILTERS = [
   { key: 'all',     label: 'All' },
-  { key: 'present', label: 'Present' },
+  { key: 'on-time', label: 'On Time' },
   { key: 'late',    label: 'Late' },
 ];
 
@@ -29,8 +29,10 @@ export default function ReportsScreen({ onBack }) {
   const [records,      setRecords]      = useState([]);
   const [employees,    setEmployees]    = useState({});
   const [loading,      setLoading]      = useState(false);
-  const [filter,       setFilter]       = useState('all');
-  const [expandedId,   setExpandedId]   = useState(null);
+  const [search,      setSearch]      = useState('');
+  const [filter,      setFilter]      = useState('all');
+  const [deptFilter,  setDeptFilter]  = useState('All');
+  const [expandedId,  setExpandedId]  = useState(null);
 
   // Load employee map once
   useEffect(() => {
@@ -59,7 +61,28 @@ export default function ReportsScreen({ onBack }) {
     });
   }, [records, employees]);
 
-  const filtered = filter === 'all' ? enriched : enriched.filter((r) => r.status === filter);
+  // Dynamic departments from employee data
+  const departments = useMemo(() => {
+    const depts = new Set();
+    enriched.forEach((r) => {
+      const dept = r.empData?.department;
+      if (dept) depts.add(dept);
+    });
+    return ['All', ...Array.from(depts).sort()];
+  }, [enriched]);
+
+  const filtered = enriched.filter((r) => {
+    const s = search.toLowerCase();
+    const nameMatch = !s || (r.empData?.name || r.userName || '').toLowerCase().includes(s);
+    if (!nameMatch) return false;
+
+    if (deptFilter !== 'All' && (r.empData?.department || '') !== deptFilter) return false;
+
+    if (filter === 'all') return true;
+    if (filter === 'on-time') return r.status === 'present';
+    if (filter === 'late')    return r.status === 'late';
+    return true;
+  });
 
   // Stats
   const total    = enriched.length;
@@ -79,39 +102,69 @@ export default function ReportsScreen({ onBack }) {
   const isToday   = format(selectedDate, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd');
 
   return (
-    <div className="page">
+    <div className="page" style={{ background: 'var(--primary)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--primary)', color: '#fff', padding: '16px 16px 16px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-          {onBack && <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: 0 }}>←</button>}
-          <div style={{ fontSize: 18, fontWeight: 700 }}>Reports</div>
+      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {onBack && <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: 0 }}>←</button>}
+            <div style={{ fontSize: 18, fontWeight: 800 }}>Reports</div>
+          </div>
+          <button
+            onClick={() => AttendanceService.exportDailyReport(selectedDate, enriched)}
+            style={{ 
+              background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 12, 
+              color: '#fff', fontSize: 12, fontWeight: 700, padding: '8px 16px', 
+              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 
+            }}>
+            📥 Export CSV
+          </button>
         </div>
         {/* Date nav */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,.15)', borderRadius: 12, padding: '8px 14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(255,255,255,.15)', borderRadius: 16, padding: '10px 18px', boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)' }}>
           <button onClick={() => setSelectedDate(subDays(selectedDate, 1))}
-            style={{ background: 'none', border: 'none', color: '#fff', fontSize: 20, cursor: 'pointer', padding: '0 6px' }}>‹</button>
+            style={{ background: 'none', border: 'none', color: '#fff', fontSize: 24, cursor: 'pointer', padding: '0 8px' }}>‹</button>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 15, fontWeight: 700 }}>{dateLabel}</div>
-            {isToday && <div style={{ fontSize: 11, opacity: 0.8, marginTop: 2 }}>Today</div>}
+            <div style={{ fontSize: 16, fontWeight: 800 }}>{dateLabel}</div>
+            {isToday && <div style={{ fontSize: 11, opacity: 0.85, fontWeight: 600, letterSpacing: 0.5 }}>TODAY</div>}
           </div>
           <button onClick={() => setSelectedDate(addDays(selectedDate, 1))}
-            style={{ background: 'none', border: 'none', color: '#fff', fontSize: 20, padding: '0 6px',
+            style={{ background: 'none', border: 'none', color: '#fff', fontSize: 24, padding: '0 8px',
               opacity: isToday ? 0.3 : 1, cursor: isToday ? 'default' : 'pointer' }}
             disabled={isToday}>›</button>
         </div>
       </div>
 
-      <div className="page-scroll">
+      <div className="page-scroll" style={{ 
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)'
+      }}>
         {/* Summary cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8, padding: '14px 16px 0' }}>
-          <StatCard value={total}           label="Total"    color="#2563EB" />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, padding: '32px 16px 0' }}>
+          <StatCard value={total}           label="Records"  color="var(--primary)" />
           <StatCard value={present}         label="Present"  color="#059669" />
-          <StatCard value={late}            label="Late"     color="#D97706" />
-          <StatCard value={fmtMins(avgMins)} label="Avg Time" color="#7C3AED" />
+          <StatCard value={late}            label="Late Today" color="#D97706" />
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, padding: '10px 16px 0' }}>
+          <StatCard value={Math.max(0, Object.keys(employees).filter(id=>employees[id].role==='employee').length - present - late)} label="Absent" color="#D9434F" />
+          <StatCard value={fmtMins(avgMins)} label="Avg. Hours" color="#7C3AED" />
         </div>
 
+        {/* Search Bar */}
+        <div style={{ padding: '12px 16px 0' }}>
+          <input
+            className="input"
+            placeholder="🔍  Search by employee name..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+
         {/* Filter bar */}
-        <div style={{ display: 'flex', gap: 8, padding: '12px 16px 0', overflowX: 'auto' }}>
+        <div style={{ display: 'flex', gap: 8, padding: '12px 16px 0', overflowX: 'auto', alignItems: 'center' }}>
           {FILTERS.map((f) => (
             <button key={f.key} onClick={() => setFilter(f.key)}
               style={{
@@ -124,6 +177,26 @@ export default function ReportsScreen({ onBack }) {
             </button>
           ))}
         </div>
+
+        {/* Department filter */}
+        {departments.length > 1 && (
+          <div style={{ padding: '10px 16px 0' }}>
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              style={{
+                width: '100%', padding: '10px 14px', borderRadius: 12,
+                border: '1.5px solid var(--border)', background: 'var(--surface)',
+                fontSize: 13, fontWeight: 600, color: 'var(--text)',
+                cursor: 'pointer', appearance: 'auto',
+              }}
+            >
+              {departments.map((d) => (
+                <option key={d} value={d}>{d === 'All' ? 'All Departments' : d}</option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {/* Records */}
         <div style={{ padding: '10px 16px 0' }}>
@@ -167,11 +240,20 @@ function ReportCard({ record, expanded, onToggle }) {
       <div onClick={onToggle} style={{ padding: '14px 16px', cursor: 'pointer' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
           <div style={{ flex: 1 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
               <span style={{ fontWeight: 700, fontSize: 15 }}>{name}</span>
-              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: statusBg(record.status), color: statusColor(record.status) }}>
-                {record.status ? record.status.charAt(0).toUpperCase() + record.status.slice(1) : '—'}
+              <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: statusBg(record.status), color: statusColor(record.status) }}>
+                {record.status ? record.status.toUpperCase() : '—'}
               </span>
+              {record.workStatus && record.workStatus !== 'offline' && (
+                <span style={{ 
+                  fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, 
+                  background: record.workStatus === 'working' ? '#ECFDF5' : record.workStatus === 'on_break' ? '#FFFBEB' : '#EFF6FF',
+                  color: record.workStatus === 'working' ? '#059669' : record.workStatus === 'on_break' ? '#D97706' : '#004AAD'
+                }}>
+                  {record.workStatus.replace('_', ' ').toUpperCase()}
+                </span>
+              )}
             </div>
             {(dept || job) && (
               <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -183,8 +265,8 @@ function ReportCard({ record, expanded, onToggle }) {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
-          <TimeBox label="Check In"    value={checkIn  ? checkIn.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} />
-          <TimeBox label="Check Out"   value={checkOut ? checkOut.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} />
+          <TimeBox label="Check In"    value={checkIn  ? checkIn.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) : '—'} />
+          <TimeBox label="Check Out"   value={checkOut ? checkOut.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }) : '—'} />
           <TimeBox label="Worked"      value={checkOut ? fmtMins(workMins) : '—'} />
         </div>
         {checkOut && breakMins > 0 && (

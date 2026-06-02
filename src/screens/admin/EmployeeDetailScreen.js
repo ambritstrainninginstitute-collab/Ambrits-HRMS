@@ -250,7 +250,11 @@ function computeWorkBreak(record) {
 
   let breakMins = 0;
   if (statusHistory.length > 1) {
-    const sorted = [...statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    const sorted = [...statusHistory].sort((a, b) => {
+      const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
+    });
     for (let i = 0; i < sorted.length; i++) {
       if (sorted[i].status === 'on_break') {
         const breakStart = new Date(sorted[i].timestamp);
@@ -312,7 +316,11 @@ function buildTimeline(item) {
     }
 
     if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
-      const sorted = [...item.statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      const sorted = [...item.statusHistory].sort((a, b) => {
+        const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
+      });
       let firstWorkingSkipped = false;
       sorted.forEach(h => {
         if (h.status === 'offline') return;
@@ -753,7 +761,14 @@ const EmployeeDetailScreen = () => {
   const navigation = useNavigation();
   const route = useRoute();
   const { employeeId, employeeName, employeeData } = route.params ?? {};
-  const { isAdmin } = useAuth();
+  const { isAdmin, loading: isAuthLoading } = useAuth();
+
+  useEffect(() => {
+    if (!isAuthLoading && !isAdmin) {
+      Alert.alert('Access Denied', 'You do not have permission to access this screen.');
+      navigation.goBack();
+    }
+  }, [isAdmin, isAuthLoading, navigation]);
 
   const [employeeProfile, setEmployeeProfile] = useState(employeeData);
   const [records, setRecords]       = useState([]);
@@ -1584,13 +1599,6 @@ const styles = StyleSheet.create({
   currentStatusTxt: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
 
   // Toggle row
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 8,
-  },
   toggleLine: {
     flex: 1,
     height: 1,

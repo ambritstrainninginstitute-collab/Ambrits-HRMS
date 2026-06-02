@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.ParcelUuid
 import androidx.core.app.NotificationCompat
 import java.util.UUID
+import com.ambrits.attendance.R
 
 /**
  * BeaconForegroundService — runs as an Android Foreground Service so the

@@ -23,9 +23,27 @@
 import { BleManager, State } from 'react-native-ble-plx';
 import { NativeModules, Platform } from 'react-native';
 import BackgroundService from 'react-native-background-actions';
+import { check, PERMISSIONS, RESULTS } from 'react-native-permissions';
+import { firestore } from '../config/firebase';
+import { COLLECTIONS } from '../utils/constants';
 import { BLE_SERVICE_UUID, RSSI_THRESHOLD, SCAN_INTERVAL_MS, SCAN_DURATION_MS } from '../utils/constants';
 
-const { BLEAdvertiser } = NativeModules;
+const { BLEAdvertiser: AndroidBLEAdvertiser } = NativeModules;
+let BLEAdvertiser = null;
+try {
+  if (Platform.OS === 'ios') {
+    const { requireNativeModule } = require('expo');
+    BLEAdvertiser = requireNativeModule('BLEAdvertiser');
+  } else {
+    BLEAdvertiser = AndroidBLEAdvertiser;
+  }
+} catch (e) {
+  console.warn('[BLEService] Could not load BLEAdvertiser native module:', e);
+}
+
+const CLOUD_BEACON_DOC_ID = 'active';
+const CLOUD_BEACON_HEARTBEAT_MS = 5000;
+const BLUETOOTH_STATE_SETTLE_MS = 500;
 
 // How long (ms) with no beacon detected before firing onBeaconLost (triggers auto-checkout)
 const BEACON_LOST_TIMEOUT_MS = 30000;
@@ -35,16 +53,24 @@ class BLEService {
     this._manager = null; // lazy — do NOT create BleManager at import time
     this.isScanning = false;
     this.isAdvertising = false;
+    this.isCloudAdvertising = false;
     this.onDeviceFoundCallback = null;
     this.onBeaconLostCallback = null;
     this.lastSeenTimestamp = null;
     this.beaconLostTimer = null;
+    this.cloudBeaconHeartbeatTimer = null;
+    this.cloudBeaconUnsubscribe = null;
   }
 
   // Lazily create the BleManager only when BLE is first needed
   get manager() {
     if (!this._manager) {
-      this._manager = new BleManager();
+      try {
+        this._manager = new BleManager();
+      } catch (err) {
+        console.error('[BLEService] Failed to create BleManager:', err);
+        this._manager = null;
+      }
     }
     return this._manager;
   }
@@ -54,14 +80,19 @@ class BLEService {
   // ─────────────────────────────────────────────
 
   async startAdvertising() {
-    if (this.isAdvertising) return;
-
     if (!BLEAdvertiser) {
-      console.warn('BLEAdvertiser native module not available on this platform.');
+      console.warn('BLEAdvertiser native module not available on this platform. Falling back to Firestore beacon presence for iPhone admin.');
+      await this.startCloudAdvertising();
       return;
     }
 
     try {
+      // Sync with native service state first to avoid stale JS flags.
+      const running = await this.checkAdvertisingState();
+      if (running) {
+        this.isAdvertising = true;
+        return;
+      }
       await BLEAdvertiser.startAdvertising(BLE_SERVICE_UUID);
       this.isAdvertising = true;
       console.log('[BLE] Advertising started:', BLE_SERVICE_UUID);
@@ -72,16 +103,62 @@ class BLEService {
   }
 
   async stopAdvertising() {
-    if (!this.isAdvertising) return;
-
     try {
       if (BLEAdvertiser) {
+        // Always ask native side to stop; JS state may be stale.
         await BLEAdvertiser.stopAdvertising();
       }
+      await this.stopCloudAdvertising();
       this.isAdvertising = false;
       console.log('[BLE] Advertising stopped.');
     } catch (err) {
       console.error('[BLE] Stop advertising error:', err);
+    }
+  }
+
+  async startCloudAdvertising() {
+    this.isCloudAdvertising = true;
+    const beaconRef = firestore().collection(COLLECTIONS.BEACONS).doc(CLOUD_BEACON_DOC_ID);
+
+    const publishState = async () => {
+      try {
+        await beaconRef.set({
+          active: true,
+          serviceUuid: BLE_SERVICE_UUID,
+          mode: 'cloud',
+          updatedAt: firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+      } catch (err) {
+        console.warn('[BLE] Cloud beacon publish failed:', err?.message ?? err);
+      }
+    };
+
+    await publishState();
+
+    if (this.cloudBeaconHeartbeatTimer) {
+      clearInterval(this.cloudBeaconHeartbeatTimer);
+    }
+    this.cloudBeaconHeartbeatTimer = setInterval(publishState, CLOUD_BEACON_HEARTBEAT_MS);
+    this.isAdvertising = true;
+    console.log('[BLE] Cloud beacon advertising started:', BLE_SERVICE_UUID);
+  }
+
+  async stopCloudAdvertising() {
+    this.isCloudAdvertising = false;
+    if (this.cloudBeaconHeartbeatTimer) {
+      clearInterval(this.cloudBeaconHeartbeatTimer);
+      this.cloudBeaconHeartbeatTimer = null;
+    }
+
+    try {
+      await firestore().collection(COLLECTIONS.BEACONS).doc(CLOUD_BEACON_DOC_ID).set({
+        active: false,
+        serviceUuid: BLE_SERVICE_UUID,
+        mode: 'cloud',
+        updatedAt: firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+    } catch (err) {
+      console.warn('[BLE] Cloud beacon stop failed:', err?.message ?? err);
     }
   }
 
@@ -92,6 +169,9 @@ class BLEService {
    * Returns true if running, false otherwise.
    */
   async checkAdvertisingState() {
+    if (this.isCloudAdvertising) {
+      return true;
+    }
     if (!BLEAdvertiser?.isAdvertising) return false;
     try {
       const running = await BLEAdvertiser.isAdvertising();
@@ -114,101 +194,246 @@ class BLEService {
   async startScanning(onDeviceFound, onBeaconLost) {
     if (this.isScanning) return;
 
-    this.onDeviceFoundCallback = onDeviceFound;
-    this.onBeaconLostCallback = onBeaconLost ?? null;
-    this.lastSeenTimestamp = null;
-    this.beaconLostTimer = null;
-    this.isScanning = true;
+    await this._ensureBluetoothReadyForScan();
 
-    const backgroundOptions = {
-      taskName: 'AttendanceScan',
-      taskTitle: 'Attendance App',
-      taskDesc: 'Scanning for office proximity…',
-      taskIcon: { name: 'ic_launcher', type: 'mipmap' },
-      color: '#2563EB',
-      parameters: { scanIntervalMs: SCAN_INTERVAL_MS },
-    };
+    try {
+      this.onDeviceFoundCallback = onDeviceFound;
+      this.onBeaconLostCallback = onBeaconLost ?? null;
+      this.lastSeenTimestamp = null;
+      this.beaconLostTimer = null;
+      this.isScanning = true;
 
-    await BackgroundService.start(this._scanLoop.bind(this), backgroundOptions);
-    console.log('[BLE] Background scan started.');
+      this._startCloudBeaconMonitor();
+      this._startScanLoop();
+
+      if (Platform.OS === 'android') {
+        try {
+          const backgroundOptions = {
+            taskName: 'AttendanceScan',
+            taskTitle: 'Attendance App',
+            taskDesc: 'Scanning for office proximity…',
+            taskIcon: { name: 'ic_launcher', type: 'mipmap' },
+            color: '#2563EB',
+            parameters: {},
+          };
+          const notifStatus = await check(PERMISSIONS.ANDROID.POST_NOTIFICATIONS);
+          const canShowNotif = notifStatus === RESULTS.GRANTED || notifStatus === RESULTS.UNAVAILABLE;
+
+          if (canShowNotif) {
+            await BackgroundService.start(this._dummyBackgroundLoop.bind(this), backgroundOptions);
+            console.log('[BLE] Android background service started.');
+          } else {
+            console.warn('[BLE] Notifications denied — keeping foreground scan without background service.');
+          }
+        } catch (err) {
+          console.warn('[BLE] Android background service fail; foreground scan will continue:', err);
+        }
+      }
+      console.log('[BLE] Scanning started.');
+    } catch (err) {
+      this._stopCloudBeaconMonitor();
+      this._stopScanLoop();
+      this.isScanning = false;
+      throw err;
+    }
   }
 
   async stopScanning() {
     if (!this.isScanning) return;
 
-    // Cancel any pending lost-timer
     if (this.beaconLostTimer) {
       clearTimeout(this.beaconLostTimer);
       this.beaconLostTimer = null;
     }
     this.lastSeenTimestamp = null;
 
-    this.manager.stopDeviceScan();
-    await BackgroundService.stop();
+    this._stopCloudBeaconMonitor();
+    this._stopScanLoop();
+
+    try {
+      this.manager.stopDeviceScan();
+    } catch (_) {}
+
+    if (Platform.OS === 'android') {
+      try {
+        await BackgroundService.stop();
+      } catch (_) {}
+    }
     this.isScanning = false;
-    console.log('[BLE] Scan stopped.');
+    console.log('[BLE] Scanning stopped.');
   }
 
   // ─────────────────────────────────────────────
-  //  Internal scan loop (runs inside background task)
+  //  Scan Loop (runs on main thread)
   // ─────────────────────────────────────────────
 
-  async _scanLoop({ scanIntervalMs }) {
-    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  _startScanLoop() {
+    if (this.scanTimer) clearInterval(this.scanTimer);
 
-    while (BackgroundService.isRunning()) {
+    const runScanTick = async () => {
+      if (!this.isScanning) return;
       await this._doScan();
 
-      // After each scan pass, check whether the beacon has gone silent
       if (this.lastSeenTimestamp !== null) {
         const elapsed = Date.now() - this.lastSeenTimestamp;
         if (elapsed > BEACON_LOST_TIMEOUT_MS) {
           console.log('[BLE] Beacon lost — no signal for', Math.round(elapsed / 1000), 's');
           this.onBeaconLostCallback?.();
-          // Reset so we only fire once per lost event
           this.lastSeenTimestamp = null;
         }
       }
+    };
 
-      await sleep(scanIntervalMs);
+    this.scanTimer = setInterval(runScanTick, SCAN_INTERVAL_MS);
+    runScanTick();
+  }
+
+  _stopScanLoop() {
+    if (this.scanTimer) {
+      clearInterval(this.scanTimer);
+      this.scanTimer = null;
     }
+  }
+
+  async _dummyBackgroundLoop() {
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    while (BackgroundService.isRunning()) {
+      await sleep(10000);
+    }
+  }
+
+  async _getStableBluetoothState() {
+    const mgr = this.manager;
+    if (!mgr) return null;
+
+    const readState = async () => {
+      try {
+        return await mgr.state();
+      } catch (err) {
+        console.warn('[BLEService] Bluetooth state read failed:', err);
+        return null;
+      }
+    };
+
+    let state = await readState();
+    if (
+      Platform.OS === 'ios' &&
+      (state === State.Unknown || state === State.Resetting || state === null)
+    ) {
+      await new Promise(r => setTimeout(r, BLUETOOTH_STATE_SETTLE_MS));
+      state = await readState();
+    }
+    return state;
+  }
+
+  async _ensureBluetoothReadyForScan() {
+    const state = await this._getStableBluetoothState();
+
+    if (state === State.PoweredOn) return;
+    if (state === State.PoweredOff) {
+      throw new Error('Bluetooth is powered off.');
+    }
+    if (state === State.Unauthorized) {
+      throw new Error('Bluetooth permission is not authorized.');
+    }
+    if (state === State.Unsupported) {
+      throw new Error('Bluetooth LE is not supported on this device.');
+    }
+    if (state === State.Resetting || state === State.Unknown || state === null) {
+      throw new Error('Bluetooth is still initializing. Please try again.');
+    }
+    throw new Error(`Bluetooth is not ready for scanning. State: ${state}`);
   }
 
   _doScan() {
     return new Promise((resolve) => {
-      this.manager.startDeviceScan(
-        [BLE_SERVICE_UUID],
-        { allowDuplicates: false },
-        (error, device) => {
-          if (error) {
-            console.warn('[BLE] Scan error:', error.message);
-            resolve();
-            return;
-          }
+      try {
+        const mgr = this.manager;
+        if (!mgr) {
+          console.warn('[BLEService] BleManager is not initialized.');
+          resolve();
+          return;
+        }
 
-          if (device && device.rssi !== null && device.rssi >= RSSI_THRESHOLD) {
-            console.log('[BLE] Beacon in range! RSSI:', device.rssi, 'Device:', device.id);
+        mgr.startDeviceScan(
+          [BLE_SERVICE_UUID],
+          { allowDuplicates: false },
+          (error, device) => {
+            try {
+              if (error) {
+                console.warn('[BLE] Scan error:', error.message);
+                resolve();
+                return;
+              }
 
-            // Update last-seen timestamp and cancel any pending lost timer
-            this.lastSeenTimestamp = Date.now();
-            if (this.beaconLostTimer) {
-              clearTimeout(this.beaconLostTimer);
-              this.beaconLostTimer = null;
+              if (device && device.rssi !== null && device.rssi >= RSSI_THRESHOLD) {
+                console.log('[BLE] Beacon in range! RSSI:', device.rssi, 'Device:', device.id);
+
+                this.lastSeenTimestamp = Date.now();
+                if (this.beaconLostTimer) {
+                  clearTimeout(this.beaconLostTimer);
+                  this.beaconLostTimer = null;
+                }
+
+                if (this.onDeviceFoundCallback) {
+                  this.onDeviceFoundCallback(device.id, device.rssi);
+                }
+              }
+            } catch (innerErr) {
+              console.error('[BLEService] Error in scan callback:', innerErr);
             }
+          },
+        );
+      } catch (err) {
+        console.error('[BLEService] startDeviceScan error:', err);
+        resolve();
+      }
 
-            if (this.onDeviceFoundCallback) {
-              this.onDeviceFoundCallback(device.id, device.rssi);
-            }
-          }
-        },
-      );
-
-      // Stop the individual scan pass after SCAN_DURATION_MS
       setTimeout(() => {
-        this.manager.stopDeviceScan();
+        try {
+          const mgr = this.manager;
+          if (mgr) {
+            mgr.stopDeviceScan();
+          }
+        } catch (_) {}
         resolve();
       }, SCAN_DURATION_MS);
     });
+  }
+
+  _startCloudBeaconMonitor() {
+    if (this.cloudBeaconUnsubscribe) return;
+
+    this.cloudBeaconUnsubscribe = firestore()
+      .collection(COLLECTIONS.BEACONS)
+      .doc(CLOUD_BEACON_DOC_ID)
+      .onSnapshot(
+        (snap) => {
+          if (!snap || !snap.exists) return;
+          const data = snap.data?.();
+          if (!data?.active || data.serviceUuid !== BLE_SERVICE_UUID) return;
+
+          this.lastSeenTimestamp = Date.now();
+          if (this.beaconLostTimer) {
+            clearTimeout(this.beaconLostTimer);
+            this.beaconLostTimer = null;
+          }
+
+          if (this.onDeviceFoundCallback) {
+            this.onDeviceFoundCallback(`cloud:${BLE_SERVICE_UUID}`, -55);
+          }
+        },
+        (err) => {
+          console.warn('[BLEService] Cloud beacon monitor error:', err);
+        },
+      );
+  }
+
+  _stopCloudBeaconMonitor() {
+    if (this.cloudBeaconUnsubscribe) {
+      this.cloudBeaconUnsubscribe();
+      this.cloudBeaconUnsubscribe = null;
+    }
   }
 
   // ─────────────────────────────────────────────
@@ -244,8 +469,13 @@ class BLEService {
   // ─────────────────────────────────────────────
 
   async isBluetoothOn() {
-    const state = await this.manager.state();
-    return state === State.PoweredOn;
+    try {
+      const state = await this._getStableBluetoothState();
+      return state === State.PoweredOn;
+    } catch (err) {
+      console.warn('[BLEService] isBluetoothOn error:', err);
+      return false;
+    }
   }
 
   destroy() {
@@ -253,6 +483,11 @@ class BLEService {
       clearTimeout(this.beaconLostTimer);
       this.beaconLostTimer = null;
     }
+    if (this.cloudBeaconHeartbeatTimer) {
+      clearInterval(this.cloudBeaconHeartbeatTimer);
+      this.cloudBeaconHeartbeatTimer = null;
+    }
+    this._stopCloudBeaconMonitor();
     if (this._manager) {
       this._manager.destroy();
       this._manager = null;

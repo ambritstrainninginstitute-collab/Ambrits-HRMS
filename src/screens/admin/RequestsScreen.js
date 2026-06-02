@@ -10,7 +10,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput,
   TouchableOpacity, ActivityIndicator, ScrollView, Alert,
-  Dimensions,
+  Dimensions, RefreshControl,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -46,6 +46,7 @@ const RequestsScreen = () => {
   const [loading,     setLoading]     = useState(true);
   const [filter,      setFilter]      = useState('pending');
   const [expandedId,  setExpandedId]  = useState(null);
+  const [editingId,   setEditingId]   = useState(null);
   const [remarks,     setRemarks]     = useState({});  // { [id]: string }
   const [resolvingId, setResolvingId] = useState(null);
   const [dismissingId,setDismissingId]= useState(null);
@@ -85,11 +86,17 @@ const RequestsScreen = () => {
   // ── Handlers ──────────────────────────────────────────────────────
 
   const handleResolve = async (requestId, status) => {
-    const remark = remarks[requestId] ?? '';
+    const remark = (remarks[requestId] ?? '').trim();
+    if (status === 'rejected' && !remark) {
+      setExpandedId(requestId);
+      Alert.alert('Remark required', 'Please provide a reason before rejecting this leave request.');
+      return;
+    }
     setResolvingId(requestId + status);
     try {
       await LeaveService.resolveRequest(requestId, status, remark);
       setExpandedId(null);
+      setEditingId(null);
     } catch (err) {
       Alert.alert('Error', err?.message ?? 'Could not update request.');
     } finally {
@@ -203,7 +210,13 @@ const RequestsScreen = () => {
 
   const renderRequest = ({ item }) => {
     const isPending  = item.status === 'pending';
-    const isExpanded = expandedId === item.id;
+    const isEditing  = editingId === item.id;
+    const showActions = isPending || isEditing;
+    const isExpanded = showActions || expandedId === item.id;
+    const remark = remarks[item.id] ?? '';
+    const dateText = item.startDate
+      ? `${formatDate(item.startDate)}${item.endDate && item.endDate !== item.startDate ? ` - ${formatDate(item.endDate)}` : ''}`
+      : formatDate(item.date);
 
     return (
       <View style={styles.card}>
@@ -222,12 +235,30 @@ const RequestsScreen = () => {
               >
                 <Text style={[styles.empName, { color: COLORS.primary }]}>{item.employeeName ?? '—'}</Text>
               </TouchableOpacity>
-              <Text style={styles.cardDate}>{formatDate(item.date)}</Text>
+              <View style={styles.dateRow}>
+                <Text style={styles.cardDate}>{dateText}</Text>
+                {!!item.type && <Text style={styles.typeBadge}>{item.type}</Text>}
+              </View>
             </View>
-            <View style={[styles.statusBadge, { backgroundColor: statusBg(item.status) }]}>
-              <Text style={[styles.statusBadgeTxt, { color: statusColor(item.status) }]}>
-                {item.status?.toUpperCase()}
-              </Text>
+            <View style={styles.statusColumn}>
+              <View style={[styles.statusBadge, { backgroundColor: statusBg(item.status) }]}>
+                <Text style={[styles.statusBadgeTxt, { color: statusColor(item.status) }]}>
+                  {item.status?.toUpperCase()}
+                </Text>
+              </View>
+              {!isPending && !isEditing && (
+                <TouchableOpacity
+                  style={styles.changeDecisionBtn}
+                  onPress={() => {
+                    setEditingId(item.id);
+                    setExpandedId(item.id);
+                    setRemarks(prev => ({ ...prev, [item.id]: item.adminRemark || '' }));
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.changeDecisionTxt}>Change Decision</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 
@@ -238,34 +269,41 @@ const RequestsScreen = () => {
           </View>
 
           {/* Admin remark (resolved only) */}
-          {!isPending && item.adminRemark ? (
+          {!isPending && item.adminRemark && !isEditing ? (
             <View style={[styles.remarkBox, { borderColor: statusColor(item.status) + '40' }]}>
               <Text style={[styles.fieldLabel, { color: statusColor(item.status) }]}>ADMIN REMARK</Text>
               <Text style={styles.remarkText}>"{item.adminRemark}"</Text>
             </View>
-          ) : !isPending ? (
+          ) : !isPending && !isEditing ? (
             <Text style={styles.noRemarkTxt}>No remark added.</Text>
           ) : null}
 
-          {/* Actions (pending only) */}
-          {isPending && (
+          {/* Actions (pending or change decision) */}
+          {showActions && (
             <View style={styles.actionsArea}>
-              <TouchableOpacity
-                style={styles.remarkToggleBtn}
-                onPress={() => setExpandedId(isExpanded ? null : item.id)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.remarkToggleTxt}>
-                  {isExpanded ? '▲  Hide remark' : '▼  Add remark (optional)'}
+              <View style={styles.remarkHeaderRow}>
+                <Text style={styles.remarkLabel}>
+                  Admin Remark {!remark.trim() && <Text style={styles.requiredTxt}>(Required for rejection)</Text>}
                 </Text>
-              </TouchableOpacity>
+                {isEditing && (
+                  <TouchableOpacity
+                    onPress={() => {
+                      setEditingId(null);
+                      setExpandedId(null);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={styles.cancelEditTxt}>Cancel</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
 
               {isExpanded && (
                 <TextInput
                   style={styles.remarkInput}
-                  placeholder="Write a remark for the employee…"
+                  placeholder="Enter reason for approval or rejection..."
                   placeholderTextColor={COLORS.textMuted}
-                  value={remarks[item.id] ?? ''}
+                  value={remark}
                   onChangeText={v => setRemarks(prev => ({ ...prev, [item.id]: v }))}
                   multiline
                   maxLength={300}
@@ -400,6 +438,16 @@ const RequestsScreen = () => {
         showsHorizontalScrollIndicator={false}
         onMomentumScrollEnd={onMomentumScrollEnd}
         decelerationRate="fast"
+        refreshControl={
+          <RefreshControl 
+            refreshing={loading} 
+            onRefresh={() => {
+              setLoading(true);
+              setTimeout(() => setLoading(false), 800);
+            }} 
+            colors={[COLORS.primary]} 
+          />
+        }
       >
         {/* ── Alerts Page ── */}
         <View style={{ width: screenWidth }}>
@@ -659,6 +707,24 @@ const styles = StyleSheet.create({
   },
   empName:  { fontSize: 15, fontWeight: '700', color: COLORS.text },
   cardDate: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 },
+  typeBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+    backgroundColor: COLORS.primaryLight,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  statusColumn: { alignItems: 'flex-end', gap: 4, marginLeft: 8 },
+  changeDecisionBtn: { paddingVertical: 2 },
+  changeDecisionTxt: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.primary,
+    textDecorationLine: 'underline',
+  },
 
   statusBadge: {
     borderRadius: 10,
@@ -696,6 +762,22 @@ const styles = StyleSheet.create({
   noRemarkTxt:  { fontSize: 12, color: COLORS.textMuted, fontStyle: 'italic', marginBottom: 4 },
 
   actionsArea:     { marginTop: 4 },
+  remarkHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  remarkLabel: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+    textTransform: 'uppercase',
+  },
+  requiredTxt: { color: COLORS.error, textTransform: 'none' },
+  cancelEditTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
   remarkToggleBtn: { paddingVertical: 6, alignSelf: 'flex-start' },
   remarkToggleTxt: { fontSize: 12, color: COLORS.primary, fontWeight: '600' },
   remarkInput: {

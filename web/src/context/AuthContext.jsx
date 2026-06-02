@@ -6,7 +6,7 @@ import {
   sendPasswordResetEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { doc, setDoc, onSnapshot, collection, query, where, orderBy, limit, getDocs, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, onSnapshot, collection, query, where, orderBy, limit, getDocs, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
@@ -79,26 +79,96 @@ export const AuthProvider = ({ children }) => {
   const resetPassword = (email) =>
     sendPasswordResetEmail(auth, email.trim().toLowerCase());
 
-  const register = async ({ name, email, password, phone, jobTitle, department, isAdmin, adminCode }) => {
-    const ADMIN_CODE = 'ADMIN2024'; // Must match Android app
-    if (isAdmin && adminCode !== ADMIN_CODE) {
-      throw new Error('Invalid admin registration code.');
+  const register = async ({ name, email, password, employeeId, phone, jobTitle, department, isAdmin, adminCode }) => {
+    if (isAdmin) {
+      const configDoc = await getDoc(doc(firestore, 'config', 'adminCode'));
+      if (!configDoc.exists()) {
+        throw new Error('Admin registration not configured. Contact system administrator.');
+      }
+      const validCode = configDoc.data().value;
+      if (adminCode !== validCode) {
+        throw new Error('Invalid admin registration code.');
+      }
     }
+
     const cred = await createUserWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
     const uid  = cred.user.uid;
+
+    let resolvedEmployeeId = employeeId || null;
+    if (!resolvedEmployeeId && !isAdmin) {
+      const counterRef = doc(firestore, 'config', 'employeeCounter');
+      await runTransaction(firestore, async (tx) => {
+        const counterDoc = await tx.get(counterRef);
+        const current = counterDoc.exists() ? (counterDoc.data().count ?? 0) : 0;
+        const next = current + 1;
+        tx.set(counterRef, { count: next }, { merge: true });
+        resolvedEmployeeId = `AMB-${String(next).padStart(3, '0')}`;
+      });
+    }
+
     await setDoc(doc(firestore, COLLECTIONS.USERS, uid), {
       name:       name.trim(),
       email:      email.trim().toLowerCase(),
-      phone:      phone?.trim() ?? '',
-      jobTitle:   jobTitle?.trim() ?? '',
-      department: department?.trim() ?? '',
       role:       isAdmin ? 'admin' : 'employee',
+      employeeId: resolvedEmployeeId || uid.slice(0, 8).toUpperCase(),
+      phone:      phone?.trim() || null,
+      jobTitle:   jobTitle?.trim() || null,
+      department: department?.trim() || null,
+      fcmToken:   null,
       createdAt:  serverTimestamp(),
     });
   };
 
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
+    const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY;
+    if (!API_KEY) {
+      throw new Error('Missing VITE_FIREBASE_API_KEY environment variable.');
+    }
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), password, returnSecureToken: false }),
+      }
+    );
+    const data = await response.json();
+    if (!response.ok) {
+      const msg = data.error?.message || 'Failed to create user account.';
+      throw new Error(msg.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()));
+    }
+    const uid = data.localId;
+
+    let resolvedEmployeeId = employeeId?.trim().toUpperCase() || null;
+    if (!resolvedEmployeeId && role === 'employee') {
+      const counterRef = doc(firestore, 'config', 'employeeCounter');
+      await runTransaction(firestore, async (tx) => {
+        const counterDoc = await tx.get(counterRef);
+        const current = counterDoc.exists() ? (counterDoc.data().count ?? 0) : 0;
+        const next = current + 1;
+        tx.set(counterRef, { count: next }, { merge: true });
+        resolvedEmployeeId = `AMB-${String(next).padStart(3, '0')}`;
+      });
+    }
+
+    await setDoc(doc(firestore, COLLECTIONS.USERS, uid), {
+      name:         name.trim(),
+      email:        email.trim().toLowerCase(),
+      role,
+      employeeId:   resolvedEmployeeId || uid.slice(0, 8).toUpperCase(),
+      phone:        phone?.trim() || null,
+      jobTitle:     jobTitle?.trim() || null,
+      department:   department?.trim() || null,
+      fcmToken:     null,
+      workSchedule: workSchedule ?? { useCustomSchedule: false },
+      createdAt:    serverTimestamp(),
+    });
+  };
+
+  const isAdmin = profile?.role === 'admin';
+
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, logout, resetPassword, register }}>
+    <AuthContext.Provider value={{ user, profile, loading, isAdmin, login, logout, resetPassword, register, adminCreateUser }}>
       {children}
     </AuthContext.Provider>
   );

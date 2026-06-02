@@ -31,6 +31,8 @@ import SettingsService from '../../services/SettingsService';
 import { firestore } from '../../config/firebase';
 import { ATTENDANCE_STATUS, ROLES, COLLECTIONS } from '../../utils/constants';
 import { formatTime, getTodayKey, workStatusLabel } from '../../utils/helpers';
+import Screen from '../../ui/components/Screen';
+import AppHeader from '../../ui/components/AppHeader';
 
 // ── Design palette (dashboard-only — independent of global COLORS) ─────────
 const D = {
@@ -357,12 +359,15 @@ const AdminDashboard = () => {
           PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
         ]
       : [
-          PERMISSIONS.IOS.BLUETOOTH_PERIPHERAL,
+          PERMISSIONS.IOS.BLUETOOTH,
           PERMISSIONS.IOS.LOCATION_WHEN_IN_USE,
         ];
 
     for (const perm of perms) {
-      if (!perm) continue;
+      if (!perm) {
+        console.error('[AdminDashboard] Missing permission constant on iOS');
+        return false;
+      }
       try {
         const status = await check(perm);
         if (status === RESULTS.UNAVAILABLE) continue;
@@ -426,7 +431,9 @@ const AdminDashboard = () => {
     const tone      = toneFor(item);
     const duration  = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
     const stillIn   = !item.checkOutTime;
-    const empCode   = employeeMap[item.employeeId]?.employeeId ?? item.employeeId ?? '—';
+    const employeeProfile = employeeMap[item.employeeId] ?? {};
+    const displayName = item.employeeName ?? employeeProfile.name ?? item.employeeId ?? '—';
+    const empCode   = employeeProfile.employeeId ?? item.employeeId ?? '—';
     const wStatus   = item.workStatus ?? null;
 
     return (
@@ -434,8 +441,8 @@ const AdminDashboard = () => {
         style={styles.recordCard}
         onPress={() => navigation.navigate('EmployeeDetail', {
           employeeId:   item.employeeId,
-          employeeName: item.employeeName,
-          employeeData: employeeMap[item.employeeId] ?? {},
+          employeeName: displayName,
+          employeeData: employeeProfile,
         })}
         activeOpacity={0.8}
       >
@@ -444,7 +451,7 @@ const AdminDashboard = () => {
           <View style={styles.recordTopRow}>
             <View style={styles.recordNameRow}>
               <View style={[styles.recordDot, { backgroundColor: tone.color }]} />
-              <Text style={styles.recordName} numberOfLines={1}>{item.employeeName ?? '—'}</Text>
+              <Text style={styles.recordName} numberOfLines={1}>{displayName}</Text>
               <Text style={styles.recordIdInline}>ID: {empCode}</Text>
             </View>
             <View style={styles.recordTagRow}>
@@ -544,35 +551,16 @@ const AdminDashboard = () => {
   const headerDate = format(new Date(), 'EEEE · dd MMM yyyy');
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header — kept the same structure (avatar + greeting + bell badge) */}
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.navigate('Profile')} activeOpacity={0.8} style={styles.headerProfileBtn}>
-          <View style={styles.headerAvatar}>
-            <Text style={styles.headerAvatarText}>
-              {(profile?.name ?? 'A').split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()}
-            </Text>
-          </View>
-        </TouchableOpacity>
-        <View style={{ flex: 1, marginLeft: 12 }}>
-          <Text style={styles.greeting}>Good day, {profile?.name?.split(' ')[0] ?? 'Admin'}</Text>
-          <Text style={styles.dateText}>{headerDate}</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.bellBtn}
-          onPress={() => navigation.navigate('Notifications')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.bellIcon}>🔔</Text>
-          {requestBadge > 0 && (
-            <View style={styles.bellBadge}>
-              <Text style={styles.bellBadgeTxt}>{requestBadge > 99 ? '99+' : requestBadge}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      <FlatList
+    <Screen>
+      <AppHeader
+        titleTop="Ambrits"
+        titleBottom="Attendance"
+        badgeCount={requestBadge}
+        onPressBell={() => navigation.navigate('Notifications')}
+        onPressProfile={() => navigation.navigate('Profile')}
+      />
+      <View style={styles.body}>
+        <FlatList
         data={filteredRecords}
         keyExtractor={item => item.id ?? Math.random().toString()}
         renderItem={renderRecord}
@@ -614,29 +602,36 @@ const AdminDashboard = () => {
                 </View>
 
                 {/* Beacon button + ripples */}
-                <TouchableOpacity
-                  activeOpacity={0.85}
-                  disabled={beaconLoading}
-                  onPress={() => toggleBeacon(!beaconOn)}
-                  style={styles.beaconBtnWrap}
-                >
-                  <Animated.View style={[styles.beaconRipple, {
-                    backgroundColor: beaconOn ? D.green : 'transparent',
-                    opacity: ripple1Opacity,
-                    transform: [{ scale: ripple1Scale }],
-                  }]} />
-                  <Animated.View style={[styles.beaconRipple, {
-                    backgroundColor: beaconOn ? D.green : 'transparent',
-                    opacity: ripple2Opacity,
-                    transform: [{ scale: ripple2Scale }],
-                  }]} />
-                  <View style={[styles.beaconBtn, { backgroundColor: beaconOn ? D.green : D.bgAlt }]}>
-                    {beaconLoading
-                      ? <ActivityIndicator color={beaconOn ? '#fff' : D.ink} />
-                      : <BeaconIcon color={beaconOn ? '#fff' : D.ink2} size={30} />
-                    }
-                  </View>
-                </TouchableOpacity>
+                <View style={{ alignItems: 'center' }}>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    disabled={beaconLoading}
+                    onPress={() => toggleBeacon(!beaconOn)}
+                    style={styles.beaconBtnWrap}
+                  >
+                    <Animated.View style={[styles.beaconRipple, {
+                      backgroundColor: beaconOn ? D.green : 'transparent',
+                      opacity: ripple1Opacity,
+                      transform: [{ scale: ripple1Scale }],
+                    }]} />
+                    <Animated.View style={[styles.beaconRipple, {
+                      backgroundColor: beaconOn ? D.green : 'transparent',
+                      opacity: ripple2Opacity,
+                      transform: [{ scale: ripple2Scale }],
+                    }]} />
+                    <View style={[styles.beaconBtn, { backgroundColor: beaconOn ? D.green : D.bgAlt }]}>
+                      {beaconLoading
+                        ? <ActivityIndicator color={beaconOn ? '#fff' : D.ink} />
+                        : <BeaconIcon color={beaconOn ? '#fff' : D.ink2} size={30} />
+                      }
+                    </View>
+                  </TouchableOpacity>
+                  {beaconOn && (
+                    <View style={styles.bluetoothOnSign}>
+                      <Text style={styles.bluetoothOnSignTxt}>● BLUETOOTH ON</Text>
+                    </View>
+                  )}
+                </View>
               </View>
 
               {/* Segmented progress */}
@@ -830,8 +825,9 @@ const AdminDashboard = () => {
             </Text>
           </View>
         }
-      />
-    </View>
+        />
+      </View>
+    </Screen>
   );
 };
 
@@ -840,6 +836,14 @@ const TAB_NUMS = { fontVariant: ['tabular-nums'] };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: D.bg },
+  body: {
+    flex: 1,
+    backgroundColor: D.bg,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: -18,
+    overflow: 'hidden',
+  },
 
   // ── Header ─────────────────────────────────────────────────────────
   header: {
@@ -1099,6 +1103,21 @@ const styles = StyleSheet.create({
   emptyIcon: { fontSize: 36, marginBottom: 10 },
   emptyText: { fontSize: 14, fontWeight: '700', color: D.ink2, textAlign: 'center' },
   emptyHint: { fontSize: 12, color: D.ink3, marginTop: 6, textAlign: 'center' },
+  bluetoothOnSign: {
+    marginTop: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 12,
+    backgroundColor: D.greenSoft,
+    borderWidth: 1,
+    borderColor: D.green,
+  },
+  bluetoothOnSignTxt: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: D.green,
+    letterSpacing: 0.5,
+  },
 });
 
 export default AdminDashboard;

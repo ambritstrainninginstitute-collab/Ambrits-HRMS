@@ -28,6 +28,23 @@
 
 import { database, firestore, functions } from '../config/firebase';
 
+const getMillis = (ts) => {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') {
+    const ms = ts.toMillis();
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  if (typeof ts.seconds === 'number') {
+    return Number.isNaN(ts.seconds) ? 0 : ts.seconds * 1000;
+  }
+  if (ts instanceof Date) {
+    const ms = ts.getTime();
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 class ChatService {
   // ── Conversation ID helpers ──────────────────────────────────────────
 
@@ -121,6 +138,24 @@ class ChatService {
     }
   }
 
+  /** Fetch the admin profile directly. */
+  async getAdminProfile() {
+    try {
+      const snap = await firestore()
+        .collection('users')
+        .where('role', '==', 'admin')
+        .limit(1)
+        .get();
+      if (!snap.empty) {
+        return { id: snap.docs[0].id, ...snap.docs[0].data() };
+      }
+      return null;
+    } catch (err) {
+      console.warn('[ChatService] getAdminProfile error:', err);
+      return null;
+    }
+  }
+
   // ── Messaging ────────────────────────────────────────────────────────
 
   /**
@@ -146,7 +181,7 @@ class ChatService {
       senderName,
       senderRole,
       timestamp: database.ServerValue.TIMESTAMP,
-      readBy: { [senderId]: true },
+      readBy: { [senderId]: database.ServerValue.TIMESTAMP },
     });
 
     // 2. Update conversation metadata in Firestore
@@ -243,8 +278,8 @@ class ChatService {
         snap => {
           const convs = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
           convs.sort((a, b) => {
-            const aTime = a.lastMessageTime?.toMillis?.() ?? 0;
-            const bTime = b.lastMessageTime?.toMillis?.() ?? 0;
+            const aTime = getMillis(a.lastMessageTime);
+            const bTime = getMillis(b.lastMessageTime);
             return bTime - aTime;
           });
           callback(convs);
@@ -278,8 +313,8 @@ class ChatService {
 
     const emit = () => {
       const all = batchResults.flat().sort((a, b) => {
-        const aT = a.lastMessageTime?.toMillis?.() ?? 0;
-        const bT = b.lastMessageTime?.toMillis?.() ?? 0;
+        const aT = getMillis(a.lastMessageTime);
+        const bT = getMillis(b.lastMessageTime);
         return bT - aT;
       });
       callback(all);
@@ -359,7 +394,7 @@ class ChatService {
         // Call Cloud Function for legacy field cleanup
         functions()
           .httpsCallable('markChatAsRead')({ conversationId, userId })
-          .then(res => console.log('[ChatService] CF cleanup success:', res.data))
+          .then(res => console.log('[ChatService] CF cleanup success:', res?.data ?? null))
           .catch(err => console.error('[ChatService] CF cleanup failed:', err));
       } catch (e) {
         console.warn('[ChatService] Firestore markRead (non-critical):', e);
@@ -381,7 +416,7 @@ class ChatService {
         dbSnap.forEach(child => {
           const val = child.val();
           if (!val.readBy?.[userId]) {
-            rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
+            rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = database.ServerValue.TIMESTAMP;
             if (!val.deliveredTo?.[userId]) {
               rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
             }
@@ -448,7 +483,7 @@ class ChatService {
       senderName,
       senderRole,
       timestamp: database.ServerValue.TIMESTAMP,
-      readBy: { [senderId]: true },
+      readBy: { [senderId]: database.ServerValue.TIMESTAMP },
     });
 
     // 2. Build Firestore metadata update

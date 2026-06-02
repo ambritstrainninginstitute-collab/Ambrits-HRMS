@@ -87,23 +87,31 @@ export default function ProfileScreen() {
   const isAdmin  = profile?.role === 'admin';
 
   return (
-    <div className="page">
+    <div className="page" style={{ background: 'var(--primary)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--primary)', color: '#fff', padding: '20px 16px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <div style={{ fontSize: 14, opacity: 0.85 }}>Account</div>
-          <div style={{ fontSize: 20, fontWeight: 800 }}>Profile</div>
+      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
+          <div>
+            <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, letterSpacing: 0.5 }}>MY ACCOUNT</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>Profile</div>
+          </div>
+          {!editing && (
+            <button
+              onClick={() => { setForm({ name: profile?.name || '', phone: profile?.phone || '', department: profile?.department || '', jobTitle: profile?.jobTitle || '' }); setEditing(true); }}
+              style={{ background: 'rgba(255,255,255,.2)', border: 'none', borderRadius: 12, color: '#fff', fontSize: 12, fontWeight: 700, padding: '8px 16px', cursor: 'pointer' }}>
+              Edit Profile
+            </button>
+          )}
         </div>
-        {!editing && (
-          <button
-            onClick={() => { setForm({ name: profile?.name || '', phone: profile?.phone || '', department: profile?.department || '', jobTitle: profile?.jobTitle || '' }); setEditing(true); }}
-            style={{ background: 'rgba(255,255,255,.15)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 13, fontWeight: 600, padding: '6px 14px', cursor: 'pointer' }}>
-            Edit
-          </button>
-        )}
       </div>
 
-      <div className="page-scroll">
+      <div className="page-scroll" style={{ 
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
+        paddingTop: 10
+      }}>
         {/* Avatar block */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '28px 0 20px' }}>
           <div style={{

@@ -57,8 +57,15 @@ export default function LoginScreen() {
       <div style={s.inner}>
         {/* Header */}
         <div style={s.header}>
-          <div style={s.logoBox}><span style={s.logoText}>A</span></div>
-          <h1 style={s.appName}>Attendance App</h1>
+          <div style={s.logoBox}>
+            <img 
+              src="/logo.jpeg" 
+              alt="Ambrits Logo" 
+              style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: 12 }}
+              onError={(e) => e.target.style.display = 'none'}
+            />
+          </div>
+          <h1 style={s.appName}>Ambrits Attendance</h1>
           <p style={s.tagline}>Track presence. Effortlessly.</p>
         </div>
 
@@ -123,13 +130,12 @@ export default function LoginScreen() {
           </form>
         </div>
 
-        {/* Register link */}
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginTop: 8 }}>
-          <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Don't have an account?</span>
-          <button type="button" onClick={() => setShowRegister(true)}
-            style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
-            Register
-          </button>
+        {/* Notice note — no public registration */}
+        <div style={s.infoBox}>
+          <span style={{ fontSize: 18 }}>🔒</span>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.4, textAlign: 'left' }}>
+            Account registration is managed by your administrator.
+          </span>
         </div>
       </div>
 
@@ -192,7 +198,7 @@ export default function LoginScreen() {
 const s = {
   root: {
     minHeight: '100vh',
-    background: 'var(--bg)',
+    background: '#F0F4FA',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -202,13 +208,15 @@ const s = {
   inner: { width: '100%', maxWidth: 420 },
   header: { textAlign: 'center', marginBottom: 32 },
   logoBox: {
-    width: 68, height: 68, borderRadius: 20,
-    background: 'var(--primary)',
+    width: 80, height: 80, borderRadius: 16,
+    background: '#fff',
     display: 'inline-flex',
     alignItems: 'center', justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 16,
+    padding: 8,
+    boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+    border: '1px solid var(--border)',
   },
-  logoText: { fontSize: 34, fontWeight: 800, color: '#fff' },
   appName: { fontSize: 24, fontWeight: 800, marginBottom: 4 },
   tagline: { fontSize: 14, color: 'var(--text-secondary)' },
   card: { padding: 28, marginBottom: 16 },

@@ -55,7 +55,7 @@ function fmtDate(val) {
   if (!val) return '—';
   try {
     const d = val?.toDate ? val.toDate() : new Date(val?.seconds ? val.seconds * 1000 : val);
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
   } catch { return '—'; }
 }
 
@@ -78,6 +78,8 @@ export default function RequestsScreen() {
   const [remarks,      setRemarks]      = useState({});    // { [id]: string }
   const [resolvingId,  setResolvingId]  = useState(null);
   const [dismissingId, setDismissingId] = useState(null);
+  const [editingId,    setEditingId]    = useState(null); // id of request being re-edited
+  const [alertFilter,  setAlertFilter]  = useState('all'); // 'all' | 'check_in' | 'early_exit' | 'others'
 
   useEffect(() => {
     const u1 = LeaveService.subscribeAllRequests((data) => {
@@ -102,6 +104,7 @@ export default function RequestsScreen() {
     try {
       await LeaveService.resolveRequest(requestId, status, remark);
       setExpandedId(null);
+      setEditingId(null);
       toast.success(`Request ${status}.`);
     } catch (err) {
       toast.error(err?.message || 'Could not update request.');
@@ -135,34 +138,34 @@ export default function RequestsScreen() {
   };
 
   return (
-    <div className="page">
+    <div className="page" style={{ background: 'var(--primary)' }}>
       {/* Header */}
-      <div style={{ background: 'var(--primary)', color: '#fff', padding: '20px 16px 0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
           <div>
-            <div style={{ fontSize: 14, opacity: 0.85 }}>Admin</div>
-            <div style={{ fontSize: 20, fontWeight: 800 }}>Requests & Alerts</div>
+            <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, letterSpacing: 0.5 }}>ADMINISTRATION</div>
+            <div style={{ fontSize: 22, fontWeight: 800 }}>Requests & Alerts</div>
           </div>
           {segment === 'alerts' && alerts.length > 0 && (
             <button onClick={handleDismissAll}
-              style={{ background: 'rgba(255,255,255,.15)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 12, fontWeight: 600, padding: '6px 12px', cursor: 'pointer' }}>
+              style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 12, color: '#fff', fontSize: 12, fontWeight: 700, padding: '8px 16px', cursor: 'pointer' }}>
               Dismiss All
             </button>
           )}
         </div>
 
         {/* Segment control */}
-        <div style={{ display: 'flex', background: 'rgba(255,255,255,.15)', borderRadius: 10, padding: 3 }}>
+        <div style={{ display: 'flex', background: 'rgba(255,255,255,0.15)', borderRadius: 14, padding: 4, boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.05)' }}>
           {[
             { key: 'alerts',   label: `Alerts${alerts.length > 0 ? ` (${alerts.length})` : ''}` },
             { key: 'requests', label: `Leave Requests${pendingCount > 0 ? ` (${pendingCount})` : ''}` },
           ].map((seg) => (
             <button key={seg.key} onClick={() => setSegment(seg.key)}
               style={{
-                flex: 1, padding: '8px 0', border: 'none', borderRadius: 8, cursor: 'pointer',
+                flex: 1, padding: '10px 0', border: 'none', borderRadius: 10, cursor: 'pointer',
                 background: segment === seg.key ? '#fff' : 'transparent',
-                color: segment === seg.key ? 'var(--primary)' : 'rgba(255,255,255,.85)',
-                fontWeight: 700, fontSize: 13,
+                color: segment === seg.key ? 'var(--primary)' : 'rgba(255,255,255,0.85)',
+                fontWeight: 800, fontSize: 13, transition: 'all 0.2s ease'
               }}>
               {seg.label}
             </button>
@@ -170,26 +173,62 @@ export default function RequestsScreen() {
         </div>
       </div>
 
-      <div className="page-scroll">
+      <div className="page-scroll" style={{ 
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
+        paddingTop: 10,
+        minHeight: 'calc(100vh - 180px)'
+      }}>
         {/* ── ALERTS TAB ── */}
         {segment === 'alerts' && (
           <div style={{ padding: '14px 16px 0' }}>
-            {alerts.length === 0 ? (
-              <div className="empty-state">
-                <div className="icon">🔔</div>
-                <div className="title">No unread alerts</div>
-                <div className="sub">All clear! Alerts will appear here.</div>
-              </div>
-            ) : (
-              alerts.map((alert) => (
-                <AlertCard
-                  key={alert.id}
-                  alert={alert}
-                  dismissing={dismissingId === alert.id}
-                  onDismiss={() => handleDismiss(alert.id)}
-                />
-              ))
-            )}
+            {/* Alert category filter */}
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12, overflowX: 'auto' }}>
+              {[
+                { key: 'all',        label: 'All' },
+                { key: 'check_in',   label: 'Check In' },
+                { key: 'early_exit', label: 'Early Exit' },
+                { key: 'others',     label: 'Others' },
+              ].map((f) => (
+                <button key={f.key} onClick={() => setAlertFilter(f.key)}
+                  style={{
+                    padding: '6px 14px', borderRadius: 18, border: 'none', whiteSpace: 'nowrap',
+                    background: alertFilter === f.key ? 'var(--primary)' : 'var(--bg)',
+                    color: alertFilter === f.key ? '#fff' : 'var(--text-secondary)',
+                    fontSize: 12, fontWeight: 700, cursor: 'pointer',
+                    boxShadow: alertFilter === f.key ? '0 3px 10px rgba(0,74,173,0.2)' : 'none'
+                  }}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {(() => {
+              const filteredAlerts = alerts.filter((a) => {
+                if (alertFilter === 'all') return true;
+                if (alertFilter === 'check_in') return a.type === 'check_in' || a.type === 'check_out';
+                if (alertFilter === 'early_exit') return a.type === 'early_checkout' || a.type === 'checkout_reminder';
+                return !['check_in', 'check_out', 'early_checkout', 'checkout_reminder'].includes(a.type);
+              });
+              return filteredAlerts.length === 0 ? (
+                <div className="empty-state">
+                  <div className="icon">🔔</div>
+                  <div className="title">No {alertFilter === 'all' ? 'unread' : alertFilter.replace('_', ' ')} alerts</div>
+                  <div className="sub">All clear!</div>
+                </div>
+              ) : (
+                filteredAlerts.map((alert) => (
+                  <AlertCard
+                    key={alert.id}
+                    alert={alert}
+                    dismissing={dismissingId === alert.id}
+                    onDismiss={() => handleDismiss(alert.id)}
+                  />
+                ))
+              );
+            })()}
           </div>
         )}
 
@@ -197,18 +236,19 @@ export default function RequestsScreen() {
         {segment === 'requests' && (
           <>
             {/* Filter pills */}
-            <div style={{ display: 'flex', gap: 8, padding: '12px 16px 0', overflowX: 'auto' }}>
+            <div style={{ display: 'flex', gap: 8, padding: '24px 16px 12px', overflowX: 'auto' }}>
               {FILTER_OPTIONS.map((f) => {
                 const count = f.key === 'all' ? requests.length : requests.filter((r) => r.status === f.key).length;
                 return (
                   <button key={f.key} onClick={() => setFilter(f.key)}
                     style={{
-                      padding: '6px 14px', borderRadius: 20, border: 'none', fontWeight: 600, fontSize: 13,
-                      background: filter === f.key ? 'var(--primary)' : 'var(--surface)',
+                      padding: '8px 18px', borderRadius: 24, border: 'none', fontWeight: 700, fontSize: 13,
+                      background: filter === f.key ? 'var(--primary)' : 'var(--bg)',
                       color: filter === f.key ? '#fff' : 'var(--text-secondary)',
-                      boxShadow: 'var(--shadow-sm)', cursor: 'pointer', whiteSpace: 'nowrap',
+                      boxShadow: filter === f.key ? '0 4px 12px rgba(0,74,173,0.2)' : 'none', 
+                      cursor: 'pointer', whiteSpace: 'nowrap',
                     }}>
-                    {f.label} {count > 0 && <span style={{ opacity: 0.7 }}>({count})</span>}
+                    {f.label} {count > 0 && <span style={{ opacity: 0.8, fontSize: 11 }}>{count}</span>}
                   </button>
                 );
               })}
@@ -228,7 +268,12 @@ export default function RequestsScreen() {
                   <RequestCard
                     key={req.id}
                     req={req}
-                    expanded={expandedId === req.id}
+                    expanded={expandedId === req.id || editingId === req.id}
+                    isEditing={editingId === req.id}
+                    onSetEditing={(v) => {
+                      setEditingId(v ? req.id : null);
+                      if (v) setRemarks((p) => ({ ...p, [req.id]: req.adminRemark || '' }));
+                    }}
                     remark={remarks[req.id] ?? ''}
                     onRemark={(v) => setRemarks((p) => ({ ...p, [req.id]: v }))}
                     onToggle={() => setExpandedId(expandedId === req.id ? null : req.id)}
@@ -270,8 +315,9 @@ function AlertCard({ alert, onDismiss, dismissing }) {
   );
 }
 
-function RequestCard({ req, expanded, remark, onRemark, onToggle, onApprove, onReject, resolving, onViewEmployee }) {
+function RequestCard({ req, expanded, isEditing, onSetEditing, remark, onRemark, onToggle, onApprove, onReject, resolving, onViewEmployee }) {
   const isPending = req.status === 'pending';
+  const showActions = isPending || isEditing;
   const badgeColor = STATUS_COLOR[req.status] ?? '#94A3B8';
   const badgeBg    = STATUS_BG[req.status]    ?? '#F1F5F9';
   const dateStr    = req.date ? fmtLeaveDate(req.date) : (req.startDate ? `${fmtLeaveDate(req.startDate)}${req.endDate && req.endDate !== req.startDate ? ` — ${fmtLeaveDate(req.endDate)}` : ''}` : '—');
@@ -291,33 +337,49 @@ function RequestCard({ req, expanded, remark, onRemark, onToggle, onApprove, onR
               {req.type && <span style={{ marginLeft: 6, fontSize: 11, fontWeight: 600, background: '#EFF6FF', color: '#2563EB', borderRadius: 6, padding: '1px 6px' }}>{req.type}</span>}
             </div>
           </div>
-          <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, background: badgeBg, color: badgeColor, whiteSpace: 'nowrap' }}>
-            {req.status ? req.status.charAt(0).toUpperCase() + req.status.slice(1) : '—'}
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
+            <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, background: badgeBg, color: badgeColor, whiteSpace: 'nowrap' }}>
+              {req.status ? req.status.charAt(0).toUpperCase() + req.status.slice(1) : '—'}
+            </span>
+            {!isPending && !isEditing && (
+              <button onClick={() => onSetEditing(true)}
+                style={{ background: 'none', border: 'none', color: 'var(--primary)', fontSize: 10, fontWeight: 700, cursor: 'pointer', padding: '2px 0', textDecoration: 'underline' }}>
+                Change Decision
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Reason */}
         {req.reason && (
-          <div style={{ fontSize: 13, color: 'var(--text)', background: 'var(--bg)', borderRadius: 8, padding: '8px 10px', marginBottom: isPending ? 12 : 0 }}>
+          <div style={{ fontSize: 13, color: 'var(--text)', background: 'var(--bg)', borderRadius: 8, padding: '8px 10px', marginBottom: showActions ? 12 : 0 }}>
             "{req.reason}"
           </div>
         )}
 
-        {/* Admin remark on resolved */}
-        {!isPending && req.adminRemark && (
+        {/* Admin remark on resolved (only if not currently editing) */}
+        {!isPending && req.adminRemark && !isEditing && (
           <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
             Admin note: <em>"{req.adminRemark}"</em>
           </div>
         )}
 
-        {/* Inline actions for pending */}
-        {isPending && (
+        {/* Inline actions for pending OR editing */}
+        {showActions && (
           <>
             {/* Remark (Mandatory for rejection) */}
             <div style={{ marginBottom: 12 }}>
-              <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>
-                Admin Remark {remark === '' && <span style={{ color: '#DC2626' }}>(Required for rejection)</span>}
-              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                  Admin Remark {remark === '' && <span style={{ color: '#DC2626' }}>(Required for rejection)</span>}
+                </label>
+                {isEditing && (
+                  <button onClick={() => onSetEditing(false)}
+                    style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>
+                    Cancel
+                  </button>
+                )}
+              </div>
               <textarea
                 className="input"
                 value={remark}
@@ -334,14 +396,14 @@ function RequestCard({ req, expanded, remark, onRemark, onToggle, onApprove, onR
               <button
                 onClick={onReject}
                 disabled={!!resolving}
-                style={{ flex: 1, padding: '10px 0', background: '#FEF2F2', color: '#DC2626', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-                {resolving === req.id + 'rejected' ? <span className="spinner" style={{ width: 14, height: 14 }} /> : '✕ Reject'}
+                style={{ flex: 1, padding: '10px 0', background: '#FEF2F2', color: '#DC2626', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', opacity: req.status === 'rejected' && isEditing ? 0.5 : 1 }}>
+                {resolving === req.id + 'rejected' ? <span className="spinner" style={{ width: 14, height: 14 }} /> : (req.status === 'rejected' ? 'Already Rejected' : '✕ Reject')}
               </button>
               <button
                 onClick={onApprove}
                 disabled={!!resolving}
-                style={{ flex: 1, padding: '10px 0', background: '#059669', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-                {resolving === req.id + 'approved' ? <span className="spinner" /> : '✓ Approve'}
+                style={{ flex: 1, padding: '10px 0', background: '#059669', color: '#fff', border: 'none', borderRadius: 10, fontWeight: 700, fontSize: 13, cursor: 'pointer', opacity: req.status === 'approved' && isEditing ? 0.5 : 1 }}>
+                {resolving === req.id + 'approved' ? <span className="spinner" /> : (req.status === 'approved' ? 'Already Approved' : '✓ Approve')}
               </button>
             </div>
           </>

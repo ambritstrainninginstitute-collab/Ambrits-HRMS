@@ -1,18 +1,18 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --primary:        #2563EB;
-  --primary-dark:   #1D4ED8;
-  --primary-light:  #EFF6FF;
-  --success:        #059669;
-  --success-light:  #ECFDF5;
-  --warning:        #D97706;
-  --warning-light:  #FFFBEB;
+  --primary:        #004AAD;
+  --primary-dark:   #003680;
+  --primary-light:  #E6EDF7;
+  --success:        #7ED957;
+  --success-light:  #F2FBEF;
+  --warning:        #FFDE59;
+  --warning-light:  #FFFCEB;
   --error:          #DC2626;
   --error-light:    #FEF2F2;
   --info:           #0284C7;
   --info-light:     #F0F9FF;
-  --bg:             #F8FAFC;
+  --bg:             transparent;
   --surface:        #FFFFFF;
   --text:           #0F172A;
   --text-secondary: #475569;
@@ -50,6 +50,21 @@ html, body, #root {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   padding-bottom: calc(var(--bottom-nav-h) + 16px);
+}
+
+/* Ambrits logo watermark — visible on every page */
+.page::after {
+  content: '';
+  position: fixed;
+  top: 42%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 220px;
+  height: 220px;
+  background: url('/logo.jpeg') no-repeat center / contain;
+  opacity: 0.09;
+  pointer-events: none;
+  z-index: -1;
 }
 
 /* Utility */

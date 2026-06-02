@@ -22,7 +22,7 @@ function fmtH(h, m) {
 }
 
 export default function AdminSettingsScreen({ onBack }) {
-  const { profile } = useAuth();
+  const { logout, profile } = useAuth();
   const [settings,    setSettings]    = useState(DEFAULT);
   const [temp,        setTemp]        = useState(DEFAULT);
   const [loading,     setLoading]     = useState(true);
@@ -95,10 +95,13 @@ export default function AdminSettingsScreen({ onBack }) {
     if (!window.confirm(`Force checkout ${selectedIds.size} employee(s)? This cannot be undone.`)) return;
     setSubmitting(true);
     try {
-      await AttendanceService.forceCheckoutEmployees([...selectedIds], getTodayKey());
+      await AttendanceService.forceCheckoutEmployees([...selectedIds]);
       toast.success(`${selectedIds.size} employee(s) checked out.`);
       setModalOpen(false);
-    } catch { toast.error('Force checkout failed.'); }
+    } catch (err) { 
+      console.error('[Settings] Force checkout error:', err);
+      toast.error(err.message || 'Force checkout failed.'); 
+    }
     finally { setSubmitting(false); }
   };
 
@@ -114,11 +117,16 @@ export default function AdminSettingsScreen({ onBack }) {
   }
 
   return (
-    <div className="page">
+    <div className="page" style={{ background: 'var(--primary)' }}>
       <PageHeader onBack={onBack} />
 
-      <div className="page-scroll">
-        <div style={{ padding: 16 }}>
+      <div className="page-scroll" style={{ 
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)'
+      }}>
+        <div style={{ padding: '32px 16px' }}>
 
           {/* Office Hours Section */}
           <div className="card" style={s.section}>
@@ -193,6 +201,24 @@ export default function AdminSettingsScreen({ onBack }) {
               style={{ ...s.editBtn, marginTop: 16, width: '100%', justifyContent: 'center' }}>
               {btnLoading ? <span className="spinner" style={{ width: 14, height: 14 }} /> : 'Manage Checkouts'}
             </button>
+          </div>
+
+          {/* Sign Out Section */}
+          <div style={{ marginTop: 24, padding: '0 8px' }}>
+            <button
+              onClick={() => { if(window.confirm('Sign out from Attendance App?')) logout(); }}
+              style={{
+                width: '100%', padding: '14px', borderRadius: 12,
+                background: '#FEF2F2', color: '#DC2626',
+                border: '1.5px solid #FEE2E2', fontWeight: 700,
+                fontSize: 14, cursor: 'pointer'
+              }}
+            >
+              Sign Out from Attendance App
+            </button>
+            <div style={{ textAlign: 'center', marginTop: 12, fontSize: 11, color: 'var(--text-muted)' }}>
+              Version 2.4.0 • Build 1056
+            </div>
           </div>
 
         </div>
@@ -280,31 +306,70 @@ export default function AdminSettingsScreen({ onBack }) {
 
 function PageHeader({ onBack }) {
   return (
-    <div style={{ background: 'var(--primary)', color: '#fff', padding: '16px 16px 16px', display: 'flex', alignItems: 'center', gap: 12 }}>
+    <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
       <button onClick={onBack} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 22, cursor: 'pointer', padding: 0 }}>←</button>
-      <div style={{ fontSize: 18, fontWeight: 700 }}>System Settings</div>
+      <div>
+        <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, letterSpacing: 0.5 }}>PREFERENCES</div>
+        <div style={{ fontSize: 22, fontWeight: 800 }}>Settings</div>
+      </div>
     </div>
   );
 }
 
 function TimeField({ label, hour, minute, onHour, onMin, disabled }) {
+  const isPM  = hour >= 12;
+  const h12   = hour % 12 || 12;
+
+  const handleHChange = (v) => {
+    let h = parseInt(v) || 0;
+    if (h < 1) h = 1;
+    if (h > 12) h = 12;
+    
+    // Convert back to 24h
+    let h24 = h;
+    if (isPM && h < 12) h24 += 12;
+    if (!isPM && h === 12) h24 = 0;
+    onHour(h24);
+  };
+
+  const toggleAMPM = () => {
+    if (disabled) return;
+    let h24 = hour;
+    if (isPM) h24 -= 12; // Switch to AM
+    else h24 += 12;      // Switch to PM
+    onHour(h24 % 24);
+  };
+
   return (
     <div style={{ flex: 1 }}>
       <div style={s.fieldLabel}>{label}</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
         <input
-          type="number" min={0} max={23} value={hour}
-          onChange={(e) => onHour(+e.target.value)}
+          type="number" min={1} max={12} value={h12}
+          onChange={(e) => handleHChange(e.target.value)}
           disabled={disabled}
-          style={{ ...s.timeInput, opacity: disabled ? 0.6 : 1 }}
+          style={{ ...s.timeInput, width: 50, opacity: disabled ? 0.6 : 1 }}
         />
         <span style={{ fontWeight: 700, fontSize: 18 }}>:</span>
         <input
           type="number" min={0} max={59} value={String(minute).padStart(2, '0')}
           onChange={(e) => onMin(+e.target.value)}
           disabled={disabled}
-          style={{ ...s.timeInput, opacity: disabled ? 0.6 : 1 }}
+          style={{ ...s.timeInput, width: 50, opacity: disabled ? 0.6 : 1 }}
         />
+        <button
+          onClick={toggleAMPM}
+          disabled={disabled}
+          style={{
+            ...s.ampmBtn,
+            background: isPM ? 'var(--primary)' : 'var(--primary-light)',
+            color: isPM ? '#fff' : 'var(--primary)',
+            opacity: disabled ? 0.6 : 1,
+            cursor: disabled ? 'default' : 'pointer'
+          }}
+        >
+          {isPM ? 'PM' : 'AM'}
+        </button>
       </div>
     </div>
   );
@@ -329,4 +394,5 @@ const s = {
   empRowSel:  { borderColor: 'var(--primary)', background: 'var(--primary-light)' },
   checkbox:   { width: 22, height: 22, borderRadius: 6, border: '2px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center' },
   checkboxSel:{ background: 'var(--primary)', borderColor: 'var(--primary)' },
+  ampmBtn:    { padding: '8px 10px', borderRadius: 8, border: 'none', fontWeight: 800, fontSize: 13, minWidth: 46 }
 };

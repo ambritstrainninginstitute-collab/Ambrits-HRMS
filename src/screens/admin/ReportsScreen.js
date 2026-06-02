@@ -11,7 +11,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
   TouchableOpacity, ActivityIndicator, ScrollView,
-  TextInput, Modal, Dimensions, Alert,
+  TextInput, Modal, Dimensions, Alert, RefreshControl,
 } from 'react-native';
 import RNFS from 'react-native-fs';
 import RNShare from 'react-native-share';
@@ -69,7 +69,11 @@ function computeWorkBreak(record) {
   // Break time from statusHistory on_break → next entry transitions
   let breakMins = 0;
   if (statusHistory.length > 1) {
-    const sorted = [...statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    const sorted = [...statusHistory].sort((a, b) => {
+      const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+      const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+      return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
+    });
     for (let i = 0; i < sorted.length; i++) {
       if (sorted[i].status === 'on_break') {
         const breakStart = new Date(sorted[i].timestamp);
@@ -132,7 +136,11 @@ function buildTimeline(item) {
     }
 
     if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
-      const sorted = [...item.statusHistory].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      const sorted = [...item.statusHistory].sort((a, b) => {
+        const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
+        const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
+        return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
+      });
       let firstWorkingSkipped = false;
       sorted.forEach(h => {
         if (h.status === 'offline') return;
@@ -304,6 +312,7 @@ const ReportsScreen = () => {
   const [records, setRecords]           = useState([]);
   const [loading, setLoading]           = useState(false);
   const [error, setError]               = useState(null);
+  const [refreshing, setRefreshing]     = useState(false);
   const [employeeMap, setEmployeeMap]   = useState({});
   const [activeFilter, setActiveFilter] = useState('all');
   const [expandedId, setExpandedId]     = useState(null);
@@ -312,6 +321,21 @@ const ReportsScreen = () => {
   const [calViewDate, setCalViewDate]   = useState(new Date());
   const [calMode, setCalMode]           = useState('day'); // 'day' | 'month' | 'year'
   const [selectedDepts, setSelectedDepts] = useState(['All']);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const snap = await firestore().collection('users').get();
+      const map = {};
+      snap.docs.forEach(d => { map[d.id] = d.data(); });
+      setEmployeeMap(map);
+      
+      // Attendance data is real-time (onSnapshot), so it updates automatically,
+      // but we can force a small delay for UX feedback.
+      await new Promise(r => setTimeout(r, 800));
+    } catch (err) {}
+    setRefreshing(false);
+  };
 
   const availableDepts = useMemo(() => {
     const depts = new Set(['All']);
@@ -789,6 +813,9 @@ const ReportsScreen = () => {
           keyExtractor={item => item.id ?? Math.random().toString()}
           renderItem={renderRecord}
           contentContainerStyle={styles.listContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.primary]} />
+          }
           ListHeaderComponent={
             <View style={styles.listHeader}>
               <Text style={styles.listHeaderTxt}>
@@ -1195,7 +1222,7 @@ const ReportsScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: '#F8FAFC' },
 
   header: {
     backgroundColor: COLORS.card,

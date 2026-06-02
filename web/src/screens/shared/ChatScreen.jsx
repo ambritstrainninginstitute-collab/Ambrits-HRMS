@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import ChatService from '../../services/ChatService';
+import AttendanceService from '../../services/AttendanceService';
 import { firestore } from '../../config/firebase';
 import { toast } from '../../components/Toast';
 import { format, isToday, isYesterday } from 'date-fns';
@@ -14,7 +15,7 @@ function fmtDateDivider(ts) {
   const d = new Date(ts);
   if (isToday(d))     return 'Today';
   if (isYesterday(d)) return 'Yesterday';
-  return format(d, 'EEEE, d MMMM yyyy');
+  return format(d, 'EEEE, d MMM yyyy');
 }
 
 function withDividers(messages) {
@@ -78,6 +79,7 @@ export default function ChatScreen() {
   // Edit message state
   const [editingMsgId,    setEditingMsgId]    = useState(null);
   const [showOptionsId,   setShowOptionsId]   = useState(null);
+  const [otherStatus,     setOtherStatus]     = useState(null);
 
   const bottomRef = useRef(null);
 
@@ -88,6 +90,18 @@ export default function ChatScreen() {
       if (snap.exists()) setConvData({ id: snap.id, ...snap.data() });
     }).catch(() => {});
   }, [conversationId, isBroadcast]);
+
+  // Subscribe to other user's status
+  useEffect(() => {
+    if (isBroadcast || !convData) return;
+    const otherId = (convData.participants || convData.participantIds)?.find((id) => id !== profile?.id);
+    if (!otherId) return;
+
+    return AttendanceService.subscribeToTodayAll((recs) => {
+      const rec = recs.find((r) => (r.userId || r.employeeId) === otherId);
+      setOtherStatus(rec);
+    });
+  }, [convData, isBroadcast, profile?.id]);
 
   // Subscribe to broadcast doc for lastSeenAt data
   useEffect(() => {
@@ -132,6 +146,17 @@ export default function ChatScreen() {
   } else if (convData) {
     const otherId = (convData.participants || convData.participantIds)?.find((id) => id !== profile?.id);
     headerTitle   = convData.participantNames?.[otherId] || 'Chat';
+    
+    if (otherStatus) {
+      if (otherStatus.workStatus === 'on_break') headerSub = 'On Break';
+      else if (otherStatus.workStatus === 'client_visit') headerSub = 'Client Visit';
+      else if (otherStatus.workStatus === 'on_leave') headerSub = 'On Leave';
+      else if (otherStatus.workStatus === 'overtime') headerSub = 'Overtime';
+      else if (!otherStatus.checkOutTime) headerSub = 'Online';
+      else headerSub = 'Offline';
+    } else {
+      headerSub = 'Offline';
+    }
   }
 
   const canSend = isBroadcast ? isAdmin : true;
@@ -178,20 +203,36 @@ export default function ChatScreen() {
   const lastSeenAt = broadcastData?.lastSeenAt || {};
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}>
+    <div className="page" style={{ background: 'var(--primary)', display: 'flex', flexDirection: 'column' }}>
       {/* Header */}
-      <div style={s.header}>
-        <button onClick={() => navigate(-1)} style={s.backBtn}>‹</button>
-        {isBroadcast && (
-          <div style={{ width: 38, height: 38, borderRadius: 10, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
+        <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 24, cursor: 'pointer', padding: '0 4px', lineHeight: 1 }}>‹</button>
+        {isBroadcast ? (
+          <div style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
             📢
+          </div>
+        ) : (
+          <div style={{ width: 42, height: 42, borderRadius: '50%', background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18, fontWeight: 800 }}>
+            {headerTitle.charAt(0).toUpperCase()}
           </div>
         )}
         <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>{headerTitle}</div>
-          {headerSub && <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{headerSub}</div>}
+          <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: -0.3 }}>{headerTitle}</div>
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>{headerSub || 'Direct Messaging'}</div>
         </div>
       </div>
+
+      <div className="page-scroll" style={{ 
+        flex: 1,
+        background: '#fff', 
+        borderTopLeftRadius: 40, 
+        borderTopRightRadius: 40,
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden',
+        position: 'relative'
+      }}>
 
       {/* Messages */}
       <div style={s.messages}>
@@ -218,7 +259,7 @@ export default function ChatScreen() {
           }
 
           const isMine    = item.senderId === profile?.id;
-          const ts        = item.timestamp ? format(new Date(item.timestamp), 'HH:mm') : '';
+          const ts        = item.timestamp ? format(new Date(item.timestamp), 'h:mm a') : '';
           const readCount = isBroadcast && isAdmin && isMine
             ? getReadCount(item.timestamp, lastSeenAt)
             : 0;
@@ -326,13 +367,14 @@ export default function ChatScreen() {
           onClose={() => setReadReceiptsMsg(null)}
         />
       )}
+      </div>
     </div>
   );
 }
 
 function ReadReceiptsModal({ message, lastSeenAt, onClose }) {
   const readers = getReadByList(message.timestamp, lastSeenAt);
-  const ts      = message.timestamp ? format(new Date(message.timestamp), 'HH:mm') : '';
+  const ts      = message.timestamp ? format(new Date(message.timestamp), 'h:mm a') : '';
 
   return (
     <div className="modal-overlay modal-center" onClick={onClose}>
@@ -365,9 +407,9 @@ function ReadReceiptsModal({ message, lastSeenAt, onClose }) {
           ) : (
             readers.map(({ uid, name, readAtMs }) => {
               const initials = (name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
-              const colors   = ['#2563EB','#7C3AED','#059669','#D97706','#DC2626','#0284C7','#DB2777','#65A30D'];
+              const colors   = ['#004AAD','#7ED957','#059669','#D97706','#DC2626','#0284C7','#DB2777','#65A30D'];
               const bg       = colors[(name?.charCodeAt(0) || 0) % colors.length];
-              const readTime = readAtMs ? format(new Date(readAtMs), 'dd/MM/yyyy \'at\' HH:mm') : '';
+              const readTime = readAtMs ? format(new Date(readAtMs), 'dd MMM \'at\' h:mm a') : '';
               return (
                 <div key={uid} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
                   <div style={{ width: 38, height: 38, borderRadius: '50%', background: bg, color: '#fff', fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
