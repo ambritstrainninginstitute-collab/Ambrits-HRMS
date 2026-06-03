@@ -53,11 +53,21 @@ export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || 'BNW8Qu4lblBFO3Kv_gND
 const app = initializeApp(firebaseConfig);
 
 // Initialize Firebase App Check (protects backend resources).
-// The reCAPTCHA site key must be supplied via the env var VITE_FIREBASE_APPCHECK_SITE_KEY.
-const appCheck = initializeAppCheck(app, {
-  provider: new ReCaptchaV3Provider(requiredEnv('VITE_FIREBASE_APPCHECK_SITE_KEY')),
-  isTokenAutoRefreshEnabled: true,
-});
+// The reCAPTCHA site key is optional for development/testing to prevent crashes.
+const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY;
+if (appCheckSiteKey) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+    console.log('Firebase App Check initialized.');
+  } catch (err) {
+    console.error('Firebase App Check initialization failed:', err);
+  }
+} else {
+  console.warn('Firebase App Check skipped: VITE_FIREBASE_APPCHECK_SITE_KEY is not defined.');
+}
 
 export const auth      = getAuth(app);
 export const firestore = getFirestore(app);
