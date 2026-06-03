@@ -1,0 +1,27 @@
+const admin = require('firebase-admin');
+const { HttpsError } = require('firebase-functions/v2/https');
+
+// Get the Firestore instance dynamically inside functions to avoid loading timeouts
+
+
+/**
+ * Throws a permission‑denied error if the caller is not an authenticated admin.
+ *
+ * @param {object} request – The callable request object.
+ */
+async function verifyAdmin(request) {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Login required');
+  }
+
+  const uid = request.auth.uid;
+  const db = admin.firestore();
+  const userDoc = await db.collection('users').doc(uid).get();
+  const user = userDoc.data();
+  if (!user || (user.role || '').toLowerCase() !== 'admin') {
+    throw new HttpsError('permission-denied', 'Admin privileges required');
+  }
+  return uid; // return uid for convenience if the caller needs it.
+}
+
+module.exports = { verifyAdmin };
