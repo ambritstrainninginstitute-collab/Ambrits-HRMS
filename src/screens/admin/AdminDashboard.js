@@ -9,7 +9,7 @@
  * - Pull to refresh
  */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View, Text, FlatList, StyleSheet,
   TouchableOpacity, Alert, RefreshControl,
@@ -30,7 +30,7 @@ import LeaveService from '../../services/LeaveService';
 import SettingsService from '../../services/SettingsService';
 import { firestore } from '../../config/firebase';
 import { ATTENDANCE_STATUS, ROLES, COLLECTIONS } from '../../utils/constants';
-import { formatTime, getTodayKey, workStatusLabel } from '../../utils/helpers';
+import { formatTime, getTodayKey, workStatusLabel, formatDate } from '../../utils/helpers';
 import Screen from '../../ui/components/Screen';
 import AppHeader from '../../ui/components/AppHeader';
 
@@ -93,6 +93,7 @@ const AdminDashboard = () => {
   const [beaconOn, setBeaconOn]         = useState(false);
   const [beaconLoading, setBeaconLoading] = useState(false);
   const [records, setRecords]     = useState([]);
+  const [approvedLeaves, setApprovedLeaves] = useState([]);
   const [totalEmployees, setTotalEmployees] = useState(0);
   const [loading, setLoading]           = useState(true);
   const [activeFilter, setActiveFilter] = useState('all');
@@ -180,7 +181,7 @@ const AdminDashboard = () => {
 
   // ── Employee profile map (for navigation to EmployeeDetailScreen) ────
   useEffect(() => {
-    firestore().collection('users').where('role', '==', ROLES.EMPLOYEE).get()
+    firestore().collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get()
       .then(snap => {
         const map = {};
         snap.docs.forEach(d => { map[d.id] = { id: d.id, ...d.data() }; });
@@ -229,7 +230,7 @@ const AdminDashboard = () => {
       absentCheckDateKey = dateKey; // claim the slot (optimistic lock)
       try {
         const [usersSnap, recordsSnap] = await Promise.all([
-          firestore().collection('users').where('role', '==', ROLES.EMPLOYEE).get(),
+          firestore().collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get(),
           firestore().collection('attendance').doc(dateKey).collection('records').get(),
         ]);
 
@@ -278,9 +279,11 @@ const AdminDashboard = () => {
   const firstSnapshotRef  = useRef(true);
 
   useEffect(() => {
+    // Use 'in' instead of '!=' for cross-version reliability.
+    // Covers employee, counselor, trainer, marketer roles.
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
-      .where('role', '==', ROLES.EMPLOYEE)
+      .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer', 'admin'])
       .onSnapshot(snap => {
         setTotalEmployees(snap?.size ?? 0);
       });
@@ -344,9 +347,64 @@ const AdminDashboard = () => {
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    const unsub = firestore()
+      .collection('leaveRequests')
+      .where('status', '==', 'approved')
+      .onSnapshot(
+        snap => {
+          setApprovedLeaves(snap ? snap.docs.map(d => ({ id: d.id, ...d.data() })) : []);
+          setLoading(false);
+        },
+        err => {
+          console.warn('[AdminDashboard] failed to subscribe to approved leaves:', err);
+          setLoading(false);
+        }
+      );
+    return () => unsub();
+  }, []);
+
+  const todayKey = getTodayKey();
+
+  const combinedRecords = useMemo(() => {
+    // Filter out records of admin users using employeeMap
+    const list = records.filter(r => {
+      const profile = employeeMap[r.employeeId];
+      return !profile || profile.role !== 'admin';
+    });
+    const checkedInEmployeeIds = new Set(list.map(r => r.employeeId));
+
+    approvedLeaves.forEach(leave => {
+      const sDate = leave.startDate || leave.date;
+      const eDate = leave.endDate || sDate;
+      if (sDate && eDate && sDate <= todayKey && eDate >= todayKey) {
+        if (!checkedInEmployeeIds.has(leave.employeeId)) {
+          const profile = employeeMap[leave.employeeId];
+          if (!profile || profile.role !== 'admin') {
+            list.push({
+              id: `virtual_leave_${leave.id}_${leave.employeeId}`,
+              employeeId: leave.employeeId,
+              employeeName: leave.employeeName,
+              workStatus: 'on_leave',
+              status: 'present',
+              checkInTime: null,
+              checkOutTime: null,
+              isVirtual: true,
+              startDate: sDate,
+              endDate: eDate,
+              leaveType: leave.type || 'Casual',
+            });
+          }
+        }
+      }
+    });
+
+    return list;
+  }, [records, approvedLeaves, todayKey, employeeMap]);
+
   // ── Filter records ───────────────────────────────────────────────────
-  const filteredRecords = activeFilter === 'all' ? records : records.filter(r => {
-    if (activeFilter === 'left') return !!r.checkOutTime;
+  const filteredRecords = activeFilter === 'all' ? combinedRecords : combinedRecords.filter(r => {
+    if (activeFilter === 'left') return !!r.checkOutTime && r.workStatus !== 'on_leave';
     return r.workStatus === activeFilter;
   });
 
@@ -427,9 +485,10 @@ const AdminDashboard = () => {
 
   // ── Render each attendance record ────────────────────────────────────
   const renderRecord = ({ item }) => {
-    const isLate    = item.status === ATTENDANCE_STATUS.LATE;
+    const isLeave   = item.workStatus === 'on_leave';
+    const isLate    = item.status === ATTENDANCE_STATUS.LATE && !isLeave;
     const tone      = toneFor(item);
-    const duration  = AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
+    const duration  = isLeave ? '--:--' : AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
     const stillIn   = !item.checkOutTime;
     const employeeProfile = employeeMap[item.employeeId] ?? {};
     const displayName = item.employeeName ?? employeeProfile.name ?? item.employeeId ?? '—';
@@ -472,23 +531,23 @@ const AdminDashboard = () => {
 
           <View style={styles.recordTimesRow}>
             <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>IN</Text>
-              <Text style={[styles.recordTimeVal, { color: D.green }]}>
-                {formatTime(item.checkInTime)}
+              <Text style={styles.recordTimeLbl}>{isLeave ? 'LEAVE FROM' : 'IN'}</Text>
+              <Text style={[styles.recordTimeVal, { color: isLeave ? D.ink2 : D.green }]}>
+                {isLeave ? formatDate(item.startDate) : formatTime(item.checkInTime)}
               </Text>
             </View>
             <View style={styles.timeDivider} />
             <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>OUT</Text>
+              <Text style={styles.recordTimeLbl}>{isLeave ? 'LEAVE TO' : 'OUT'}</Text>
               <Text style={[styles.recordTimeVal, { color: D.ink }]}>
-                {stillIn ? 'Still in' : formatTime(item.checkOutTime)}
+                {isLeave ? formatDate(item.endDate) : (stillIn ? 'Still in' : formatTime(item.checkOutTime))}
               </Text>
             </View>
             <View style={styles.timeDivider} />
             <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>DURATION</Text>
-              <Text style={[styles.recordTimeVal, { color: D.blue }]}>
-                {duration ?? '—'}
+              <Text style={styles.recordTimeLbl}>{isLeave ? 'TYPE' : 'DURATION'}</Text>
+              <Text style={[styles.recordTimeVal, { color: D.blue }]} numberOfLines={1}>
+                {isLeave ? item.leaveType : (duration ?? '—')}
               </Text>
             </View>
           </View>
@@ -498,19 +557,27 @@ const AdminDashboard = () => {
   };
 
   // ── Aggregates ───────────────────────────────────────────────────────
-  const totalCheckedIn = records.length;
-  const presentCount   = records.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
-  const lateCount      = records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
-  const pendingCount   = Math.max(0, totalEmployees - totalCheckedIn);
+  const workingCount  = combinedRecords.filter(r =>
+    !r.checkOutTime &&
+    r.status !== ATTENDANCE_STATUS.LATE &&
+    r.workStatus !== 'on_break' &&
+    r.workStatus !== 'break' &&
+    r.workStatus !== 'client_visit' &&
+    r.workStatus !== 'on_leave' &&
+    r.workStatus !== 'offline'
+  ).length;
+  const breakCount    = combinedRecords.filter(r => !r.checkOutTime && (r.workStatus === 'on_break' || r.workStatus === 'break')).length;
+  const fieldCount    = combinedRecords.filter(r => !r.checkOutTime && r.workStatus === 'client_visit').length;
+  
+  const presentCount   = workingCount + breakCount + fieldCount;
+  const lateCount      = combinedRecords.filter(r => !r.checkOutTime && r.status === ATTENDANCE_STATUS.LATE && r.workStatus !== 'on_leave' && r.workStatus !== 'offline').length;
+  const leaveCount     = combinedRecords.filter(r => r.status === 'leave' || r.status === 'Leave' || r.workStatus === 'on_leave').length;
+  const totalLeft      = combinedRecords.filter(r => !!r.checkOutTime && r.workStatus !== 'on_leave').length;
+  
+  const totalCheckedIn = presentCount + lateCount;
+  const pendingCount   = Math.max(0, totalEmployees - (totalCheckedIn + totalLeft) - leaveCount);
   const attendanceRate = totalEmployees > 0 ? Math.round(totalCheckedIn / totalEmployees * 100) : 0;
 
-  // Spectrum / legend buckets (working = default for checked-in employees with no specific status)
-  const breakCount    = records.filter(r => r.workStatus === 'on_break').length;
-  const fieldCount    = records.filter(r => r.workStatus === 'client_visit').length;
-  const leaveCount    = records.filter(r => r.workStatus === 'on_leave').length;
-  const workingCount  = records.filter(r =>
-    !r.checkOutTime && r.workStatus !== 'on_break' && r.workStatus !== 'client_visit' && r.workStatus !== 'on_leave'
-  ).length;
   const absentCount   = pendingCount;
   const spectrum = [
     { key: 'working', count: workingCount, color: D.green,  label: 'Working' },
@@ -535,7 +602,6 @@ const AdminDashboard = () => {
       )
     : 0;
   const pulseMax = Math.max(1, ...weeklyTrend.map(d => d.value));
-  const todayKey = getTodayKey();
 
   // Beacon hero — concentric SVG geometry. The decorative SVG sits behind the
   // hero content at 0.5 opacity, sized 380×380 (square so circles aren't
@@ -640,6 +706,8 @@ const AdminDashboard = () => {
                   <>
                     <View style={{ flex: presentCount, backgroundColor: D.green }} />
                     <View style={{ flex: lateCount,    backgroundColor: D.orange }} />
+                    <View style={{ flex: totalLeft,    backgroundColor: D.red }} />
+                    <View style={{ flex: leaveCount,   backgroundColor: D.gray }} />
                     <View style={{ flex: pendingCount, backgroundColor: D.bgAlt }} />
                   </>
                 )}
@@ -648,11 +716,19 @@ const AdminDashboard = () => {
               <View style={styles.segLegendRow}>
                 <View style={styles.segLegendItem}>
                   <View style={[styles.segDot, { backgroundColor: D.green }]} />
-                  <Text style={styles.segLegendTxt}>Present {presentCount}</Text>
+                  <Text style={styles.segLegendTxt}>Active {presentCount}</Text>
                 </View>
                 <View style={styles.segLegendItem}>
                   <View style={[styles.segDot, { backgroundColor: D.orange }]} />
                   <Text style={styles.segLegendTxt}>Late {lateCount}</Text>
+                </View>
+                <View style={styles.segLegendItem}>
+                  <View style={[styles.segDot, { backgroundColor: D.red }]} />
+                  <Text style={styles.segLegendTxt}>Left {totalLeft}</Text>
+                </View>
+                <View style={styles.segLegendItem}>
+                  <View style={[styles.segDot, { backgroundColor: D.gray }]} />
+                  <Text style={styles.segLegendTxt}>Leave {leaveCount}</Text>
                 </View>
                 <View style={styles.segLegendItem}>
                   <View style={[styles.segDot, { backgroundColor: D.ink3 }]} />

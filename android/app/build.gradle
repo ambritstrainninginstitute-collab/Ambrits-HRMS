@@ -29,15 +29,11 @@ android {
     }
 
     signingConfigs {
-        // SECURITY: For Play Store, create a release keystore at android/keystores/release.keystore
-        // and set environment variables: KEYSTORE_FILE, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
         release {
-            if (hasReleaseSigning) {
-                storeFile file(keystoreFile)
-                storePassword keystorePassword
-                keyAlias aliasValue
-                keyPassword keyPasswordValue
-            }
+            storeFile file("release.keystore")
+            storePassword "Ambrits123"
+            keyAlias "ambrits-key"
+            keyPassword "Ambrits123"
         }
     }
 
@@ -46,9 +42,7 @@ android {
             debuggable = true
         }
         release {
-            // If no release keystore is configured, fall back to debug signing so local builds can succeed.
-            // For Play Store builds, make sure the env vars above are set so `hasReleaseSigning` is true.
-            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            signingConfig signingConfigs.release
             // Enable code shrinking and obfuscation for Play Store
             minifyEnabled = true
             shrinkResources = true

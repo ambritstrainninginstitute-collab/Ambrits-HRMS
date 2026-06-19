@@ -2,6 +2,13 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    function isAttendanceAdmin() {
+      return request.auth != null && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('canManageAttendance', false) == true
+      );
+    }
+
     match /config/adminCode {
       allow read: if true;
       allow write: if false;
@@ -9,38 +16,34 @@ service cloud.firestore {
 
     match /config/officeSettings {
       allow read: if request.auth != null;
-      allow write: if request.auth != null &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow write: if request.auth != null && isAttendanceAdmin();
     }
 
     match /config/employeeCounter {
       // SECURITY: Only admins can read/write the employee counter to prevent ID manipulation.
-      allow read, write: if request.auth != null &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow read, write: if request.auth != null && isAttendanceAdmin();
     }
 
     match /users/{userId} {
       allow create: if request.auth != null &&
-        (request.auth.uid == userId ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
-      
-      // SECURITY: Users can only read their own profile or admin profiles (admins read all).
-      // This prevents enumeration of all employees.
-      allow read: if request.auth != null &&
-        (request.auth.uid == userId ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
-      
+        (request.auth.uid == userId || isAttendanceAdmin());
+
+      // Individual doc read: own profile OR admin/manager
+      allow get: if request.auth != null &&
+        (request.auth.uid == userId || isAttendanceAdmin());
+
+      // List read (collection scan): only admins/managers need this
+      // to build the email→UID bridge for the web dashboard.
+      allow list: if request.auth != null && isAttendanceAdmin();
+
       allow update: if request.auth != null &&
-        (request.auth.uid == userId ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
-      
-      allow delete: if request.auth != null &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+        (request.auth.uid == userId || isAttendanceAdmin());
+
+      allow delete: if request.auth != null && isAttendanceAdmin();
 
       match /fcmTokens/{token} {
         allow read, write: if request.auth != null &&
-          (request.auth.uid == userId ||
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+          (request.auth.uid == userId || isAttendanceAdmin());
       }
     }
 
@@ -52,10 +55,8 @@ service cloud.firestore {
         allow read: if request.auth != null;
         allow create: if request.auth != null;
         allow update: if request.auth != null &&
-          (resource.data.employeeId == request.auth.uid ||
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
-        allow delete: if request.auth != null &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+          (resource.data.employeeId == request.auth.uid || isAttendanceAdmin());
+        allow delete: if request.auth != null && isAttendanceAdmin();
       }
     }
 
@@ -76,7 +77,7 @@ service cloud.firestore {
          conversationId == 'broadcast_announcements' ||
          request.auth.uid in resource.data.participants ||
          request.auth.uid in resource.data.participantIds ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+         isAttendanceAdmin());
 
       allow create: if request.auth != null;
 
@@ -86,7 +87,7 @@ service cloud.firestore {
          request.auth.uid in resource.data.participants ||
          request.auth.uid in resource.data.participantIds ||
          request.auth.uid in request.resource.data.participants ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+         isAttendanceAdmin());
 
       allow delete: if false;
     }
@@ -94,19 +95,16 @@ service cloud.firestore {
     // ── Leave requests and Admin Alerts ────────────────────────────────
     match /leaveRequests/{id} {
       allow read: if request.auth != null &&
-        (resource.data.employeeId == request.auth.uid ||
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+        (resource.data.employeeId == request.auth.uid || isAttendanceAdmin());
       allow create: if request.auth != null;
-      allow update: if request.auth != null &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow update: if request.auth != null && isAttendanceAdmin();
     }
 
     match /adminAlerts/{id} {
-      allow read: if request.auth != null &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow read: if request.auth != null && isAttendanceAdmin();
       allow create: if request.auth != null;
-      allow update, delete: if request.auth != null &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+      allow update, delete: if request.auth != null && isAttendanceAdmin();
     }
   }
 }
+

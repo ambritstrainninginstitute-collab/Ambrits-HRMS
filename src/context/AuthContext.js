@@ -196,6 +196,80 @@ export const AuthProvider = ({ children }) => {
       workSchedule: workSchedule ?? { useCustomSchedule: false },
       createdAt: firestore.FieldValue.serverTimestamp(),
     });
+
+    // ── Synchronize with AmbritsMain (Web project) ──
+    const WEB_API_KEY = 'AIzaSyCK4cDL_X6auBAPTYUK5PoKNPBU_62mRi8';
+    const WEB_PROJECT_ID = 'ambrits-training-hub';
+    
+    let webUid = null;
+    try {
+      // 1. Create user in Web Auth
+      const webSignUpRes = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${WEB_API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim().toLowerCase(), password, returnSecureToken: false }),
+        }
+      );
+      const webSignUpData = await webSignUpRes.json();
+      if (webSignUpRes.ok) {
+        webUid = webSignUpData.localId;
+        console.log(`[Sync] Web Auth user created: ${email} -> ${webUid}`);
+      } else {
+        console.warn('[Sync] Web Auth signup warning:', webSignUpData.error?.message);
+      }
+    } catch (err) {
+      console.warn('[Sync] Web Auth creation failed:', err.message);
+    }
+
+    if (webUid) {
+      try {
+        // 2. Sign in as the new user to get their ID token for writing to Firestore
+        const webSignInRes = await fetch(
+          `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${WEB_API_KEY}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: email.trim().toLowerCase(), password, returnSecureToken: true }),
+          }
+        );
+        const webSignInData = await webSignInRes.json();
+        if (webSignInRes.ok) {
+          const webIdToken = webSignInData.idToken;
+          
+          // 3. Write profile to Web Firestore using Web ID token
+          const webDocUrl = `https://firestore.googleapis.com/v1/projects/${WEB_PROJECT_ID}/databases/(default)/documents/users/${webUid}`;
+          const writeRes = await fetch(webDocUrl, {
+            method: 'PATCH',
+            headers: {
+              'Authorization': `Bearer ${webIdToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              fields: {
+                name: { stringValue: name.trim() },
+                email: { stringValue: email.trim().toLowerCase() },
+                phone: { stringValue: phone?.trim() || "" },
+                role: { stringValue: role }, // e.g. counselor, trainer, marketer, admin
+                employeeId: { stringValue: resolvedEmployeeId || webUid.slice(0, 8).toUpperCase() },
+                password: { stringValue: password },
+                isActive: { booleanValue: true },
+                createdAt: { timestampValue: new Date().toISOString() }
+              }
+            })
+          });
+          if (writeRes.ok) {
+            console.log(`[Sync] Web Firestore doc created successfully for ${email}`);
+          } else {
+            const writeErr = await writeRes.json();
+            console.warn('[Sync] Web Firestore write failed:', JSON.stringify(writeErr));
+          }
+        }
+      } catch (err) {
+        console.warn('[Sync] Web Firestore sync failed:', err.message);
+      }
+    }
   };
 
   const logout = async () => {

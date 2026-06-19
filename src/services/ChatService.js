@@ -503,7 +503,7 @@ class ChatService {
       // the nested unreadCount map explicitly (avoids creating flat fields).
       const empSnap = await firestore()
         .collection('users')
-        .where('role', '==', 'employee')
+        .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
         .get();
       if (!empSnap.empty) {
         const unreadArgs = [];

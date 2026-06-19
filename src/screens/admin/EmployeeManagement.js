@@ -512,7 +512,7 @@ const EmployeeManagement = () => {
   useEffect(() => {
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
-      .where('role', '==', ROLES.EMPLOYEE)
+      .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
       .onSnapshot((snap) => {
         const list = (snap?.docs ?? [])
           .map(d => ({ id: d.id, ...d.data() }))

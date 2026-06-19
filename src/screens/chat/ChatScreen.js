@@ -286,7 +286,7 @@ export default function ChatScreen() {
     if (employeesCacheRef.current) return employeesCacheRef.current;
     try {
       const { firestore } = require('../../config/firebase');
-      const snap = await firestore().collection('users').where('role', '==', 'employee').get();
+      const snap = await firestore().collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get();
       const emps = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       employeesCacheRef.current = emps;
       return emps;

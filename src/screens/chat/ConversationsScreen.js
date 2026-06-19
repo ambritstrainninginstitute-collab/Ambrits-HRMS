@@ -353,7 +353,7 @@ export default function ConversationsScreen() {
       subs.push(
         firestore()
           .collection('users')
-          .where('role', '==', 'employee')
+          .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
           .onSnapshot(
             snap => setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
             () => setEmployees([]),
