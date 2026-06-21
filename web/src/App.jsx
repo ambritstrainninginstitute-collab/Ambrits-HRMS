@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import ToastContainer from './components/Toast';
 import BottomNav from './components/BottomNav';
 import InstallPrompt from './components/InstallPrompt';
+import AdminGuard from './components/AdminGuard';
 
 // Screens
 import LoginScreen           from './screens/auth/LoginScreen';
@@ -94,17 +95,13 @@ function AppRoutes() {
           </>
         )}
 
-        {/* Admin routes */}
-        {isAdmin && (
-          <>
-            <Route path="/admin"            element={<AdminDashboard />} />
-            <Route path="/employees"        element={<EmployeeManagement />} />
-            <Route path="/requests"         element={<RequestsScreen />} />
-            <Route path="/reports"          element={<ReportsWrapper />} />
-            <Route path="/settings"         element={<AdminSettingsWrapper />} />
-            <Route path="/employee-detail"  element={<EmployeeDetailWrapper />} />
-          </>
-        )}
+        {/* Admin routes — wrapped in AdminGuard for server-side-mirrored RBAC */}
+        <Route path="/admin"           element={<AdminGuard><AdminDashboard /></AdminGuard>} />
+        <Route path="/employees"       element={<AdminGuard><EmployeeManagement /></AdminGuard>} />
+        <Route path="/requests"        element={<AdminGuard><RequestsScreen /></AdminGuard>} />
+        <Route path="/reports"         element={<AdminGuard><ReportsWrapper /></AdminGuard>} />
+        <Route path="/settings"        element={<AdminGuard><AdminSettingsWrapper /></AdminGuard>} />
+        <Route path="/employee-detail" element={<AdminGuard><EmployeeDetailWrapper /></AdminGuard>} />
 
         {/* Shared */}
         <Route path="/conversations"          element={<ConversationsScreen />} />

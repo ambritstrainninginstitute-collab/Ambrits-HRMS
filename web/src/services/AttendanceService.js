@@ -273,7 +273,8 @@ class AttendanceService {
     const diffMs   = now.getTime() - checkIn.getTime();
     const totalHrs = parseFloat((diffMs / (1000 * 60 * 60)).toFixed(2));
 
-    await updateDoc(doc(firestore, COLLECTIONS.ATTENDANCE, record.id), {
+    const dateKey = record.date || getTodayKey();
+    await updateDoc(doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', record.id), {
       checkOutTime:   serverTimestamp(),
       checkOutTimeMs: now.getTime(),
       totalHours:     totalHrs,
@@ -286,8 +287,9 @@ class AttendanceService {
   /**
    * Update work status.
    */
-  async updateWorkStatus(attendanceId, workStatus) {
-    await updateDoc(doc(firestore, COLLECTIONS.ATTENDANCE, attendanceId), { workStatus });
+  async updateWorkStatus(attendanceId, workStatus, dateKey = null) {
+    const date = dateKey || getTodayKey();
+    await updateDoc(doc(firestore, COLLECTIONS.ATTENDANCE, date, 'records', attendanceId), { workStatus });
   }
 
   /**
@@ -343,14 +345,34 @@ class AttendanceService {
    * Get attendance history for a user (last N records).
    */
   async getHistory(userId, limitCount = 30) {
-    const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('userId', '==', userId),
-      orderBy('date', 'desc'),
-      limit(limitCount),
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    try {
+      const q = query(
+        collectionGroup(firestore, 'records'),
+        where('employeeId', '==', userId),
+        orderBy('checkInTime', 'desc'),
+        limit(limitCount)
+      );
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      }
+    } catch (e) {
+      console.warn('[AttendanceService] getHistory collectionGroup error:', e.message);
+    }
+    // Fallback: try userId field
+    try {
+      const q2 = query(
+        collectionGroup(firestore, 'records'),
+        where('userId', '==', userId),
+        orderBy('checkInTime', 'desc'),
+        limit(limitCount)
+      );
+      const snap2 = await getDocs(q2);
+      return snap2.docs.map((d) => ({ id: d.id, ...d.data() }));
+    } catch (e) {
+      console.warn('[AttendanceService] getHistory fallback error:', e.message);
+      return [];
+    }
   }
 
   /**
@@ -404,11 +426,7 @@ class AttendanceService {
    * Admin: subscribe to attendance for a specific date.
    */
   subscribeToDate(dateKey, callback) {
-    const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('date', '==', dateKey),
-    );
-    return onSnapshot(q, (snap) => {
+    return onSnapshot(recordsRef(dateKey), (snap) => {
       callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     });
   }
@@ -417,11 +435,7 @@ class AttendanceService {
    * Admin: get all attendance for a specific date.
    */
   async getDateRecords(dateKey) {
-    const q = query(
-      collection(firestore, COLLECTIONS.ATTENDANCE),
-      where('date', '==', dateKey),
-    );
-    const snap = await getDocs(q);
+    const snap = await getDocs(recordsRef(dateKey));
     return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
   }
 

@@ -2,6 +2,7 @@ apply plugin: "com.android.application"
 apply plugin: "com.facebook.react"
 apply plugin: "kotlin-android"
 apply plugin: "com.google.gms.google-services"
+apply plugin: "com.google.firebase.crashlytics"
 
 react {
     /* Hermes is enabled by default. */
@@ -30,10 +31,12 @@ android {
 
     signingConfigs {
         release {
-            storeFile file("release.keystore")
-            storePassword "Ambrits123"
-            keyAlias "ambrits-key"
-            keyPassword "Ambrits123"
+            if (hasReleaseSigning) {
+                storeFile file(keystoreFile)
+                storePassword keystorePassword
+                keyAlias aliasValue
+                keyPassword keyPasswordValue
+            }
         }
     }
 
@@ -42,7 +45,7 @@ android {
             debuggable = true
         }
         release {
-            signingConfig signingConfigs.release
+            signingConfig hasReleaseSigning ? signingConfigs.release : null
             // Enable code shrinking and obfuscation for Play Store
             minifyEnabled = true
             shrinkResources = true

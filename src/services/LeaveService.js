@@ -123,18 +123,39 @@ class LeaveService {
     return docs;
   }
 
-  /** Real-time: employee's request for a specific date */
+  /** Real-time: employee's request that covers a specific date (handles multi-day leaves) */
   subscribeEmployeeDateRequest(employeeId, date, callback) {
+    // Fetch the employee's last 20 requests without a date filter — avoids needing
+    // a composite index on (employeeId + startDate range) — then resolve client-side.
+    // Employees rarely accumulate more than 20 requests so this is safe.
     return firestore()
       .collection('leaveRequests')
       .where('employeeId', '==', employeeId)
-      .where('date', '==', date)
-      .limit(1)
+      .limit(20)
       .onSnapshot(
-        snap => callback(snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() }),
-        _    => callback(null),
+        snap => {
+          const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          // Sort newest first, then find the first request whose date window covers today.
+          // For Single/Half-Day leaves startDate == endDate == date.
+          // For Multi-Day leaves the window is [startDate, endDate] inclusive.
+          const active = docs
+            .sort((a, b) => {
+              const aT = a.requestedAt?.toMillis?.() ?? 0;
+              const bT = b.requestedAt?.toMillis?.() ?? 0;
+              return bT - aT;
+            })
+            .find(r => {
+              const start = r.startDate ?? r.date;
+              const end   = r.endDate   ?? r.date ?? r.startDate;
+              if (!start) return false;
+              return start <= date && end >= date;
+            });
+          callback(active ?? null);
+        },
+        _ => callback(null),
       );
   }
+
 
   // ── Admin Alerts ────────────────────────────────────────────────────
 

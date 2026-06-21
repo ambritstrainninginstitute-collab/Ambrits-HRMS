@@ -37,6 +37,11 @@ const CHANNEL_CHAT       = 'chat';
 
 class NotificationService {
 
+  constructor() {
+    // Holds the onTokenRefresh unsubscribe fn so we never stack duplicate
+    // listeners across multiple init() calls (app backgrounded → foregrounded).
+    this._tokenRefreshUnsub = null;
+  }
   // ── Setup ──────────────────────────────────────────────────────────────────
 
   /**
@@ -132,7 +137,13 @@ class NotificationService {
           }
         }
       }
-      messaging().onTokenRefresh(async (newToken) => {
+      // Tear down any previous token-refresh listener before registering a new
+      // one — init() can be called multiple times (once per dashboard mount).
+      if (this._tokenRefreshUnsub) {
+        this._tokenRefreshUnsub();
+        this._tokenRefreshUnsub = null;
+      }
+      this._tokenRefreshUnsub = messaging().onTokenRefresh(async (newToken) => {
         if (userId) {
           const snap = await firestore().collection(COLLECTIONS.USERS).doc(userId).get();
           if (snap.exists && snap.data().role === 'admin') {

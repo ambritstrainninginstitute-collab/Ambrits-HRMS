@@ -682,38 +682,49 @@ class AttendanceService {
       if (snap.empty) return { count: 0, employees: [] };
 
       const nowISO = new Date().toISOString();
-      const batch  = firestore().batch();
       const employees = [];
 
-      for (const doc of snap.docs) {
-        const data = doc.data();
-        const sessions = data.sessions ?? [];
-        const updatedSessions = sessions.length > 0
-          ? sessions.map((s, idx) =>
-              idx === sessions.length - 1 && !s.checkOutTime
-                ? { ...s, checkOutTime: nowISO }
-                : s
-            )
-          : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
-
-        batch.update(doc.ref, {
-          checkOutTime:    firestore.FieldValue.serverTimestamp(),
-          workStatus:      'offline',
-          sessions:        updatedSessions,
-          statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
-          autoCloseReason: 'admin_force_checkout',
-        });
-
-        const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
-        batch.update(userRef, {
-          currentStatus:   'offline',
-          statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
-        });
-
-        employees.push({ employeeId: data.employeeId, employeeName: data.employeeName });
+      // Firestore batch() hard limit = 500 ops.
+      // Each employee = 2 ops (attendance record + user doc) → max 250 per batch.
+      const BATCH_SIZE = 250;
+      const chunks = [];
+      for (let i = 0; i < snap.docs.length; i += BATCH_SIZE) {
+        chunks.push(snap.docs.slice(i, i + BATCH_SIZE));
       }
 
-      await batch.commit();
+      for (const chunk of chunks) {
+        const batch = firestore().batch();
+
+        for (const doc of chunk) {
+          const data = doc.data();
+          const sessions = data.sessions ?? [];
+          const updatedSessions = sessions.length > 0
+            ? sessions.map((s, idx) =>
+                idx === sessions.length - 1 && !s.checkOutTime
+                  ? { ...s, checkOutTime: nowISO }
+                  : s
+              )
+            : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+
+          batch.update(doc.ref, {
+            checkOutTime:    firestore.FieldValue.serverTimestamp(),
+            workStatus:      'offline',
+            sessions:        updatedSessions,
+            statusHistory:   firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
+            autoCloseReason: 'admin_force_checkout',
+          });
+
+          const userRef = firestore().collection(COLLECTIONS.USERS).doc(data.employeeId);
+          batch.update(userRef, {
+            currentStatus:   'offline',
+            statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+          });
+
+          employees.push({ employeeId: data.employeeId, employeeName: data.employeeName });
+        }
+
+        await batch.commit();
+      }
 
       await firestore()
         .collection(COLLECTIONS.ATTENDANCE)
@@ -727,6 +738,7 @@ class AttendanceService {
       throw err;
     }
   }
+
 
   /**
    * Fetch all checked-out records for a given date (manual + auto-closed).

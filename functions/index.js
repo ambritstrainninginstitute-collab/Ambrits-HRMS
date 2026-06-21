@@ -544,3 +544,75 @@ exports.markChatAsRead = onCall(async (request) => {
     throw new HttpsError('internal', err.message);
   }
 });
+
+// -- Attendance Alert Triggers ---------------------------------------------
+/**
+ * onAttendanceRecordCreated
+ *
+ * Fires on new attendance record creation (check-in).
+ * Creates adminAlerts server-side so clients don't need admin role.
+ * Security: adminAlerts.create is now admin-only in firestore.rules.
+ */
+exports.onAttendanceRecordCreated = onDocumentCreated(
+  'attendance/{dateKey}/records/{recordId}',
+  async (event) => {
+    const db   = getDb();
+    const data = event.data.data();
+    if (!data) return;
+
+    const { employeeId, employeeName, status } = data;
+    const dateKey = event.params.dateKey;
+
+    if (status !== 'late') return;
+
+    try {
+      await db.collection('adminAlerts').add({
+        type:         'late_checkin',
+        employeeId,
+        employeeName: employeeName || 'Unknown',
+        date:         dateKey,
+        message:      `${employeeName || employeeId} checked in late on ${dateKey}.`,
+        read:         false,
+        createdAt:    require('firebase-admin').firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[onAttendanceRecordCreated] Failed to create alert:', err.message);
+    }
+  }
+);
+
+/**
+ * onAttendanceRecordUpdated
+ *
+ * Fires on attendance record updates.
+ * Handles auto-checkout alerts (BLE loss / end-of-day auto-close).
+ */
+exports.onAttendanceRecordUpdated = onDocumentUpdated(
+  'attendance/{dateKey}/records/{recordId}',
+  async (event) => {
+    const db     = getDb();
+    const before = event.data.before.data();
+    const after  = event.data.after.data();
+    if (!after) return;
+
+    const { employeeId, employeeName, autoCloseReason } = after;
+    const dateKey = event.params.dateKey;
+
+    if (!autoCloseReason || before?.autoCloseReason) return;
+
+    try {
+      await db.collection('adminAlerts').add({
+        type:         'auto_checkout',
+        employeeId,
+        employeeName: employeeName || 'Unknown',
+        date:         dateKey,
+        reason:       autoCloseReason,
+        message:      `${employeeName || employeeId} was auto-checked out (${autoCloseReason}) on ${dateKey}.`,
+        read:         false,
+        createdAt:    require('firebase-admin').firestore.FieldValue.serverTimestamp(),
+      });
+    } catch (err) {
+      console.error('[onAttendanceRecordUpdated] Failed to create alert:', err.message);
+    }
+  }
+);

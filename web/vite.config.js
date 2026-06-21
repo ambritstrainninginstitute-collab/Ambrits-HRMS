@@ -78,6 +78,24 @@ export default defineConfig(({ mode }) => {
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules')) {
+            if (id.includes('firebase/')) {
+              return 'vendor-firebase';
+            }
+            if (id.includes('react-router') || id.includes('react-router-dom') || id.includes('@remix-run')) {
+              return 'vendor-router';
+            }
+            if (id.includes('date-fns')) {
+              return 'vendor-date-fns';
+            }
+            return 'vendor-core';
+          }
+        }
+      }
+    }
   },
 };
 });

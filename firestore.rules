@@ -2,109 +2,150 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ── Helpers ────────────────────────────────────────────────────────────
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
     function isAttendanceAdmin() {
-      return request.auth != null && (
+      return isAuthenticated() && (
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('canManageAttendance', false) == true
       );
     }
 
+    // ── Config ─────────────────────────────────────────────────────────────
     match /config/adminCode {
-      allow read: if true;
+      // Require authentication — stops unauthenticated harvesting of admin reg code.
+      // The registration flow runs after Firebase Auth sign-up, so auth is always available.
+      allow read:  if isAuthenticated();
       allow write: if false;
     }
 
     match /config/officeSettings {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && isAttendanceAdmin();
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
     }
 
     match /config/employeeCounter {
-      // SECURITY: Only admins can read/write the employee counter to prevent ID manipulation.
-      allow read, write: if request.auth != null && isAttendanceAdmin();
+      // Admins: full access.
+      // Employees: can only increment by exactly 1 (self-registration AMB-xxx flow).
+      allow read:  if isAuthenticated();
+      allow write: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        (resource != null && request.resource.data.count == resource.data.count + 1) ||
+        (resource == null && request.resource.data.count == 1)
+      );
     }
 
+    // ── Users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
-      allow create: if request.auth != null &&
+      allow create: if isAuthenticated() &&
         (request.auth.uid == userId || isAttendanceAdmin());
 
-      // Individual doc read: own profile OR admin/manager
-      allow get: if request.auth != null &&
+      // Own profile OR admin — single doc get
+      allow get: if isAuthenticated() &&
         (request.auth.uid == userId || isAttendanceAdmin());
 
-      // List read (collection scan): only admins/managers need this
-      // to build the email→UID bridge for the web dashboard.
-      allow list: if request.auth != null && isAttendanceAdmin();
+      // List/collection scan — admin only (needed for email→UID bridge)
+      allow list: if isAttendanceAdmin();
 
-      allow update: if request.auth != null &&
-        (request.auth.uid == userId || isAttendanceAdmin());
+      allow update: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        (
+          // Employee can update their own profile but CANNOT touch privileged fields.
+          request.auth.uid == userId &&
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['role', 'canManageAttendance', 'employeeId', 'createdAt'])
+        )
+      );
 
-      allow delete: if request.auth != null && isAttendanceAdmin();
+      allow delete: if isAttendanceAdmin();
 
       match /fcmTokens/{token} {
-        allow read, write: if request.auth != null &&
+        allow read, write: if isAuthenticated() &&
           (request.auth.uid == userId || isAttendanceAdmin());
       }
     }
 
+    // ── Attendance ─────────────────────────────────────────────────────────
+    // Parent doc (/attendance/{dateKey}) is a metadata/sentinel document.
+    // Only admins need to read/write it. Employees interact only with /records subcollection.
     match /attendance/{dateKey} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null;
+      allow read, write: if isAttendanceAdmin();
 
       match /records/{recordId} {
-        allow read: if request.auth != null;
-        allow create: if request.auth != null;
-        allow update: if request.auth != null &&
-          (resource.data.employeeId == request.auth.uid || isAttendanceAdmin());
-        allow delete: if request.auth != null && isAttendanceAdmin();
+        // Read: admin sees all; employee sees only own record
+        allow read: if isAuthenticated() && (
+          isAttendanceAdmin() ||
+          resource.data.employeeId == request.auth.uid ||
+          resource.data.userId == request.auth.uid
+        );
+        // Create: admin or own record
+        allow create: if isAuthenticated() && (
+          isAttendanceAdmin() ||
+          request.resource.data.employeeId == request.auth.uid ||
+          request.resource.data.userId == request.auth.uid
+        );
+        // Update: admin or own record
+        allow update: if isAuthenticated() && (
+          isAttendanceAdmin() ||
+          resource.data.employeeId == request.auth.uid ||
+          resource.data.userId == request.auth.uid
+        );
+        // Delete: admin only — employees cannot delete attendance records
+        allow delete: if isAttendanceAdmin();
       }
     }
 
-    // Collection group wildcard — required for collectionGroup('records') queries
-    // (lets authenticated users query across all /attendance/*/records subcollections)
+    // Collection group wildcard — enables collectionGroup('records') queries.
+    // Employees can only see their own records; admins see all.
     match /{path=**}/records/{recordId} {
-      allow read: if request.auth != null;
+      allow read: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        resource.data.employeeId == request.auth.uid ||
+        resource.data.userId == request.auth.uid
+      );
     }
 
-    // ── Chat conversations ──────────────────────────────────────────────
-    // A conversation document can be read/written by:
-    //   • any participant (checked via participants or participantIds array)
-    //   • any admin (admins manage broadcast and can open any direct chat)
-    //   • any authenticated user for the broadcast document
+    // ── Chat conversations ─────────────────────────────────────────────────
     match /conversations/{conversationId} {
-      allow read: if request.auth != null &&
-        (conversationId == 'broadcast' || 
-         conversationId == 'broadcast_announcements' ||
-         request.auth.uid in resource.data.participants ||
-         request.auth.uid in resource.data.participantIds ||
-         isAttendanceAdmin());
-
-      allow create: if request.auth != null;
-
-      allow update: if request.auth != null &&
-        (conversationId == 'broadcast' ||
-         conversationId == 'broadcast_announcements' ||
-         request.auth.uid in resource.data.participants ||
-         request.auth.uid in resource.data.participantIds ||
-         request.auth.uid in request.resource.data.participants ||
-         isAttendanceAdmin());
-
+      allow read: if isAuthenticated() && (
+        conversationId == 'broadcast' ||
+        conversationId == 'broadcast_announcements' ||
+        request.auth.uid in resource.data.participants ||
+        request.auth.uid in resource.data.participantIds ||
+        isAttendanceAdmin()
+      );
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        conversationId == 'broadcast' ||
+        conversationId == 'broadcast_announcements' ||
+        request.auth.uid in resource.data.participants ||
+        request.auth.uid in resource.data.participantIds ||
+        request.auth.uid in request.resource.data.participants ||
+        isAttendanceAdmin()
+      );
       allow delete: if false;
     }
 
-    // ── Leave requests and Admin Alerts ────────────────────────────────
+    // ── Leave requests ─────────────────────────────────────────────────────
     match /leaveRequests/{id} {
-      allow read: if request.auth != null &&
+      allow read: if isAuthenticated() &&
         (resource.data.employeeId == request.auth.uid || isAttendanceAdmin());
-      allow create: if request.auth != null;
-      allow update: if request.auth != null && isAttendanceAdmin();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && isAttendanceAdmin();
+      allow delete: if isAttendanceAdmin();
     }
 
+    // ── Admin alerts ───────────────────────────────────────────────────────
+    // FIX: Previously any authenticated user could create admin alerts.
+    // Now restricted: only Cloud Functions (server-side) or admins can create.
+    // Employees trigger alerts via Cloud Functions, not direct Firestore writes.
     match /adminAlerts/{id} {
-      allow read: if request.auth != null && isAttendanceAdmin();
-      allow create: if request.auth != null;
-      allow update, delete: if request.auth != null && isAttendanceAdmin();
+      allow read:          if isAttendanceAdmin();
+      allow create:        if isAttendanceAdmin();
+      allow update, delete: if isAttendanceAdmin();
     }
   }
 }
-

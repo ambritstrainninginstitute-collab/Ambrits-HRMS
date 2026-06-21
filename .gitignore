@@ -60,3 +60,27 @@ yarn-error.log
 .env.local
 .env.*
 !.env.example
+
+# Firebase service configs (client-side keys — protect via API restrictions)
+google-services.json
+GoogleService-Info.plist
+
+# Admin/seed utility scripts (may contain credentials)
+seed_production.cjs
+change_password.cjs
+
+# Build artifacts
+*.apk
+*.aab
+
+# Debug logs
+firestore-debug.log
+ui-debug.log
+web-dev.err.log
+web-dev.log
+*.log
+!yarn-error.log
+!npm-debug.log
+
+# Agent context
+.agentcontext.md

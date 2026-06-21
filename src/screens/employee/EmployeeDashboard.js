@@ -457,22 +457,23 @@ const EmployeeDashboard = () => {
     markingRef.current = true;
     try {
       const result = await AttendanceService.markCheckIn(
-        profile?.id,
-        profile?.name,
+        profileRef.current?.id,
+        profileRef.current?.name,
         deviceId,
         rssi,
-        profile,   // pass profile so per-user schedule is used for late detection
+        profileRef.current,   // pass profile so per-user schedule is used for late detection
       );
 
       if (!result.alreadyCheckedIn) {
         const timeStr = formatTime(new Date());
+        const firstName = profileRef.current?.name?.split(' ')[0] ?? 'there';
         // In-app alert
         Alert.alert(
           'Checked In!',
-          `Welcome ${profile?.name?.split(' ')[0]}. Attendance marked at ${timeStr}.`,
+          `Welcome ${firstName}. Attendance marked at ${timeStr}.`,
         );
         // System notification bar
-        NotificationService.notifyCheckIn(profile?.name?.split(' ')[0] ?? 'there', timeStr);
+        NotificationService.notifyCheckIn(firstName, timeStr);
       }
     } catch (err) {
       console.error('[Dashboard] Mark attendance error:', err);
@@ -487,6 +488,10 @@ const EmployeeDashboard = () => {
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
     if (!dateRegex.test(leaveStartDate) || (leaveType === 'Multi-Day' && !dateRegex.test(leaveEndDate))) {
       Alert.alert('Invalid Date', 'Please use the format YYYY-MM-DD');
+      return;
+    }
+    if (leaveType === 'Multi-Day' && leaveEndDate < leaveStartDate) {
+      Alert.alert('Invalid Date Range', 'End date must be on or after start date.');
       return;
     }
     setLeaveSubmitting(true);
