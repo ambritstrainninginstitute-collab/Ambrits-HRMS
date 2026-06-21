@@ -49,17 +49,27 @@ class LeaveService {
     });
   }
 
-  // Subscribe to today's leave request for an employee
+  // Subscribe to today's leave request for an employee (handles multi-day leaves)
   subscribeEmployeeDateRequest(userId, date, callback) {
     const q = query(
       collection(firestore, LEAVE_COLLECTION),
       where('userId', '==', userId),
-      where('date', '==', date),
     );
     return onSnapshot(q, (snap) => {
-      if (snap.empty) { callback(null); return; }
-      const d = snap.docs[0];
-      callback({ id: d.id, ...d.data() });
+      const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const active = docs
+        .sort((a, b) => {
+          const aT = a.createdAt?.toMillis?.() ?? 0;
+          const bT = b.createdAt?.toMillis?.() ?? 0;
+          return bT - aT;
+        })
+        .find((r) => {
+          const start = r.startDate || r.date;
+          const end   = r.endDate   || r.date || r.startDate;
+          if (!start) return false;
+          return start <= date && end >= date;
+        });
+      callback(active || null);
     });
   }
 
