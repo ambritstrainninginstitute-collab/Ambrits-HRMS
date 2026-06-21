@@ -294,7 +294,10 @@ const EmployeeDashboard = () => {
         const status = await check(perm);
         if (status === RESULTS.UNAVAILABLE) continue;
         if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) continue;
-        if (status === RESULTS.BLOCKED) return optionalPerms.has(perm);
+        if (status === RESULTS.BLOCKED) {
+          if (optionalPerms.has(perm)) continue;
+          return false;
+        }
 
         const result = await request(perm);
         if (
