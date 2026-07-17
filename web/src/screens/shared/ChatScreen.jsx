@@ -3,12 +3,9 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { doc, getDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import ChatService from '../../services/ChatService';
-import AttendanceService from '../../services/AttendanceService';
 import { firestore } from '../../config/firebase';
 import { toast } from '../../components/Toast';
 import { format, isToday, isYesterday } from 'date-fns';
-
-const BROADCAST_ID = 'broadcast';
 
 function fmtDateDivider(ts) {
   if (!ts) return null;
@@ -35,100 +32,92 @@ function withDividers(messages) {
   return result;
 }
 
-/** Count how many users have seen a broadcast message (lastSeenAt.readAt >= message timestamp). */
-function getReadCount(messageTimestamp, lastSeenAt) {
-  if (!lastSeenAt || !messageTimestamp) return 0;
-  return Object.values(lastSeenAt).filter(({ readAt }) => {
-    if (!readAt) return false;
-    const readAtMs = readAt?.toDate ? readAt.toDate().getTime() : (readAt?.seconds * 1000);
-    return readAtMs >= messageTimestamp;
-  }).length;
-}
-
-/** Get list of users who have read a broadcast message. */
-function getReadByList(messageTimestamp, lastSeenAt) {
-  if (!lastSeenAt || !messageTimestamp) return [];
-  return Object.entries(lastSeenAt)
-    .filter(([, { readAt }]) => {
-      if (!readAt) return false;
-      const readAtMs = readAt?.toDate ? readAt.toDate().getTime() : (readAt?.seconds * 1000);
-      return readAtMs >= messageTimestamp;
-    })
-    .map(([uid, { name, readAt }]) => ({
-      uid,
-      name,
-      readAtMs: readAt?.toDate ? readAt.toDate().getTime() : (readAt?.seconds * 1000),
-    }))
-    .sort((a, b) => a.readAtMs - b.readAtMs);
-}
-
 export default function ChatScreen() {
   const { conversationId } = useParams();
   const { profile }        = useAuth();
   const navigate           = useNavigate();
   const isAdmin            = profile?.role === 'admin';
-  const isBroadcast        = conversationId === BROADCAST_ID;
+  
+  const isGroup = new URLSearchParams(window.location.search).get('group') === 'true';
 
   const [messages,        setMessages]        = useState([]);
   const [text,            setText]            = useState('');
   const [sending,         setSending]         = useState(false);
-  const [convData,        setConvData]        = useState(null);
-  const [broadcastData,   setBroadcastData]   = useState(null);
-  const [readReceiptsMsg, setReadReceiptsMsg] = useState(null); // message to show receipts for
+  
+  // Metadata states
+  const [recipient,       setRecipient]       = useState(null);
+  const [groupData,       setGroupData]       = useState(null);
 
-  // Edit message state
+  // Edit / Delete states
   const [editingMsgId,    setEditingMsgId]    = useState(null);
   const [showOptionsId,   setShowOptionsId]   = useState(null);
-  const [otherStatus,     setOtherStatus]     = useState(null);
+
+  // Media upload states
+  const [uploading,       setUploading]       = useState(false);
+  const fileInputRef = useRef(null);
+
+  // Voice recording states
+  const [recording,       setRecording]       = useState(false);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
   const bottomRef = useRef(null);
 
-  // Load conversation metadata (direct chats)
+  // Load Metadata (recipient profile or group details)
   useEffect(() => {
-    if (isBroadcast) return;
-    getDoc(doc(firestore, 'conversations', conversationId)).then((snap) => {
-      if (snap.exists()) setConvData({ id: snap.id, ...snap.data() });
-    }).catch(() => {});
-  }, [conversationId, isBroadcast]);
-
-  // Subscribe to other user's status
-  useEffect(() => {
-    if (isBroadcast || !convData) return;
-    const otherId = (convData.participants || convData.participantIds)?.find((id) => id !== profile?.id);
-    if (!otherId) return;
-
-    return AttendanceService.subscribeToTodayAll((recs) => {
-      const rec = recs.find((r) => (r.userId || r.employeeId) === otherId);
-      setOtherStatus(rec);
-    });
-  }, [convData, isBroadcast, profile?.id]);
-
-  // Subscribe to broadcast doc for lastSeenAt data
-  useEffect(() => {
-    if (!isBroadcast) return;
-    return ChatService.subscribeToBroadcastChannel((bc) => setBroadcastData(bc));
-  }, [isBroadcast]);
-
-  // Subscribe to messages — also clears unread count whenever new messages arrive
-  useEffect(() => {
-    const unsub = ChatService.subscribeToMessages(conversationId, (msgs) => {
-      setMessages(msgs);
-      // Reset unread badge in real-time while user is in the conversation
-      if (profile?.id) {
-        ChatService.markDelivered(conversationId, profile.id);
-        if (!isBroadcast) {
-          ChatService.markAsRead(conversationId, profile.id);
+    const loadMetadata = async () => {
+      if (isGroup) {
+        try {
+          const groupSnap = await getDoc(doc(firestore, 'announcementGroups', conversationId));
+          if (groupSnap.exists()) {
+            setGroupData(groupSnap.data());
+          }
+        } catch (err) {
+          console.error('Error fetching group metadata:', err);
+        }
+      } else {
+        try {
+          const uids = conversationId.split('_');
+          const otherUid = uids.find((id) => id !== profile?.id);
+          if (otherUid) {
+            const userSnap = await getDoc(doc(firestore, 'users', otherUid));
+            if (userSnap.exists()) {
+              setRecipient({ id: otherUid, ...userSnap.data() });
+            }
+          }
+        } catch (err) {
+          console.error('Error fetching recipient metadata:', err);
         }
       }
-    });
-    return unsub;
-  }, [conversationId, isBroadcast, profile?.id]);
+    };
+    if (conversationId && profile?.id) {
+      loadMetadata();
+    }
+  }, [conversationId, isGroup, profile?.id]);
 
-  // Mark broadcast as seen when employee opens it
+  // Subscribe to messages & mark read
   useEffect(() => {
-    if (!isBroadcast || !profile?.id) return;
-    ChatService.markBroadcastSeen(profile.id, profile.name || 'Unknown');
-  }, [isBroadcast, profile?.id, profile?.name]);
+    if (!conversationId) return;
+
+    let unsub;
+    if (isGroup) {
+      unsub = ChatService.subscribeToAnnouncementMessages(conversationId, (msgs) => {
+        setMessages(msgs);
+        if (profile?.id) {
+          ChatService.markGroupAsRead(conversationId, profile.id);
+        }
+      });
+    } else {
+      unsub = ChatService.subscribeToDirectMessages(conversationId, (msgs) => {
+        setMessages(msgs);
+        if (profile?.id) {
+          ChatService.markDirectAsRead(conversationId, profile.id);
+        }
+      });
+    }
+
+    return unsub;
+  }, [conversationId, isGroup, profile?.id]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -137,29 +126,10 @@ export default function ChatScreen() {
 
   const messagesWithDividers = useMemo(() => withDividers(messages), [messages]);
 
-  // Determine header title
-  let headerTitle = 'Chat';
-  let headerSub   = '';
-  if (isBroadcast) {
-    headerTitle = 'Announcements';
-    headerSub   = isAdmin ? 'Broadcast channel · Admin only' : 'Read-only announcements';
-  } else if (convData) {
-    const otherId = (convData.participants || convData.participantIds)?.find((id) => id !== profile?.id);
-    headerTitle   = convData.participantNames?.[otherId] || 'Chat';
-    
-    if (otherStatus) {
-      if (otherStatus.workStatus === 'on_break') headerSub = 'On Break';
-      else if (otherStatus.workStatus === 'client_visit') headerSub = 'Client Visit';
-      else if (otherStatus.workStatus === 'on_leave') headerSub = 'On Leave';
-      else if (otherStatus.workStatus === 'overtime') headerSub = 'Overtime';
-      else if (!otherStatus.checkOutTime) headerSub = 'Online';
-      else headerSub = 'Offline';
-    } else {
-      headerSub = 'Offline';
-    }
-  }
+  const headerTitle = isGroup ? (groupData?.name || 'Announcements') : (recipient?.name || 'Chat');
+  const headerSub = isGroup ? 'Broadcast Group' : (recipient?.role === 'admin' ? 'Administrator' : 'Employee');
 
-  const canSend = isBroadcast ? isAdmin : true;
+  const canSend = isGroup ? isAdmin : true;
 
   const handleSend = async (e) => {
     e.preventDefault();
@@ -169,13 +139,37 @@ export default function ChatScreen() {
 
     try {
       if (editingMsgId) {
-        await ChatService.editMessage(conversationId, editingMsgId, msg);
+        if (isGroup) {
+          await ChatService.editAnnouncementMessage(conversationId, editingMsgId, msg);
+        } else {
+          await ChatService.editDirectMessage(conversationId, editingMsgId, msg);
+        }
         setEditingMsgId(null);
       } else {
-        await ChatService.sendMessage(conversationId, profile.id, profile.name, msg);
+        if (isGroup) {
+          await ChatService.sendAnnouncement({
+            groupId: conversationId,
+            groupName: groupData?.name || 'Announcements',
+            senderId: profile.id,
+            type: 'text',
+            content: msg,
+            members: groupData?.members || [],
+          });
+        } else {
+          await ChatService.sendDirectMessage({
+            chatId: conversationId,
+            senderId: profile.id,
+            senderName: profile.name,
+            senderRole: profile.role,
+            type: 'text',
+            content: msg,
+            recipientId: recipient?.id,
+            recipientName: recipient?.name,
+          });
+        }
       }
       setText('');
-    } catch {
+    } catch (err) {
       toast.error(editingMsgId ? 'Failed to update message.' : 'Failed to send message.');
     } finally {
       setSending(false);
@@ -184,30 +178,155 @@ export default function ChatScreen() {
 
   const handleEdit = (msg) => {
     setEditingMsgId(msg.id);
-    setText(msg.text);
+    setText(msg.content);
     setShowOptionsId(null);
   };
 
   const handleDelete = async (msgId) => {
-    if (!window.confirm('Delete this message?')) return;
+    if (!window.confirm('Delete this message for everyone?')) return;
     try {
-      await ChatService.deleteMessage(conversationId, msgId);
+      if (isGroup) {
+        await ChatService.deleteAnnouncementMessage(conversationId, msgId);
+      } else {
+        await ChatService.deleteDirectMessage(conversationId, msgId);
+      }
       toast.success('Message deleted.');
-    } catch {
+    } catch (err) {
       toast.error('Failed to delete message.');
     } finally {
       setShowOptionsId(null);
     }
   };
 
-  const lastSeenAt = broadcastData?.lastSeenAt || {};
+  // Upload handling
+  const handleUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const fileType = file.type;
+    let type = 'pdf';
+    if (fileType.startsWith('image/')) {
+      type = 'image';
+    }
+
+    setUploading(true);
+    try {
+      const msgId = push(dbRef(database)).key; // dummy key for unique path
+      const storagePath = isGroup 
+        ? `chats/announcements/${conversationId}/${msgId}/${file.name}`
+        : `chats/direct/${conversationId}/${msgId}/${file.name}`;
+      
+      const downloadURL = await ChatService.uploadMedia(file, storagePath);
+
+      if (isGroup) {
+        await ChatService.sendAnnouncement({
+          groupId: conversationId,
+          groupName: groupData?.name || 'Announcements',
+          senderId: profile.id,
+          type,
+          content: file.name,
+          mediaURL: downloadURL,
+          members: groupData?.members || [],
+        });
+      } else {
+        await ChatService.sendDirectMessage({
+          chatId: conversationId,
+          senderId: profile.id,
+          senderName: profile.name,
+          senderRole: profile.role,
+          type,
+          content: file.name,
+          mediaURL: downloadURL,
+          recipientId: recipient?.id,
+          recipientName: recipient?.name,
+        });
+      }
+      toast.success('Media sent.');
+    } catch (err) {
+      toast.error('Upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  // Voice recording
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (event) => {
+        audioChunksRef.current.push(event.data);
+      };
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        setUploading(true);
+        try {
+          const msgId = push(dbRef(database)).key;
+          const storagePath = isGroup
+            ? `chats/announcements/${conversationId}/${msgId}/voice.webm`
+            : `chats/direct/${conversationId}/${msgId}/voice.webm`;
+
+          const downloadURL = await ChatService.uploadMedia(audioBlob, storagePath);
+
+          if (isGroup) {
+            await ChatService.sendAnnouncement({
+              groupId: conversationId,
+              groupName: groupData?.name || 'Announcements',
+              senderId: profile.id,
+              type: 'voice',
+              content: 'Voice Note',
+              mediaURL: downloadURL,
+              members: groupData?.members || [],
+            });
+          } else {
+            await ChatService.sendDirectMessage({
+              chatId: conversationId,
+              senderId: profile.id,
+              senderName: profile.name,
+              senderRole: profile.role,
+              type: 'voice',
+              content: 'Voice Note',
+              mediaURL: downloadURL,
+              recipientId: recipient?.id,
+              recipientName: recipient?.name,
+            });
+          }
+        } catch (err) {
+          toast.error('Voice upload failed.');
+        } finally {
+          setUploading(false);
+        }
+        stream.getTracks().forEach((track) => track.stop());
+      };
+
+      mediaRecorder.start();
+      setRecording(true);
+    } catch (err) {
+      toast.error('Could not access microphone.');
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && recording) {
+      mediaRecorderRef.current.stop();
+      setRecording(false);
+    }
+  };
 
   return (
-    <div className="page" style={{ background: 'var(--primary)', display: 'flex', flexDirection: 'column' }}>
+    <div className="page" style={{ background: 'var(--primary)', display: 'flex', flexDirection: 'column', height: '100vh' }}>
       {/* Header */}
       <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px', display: 'flex', alignItems: 'center', gap: 12 }}>
         <button onClick={() => navigate(-1)} style={{ background: 'none', border: 'none', color: '#fff', fontSize: 24, cursor: 'pointer', padding: '0 4px', lineHeight: 1 }}>‹</button>
-        {isBroadcast ? (
+        {isGroup ? (
           <div style={{ width: 42, height: 42, borderRadius: 12, background: 'rgba(255,255,255,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>
             📢
           </div>
@@ -218,29 +337,27 @@ export default function ChatScreen() {
         )}
         <div style={{ flex: 1 }}>
           <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: -0.3 }}>{headerTitle}</div>
-          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>{headerSub || 'Direct Messaging'}</div>
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.8)', fontWeight: 600 }}>{headerSub}</div>
         </div>
       </div>
 
       <div className="page-scroll" style={{ 
         flex: 1,
-        background: '#fff', 
+        background: '#f4f7f6', 
         borderTopLeftRadius: 40, 
         borderTopRightRadius: 40,
-        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
+        boxShadow: '0 -10px 30px rgba(0,0,0,0.05)',
         display: 'flex',
         flexDirection: 'column',
-        overflow: 'hidden',
-        position: 'relative'
+        overflowY: 'auto',
+        padding: '24px 16px',
+        paddingBottom: 90,
       }}>
-
-      {/* Messages */}
-      <div style={s.messages}>
         {messagesWithDividers.length === 0 && (
           <div style={{ textAlign: 'center', padding: 40, color: 'var(--text-muted)' }}>
-            <div style={{ fontSize: 32, marginBottom: 8 }}>{isBroadcast ? '📢' : '💬'}</div>
+            <div style={{ fontSize: 32, marginBottom: 8 }}>{isGroup ? '📢' : '💬'}</div>
             <div style={{ fontSize: 14 }}>
-              {isBroadcast ? (isAdmin ? 'Send an announcement to all employees.' : 'No announcements yet.') : 'No messages yet. Say hello!'}
+              {isGroup ? (isAdmin ? 'Send an announcement to all members.' : 'No announcements yet.') : 'No messages yet.'}
             </div>
           </div>
         )}
@@ -250,7 +367,7 @@ export default function ChatScreen() {
             return (
               <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '12px 0' }}>
                 <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
-                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', background: 'var(--bg)', padding: '3px 10px', borderRadius: 99, border: '1px solid var(--border)' }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-muted)', background: '#fff', padding: '3px 10px', borderRadius: 99, border: '1px solid var(--border)' }}>
                   {item.label}
                 </div>
                 <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
@@ -258,50 +375,62 @@ export default function ChatScreen() {
             );
           }
 
-          const isMine    = item.senderId === profile?.id;
-          const ts        = item.timestamp ? format(new Date(item.timestamp), 'h:mm a') : '';
-          const readCount = isBroadcast && isAdmin && isMine
-            ? getReadCount(item.timestamp, lastSeenAt)
-            : 0;
+          const isMine = item.senderId === profile?.id;
+          const ts = item.timestamp ? format(new Date(item.timestamp), 'h:mm a') : '';
 
           return (
             <div
               key={item.id}
               onMouseEnter={() => isAdmin && isMine && setShowOptionsId(item.id)}
               onMouseLeave={() => setShowOptionsId(null)}
-              style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', marginBottom: 8, position: 'relative' }}
+              style={{ display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', marginBottom: 12, position: 'relative' }}
             >
-              <div style={{ maxWidth: '72%', position: 'relative' }}>
-                {!isMine && (
-                  <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 2, marginLeft: 4 }}>
-                    {item.senderName}
-                  </div>
-                )}
+              <div style={{ maxWidth: '75%', position: 'relative' }}>
+                {/* Message Bubble */}
                 <div style={{
-                  background: item.deleted ? 'var(--bg)' : (isMine ? 'var(--primary)' : 'var(--surface)'),
-                  color:      item.deleted ? 'var(--text-muted)' : (isMine ? '#fff' : 'var(--text)'),
-                  borderRadius: isMine ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
-                  padding: '10px 14px',
+                  background: item.deleted ? '#e5e7eb' : (isMine ? 'var(--primary)' : '#fff'),
+                  color: item.deleted ? '#9ca3af' : (isMine ? '#fff' : 'var(--text)'),
+                  borderRadius: isMine ? '20px 20px 4px 20px' : '20px 20px 20px 4px',
+                  padding: '12px 16px',
                   fontSize: 14,
                   border: isMine ? 'none' : '1px solid var(--border)',
-                  boxShadow: 'var(--shadow-sm)',
+                  boxShadow: '0 2px 4px rgba(0,0,0,0.03)',
                   fontStyle: item.deleted ? 'italic' : 'normal',
                 }}>
-                  {item.text}
-                </div>
-                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, textAlign: isMine ? 'right' : 'left', marginLeft: 4, marginRight: 4, display: 'flex', justifyContent: isMine ? 'flex-end' : 'flex-start', alignItems: 'center', gap: 6 }}>
-                  <span>{ts} {item.edited && !item.deleted && '· (edited)'}</span>
-                  {/* Read receipt indicator for admin's broadcast messages */}
-                  {isBroadcast && isAdmin && isMine && !item.deleted && (
-                    <button
-                      onClick={() => setReadReceiptsMsg(item)}
-                      style={{ background: 'none', border: 'none', cursor: 'pointer', color: readCount > 0 ? '#2563EB' : 'var(--text-muted)', fontSize: 10, fontWeight: 700, padding: '0 2px', display: 'flex', alignItems: 'center', gap: 2 }}>
-                      👁 {readCount}
-                    </button>
+                  {item.deleted ? (
+                    'This message was deleted'
+                  ) : (
+                    <>
+                      {/* Media Render */}
+                      {item.type === 'image' && item.mediaURL && (
+                        <div style={{ marginBottom: 6 }}>
+                          <img src={item.mediaURL} alt="attachment" style={{ maxWidth: '100%', borderRadius: 12, maxHeight: 200, cursor: 'pointer' }} onClick={() => window.open(item.mediaURL)} />
+                        </div>
+                      )}
+                      {item.type === 'pdf' && item.mediaURL && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'rgba(0,0,0,0.05)', padding: '8px 12px', borderRadius: 10, marginBottom: 6, cursor: 'pointer' }} onClick={() => window.open(item.mediaURL)}>
+                          <span style={{ fontSize: 24 }}>📄</span>
+                          <div style={{ fontSize: 13, textDecoration: 'underline', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {item.content || 'PDF Document'}
+                          </div>
+                        </div>
+                      )}
+                      {item.type === 'voice' && item.mediaURL && (
+                        <div style={{ marginBottom: 6 }}>
+                          <audio src={item.mediaURL} controls style={{ width: '100%', outline: 'none' }} />
+                        </div>
+                      )}
+                      <div>{item.type === 'text' ? item.content : item.content && <span style={{ fontSize: 12, opacity: 0.8 }}>{item.content}</span>}</div>
+                    </>
                   )}
                 </div>
 
-                {/* Admin options menu */}
+                {/* Timestamp */}
+                <div style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 3, textAlign: isMine ? 'right' : 'left', padding: '0 4px', display: 'flex', gap: 6, justifyContent: isMine ? 'flex-end' : 'flex-start' }}>
+                  <span>{ts} {item.edited && !item.deleted && '· edited'}</span>
+                </div>
+
+                {/* Edit/Delete Options Popup (Admin only) */}
                 {isAdmin && isMine && showOptionsId === item.id && !item.deleted && (
                   <div style={{
                     position: 'absolute',
@@ -310,14 +439,16 @@ export default function ChatScreen() {
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 4,
-                    background: 'var(--surface)',
+                    background: '#fff',
                     padding: 4,
                     borderRadius: 8,
-                    boxShadow: 'var(--shadow-md)',
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.1)',
                     border: '1px solid var(--border)',
                     zIndex: 10,
                   }}>
-                    <button onClick={() => handleEdit(item)} style={s.optBtn}>Edit</button>
+                    {item.type === 'text' && (
+                      <button onClick={() => handleEdit(item)} style={s.optBtn}>Edit</button>
+                    )}
                     <button onClick={() => handleDelete(item.id)} style={{ ...s.optBtn, color: '#DC2626' }}>Delete</button>
                   </div>
                 )}
@@ -328,132 +459,86 @@ export default function ChatScreen() {
         <div ref={bottomRef} />
       </div>
 
-      {/* Input bar */}
+      {/* Input Bar */}
       {canSend ? (
         <form onSubmit={handleSend} style={s.inputBar}>
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            accept="image/*,application/pdf"
+            style={{ display: 'none' }}
+          />
+          <button
+            type="button"
+            onClick={handleUploadClick}
+            disabled={uploading}
+            style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', padding: '0 4px' }}
+          >
+            📎
+          </button>
+          
+          {recording ? (
+            <button
+              type="button"
+              onClick={stopRecording}
+              style={{ background: '#DC2626', color: '#fff', border: 'none', width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              ⏹️
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startRecording}
+              disabled={uploading}
+              style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', padding: '0 4px' }}
+            >
+              🎤
+            </button>
+          )}
+
           {editingMsgId && (
             <button
               type="button"
               onClick={() => { setEditingMsgId(null); setText(''); }}
-              style={{ background: 'var(--error-light)', border: 'none', color: 'var(--error)', padding: '0 12px', borderRadius: 12, fontWeight: 600, fontSize: 12 }}>
+              style={{ background: '#F3F4F6', border: 'none', color: '#4B5563', padding: '0 12px', borderRadius: 12, fontWeight: 600, fontSize: 12 }}
+            >
               Cancel
             </button>
           )}
+
           <input
             className="input"
-            style={{ flex: 1, marginBottom: 0 }}
-            placeholder={editingMsgId ? 'Edit message…' : (isBroadcast ? 'Write an announcement…' : 'Type a message…')}
+            style={{ flex: 1, marginBottom: 0, borderRadius: 20 }}
+            placeholder={editingMsgId ? 'Edit message…' : (isGroup ? 'Write an announcement…' : 'Type a message…')}
             value={text}
             onChange={(e) => setText(e.target.value)}
             autoComplete="off"
+            disabled={uploading}
           />
           <button type="submit" className="btn btn-primary"
-            disabled={!text.trim() || sending}
-            style={{ borderRadius: 12, padding: '12px 16px', background: editingMsgId ? '#059669' : 'var(--primary)' }}>
-            {sending ? <span className="spinner" style={{ width: 16, height: 16 }} /> : (editingMsgId ? 'Save' : '➤')}
+            disabled={(!text.trim() && !uploading) || sending}
+            style={{ borderRadius: '50%', width: 42, height: 42, display: 'flex', alignItems: 'center', justifyContent: 'center', background: editingMsgId ? '#059669' : 'var(--primary)' }}>
+            {sending || uploading ? <span className="spinner" style={{ width: 16, height: 16 }} /> : (editingMsgId ? '✓' : '➤')}
           </button>
         </form>
       ) : (
-        <div style={{ ...s.inputBar, justifyContent: 'center', background: 'var(--bg)', color: 'var(--text-muted)', fontSize: 13, fontWeight: 600 }}>
-          📢 Read-only · Admin announcements only
+        <div style={{ ...s.inputBar, justifyContent: 'center', background: '#F3F4F6', color: '#9CA3AF', fontSize: 13, fontWeight: 600 }}>
+          📢 Read-only · Announcements only
         </div>
       )}
-
-      {/* Read receipts modal */}
-      {readReceiptsMsg && (
-        <ReadReceiptsModal
-          message={readReceiptsMsg}
-          lastSeenAt={lastSeenAt}
-          onClose={() => setReadReceiptsMsg(null)}
-        />
-      )}
-      </div>
-    </div>
-  );
-}
-
-function ReadReceiptsModal({ message, lastSeenAt, onClose }) {
-  const readers = getReadByList(message.timestamp, lastSeenAt);
-  const ts      = message.timestamp ? format(new Date(message.timestamp), 'h:mm a') : '';
-
-  return (
-    <div className="modal-overlay modal-center" onClick={onClose}>
-      <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '80vh', display: 'flex', flexDirection: 'column' }}>
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 17 }}>Message Info</div>
-            <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>Sent at {ts}</div>
-          </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 22, cursor: 'pointer', color: 'var(--text-muted)', lineHeight: 1 }}>✕</button>
-        </div>
-
-        {/* Message preview */}
-        <div style={{ background: 'var(--bg)', borderRadius: 10, padding: '10px 14px', fontSize: 14, color: 'var(--text)', marginBottom: 16, border: '1px solid var(--border)' }}>
-          {message.text}
-        </div>
-
-        {/* Read by section */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-          <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>👁 Read by</span>
-          <span style={{ background: '#2563EB', color: '#fff', borderRadius: 99, fontSize: 11, fontWeight: 800, padding: '2px 8px' }}>{readers.length}</span>
-        </div>
-
-        <div style={{ overflowY: 'auto', flex: 1 }}>
-          {readers.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '20px 0', color: 'var(--text-muted)', fontSize: 13 }}>
-              No one has read this message yet.
-            </div>
-          ) : (
-            readers.map(({ uid, name, readAtMs }) => {
-              const initials = (name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
-              const colors   = ['#004AAD','#7ED957','#059669','#D97706','#DC2626','#0284C7','#DB2777','#65A30D'];
-              const bg       = colors[(name?.charCodeAt(0) || 0) % colors.length];
-              const readTime = readAtMs ? format(new Date(readAtMs), 'dd MMM \'at\' h:mm a') : '';
-              return (
-                <div key={uid} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid var(--border)' }}>
-                  <div style={{ width: 38, height: 38, borderRadius: '50%', background: bg, color: '#fff', fontSize: 13, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {initials}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{readTime}</div>
-                  </div>
-                  <div style={{ fontSize: 14, color: '#2563EB' }}>✓✓</div>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
     </div>
   );
 }
 
 const s = {
-  header: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    padding: '14px 16px',
-    background: 'var(--surface)',
-    borderBottom: '1px solid var(--border)',
-    position: 'sticky', top: 0, zIndex: 100,
-  },
-  backBtn: {
-    background: 'none', border: 'none', fontSize: 28,
-    cursor: 'pointer', color: 'var(--primary)', lineHeight: 1, padding: '0 4px',
-  },
-  messages: {
-    flex: 1, overflowY: 'auto',
-    padding: '16px', background: 'var(--bg)',
-    WebkitOverflowScrolling: 'touch', paddingBottom: 80,
-  },
   inputBar: {
-    display: 'flex', gap: 8,
+    display: 'flex', gap: 10,
     padding: '12px 16px',
-    background: 'var(--surface)',
+    background: '#fff',
     borderTop: '1px solid var(--border)',
     position: 'fixed', bottom: 0, left: 0, right: 0,
-    paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+    alignItems: 'center',
     zIndex: 100,
   },
   optBtn: {

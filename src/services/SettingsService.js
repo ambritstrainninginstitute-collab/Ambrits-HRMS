@@ -16,6 +16,7 @@ const DEFAULTS = {
   endMinute:       0,
   lateGraceMinutes: 15,
   minWorkHours:    8,
+  maxBreakTimeMinutes: 60,
 };
 
 class SettingsService {

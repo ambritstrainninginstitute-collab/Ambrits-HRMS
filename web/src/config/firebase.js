@@ -34,6 +34,7 @@ import { getFirestore } from 'firebase/firestore';
 import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 import { getFunctions } from 'firebase/functions';
+import { getStorage } from 'firebase/storage';
 import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 
 function requiredEnv(name) { const v = import.meta.env[name]; if (!v) { throw new Error(`Missing environment variable ${name}`); } return v; }
@@ -73,6 +74,7 @@ export const auth      = getAuth(app);
 export const firestore = getFirestore(app);
 export const database  = getDatabase(app);
 export const functions = getFunctions(app);
+export const storage   = getStorage(app);
 
 // Messaging is not supported in all browsers (e.g. Safari < 16.4, Firefox)
 // Always use this helper instead of calling getMessaging() directly

@@ -1,0 +1,361 @@
+{"users": [
+{
+  "localId": "01IBNtnZnUU7FSxGAQ5V7G7EgEu2",
+  "email": "kavya@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "huhKVxAepdv+ZJl1sz1pHfOAcRDw56CEU+ngZ1nrA6m7GjaenW6wrkwrKLKfp2Zf1fgPYoognLpJO4ucbg4xBQ==",
+  "salt": "Mhp1mtqMMOlt2A==",
+  "lastSignedInAt": "1781526946165",
+  "createdAt": "1778681410772",
+  "providerUserInfo": []
+},
+{
+  "localId": "0sMWKoeyLyQhpqlCUKDXPaOpfyr2",
+  "email": "abc@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "bCUQDfv5N9fCJbUxugzgRKLMygmKxITmj+pEy/7uj53bWtB5JXZpKCInbjsovnolYOCw/ByHufh86rd0DeE8vQ==",
+  "salt": "qzjNwRFh6aINFA==",
+  "lastSignedInAt": "1778749367394",
+  "createdAt": "1778749367394",
+  "providerUserInfo": []
+},
+{
+  "localId": "0xUEfJfszYg1wbeXsOIkCnfKnXp1",
+  "email": "ambritstrainninginstitute@gmail.con",
+  "emailVerified": false,
+  "passwordHash": "XSQxO8qYT++vFX7EJh75Luolfg/eVp+pOZdUZFcBjMs8E89g5npSq6g4pvNtPqEIB8TQ+81DrtYIrzWqiuDQ6g==",
+  "salt": "etfPvHB464eC3g==",
+  "lastSignedInAt": "1780399823995",
+  "createdAt": "1780399823995",
+  "providerUserInfo": []
+},
+{
+  "localId": "1zyzYRimoHXkKa3GGujcOy8VYiz2",
+  "email": "vikram@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "fZ5A5wQ99Ou4Tm/bnI0okH4RjZAPyVtQONJJH7EvhUM2XqyxwplQo0UB7tOiudlfud7LCnL7bemfooONpGCrYg==",
+  "salt": "VmgPq2LzwoX27Q==",
+  "lastSignedInAt": "1781526987233",
+  "createdAt": "1781526987233",
+  "providerUserInfo": []
+},
+{
+  "localId": "23myrXt87YhhzQWqmOW49zBF22X2",
+  "email": "imran.shah@ambrits.local",
+  "emailVerified": false,
+  "passwordHash": "kHvVCzLlVcmEWM07l15+pSq5SK7o2VHtx6R1y9VaGdNY0gjQtX0U62CNK+k0ZY1npsGwthc+C6E803i7zuNYvQ==",
+  "salt": "/vnA46+bZe8nYA==",
+  "lastSignedInAt": "1778592818616",
+  "createdAt": "1778592818616",
+  "providerUserInfo": []
+},
+{
+  "localId": "2RHKSNQFP6Pc8LDxyOimIZbzHZJ2",
+  "email": "aim12@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "9VUQ3P1AmAazBDMBWYqGe6QkzAM7kwevmW2IZljpozFZkfZLnnmVuKD+pL0QsocJzqr1GsVvYaZ9PEBm0QT/ZQ==",
+  "salt": "mflrYJ9A/YktPQ==",
+  "lastSignedInAt": "1781526960124",
+  "createdAt": "1781526960124",
+  "providerUserInfo": []
+},
+{
+  "localId": "39Sv4omYAsQM8yRs9UHCIONYp9C3",
+  "email": "seed_admin@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "F+i79M3Sm98h/o+zgCVdcrDjF5pDMzZ8NQNO7iuclZY/DtSLCIfck8uKHt0K/J4vD51+agucODN+SZqJ4zUB/Q==",
+  "salt": "rDngfoR3WOCeaw==",
+  "lastSignedInAt": "1781515953870",
+  "createdAt": "1778681367481",
+  "providerUserInfo": []
+},
+{
+  "localId": "4wtMfFxvPFNHn0hTUAfEFb1z5tk1",
+  "email": "rashad123@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "hwEcqLLWVA4AbV8tL3FhDprvqN2eFS/bI1PxNJo6bWzeQ2j6QB8R2HeGsqt6X1l95u+W5EtSLzhHS+uDUMWpgg==",
+  "salt": "mF+cpTXsv+RKqQ==",
+  "lastSignedInAt": "1781526973080",
+  "createdAt": "1781526973080",
+  "providerUserInfo": []
+},
+{
+  "localId": "53zg3Iw3YNXL8UmTJYPlP9gTwRn1",
+  "email": "rohan@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "YqZrPtW+0xo2ydSF98M39yfXFfxln9dXJQdmnvmyzJu1MOnnjxEfMJEZyfd8olmEzmkQgS2x3XXWfzMFcITAZg==",
+  "salt": "oEIw+l/Wusl0FQ==",
+  "lastSignedInAt": "1781526949267",
+  "createdAt": "1778681427248",
+  "providerUserInfo": []
+},
+{
+  "localId": "6FZbmkUoAAUcD7itTUBWzxCkRxR2",
+  "email": "rahul@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "UYRzlxL8MIHNXxJBoAz/FtxvmDc2MY1h7uTMNwm5EdOzElvMw7W10YpIT8Rh7t8MKHUSLDLCmtRJg6IT9NqCqA==",
+  "salt": "ZpjZ0ZEsWP2Z7g==",
+  "lastSignedInAt": "1781526951102",
+  "createdAt": "1778681399473",
+  "providerUserInfo": []
+},
+{
+  "localId": "7J6yqxiEwGMohLHj09mMv63s3ar2",
+  "email": "zain@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "heL6enCfzpF8CRtDgxNw5efnslPK772FbsfejwV85DH08a7+qvf5SVmTUNgSV0r4jNij9EUdrTn6z8VTMd+6tg==",
+  "salt": "NiMJvFk8GOmZxw==",
+  "lastSignedInAt": "1781526953055",
+  "createdAt": "1778681414650",
+  "providerUserInfo": []
+},
+{
+  "localId": "9vesKI4fzzVdDLKVNnQpg28DkUf2",
+  "email": "priya@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "h3+SohW/rSm3AvxHNN58RpOTwiWWmnv4ZAG4dylHYdEoh5YAhFY3SzPYi+XakeKoEYGYfwN/GK7qha9RiLSAog==",
+  "salt": "PXOAy3L4EUMYQA==",
+  "lastSignedInAt": "1781526954836",
+  "createdAt": "1778681402998",
+  "providerUserInfo": []
+},
+{
+  "localId": "BDHWmaB6bKhtQJLRyMid4DJiwgn2",
+  "email": "alhannan@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "LOtajEVQ88tN3gC+qMN05NJc8lJ3BGzHXQiH0cvh59lvdEPPSbwU1tnZ5q4OKPRchzRSn6oSWUGiZEfY10c3xA==",
+  "salt": "yUzJVFLfBxNQnw==",
+  "lastSignedInAt": "1781529732161",
+  "createdAt": "1781526965008",
+  "providerUserInfo": []
+},
+{
+  "localId": "BKU0FutmuMbf5gzioMOGGRDcui02",
+  "email": "neha@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "o0JR+vx9OGYGfOSRSn58yC3NP83vwkIGzsqfwhH8QQfHfva+QcNboPSuYsbNA9qZpxnGKQB18CPKQE1CsLi45Q==",
+  "salt": "glR5+ny+Oler7A==",
+  "lastSignedInAt": "1781526978171",
+  "createdAt": "1781526978171",
+  "providerUserInfo": []
+},
+{
+  "localId": "Dk613K6g8Yhf24vCy96HaeWyRVu1",
+  "email": "trst1@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "JBnNTaOuedorddFAAMwlYQYI9nPUvN7SvlCvJsiSMi+LEsla8Q3fWyYER7etIZKA5ZEWkD9SYyDnQ6DQzuqR4w==",
+  "salt": "Joa3UNSZLZ6lBw==",
+  "lastSignedInAt": "1779190804565",
+  "createdAt": "1778925053526",
+  "providerUserInfo": []
+},
+{
+  "localId": "EBsToSHL8Hc7fHRnXjUOWw6Tk333",
+  "email": "ahmed.khan@ambrits.local",
+  "emailVerified": false,
+  "passwordHash": "CfEFlwHoZeR88Alh81COmXeTwczJ+xvUkPnC43TOCFBedBTt6/TSxqsXJy3ehPVD1VZdFW40db/m6RKVE6H4Wg==",
+  "salt": "/eGLuUSpZ+EDCw==",
+  "lastSignedInAt": "1778662233354",
+  "createdAt": "1778592814863",
+  "providerUserInfo": []
+},
+{
+  "localId": "HwHU4ZhjcIXu5atcAIiTDr0Fs8p1",
+  "email": "ayesha.malik@ambrits.local",
+  "emailVerified": false,
+  "passwordHash": "eVkAL8M8+DDaxtHs1JF3u+ZO/10iI0DFyTg9sJTezYZr00KLCRUCtaCJ2Re5QZ+T1Xm7sU6ElgI5m1l+DFKKtg==",
+  "salt": "Qeypnin0GQERMw==",
+  "lastSignedInAt": "1778592819813",
+  "createdAt": "1778592819813",
+  "providerUserInfo": []
+},
+{
+  "localId": "LLrywMIsIPPSZ2eUCCYcvwvRxw52",
+  "email": "testing@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "+ulWwi1XLeems5Bi7zgvS/jPDooFIC5absyNHUQMlZ5Td6LU6g46bl84XmGbE3YuPYpfYPB7toO25Z8l6l3zmA==",
+  "salt": "oFqQw7sBs9wrLQ==",
+  "lastSignedInAt": "1778930640635",
+  "createdAt": "1778854096401",
+  "providerUserInfo": []
+},
+{
+  "localId": "NxnCmt5P6jekeNyzfGNHqAaLTvF3",
+  "email": "hassan.raza@ambrits.local",
+  "emailVerified": false,
+  "passwordHash": "8bZt70ZI7HtPjlF0lVZVSORGMEg/ElFtuBZbzB7inHFUgGtAUCtF5s+U0f5n3Vlr4qxUZ/c0CpesuitA+gIZgw==",
+  "salt": "5G7BbQAcjqo6Lw==",
+  "lastSignedInAt": "1778592823507",
+  "createdAt": "1778592823507",
+  "providerUserInfo": []
+},
+{
+  "localId": "OQSdeAjHZ9ceUc2AmCPiorBLt3t1",
+  "email": "sneha@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "s0Z819QTRV/68cdU+43E9V+WC/mp+Ry9Ib5sEBw7ZapxNxRUhvFZA1o1JlXwe5UMUKD/ce9nA9zdR9T2FGvq1w==",
+  "salt": "YDHPOL7zugjMHA==",
+  "lastSignedInAt": "1781526984419",
+  "createdAt": "1781526984419",
+  "providerUserInfo": []
+},
+{
+  "localId": "OeLNC2DeydWDDg7bsSeifEfRYMA2",
+  "email": "vikram@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "SaTIPyHvkXyu5QEjsTBe1pVEnsTjpJmC2wJ92b7v0qCUP74/ybXLs4+L7pYcOzCGZ4twCmuX9ZeA0wAZNtICQQ==",
+  "salt": "uAE/fG5pp2gRVA==",
+  "lastSignedInAt": "1781526958647",
+  "createdAt": "1778681421074",
+  "providerUserInfo": []
+},
+{
+  "localId": "SM5bXrvm9aal2xVXcwvHiJBaYpH2",
+  "email": "farhan@gmail.con",
+  "emailVerified": false,
+  "passwordHash": "ZiXV7yYAYLQZCrdiIGQ4yypZKU3GJ3nG4hr1GcAl96WzIw7JFRuDw6CWj6KkTakD/N20Ky0Y1qQlAlBrBUIKeg==",
+  "salt": "8KEIPskxB0HjzQ==",
+  "lastSignedInAt": "1780399543752",
+  "createdAt": "1780399543752",
+  "providerUserInfo": []
+},
+{
+  "localId": "WqZYuqi7lzNArKEEk4diyMGUkoX2",
+  "email": "priya@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "kRWCz48ETuibsTpjdee2H3tbIPVU6bGriylvOLzKDVeIO0gMwfozKWTvW8Gjwdz7L41JU3MMxLQ2hcDpHeiwSg==",
+  "salt": "+0Ofw58g/QKwKQ==",
+  "lastSignedInAt": "1781526979823",
+  "createdAt": "1781526979823",
+  "providerUserInfo": []
+},
+{
+  "localId": "X7jqshWP6PYcPvpFhbE7Rgyb7Xp2",
+  "email": "divya@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "mIYD2TZNV0sxVbWzuMybFmQsUKPGb3uYJtvGEZWdw1Fsmm+BBvKgpQlIVqRsnRowKFN4bBN/Zjs23GuCS21nAg==",
+  "salt": "Kens7tjblJIhFA==",
+  "lastSignedInAt": "1781526962070",
+  "createdAt": "1778681430261",
+  "providerUserInfo": []
+},
+{
+  "localId": "YTi0TMh7nEPPlefumo5nZwyQUuP2",
+  "email": "sameer@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "E2U2jW4hK6oylfXicj7nVZrJ55WIayW5Ee4768xwjpy5QnOXY2uzb66KCjLAGW6ccfzIf7W+7EC/t1xBSsV+ng==",
+  "salt": "Cg0MBieI6Mxs4w==",
+  "lastSignedInAt": "1780910300602",
+  "createdAt": "1779440541917",
+  "providerUserInfo": []
+},
+{
+  "localId": "awS4MNAMi0hngBey09Y854X7IC03",
+  "email": "irfan@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "9Iiezh7PGkMH4m4wHQwXW3ro2AfNu5jhXBc4xrccxwSS8xZYnHJGhLpFUsDxIvYiN33IuWLse25OCXAjVclpVg==",
+  "salt": "SP1LU/mIGy636g==",
+  "lastSignedInAt": "1779540672612",
+  "createdAt": "1779540237018",
+  "providerUserInfo": []
+},
+{
+  "localId": "f59gBJ4u1HRuv7ycR1Ue1npG99o1",
+  "email": "sneha@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "d9Nwbw6H0IXrK5rPrFVp90BQBhsIxL9DpVnljTL0tmhZuW974LEnNRzokTRvXiXqDEjMSWw4j609gPCXkuFtCg==",
+  "salt": "mlcUVsi01ssIWA==",
+  "lastSignedInAt": "1781526969827",
+  "createdAt": "1778681417922",
+  "providerUserInfo": []
+},
+{
+  "localId": "hVQmxGvDlLSX6QkVJ9zvlcxdqez2",
+  "email": "ambritstrainninginstitute@gmail.com",
+  "emailVerified": true,
+  "passwordHash": "ygRKtBpfukP3IQA1CK8Rmjix4i3kodus7Z7z6P7yr2Lkjcjwih0dDccvoXhFAlxpbWxlym4t2LPLoGoTjd4j/Q==",
+  "salt": "CisXxnve23lBiw==",
+  "lastSignedInAt": "1781530223481",
+  "createdAt": "1778672798098",
+  "providerUserInfo": []
+},
+{
+  "localId": "juuJlyDdd2RFh18q8mfNBnCk8H63",
+  "email": "habiba@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "qJ7CthY+qwGjWIaOs7wuGgJHw+2+Bm4ksLzb9SuFlfWRjHkeQZFjqJyAkK3ZCkC40LEyxVfhtE3iO0Dk29TpfQ==",
+  "salt": "5HSF2jvRHeycdA==",
+  "lastSignedInAt": "1781526971425",
+  "createdAt": "1781526971425",
+  "providerUserInfo": []
+},
+{
+  "localId": "msET4pUGBiO4k7jAeVAh9li1ZaV2",
+  "email": "anjali@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "fg+LaOEwsUmu0AxTfOG1NdbUlyyN8Vv+IXc+rsqDh/VtesgX5y7XNuVJ0G3n8z93If8AO5eJFgZbP7RfVT1QOQ==",
+  "salt": "8ezGEueEPgwdbg==",
+  "lastSignedInAt": "1781526974964",
+  "createdAt": "1778681424100",
+  "providerUserInfo": []
+},
+{
+  "localId": "my1P8REvOhOmn1ql0XhcxNjgCdy1",
+  "email": "arjun@ambrits.test",
+  "emailVerified": false,
+  "passwordHash": "x1KbLKPvdKu2uJvFED6hWRCttOpqubmJSfx/78VKMymqYlP5BgAANV+t0p4dKhZHBefxZtowXQUcf6d/Bu5LkQ==",
+  "salt": "gR4RCXHCNytHwA==",
+  "lastSignedInAt": "1781526976728",
+  "createdAt": "1778681406399",
+  "providerUserInfo": []
+},
+{
+  "localId": "qTWcJEmFfvYJqkYeTbBKKdZMeiB2",
+  "email": "mohammedshaz2001@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "iBYoWAw7AhGuF2Z6q4jUUHz6rHOAe37D29RqpyN3luxuwZTRhdj2xlqB5Q10oKT+TXIOfOAaNOqfz8v6nWB+iw==",
+  "salt": "QEI+UivyofFlXA==",
+  "lastSignedInAt": "1778683566835",
+  "createdAt": "1778679403845",
+  "providerUserInfo": []
+},
+{
+  "localId": "t7TEFEKJ0gaj2kDQytZu7cp34oJ3",
+  "email": "zameer@gmail.com",
+  "emailVerified": false,
+  "passwordHash": "JtVGPJ0JCXP70utSQBmFAhGOugWaF0NdIrBBs4EsjSUwwj44SRxlqZg33rpntlw5sGJzYkRZOvGS7oVpzlo5GQ==",
+  "salt": "ipjGImLR5WC0ug==",
+  "lastSignedInAt": "1780307098644",
+  "createdAt": "1780307098644",
+  "providerUserInfo": []
+},
+{
+  "localId": "tgyxWJUYy0PC7hHv1wQXltFR3j13",
+  "email": "amit@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "VAECbSyaj8zSToaUCq6kSu3ayzxtcTOaSMXNLG2sfuDpEJHmJO8L7kQExJhbK3Gc8A/MFj3Et7VK14slFzvkzw==",
+  "salt": "ZhHXilfcvjTylg==",
+  "lastSignedInAt": "1781526966720",
+  "createdAt": "1781526966720",
+  "providerUserInfo": []
+},
+{
+  "localId": "z7po6fzhjnOaLXSeHoIFkE1dtP22",
+  "email": "sara.ali@ambrits.local",
+  "emailVerified": false,
+  "passwordHash": "dfpevEvBHQlhrzVfgO/XSvLQqTsIR+NxfzyhGJyQYUHtHWoRggl8oztE9aLU8blASYg90zyi/D2k2aNAoZmzfQ==",
+  "salt": "Yfs95L77+98rxg==",
+  "lastSignedInAt": "1778592816652",
+  "createdAt": "1778592816652",
+  "providerUserInfo": []
+},
+{
+  "localId": "zgGzIA8dc8NlAmUlU1Y3F455yvL2",
+  "email": "rajesh@ambrits.com",
+  "emailVerified": false,
+  "passwordHash": "tJ//j65lJIqL3STCFkMUWJN0wIYe4kgBOviQmeyVj16S9jdoA6VTM7sBff2b7A5KRCsFTOZT20jPBWNo9NDvjA==",
+  "salt": "PWYXlQMvWTdxIA==",
+  "lastSignedInAt": "1781526982732",
+  "createdAt": "1781526982732",
+  "providerUserInfo": []
+}]}

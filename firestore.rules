@@ -113,6 +113,8 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (
         conversationId == 'broadcast' ||
         conversationId == 'broadcast_announcements' ||
+        resource.data.type == 'group' ||
+        resource.data.type == 'broadcast' ||
         request.auth.uid in resource.data.participants ||
         request.auth.uid in resource.data.participantIds ||
         isAttendanceAdmin()
@@ -121,12 +123,20 @@ service cloud.firestore {
       allow update: if isAuthenticated() && (
         conversationId == 'broadcast' ||
         conversationId == 'broadcast_announcements' ||
+        resource.data.type == 'group' ||
+        resource.data.type == 'broadcast' ||
         request.auth.uid in resource.data.participants ||
         request.auth.uid in resource.data.participantIds ||
         request.auth.uid in request.resource.data.participants ||
         isAttendanceAdmin()
       );
-      allow delete: if false;
+      allow delete: if isAttendanceAdmin();
+    }
+
+    // ── Announcement Groups ────────────────────────────────────────────────
+    match /announcementGroups/{groupId} {
+      allow read: if isAuthenticated();
+      allow write: if isAttendanceAdmin();
     }
 
     // ── Leave requests ─────────────────────────────────────────────────────
@@ -146,6 +156,15 @@ service cloud.firestore {
       allow read:          if isAttendanceAdmin();
       allow create:        if isAttendanceAdmin();
       allow update, delete: if isAttendanceAdmin();
+    }
+
+    // ── Hikvision integration collections ──────────────────────────────────
+    match /hikvisionLogs/{id} {
+      allow read, write: if isAttendanceAdmin();
+    }
+
+    match /cooldowns/{id} {
+      allow read, write: if isAttendanceAdmin();
     }
   }
 }

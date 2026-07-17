@@ -1,12 +1,14 @@
 const {
   onDocumentCreated,
   onDocumentUpdated,
+  onDocumentDeleted,
 } = require('firebase-functions/v2/firestore');
 const { onValueCreated } = require('firebase-functions/v2/database');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, HttpsError, onRequest } = require('firebase-functions/v2/https');
 const { verifyAdmin } = require('./src/authHelpers');
 const { enforceRateLimit } = require('./src/rateLimit');
 const { setGlobalOptions } = require('firebase-functions/v2');
+const xml2js = require('xml2js');
 
 // Set global options (e.g. region)
 setGlobalOptions({ region: 'us-central1' });
@@ -409,74 +411,125 @@ exports.onMissedCheckoutVerified = onDocumentUpdated(
 );
 
 // 4. New Chat Message (Realtime Database v2)
-exports.onNewChatMessage = onValueCreated(
-  '/chats/{conversationId}/messages/{messageId}',
+exports.onNewDirectChatMessage = onValueCreated(
+  '/directChats/{chatId}/messages/{messageId}',
   async (event) => {
     const msg = event.data.val();
-    if (!msg || !msg.senderId) {
-      return;
-    }
+    if (!msg || !msg.senderId) return;
 
-    const db = getDb();
-    const { conversationId } = event.params;
-    const convSnap = await db
-      .collection('conversations')
-      .doc(conversationId)
-      .get();
-    const convData = convSnap.exists ? convSnap.data() : null;
+    const { chatId } = event.params;
+    const participants = chatId.split('_').filter(p => !!p);
+    const recipientId = participants.find(uid => uid !== msg.senderId);
+    if (!recipientId) return;
 
-    const isBroadcast =
-      conversationId.includes('broadcast') || convData?.type === 'broadcast';
-    let participants = convData?.participants || convData?.participantIds || [];
+    const tokenObjs = await getTokenObjsForUser(recipientId);
+    if (tokenObjs.length === 0) return;
 
-    if (participants.length === 0) {
-      participants = conversationId.split('_').filter((p) => !!p);
-    }
+    const body = msg.type === 'text' ? (msg.content || '') : `[${msg.type || 'Media'}]`;
+    const shortBody = body.length > 80 ? body.slice(0, 77) + '...' : body;
 
-    const body =
-      (msg.text || '').length > 80 ? msg.text.slice(0, 77) + '...' : msg.text;
-
-    if (isBroadcast) {
-      // Notify every employee + every other admin, excluding the sender.
-      const [employeeObjs, adminObjs] = await Promise.all([
-        getTokenObjsForRole('employee', msg.senderId),
-        getTokenObjsForRole('admin', msg.senderId),
-      ]);
-      const seen = new Set();
-      const unique = [...employeeObjs, ...adminObjs].filter((o) => {
-        if (seen.has(o.token)) {
-          return false;
-        }
-        seen.add(o.token);
-        return true;
-      });
-      await sendChatNotification(unique, {
-        title: `📢 ${msg.senderName || 'Announcement'}`,
-        body,
-        conversationId,
-        isBroadcast: true,
-        senderName: msg.senderName || 'Announcement',
-      });
-      return;
-    }
-
-    const recipients = participants.filter((uid) => uid !== msg.senderId);
-    for (const recipientId of recipients) {
-      const tokenObjs = await getTokenObjsForUser(recipientId);
-      if (tokenObjs.length === 0) {
-        continue;
-      }
-
-      await sendChatNotification(tokenObjs, {
-        title: `💬 ${msg.senderName || 'New Message'}`,
-        body,
-        conversationId,
-        isBroadcast: false,
-        senderName: msg.senderName || 'New Message',
-      });
-    }
-  },
+    await sendChatNotification(tokenObjs, {
+      title: `💬 ${msg.senderName || 'New Message'}`,
+      body: shortBody,
+      conversationId: chatId,
+      isBroadcast: false,
+      senderName: msg.senderName || 'New Message',
+    });
+  }
 );
+
+exports.onNewAnnouncementChatMessage = onValueCreated(
+  '/announcementChats/{groupId}/messages/{messageId}',
+  async (event) => {
+    const msg = event.data.val();
+    if (!msg || !msg.senderId) return;
+
+    const { groupId } = event.params;
+    const db = getDb();
+    const groupSnap = await db.collection('announcementGroups').doc(groupId).get();
+    if (!groupSnap.exists) return;
+    const groupData = groupSnap.data();
+
+    const body = msg.type === 'text' ? (msg.content || '') : `[${msg.type || 'Media'}]`;
+    const shortBody = body.length > 80 ? body.slice(0, 77) + '...' : body;
+
+    const members = groupData.members || [];
+    const recipients = members.filter(uid => uid !== msg.senderId);
+    if (recipients.length === 0) return;
+
+    const tokenPromises = recipients.map(uid => getTokenObjsForUser(uid));
+    const tokenObjsLists = await Promise.all(tokenPromises);
+    const tokenObjs = tokenObjsLists.flat();
+
+    if (tokenObjs.length === 0) return;
+
+    await sendChatNotification(tokenObjs, {
+      title: `📢 ${groupData.name || 'Announcement'}`,
+      body: shortBody,
+      conversationId: groupId,
+      isBroadcast: true,
+      senderName: msg.senderName || 'Announcement',
+    });
+  }
+);
+
+// Sync user role to RTDB users path
+exports.onUserSyncToRTDB = onDocumentUpdated('users/{userId}', async (event) => {
+  const after = event.data.after.data();
+  if (!after) return;
+  const admin = getAdmin();
+  await admin.database().ref(`users/${event.params.userId}`).set({
+    role: after.role || 'employee',
+    name: after.name || '',
+    photoURL: after.photoURL || ''
+  });
+});
+
+exports.onUserCreatedSyncToRTDB = onDocumentCreated('users/{userId}', async (event) => {
+  const data = event.data.data();
+  if (!data) return;
+  const admin = getAdmin();
+  await admin.database().ref(`users/${event.params.userId}`).set({
+    role: data.role || 'employee',
+    name: data.name || '',
+    photoURL: data.photoURL || ''
+  });
+});
+
+// Sync announcementGroups to RTDB
+exports.onAnnouncementGroupCreated = onDocumentCreated('announcementGroups/{groupId}', async (event) => {
+  const data = event.data.data();
+  if (!data) return;
+  const admin = getAdmin();
+  const membersMap = {};
+  if (Array.isArray(data.members)) {
+    data.members.forEach(uid => {
+      membersMap[uid] = true;
+    });
+  }
+  await admin.database().ref(`announcementGroups/${event.params.groupId}/members`).set(membersMap);
+});
+
+exports.onAnnouncementGroupUpdated = onDocumentUpdated('announcementGroups/{groupId}', async (event) => {
+  const after = event.data.after.data();
+  if (!after) return;
+  const admin = getAdmin();
+  const membersMap = {};
+  if (Array.isArray(after.members)) {
+    after.members.forEach(uid => {
+      membersMap[uid] = true;
+    });
+  }
+  await admin.database().ref(`announcementGroups/${event.params.groupId}/members`).set(membersMap);
+});
+
+exports.onAnnouncementGroupDeleted = onDocumentDeleted('announcementGroups/{groupId}', async (event) => {
+  const admin = getAdmin();
+  await Promise.all([
+    admin.database().ref(`announcementGroups/${event.params.groupId}`).remove(),
+    admin.database().ref(`announcementChats/${event.params.groupId}`).remove()
+  ]);
+});
 
 // 5. Manual Push (Https Callable v2)
 
@@ -512,6 +565,7 @@ exports.markChatAsRead = onCall(async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Login required');
   }
+  await enforceRateLimit(request.auth.uid);
 
   const { conversationId, userId } = request.data;
   if (!conversationId || !userId) {
@@ -616,3 +670,186 @@ exports.onAttendanceRecordUpdated = onDocumentUpdated(
     }
   }
 );
+
+// ── Hikvision Webhook Integration Endpoint ──
+exports.hikvisionWebhook = onRequest(async (req, res) => {
+  const db = getDb();
+  
+  try {
+    let rawBody = req.body;
+    
+    // Parse XML body if needed
+    if (typeof rawBody === 'string' && (rawBody.trim().startsWith('<') || req.headers['content-type']?.includes('xml'))) {
+      const parser = new xml2js.Parser({ explicitArray: false });
+      const parsed = await parser.parseStringPromise(rawBody);
+      rawBody = parsed;
+    }
+    
+    // Normalize data structure (XML vs JSON payload layout mapping)
+    const alert = rawBody.EventNotificationAlert || rawBody;
+    if (!alert || alert.eventType !== 'accessControl') {
+      return res.status(200).send('Ignored non-access control event log.');
+    }
+    
+    const eventInfo = alert.AccessControllerEvent || {};
+    const employeeNo = eventInfo.employeeNo;
+    const dateTime = alert.dateTime; // e.g. "2026-07-16T08:30:00+05:30"
+    
+    if (!employeeNo || !dateTime) {
+      return res.status(400).send('Missing employeeNo or dateTime in event payload.');
+    }
+    
+    // Resolve employee by hikvisionId
+    const userSnap = await db.collection('users').where('hikvisionId', '==', String(employeeNo)).limit(1).get();
+    if (userSnap.empty) {
+      console.warn(`[Hikvision] Unknown employeeNo: ${employeeNo}`);
+      return res.status(404).send(`Employee not mapped: ${employeeNo}`);
+    }
+    
+    const userDoc = userSnap.docs[0];
+    const userId = userDoc.id;
+    const userData = userDoc.data();
+    
+    const eventDate = new Date(dateTime);
+    const serverTime = new Date();
+    
+    // 1. Clock Skew Tamper Check (10-minute maximum limit)
+    const skewMs = Math.abs(eventDate.getTime() - serverTime.getTime());
+    if (skewMs > 600000) { // 10 minutes
+      console.warn(`[Hikvision] Clock Skew Exceeded: ${skewMs/1000}s delta for user ${userId}. Event time: ${dateTime}. Server: ${serverTime.toISOString()}`);
+      await db.collection('adminAlerts').add({
+        type: 'clock_drift',
+        employeeId: userId,
+        employeeName: userData.name || 'Unknown',
+        date: dateTime.split('T')[0],
+        message: `Biometric clock skew mismatch detected (${Math.round(skewMs/60000)}m delta) for ${userData.name}. Punch flagged.`,
+        read: false,
+        createdAt: require('firebase-admin').firestore.FieldValue.serverTimestamp(),
+      });
+      return res.status(400).send('Punch rejected due to local clock time mismatch.');
+    }
+    
+    // 2. Cooldown Engine check (10-minute threshold)
+    const cooldownRef = db.collection('cooldowns').doc(userId);
+    let proceed = true;
+    
+    await db.runTransaction(async (tx) => {
+      const coolDoc = await tx.get(cooldownRef);
+      if (coolDoc.exists) {
+        const lastPunchTime = coolDoc.data().lastPunchTime || 0;
+        if (eventDate.getTime() - lastPunchTime < 600000) { // 10 minutes
+          proceed = false;
+          return;
+        }
+      }
+      tx.set(cooldownRef, { lastPunchTime: eventDate.getTime() }, { merge: true });
+    });
+    
+    if (!proceed) {
+      console.log(`[Hikvision] Duplicate punch suppressed within cooldown window for user ${userId}`);
+      return res.status(200).send('Event ignored under cooldown rules.');
+    }
+    
+    // Parse timezone-aware local components
+    const match = dateTime.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
+    let dateKey, hour, minute;
+    if (match) {
+      dateKey = `${match[1]}-${match[2]}-${match[3]}`;
+      hour = parseInt(match[4], 10);
+      minute = parseInt(match[5], 10);
+    } else {
+      const pad = (n) => String(n).padStart(2, '0');
+      dateKey = `${eventDate.getUTCFullYear()}-${pad(eventDate.getUTCMonth()+1)}-${pad(eventDate.getUTCDate())}`;
+      hour = eventDate.getUTCHours();
+      minute = eventDate.getUTCMinutes();
+    }
+    
+    // Fetch today's record
+    const recordRef = db.collection('attendance').doc(dateKey).collection('records').doc(userId);
+    const recordSnap = await recordRef.get();
+    
+    if (!recordSnap.exists) {
+      // SCENARIO A: CHECK-IN
+      const sched = userData.workSchedule || {};
+      
+      let startHour = 9;
+      let startMin = 0;
+      let grace = 15;
+      
+      if (sched.useCustomSchedule) {
+        startHour = sched.startHour ?? 9;
+        startMin = sched.startMinute ?? 0;
+        grace = sched.lateGraceMinutes ?? 15;
+      } else {
+        const settingsSnap = await db.collection('config').doc('officeSettings').get();
+        if (settingsSnap.exists()) {
+          const config = settingsSnap.data();
+          startHour = config.startHour ?? 9;
+          startMin = config.startMinute ?? 0;
+          grace = config.lateGraceMinutes ?? 15;
+        }
+      }
+      
+      const thresholdMins = startHour * 60 + startMin + grace;
+      const punchMins = hour * 60 + minute;
+      const isLate = punchMins > thresholdMins;
+      
+      await recordRef.set({
+        userId,
+        employeeId: userData.employeeId || userId.slice(0, 8).toUpperCase(),
+        employeeName: userData.name || 'Unknown',
+        date: dateKey,
+        checkInTime: eventDate.toISOString(),
+        checkInTimeMs: eventDate.getTime(),
+        checkOutTime: null,
+        checkOutTimeMs: null,
+        status: isLate ? 'late' : 'present',
+        workStatus: 'working',
+        platform: 'web',
+        isVirtual: false,
+        devicePunch: true,
+        deviceSerial: eventInfo.serialNo || 'unknown',
+      });
+      
+      console.log(`[Hikvision] Successfully checked in user ${userId} at ${dateTime}`);
+    } else {
+      // SCENARIO B: CHECK-OUT
+      const recordData = recordSnap.data();
+      if (recordData.checkOutTimeMs) {
+        console.log(`[Hikvision] User ${userId} already checked out today. Ignored.`);
+        return res.status(200).send('Attendance session already closed today.');
+      }
+      
+      const checkInMs = recordData.checkInTimeMs;
+      const diffMs = eventDate.getTime() - checkInMs;
+      if (diffMs < 0) {
+        return res.status(400).send('Checkout time must be after check-in time.');
+      }
+      
+      const totalHours = parseFloat((diffMs / (1000 * 60 * 60)).toFixed(2));
+      
+      await recordRef.update({
+        checkOutTime: eventDate.toISOString(),
+        checkOutTimeMs: eventDate.getTime(),
+        totalHours,
+        workStatus: 'offline',
+      });
+      
+      console.log(`[Hikvision] Successfully checked out user ${userId} at ${dateTime}. Total hours: ${totalHours}`);
+    }
+    
+    // Log the transaction raw event
+    await db.collection('hikvisionLogs').add({
+      employeeNo: String(employeeNo),
+      dateTime,
+      rawBody: typeof req.body === 'string' ? req.body : JSON.stringify(req.body),
+      processed: true,
+      timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
+    });
+    
+    res.status(200).send('<Response><status>OK</status></Response>');
+  } catch (err) {
+    console.error('[Hikvision Webhook Error]', err);
+    res.status(500).send(err.message);
+  }
+});

@@ -18,6 +18,7 @@ import { useNavigation } from '@react-navigation/native';
 import LeaveService from '../../services/LeaveService';
 import { COLORS } from '../../utils/constants';
 import { formatDate, formatTime } from '../../utils/helpers';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const FILTER_OPTIONS = [
   { key: 'pending',  label: 'Pending' },
@@ -98,7 +99,8 @@ const RequestsScreen = () => {
       setExpandedId(null);
       setEditingId(null);
     } catch (err) {
-      Alert.alert('Error', err?.message ?? 'Could not update request.');
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       setResolvingId(null);
     }
@@ -123,7 +125,10 @@ const RequestsScreen = () => {
         style: 'destructive',
         onPress: async () => {
           try { await LeaveService.dismissAllAlerts(); }
-          catch (err) { Alert.alert('Error', err?.message); }
+          catch (err) {
+            console.error(err);
+            Alert.alert('Error', getSafeErrorMessage(err));
+          }
         },
       },
     ]);

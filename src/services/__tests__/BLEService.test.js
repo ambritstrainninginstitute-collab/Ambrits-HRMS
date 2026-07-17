@@ -170,7 +170,6 @@ describe('BLEService - Constructor Initialization', () => {
     expect(bleService.onDeviceFoundCallback).toBeNull();
     expect(bleService.onBeaconLostCallback).toBeNull();
     expect(bleService.lastSeenTimestamp).toBeNull();
-    expect(bleService.beaconLostTimer).toBeNull();
     expect(bleService.cloudBeaconHeartbeatTimer).toBeNull();
     expect(bleService.cloudBeaconUnsubscribe).toBeNull();
   });
@@ -292,6 +291,37 @@ describe('BLEService - Advertising', () => {
     await bleService.startAdvertising();
     expect(startCloudSpy).toHaveBeenCalled();
     startCloudSpy.mockRestore();
+  });
+
+  it('starts background service on Android when starting advertising if permissions are granted', async () => {
+    NativeModules.BLEAdvertiser = mockBLEAdvertiser;
+    mockCheckPermission.mockResolvedValue('granted');
+
+    const bleService = require('../BLEService').default;
+    await bleService.startAdvertising();
+
+    expect(mockBackgroundService.start).toHaveBeenCalled();
+  });
+
+  it('does not start background service on Android when starting advertising if permissions are denied', async () => {
+    NativeModules.BLEAdvertiser = mockBLEAdvertiser;
+    mockCheckPermission.mockResolvedValue('denied');
+
+    const bleService = require('../BLEService').default;
+    await bleService.startAdvertising();
+
+    expect(mockBackgroundService.start).not.toHaveBeenCalled();
+  });
+
+  it('stops background service on Android when stopping advertising', async () => {
+    NativeModules.BLEAdvertiser = mockBLEAdvertiser;
+    mockBackgroundService.isRunning.mockReturnValue(true);
+
+    const bleService = require('../BLEService').default;
+    bleService.isScanning = false;
+    await bleService.stopAdvertising();
+
+    expect(mockBackgroundService.stop).toHaveBeenCalled();
   });
 });
 
@@ -513,7 +543,7 @@ describe('BLEService - Device Scanning Logic', () => {
     const onDeviceFound = jest.fn();
     await bleService.startScanning(onDeviceFound);
 
-    scanCallback(null, { id: 'beacon-123', rssi: -80 });
+    scanCallback(null, { id: 'beacon-123', rssi: -105 });
     expect(onDeviceFound).not.toHaveBeenCalled();
   });
 
@@ -615,7 +645,7 @@ describe('BLEService - Device Scanning Logic', () => {
     currentTime = 1005000;
     expect(bleService.isBeaconInRange()).toBe(true);
 
-    currentTime = 1015000;
+    currentTime = 1040000;
     expect(bleService.isBeaconInRange()).toBe(false);
 
     systemTimeSpy.mockRestore();
@@ -664,13 +694,11 @@ describe('BLEService - Device Scanning Logic', () => {
 
   it('destroy cleans up resources and manager', async () => {
     await bleService.startScanning(jest.fn());
-    bleService.beaconLostTimer = 123;
     bleService.cloudBeaconHeartbeatTimer = 456;
     const stopCloudSpy = jest.spyOn(bleService, '_stopCloudBeaconMonitor').mockImplementation(() => {});
 
     bleService.destroy();
 
-    expect(bleService.beaconLostTimer).toBeNull();
     expect(bleService.cloudBeaconHeartbeatTimer).toBeNull();
     expect(stopCloudSpy).toHaveBeenCalled();
     expect(mockBleManagerInstance.destroy).toHaveBeenCalled();

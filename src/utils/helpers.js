@@ -103,6 +103,18 @@ export const lateByMinutes = (checkInTimestamp, startHour = 9, startMinute = 0, 
 };
 
 /**
+ * Format late duration minutes into human-readable string.
+ * e.g. 75 → "1 hr 15 min", 30 → "30 min", 0 → "0 min"
+ */
+export const formatLateDuration = (minutes) => {
+  if (!minutes || minutes <= 0) return '0 min';
+  const hrs = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  if (hrs > 0) return `${hrs} hr ${mins} min`;
+  return `${mins} min`;
+};
+
+/**
  * Returns a display colour for a work status string.
  */
 export const workStatusColor = (status) => {

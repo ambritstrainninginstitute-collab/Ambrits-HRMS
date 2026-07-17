@@ -4,87 +4,99 @@ import {
   onValue,
   off,
   serverTimestamp,
-  query as dbQuery,
-  orderByChild,
-  limitToLast,
-  get,
   update,
+  get,
 } from 'firebase/database';
 import {
   collection,
-  addDoc,
-  query,
-  where,
-  onSnapshot,
-  orderBy,
-  serverTimestamp as firestoreTS,
   doc,
   setDoc,
   updateDoc,
   getDoc,
   getDocs,
-  increment,
-  deleteField,
-  FieldPath,
+  deleteDoc,
+  query,
+  where,
+  serverTimestamp as firestoreTS,
 } from 'firebase/firestore';
-import { database, firestore, functions } from '../config/firebase';
-import { httpsCallable } from 'firebase/functions';
-
-const CONV_COLLECTION      = 'conversations';
-const MSGS_RTDB_PREFIX     = 'chats';
-const BROADCAST_CHANNEL_ID = 'broadcast';
+import {
+  ref as storageRef,
+  uploadBytes,
+  getDownloadURL,
+} from 'firebase/storage';
+import { database, firestore, storage } from '../config/firebase';
 
 class ChatService {
-  /**
-   * Get or create a direct conversation between two users.
-   */
-  async getOrCreateConversation(currentUserId, currentUserName, otherUserId, otherUserName) {
-    // Check if conversation exists
-    const q = query(
-      collection(firestore, CONV_COLLECTION),
-      where('participants', 'array-contains', currentUserId),
-    );
-    const snap = await getDocs(q);
-    for (const d of snap.docs) {
-      const data = d.data();
-      if (data.participants && data.participants.includes(otherUserId)) {
-        return { id: d.id, ...data };
-      }
+  async uploadMedia(file, path) {
+    if (!file) throw new Error('No file provided.');
+    const MAX_SIZE = 5 * 1024 * 1024;
+    if (file.size > MAX_SIZE) {
+      throw new Error('File size exceeds the 5MB limit.');
     }
-
-    // Create new
-    const ref = await addDoc(collection(firestore, CONV_COLLECTION), {
-      participants:      [currentUserId, otherUserId],
-      participantNames:  { [currentUserId]: currentUserName, [otherUserId]: otherUserName },
-      lastMessage:       '',
-      lastMessageTime:   firestoreTS(),
-      unreadCount:       { [currentUserId]: 0, [otherUserId]: 0 },
-    });
-    return { id: ref.id, participants: [currentUserId, otherUserId] };
+    const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'application/pdf'];
+    if (!ALLOWED_TYPES.includes(file.type)) {
+      throw new Error('Invalid file type. Only JPEG, PNG, GIF, WEBP, and PDF files are allowed.');
+    }
+    const fileRef = storageRef(storage, path);
+    await uploadBytes(fileRef, file);
+    return getDownloadURL(fileRef);
   }
 
-  subscribeToConversations(userId, callback) {
-    const q = query(
-      collection(firestore, CONV_COLLECTION),
-      where('participants', 'array-contains', userId),
-    );
-    return onSnapshot(q, (snap) => {
-      const convs = snap.docs.map((d) => this.normalizeConversation({ id: d.id, ...d.data() }));
-      convs.sort((a, b) => {
-        const aT = a.lastMessageTime?.toMillis?.() || (a.lastMessageTime?.seconds ? a.lastMessageTime.seconds * 1000 : 0);
-        const bT = b.lastMessageTime?.toMillis?.() || (b.lastMessageTime?.seconds ? b.lastMessageTime.seconds * 1000 : 0);
-        return bT - aT;
-      });
-      callback(convs);
+  // ── Direct Chats ─────────────────────────────────────────────────────
+  getChatId(uid1, uid2) {
+    return [uid1, uid2].sort().join('_');
+  }
+
+  async sendDirectMessage({ chatId, senderId, senderName, senderRole, type, content, mediaURL = '', recipientId, recipientName }) {
+    const msgRef = push(dbRef(database, `directChats/${chatId}/messages`));
+    const msgId = msgRef.key;
+
+    const messagePayload = {
+      senderId,
+      senderRole,
+      type,
+      content,
+      mediaURL,
+      timestamp: serverTimestamp(),
+      edited: false,
+      deleted: false,
+    };
+
+    await update(dbRef(database), {
+      [`directChats/${chatId}/messages/${msgId}`]: messagePayload,
+    });
+
+    const preview = type === 'text' ? content : `[${type.toUpperCase()}]`;
+
+    // Update sender inbox
+    await update(dbRef(database), {
+      [`userInbox/${senderId}/directChats/${chatId}`]: {
+        lastMessage: preview,
+        lastTimestamp: serverTimestamp(),
+        unread: 0,
+        otherUserId: recipientId,
+        otherUserName: recipientName,
+      },
+    });
+
+    // Update recipient inbox (increment unread)
+    const recipientInboxRef = dbRef(database, `userInbox/${recipientId}/directChats/${chatId}`);
+    const recipientInboxSnap = await get(recipientInboxRef);
+    const currentUnread = recipientInboxSnap.exists() ? (recipientInboxSnap.val().unread || 0) : 0;
+
+    await update(dbRef(database), {
+      [`userInbox/${recipientId}/directChats/${chatId}`]: {
+        lastMessage: preview,
+        lastTimestamp: serverTimestamp(),
+        unread: currentUnread + 1,
+        otherUserId: senderId,
+        otherUserName: senderName,
+      },
     });
   }
 
-  subscribeToMessages(conversationId, callback) {
-    const msgsRef = dbQuery(
-      dbRef(database, `${MSGS_RTDB_PREFIX}/${conversationId}/messages`),
-      orderByChild('timestamp'),
-      limitToLast(100),
-    );
+  subscribeToDirectMessages(chatId, callback) {
+    const messagesRef = dbRef(database, `directChats/${chatId}/messages`);
     const handler = (snap) => {
       const messages = [];
       snap.forEach((child) => {
@@ -92,230 +104,202 @@ class ChatService {
       });
       callback(messages);
     };
-    onValue(msgsRef, handler);
-    return () => off(msgsRef, 'value', handler);
+    onValue(messagesRef, handler);
+    return () => off(messagesRef, 'value', handler);
   }
 
-  /**
-   * Get or create the broadcast channel (Announcements).
-   */
-  async getOrCreateBroadcastChannel(adminId, adminName) {
-    const ref = doc(firestore, CONV_COLLECTION, BROADCAST_CHANNEL_ID);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      await setDoc(ref, {
-        id:            BROADCAST_CHANNEL_ID,
-        isBroadcast:   true,
-        adminId,
-        adminName,
-        participants:  [adminId],
-        lastMessage:    '',
-        lastMessageTime: firestoreTS(),
-        createdAt:      firestoreTS(),
-      });
-    }
-    return { id: BROADCAST_CHANNEL_ID, isBroadcast: true, ...snap.data() };
-  }
-
-  getBroadcastChannelId() { return BROADCAST_CHANNEL_ID; }
-
-  subscribeToBroadcastChannel(callback) {
-    const ref = doc(firestore, CONV_COLLECTION, BROADCAST_CHANNEL_ID);
-    return onSnapshot(ref, (snap) => {
-      if (snap.exists()) callback({ id: snap.id, ...snap.data() });
-      else callback(null);
+  async markDirectAsRead(chatId, userId) {
+    await update(dbRef(database), {
+      [`userInbox/${userId}/directChats/${chatId}/unread`]: 0,
     });
   }
 
-  async sendMessage(conversationId, senderId, senderName, text) {
-    // Write to Realtime DB for fast delivery
-    await push(dbRef(database, `${MSGS_RTDB_PREFIX}/${conversationId}/messages`), {
+  async editDirectMessage(chatId, messageId, newText) {
+    await update(dbRef(database), {
+      [`directChats/${chatId}/messages/${messageId}/content`]: newText,
+      [`directChats/${chatId}/messages/${messageId}/edited`]: true,
+    });
+  }
+
+  async deleteDirectMessage(chatId, messageId) {
+    await update(dbRef(database), {
+      [`directChats/${chatId}/messages/${messageId}/content`]: '',
+      [`directChats/${chatId}/messages/${messageId}/mediaURL`]: '',
+      [`directChats/${chatId}/messages/${messageId}/deleted`]: true,
+    });
+  }
+
+  // ── Announcement Groups (Firestore + RTDB) ──────────────────────────
+  async createAnnouncementGroup(name, adminId, memberUids) {
+    const groupRef = doc(collection(firestore, 'announcementGroups'));
+    const groupId = groupRef.id;
+
+    const groupPayload = {
+      name,
+      createdBy: adminId,
+      createdAt: firestoreTS(),
+      members: memberUids,
+    };
+
+    await setDoc(groupRef, groupPayload);
+
+    // Sync is handled by Firestore trigger, but we also create initial inbox entries
+    const membersMap = {};
+    memberUids.forEach((uid) => {
+      membersMap[uid] = true;
+    });
+
+    await update(dbRef(database), {
+      [`announcementGroups/${groupId}/members`]: membersMap,
+    });
+
+    return groupId;
+  }
+
+  async updateAnnouncementGroup(groupId, name, memberUids) {
+    const groupRef = doc(firestore, 'announcementGroups', groupId);
+    await updateDoc(groupRef, {
+      name,
+      members: memberUids,
+    });
+
+    const membersMap = {};
+    memberUids.forEach((uid) => {
+      membersMap[uid] = true;
+    });
+
+    await update(dbRef(database), {
+      [`announcementGroups/${groupId}/members`]: membersMap,
+    });
+  }
+
+  async deleteAnnouncementGroup(groupId) {
+    // 1. Delete Firestore doc
+    const groupRef = doc(firestore, 'announcementGroups', groupId);
+    const groupSnap = await getDoc(groupRef);
+    const members = groupSnap.exists() ? (groupSnap.data().members || []) : [];
+
+    await deleteDoc(groupRef);
+
+    // 2. Delete RTDB data and clean up user inboxes
+    const updates = {
+      [`announcementGroups/${groupId}`]: null,
+      [`announcementChats/${groupId}`]: null,
+    };
+
+    members.forEach((uid) => {
+      updates[`userInbox/${uid}/groups/${groupId}`] = null;
+    });
+
+    await update(dbRef(database), updates);
+  }
+
+  async sendAnnouncement({ groupId, groupName, senderId, type, content, mediaURL = '', members }) {
+    const msgRef = push(dbRef(database, `announcementChats/${groupId}/messages`));
+    const msgId = msgRef.key;
+
+    const messagePayload = {
       senderId,
-      senderName,
-      text,
+      type,
+      content,
+      mediaURL,
       timestamp: serverTimestamp(),
-      readBy: { [senderId]: true },
+      edited: false,
+      deleted: false,
+    };
+
+    await update(dbRef(database), {
+      [`announcementChats/${groupId}/messages/${msgId}`]: messagePayload,
     });
 
-    // Find the recipient to increment their unread count
-    const convSnap = await getDoc(doc(firestore, CONV_COLLECTION, conversationId));
-    const convData = convSnap.exists() ? convSnap.data() : null;
-    const recipientId = (convData?.participants || convData?.participantIds)?.find((id) => id !== senderId);
+    const preview = type === 'text' ? content : `[${type.toUpperCase()}]`;
 
-    // Update conversation metadata in Firestore
-    const docRef = doc(firestore, CONV_COLLECTION, conversationId);
-    const updateArgs = [
-      docRef,
-      'lastMessage', text.length > 80 ? text.slice(0, 77) + '...' : text,
-      'lastMessageTime', firestoreTS(),
-    ];
+    // Update inboxes of all members in parallel
+    const inboxUpdates = {};
+    for (const uid of members) {
+      const isSender = uid === senderId;
+      const groupInboxRef = dbRef(database, `userInbox/${uid}/groups/${groupId}`);
+      const groupInboxSnap = await get(groupInboxRef);
+      const currentUnread = groupInboxSnap.exists() ? (groupInboxSnap.val().unread || 0) : 0;
 
-    if (convData?.isBroadcast) {
-      // For broadcast messages, increment unread count for ALL employees
-      try {
-        const usersSnap = await getDocs(
-          query(collection(firestore, 'users'), where('role', '==', 'employee'))
-        );
-        usersSnap.docs.forEach((uDoc) => {
-          if (uDoc.id !== senderId) {
-            updateArgs.push(new FieldPath('unreadCount', uDoc.id), increment(1));
-          }
-        });
-      } catch (err) {
-        console.error('[ChatService] Error incrementing broadcast unread counts:', err);
-      }
-    } else if (recipientId) {
-      // Normal direct chat
-      updateArgs.push(new FieldPath('unreadCount', recipientId), increment(1));
+      inboxUpdates[`userInbox/${uid}/groups/${groupId}`] = {
+        groupName,
+        lastMessage: preview,
+        lastTimestamp: serverTimestamp(),
+        unread: isSender ? 0 : currentUnread + 1,
+      };
     }
 
-    await updateDoc(...updateArgs);
+    await update(dbRef(database), inboxUpdates);
   }
 
-  /** Mark the broadcast channel as seen by this user (for unread badge + read receipts). */
-  async markBroadcastSeen(userId, userName) {
-    try {
-      await updateDoc(doc(firestore, CONV_COLLECTION, BROADCAST_CHANNEL_ID), {
-        [`lastSeenAt.${userId}`]: { name: userName, readAt: firestoreTS() },
-      });
-    } catch { /* non-critical */ }
-  }
-
-  async markDelivered(conversationId, userId) {
-    if (!conversationId || !userId) return;
-    try {
-      const msgsRef = dbRef(database, `chats/${conversationId}/messages`);
-      const q = dbQuery(msgsRef, orderByChild('timestamp'), limitToLast(50));
-      const snap = await get(q);
-      if (!snap.exists()) return;
-
-      const updates = {};
+  subscribeToAnnouncementMessages(groupId, callback) {
+    const messagesRef = dbRef(database, `announcementChats/${groupId}/messages`);
+    const handler = (snap) => {
+      const messages = [];
       snap.forEach((child) => {
-        const val = child.val();
-        if (!val.deliveredTo?.[userId] && !val.readBy?.[userId] && val.senderId !== userId) {
-          updates[`chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
-        }
+        messages.push({ id: child.key, ...child.val() });
       });
-
-      if (Object.keys(updates).length > 0) {
-        await update(dbRef(database), updates);
-      }
-    } catch (e) {
-      console.error('[ChatService] markDelivered failure:', e);
-    }
+      callback(messages);
+    };
+    onValue(messagesRef, handler);
+    return () => off(messagesRef, 'value', handler);
   }
 
-  async markAsRead(conversationId, userId) {
-    if (!conversationId || !userId) return;
-    console.log(`[ChatService] markAsRead for ${conversationId} (user: ${userId})`);
-
-    const docRef = doc(firestore, CONV_COLLECTION, conversationId);
-
-    // 1. Firestore updates (background)
-    const firestorePromise = (async () => {
-      try {
-        // Optimistic local update: Reset the nested map field to 0.
-        await updateDoc(docRef, new FieldPath('unreadCount', userId), 0);
-
-        // Server-side cleanup: Call Cloud Function to reliably purge flat fields.
-        const markChatAsReadFn = httpsCallable(functions, 'markChatAsRead');
-        markChatAsReadFn({ conversationId, userId })
-          .then(result => console.log('[ChatService] CF cleanup success:', result.data))
-          .catch(err => console.error('[ChatService] CF cleanup failed:', err));
-      } catch (e) {
-        console.warn('[ChatService] Firestore markAsRead (non-critical):', e);
-      }
-    })();
-
-    // 2. RTDB updates (crucial for "Message Info" stats)
-    const rtdbPromise = (async () => {
-      try {
-        const msgsRef = dbRef(database, `chats/${conversationId}/messages`);
-        const q = dbQuery(msgsRef, orderByChild('timestamp'), limitToLast(100));
-        const snap = await get(q);
-
-        if (!snap.exists()) return;
-
-        const updates = {};
-        snap.forEach((child) => {
-          const val = child.val();
-          if (!val.readBy?.[userId]) {
-            updates[`chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = true;
-          }
-        });
-
-        if (Object.keys(updates).length > 0) {
-          await update(dbRef(database), updates);
-          console.log(`[ChatService] RTDB marked ${Object.keys(updates).length} messages read`);
-        }
-      } catch (e) {
-        console.error('[ChatService] RTDB markAsRead failure:', e);
-      }
-    })();
-
-    return Promise.allSettled([firestorePromise, rtdbPromise]);
-  }
-
-  /** Subscribe to the total unread message count across all conversations for a user. */
-  subscribeTotalUnreadCount(userId, callback) {
-    const q = query(
-      collection(firestore, CONV_COLLECTION),
-      where('participants', 'array-contains', userId),
-    );
-    return onSnapshot(q, (snap) => {
-      let total = 0;
-      snap.docs.forEach((d) => {
-        const data = this.normalizeConversation(d.data());
-        total += data.unreadCount?.[userId] || 0;
-      });
-      callback(total);
+  async markGroupAsRead(groupId, userId) {
+    await update(dbRef(database), {
+      [`userInbox/${userId}/groups/${groupId}/unread`]: 0,
     });
   }
 
-  /** Normalizes conversation data to handle legacy flat-field unread counts. */
-  normalizeConversation(data) {
-    if (!data) return data;
-    const normalized = { ...data };
-    if (!normalized.unreadCount) normalized.unreadCount = {};
-
-    // Merge flat fields (e.g. "unreadCount.UID") into the nested unreadCount map.
-    Object.keys(normalized).forEach(key => {
-      if (key.startsWith('unreadCount.')) {
-        const uid = key.slice('unreadCount.'.length);
-        normalized.unreadCount[uid] = normalized[key] ?? 0;
-        delete normalized[key];
-      }
+  async editAnnouncementMessage(groupId, messageId, newText) {
+    await update(dbRef(database), {
+      [`announcementChats/${groupId}/messages/${messageId}/content`]: newText,
+      [`announcementChats/${groupId}/messages/${messageId}/edited`]: true,
     });
-
-    return normalized;
   }
 
-  async deleteMessage(conversationId, messageId) {
-    try {
-      const ref = dbRef(database, `chats/${conversationId}/messages/${messageId}`);
-      await update(ref, {
-        text: 'This message was deleted',
-        deleted: true,
-        deletedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      console.error('[ChatService] deleteMessage error:', err);
-      throw err;
-    }
+  async deleteAnnouncementMessage(groupId, messageId) {
+    await update(dbRef(database), {
+      [`announcementChats/${groupId}/messages/${messageId}/content`]: '',
+      [`announcementChats/${groupId}/messages/${messageId}/mediaURL`]: '',
+      [`announcementChats/${groupId}/messages/${messageId}/deleted`]: true,
+    });
   }
 
-  async editMessage(conversationId, messageId, newText) {
-    try {
-      const ref = dbRef(database, `chats/${conversationId}/messages/${messageId}`);
-      await update(ref, {
-        text: newText,
-        edited: true,
-        editedAt: serverTimestamp(),
+  // ── Inbox Subscription ────────────────────────────────────────────────
+  subscribeToInbox(userId, callback) {
+    const inboxRef = dbRef(database, `userInbox/${userId}`);
+    const handler = (snap) => {
+      if (!snap.exists()) {
+        callback([]);
+        return;
+      }
+
+      const val = snap.val();
+      const directChats = val.directChats ? Object.entries(val.directChats).map(([id, data]) => ({
+        id,
+        isGroup: false,
+        ...data,
+      })) : [];
+
+      const groups = val.groups ? Object.entries(val.groups).map(([id, data]) => ({
+        id,
+        isGroup: true,
+        ...data,
+      })) : [];
+
+      const merged = [...directChats, ...groups].sort((a, b) => {
+        const aT = a.lastTimestamp || 0;
+        const bT = b.lastTimestamp || 0;
+        return bT - aT;
       });
-    } catch (err) {
-      console.error('[ChatService] editMessage error:', err);
-      throw err;
-    }
+
+      callback(merged);
+    };
+
+    onValue(inboxRef, handler);
+    return () => off(inboxRef, 'value', handler);
   }
 }
 

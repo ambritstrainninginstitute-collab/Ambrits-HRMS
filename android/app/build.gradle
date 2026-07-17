@@ -15,24 +15,40 @@ android {
 
     namespace "com.ambrits.attendance"
 
-    def keystoreFile = System.getenv('KEYSTORE_FILE')
-    def keystorePassword = System.getenv('KEYSTORE_PASSWORD')
-    def aliasValue = System.getenv('KEY_ALIAS')
-    def keyPasswordValue = System.getenv('KEY_PASSWORD')
+    // Load credentials from root .env file
+    def env = [:]
+    def envFile = rootProject.file("../.env")
+    if (envFile.exists()) {
+        envFile.eachLine { line ->
+            def parts = line.split('=', 2)
+            if (parts.length >= 2) {
+                env[parts[0].trim()] = parts[1].trim()
+            }
+        }
+    }
+
+    def keystoreFile = env['KEYSTORE_FILE'] ?: System.getenv('KEYSTORE_FILE')
+    def keystorePassword = env['KEYSTORE_PASSWORD'] ?: System.getenv('KEYSTORE_PASSWORD')
+    def aliasValue = env['KEY_ALIAS'] ?: System.getenv('KEY_ALIAS')
+    def keyPasswordValue = env['KEY_PASSWORD'] ?: System.getenv('KEY_PASSWORD')
     def hasReleaseSigning = keystoreFile && keystorePassword && aliasValue && keyPasswordValue
 
     defaultConfig {
         applicationId "com.ambrits.attendance"
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.4"
+        versionCode 6
+        versionName "1.5"
     }
 
     signingConfigs {
         release {
             if (hasReleaseSigning) {
-                storeFile file(keystoreFile)
+                def kFile = file(keystoreFile)
+                if (!kFile.exists()) {
+                    kFile = rootProject.file("../" + keystoreFile)
+                }
+                storeFile kFile
                 storePassword keystorePassword
                 keyAlias aliasValue
                 keyPassword keyPasswordValue
@@ -43,6 +59,7 @@ android {
     buildTypes {
         debug {
             debuggable = true
+            signingConfig hasReleaseSigning ? signingConfigs.release : null
         }
         release {
             signingConfig hasReleaseSigning ? signingConfigs.release : null
@@ -51,6 +68,9 @@ android {
             shrinkResources = true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             debuggable = false
+            firebaseCrashlytics {
+                mappingFileUploadEnabled false
+            }
         }
     }
 }

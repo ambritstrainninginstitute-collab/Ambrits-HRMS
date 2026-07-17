@@ -57,7 +57,6 @@ class BLEService {
     this.onDeviceFoundCallback = null;
     this.onBeaconLostCallback = null;
     this.lastSeenTimestamp = null;
-    this.beaconLostTimer = null;
     this.cloudBeaconHeartbeatTimer = null;
     this.cloudBeaconUnsubscribe = null;
   }
@@ -96,6 +95,27 @@ class BLEService {
       await BLEAdvertiser.startAdvertising(BLE_SERVICE_UUID);
       this.isAdvertising = true;
       console.log('[BLE] Advertising started:', BLE_SERVICE_UUID);
+
+      if (Platform.OS === 'android' && !BackgroundService.isRunning()) {
+        try {
+          const backgroundOptions = {
+            taskName: 'AttendanceBeacon',
+            taskTitle: 'Attendance Beacon Active',
+            taskDesc: 'Broadcasting BLE beacon signals…',
+            taskIcon: { name: 'ic_launcher', type: 'mipmap' },
+            color: '#2563EB',
+            parameters: {},
+          };
+          const notifStatus = await check(PERMISSIONS.ANDROID.POST_NOTIFICATIONS);
+          const canShowNotif = notifStatus === RESULTS.GRANTED || notifStatus === RESULTS.UNAVAILABLE;
+          if (canShowNotif) {
+            await BackgroundService.start(this._dummyBackgroundLoop.bind(this), backgroundOptions);
+            console.log('[BLE] Android background service started for beacon advertising.');
+          }
+        } catch (bgErr) {
+          console.warn('[BLE] Failed to start background service for advertising:', bgErr);
+        }
+      }
     } catch (err) {
       console.error('[BLE] Advertising failed:', err);
       throw err;
@@ -111,6 +131,13 @@ class BLEService {
       await this.stopCloudAdvertising();
       this.isAdvertising = false;
       console.log('[BLE] Advertising stopped.');
+
+      if (Platform.OS === 'android' && !this.isScanning && BackgroundService.isRunning()) {
+        try {
+          await BackgroundService.stop();
+          console.log('[BLE] Android background service stopped.');
+        } catch (_) {}
+      }
     } catch (err) {
       console.error('[BLE] Stop advertising error:', err);
     }
@@ -200,7 +227,6 @@ class BLEService {
       this.onDeviceFoundCallback = onDeviceFound;
       this.onBeaconLostCallback = onBeaconLost ?? null;
       this.lastSeenTimestamp = null;
-      this.beaconLostTimer = null;
       this.isScanning = true;
 
       this._startCloudBeaconMonitor();
@@ -241,9 +267,10 @@ class BLEService {
   async stopScanning() {
     if (!this.isScanning) return;
 
-    if (this.beaconLostTimer) {
-      clearTimeout(this.beaconLostTimer);
-      this.beaconLostTimer = null;
+
+    if (this.scanTimeout) {
+      clearTimeout(this.scanTimeout);
+      this.scanTimeout = null;
     }
     this.lastSeenTimestamp = null;
 
@@ -272,6 +299,12 @@ class BLEService {
 
     const runScanTick = async () => {
       if (!this.isScanning) return;
+
+      if (this.isCloudActive) {
+        this.lastSeenTimestamp = Date.now();
+        this.onDeviceFoundCallback?.(`cloud:${BLE_SERVICE_UUID}`, -55);
+      }
+
       await this._doScan();
 
       if (this.lastSeenTimestamp !== null) {
@@ -370,10 +403,6 @@ class BLEService {
                 console.log('[BLE] Beacon in range! RSSI:', device.rssi, 'Device:', device.id);
 
                 this.lastSeenTimestamp = Date.now();
-                if (this.beaconLostTimer) {
-                  clearTimeout(this.beaconLostTimer);
-                  this.beaconLostTimer = null;
-                }
 
                 if (this.onDeviceFoundCallback) {
                   this.onDeviceFoundCallback(device.id, device.rssi);
@@ -389,13 +418,15 @@ class BLEService {
         resolve();
       }
 
-      setTimeout(() => {
+      if (this.scanTimeout) clearTimeout(this.scanTimeout);
+      this.scanTimeout = setTimeout(() => {
         try {
-          const mgr = this.manager;
+          const mgr = this._manager; // use backing field to prevent lazy recreation
           if (mgr) {
             mgr.stopDeviceScan();
           }
         } catch (_) {}
+        this.scanTimeout = null;
         resolve();
       }, SCAN_DURATION_MS);
     });
@@ -409,27 +440,30 @@ class BLEService {
       .doc(CLOUD_BEACON_DOC_ID)
       .onSnapshot(
         (snap) => {
-          if (!snap || !snap.exists) return;
-          const data = snap.data?.();
-          if (!data?.active || data.serviceUuid !== BLE_SERVICE_UUID) return;
-
-          this.lastSeenTimestamp = Date.now();
-          if (this.beaconLostTimer) {
-            clearTimeout(this.beaconLostTimer);
-            this.beaconLostTimer = null;
+          if (!snap || !snap.exists) {
+            this.isCloudActive = false;
+            return;
           }
-
-          if (this.onDeviceFoundCallback) {
-            this.onDeviceFoundCallback(`cloud:${BLE_SERVICE_UUID}`, -55);
+          const data = typeof snap.data === 'function' ? snap.data() : (snap.data || null);
+          if (data?.active && data.serviceUuid === BLE_SERVICE_UUID) {
+            this.isCloudActive = true;
+            this.lastSeenTimestamp = Date.now();
+            if (this.onDeviceFoundCallback) {
+              this.onDeviceFoundCallback(`cloud:${BLE_SERVICE_UUID}`, -55);
+            }
+          } else {
+            this.isCloudActive = false;
           }
         },
         (err) => {
           console.warn('[BLEService] Cloud beacon monitor error:', err);
+          this.isCloudActive = false;
         },
       );
   }
 
   _stopCloudBeaconMonitor() {
+    this.isCloudActive = false;
     if (this.cloudBeaconUnsubscribe) {
       this.cloudBeaconUnsubscribe();
       this.cloudBeaconUnsubscribe = null;
@@ -479,10 +513,14 @@ class BLEService {
   }
 
   destroy() {
-    if (this.beaconLostTimer) {
-      clearTimeout(this.beaconLostTimer);
-      this.beaconLostTimer = null;
+    this.isScanning = false;
+    this._stopScanLoop();
+    if (this.scanTimeout) {
+      clearTimeout(this.scanTimeout);
+      this.scanTimeout = null;
     }
+
+
     if (this.cloudBeaconHeartbeatTimer) {
       clearInterval(this.cloudBeaconHeartbeatTimer);
       this.cloudBeaconHeartbeatTimer = null;

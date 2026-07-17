@@ -178,7 +178,7 @@ const Separator = () => <View style={styles.separator} />;
 
 // ── New Chat Modal (admin only) ───────────────────────────────────────
 
-const NewChatModal = ({ visible, employees, onSelect, onBroadcastPress, onClose }) => {
+const NewChatModal = ({ visible, employees, onSelect, onBroadcastPress, onCreateGroupPress, isAdmin, onClose }) => {
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
@@ -217,6 +217,23 @@ const NewChatModal = ({ visible, employees, onSelect, onBroadcastPress, onClose 
             </View>
             <Text style={{ fontSize: 20, color: COLORS.textMuted }}>›</Text>
           </TouchableOpacity>
+
+          {isAdmin && (
+            <TouchableOpacity
+              style={[styles.modalBroadcast, { marginTop: 2 }]}
+              onPress={() => { handleClose(); onCreateGroupPress?.(); }}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.modalBroadcastAvatar, { backgroundColor: '#EDE9FE' }]}>
+                <Text style={{ fontSize: 20 }}>📋</Text>
+              </View>
+              <View style={{ marginLeft: 12, flex: 1 }}>
+                <Text style={styles.modalItemName}>Create Announcement Group</Text>
+                <Text style={styles.modalItemSub}>Target specific departments</Text>
+              </View>
+              <Text style={{ fontSize: 20, color: COLORS.textMuted }}>›</Text>
+            </TouchableOpacity>
+          )}
 
           <View style={styles.modalDivider} />
 
@@ -286,6 +303,11 @@ export default function ConversationsScreen() {
   const [searchQuery, setSearchQuery]     = useState('');
   const [showNewChat, setShowNewChat]     = useState(false);
   const [broadcastUnread, setBroadcastUnread] = useState(0);
+  const [groups, setGroups] = useState([]);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [selectedTargetRole, setSelectedTargetRole] = useState('all');
+  const [customDept, setCustomDept] = useState('');
 
   // ── Tab badge ─────────────────────────────────────────────────────────
 
@@ -315,12 +337,13 @@ export default function ConversationsScreen() {
   useEffect(() => {
     if (isAdmin) return;
     
-    // Subscribe to both direct and broadcast unread counts
+    // Subscribe to direct, broadcast, and custom groups unread counts
     let directCount = 0;
     let broadcastCount = 0;
+    let groupsCount = 0;
 
     const updateBadge = () => {
-      const total = directCount + broadcastCount;
+      const total = directCount + broadcastCount + groupsCount;
       navigation.setOptions({ tabBarBadge: total > 0 ? total : undefined });
     };
 
@@ -335,11 +358,19 @@ export default function ConversationsScreen() {
       updateBadge();
     });
 
+    const userRole = profile?.role || 'employee';
+    const userDept = profile?.department || null;
+    const unsubGroups = ChatService.subscribeGroupsUnread(user.uid, userRole, userDept, count => {
+      groupsCount = count;
+      updateBadge();
+    });
+
     return () => {
       unsubDirect();
       unsubBroadcast();
+      unsubGroups();
     };
-  }, [isAdmin, user.uid, navigation]);
+  }, [isAdmin, user.uid, profile, navigation]);
 
   // ── Broadcast + employees + employee-side conversations ───────────────
   useEffect(() => {
@@ -348,12 +379,23 @@ export default function ConversationsScreen() {
     subs.push(ChatService.subscribeBroadcast(setBroadcastConv));
     ChatService.ensureBroadcast().catch(console.error);
 
+    // Subscribe to custom announcement groups
+    const userRole = isAdmin ? 'admin' : (profile?.role || 'employee');
+    const userDept = isAdmin ? null : (profile?.department || null);
+    subs.push(ChatService.subscribeGroups(userRole, userDept, grps => {
+      console.log('[ConvScreen] subscribeGroups fired, total:', grps.length, 'types:', grps.map(g => g.type));
+      // Filter out the main broadcast (already shown separately)
+      const customGroups = grps.filter(g => g.type === 'group');
+      console.log('[ConvScreen] custom groups after filter:', customGroups.length, customGroups.map(g => g.name));
+      setGroups(customGroups);
+    }));
+
     if (isAdmin) {
       // Load employees list (conversations subscription handled in separate effect below)
       subs.push(
         firestore()
           .collection('users')
-          .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
+          .where('role', '==', 'employee')
           .onSnapshot(
             snap => setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
             () => setEmployees([]),
@@ -476,7 +518,47 @@ export default function ConversationsScreen() {
     return items;
   }, [conversations, adminProfile, user.uid, isAdmin, searchQuery]);
 
-  // ── Navigation ────────────────────────────────────────────────────────
+  const handleCreateGroup = useCallback(async () => {
+    const name = newGroupName.trim();
+    if (!name) return;
+    try {
+      let allowedRoles = ['employee', 'counselor', 'trainer', 'marketer'];
+      let allowedDepartments = null;
+      if (selectedTargetRole === 'custom_dept') {
+        const dept = customDept.trim();
+        if (!dept) {
+          Alert.alert('Error', 'Please enter a department name.');
+          return;
+        }
+        allowedDepartments = [dept];
+      } else if (selectedTargetRole !== 'all') {
+        allowedRoles = [selectedTargetRole];
+      }
+      
+      const groupId = await ChatService.createGroup(name, allowedRoles, user.uid, allowedDepartments);
+      setShowCreateGroup(false);
+      setNewGroupName('');
+      setCustomDept('');
+      setSelectedTargetRole('all');
+      navigation.navigate('Chat', {
+        conversationId: groupId,
+        otherName: name,
+        isBroadcast: true,
+        isReadOnly: false,
+      });
+    } catch (e) {
+      console.warn(e);
+    }
+  }, [newGroupName, selectedTargetRole, customDept, user.uid, navigation]);
+
+  const handleDeleteGroup = useCallback(async (groupId) => {
+    try {
+      await ChatService.deleteGroup(groupId);
+    } catch (e) {
+      console.warn('[ConversationsScreen] deleteGroup failed:', e);
+      Alert.alert('Error', 'Failed to delete group.');
+    }
+  }, []);
 
   const openBroadcast = useCallback(() => {
     navigation.navigate('Chat', {
@@ -525,6 +607,13 @@ export default function ConversationsScreen() {
     });
   }, [navigation]);
 
+  // Filter groups by search
+  const filteredGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter(g => g.name?.toLowerCase()?.includes(q));
+  }, [groups, searchQuery]);
+
   // ── Render ────────────────────────────────────────────────────────────
 
   if (loading) {
@@ -540,6 +629,69 @@ export default function ConversationsScreen() {
     <View>
       <SectionHeader label="PINNED" />
       <BroadcastRow conv={broadcastConv} onPress={openBroadcast} isAdmin={isAdmin} unread={broadcastUnread} />
+
+      {/* Custom announcement groups */}
+      {filteredGroups.length > 0 && (
+        <>
+          <Separator />
+          <SectionHeader label="ANNOUNCEMENT GROUPS" count={filteredGroups.length} />
+          {filteredGroups.map(g => {
+            const unread = g.unreadCount?.[user.uid] || 0;
+            return (
+              <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card }}>
+                <TouchableOpacity
+                  style={[styles.row, { flex: 1 }]}
+                  onPress={() => navigation.navigate('Chat', {
+                    conversationId: g.id,
+                    otherName: g.name || 'Group',
+                    isBroadcast: true,
+                    isReadOnly: !isAdmin,
+                  })}
+                  activeOpacity={0.65}
+                >
+                  <View style={[styles.broadcastAvatar, { backgroundColor: '#EDE9FE' }]}>
+                    <Text style={{ fontSize: 22 }}>📋</Text>
+                  </View>
+                  <View style={styles.rowBody}>
+                    <View style={styles.rowTop}>
+                      <Text style={[styles.rowName, unread > 0 && styles.rowNameBold]} numberOfLines={1}>{g.name}</Text>
+                      {g.lastMessageTime ? <Text style={styles.rowTime}>{formatTime(g.lastMessageTime)}</Text> : null}
+                    </View>
+                    <View style={styles.rowBottom}>
+                      <Text style={styles.rowSnippet} numberOfLines={1}>
+                        {g.lastMessage || 'No messages yet'}
+                      </Text>
+                      {unread > 0 && (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>{unread}</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                </TouchableOpacity>
+                {isAdmin && (
+                  <TouchableOpacity
+                    style={{ padding: 16, justifyContent: 'center', alignItems: 'center' }}
+                    onPress={() => {
+                      Alert.alert(
+                        'Delete Group',
+                        `Are you sure you want to delete the group "${g.name}"? This cannot be undone.`,
+                        [
+                          { text: 'Cancel', style: 'cancel' },
+                          { text: 'Delete', style: 'destructive', onPress: () => handleDeleteGroup(g.id) }
+                        ]
+                      );
+                    }}
+                  >
+                    <Text style={{ fontSize: 18, color: '#EF4444' }}>🗑️</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            );
+          })}
+        </>
+      )}
+
       <Separator />
       <SectionHeader
         label={isAdmin ? 'EMPLOYEES' : 'DIRECT MESSAGES'}
@@ -662,8 +814,91 @@ export default function ConversationsScreen() {
         employees={employees}
         onSelect={openDirectChat}
         onBroadcastPress={openBroadcast}
+        onCreateGroupPress={() => { setShowNewChat(false); setShowCreateGroup(true); }}
+        isAdmin={isAdmin}
         onClose={() => setShowNewChat(false)}
       />
+
+      {/* ── Create Group Modal ── */}
+      <Modal visible={showCreateGroup} animationType="fade" transparent onRequestClose={() => setShowCreateGroup(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowCreateGroup(false)}>
+          <Pressable style={[styles.modalSheet, { paddingBottom: 30 }]} onPress={() => {}}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Create Announcement Group</Text>
+            <Text style={styles.modalSub}>Name your group and select target audience</Text>
+            <View style={[styles.modalSearchWrap, { marginTop: 16 }]}>
+              <TextInput
+                style={[styles.modalSearchInput, { flex: 1 }]}
+                placeholder="e.g. Trainers, Counselors..."
+                placeholderTextColor={COLORS.textMuted}
+                value={newGroupName}
+                onChangeText={setNewGroupName}
+                autoFocus
+              />
+            </View>
+
+            <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.textSecondary, marginTop: 16, marginBottom: 8 }}>Target Audience</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              {[
+                { key: 'all', label: 'All Staff' },
+                { key: 'trainer', label: 'Trainers' },
+                { key: 'counselor', label: 'Counselors' },
+                { key: 'marketer', label: 'Overseas Dept' },
+                { key: 'employee', label: 'Employees' },
+                { key: 'custom_dept', label: 'Specific Dept' }
+              ].map(opt => {
+                const isActive = selectedTargetRole === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    onPress={() => setSelectedTargetRole(opt.key)}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 20,
+                      backgroundColor: isActive ? COLORS.primary : COLORS.border,
+                      borderWidth: 1,
+                      borderColor: isActive ? COLORS.primary : 'transparent'
+                    }}
+                  >
+                    <Text style={{ color: isActive ? '#fff' : COLORS.text, fontSize: 12, fontWeight: '600' }}>
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {selectedTargetRole === 'custom_dept' && (
+              <View style={[styles.modalSearchWrap, { marginTop: 12 }]}>
+                <TextInput
+                  style={[styles.modalSearchInput, { flex: 1 }]}
+                  placeholder="Enter department name (e.g. Sales, HR)..."
+                  placeholderTextColor={COLORS.textMuted}
+                  value={customDept}
+                  onChangeText={setCustomDept}
+                />
+              </View>
+            )}
+
+            <View style={{ flexDirection: 'row', marginTop: 16, gap: 12 }}>
+              <TouchableOpacity
+                style={{ flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#F3F4F6', alignItems: 'center' }}
+                onPress={() => { setShowCreateGroup(false); setNewGroupName(''); setCustomDept(''); setSelectedTargetRole('all'); }}
+              >
+                <Text style={{ fontSize: 15, fontWeight: '600', color: COLORS.textSecondary }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: COLORS.primary, alignItems: 'center', opacity: newGroupName.trim() ? 1 : 0.5 }}
+                onPress={handleCreateGroup}
+                disabled={!newGroupName.trim()}
+              >
+                <Text style={{ fontSize: 15, fontWeight: '600', color: '#FFF' }}>Create</Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }

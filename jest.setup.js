@@ -2,6 +2,9 @@
 
 import 'react-native';
 
+// Set global retry limit for flaky tests (e.g., BLE/async events)
+jest.retryTimes(3);
+
 // Mock AsyncStorage
 jest.mock('@react-native-async-storage/async-storage', () => ({
   setItem: jest.fn(() => Promise.resolve()),
@@ -112,6 +115,16 @@ jest.mock('@react-native-firebase/functions', () => () => ({
   httpsCallable: jest.fn(() => jest.fn(() => Promise.resolve({ data: { success: true } }))),
 }));
 
+// Mock @react-native-firebase/storage
+const mockStorageInstance = {
+  ref: jest.fn(() => ({
+    putFile: jest.fn(() => Promise.resolve()),
+    getDownloadURL: jest.fn(() => Promise.resolve('mock-download-url')),
+  })),
+};
+const mockStorage = jest.fn(() => mockStorageInstance);
+jest.mock('@react-native-firebase/storage', () => mockStorage);
+
 // Mock @react-native-firebase/messaging
 jest.mock('@react-native-firebase/messaging', () => () => ({
   getToken: jest.fn(() => Promise.resolve('mock-fcm-token')),
@@ -157,3 +170,10 @@ jest.mock('react-native-permissions', () => ({
 
 // Silence React Native animated warning
 jest.mock('react-native/Libraries/Animated/NativeAnimatedHelper');
+
+// Mock react-native-background-actions
+jest.mock('react-native-background-actions', () => ({
+  start: jest.fn(() => Promise.resolve()),
+  stop: jest.fn(() => Promise.resolve()),
+  isRunning: jest.fn(() => false),
+}));

@@ -14,7 +14,7 @@
     "ios": {
       "bundleIdentifier": "com.ambrits.attendance",
       "supportsTablet": false,
-      "buildNumber": "24",
+      "buildNumber": "25",
       "entitlements": {
         "aps-environment": "production"
       },
@@ -67,7 +67,7 @@
     },
     "android": {
       "package": "com.ambrits.attendance",
-      "versionCode": 22,
+      "versionCode": 23,
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/logo.png",
         "backgroundColor": "#004AAD"

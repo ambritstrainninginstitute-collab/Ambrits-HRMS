@@ -119,7 +119,7 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
-  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule, hikvisionId }) => {
     const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY;
     if (!API_KEY) {
       throw new Error('Missing VITE_FIREBASE_API_KEY environment variable.');
@@ -161,6 +161,7 @@ export const AuthProvider = ({ children }) => {
       department:   department?.trim() || null,
       fcmToken:     null,
       workSchedule: workSchedule ?? { useCustomSchedule: false },
+      hikvisionId:  hikvisionId?.trim() || null,
       createdAt:    serverTimestamp(),
     });
   };

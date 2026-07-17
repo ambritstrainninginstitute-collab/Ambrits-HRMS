@@ -18,6 +18,7 @@ import AttendanceService from '../../services/AttendanceService';
 import { useAuth } from '../../context/AuthContext';
 import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
 import { formatDate, getInitials, workStatusDot, getTodayKey, validatePassword } from '../../utils/helpers';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const STATUS_FILTERS = [
   { key: 'all',           label: 'All' },
@@ -29,6 +30,7 @@ const STATUS_FILTERS = [
   { key: 'offline',       label: 'Offline' },
   { key: 'present_today', label: 'Present Today' },
   { key: 'late_today',    label: 'Late Today' },
+  { key: 'wfh',           label: 'WFH Access' },
 ];
 
 const AVATAR_COLORS = [
@@ -117,10 +119,13 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
   const [useCustomSched, setUseCustomSched]   = useState(false);
   const [schStartHour,   setSchStartHour]     = useState('9');
   const [schStartMin,    setSchStartMin]      = useState('0');
-  const [schEndHour,     setSchEndHour]       = useState('18');
+  const [schStartAmPm,   setSchStartAmPm]     = useState('AM');
+  const [schEndHour,     setSchEndHour]       = useState('6');
   const [schEndMin,      setSchEndMin]        = useState('0');
+  const [schEndAmPm,     setSchEndAmPm]       = useState('PM');
   const [schGrace,       setSchGrace]         = useState(15);
   const [schMinHours,    setSchMinHours]      = useState(8);
+  const [allowWFH,       setAllowWFH]         = useState(false);
 
   const isAdmin = role === ROLES.ADMIN;
 
@@ -129,9 +134,10 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
     setPhone(''); setJobTitle(''); setDept('');
     setShowPassword(false); setShowConfirm(false);
     setUseCustomSched(false);
-    setSchStartHour('9'); setSchStartMin('0');
-    setSchEndHour('18'); setSchEndMin('0');
+    setSchStartHour('9'); setSchStartMin('0'); setSchStartAmPm('AM');
+    setSchEndHour('6'); setSchEndMin('0'); setSchEndAmPm('PM');
     setSchGrace(15); setSchMinHours(8);
+    setAllowWFH(false);
   };
 
   const handleClose = () => { reset(); onClose(); };
@@ -157,14 +163,24 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
     // Validate custom schedule if enabled
     let workSchedule = { useCustomSchedule: false };
     if (!isAdmin && useCustomSched) {
-      const sh = parseInt(schStartHour, 10);
+      const shVal = parseInt(schStartHour, 10);
       const sm = parseInt(schStartMin,  10);
-      const eh = parseInt(schEndHour,   10);
+      const ehVal = parseInt(schEndHour,   10);
       const em = parseInt(schEndMin,    10);
-      if (isNaN(sh) || sh < 0 || sh > 23) { Alert.alert('Invalid Schedule', 'Start hour must be 0–23.'); return; }
+      
+      if (isNaN(shVal) || shVal < 1 || shVal > 12) { Alert.alert('Invalid Schedule', 'Start hour must be 1–12.'); return; }
       if (isNaN(sm) || sm < 0 || sm > 59) { Alert.alert('Invalid Schedule', 'Start minute must be 0–59.'); return; }
-      if (isNaN(eh) || eh < 0 || eh > 23) { Alert.alert('Invalid Schedule', 'End hour must be 0–23.'); return; }
+      if (isNaN(ehVal) || ehVal < 1 || ehVal > 12) { Alert.alert('Invalid Schedule', 'End hour must be 1–12.'); return; }
       if (isNaN(em) || em < 0 || em > 59) { Alert.alert('Invalid Schedule', 'End minute must be 0–59.'); return; }
+      
+      let sh = shVal;
+      if (schStartAmPm === 'PM' && shVal < 12) sh += 12;
+      if (schStartAmPm === 'AM' && shVal === 12) sh = 0;
+
+      let eh = ehVal;
+      if (schEndAmPm === 'PM' && ehVal < 12) eh += 12;
+      if (schEndAmPm === 'AM' && ehVal === 12) eh = 0;
+      
       if (sh * 60 + sm >= eh * 60 + em)   { Alert.alert('Invalid Schedule', 'Start time must be before end time.'); return; }
       workSchedule = {
         useCustomSchedule: true,
@@ -177,11 +193,12 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
 
     setLoading(true);
     try {
-      await adminCreateUser({ name, email, password, phone, jobTitle, department, role, workSchedule });
+      await adminCreateUser({ name, email, password, phone, jobTitle, department, role, workSchedule, allowWFH });
       reset();
       onSuccess(role);
     } catch (err) {
-      Alert.alert('Registration Failed', err.message);
+      console.error(err);
+      Alert.alert('Registration Failed', getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -318,10 +335,31 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
               {!isAdmin && (
                 <>
                   <View style={[styles.sectionLabel, { marginTop: 8 }]}>
+                    <Text style={styles.sectionLabelTxt}>WFH ACCESS</Text>
+                  </View>
+
+                  <TouchableOpacity
+                    style={regSchedStyles.toggleRow}
+                    onPress={() => setAllowWFH(v => !v)}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={regSchedStyles.toggleLabel}>Allow Work From Home (WFH)</Text>
+                      <Text style={regSchedStyles.toggleSub}>
+                        {allowWFH
+                          ? 'Employee can check-in remotely'
+                          : 'Requires office beacon range'}
+                      </Text>
+                    </View>
+                    <View style={[regSchedStyles.pill, allowWFH && regSchedStyles.pillOn]}>
+                      <View style={[regSchedStyles.thumb, allowWFH && regSchedStyles.thumbOn]} />
+                    </View>
+                  </TouchableOpacity>
+
+                  <View style={[styles.sectionLabel, { marginTop: 8 }]}>
                     <Text style={styles.sectionLabelTxt}>WORK SCHEDULE</Text>
                   </View>
 
-                  {/* Toggle row */}
                   <TouchableOpacity
                     style={regSchedStyles.toggleRow}
                     onPress={() => setUseCustomSched(v => !v)}
@@ -346,7 +384,7 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
                       <Text style={regSchedStyles.timeLabel}>Shift Start Time</Text>
                       <View style={regSchedStyles.timeRow}>
                         <View style={regSchedStyles.timeField}>
-                          <Text style={regSchedStyles.timeFieldLbl}>Hour (0–23)</Text>
+                          <Text style={regSchedStyles.timeFieldLbl}>Hour (1–12)</Text>
                           <TextInput
                             style={regSchedStyles.timeInput}
                             value={schStartHour}
@@ -370,8 +408,21 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
                             placeholderTextColor={COLORS.textMuted}
                           />
                         </View>
+                        
+                        <TouchableOpacity
+                          style={[
+                            regSchedStyles.timeInput,
+                            { justifyContent: 'center', paddingHorizontal: 10, minWidth: 54, height: 48, borderColor: COLORS.primary, backgroundColor: schStartAmPm === 'AM' ? '#E0F2FE' : '#FEE2E2' }
+                          ]}
+                          onPress={() => setSchStartAmPm(v => v === 'AM' ? 'PM' : 'AM')}
+                        >
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: schStartAmPm === 'AM' ? '#0369A1' : '#B91C1C', textAlign: 'center' }}>
+                            {schStartAmPm}
+                          </Text>
+                        </TouchableOpacity>
+
                         <Text style={regSchedStyles.timePreview}>
-                          {`${padH(schStartHour)}:${padH(schStartMin)}`}
+                          {`${padH(schStartHour)}:${padH(schStartMin)} ${schStartAmPm}`}
                         </Text>
                       </View>
 
@@ -379,14 +430,14 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
                       <Text style={regSchedStyles.timeLabel}>Shift End Time</Text>
                       <View style={regSchedStyles.timeRow}>
                         <View style={regSchedStyles.timeField}>
-                          <Text style={regSchedStyles.timeFieldLbl}>Hour (0–23)</Text>
+                          <Text style={regSchedStyles.timeFieldLbl}>Hour (1–12)</Text>
                           <TextInput
                             style={regSchedStyles.timeInput}
                             value={schEndHour}
                             onChangeText={setSchEndHour}
                             keyboardType="number-pad"
                             maxLength={2}
-                            placeholder="18"
+                            placeholder="6"
                             placeholderTextColor={COLORS.textMuted}
                           />
                         </View>
@@ -403,8 +454,21 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
                             placeholderTextColor={COLORS.textMuted}
                           />
                         </View>
+
+                        <TouchableOpacity
+                          style={[
+                            regSchedStyles.timeInput,
+                            { justifyContent: 'center', paddingHorizontal: 10, minWidth: 54, height: 48, borderColor: COLORS.primary, backgroundColor: schEndAmPm === 'AM' ? '#E0F2FE' : '#FEE2E2' }
+                          ]}
+                          onPress={() => setSchEndAmPm(v => v === 'AM' ? 'PM' : 'AM')}
+                        >
+                          <Text style={{ fontSize: 14, fontWeight: '800', color: schEndAmPm === 'AM' ? '#0369A1' : '#B91C1C', textAlign: 'center' }}>
+                            {schEndAmPm}
+                          </Text>
+                        </TouchableOpacity>
+
                         <Text style={regSchedStyles.timePreview}>
-                          {`${padH(schEndHour)}:${padH(schEndMin)}`}
+                          {`${padH(schEndHour)}:${padH(schEndMin)} ${schEndAmPm}`}
                         </Text>
                       </View>
 
@@ -497,11 +561,25 @@ const EmployeeManagement = () => {
 
   const statsSummary = useMemo(() => {
     const total   = employees.length;
-    const working = employees.filter(e => e.currentStatus === 'working').length;
-    const breaks  = employees.filter(e => e.currentStatus === 'on_break').length;
-    const offline = employees.filter(e => !e.currentStatus || e.currentStatus === 'offline').length;
+    let working = 0;
+    let breaks = 0;
+    let offline = 0;
+
+    employees.forEach(e => {
+      const todayRec = todayAttendance[e.id];
+      if (!todayRec) {
+        offline++;
+      } else if (todayRec.checkOutTime) {
+        offline++;
+      } else if (todayRec.workStatus === 'on_break' || todayRec.workStatus === 'break') {
+        breaks++;
+      } else {
+        working++;
+      }
+    });
+
     return { total, working, breaks, offline };
-  }, [employees]);
+  }, [employees, todayAttendance]);
 
   useEffect(() => {
     if (route.params?.initialFilter !== undefined) {
@@ -530,7 +608,7 @@ const EmployeeManagement = () => {
   useEffect(() => {
     const unsub = AttendanceService.subscribeToDate(getTodayKey(), (records) => {
       const map = {};
-      records.forEach(r => { if (r.employeeId) map[r.employeeId] = r.status; });
+      records.forEach(r => { if (r.employeeId) map[r.employeeId] = r; });
       setTodayAttendance(map);
     });
     return () => unsub();
@@ -547,9 +625,26 @@ const EmployeeManagement = () => {
       : employees;
 
     if (statusFilter === 'present_today') {
-      list = list.filter(e => todayAttendance[e.id] === 'present');
+      list = list.filter(e => todayAttendance[e.id] && (todayAttendance[e.id].status === 'present' || todayAttendance[e.id].status === 'late'));
     } else if (statusFilter === 'late_today') {
-      list = list.filter(e => todayAttendance[e.id] === 'late');
+      list = list.filter(e => todayAttendance[e.id] && todayAttendance[e.id].status === 'late');
+    } else if (statusFilter === 'wfh') {
+      list = list.filter(e => e.allowWFH === true);
+    } else if (statusFilter === 'working') {
+      list = list.filter(e => {
+        const tr = todayAttendance[e.id];
+        return tr && !tr.checkOutTime && tr.workStatus !== 'on_break' && tr.workStatus !== 'break';
+      });
+    } else if (statusFilter === 'on_break') {
+      list = list.filter(e => {
+        const tr = todayAttendance[e.id];
+        return tr && !tr.checkOutTime && (tr.workStatus === 'on_break' || tr.workStatus === 'break');
+      });
+    } else if (statusFilter === 'offline') {
+      list = list.filter(e => {
+        const tr = todayAttendance[e.id];
+        return !tr || !!tr.checkOutTime;
+      });
     } else if (statusFilter !== 'all') {
       list = list.filter(e => (e.currentStatus ?? 'offline') === statusFilter);
     }
@@ -574,7 +669,8 @@ const EmployeeManagement = () => {
             try {
               await firestore().collection(COLLECTIONS.USERS).doc(employee.id).delete();
             } catch (err) {
-              Alert.alert('Error', err?.message ?? 'Could not remove employee.');
+              console.error(err);
+              Alert.alert('Error', getSafeErrorMessage(err));
             }
           },
         },
@@ -604,7 +700,16 @@ const EmployeeManagement = () => {
     const joinDate  = item.createdAt
       ? formatDate(item.createdAt.toDate?.().toISOString().slice(0, 10) ?? '')
       : null;
-    const statusDot = item.currentStatus ? workStatusDot(item.currentStatus) : '⚫';
+    const todayRec = todayAttendance[item.id];
+    let displayStatus = 'offline';
+    if (todayRec && !todayRec.checkOutTime) {
+      if (todayRec.workStatus === 'on_break' || todayRec.workStatus === 'break') {
+        displayStatus = 'on_break';
+      } else {
+        displayStatus = 'working';
+      }
+    }
+    const statusDot = workStatusDot(displayStatus);
 
     return (
       <TouchableOpacity
@@ -624,8 +729,13 @@ const EmployeeManagement = () => {
             <Text style={styles.statusDot}>{statusDot}</Text>
             <Text style={styles.name} numberOfLines={1}>{item.name ?? '—'}</Text>
             <View style={styles.roleBadge}>
-              <Text style={styles.roleTxt}>Employee</Text>
+              <Text style={styles.roleTxt}>{item.role ?? 'Employee'}</Text>
             </View>
+            {item.allowWFH === true && (
+              <View style={[styles.roleBadge, { backgroundColor: '#CCFBF1', marginLeft: 6 }]}>
+                <Text style={[styles.roleTxt, { color: '#0F766E' }]}>🏡 WFH</Text>
+              </View>
+            )}
           </View>
           <Text style={styles.meta} numberOfLines={1}>
             ID: {item.employeeId ?? '—'}  ·  {item.email ?? '—'}
@@ -662,18 +772,8 @@ const EmployeeManagement = () => {
                 <TouchableOpacity
                   style={[styles.pickerItem, isActive && styles.pickerItemActive]}
                   onPress={() => {
-                    if (item.key === 'All') {
-                      setSelectedDepts(['All']);
-                    } else {
-                      let next = selectedDepts.filter(k => k !== 'All');
-                      if (next.includes(item.key)) {
-                        next = next.filter(k => k !== item.key);
-                      } else {
-                        next.push(item.key);
-                      }
-                      if (next.length === 0) next = ['All'];
-                      setSelectedDepts(next);
-                    }
+                    setSelectedDepts([item.key]);
+                    setDeptPickerOpen(false);
                   }}
                 >
                   <Text style={[styles.pickerItemTxt, isActive && styles.pickerItemTxtActive]}>{item.label}</Text>

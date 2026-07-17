@@ -38,32 +38,35 @@ export const AuthProvider = ({ children }) => {
         // listener's lifetime. Used to decide if an error should clear state.
         let profileEverLoaded = false;
 
+        // Set the timeout BEFORE subscribing to onSnapshot to guarantee loading completes
+        timeoutRef.current = setTimeout(() => {
+          timeoutRef.current = null;
+          if (!profileEverLoaded) {
+            setProfile(null);
+            setLoading(false);
+          }
+        }, 15000); // 15 seconds fallback timeout
+
         profileUnsubRef.current = firestore()
           .collection(COLLECTIONS.USERS)
           .doc(firebaseUser.uid)
           .onSnapshot((doc) => {
             if (doc.exists) {
-              // Profile found — clear timeout and finish loading
-              if (timeoutRef.current) clearTimeout(timeoutRef.current);
+              if (timeoutRef.current) {
+                clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
+              }
               profileEverLoaded = true;
               setProfile({ id: doc.id, ...doc.data() });
               setLoading(false);
-            } else {
-              // Doc not yet written (e.g. registration write in-flight).
-              // Wait up to 10 seconds for it to appear before giving up.
-              if (timeoutRef.current) return; // already waiting
-              timeoutRef.current = setTimeout(() => {
-                timeoutRef.current = null;
-                setProfile(null);
-                setLoading(false);
-              }, 10000);
             }
           }, (_err) => {
             // Firestore error (network blip, rules denial, etc.).
-            // If the profile was already loaded successfully, don't wipe it —
-            // a transient error should not log the user out of an active
-            // session. Only clear state on the initial load failure.
             if (!profileEverLoaded) {
+              if (timeoutRef.current) {
+                clearTimeout(timeoutRef.current);
+                timeoutRef.current = null;
+              }
               setProfile(null);
               setLoading(false);
             }
@@ -143,13 +146,13 @@ export const AuthProvider = ({ children }) => {
   // Creates a new user account without signing out the current admin.
   // Uses the Firebase Auth REST API so the client session is unaffected.
   // NOTE: For production, consider using Cloud Functions on backend to avoid API key exposure.
-  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule }) => {
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule, allowWFH }) => {
     // SECURITY: API key should be stored in environment variables or Cloud Function backend.
     // For development, this key is restricted to Sign Up only in Firebase console.
     const API_KEY = auth().app.options.apiKey || 
                     (Platform.OS === 'ios' 
-                      ? 'AIzaSyDc7XUJu92rmpK6wr9ONoSd4ihtCJXL9E8' 
-                      : 'AIzaSyBjXq4PxsaNrRskfsKHBmwlbwnnyUSqSDU');
+                      ? process.env.EXPO_PUBLIC_FIREBASE_API_KEY_IOS 
+                      : process.env.EXPO_PUBLIC_FIREBASE_API_KEY_ANDROID);
     if (!API_KEY) {
       throw new Error('Missing Firebase API Key.');
     }
@@ -169,7 +172,7 @@ export const AuthProvider = ({ children }) => {
     const uid = data.localId;
 
     let resolvedEmployeeId = employeeId?.trim().toUpperCase() || null;
-    if (!resolvedEmployeeId && role === ROLES.EMPLOYEE) {
+    if (!resolvedEmployeeId && role !== ROLES.ADMIN) {
       const counterRef = firestore().collection('config').doc('employeeCounter');
       await firestore().runTransaction(async (tx) => {
         const counterDoc = await tx.get(counterRef);
@@ -189,6 +192,7 @@ export const AuthProvider = ({ children }) => {
       jobTitle: jobTitle?.trim() || null,
       department: department?.trim() || null,
       fcmToken: null,
+      allowWFH: allowWFH ?? false,
       // Persist the work schedule chosen during registration.
       // For admins this is always { useCustomSchedule: false } (they don't
       // have attendance records). For employees the admin may have set a
@@ -197,8 +201,10 @@ export const AuthProvider = ({ children }) => {
       createdAt: firestore.FieldValue.serverTimestamp(),
     });
 
-    // ── Synchronize with AmbritsMain (Web project) ──
-    const WEB_API_KEY = 'AIzaSyCK4cDL_X6auBAPTYUK5PoKNPBU_62mRi8';
+    const WEB_API_KEY = process.env.EXPO_PUBLIC_WEB_API_KEY;
+    if (!WEB_API_KEY) {
+      throw new Error('Missing EXPO_PUBLIC_WEB_API_KEY environment variable.');
+    }
     const WEB_PROJECT_ID = 'ambrits-training-hub';
     
     let webUid = null;

@@ -23,6 +23,9 @@ jest.mock('firebase-functions/v2/firestore', () => ({
     updatedHandler = handler;
     return handler;
   }),
+  onDocumentDeleted: jest.fn((path, handler) => {
+    return handler;
+  }),
 }));
 
 jest.mock('firebase-functions/v2/database', () => ({

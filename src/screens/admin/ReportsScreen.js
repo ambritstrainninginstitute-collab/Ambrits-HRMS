@@ -784,11 +784,11 @@ const ReportsScreen = () => {
       <PickerModal
         visible={deptPickerOpen}
         onClose={() => setDeptPickerOpen(false)}
-        onSelect={setSelectedDepts}
+        onSelect={(val) => setSelectedDepts([val])}
         options={availableDepts.map(d => ({ key: d, label: d }))}
         title="Filter by Department"
-        selectedKeys={selectedDepts}
-        multi={true}
+        selectedKeys={selectedDepts[0]}
+        multi={false}
       />
 
       {/* Records */}

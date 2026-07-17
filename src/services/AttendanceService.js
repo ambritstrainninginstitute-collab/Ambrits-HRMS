@@ -45,7 +45,7 @@ class AttendanceService {
    *                                   per-user office schedule overrides apply.
    *                                   Falls back to global settings when null.
    */
-  async markCheckIn(employeeId, employeeName, beaconDeviceId, rssi, userProfile = null) {
+  async markCheckIn(employeeId, employeeName, beaconDeviceId, rssi, userProfile = null, isWfh = false, localDeviceId = null) {
     const dateKey = getTodayKey();
     const ref = attendanceRef(dateKey);
     const nowISO = new Date().toISOString();
@@ -69,6 +69,10 @@ class AttendanceService {
       ? ATTENDANCE_STATUS.LATE
       : ATTENDANCE_STATUS.PRESENT;
 
+    const deviceMismatch = userProfile?.authorizedDeviceId 
+      ? (localDeviceId !== null && localDeviceId !== userProfile.authorizedDeviceId)
+      : false;
+
     const record = {
       employeeId,
       employeeName,
@@ -81,6 +85,9 @@ class AttendanceService {
       date:           dateKey,
       sessions:       [{ checkInTime: nowISO, checkOutTime: null }],
       statusHistory:  [{ status: 'working', timestamp: nowISO }],
+      wfh:            isWfh,
+      deviceMismatch,
+      checkInDeviceId: localDeviceId ?? null,
     };
 
     await ref.add(record);
@@ -115,6 +122,16 @@ class AttendanceService {
         ? `${employeeName} checked in ${lateByMins} min late`
         : `${employeeName} has checked in`,
     }).catch(err => console.warn('[AttendanceService] check-in alert:', err));
+
+    if (deviceMismatch) {
+      LeaveService.createAdminAlert({
+        type:         'device_change',
+        employeeId,
+        employeeName,
+        date:         dateKey,
+        message:      `🚨 DEVICE CHANGE FLAGGED: ${employeeName} checked in from a different device!`,
+      }).catch(err => console.warn('[AttendanceService] device mismatch alert:', err));
+    }
 
     console.log('[Attendance] Checked in:', employeeId, status);
     return { alreadyCheckedIn: false, record };
@@ -402,12 +419,22 @@ class AttendanceService {
    * @param {string} claimedCheckoutTime  ISO string of the time they claim to have left
    */
   async submitMissedCheckoutReason(employeeId, dateKey, recordId, reason, claimedCheckoutTime) {
+    if (typeof reason !== 'string' || reason.trim().length === 0) {
+      throw new Error('Reason must be a non-empty string.');
+    }
+    if (reason.length > 500) {
+      throw new Error('Reason must be 500 characters or less.');
+    }
+    if (typeof claimedCheckoutTime !== 'string' || Number.isNaN(Date.parse(claimedCheckoutTime))) {
+      throw new Error('Invalid claimed checkout time format.');
+    }
+    const cleanReason = reason.trim();
     const submittedAt = new Date().toISOString();
     const ref = attendanceRef(dateKey).doc(recordId);
 
     await ref.update({
       missedCheckout: {
-        reason,
+        reason: cleanReason,
         claimedCheckoutTime,
         submittedAt,
         status: 'pending_admin',
@@ -890,6 +917,18 @@ class AttendanceService {
     const map = {};
     results.forEach(({ dateKey, records }) => { map[dateKey] = records; });
     return map;
+  }
+
+  async resolveDeviceMismatch(record, dateKey) {
+    if (!record?.employeeId || !record?.checkInDeviceId) throw new Error('Missing device info.');
+    await firestore().collection('users').doc(record.employeeId).update({ authorizedDeviceId: record.checkInDeviceId });
+    await firestore().collection('attendance').doc(dateKey).collection('records').doc(record.id).update({ deviceMismatch: false });
+    const alerts = await firestore().collection('adminAlerts').where('employeeId', '==', record.employeeId).where('type', '==', 'device_change').where('read', '==', false).get();
+    if (!alerts.empty) {
+      const batch = firestore().batch();
+      alerts.docs.forEach(doc => batch.update(doc.ref, { read: true }));
+      await batch.commit();
+    }
   }
 
   /** @private Fetch office settings (for admin re-check, where SettingsService may be ready) */

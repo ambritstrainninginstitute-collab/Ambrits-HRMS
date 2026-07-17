@@ -1120,17 +1120,15 @@ describe('BLEService — isBeaconInRange logic', () => {
     expect(BLEService.isBeaconInRange()).toBe(true);
   });
 
-  test('scanning + seen > 13s ago → isBeaconInRange = false (stale)', () => {
+  test('scanning + seen > 34s ago → isBeaconInRange = false (stale)', () => {
     BLEService.isScanning = true;
-    BLEService.lastSeenTimestamp = Date.now() - 14000; // 14s ago
+    BLEService.lastSeenTimestamp = Date.now() - 35000; // 35s ago
     expect(BLEService.isBeaconInRange()).toBe(false);
   });
 
   test('destroy clears all timers', () => {
-    BLEService.beaconLostTimer = setTimeout(() => {}, 99999);
     BLEService.cloudBeaconHeartbeatTimer = setInterval(() => {}, 99999);
     BLEService.destroy();
-    expect(BLEService.beaconLostTimer).toBeNull();
     expect(BLEService.cloudBeaconHeartbeatTimer).toBeNull();
   });
 
@@ -1245,9 +1243,9 @@ describe('AttendanceService.adminForceCheckoutSelected', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 
 describe('Constants integrity', () => {
-  test('RSSI_THRESHOLD is -70', () => {
+  test('RSSI_THRESHOLD is -100', () => {
     const { RSSI_THRESHOLD } = require('../src/utils/constants');
-    expect(RSSI_THRESHOLD).toBe(-70);
+    expect(RSSI_THRESHOLD).toBe(-100);
   });
 
   test('BLE_SERVICE_UUID is valid UUID format', () => {

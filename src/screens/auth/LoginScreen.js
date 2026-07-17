@@ -6,6 +6,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const LoginScreen = () => {
   const { login, resetPassword } = useAuth();
@@ -29,7 +30,8 @@ const LoginScreen = () => {
     try {
       await login(email.trim().toLowerCase(), password);
     } catch (err) {
-      Alert.alert('Login failed', err.message);
+      console.error(err);
+      Alert.alert('Login failed', getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -51,7 +53,8 @@ const LoginScreen = () => {
       await resetPassword(fpEmail.trim());
       setFpSent(true);
     } catch (err) {
-      Alert.alert('Error', err.message);
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       setFpLoading(false);
     }

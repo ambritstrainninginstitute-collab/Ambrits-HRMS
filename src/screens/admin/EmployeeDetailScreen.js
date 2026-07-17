@@ -14,7 +14,7 @@ import {
   TouchableOpacity, ActivityIndicator,
   Modal, TextInput, Alert, ScrollView,
   KeyboardAvoidingView, Platform, Animated, LayoutAnimation, UIManager,
-  Dimensions,
+  Dimensions, Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -22,6 +22,7 @@ import { BarChart } from 'react-native-gifted-charts';
 
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
+import LeaveService from '../../services/LeaveService';
 import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { COLLECTIONS, ROLES, COLORS } from '../../utils/constants';
@@ -37,6 +38,7 @@ import {
   statusBgColor as getStatusBgColor,
   getInitials,
 } from '../../utils/helpers';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -426,7 +428,8 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
       });
       onClose();
     } catch (err) {
-      Alert.alert('Save Failed', err.message);
+      console.error(err);
+      Alert.alert('Save Failed', getSafeErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -649,7 +652,8 @@ const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
       });
       onClose();
     } catch (err) {
-      Alert.alert('Update Failed', err.message);
+      console.error(err);
+      Alert.alert('Update Failed', getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -772,6 +776,7 @@ const EmployeeDetailScreen = () => {
 
   const [employeeProfile, setEmployeeProfile] = useState(employeeData);
   const [records, setRecords]       = useState([]);
+  const [leaves, setLeaves]         = useState([]);
   const [loading, setLoading]       = useState(true);
   const [expandedId, setExpandedId] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -847,7 +852,12 @@ const EmployeeDetailScreen = () => {
       setLoading(false);
     });
 
-    return () => { unsubToday(); unsubHistory(); };
+    // Real-time subscription for employee leaves
+    const unsubLeaves = LeaveService.subscribeEmployeeLeaves(employeeId, (data) => {
+      setLeaves(data);
+    });
+
+    return () => { unsubToday(); unsubHistory(); unsubLeaves(); };
   }, [employeeId]);
 
   // ── Handle initialDate from params (navigation from Alert) ───────
@@ -888,9 +898,61 @@ const EmployeeDetailScreen = () => {
 
   const monthlyStats = useMemo(() => {
     const total   = records.length;
-    const present = records.filter(r => r.status === 'present').length;
-    const late    = records.filter(r => r.status === 'late').length;
-    const rate    = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+    const presentOnly = records.filter(r => r.status === 'present').length;
+    const lateCount   = records.filter(r => r.status === 'late').length;
+    const presentTotal = presentOnly + lateCount;
+    
+    // Leaves calculation
+    const leavesCount = leaves.reduce((sum, l) => sum + (l.daysRequested || 0), 0);
+    
+    // Absent calculation: check last 30 calendar days
+    let absentCount = 0;
+    let workingDaysCount = 0;
+    const today = new Date();
+    for (let i = 0; i < 30; i++) {
+      const d = new Date();
+      d.setDate(today.getDate() - i);
+      // Skip weekends
+      if (d.getDay() === 0 || d.getDay() === 6) continue;
+      
+      workingDaysCount++;
+      const dateStr = d.toISOString().slice(0, 10);
+      
+      // Check if they checked in on this day
+      const hasRecord = records.some(r => r.date === dateStr && (r.status === 'present' || r.status === 'late'));
+      if (hasRecord) continue;
+      
+      // Check if they were on approved leave on this day
+      const isOnLeave = leaves.some(l => {
+        const start = l.startDate ?? l.date;
+        const end = l.endDate ?? l.date ?? l.startDate;
+        return start && end && dateStr >= start && dateStr <= end;
+      });
+      if (isOnLeave) continue;
+      
+      absentCount++;
+    }
+    
+    // Late arrival time analysis
+    const lateRecords = records.filter(r => r.status === 'late' && r.checkInTime);
+    const startH = globalSettings?.startHour ?? 9;
+    const startM = globalSettings?.startMinute ?? 0;
+    
+    let totalLateMins = 0;
+    lateRecords.forEach(r => {
+      const checkIn = r.checkInTime?.toDate ? r.checkInTime.toDate() : new Date(r.checkInTime);
+      const checkInMinutes = checkIn.getHours() * 60 + checkIn.getMinutes();
+      const startMinutes = startH * 60 + startM;
+      if (checkInMinutes > startMinutes) {
+        totalLateMins += (checkInMinutes - startMinutes);
+      }
+    });
+    const avgLateMins = lateRecords.length > 0 ? Math.round(totalLateMins / lateRecords.length) : 0;
+    
+    // Attendance rate based on actual expected working days (weekdays minus leaves)
+    const expectedWorkingDays = Math.max(1, workingDaysCount - leavesCount);
+    const rate = Math.min(100, Math.max(0, Math.round((presentTotal / expectedWorkingDays) * 100)));
+    
     const durations = records
       .filter(r => r.checkInTime && r.checkOutTime)
       .map(r => {
@@ -917,8 +979,8 @@ const EmployeeDetailScreen = () => {
       };
     });
 
-    return { total, present, late, rate, avgHours, barData };
-  }, [records]);
+    return { total, present: presentTotal, late: lateCount, rate, avgHours, barData, absent: absentCount, leavesCount, avgLateMins };
+  }, [records, leaves, globalSettings]);
 
   const bgColor  = avatarColor(employeeName ?? '');
   const initials = getInitials(employeeName ?? '');
@@ -979,7 +1041,8 @@ const EmployeeDetailScreen = () => {
           : 'Checkout time has been corrected and recorded.',
       );
     } catch (err) {
-      Alert.alert('Error', err.message);
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       setVerifying(false);
     }
@@ -1408,6 +1471,82 @@ const EmployeeDetailScreen = () => {
                       })()}
                     </View>
                   )}
+
+                   {/* WFH Access Section (Admin only) */}
+                  {isAdmin && employeeProfile?.role !== ROLES.ADMIN && (
+                    <View style={[styles.detailSection, { marginTop: 12 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.sectionHeading}>WFH Access Control</Text>
+                          <Text style={{ fontSize: 13, color: COLORS.textSecondary, marginTop: 4 }}>
+                            {employeeProfile?.allowWFH
+                              ? 'Allow WFH check-ins (remotely)'
+                              : 'Requires office beacon range to check-in'}
+                          </Text>
+                        </View>
+                        <Switch
+                          value={employeeProfile?.allowWFH === true}
+                          onValueChange={async (val) => {
+                            try {
+                              await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                allowWFH: val
+                              });
+                              setEmployeeProfile(prev => ({ ...prev, allowWFH: val }));
+                            } catch (err) {
+                              console.error(err);
+                              Alert.alert('Error', getSafeErrorMessage(err));
+                            }
+                          }}
+                          trackColor={{ false: '#CBD5E1', true: '#99F6E4' }}
+                          thumbColor={employeeProfile?.allowWFH ? '#0D9488' : '#64748B'}
+                        />
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Device Control (Admin only) */}
+                  {isAdmin && employeeProfile?.role !== ROLES.ADMIN && (
+                    <View style={[styles.detailSection, { marginTop: 12 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.sectionHeading}>Device Binding</Text>
+                          <Text style={{ fontSize: 13, color: COLORS.textSecondary, marginTop: 4 }}>
+                            {employeeProfile?.authorizedDeviceId
+                              ? `Bound to device: ${employeeProfile.authorizedDeviceId.slice(0, 8)}...`
+                              : 'No device bound yet (binds on next check-in)'}
+                          </Text>
+                        </View>
+                        {employeeProfile?.authorizedDeviceId ? (
+                          <TouchableOpacity
+                            onPress={async () => {
+                              try {
+                                await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                  authorizedDeviceId: firestore.FieldValue.delete()
+                                });
+                                setEmployeeProfile(prev => {
+                                  const next = { ...prev };
+                                  delete next.authorizedDeviceId;
+                                  return next;
+                                });
+                                Alert.alert('Success', 'Device binding reset successfully!');
+                              } catch (err) {
+                                console.error(err);
+                                Alert.alert('Error', getSafeErrorMessage(err));
+                              }
+                            }}
+                            style={{
+                              backgroundColor: '#EF4444',
+                              paddingHorizontal: 12,
+                              paddingVertical: 6,
+                              borderRadius: 6,
+                            }}
+                          >
+                            <Text style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>Reset</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    </View>
+                  )}
                 </View>
               )}
 
@@ -1424,11 +1563,12 @@ const EmployeeDetailScreen = () => {
               <Text style={styles.summaryTitle}>Last 30 Days Summary</Text>
               <View style={styles.summaryRow}>
                 {[
-                  { label: 'Total Days',   value: monthlyStats.total,    color: COLORS.primary },
-                  { label: 'Present',      value: monthlyStats.present,  color: COLORS.success },
-                  { label: 'Late',         value: monthlyStats.late,     color: COLORS.warning },
-                  { label: 'Avg Hours',    value: monthlyStats.avgHours, color: COLORS.info },
-                  { label: 'Attendance %', value: `${monthlyStats.rate}%`, color: monthlyStats.rate >= 80 ? COLORS.success : COLORS.warning },
+                  { label: 'Present Days',  value: monthlyStats.present,  color: COLORS.success },
+                  { label: 'Absent Days',   value: monthlyStats.absent,   color: COLORS.danger || '#EF4444' },
+                  { label: 'Total Leaves',  value: monthlyStats.leavesCount, color: COLORS.primary },
+                  { label: 'Late Arrivals', value: `${monthlyStats.late} times`, color: COLORS.warning },
+                  { label: 'Avg Late Time', value: monthlyStats.avgLateMins > 0 ? (monthlyStats.avgLateMins >= 60 ? `${Math.floor(monthlyStats.avgLateMins / 60)}h ${monthlyStats.avgLateMins % 60}m` : `${monthlyStats.avgLateMins}m`) : '—', color: COLORS.info },
+                  { label: 'Attendance %',  value: `${monthlyStats.rate}%`, color: monthlyStats.rate >= 80 ? COLORS.success : COLORS.warning },
                 ].map(s => (
                   <View key={s.label} style={styles.summaryItem}>
                     <Text style={[styles.summaryValue, { color: s.color }]}>{s.value}</Text>
@@ -1728,10 +1868,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
   },
   summaryTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 12, textTransform: 'uppercase', letterSpacing: 0.4 },
-  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  summaryItem: { alignItems: 'center', minWidth: 56 },
-  summaryValue: { fontSize: 18, fontWeight: '800' },
-  summaryLabel: { fontSize: 10, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
+  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 },
+  summaryItem: { alignItems: 'center', width: '30%', minWidth: 80, marginBottom: 8 },
+  summaryValue: { fontSize: 16, fontWeight: '800' },
+  summaryLabel: { fontSize: 9, color: COLORS.textMuted, marginTop: 2, textAlign: 'center' },
   barChartContainer: { marginTop: 24, paddingTop: 16, borderTopWidth: 1, borderTopColor: COLORS.border },
   chartTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 8, letterSpacing: 0.5 },
 

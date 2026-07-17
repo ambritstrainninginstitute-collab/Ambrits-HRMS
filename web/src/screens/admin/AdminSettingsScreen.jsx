@@ -4,12 +4,19 @@ import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../components/Toast';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const DEFAULT = {
   startHour: 9, startMinute: 0,
   endHour: 18,  endMinute: 0,
   lateGraceMinutes: 15,
   minWorkHours: 8,
+  enableIpVerification: false,
+  officeIp: '',
+  enableGpsVerification: false,
+  officeLatitude: '',
+  officeLongitude: '',
+  allowedRadius: 50,
 };
 const GRACE_OPTIONS    = [0, 5, 10, 15, 20, 30];
 const MIN_WORK_OPTIONS = [4, 5, 6, 7, 8, 9, 10];
@@ -64,13 +71,20 @@ export default function AdminSettingsScreen({ onBack }) {
         endMinute:        +temp.endMinute,
         lateGraceMinutes: +temp.lateGraceMinutes,
         minWorkHours:     +temp.minWorkHours,
+        enableIpVerification: !!temp.enableIpVerification,
+        officeIp:             temp.officeIp || '',
+        enableGpsVerification: !!temp.enableGpsVerification,
+        officeLatitude:       temp.officeLatitude || '',
+        officeLongitude:      temp.officeLongitude || '',
+        allowedRadius:        +temp.allowedRadius || 50,
       };
       await setDoc(doc(firestore, 'config', 'officeSettings'), payload);
       setSettings(payload);
       setIsEditing(false);
       toast.success('Office configuration saved.');
     } catch (err) {
-      toast.error(err.message || 'Could not save settings.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -95,12 +109,15 @@ export default function AdminSettingsScreen({ onBack }) {
     if (!window.confirm(`Force checkout ${selectedIds.size} employee(s)? This cannot be undone.`)) return;
     setSubmitting(true);
     try {
-      await AttendanceService.forceCheckoutEmployees([...selectedIds]);
+      const recordsToClose = activeRecs
+        .filter((r) => selectedIds.has(r.id))
+        .map((r) => ({ id: r.id, employeeId: r.employeeId || r.userId }));
+      await AttendanceService.forceCheckoutEmployees(recordsToClose);
       toast.success(`${selectedIds.size} employee(s) checked out.`);
       setModalOpen(false);
     } catch (err) { 
       console.error('[Settings] Force checkout error:', err);
-      toast.error(err.message || 'Force checkout failed.'); 
+      toast.error(getSafeErrorMessage(err)); 
     }
     finally { setSubmitting(false); }
   };
@@ -189,6 +206,109 @@ export default function AdminSettingsScreen({ onBack }) {
                 ))}
               </div>
             </div>
+          </div>
+
+          {/* Wi-Fi Public IP Verification Section */}
+          <div className="card" style={s.section}>
+            <div style={s.sectionHead}>
+              <div>
+                <div style={s.sectionTitle}>WI-FI NETWORK VERIFICATION</div>
+                <div style={s.sectionDesc}>Gate check-in based on office public IP address.</div>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+                <input 
+                  type="checkbox" 
+                  checked={temp.enableIpVerification} 
+                  disabled={!isEditing}
+                  onChange={(e) => upd('enableIpVerification', e.target.checked)}
+                  style={{ width: 18, height: 18 }}
+                />
+                Require Office Wi-Fi Connection
+              </label>
+            </div>
+
+            {temp.enableIpVerification && (
+              <div style={{ marginTop: 16 }}>
+                <div style={s.fieldLabel}>Office Public IP Address(es)</div>
+                <input
+                  className="input"
+                  placeholder="e.g. 183.82.115.220 (comma separated for multiple)"
+                  value={temp.officeIp}
+                  disabled={!isEditing}
+                  onChange={(e) => upd('officeIp', e.target.value)}
+                  style={{ marginTop: 6 }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* GPS Location Verification Section */}
+          <div className="card" style={s.section}>
+            <div style={s.sectionHead}>
+              <div>
+                <div style={s.sectionTitle}>GEOLOCATION RANGE GATE</div>
+                <div style={s.sectionDesc}>Require checks to be made within range coordinates.</div>
+              </div>
+            </div>
+
+            <div style={{ marginTop: 16 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 600, fontSize: 13 }}>
+                <input 
+                  type="checkbox" 
+                  checked={temp.enableGpsVerification} 
+                  disabled={!isEditing}
+                  onChange={(e) => upd('enableGpsVerification', e.target.checked)}
+                  style={{ width: 18, height: 18 }}
+                />
+                Require GPS Location Verification
+              </label>
+            </div>
+
+            {temp.enableGpsVerification && (
+              <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div>
+                  <div style={s.fieldLabel}>Office Latitude</div>
+                  <input
+                    className="input"
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 17.4482"
+                    value={temp.officeLatitude}
+                    disabled={!isEditing}
+                    onChange={(e) => upd('officeLatitude', e.target.value)}
+                    style={{ marginTop: 6 }}
+                  />
+                </div>
+                <div>
+                  <div style={s.fieldLabel}>Office Longitude</div>
+                  <input
+                    className="input"
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 78.3741"
+                    value={temp.officeLongitude}
+                    disabled={!isEditing}
+                    onChange={(e) => upd('officeLongitude', e.target.value)}
+                    style={{ marginTop: 6 }}
+                  />
+                </div>
+                <div>
+                  <div style={s.fieldLabel}>Allowed Range Radius (meters)</div>
+                  <input
+                    className="input"
+                    type="number"
+                    placeholder="e.g. 50"
+                    value={temp.allowedRadius}
+                    disabled={!isEditing}
+                    onChange={(e) => upd('allowedRadius', e.target.value)}
+                    style={{ marginTop: 6 }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Force Checkout Section */}

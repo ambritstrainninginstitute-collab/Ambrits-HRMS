@@ -7,6 +7,7 @@ import AttendanceService from '../../services/AttendanceService';
 import LeaveService from '../../services/LeaveService';
 import { firestore } from '../../config/firebase';
 import { COLLECTIONS } from '../../config/constants';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 // ── Design tokens ──────────────────────────────────────────────────────
 const C = {
@@ -72,6 +73,18 @@ export default function AdminDashboard() {
     );
     return unsub;
   }, []);
+
+  const handleResolveMismatch = async (record) => {
+    const confirm = window.confirm(`Authorize device ${record.checkInDeviceId?.slice(0, 8)} for ${record.employeeName || record.userName}?`);
+    if (!confirm) return;
+    try {
+      await AttendanceService.resolveDeviceMismatch(record, record.date || format(new Date(), 'yyyy-MM-dd'));
+      alert('Device mismatch resolved successfully!');
+    } catch (err) {
+      console.error(err);
+      alert(`Error: ${getSafeErrorMessage(err)}`);
+    }
+  };
 
   useEffect(() => {
     const unsub = AttendanceService.subscribeToTodayAll((recs) => setRecords(recs));
@@ -277,6 +290,7 @@ export default function AdminDashboard() {
                     },
                   },
                 })}
+                onResolve={() => handleResolveMismatch(rec)}
               />
             );
           })
@@ -497,7 +511,7 @@ function WeeklyPulse({ trend }) {
 }
 
 // ── Attendance card ─────────────────────────────────────────────────────
-function AttendanceCard({ record, empData, onClick }) {
+function AttendanceCard({ record, empData, onClick, onResolve }) {
   const isLate     = record.status === 'late';
   const checkedOut = !!record.checkOutTimeMs;
   const wStatus    = record.workStatus;
@@ -563,7 +577,32 @@ function AttendanceCard({ record, empData, onClick }) {
             </span>
             <span style={{ ...mono, fontSize: 10, color: C.ink3 }}>ID: {empId}</span>
           </div>
-          <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+          <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignItems: 'center' }}>
+            {record.deviceMismatch && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginRight: 4 }}>
+                <span style={{ ...S.tag, background: C.redSoft, color: C.red, border: `1px solid ${C.red}` }}>
+                  ⚠️ DEVICE MISMATCH
+                </span>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onResolve();
+                  }}
+                  style={{
+                    padding: '2px 8px',
+                    fontSize: 10,
+                    fontWeight: 800,
+                    background: C.primary,
+                    color: '#FFF',
+                    border: 'none',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                  }}
+                >
+                  RESOLVE
+                </button>
+              </div>
+            )}
             {wsLabel && (
               <span style={{ ...S.tag, background: wsBg, color: wsColor }}>{wsLabel}</span>
             )}

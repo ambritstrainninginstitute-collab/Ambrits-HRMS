@@ -10,6 +10,7 @@ import { COLORS, ROLES } from '../utils/constants';
 import LeaveService from '../services/LeaveService';
 import ChatService from '../services/ChatService';
 import NotificationService from '../services/NotificationService';
+import { activeChatConvId } from '../utils/navigationState';
 
 const { width, height } = Dimensions.get('window');
 
@@ -156,7 +157,6 @@ const tabBarOptions = (route) => ({
   tabBarIcon: ({ focused }) => <TabIconSvg route={route} focused={focused} />,
 });
 
-export const activeChatConvId = { current: null };
 
 function useChatNotifications(userId) {
   useEffect(() => {

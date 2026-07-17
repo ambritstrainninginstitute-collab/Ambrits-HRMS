@@ -10,11 +10,12 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { format, parseISO } from 'date-fns';
-import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, serverTimestamp, collection, getDocs, query, where } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService, { computeWorkBreak, buildTimeline, fmtMins } from '../../services/AttendanceService';
 import { toast } from '../../components/Toast';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const AVATAR_COLORS = [
   '#2563EB', '#7C3AED', '#059669', '#D97706',
@@ -41,6 +42,16 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
   const [loading,    setLoading]    = useState(true);
   const [expandedId, setExpandedId] = useState(null);
   const [globalSettings, setGlobalSettings] = useState({ startHour: 9, startMinute: 0, endHour: 18, endMinute: 0, lateGraceMinutes: 15, minWorkHours: 8 });
+
+  // Local employee profile state for editing support
+  const [empProfile, setEmpProfile]         = useState(employee);
+  const [editOpen, setEditOpen]             = useState(false);
+  const [editName, setEditName]             = useState(employee?.name || '');
+  const [editJobTitle, setEditJobTitle]     = useState(employee?.jobTitle || '');
+  const [editDept, setEditDept]             = useState(employee?.department || '');
+  const [editPhone, setEditPhone]           = useState(employee?.phone || '');
+  const [editHikId, setEditHikId]           = useState(employee?.hikvisionId || '');
+  const [savingProfile, setSavingProfile]   = useState(false);
 
   // Missed checkout verification modal
   const [verifyModal,  setVerifyModal]  = useState(null); // record being verified
@@ -70,6 +81,64 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
       .then((data) => { setRecords(data); setLoading(false); })
       .catch(() => setLoading(false));
   }, [employee?.id]);
+
+  useEffect(() => {
+    if (!employee?.id) return;
+    getDoc(doc(firestore, 'users', employee.id)).then((snap) => {
+      if (snap.exists()) {
+        const data = { id: snap.id, ...snap.data() };
+        setEmpProfile(data);
+        setEditName(data.name || '');
+        setEditJobTitle(data.jobTitle || '');
+        setEditDept(data.department || '');
+        setEditPhone(data.phone || '');
+        setEditHikId(data.hikvisionId || '');
+      }
+    });
+  }, [employee?.id]);
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    if (!editName.trim()) {
+      toast.error('Name is required.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      if (editHikId.trim()) {
+        const qCheck = query(
+          collection(firestore, 'users'),
+          where('hikvisionId', '==', editHikId.trim())
+        );
+        const snap = await getDocs(qCheck);
+        const dup = snap.docs.find(d => d.id !== employee.id);
+        if (dup) {
+          toast.error(`Hikvision ID "${editHikId}" is already mapped to another employee.`);
+          setSavingProfile(false);
+          return;
+        }
+      }
+
+      const ref = doc(firestore, 'users', employee.id);
+      const updates = {
+        name: editName.trim(),
+        jobTitle: editJobTitle.trim() || null,
+        department: editDept.trim() || null,
+        phone: editPhone.trim() || null,
+        hikvisionId: editHikId.trim() || null,
+      };
+      await updateDoc(ref, updates);
+      
+      setEmpProfile(prev => ({ ...prev, ...updates }));
+      setEditOpen(false);
+      toast.success('Employee profile updated.');
+    } catch (err) {
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const stats = useMemo(() => {
     const present  = records.filter((r) => r.status === 'present').length;
@@ -115,7 +184,8 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
       // Refresh records
       AttendanceService.getEmployeeHistory(employee.id, 90).then(setRecords).catch(() => {});
     } catch (err) {
-      toast.error(err.message || 'Correction failed.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setCorrecting(false);
     }
@@ -149,7 +219,8 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
       setForceReason('');
       AttendanceService.getEmployeeHistory(employee.id, 90).then(setRecords).catch(() => {});
     } catch (err) {
-      toast.error(err.message || 'Force checkout failed.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setForcing(false);
     }
@@ -178,14 +249,15 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
       // Refresh records
       AttendanceService.getEmployeeHistory(employee.id, 90).then(setRecords).catch(() => {});
     } catch (err) {
-      toast.error(err.message || 'Verification failed.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setVerifying(false);
     }
   };
 
-  const initials = (employee?.name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
-  const bgColor  = avatarColor(employee?.name || '');
+  const initials = (empProfile?.name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+  const bgColor  = avatarColor(empProfile?.name || '');
 
   return (
     <div className="page" style={{ background: 'var(--primary)' }}>
@@ -198,7 +270,7 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button
-              onClick={() => navigate('/edit-employee', { state: { employee } })}
+              onClick={() => setEditOpen(true)}
               style={{ background: 'rgba(255,255,255,0.2)', border: 'none', borderRadius: 8, color: '#fff', padding: '6px 12px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
               Edit
             </button>
@@ -215,9 +287,9 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
             {initials}
           </div>
           <div>
-            <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>{employee?.name}</div>
-            <div style={{ fontSize: 13, opacity: 0.9, fontWeight: 600 }}>{employee?.jobTitle || 'Team Member'}</div>
-            <div style={{ fontSize: 12, opacity: 0.7 }}>{employee?.department || 'Unassigned'}</div>
+            <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -0.5 }}>{empProfile?.name}</div>
+            <div style={{ fontSize: 13, opacity: 0.9, fontWeight: 600 }}>{empProfile?.jobTitle || 'Team Member'}</div>
+            <div style={{ fontSize: 12, opacity: 0.7 }}>{empProfile?.department || 'Unassigned'}</div>
           </div>
         </div>
       </div>
@@ -428,6 +500,51 @@ export default function EmployeeDetailScreen({ employee, onBack }) {
                 {verifying ? <span className="spinner" /> : 'Approve'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Edit Profile Modal */}
+      {editOpen && (
+        <div className="modal-overlay modal-center" onClick={() => !savingProfile && setEditOpen(false)}>
+          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ padding: 24, maxWidth: 440, maxHeight: '85vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <h3 style={{ fontSize: 18, fontWeight: 800, margin: 0 }}>Edit Employee Profile</h3>
+              <button onClick={() => setEditOpen(false)} style={{ background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: 'var(--text-muted)' }}>✕</button>
+            </div>
+
+            <form onSubmit={handleSaveProfile}>
+              <div className="input-group">
+                <label className="input-label">Full Name *</label>
+                <input className="input" type="text" value={editName} onChange={(e) => setEditName(e.target.value)} required />
+              </div>
+
+              <div className="input-group">
+                <label className="input-label">Job Title</label>
+                <input className="input" type="text" value={editJobTitle} onChange={(e) => setEditJobTitle(e.target.value)} placeholder="e.g. Software Engineer" />
+              </div>
+
+              <div className="input-group">
+                <label className="input-label">Department</label>
+                <input className="input" type="text" value={editDept} onChange={(e) => setEditDept(e.target.value)} placeholder="e.g. Engineering" />
+              </div>
+
+              <div className="input-group">
+                <label className="input-label">Phone Number</label>
+                <input className="input" type="tel" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="+1 234 567 890" />
+              </div>
+
+              <div className="input-group">
+                <label className="input-label">Hikvision Enrollment ID</label>
+                <input className="input" type="text" value={editHikId} onChange={(e) => setEditHikId(e.target.value)} placeholder="e.g. 104" />
+              </div>
+
+              <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
+                <button type="button" className="btn btn-outline" onClick={() => setEditOpen(false)} style={{ flex: 1 }} disabled={savingProfile}>Cancel</button>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={savingProfile}>
+                  {savingProfile ? <span className="spinner" /> : 'Save Changes'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

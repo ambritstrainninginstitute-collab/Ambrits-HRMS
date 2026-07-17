@@ -22,7 +22,6 @@ jest.mock('../../../navigation/AppNavigator', () => ({
 
 let mockTriggerMessages = null;
 
-// Mock the ChatService
 jest.mock('../../../services/ChatService', () => ({
   listenMessages: jest.fn((convId, cb) => {
     mockTriggerMessages = cb;
@@ -32,6 +31,12 @@ jest.mock('../../../services/ChatService', () => ({
   markRead: jest.fn(() => Promise.resolve()),
   sendMessage: jest.fn(() => Promise.resolve()),
   sendBroadcastMessage: jest.fn(() => Promise.resolve()),
+  listenTypingState: jest.fn((convId, cb) => {
+    cb({});
+    return jest.fn(); // unsubscribe mock
+  }),
+  setTypingState: jest.fn(() => Promise.resolve()),
+  toggleReaction: jest.fn(() => Promise.resolve()),
 }));
 
 describe('ChatScreen', () => {

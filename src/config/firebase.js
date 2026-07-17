@@ -5,5 +5,6 @@ import firestore from '@react-native-firebase/firestore';
 import messaging from '@react-native-firebase/messaging';
 import database from '@react-native-firebase/database';
 import functions from '@react-native-firebase/functions';
+import storage from '@react-native-firebase/storage';
 
-export { auth, firestore, messaging, database, functions };
+export { auth, firestore, messaging, database, functions, storage };

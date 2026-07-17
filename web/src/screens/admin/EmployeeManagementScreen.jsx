@@ -6,6 +6,7 @@ import { COLLECTIONS, ROLES } from '../../config/constants';
 import AttendanceService from '../../services/AttendanceService';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../components/Toast';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const AVATAR_COLORS = [
   '#2563EB', '#7C3AED', '#059669', '#D97706',
@@ -312,6 +313,7 @@ function RegistrationModal({ role, onClose, onSuccess, adminCreateUser }) {
   const [phone, setPhone]         = useState('');
   const [jobTitle, setJobTitle]   = useState('');
   const [department, setDept]     = useState('');
+  const [hikvisionId, setHikvisionId] = useState('');
   
   const [showPw, setShowPw]       = useState(false);
   const [loading, setLoading]     = useState(false);
@@ -375,13 +377,27 @@ function RegistrationModal({ role, onClose, onSuccess, adminCreateUser }) {
 
     setLoading(true);
     try {
+      if (hikvisionId.trim()) {
+        const qCheck = query(
+          collection(firestore, COLLECTIONS.USERS),
+          where('hikvisionId', '==', hikvisionId.trim())
+        );
+        const snap = await getDocs(qCheck);
+        if (!snap.empty) {
+          toast.error(`Hikvision ID "${hikvisionId}" is already mapped to another employee.`);
+          setLoading(false);
+          return;
+        }
+      }
+
       await adminCreateUser({ 
-        name, email, password, phone, jobTitle, department, role, workSchedule 
+        name, email, password, phone, jobTitle, department, role, workSchedule, hikvisionId 
       });
       toast.success(`${isAdmin ? 'Admin' : 'Employee'} created successfully!`);
       onSuccess();
     } catch (err) {
-      toast.error(err.message || 'Failed to create account.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -448,6 +464,11 @@ function RegistrationModal({ role, onClose, onSuccess, adminCreateUser }) {
           <div className="input-group">
             <label className="input-label">Phone Number</label>
             <input className="input" type="tel" placeholder="+1 234 567 890" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          </div>
+
+          <div className="input-group">
+            <label className="input-label">Hikvision Enrollment ID</label>
+            <input className="input" type="text" placeholder="e.g. 104" value={hikvisionId} onChange={(e) => setHikvisionId(e.target.value)} />
           </div>
 
           {/* Custom schedule (employees only) */}

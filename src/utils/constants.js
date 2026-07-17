@@ -1,15 +1,15 @@
 // BLE service UUID — all admin beacons advertise this UUID so employees can find them
 export const BLE_SERVICE_UUID = '3E8FC510-E308-476E-87C4-1D74CDD9FEB1';
 
-// RSSI threshold: -70 dBm ≈ 5–7 metres in an open office
-// Lower the value (e.g. -80) to increase range; raise it (e.g. -60) to tighten range
-export const RSSI_THRESHOLD = -70;
+// RSSI threshold: -100 dBm for maximum hardware limit range (~30-50 meters open space)
+// Lower the value (e.g. -95) to increase range; raise it (e.g. -60) to tighten range
+export const RSSI_THRESHOLD = -100;
 
 // How often the background scanner polls for BLE devices (milliseconds)
-export const SCAN_INTERVAL_MS = 8000;
+export const SCAN_INTERVAL_MS = 6000;
 
 // Duration of each individual BLE scan pass (milliseconds)
-export const SCAN_DURATION_MS = 5000;
+export const SCAN_DURATION_MS = 4000;
 
 // Firestore collection names
 export const COLLECTIONS = {

@@ -18,11 +18,12 @@ import {
 } from 'react-native';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { activeChatConvId } from '../../navigation/AppNavigator';
+import { activeChatConvId } from '../../utils/navigationState';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
-import { database } from '../../config/firebase';
+import { database, firestore } from '../../config/firebase';
 import ChatService from '../../services/ChatService';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -286,7 +287,7 @@ export default function ChatScreen() {
     if (employeesCacheRef.current) return employeesCacheRef.current;
     try {
       const { firestore } = require('../../config/firebase');
-      const snap = await firestore().collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get();
+      const snap = await firestore().collection('users').where('role', '==', 'employee').get();
       const emps = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       employeesCacheRef.current = emps;
       return emps;
@@ -347,10 +348,17 @@ export default function ChatScreen() {
         await ChatService.editMessage(conversationId, editingMsg.id, text);
         setEditingMsg(null);
       } else if (isBroadcast) {
-        // sendBroadcastMessage fetches all employees and sets their unreadCount
-        await ChatService.sendBroadcastMessage(
-          user.uid, profile?.name || 'Admin', profile?.role || 'admin', text,
-        );
+        if (conversationId === 'broadcast') {
+          // Main broadcast channel
+          await ChatService.sendBroadcastMessage(
+            user.uid, profile?.name || 'Admin', profile?.role || 'admin', text,
+          );
+        } else {
+          // Custom announcement group
+          await ChatService.sendGroupMessage(
+            conversationId, user.uid, profile?.name || 'Admin', profile?.role || 'admin', text,
+          );
+        }
       } else {
         const participants = conversationId.split('_');
         await ChatService.sendMessage(
@@ -400,30 +408,33 @@ export default function ChatScreen() {
       setShowMsgInfo(true);
     };
 
-    // Admin can long-press messages to edit/delete (or see broadcast info)
-    const handleLongPress = (isAdmin && isMine && !item.deleted)
+    const canManage = !item.deleted && (isMine || isAdmin);
+    const handleLongPress = canManage
       ? () => {
-          const options = ['Edit', 'Delete'];
-          if (isBroadcast) options.push('Message Info');
-          options.push('Cancel');
-
           Alert.alert(
             'Message Options',
-            'What would you like to do?',
+            'Select an action',
             [
-              { text: 'Edit', onPress: () => {
+              isMine ? { text: 'Edit', onPress: () => {
+                const now = new Date();
+                const sentTime = new Date(item.timestamp);
+                const diffMins = (now - sentTime) / 60000;
+                if (diffMins > 10) {
+                  Alert.alert('Error', 'Messages can only be edited within the first 10 minutes.');
+                  return;
+                }
                 setEditingMsg(item);
                 setInputText(item.text);
-              }},
+              }} : null,
               { text: 'Delete', style: 'destructive', onPress: () => {
                 Alert.alert('Delete', 'Delete this message for everyone?', [
                   { text: 'Cancel', style: 'cancel' },
                   { text: 'Delete', style: 'destructive', onPress: () => ChatService.deleteMessage(conversationId, item.id) }
                 ]);
               }},
-              ...(isBroadcast ? [{ text: 'Message Info', onPress: openMessageInfo }] : []),
+              (isBroadcast && isMine && isAdmin) ? { text: 'Message Info', onPress: () => openMessageInfo(item) } : null,
               { text: 'Cancel', style: 'cancel' }
-            ]
+            ].filter(Boolean)
           );
         }
       : undefined;
@@ -518,6 +529,33 @@ export default function ChatScreen() {
             </Text>
           </View>
         </TouchableOpacity>
+
+        {isAdmin && isBroadcast && conversationId !== 'broadcast' && conversationId !== 'broadcast_announcements' && (
+          <TouchableOpacity
+            style={{ padding: 12, marginRight: 8 }}
+            onPress={() => {
+              Alert.alert('Delete Group', 'Are you sure you want to delete this announcement group for everyone?', [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete Group',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await firestore().collection('conversations').doc(conversationId).delete();
+                      await database().ref(`/chats/${conversationId}`).remove();
+                      navigation.goBack();
+                    } catch (e) {
+                      console.error(e);
+                      Alert.alert('Error', getSafeErrorMessage(e));
+                    }
+                  }
+                }
+              ]);
+            }}
+          >
+            <Text style={{ fontSize: 20 }}>🗑️</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* ── Messages + Input ── */}

@@ -7,6 +7,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/constants';
 import { validatePassword } from '../../utils/helpers';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const RegisterScreen = ({ navigation }) => {
   const { register } = useAuth();
@@ -15,7 +16,7 @@ const RegisterScreen = ({ navigation }) => {
   const [password, setPassword]   = useState('');
   const [phone, setPhone]         = useState('');
   const [jobTitle, setJobTitle]   = useState('');
-  const [department, setDept]     = useState('');
+  const [department, setDepartment] = useState('');
   const [isAdmin, setIsAdmin]     = useState(false);
   const [adminCode, setAdminCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -48,7 +49,8 @@ const RegisterScreen = ({ navigation }) => {
         adminCode,
       });
     } catch (err) {
-      Alert.alert('Registration failed', err.message);
+      console.error(err);
+      Alert.alert('Registration failed', getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }

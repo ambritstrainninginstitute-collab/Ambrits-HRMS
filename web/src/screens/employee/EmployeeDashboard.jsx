@@ -5,6 +5,7 @@ import AttendanceService, { getTodayKey } from '../../services/AttendanceService
 import LeaveService from '../../services/LeaveService';
 import { toast } from '../../components/Toast';
 import { WORK_STATUS } from '../../config/constants';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const STATUS_COLORS = {
   working:      { bg: '#ECFDF5', color: '#059669', dot: '#059669' },
@@ -35,6 +36,21 @@ function fmtH(h, m) {
   const h12    = h % 12 || 12;
   return `${h12}:${pad2(m)} ${period}`;
 }
+function calculateDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371e3; // Earth radius in meters
+  const φ1 = lat1 * Math.PI/180;
+  const φ2 = lat2 * Math.PI/180;
+  const Δφ = (lat2-lat1) * Math.PI/180;
+  const Δλ = (lon2-lon1) * Math.PI/180;
+
+  const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+            Math.cos(φ1) * Math.cos(φ2) *
+            Math.sin(Δλ/2) * Math.sin(Δλ/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+  return R * c; // in meters
+}
+
 
 export default function EmployeeDashboard() {
   const { profile } = useAuth();
@@ -43,6 +59,7 @@ export default function EmployeeDashboard() {
   const [actionLd,   setActionLd]   = useState(false);
   const [now,        setNow]        = useState(new Date());
   const [officeSettings, setOfficeSettings] = useState({ startHour: 9, startMinute: 0, endHour: 18, endMinute: 0, lateGraceMinutes: 15 });
+  const [checkInType, setCheckInType]       = useState('office');
 
   // Today's leave request
   const [todayLeave, setTodayLeave] = useState(null);
@@ -84,14 +101,63 @@ export default function EmployeeDashboard() {
   const handleCheckIn = async () => {
     setActionLd(true);
     try {
+      const customFields = {};
+
+      if (checkInType === 'client_visit') {
+        customFields.workStatus = WORK_STATUS.CLIENT_VISIT;
+        customFields.isVirtual = true;
+        customFields.isClientVisit = true;
+      } else {
+        // Office check-in type: verify IP and GPS
+        if (officeSettings.enableIpVerification) {
+          let clientIp = "";
+          try {
+            const res = await fetch('https://api.ipify.org?format=json');
+            const data = await res.json();
+            clientIp = data.ip;
+          } catch (err) {
+            throw new Error("Could not verify your network connection. Please connect to the office Wi-Fi.");
+          }
+          
+          const allowedIps = (officeSettings.officeIp || "").split(',').map(ip => ip.trim());
+          if (!allowedIps.includes(clientIp)) {
+            throw new Error(`IP Verification failed. Connected via: ${clientIp || 'unknown'}. Please connect to the office Wi-Fi network.`);
+          }
+        }
+
+        if (officeSettings.enableGpsVerification) {
+          const getCoords = () => new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(
+              (pos) => resolve(pos.coords),
+              (err) => reject(new Error("Please enable location access in your browser to check in.")),
+              { enableHighAccuracy: true, timeout: 10000 }
+            );
+          });
+          
+          const coords = await getCoords();
+          const dist = calculateDistance(
+            coords.latitude,
+            coords.longitude,
+            parseFloat(officeSettings.officeLatitude || 0),
+            parseFloat(officeSettings.officeLongitude || 0)
+          );
+          
+          const allowedRadius = parseFloat(officeSettings.allowedRadius || 50);
+          if (dist > allowedRadius) {
+            throw new Error(`You are outside the office range. Distance: ${Math.round(dist)}m. Limit: ${allowedRadius}m.`);
+          }
+        }
+      }
+
       await AttendanceService.checkIn(profile.id, profile.name, {
         startHour:   officeSettings.startHour,
         startMinute: officeSettings.startMinute,
         gracePeriod: officeSettings.lateGraceMinutes,
-      });
+      }, customFields);
       toast.success(`Welcome ${profile.name}! Attendance marked.`);
     } catch (err) {
-      toast.error(err.message);
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setActionLd(false);
     }
@@ -103,7 +169,8 @@ export default function EmployeeDashboard() {
       const result = await AttendanceService.checkOut(profile.id);
       toast.success(`Goodbye ${profile.name}! Worked ${result.totalHours} hrs today.`);
     } catch (err) {
-      toast.error(err.message);
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setActionLd(false);
     }
@@ -132,7 +199,8 @@ export default function EmployeeDashboard() {
       setLeaveOpen(false);
       setLeaveReason('');
     } catch (err) {
-      toast.error(err.message || 'Failed to submit leave request.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setLeaveSaving(false);
     }
@@ -169,7 +237,7 @@ export default function EmployeeDashboard() {
         </div>
         <div style={{ textAlign: 'right' }}>
           <div style={s.date}>{format(now, 'EEE, d MMM')}</div>
-          <div style={s.time}>{format(now, 'HH:mm')}</div>
+          <div style={s.time}>{format(now, 'hh:mm a')}</div>
         </div>
       </div>
 
@@ -205,6 +273,21 @@ export default function EmployeeDashboard() {
           </div>
         )}
 
+        {/* Device Mismatch Banner */}
+        {record?.deviceMismatch && (
+          <div style={s.mismatchBanner}>
+            <span style={{ fontSize: 16 }}>⚠️</span>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--warning)' }}>
+                Device Mismatch Flagged
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                Your check-in was recorded from an unauthorized device. Please ask your administrator to authorize this device.
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Status Card */}
         <div className="card" style={{ padding: 20, marginBottom: 16 }}>
           {loading ? (
@@ -234,12 +317,12 @@ export default function EmployeeDashboard() {
                 <div style={s.timeRow}>
                   <div style={s.timeCol}>
                     <div style={s.timeLabel}>Checked In</div>
-                    <div style={s.timeValue}>{format(new Date(record.checkInTimeMs), 'HH:mm')}</div>
+                    <div style={s.timeValue}>{format(new Date(record.checkInTimeMs), 'hh:mm a')}</div>
                   </div>
                   {checkedOut ? (
                     <div style={s.timeCol}>
                       <div style={s.timeLabel}>Checked Out</div>
-                      <div style={s.timeValue}>{format(new Date(record.checkOutTimeMs), 'HH:mm')}</div>
+                      <div style={s.timeValue}>{format(new Date(record.checkOutTimeMs), 'hh:mm a')}</div>
                     </div>
                   ) : (
                     <div style={s.timeCol}>
@@ -258,10 +341,48 @@ export default function EmployeeDashboard() {
 
               {/* Action button */}
               {!checkedIn ? (
-                <button className="btn btn-success btn-lg btn-full" onClick={handleCheckIn}
-                  disabled={actionLd} style={{ marginTop: 16 }}>
-                  {actionLd ? <span className="spinner" /> : '✅ Check In'}
-                </button>
+                <>
+                  <div style={{ display: 'flex', gap: 8, marginBottom: 12, marginTop: 12 }}>
+                    <button 
+                      onClick={() => setCheckInType('office')}
+                      type="button"
+                      style={{
+                        flex: 1,
+                        padding: '10px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border)',
+                        fontSize: '13px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        background: checkInType === 'office' ? 'var(--primary)' : '#fff',
+                        color: checkInType === 'office' ? '#fff' : 'var(--text)'
+                      }}
+                    >
+                      🏢 Office
+                    </button>
+                    <button 
+                      onClick={() => setCheckInType('client_visit')}
+                      type="button"
+                      style={{
+                        flex: 1,
+                        padding: '10px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border)',
+                        fontSize: '13px',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                        background: checkInType === 'client_visit' ? '#DC2626' : '#fff',
+                        color: checkInType === 'client_visit' ? '#fff' : 'var(--text)'
+                      }}
+                    >
+                      🚗 Client Visit
+                    </button>
+                  </div>
+                  <button className="btn btn-success btn-lg btn-full" onClick={handleCheckIn}
+                    disabled={actionLd}>
+                    {actionLd ? <span className="spinner" /> : '✅ Check In'}
+                  </button>
+                </>
               ) : !checkedOut ? (
                 <button className="btn btn-error btn-lg btn-full" onClick={handleCheckOut}
                   disabled={actionLd} style={{ marginTop: 16 }}>
@@ -416,6 +537,11 @@ const s = {
   leaveBanner: {
     display: 'flex', gap: 10, alignItems: 'flex-start',
     borderRadius: 12, padding: '12px 14px', marginBottom: 12,
+  },
+  mismatchBanner: {
+    display: 'flex', gap: 10, alignItems: 'flex-start',
+    background: 'var(--warning-light)', borderRadius: 12,
+    padding: '12px 14px', marginBottom: 12,
   },
   statusDot: { width: 10, height: 10, borderRadius: '50%' },
   timeRow:   { display: 'flex', gap: 16, flexWrap: 'wrap' },

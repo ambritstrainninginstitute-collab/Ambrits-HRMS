@@ -24,14 +24,18 @@
     "@react-native-firebase/firestore": "^18.9.0",
     "@react-native-firebase/functions": "^18.9.0",
     "@react-native-firebase/messaging": "^18.9.0",
+    "@react-native-firebase/storage": "^18.9.0",
     "@react-navigation/bottom-tabs": "^6.5.20",
     "@react-navigation/native": "^6.1.17",
     "@react-navigation/native-stack": "^6.9.26",
     "ble-advertiser": "file:./modules/ble-advertiser",
     "date-fns": "^3.6.0",
     "expo": "^50.0.14",
+    "expo-av": "~13.10.6",
     "expo-build-properties": "~0.11.1",
     "expo-dev-client": "~3.3.11",
+    "expo-document-picker": "~11.10.1",
+    "expo-image-picker": "~14.7.1",
     "react": "18.2.0",
     "react-native": "0.73.6",
     "react-native-background-actions": "4.0.1",
@@ -63,6 +67,7 @@
     "eslint": "^8.19.0",
     "firebase": "^12.15.0",
     "firebase-admin": "^14.0.0",
+    "firebase-tools": "^13.12.0",
     "jest": "^29.7.0",
     "prettier": "2.8.8",
     "react-test-renderer": "^18.2.0",
@@ -78,10 +83,36 @@
     ],
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/__e2e__/"
+      "/__e2e__/",
+      "/tests/"
     ],
     "modulePaths": [
       "<rootDir>/functions/node_modules"
-    ]
+    ],
+    "collectCoverageFrom": [
+      "src/services/BLEService.js",
+      "src/services/SettingsService.js",
+      "src/utils/helpers.js"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "statements": 70,
+        "branches": 60,
+        "functions": 60,
+        "lines": 70
+      },
+      "./src/utils/helpers.js": {
+        "statements": 95,
+        "branches": 90,
+        "functions": 100,
+        "lines": 95
+      },
+      "./src/services/BLEService.js": {
+        "statements": 80,
+        "branches": 75,
+        "functions": 100,
+        "lines": 80
+      }
+    }
   }
 }

@@ -19,21 +19,52 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import uuid from 'react-native-uuid';
+import { firestore } from '../../config/firebase';
+import { COLLECTIONS } from '../../utils/constants';
 
 import { useAuth } from '../../context/AuthContext';
 import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import LeaveService from '../../services/LeaveService';
 import NotificationService from '../../services/NotificationService';
+import SettingsService from '../../services/SettingsService';
 import { COLORS, WORK_STATUS, OFFICE_HOURS } from '../../utils/constants';
-import { formatTime, getTodayKey, formatDate, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
+import { formatTime, formatLateDuration, getTodayKey, formatDate, formatDateLong, workStatusColor, workStatusLabel } from '../../utils/helpers';
 import Screen from '../../ui/components/Screen';
 import AppHeader from '../../ui/components/AppHeader';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const EmployeeDashboard = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const { profile, logout } = useAuth();
+
+  const getOrCreateLocalDeviceId = async () => {
+    let localId = await AsyncStorage.getItem('app_device_id');
+    if (!localId) {
+      localId = uuid.v4();
+      await AsyncStorage.setItem('app_device_id', localId);
+    }
+    return localId;
+  };
+
+  useEffect(() => {
+    const initDeviceAccess = async () => {
+      if (profile && !profile.authorizedDeviceId) {
+        try {
+          const localId = await getOrCreateLocalDeviceId();
+          await firestore().collection(COLLECTIONS.USERS).doc(profile.id).update({
+            authorizedDeviceId: localId
+          });
+        } catch (err) {
+          console.warn('[Dashboard] Error initializing device access:', err);
+        }
+      }
+    };
+    initDeviceAccess();
+  }, [profile]);
 
   const [todayRecord, setTodayRecord]     = useState(null);
   // Initialise from BLEService — if app was closed and re-opened while scan
@@ -49,9 +80,11 @@ const EmployeeDashboard = () => {
   const [leaveReason,      setLeaveReason]      = useState('');
   const [leaveSubmitting,  setLeaveSubmitting]  = useState(false);
   const [todayLeaveRequest,setTodayLeaveRequest]= useState(null);
-  const [leaveType,        setLeaveType]        = useState('Full Day');
+  const [leaveDurationType, setLeaveDurationType] = useState('full_day');
+  const [halfDayPeriod,    setHalfDayPeriod]    = useState('AM');
   const [leaveStartDate,   setLeaveStartDate]   = useState(getTodayKey());
   const [leaveEndDate,     setLeaveEndDate]     = useState(getTodayKey());
+  const [leaveType,        setLeaveType]        = useState('casual');
 
   const markingRef                = useRef(false);
   const todayRecordRef            = useRef(null);
@@ -62,6 +95,9 @@ const EmployeeDashboard = () => {
   const missedRecordsRef          = useRef([]);         // mirror of missedRecords for BLE callback
   const missedCheckReadyRef       = useRef(false);      // true once getMissedCheckouts has resolved
   const lastVerifRef              = useRef(null);       // tracks last seen verifiedAt to avoid duplicate alerts
+  const notified5MinRef           = useRef(false);
+  const notified1MinRef           = useRef(false);
+  const notifiedExceededRef       = useRef(false);
 
   // ── Missed checkout state ────────────────────────────────────────────
   const [missedRecords,      setMissedRecords]      = useState([]);
@@ -101,10 +137,73 @@ const EmployeeDashboard = () => {
     NotificationService.notifyMissedCheckoutVerified(v.action, v.date, v.adminRemark);
   }, [profile?.lastMissedCheckoutVerification?.verifiedAt]);
 
-  const updateTodayRecord = (record) => {
-    todayRecordRef.current = record;
-    setTodayRecord(record);
+  const [breakMinutesUsed, setBreakMinutesUsed] = useState(0);
+
+  const getAccumulatedBreakMinutes = () => {
+    const history = todayRecordRef.current?.statusHistory || [];
+    let totalMs = 0;
+    let breakStart = null;
+    
+    history.forEach(h => {
+      if (h.status === 'on_break') {
+        breakStart = new Date(h.timestamp).getTime();
+      } else if (breakStart && h.status !== 'on_break') {
+        totalMs += (new Date(h.timestamp).getTime() - breakStart);
+        breakStart = null;
+      }
+    });
+    
+    if (breakStart && currentStatus === WORK_STATUS.ON_BREAK) {
+      totalMs += (Date.now() - breakStart);
+    }
+    
+    return Math.round(totalMs / 60000);
   };
+
+  useEffect(() => {
+    if (currentStatus !== WORK_STATUS.ON_BREAK) {
+      notified5MinRef.current = false;
+      notified1MinRef.current = false;
+      notifiedExceededRef.current = false;
+      return;
+    }
+
+    const { maxBreakTimeMinutes: limit } = SettingsService.getSettingsForUser(profileRef.current);
+
+    const checkAndNotify = (mins) => {
+      if (mins >= limit && !notifiedExceededRef.current) {
+        notifiedExceededRef.current = true;
+        NotificationService.notifyBreakWarning(
+          '🚨 Break Limit Exceeded',
+          `You have exceeded your limit of ${limit} minutes today. Please return to work.`
+        );
+      } else if (limit > 1 && mins >= limit - 1 && mins < limit && !notified1MinRef.current) {
+        notified1MinRef.current = true;
+        NotificationService.notifyBreakWarning(
+          '⚠️ 1 Minute Left',
+          'Your break concludes in 1 minute. Please prepare to resume your shift.'
+        );
+      } else if (limit > 5 && mins >= limit - 5 && mins < limit - 1 && !notified5MinRef.current) {
+        notified5MinRef.current = true;
+        NotificationService.notifyBreakWarning(
+          '⏱️ 5 Minutes Left',
+          'You have 5 minutes left for your break to finish.'
+        );
+      }
+    };
+
+    const intervalId = setInterval(() => {
+      const currentMins = getAccumulatedBreakMinutes();
+      setBreakMinutesUsed(currentMins);
+      checkAndNotify(currentMins);
+    }, 10000);
+
+    const initialMins = getAccumulatedBreakMinutes();
+    setBreakMinutesUsed(initialMins);
+    checkAndNotify(initialMins);
+
+    return () => clearInterval(intervalId);
+  }, [currentStatus]);
 
   // ── Live duration ticker ────────────────────────────────────────────
   const startDurationTick = (record) => {
@@ -147,7 +246,8 @@ const EmployeeDashboard = () => {
     });
 
     const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
-      updateTodayRecord(record);
+      setTodayRecord(record);
+      todayRecordRef.current = record;
       startDurationTick(record);
       setInitLoading(false);
     });
@@ -215,8 +315,9 @@ const EmployeeDashboard = () => {
     };
 
     const now = new Date();
+    const { endHour, endMinute } = SettingsService.getSettingsForUser(profile);
     const endTime = new Date();
-    endTime.setHours(OFFICE_HOURS.endHour, OFFICE_HOURS.endMinute, 0, 0);
+    endTime.setHours(endHour, endMinute, 0, 0);
     const msUntilEnd = endTime.getTime() - now.getTime();
 
     // Already past end of day — check after 2 s to let todayRecord load first
@@ -459,12 +560,16 @@ const EmployeeDashboard = () => {
 
     markingRef.current = true;
     try {
+      setCurrentStatus(WORK_STATUS.WORKING);
+      const localId = await getOrCreateLocalDeviceId();
       const result = await AttendanceService.markCheckIn(
         profileRef.current?.id,
         profileRef.current?.name,
         deviceId,
         rssi,
         profileRef.current,   // pass profile so per-user schedule is used for late detection
+        false,
+        localId,
       );
 
       if (!result.alreadyCheckedIn) {
@@ -480,6 +585,50 @@ const EmployeeDashboard = () => {
       }
     } catch (err) {
       console.error('[Dashboard] Mark attendance error:', err);
+      setCurrentStatus(profileRef.current?.currentStatus ?? null);
+    } finally {
+      markingRef.current = false;
+    }
+  };
+
+  const handleWFHCheckIn = async () => {
+    const currentRecord = todayRecordRef.current;
+    if (markingRef.current) return;
+    if (currentRecord) return;
+    if (!missedCheckReadyRef.current) return;
+    if (missedRecordsRef.current.length > 0) {
+      Alert.alert(
+        'Missed Checkout',
+        'You did not check out on a previous day. Please resolve it before checking in today.',
+      );
+      return;
+    }
+
+    markingRef.current = true;
+    try {
+      const localId = await getOrCreateLocalDeviceId();
+      const result = await AttendanceService.markCheckIn(
+        profileRef.current?.id,
+        profileRef.current?.name,
+        'wfh_manual',
+        0,
+        profileRef.current,
+        true, // isWfh = true
+        localId,
+      );
+
+      if (!result.alreadyCheckedIn) {
+        const timeStr = formatTime(new Date());
+        const firstName = profileRef.current?.name?.split(' ')[0] ?? 'there';
+        Alert.alert(
+          'WFH Checked In!',
+          `Welcome ${firstName}. Manual WFH attendance marked at ${timeStr}.`,
+        );
+        NotificationService.notifyCheckIn(firstName, timeStr);
+      }
+    } catch (err) {
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       markingRef.current = false;
     }
@@ -487,13 +636,13 @@ const EmployeeDashboard = () => {
 
   // ── Submit leave request ─────────────────────────────────────────────
   const handleSubmitLeave = async () => {
-    if (!leaveReason.trim() || leaveSubmitting) return;
+    if (leaveSubmitting) return;
     const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateRegex.test(leaveStartDate) || (leaveType === 'Multi-Day' && !dateRegex.test(leaveEndDate))) {
+    if (!dateRegex.test(leaveStartDate) || (leaveDurationType === 'multi_day' && !dateRegex.test(leaveEndDate))) {
       Alert.alert('Invalid Date', 'Please use the format YYYY-MM-DD');
       return;
     }
-    if (leaveType === 'Multi-Day' && leaveEndDate < leaveStartDate) {
+    if (leaveDurationType === 'multi_day' && leaveEndDate < leaveStartDate) {
       Alert.alert('Invalid Date Range', 'End date must be on or after start date.');
       return;
     }
@@ -502,22 +651,27 @@ const EmployeeDashboard = () => {
       await LeaveService.submitRequest(
         profile.id,
         profile.name,
-        leaveType,
+        leaveDurationType,
+        leaveDurationType === 'half_day' ? halfDayPeriod : null,
         leaveStartDate,
         leaveEndDate,
+        leaveType,
         leaveReason.trim(),
       );
       setShowLeaveModal(false);
       setLeaveReason('');
-      setLeaveType('Full Day');
+      setLeaveDurationType('full_day');
+      setHalfDayPeriod('AM');
       setLeaveStartDate(getTodayKey());
       setLeaveEndDate(getTodayKey());
+      setLeaveType('casual');
       Alert.alert(
         'Request Submitted',
         'Your leave request has been sent to the admin. You will be notified once it is reviewed.',
       );
     } catch (err) {
-      Alert.alert('Error', err?.message ?? 'Could not submit leave request.');
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       setLeaveSubmitting(false);
     }
@@ -567,7 +721,8 @@ const EmployeeDashboard = () => {
             Alert.alert('Checked Out', `Goodbye ${firstName}! Your checkout has been recorded at ${coTimeStr}.`);
             NotificationService.notifyCheckOut(firstName, coTimeStr);
           } catch (err) {
-            Alert.alert('Error', err.message);
+            console.error(err);
+            Alert.alert('Error', getSafeErrorMessage(err));
           }
         },
       },
@@ -603,7 +758,7 @@ const EmployeeDashboard = () => {
       : COLORS.border;
 
   // Status chips
-  const inOffice = !!(beaconInRange && todayRecord && !checkedOut);
+  const inOffice = !!((beaconInRange || todayRecord?.wfh) && todayRecord && !checkedOut);
 
   // On Leave chip state depends on today's leave request
   const leaveChip = (() => {
@@ -685,7 +840,8 @@ const EmployeeDashboard = () => {
         setMissedRecords([]);
       }
     } catch (err) {
-      Alert.alert('Error', err.message);
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       setSubmittingMissed(false);
     }
@@ -878,6 +1034,29 @@ const EmployeeDashboard = () => {
           )}
         </View>
 
+        {/* Break Warning Indicator */}
+        {currentStatus === WORK_STATUS.ON_BREAK && (
+          <View style={[
+            styles.statusCard, 
+            { 
+              borderColor: breakMinutesUsed > (profile?.workSchedule?.maxBreakTimeMinutes ?? 60) ? COLORS.error : COLORS.warning,
+              backgroundColor: breakMinutesUsed > (profile?.workSchedule?.maxBreakTimeMinutes ?? 60) ? COLORS.errorLight : COLORS.warningLight,
+              marginTop: 16,
+              padding: 16
+            }
+          ]}>
+            <Text style={{ fontSize: 14, fontWeight: '700', color: breakMinutesUsed > (profile?.workSchedule?.maxBreakTimeMinutes ?? 60) ? COLORS.error : COLORS.text, textAlign: 'center' }}>
+              ⚠️ Break Time Warning
+            </Text>
+            <Text style={{ fontSize: 13, color: COLORS.textSecondary, textAlign: 'center', marginTop: 4 }}>
+              You have been on break for <Text style={{ fontWeight: '700' }}>{breakMinutesUsed}</Text> minutes today.
+            </Text>
+            <Text style={{ fontSize: 12, color: COLORS.textMuted, textAlign: 'center', marginTop: 2 }}>
+              Max allowed break: {profile?.workSchedule?.maxBreakTimeMinutes ?? 60} minutes.
+            </Text>
+          </View>
+        )}
+
         {/* Leave Request Banner */}
         {todayLeaveRequest && (
           <View style={[
@@ -1021,6 +1200,17 @@ const EmployeeDashboard = () => {
           </Text>
         </TouchableOpacity>
 
+        {/* WFH Check-In button */}
+        {profile?.allowWFH === true && !checkedIn && (
+          <TouchableOpacity
+            style={[styles.primaryBtn, { backgroundColor: COLORS.success || '#7ED957', marginTop: 12 }]}
+            onPress={handleWFHCheckIn}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.primaryBtnTxt}>🏠  WFH Check In</Text>
+          </TouchableOpacity>
+        )}
+
         {/* Manual Check-Out button — only shown when checked in and NOT checked out */}
         {checkedIn && !checkedOut && (
           <TouchableOpacity
@@ -1044,26 +1234,68 @@ const EmployeeDashboard = () => {
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Request Leave</Text>
             
-            <Text style={[styles.modalLabel, { marginTop: 16 }]}>LEAVE TYPE</Text>
+            {/* Step 1: Duration Type */}
+            <Text style={[styles.modalLabel, { marginTop: 16 }]}>DURATION</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-              {['Full Day', 'Half Day', 'Multi-Day'].map(t => (
+              {[{ key: 'full_day', label: 'Full Day' }, { key: 'half_day', label: 'Half Day' }, { key: 'multi_day', label: 'Multi Day' }].map(t => (
                 <TouchableOpacity
-                  key={t}
+                  key={t.key}
                   style={{
                     flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center',
-                    borderColor: leaveType === t ? COLORS.primary : COLORS.border,
-                    backgroundColor: leaveType === t ? COLORS.primary + '15' : COLORS.background,
+                    borderColor: leaveDurationType === t.key ? COLORS.primary : COLORS.border,
+                    backgroundColor: leaveDurationType === t.key ? COLORS.primary + '15' : COLORS.background,
                   }}
-                  onPress={() => setLeaveType(t)}
+                  onPress={() => setLeaveDurationType(t.key)}
                 >
-                  <Text style={{ fontSize: 13, fontWeight: '600', color: leaveType === t ? COLORS.primary : COLORS.textSecondary }}>{t}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: leaveDurationType === t.key ? COLORS.primary : COLORS.textSecondary }}>{t.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
 
+            {/* Half Day AM/PM toggle */}
+            {leaveDurationType === 'half_day' && (
+              <>
+                <Text style={styles.modalLabel}>HALF DAY PERIOD</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+                  {['AM', 'PM'].map(p => (
+                    <TouchableOpacity
+                      key={p}
+                      style={{
+                        flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center',
+                        borderColor: halfDayPeriod === p ? COLORS.primary : COLORS.border,
+                        backgroundColor: halfDayPeriod === p ? COLORS.primary + '15' : COLORS.background,
+                      }}
+                      onPress={() => setHalfDayPeriod(p)}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: halfDayPeriod === p ? COLORS.primary : COLORS.textSecondary }}>{p === 'AM' ? 'Morning (AM)' : 'Afternoon (PM)'}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </>
+            )}
+
+            {/* Step 2: Leave Type */}
+            <Text style={styles.modalLabel}>LEAVE TYPE</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+              {[{ key: 'casual', label: 'Casual Leave' }, { key: 'sick', label: 'Sick Leave' }, { key: 'earned', label: 'Earned Leave' }].map(c => (
+                <TouchableOpacity
+                  key={c.key}
+                  style={{
+                    flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: 'center',
+                    borderColor: leaveType === c.key ? COLORS.primary : COLORS.border,
+                    backgroundColor: leaveType === c.key ? COLORS.primary + '15' : COLORS.background,
+                  }}
+                  onPress={() => setLeaveType(c.key)}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '600', color: leaveType === c.key ? COLORS.primary : COLORS.textSecondary }}>{c.label.split(' ')[0]}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* Date pickers */}
             <View style={{ flexDirection: 'row', gap: 12, marginBottom: 16 }}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.modalLabel}>{leaveType === 'Multi-Day' ? 'START DATE' : 'DATE'}</Text>
+                <Text style={styles.modalLabel}>{leaveDurationType === 'multi_day' ? 'START DATE' : 'DATE'}</Text>
                 <TextInput
                   style={[styles.modalInput, { minHeight: 48, paddingVertical: 12 }]}
                   placeholder="YYYY-MM-DD"
@@ -1072,7 +1304,7 @@ const EmployeeDashboard = () => {
                   onChangeText={setLeaveStartDate}
                 />
               </View>
-              {leaveType === 'Multi-Day' && (
+              {leaveDurationType === 'multi_day' && (
                 <View style={{ flex: 1 }}>
                   <Text style={styles.modalLabel}>END DATE</Text>
                   <TextInput
@@ -1086,7 +1318,8 @@ const EmployeeDashboard = () => {
               )}
             </View>
 
-            <Text style={styles.modalLabel}>REASON FOR LEAVE</Text>
+            {/* Step 3: Reason */}
+            <Text style={styles.modalLabel}>REASON (OPTIONAL)</Text>
             <TextInput
               style={styles.modalInput}
               placeholder="Please provide a reason for your leave request…"
@@ -1096,7 +1329,6 @@ const EmployeeDashboard = () => {
               value={leaveReason}
               onChangeText={setLeaveReason}
               textAlignVertical="top"
-              autoFocus
             />
             <Text style={styles.modalCharCount}>{leaveReason.length}/300</Text>
 
@@ -1111,10 +1343,10 @@ const EmployeeDashboard = () => {
               <TouchableOpacity
                 style={[
                   styles.modalSubmitBtn,
-                  (!leaveReason.trim() || leaveSubmitting) && { opacity: 0.5 },
+                  leaveSubmitting && { opacity: 0.5 },
                 ]}
                 onPress={handleSubmitLeave}
-                disabled={!leaveReason.trim() || leaveSubmitting}
+                disabled={leaveSubmitting}
                 activeOpacity={0.8}
               >
                 {leaveSubmitting

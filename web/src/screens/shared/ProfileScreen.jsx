@@ -6,6 +6,7 @@ import { firestore, auth } from '../../config/firebase';
 import { COLLECTIONS } from '../../config/constants';
 import { toast } from '../../components/Toast';
 import AttendanceService from '../../services/AttendanceService';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const AVATAR_COLORS = [
   '#2563EB', '#7C3AED', '#059669', '#D97706',
@@ -58,7 +59,8 @@ export default function ProfileScreen() {
       toast.success('Profile updated.');
       setEditing(false);
     } catch (err) {
-      toast.error(err.message);
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -76,7 +78,8 @@ export default function ProfileScreen() {
       toast.success('Password changed successfully.');
       setPwOpen(false); setCurPw(''); setNewPw('');
     } catch (err) {
-      toast.error(err.message);
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setPwLoading(false);
     }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../components/Toast';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 export default function RegisterScreen({ onBack }) {
   const { register } = useAuth();
@@ -31,7 +32,8 @@ export default function RegisterScreen({ onBack }) {
     try {
       await register({ name, email, password, phone, jobTitle, department, isAdmin, adminCode });
     } catch (err) {
-      toast.error(err.message || 'Registration failed.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }

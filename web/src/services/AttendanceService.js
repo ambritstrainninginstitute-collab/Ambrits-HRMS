@@ -223,7 +223,7 @@ class AttendanceService {
   /**
    * Check-in for today. Writes to /attendance/{date}/records to match mobile.
    */
-  async checkIn(userId, userName, officeHours = { startHour: 9, startMinute: 0, gracePeriod: 15 }) {
+  async checkIn(userId, userName, officeHours = { startHour: 9, startMinute: 0, gracePeriod: 15 }, customFields = {}) {
     const todayKey = getTodayKey();
     const now      = new Date();
     const nowISO   = now.toISOString();
@@ -244,13 +244,14 @@ class AttendanceService {
       checkInTime:    serverTimestamp(),
       checkInTimeMs:  now.getTime(),
       status,
-      workStatus:     WORK_STATUS.WORKING,
+      workStatus:     customFields.workStatus || WORK_STATUS.WORKING,
       checkOutTime:   null,
       checkOutTimeMs: null,
       totalHours:     null,
       platform:       'web',
       sessions:       [{ checkInTime: nowISO, checkOutTime: null }],
-      statusHistory:  [{ status: 'working', timestamp: nowISO }],
+      statusHistory:  [{ status: customFields.workStatus || 'working', timestamp: nowISO }],
+      ...customFields
     };
 
     // Write to /attendance/{date}/records (mobile-compatible structure)
@@ -472,13 +473,15 @@ class AttendanceService {
    * Force-checkout selected employees by record ID.
    * Records live at /attendance/{date}/records/{id}.
    */
-  async forceCheckoutEmployees(recordIds, dateKey = null) {
+  async forceCheckoutEmployees(records, dateKey = null) {
     const targetDate = dateKey || getTodayKey();
     const now    = new Date();
-    const nowISO = now.toISOString();
     const batch  = writeBatch(firestore);
 
-    for (const id of recordIds) {
+    for (const rec of records) {
+      const id = typeof rec === 'object' ? rec.id : rec;
+      const empId = typeof rec === 'object' ? (rec.employeeId || rec.userId) : null;
+      
       const ref = doc(firestore, COLLECTIONS.ATTENDANCE, targetDate, 'records', id);
       batch.update(ref, {
         checkOutTime:    serverTimestamp(),
@@ -486,6 +489,14 @@ class AttendanceService {
         workStatus:      WORK_STATUS.OFFLINE,
         autoCloseReason: 'admin_force_checkout',
       });
+
+      if (empId) {
+        const userRef = doc(firestore, COLLECTIONS.USERS, empId);
+        batch.update(userRef, {
+          currentStatus:   WORK_STATUS.OFFLINE,
+          statusUpdatedAt: serverTimestamp(),
+        });
+      }
     }
     await batch.commit();
   }
@@ -524,6 +535,30 @@ class AttendanceService {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+  }
+
+  async resolveDeviceMismatch(record, dateKey) {
+    if (!record?.employeeId || !record?.checkInDeviceId) throw new Error('Missing device info.');
+    await updateDoc(doc(firestore, COLLECTIONS.USERS, record.employeeId), {
+      authorizedDeviceId: record.checkInDeviceId
+    });
+    await updateDoc(doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', record.id), {
+      deviceMismatch: false
+    });
+    const q = query(
+      collection(firestore, 'adminAlerts'),
+      where('employeeId', '==', record.employeeId),
+      where('type', '==', 'device_change'),
+      where('read', '==', false)
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const batch = writeBatch(firestore);
+      snap.docs.forEach((docSnap) => {
+        batch.update(docSnap.ref, { read: true });
+      });
+      await batch.commit();
+    }
   }
 
   /**

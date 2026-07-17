@@ -98,7 +98,12 @@ class NotificationService {
         authStatus === messaging.AuthorizationStatus.PROVISIONAL;
       if (!enabled) await messaging().requestPermission();
 
-      const token = await messaging().getToken();
+      let token = null;
+      try {
+        token = await messaging().getToken();
+      } catch (err) {
+        // Silently ignore FCM token errors (e.g. SERVICE_NOT_AVAILABLE)
+      }
       if (token && userId) {
         // Fetch user profile to check role
         const snap = await firestore().collection(COLLECTIONS.USERS).doc(userId).get();
@@ -220,6 +225,24 @@ class NotificationService {
       });
     } catch (err) {
       console.warn('[NotificationService] notifyOvertime error:', err);
+    }
+  }
+
+  async notifyBreakWarning(title, body) {
+    try {
+      await notifee.displayNotification({
+        title,
+        body,
+        android: {
+          channelId:   CHANNEL_ATTENDANCE,
+          smallIcon:   'ic_launcher',
+          color:       '#D97706',
+          pressAction: { id: 'default' },
+          importance:  AndroidImportance.HIGH,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyBreakWarning error:', err);
     }
   }
 

@@ -9,6 +9,7 @@ import { firestore } from '../../config/firebase';
 import { COLORS } from '../../utils/constants';
 import AttendanceService from '../../services/AttendanceService';
 import { getTodayKey } from '../../utils/helpers';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const DEFAULT_SETTINGS = {
   startHour: 9,
@@ -120,7 +121,8 @@ const AdminSettingsScreen = () => {
       setIsEditing(false);
       Alert.alert('Saved', 'Office configuration updated.');
     } catch (err) {
-      Alert.alert('Error', err?.message ?? 'Could not save settings.');
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -369,32 +371,107 @@ const AdminSettingsScreen = () => {
 
         {/* ── OFFICE HOURS ── */}
         <Section title="OFFICE HOURS" description="Operational timings for employee attendance." showEdit>
-          <View style={styles.timeGroup}>
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Starts At</Text>
-              <View style={[styles.timeInputRow, !isEditing && styles.disabledInput]}>
-                <TextInput style={styles.timeInput} value={String(tempSettings.startHour)}
-                  onChangeText={v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n <= 23) updateSetting('startHour', n); else if (v === '') updateSetting('startHour', 0); }}
-                  keyboardType="numeric" maxLength={2} editable={isEditing} />
-                <Text style={styles.timeColon}>:</Text>
-                <TextInput style={styles.timeInput} value={String(tempSettings.startMinute).padStart(2, '0')}
-                  onChangeText={v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n <= 59) updateSetting('startMinute', n); else if (v === '') updateSetting('startMinute', 0); }}
-                  keyboardType="numeric" maxLength={2} editable={isEditing} />
+          {(() => {
+            const start12H = tempSettings.startHour % 12 || 12;
+            const startAmPm = tempSettings.startHour >= 12 ? 'PM' : 'AM';
+            const end12H = tempSettings.endHour % 12 || 12;
+            const endAmPm = tempSettings.endHour >= 12 ? 'PM' : 'AM';
+            
+            return (
+              <View style={styles.timeGroup}>
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Starts At</Text>
+                  <View style={[styles.timeInputRow, !isEditing && styles.disabledInput]}>
+                    <TextInput style={styles.timeInput} value={String(start12H)}
+                      onChangeText={v => {
+                        const n = parseInt(v, 10);
+                        if (!isNaN(n) && n >= 1 && n <= 12) {
+                          let finalH = n;
+                          const isPm = tempSettings.startHour >= 12;
+                          if (isPm && n < 12) finalH += 12;
+                          if (!isPm && n === 12) finalH = 0;
+                          updateSetting('startHour', finalH);
+                        } else if (v === '') {
+                          updateSetting('startHour', tempSettings.startHour >= 12 ? 12 : 0);
+                        }
+                      }}
+                      keyboardType="numeric" maxLength={2} editable={isEditing} />
+                    <Text style={styles.timeColon}>:</Text>
+                    <TextInput style={styles.timeInput} value={String(tempSettings.startMinute).padStart(2, '0')}
+                      onChangeText={v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n <= 59) updateSetting('startMinute', n); else if (v === '') updateSetting('startMinute', 0); }}
+                      keyboardType="numeric" maxLength={2} editable={isEditing} />
+                    
+                    <TouchableOpacity
+                      style={{
+                        backgroundColor: startAmPm === 'AM' ? '#E0F2FE' : '#FEE2E2',
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 6,
+                        marginLeft: 4,
+                      }}
+                      disabled={!isEditing}
+                      onPress={() => {
+                        const isPm = tempSettings.startHour >= 12;
+                        let newH = tempSettings.startHour;
+                        if (isPm) newH -= 12;
+                        else newH += 12;
+                        updateSetting('startHour', newH);
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: startAmPm === 'AM' ? '#0369A1' : '#B91C1C' }}>
+                        {startAmPm}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <View style={styles.field}>
+                  <Text style={styles.fieldLabel}>Ends At</Text>
+                  <View style={[styles.timeInputRow, !isEditing && styles.disabledInput]}>
+                    <TextInput style={styles.timeInput} value={String(end12H)}
+                      onChangeText={v => {
+                        const n = parseInt(v, 10);
+                        if (!isNaN(n) && n >= 1 && n <= 12) {
+                          let finalH = n;
+                          const isPm = tempSettings.endHour >= 12;
+                          if (isPm && n < 12) finalH += 12;
+                          if (!isPm && n === 12) finalH = 0;
+                          updateSetting('endHour', finalH);
+                        } else if (v === '') {
+                          updateSetting('endHour', tempSettings.endHour >= 12 ? 12 : 0);
+                        }
+                      }}
+                      keyboardType="numeric" maxLength={2} editable={isEditing} />
+                    <Text style={styles.timeColon}>:</Text>
+                    <TextInput style={styles.timeInput} value={String(tempSettings.endMinute).padStart(2, '0')}
+                      onChangeText={v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n <= 59) updateSetting('endMinute', n); else if (v === '') updateSetting('endMinute', 0); }}
+                      keyboardType="numeric" maxLength={2} editable={isEditing} />
+                    
+                    <TouchableOpacity
+                      style={{
+                        backgroundColor: endAmPm === 'AM' ? '#E0F2FE' : '#FEE2E2',
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        borderRadius: 6,
+                        marginLeft: 4,
+                      }}
+                      disabled={!isEditing}
+                      onPress={() => {
+                        const isPm = tempSettings.endHour >= 12;
+                        let newH = tempSettings.endHour;
+                        if (isPm) newH -= 12;
+                        else newH += 12;
+                        updateSetting('endHour', newH);
+                      }}
+                    >
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: endAmPm === 'AM' ? '#0369A1' : '#B91C1C' }}>
+                        {endAmPm}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               </View>
-            </View>
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>Ends At</Text>
-              <View style={[styles.timeInputRow, !isEditing && styles.disabledInput]}>
-                <TextInput style={styles.timeInput} value={String(tempSettings.endHour)}
-                  onChangeText={v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n <= 23) updateSetting('endHour', n); else if (v === '') updateSetting('endHour', 0); }}
-                  keyboardType="numeric" maxLength={2} editable={isEditing} />
-                <Text style={styles.timeColon}>:</Text>
-                <TextInput style={styles.timeInput} value={String(tempSettings.endMinute).padStart(2, '0')}
-                  onChangeText={v => { const n = parseInt(v, 10); if (!isNaN(n) && n >= 0 && n <= 59) updateSetting('endMinute', n); else if (v === '') updateSetting('endMinute', 0); }}
-                  keyboardType="numeric" maxLength={2} editable={isEditing} />
-              </View>
-            </View>
-          </View>
+            );
+          })()}
 
           <Text style={[styles.innerLabel, { marginTop: 16 }]}>Late Grace Period (minutes)</Text>
           <View style={styles.optionsGrid}>

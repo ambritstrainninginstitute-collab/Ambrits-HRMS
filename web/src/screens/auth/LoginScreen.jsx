@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { toast } from '../../components/Toast';
 import RegisterScreen from './RegisterScreen';
 
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
+
 export default function LoginScreen() {
   const { login, resetPassword } = useAuth();
 
@@ -32,7 +34,8 @@ export default function LoginScreen() {
     try {
       await login(email, password);
     } catch (err) {
-      toast.error(err.message || 'Login failed.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -46,7 +49,8 @@ export default function LoginScreen() {
       await resetPassword(fpEmail);
       setFpSent(true);
     } catch (err) {
-      toast.error(err.message || 'Failed to send reset email.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setFpLoading(false);
     }

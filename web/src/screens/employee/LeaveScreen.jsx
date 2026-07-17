@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import LeaveService from '../../services/LeaveService';
 import { toast } from '../../components/Toast';
 import { LEAVE_REQUEST_STATUS } from '../../config/constants';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 const STATUS_BADGE = {
   pending:  'badge-warning',
@@ -43,7 +44,8 @@ export default function LeaveScreen() {
       setShowForm(false);
       setForm({ startDate: '', endDate: '', type: 'annual', reason: '' });
     } catch (err) {
-      toast.error(err.message || 'Failed to submit request.');
+      console.error(err);
+      toast.error(getSafeErrorMessage(err));
     } finally {
       setSubmitting(false);
     }

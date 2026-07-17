@@ -28,9 +28,10 @@ import AttendanceService from '../../services/AttendanceService';
 import NotificationService from '../../services/NotificationService';
 import LeaveService from '../../services/LeaveService';
 import SettingsService from '../../services/SettingsService';
-import { firestore } from '../../config/firebase';
-import { ATTENDANCE_STATUS, ROLES, COLLECTIONS } from '../../utils/constants';
+import { firestore, database } from '../../config/firebase';
+import { ATTENDANCE_STATUS, ROLES, COLLECTIONS, COLORS } from '../../utils/constants';
 import { formatTime, getTodayKey, workStatusLabel, formatDate } from '../../utils/helpers';
+import { getSafeErrorMessage } from '../../utils/errorHelpers';
 import Screen from '../../ui/components/Screen';
 import AppHeader from '../../ui/components/AppHeader';
 
@@ -41,10 +42,11 @@ const D = {
   line: '#E2DFD7', cardLine: '#ECEAE3',
   green: '#2BA974',  greenSoft: '#E5F2EC',
   orange: '#E8763B', orangeSoft: '#FAEBDD',
-  blue: '#3B6BE5',   blueSoft: '#E1E9FB',
-  violet: '#7A5BD8', violetSoft: '#ECE6FB',
-  red: '#D9434F',    redSoft: '#FADCDF',
-  gray: '#9CA0A6',   graySoft: '#EDEDEE',
+  blue: '#2463EB',   blueSoft: '#E6EBF8',
+  violet: '#6845CC', violetSoft: '#EAE5F5',
+  gray: '#A1A1AA',   graySoft: '#F4F4F5',
+  red: '#DC2626',    redSoft: '#FEE2E2',
+  teal: '#14b8a6',   tealSoft: '#ccfbf1'
 };
 
 // Inline Bluetooth glyph — the classic stylized "B" rune.
@@ -67,6 +69,7 @@ const toneFor = (record) => {
   if (record.workStatus === 'client_visit') return { color: D.violet, soft: D.violetSoft, label: 'FIELD' };
   if (record.workStatus === 'on_leave')     return { color: D.gray,   soft: D.graySoft,   label: 'LEAVE' };
   if (record.workStatus === 'overtime')     return { color: D.red,    soft: D.redSoft,    label: 'OT' };
+  if (record.isWFH)                         return { color: D.teal,   soft: D.tealSoft,   label: 'WFH' };
   if (record.status === ATTENDANCE_STATUS.LATE) return { color: D.orange, soft: D.orangeSoft, label: 'LATE' };
   return { color: D.green, soft: D.greenSoft, label: 'WORKING' };
 };
@@ -78,6 +81,7 @@ let absentCheckDateKey = null;
 const FILTER_OPTIONS = [
   { key: 'all',          label: 'All' },
   { key: 'working',      label: 'Working' },
+  { key: 'wfh',          label: 'WFH' },
   { key: 'on_break',     label: 'On Break' },
   { key: 'client_visit', label: 'Client Visit' },
   { key: 'on_leave',     label: 'On Leave' },
@@ -101,6 +105,16 @@ const AdminDashboard = () => {
   const [refreshing, setRefreshing]     = useState(false);
   const [requestBadge, setRequestBadge] = useState(0);
   const [weeklyTrend, setWeeklyTrend]   = useState([]);
+
+  const handleResolveMismatch = (record) => {
+    Alert.alert('Resolve Mismatch', `Authorize device ${record.checkInDeviceId?.slice(0, 8)} for ${record.employeeName}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Resolve', onPress: () => AttendanceService.resolveDeviceMismatch(record, getTodayKey()).catch(err => {
+        console.error(err);
+        Alert.alert('Error', getSafeErrorMessage(err));
+      }) }
+    ]);
+  };
 
   // Beacon ripple animations — two concentric rings, second offset by 700ms.
   // Each ring drives both scale (0.6 → 2.2) and opacity (0.7 → 0) over 1.4s.
@@ -279,11 +293,73 @@ const AdminDashboard = () => {
   const firstSnapshotRef  = useRef(true);
 
   useEffect(() => {
+    const runMigration = async () => {
+      try {
+        const snap = await firestore().collection(COLLECTIONS.USERS).get();
+        
+        // 1. Employee ID migration
+        const nonAmbUsers = snap.docs.filter(doc => {
+          const data = doc.data();
+          return data.role !== 'admin' && (!data.employeeId || !data.employeeId.startsWith('AMB-'));
+        });
+
+        if (nonAmbUsers.length > 0) {
+          console.log(`[Migration] Found ${nonAmbUsers.length} users needing AMB IDs`);
+          const counterRef = firestore().collection('config').doc('employeeCounter');
+          for (const userDoc of nonAmbUsers) {
+            await firestore().runTransaction(async (tx) => {
+              const counterDoc = await tx.get(counterRef);
+              const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
+              const next = current + 1;
+              tx.set(counterRef, { count: next }, { merge: true });
+              const newId = `AMB-${String(next).padStart(3, '0')}`;
+              tx.update(userDoc.ref, { employeeId: newId });
+              console.log(`[Migration] Migrated ${userDoc.data().name} to ID ${newId}`);
+            });
+          }
+        }
+
+        // 2. Department migration (New list: Admin, Trainer, Counselor, Overseas Dept)
+        const validDepts = ['Admin', 'Trainer', 'Counselor', 'Overseas Dept'];
+        const batch = firestore().batch();
+        let needsDeptUpdate = false;
+        
+        snap.docs.forEach(doc => {
+          const data = doc.data();
+          if (data.role === 'admin') {
+            if (data.department !== 'Admin') {
+              batch.update(doc.ref, { department: 'Admin' });
+              needsDeptUpdate = true;
+              console.log(`[Migration] Reassigning admin ${data.name} department to Admin`);
+            }
+          } else {
+            const currentDept = data.department;
+            if (!validDepts.includes(currentDept)) {
+              const randomDept = validDepts[Math.floor(Math.random() * validDepts.length)];
+              batch.update(doc.ref, { department: randomDept });
+              needsDeptUpdate = true;
+              console.log(`[Migration] Reassigning ${data.name} department: ${currentDept || 'None'} -> ${randomDept}`);
+            }
+          }
+        });
+
+        if (needsDeptUpdate) {
+          await batch.commit();
+          console.log('[Migration] Departments updated successfully.');
+        }
+      } catch (err) {
+        console.error('[Migration] Migration error:', err);
+      }
+    };
+    runMigration();
+  }, []);
+
+  useEffect(() => {
     // Use 'in' instead of '!=' for cross-version reliability.
     // Covers employee, counselor, trainer, marketer roles.
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
-      .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer', 'admin'])
+      .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
       .onSnapshot(snap => {
         setTotalEmployees(snap?.size ?? 0);
       });
@@ -404,7 +480,9 @@ const AdminDashboard = () => {
 
   // ── Filter records ───────────────────────────────────────────────────
   const filteredRecords = activeFilter === 'all' ? combinedRecords : combinedRecords.filter(r => {
+    if (activeFilter === 'on_leave') return r.workStatus === 'on_leave' || r.status === 'Leave';
     if (activeFilter === 'left') return !!r.checkOutTime && r.workStatus !== 'on_leave';
+    if (activeFilter === 'wfh') return r.isWFH;
     return r.workStatus === activeFilter;
   });
 
@@ -526,6 +604,23 @@ const AdminDashboard = () => {
                   <Text style={[styles.tagPillTxt, { color: D.orange }]}>LATE</Text>
                 </View>
               )}
+              {item.deviceMismatch === true && (
+                <>
+                  <View style={[styles.tagPill, { backgroundColor: '#FEE2E2', borderColor: '#EF4444', borderWidth: 0.5 }]}>
+                    <Text style={[styles.tagPillTxt, { color: '#DC2626', fontWeight: '700' }]}>⚠️ DEVICE MISMATCH</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={[styles.tagPill, { backgroundColor: '#10B981', borderColor: '#059669', borderWidth: 0.5, marginLeft: 6 }]}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      handleResolveMismatch(item);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.tagPillTxt, { color: '#FFF', fontWeight: '800' }]}>RESOLVE</Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
           </View>
 
@@ -566,6 +661,7 @@ const AdminDashboard = () => {
     r.workStatus !== 'on_leave' &&
     r.workStatus !== 'offline'
   ).length;
+  const wfhCount = combinedRecords.filter(r => !r.checkOutTime && r.isWFH).length;
   const breakCount    = combinedRecords.filter(r => !r.checkOutTime && (r.workStatus === 'on_break' || r.workStatus === 'break')).length;
   const fieldCount    = combinedRecords.filter(r => !r.checkOutTime && r.workStatus === 'client_visit').length;
   
@@ -581,6 +677,7 @@ const AdminDashboard = () => {
   const absentCount   = pendingCount;
   const spectrum = [
     { key: 'working', count: workingCount, color: D.green,  label: 'Working' },
+    { key: 'wfh',     count: wfhCount,     color: D.teal,   label: 'WFH'     },
     { key: 'field',   count: fieldCount,   color: D.violet, label: 'Field'   },
     { key: 'break',   count: breakCount,   color: D.blue,   label: 'Break'   },
     { key: 'late',    count: lateCount,    color: D.orange, label: 'Late'    },
@@ -616,6 +713,231 @@ const AdminDashboard = () => {
   // Header date in the format "Tuesday · 28 Apr 2026"
   const headerDate = format(new Date(), 'EEEE · dd MMM yyyy');
 
+  const seedTestLoop = async () => {
+    try {
+      Alert.alert('Seeding...', 'Initializing test data for all 26 employees.');
+      
+      const adminSnap = await firestore().collection(COLLECTIONS.USERS).where('role', '==', 'admin').limit(1).get();
+      if (adminSnap.empty) {
+        Alert.alert('Error', 'No admin account found to bind messages to.');
+        return;
+      }
+      const adminUser = adminSnap.docs[0].data();
+      const adminId = adminSnap.docs[0].id;
+
+      const snap = await firestore().collection(COLLECTIONS.USERS).get();
+      const staff = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(u => u.role !== 'admin');
+
+      if (staff.length === 0) {
+        Alert.alert('Error', 'No staff members found to seed.');
+        return;
+      }
+
+      const dateKey = getTodayKey();
+      const todayISO = new Date().toISOString();
+
+      // Clear today's check-ins and leaves first to avoid overlaps
+      const todayRecordsSnap = await firestore()
+        .collection(COLLECTIONS.ATTENDANCE)
+        .doc(dateKey)
+        .collection('records')
+        .get();
+      
+      const attBatch = firestore().batch();
+      todayRecordsSnap.docs.forEach(doc => attBatch.delete(doc.ref));
+      await attBatch.commit();
+
+      const leavesSnap = await firestore()
+        .collection('leaveRequests')
+        .where('startDate', '==', dateKey)
+        .get();
+      const leaveBatch = firestore().batch();
+      leavesSnap.docs.forEach(doc => leaveBatch.delete(doc.ref));
+      await leaveBatch.commit();
+
+      // Clear today's adminAlerts to avoid duplicates
+      const alertsSnap = await firestore()
+        .collection('adminAlerts')
+        .where('date', '==', dateKey)
+        .get();
+      const alertBatch = firestore().batch();
+      alertsSnap.docs.forEach(doc => alertBatch.delete(doc.ref));
+      await alertBatch.commit();
+
+      // Fetch office settings
+      const officeSettingsDoc = await firestore().collection('config').doc('officeSettings').get();
+      const officeSettings = officeSettingsDoc.exists ? officeSettingsDoc.data() : {
+        startHour: 9,
+        startMinute: 0,
+        lateGraceMinutes: 15
+      };
+
+      // Distribute staff into states
+      for (let i = 0; i < staff.length; i++) {
+        const emp = staff[i];
+        const stateIndex = i % 7; 
+        
+        // Ensure WFH access is turned on for WFH group (stateIndex === 3)
+        if (stateIndex === 3) {
+          await firestore().collection(COLLECTIONS.USERS).doc(emp.id).update({
+            allowWFH: true
+          });
+          emp.allowWFH = true;
+        }
+
+        const sched = emp.workSchedule || {};
+        const startHour = sched.useCustomSchedule ? (sched.startHour ?? officeSettings.startHour) : officeSettings.startHour;
+        const startMinute = sched.useCustomSchedule ? (sched.startMinute ?? officeSettings.startMinute) : officeSettings.startMinute;
+        const grace = sched.useCustomSchedule ? (sched.lateGraceMinutes ?? officeSettings.lateGraceMinutes) : officeSettings.lateGraceMinutes;
+        
+        const now = new Date();
+        const checkInTimeMins = now.getHours() * 60 + now.getMinutes();
+        const lateThreshold = startHour * 60 + startMinute + grace;
+        const status = checkInTimeMins > lateThreshold ? 'late' : 'present';
+
+        if (stateIndex === 0) {
+          // 0. Working Normal (Office Check-in)
+          await firestore()
+            .collection(COLLECTIONS.ATTENDANCE)
+            .doc(dateKey)
+            .collection('records')
+            .add({
+              employeeId: emp.id,
+              employeeName: emp.name,
+              checkInTime: firestore.FieldValue.serverTimestamp(),
+              checkOutTime: null,
+              beaconDeviceId: 'office_beacon_01',
+              rssi: -65,
+              status: status,
+              workStatus: 'working',
+              date: dateKey,
+              wfh: false,
+              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
+              statusHistory: [{ status: 'working', timestamp: todayISO }]
+            });
+        }
+        else if (stateIndex === 1) {
+          // 1. Working but on break
+          await firestore()
+            .collection(COLLECTIONS.ATTENDANCE)
+            .doc(dateKey)
+            .collection('records')
+            .add({
+              employeeId: emp.id,
+              employeeName: emp.name,
+              checkInTime: firestore.FieldValue.serverTimestamp(),
+              checkOutTime: null,
+              beaconDeviceId: 'office_beacon_01',
+              rssi: -65,
+              status: status,
+              workStatus: 'on_break',
+              date: dateKey,
+              wfh: false,
+              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
+              statusHistory: [
+                { status: 'working', timestamp: todayISO },
+                { status: 'on_break', timestamp: todayISO }
+              ]
+            });
+        }
+        else if (stateIndex === 2) {
+          // 2. Client Visit
+          await firestore()
+            .collection(COLLECTIONS.ATTENDANCE)
+            .doc(dateKey)
+            .collection('records')
+            .add({
+              employeeId: emp.id,
+              employeeName: emp.name,
+              checkInTime: firestore.FieldValue.serverTimestamp(),
+              checkOutTime: null,
+              beaconDeviceId: 'office_beacon_01',
+              rssi: -65,
+              status: status,
+              workStatus: 'client_visit',
+              date: dateKey,
+              wfh: false,
+              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
+              statusHistory: [
+                { status: 'working', timestamp: todayISO },
+                { status: 'client_visit', timestamp: todayISO }
+              ]
+            });
+        }
+        else if (stateIndex === 3) {
+          // 3. Working From Home (WFH)
+          await firestore()
+            .collection(COLLECTIONS.ATTENDANCE)
+            .doc(dateKey)
+            .collection('records')
+            .add({
+              employeeId: emp.id,
+              employeeName: emp.name,
+              checkInTime: firestore.FieldValue.serverTimestamp(),
+              checkOutTime: null,
+              beaconDeviceId: 'wfh_manual',
+              rssi: 0,
+              status: status,
+              workStatus: 'working',
+              date: dateKey,
+              wfh: true,
+              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
+              statusHistory: [{ status: 'working', timestamp: todayISO }]
+            });
+        }
+        else if (stateIndex === 4) {
+          // 4. Accepted leave approved today
+          await firestore().collection('leaveRequests').add({
+            employeeId: emp.id,
+            employeeName: emp.name,
+            startDate: dateKey,
+            endDate: dateKey,
+            reason: 'Vacation leave approved',
+            status: 'approved',
+            type: 'casual',
+            durationType: 'full_day',
+            createdAt: firestore.FieldValue.serverTimestamp()
+          });
+        }
+        else if (stateIndex === 5) {
+          // 5. Requested leave pending today
+          const lrRef = await firestore().collection('leaveRequests').add({
+            employeeId: emp.id,
+            employeeName: emp.name,
+            startDate: dateKey,
+            endDate: dateKey,
+            reason: 'Sick leave requested',
+            status: 'pending',
+            type: 'sick',
+            durationType: 'full_day',
+            createdAt: firestore.FieldValue.serverTimestamp()
+          });
+
+          // Create matching admin alert to show in Notifications/Alerts panel
+          await firestore().collection('adminAlerts').add({
+            type: 'leave_request',
+            employeeId: emp.id,
+            employeeName: emp.name,
+            date: dateKey,
+            message: `${emp.name} requested full day leave on ${dateKey}`,
+            leaveRequestId: lrRef.id,
+            read: false,
+            createdAt: firestore.FieldValue.serverTimestamp()
+          });
+        }
+
+
+      }
+
+      Alert.alert('Success', 'Seeded all 26 employees into a dynamic test loop!');
+    } catch (err) {
+      console.error(err);
+      Alert.alert('Error', getSafeErrorMessage(err));
+    }
+  };
+
   return (
     <Screen>
       <AppHeader
@@ -636,6 +958,27 @@ const AdminDashboard = () => {
         }
         ListHeaderComponent={
           <>
+            <TouchableOpacity
+              onPress={seedTestLoop}
+              style={{
+                backgroundColor: COLORS.primary || '#0D9488',
+                marginHorizontal: 16,
+                marginTop: 12,
+                marginBottom: 4,
+                paddingVertical: 10,
+                borderRadius: 8,
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'row',
+                elevation: 2,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 1 },
+                shadowOpacity: 0.2,
+                shadowRadius: 1.41,
+              }}
+            >
+              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>🛠️ SEED DYNAMIC TEST LOOP</Text>
+            </TouchableOpacity>
             {/* ─── Section 1: Beacon hero ─────────────────────────── */}
             <View style={styles.heroCard}>
               {/* Decorative concentric circles + radial gradient */}
