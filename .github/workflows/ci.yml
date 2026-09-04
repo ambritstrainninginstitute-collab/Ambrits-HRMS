@@ -24,7 +24,7 @@ jobs:
       - name: Install Web Dependencies
         run: |
           cd web
-          npm ci
+          npm ci --legacy-peer-deps
 
       - name: Build Web Application
         run: |
