@@ -1,200 +1,313 @@
-// Ambrits HRMS — Master Mock Data Store (INR / ₹ Standard)
-// Safe for local development & intern sandbox without touching live Firebase.
+// web/src/modules/hrms/mockData.js
+// Comprehensive Ambrits Training Institute HRMS dataset.
+// Currency: Indian Rupee (₹ / INR). Context: IELTS & PTE Coaching Institute.
 
 export const initialOfficeSettings = {
-  allowManualWebPunch: false, // Emergency fallback toggle controlled by Admin
   instituteName: 'Ambrits IELTS & PTE Training Institute',
+  allowManualWebPunch: false,
   currency: 'INR',
   currencySymbol: '₹',
   gracePeriodMinutes: 15,
   workingDaysPerMonth: 26,
-  standardWorkingHours: 9,
+  standardWorkingHours: 8.5,
+  currentCycle: 'August 2026'
 };
 
 export const initialEmployees = [
   {
-    id: 'EMP-001',
-    employeeId: 'AMB-101',
-    name: 'Sameer Khan',
-    role: 'Senior IELTS Trainer',
-    department: 'IELTS Faculty',
-    email: 'sameer.khan@ambrits.com',
-    phone: '9876543210',
-    joiningDate: '2024-03-15',
+    id: 'emp-101',
+    employeeId: 'AMB-01',
+    name: 'Habiba Sultana',
+    role: 'Head IELTS Academic Lead',
+    department: 'IELTS Academic Faculty',
+    email: 'habiba@ambrits.com',
+    phone: '9848012345',
+    joiningDate: '2023-04-10',
+    baseSalary: 72000,
+    status: 'Active',
+    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Dell Latitude 5420', 'Cambridge IELTS 18 Teacher Kit'],
+    leaveBalance: { casual: 6, sick: 4, unpaid: 0 },
+    performanceScore: 96
+  },
+  {
+    id: 'emp-102',
+    employeeId: 'AMB-02',
+    name: 'Zainab Fatima',
+    role: 'Senior PTE Master Trainer',
+    department: 'PTE Training Faculty',
+    email: 'zainab@ambrits.com',
+    phone: '9848012346',
+    joiningDate: '2023-08-15',
     baseSalary: 65000,
-    status: 'Active',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Cambridge IELTS Book 18 (Unit 12)', 'Dell Latitude 5540'],
-    leaveBalance: { casual: 8, sick: 4, unpaid: 0 },
+    status: 'Confirmed',
+    avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Pearson PTE Official Question Bank USB', 'Noise Cancelling Headset'],
+    leaveBalance: { casual: 5, sick: 5, unpaid: 0 },
+    performanceScore: 92
   },
   {
-    id: 'EMP-002',
-    employeeId: 'AMB-102',
-    name: 'Habiba Tariq',
-    role: 'PTE Master Trainer',
-    department: 'PTE Faculty',
-    email: 'habiba.tariq@ambrits.com',
-    phone: '9876543211',
-    joiningDate: '2024-06-01',
-    baseSalary: 58000,
+    id: 'emp-103',
+    employeeId: 'AMB-03',
+    name: 'Mohammed Irfan',
+    role: 'IELTS General Trainer',
+    department: 'IELTS General Faculty',
+    email: 'irfan@ambrits.com',
+    phone: '9848012347',
+    joiningDate: '2024-02-01',
+    baseSalary: 52000,
     status: 'Active',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Pearson PTE Official Guide (Unit 04)', 'Ambrits Faculty T-Shirt (M)'],
-    leaveBalance: { casual: 6, sick: 5, unpaid: 1 },
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Cambridge Grammar Guide Vol 1-4'],
+    leaveBalance: { casual: 3, sick: 4, unpaid: 0 },
+    performanceScore: 88
   },
   {
-    id: 'EMP-003',
-    employeeId: 'AMB-103',
-    name: 'Al Hannan',
-    role: 'Academic Counselor',
-    department: 'Admissions & Front Office',
-    email: 'hannan@ambrits.com',
-    phone: '9876543212',
-    joiningDate: '2025-01-10',
-    baseSalary: 42000,
-    status: 'Active',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Institute Smartphone (Samsung A15)'],
-    leaveBalance: { casual: 10, sick: 6, unpaid: 0 },
+    id: 'emp-104',
+    employeeId: 'AMB-04',
+    name: 'Syed Sameer',
+    role: 'Admissions & Student Counselor',
+    department: 'Student Counseling & Admissions',
+    email: 'sameer@ambrits.com',
+    phone: '9848012348',
+    joiningDate: '2024-06-15',
+    baseSalary: 45000,
+    status: 'Probation',
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Samsung Tab A7 (Admissions)'],
+    leaveBalance: { casual: 1, sick: 2, unpaid: 0 },
+    performanceScore: 84
   },
   {
-    id: 'EMP-004',
-    employeeId: 'AMB-104',
-    name: 'Zameer Ahmed',
-    role: 'Junior Trainer & Lab Coordinator',
-    department: 'IT & Lab',
-    email: 'zameer@ambrits.com',
-    phone: '9876543213',
-    joiningDate: '2025-04-12',
-    baseSalary: 35000,
-    status: 'On Notice', // Testing 60-day notice period
+    id: 'emp-105',
+    employeeId: 'AMB-05',
+    name: 'Amina Khatoon',
+    role: 'Front Desk & Student Coordinator',
+    department: 'Administration & Front Desk',
+    email: 'amina@ambrits.com',
+    phone: '9848012349',
+    joiningDate: '2022-11-01',
+    baseSalary: 38000,
+    status: 'Notice Period',
     noticeStartDate: '2026-08-15',
     expectedExitDate: '2026-10-15',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Lab Key Card #03', 'Headphones Set #14'],
-    leaveBalance: { casual: 2, sick: 2, unpaid: 2 },
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Front Desk Key Card', 'Institute Landline Terminal'],
+    leaveBalance: { casual: 0, sick: 1, unpaid: 0 },
+    performanceScore: 78
   },
+  {
+    id: 'emp-106',
+    employeeId: 'AMB-06',
+    name: 'Farhan Siddiqui',
+    role: 'Senior IELTS Speaking Assessor',
+    department: 'IELTS Academic Faculty',
+    email: 'farhan@ambrits.com',
+    phone: '9848012350',
+    joiningDate: '2022-03-10',
+    baseSalary: 68000,
+    status: 'Relieved',
+    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: [],
+    leaveBalance: { casual: 0, sick: 0, unpaid: 0 },
+    performanceScore: 90
+  }
 ];
 
-// Balanced Payroll Sheet Data with pre-calculated drafts & editable fields
 export const initialPayrollRecords = [
   {
-    id: 'PAY-2026-08-01',
-    employeeId: 'AMB-101',
-    name: 'Sameer Khan',
-    department: 'IELTS Faculty',
-    baseSalary: 65000,
+    id: 'pay-001',
+    employeeId: 'AMB-01',
+    name: 'Habiba Sultana',
+    department: 'IELTS Academic Faculty',
+    baseSalary: 72000,
     workingDays: 26,
     daysPresent: 26,
     absentDays: 0,
-    lopDeduction: 0,       // Editable by HR
-    customBonus: 3000,     // Editable by HR (e.g. 0-Leave Perfect Attendance Bonus)
-    customIncentive: 2500, // Editable by HR (Student pass rate bonus)
-    otherDeduction: 0,     // Editable by HR (Asset penalty, etc.)
-    status: 'Draft',       // Draft | Approved | Paid
-    paidDate: null,
-  },
-  {
-    id: 'PAY-2026-08-02',
-    employeeId: 'AMB-102',
-    name: 'Habiba Tariq',
-    department: 'PTE Faculty',
-    baseSalary: 58000,
-    workingDays: 26,
-    daysPresent: 24,
-    absentDays: 2,
-    lopDeduction: 4462,    // Pre-calculated: (58000/26)*2. Editable by HR.
-    customBonus: 0,
-    customIncentive: 1500,
+    leavesTaken: 0,
+    lopDeduction: 0,
+    customBonus: 5000,
+    customIncentive: 2769, // 0-leave bonus (72000/26)
     otherDeduction: 0,
-    status: 'Draft',
-    paidDate: null,
+    status: 'Approved',
+    paidDate: null
   },
   {
-    id: 'PAY-2026-08-03',
-    employeeId: 'AMB-103',
-    name: 'Al Hannan',
-    department: 'Admissions & Front Office',
-    baseSalary: 42000,
+    id: 'pay-002',
+    employeeId: 'AMB-02',
+    name: 'Zainab Fatima',
+    department: 'PTE Training Faculty',
+    baseSalary: 65000,
     workingDays: 26,
     daysPresent: 25,
     absentDays: 1,
-    lopDeduction: 1615,    // Pre-calculated: (42000/26)*1
-    customBonus: 1000,
+    leavesTaken: 1,
+    lopDeduction: 2500, // 65000/26 * 1
+    customBonus: 2000,
     customIncentive: 0,
-    otherDeduction: 500,   // Late deduction or loan EMI
-    status: 'Draft',
-    paidDate: null,
+    otherDeduction: 0,
+    status: 'Approved',
+    paidDate: null
   },
   {
-    id: 'PAY-2026-08-04',
-    employeeId: 'AMB-104',
-    name: 'Zameer Ahmed',
-    department: 'IT & Lab',
-    baseSalary: 35000,
+    id: 'pay-003',
+    employeeId: 'AMB-03',
+    name: 'Mohammed Irfan',
+    department: 'IELTS General Faculty',
+    baseSalary: 52000,
     workingDays: 26,
-    daysPresent: 23,
-    absentDays: 3,
-    lopDeduction: 4038,
+    daysPresent: 26,
+    absentDays: 0,
+    leavesTaken: 0,
+    lopDeduction: 0,
     customBonus: 0,
-    customIncentive: 0,
-    otherDeduction: 1500,  // Lost headphone penalty
-    status: 'Draft',
-    paidDate: null,
+    customIncentive: 2000, // 0-leave bonus (52000/26)
+    otherDeduction: 0,
+    status: 'Paid',
+    paidDate: '2026-09-01'
   },
+  {
+    id: 'pay-004',
+    employeeId: 'AMB-04',
+    name: 'Syed Sameer',
+    department: 'Student Counseling & Admissions',
+    baseSalary: 45000,
+    workingDays: 26,
+    daysPresent: 24,
+    absentDays: 2,
+    leavesTaken: 2,
+    lopDeduction: 3462, // 45000/26 * 2
+    customBonus: 1500,
+    customIncentive: 0,
+    otherDeduction: 500,
+    status: 'Draft',
+    paidDate: null
+  },
+  {
+    id: 'pay-005',
+    employeeId: 'AMB-05',
+    name: 'Amina Khatoon',
+    department: 'Administration & Front Desk',
+    baseSalary: 38000,
+    workingDays: 26,
+    daysPresent: 26,
+    absentDays: 0,
+    leavesTaken: 0,
+    lopDeduction: 0,
+    customBonus: 0,
+    customIncentive: 1462,
+    otherDeduction: 0,
+    status: 'Draft',
+    paidDate: null
+  }
 ];
 
-// Candidates from Google Form Ingestion (ATS Pipeline)
 export const initialCandidates = [
   {
-    id: 'CAN-101',
-    name: 'Farhan Zaidi',
-    position: 'IELTS Speaking Evaluator',
-    email: 'farhan.zaidi@gmail.com',
-    phone: '923001234567',
-    source: 'Google Form (Ambrits Careers Form)',
-    submittedAt: '2026-09-02T11:30:00',
-    status: 'Shortlisted', // Applied | Shortlisted | Interview | Offered | Hired | Rejected
+    id: 'cand-01',
+    name: 'Nida Parveen',
+    position: 'IELTS Academic Writing Specialist',
+    email: 'nida.p@gmail.com',
+    phone: '9848098765',
+    source: 'Google Form Application',
+    submittedAt: '2026-09-02T10:30:00Z',
+    status: 'Shortlisted',
     experienceYears: 4,
     expectedSalary: 55000,
-    resumeUrl: '#',
-    rating: 4.5,
+    rating: 4.8
   },
   {
-    id: 'CAN-102',
-    name: 'Sana Bilal',
-    position: 'PTE Speaking Trainer',
-    email: 'sana.b@outlook.com',
-    phone: '923219876543',
-    source: 'Google Form (Ambrits Careers Form)',
-    submittedAt: '2026-09-03T14:15:00',
+    id: 'cand-02',
+    name: 'Shoaib Akhtar',
+    position: 'PTE Speaking & Pronunciation Coach',
+    email: 'shoaib.a@gmail.com',
+    phone: '9848098766',
+    source: 'Faculty Referral',
+    submittedAt: '2026-09-01T14:15:00Z',
     status: 'Interview Scheduled',
-    experienceYears: 2,
-    expectedSalary: 45000,
-    resumeUrl: '#',
-    rating: 4.0,
+    experienceYears: 5,
+    expectedSalary: 62000,
+    rating: 4.5
   },
   {
-    id: 'CAN-103',
-    name: 'Kashif Mehmood',
-    position: 'Academic Counselor',
-    email: 'kashif.m@gmail.com',
-    phone: '923334567890',
-    source: 'Google Form (Ambrits Careers Form)',
-    submittedAt: '2026-09-04T09:45:00',
+    id: 'cand-03',
+    name: 'Asma Khan',
+    position: 'Overseas Student Visa Counselor',
+    email: 'asma.k@gmail.com',
+    phone: '9848098767',
+    source: 'LinkedIn',
+    submittedAt: '2026-09-03T16:00:00Z',
     status: 'Applied',
-    experienceYears: 1,
-    expectedSalary: 35000,
-    resumeUrl: '#',
-    rating: 3.5,
+    experienceYears: 2,
+    expectedSalary: 42000,
+    rating: 4.0
   },
+  {
+    id: 'cand-04',
+    name: 'Raza Ali',
+    position: 'Junior English Grammar Tutor',
+    email: 'raza.ali@gmail.com',
+    phone: '9848098768',
+    source: 'Walk-in Inquiry',
+    submittedAt: '2026-08-28T11:00:00Z',
+    status: 'Offered',
+    experienceYears: 3,
+    expectedSalary: 40000,
+    rating: 4.9
+  }
 ];
 
-// Institute Assets
 export const initialAssets = [
-  { id: 'AST-01', name: 'Cambridge IELTS Book 18 (Batch Copy #12)', category: 'Books', assignedTo: 'AMB-101', cost: 1800, condition: 'Good' },
-  { id: 'AST-02', name: 'Dell Latitude 5540 (Service Tag #89F2)', category: 'Hardware', assignedTo: 'AMB-101', cost: 75000, condition: 'Excellent' },
-  { id: 'AST-03', name: 'Pearson PTE Official Guide (Unit 04)', category: 'Books', assignedTo: 'AMB-102', cost: 2200, condition: 'Good' },
-  { id: 'AST-04', name: 'Lab Key Card #03', category: 'Security', assignedTo: 'AMB-104', cost: 500, condition: 'Active' },
-  { id: 'AST-05', name: 'Sony Studio Headphones Set #14', category: 'Audio', assignedTo: 'AMB-104', cost: 1500, condition: 'Lost (Billed)' },
+  {
+    id: 'ast-01',
+    name: 'Cambridge IELTS 14-18 Master Teacher Library (10 Sets)',
+    category: 'Curriculum Books',
+    assignedTo: 'Habiba Sultana',
+    cost: 35000,
+    condition: 'Excellent'
+  },
+  {
+    id: 'ast-02',
+    name: 'Dell Latitude 5420 Instructor Laptop',
+    category: 'IT Hardware',
+    assignedTo: 'Habiba Sultana',
+    cost: 65000,
+    condition: 'Good'
+  },
+  {
+    id: 'ast-03',
+    name: 'Sennheiser SC 60 USB ML Stereo Headsets (15 Units)',
+    category: 'Audio Equipment',
+    assignedTo: 'Zainab Fatima',
+    cost: 42000,
+    condition: 'Good'
+  },
+  {
+    id: 'ast-04',
+    name: 'Samsung Galaxy Tab A7 (Student Admissions)',
+    category: 'Tablets',
+    assignedTo: 'Syed Sameer',
+    cost: 18000,
+    condition: 'Minor Scratches'
+  }
 ];
+
+export const initialDashboardMetrics = {
+  totalEmployees: 15,
+  presentToday: 13,
+  onLeave: 1,
+  absent: 1,
+  pendingApprovals: 3,
+  openPositions: 4,
+  monthlyGrossPayroll: 272000,
+  recentActivities: [
+    { text: 'Habiba Sultana approved IELTS Speaking Mock Schedule', time: '1 hour ago' },
+    { text: 'Amina Khatoon submitted 60-day resignation notice', time: '1 day ago' },
+    { text: 'Raza Ali accepted offer letter for Junior Grammar Tutor', time: '2 days ago' },
+    { text: 'Zainab Fatima requested 1-day casual leave for PTE workshop', time: '3 days ago' }
+  ],
+  upcomingEvents: [
+    { title: 'IELTS Monthly Mock Exam Day', date: 'Sep 12, 2026' },
+    { title: 'Faculty Training & Cambridge Standards Workshop', date: 'Sep 18, 2026' }
+  ]
+};

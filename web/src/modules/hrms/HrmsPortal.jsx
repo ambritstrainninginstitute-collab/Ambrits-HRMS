@@ -1,519 +1,413 @@
+// web/src/modules/hrms/HrmsPortal.jsx
+// Main Ambrits HRMS Enterprise Orchestrator
+// Decoupled architecture: reads hooks, renders SaaS layout, delegates UI to presentational slots.
+
 import React, { useState } from 'react';
-import { initialOfficeSettings, initialEmployees, initialPayrollRecords, initialCandidates, initialAssets } from './mockData';
+import { HrmsConfigProvider, useHrmsConfig } from './config/HrmsConfig';
+import { formatINR } from './config/hrmsDefaults';
+
+// Smart State Hooks
+import { useDashboard } from './hooks/useDashboard';
+import { useEmployees } from './hooks/useEmployees';
+import { usePayroll } from './hooks/usePayroll';
+import { useCandidates } from './hooks/useCandidates';
+import { useAssets } from './hooks/useAssets';
+import { useLifecycle } from './hooks/useLifecycle';
+import { useOnboarding } from './hooks/useOnboarding';
+
+// Intern's Presentational Components
+import DirectoryPage from './components/directory/DirectoryPage';
+import PayrollTable from './components/payroll/PayrollTable';
+import PayslipPrint from './components/payroll/PayslipPrint';
+import KanbanBoard from './components/recruitment/KanbanBoard';
+import KycChecklist from './components/lifecycle/KycChecklist';
+import ExitChecklist from './components/lifecycle/ExitChecklist';
+
 import './HrmsPortal.css';
 
-export default function HrmsPortal() {
+const TABS = [
+  { id: 'dashboard', label: 'Dashboard', icon: '📊' },
+  { id: 'employees', label: 'Faculty & Staff', icon: '👥' },
+  { id: 'payroll', label: 'Payroll Management', icon: '💰' },
+  { id: 'recruitment', label: 'Recruitment & ATS', icon: '🎯' },
+  { id: 'onboarding', label: 'Faculty Onboarding', icon: '🚀' },
+  { id: 'lifecycle', label: '60-Day Notice & Exit', icon: '🔄' },
+  { id: 'assets', label: 'Institute Assets', icon: '📦' }
+];
+
+function HrmsContent() {
   const [activeTab, setActiveTab] = useState('dashboard');
-  
-  // Settings & Emergency Toggle State
-  const [settings, setSettings] = useState(initialOfficeSettings);
-  const [employees, setEmployees] = useState(initialEmployees);
-  const [payroll, setPayroll] = useState(initialPayrollRecords);
-  const [candidates, setCandidates] = useState(initialCandidates);
-  const [assets, setAssets] = useState(initialAssets);
-  
-  // Modal for Payslip View
+  const [searchQuery, setSearchQuery] = useState('');
   const [selectedPayslip, setSelectedPayslip] = useState(null);
 
-  // Toggle Emergency Attendance Web Clock-in
-  const handleToggleEmergencyPunch = () => {
-    setSettings(prev => ({
-      ...prev,
-      allowManualWebPunch: !prev.allowManualWebPunch
-    }));
-  };
+  const { config, save: saveConfig } = useHrmsConfig();
+  const { kpis, departmentCounts, recentActivities, upcomingEvents } = useDashboard();
+  const { employees, loading: empLoading } = useEmployees();
+  const {
+    records: payrollRecords,
+    activeStep: payrollStep,
+    setActiveStep: setPayrollStep,
+    calculateNetPay,
+    departmentSummary,
+    totals: payrollTotals,
+    updateField,
+    markPaid,
+    approveAll
+  } = usePayroll();
+  const { candidates, updateStage, funnel } = useCandidates();
+  const { assets } = useAssets();
+  const { kycItems, exitItems, toggleKyc, toggleExit } = useLifecycle();
+  const { newHires } = useOnboarding();
 
-  // Update an editable payroll field (Balanced approach: HR adjusts LOP, bonus, deduction)
-  const handlePayrollChange = (id, field, value) => {
-    setPayroll(prev => prev.map(row => {
-      if (row.id === id) {
-        const numVal = parseFloat(value) || 0;
-        return { ...row, [field]: numVal };
-      }
-      return row;
-    }));
-  };
-
-  // Calculate Net Pay dynamically in INR (₹)
-  const calculateNetPay = (row) => {
-    const earnings = (row.baseSalary || 0) + (row.customBonus || 0) + (row.customIncentive || 0);
-    const deductions = (row.lopDeduction || 0) + (row.otherDeduction || 0);
-    return Math.max(0, earnings - deductions);
-  };
-
-  // Mark Salary as Paid
-  const handleMarkPaid = (id) => {
-    setPayroll(prev => prev.map(row => {
-      if (row.id === id) {
-        return { 
-          ...row, 
-          status: row.status === 'Paid' ? 'Approved' : 'Paid',
-          paidDate: row.status === 'Paid' ? null : new Date().toISOString().split('T')[0]
-        };
-      }
-      return row;
-    }));
-  };
-
-  // Move candidate through ATS stages
-  const handleCandidateStageChange = (id, newStage) => {
-    setCandidates(prev => prev.map(can => can.id === id ? { ...can, status: newStage } : can));
-  };
+  const activeNoticeEmp = employees.find(e => e.status === 'Notice Period') || employees[0];
 
   return (
     <div className="hrms-container">
-      {/* ── Sidebar Navigation ── */}
+      {/* ── Left SaaS Sidebar ── */}
       <aside className="hrms-sidebar">
         <div className="hrms-brand">
-          <div className="hrms-logo-box">AM</div>
+          <div className="hrms-logo-box">AH</div>
           <div>
-            <h2 className="hrms-brand-title">Ambrits HRMS</h2>
+            <h2 className="hrms-brand-title">AMBRITS HRMS</h2>
             <span className="hrms-brand-badge">Enterprise v2.0</span>
           </div>
         </div>
 
         <nav className="hrms-nav">
-          <button 
-            className={`hrms-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => setActiveTab('dashboard')}
-          >
-            <span className="hrms-nav-icon">📊</span>
-            <span>Dashboard & Fallback</span>
-          </button>
-
-          <button 
-            className={`hrms-nav-item ${activeTab === 'payroll' ? 'active' : ''}`}
-            onClick={() => setActiveTab('payroll')}
-          >
-            <span className="hrms-nav-icon">💰</span>
-            <span>Balanced Payroll (₹)</span>
-          </button>
-
-          <button 
-            className={`hrms-nav-item ${activeTab === 'recruitment' ? 'active' : ''}`}
-            onClick={() => setActiveTab('recruitment')}
-          >
-            <span className="hrms-nav-icon">👥</span>
-            <span>Candidate ATS (Forms)</span>
-          </button>
-
-          <button 
-            className={`hrms-nav-item ${activeTab === 'lifecycle' ? 'active' : ''}`}
-            onClick={() => setActiveTab('lifecycle')}
-          >
-            <span className="hrms-nav-icon">📋</span>
-            <span>Onboarding & Exit</span>
-          </button>
-
-          <button 
-            className={`hrms-nav-item ${activeTab === 'assets' ? 'active' : ''}`}
-            onClick={() => setActiveTab('assets')}
-          >
-            <span className="hrms-nav-icon">📦</span>
-            <span>Institute Assets</span>
-          </button>
+          {TABS.map(tab => (
+            <button
+              key={tab.id}
+              className={`hrms-nav-item ${activeTab === tab.id ? 'active' : ''}`}
+              onClick={() => setActiveTab(tab.id)}
+            >
+              <span className="hrms-nav-icon">{tab.icon}</span>
+              <span>{tab.label}</span>
+            </button>
+          ))}
         </nav>
 
         <div className="hrms-sidebar-footer">
           <div className="hrms-status-dot"></div>
-          <span>Client App: <strong>Active & Isolated</strong></span>
+          <div>
+            <div>Ambrits Training Institute</div>
+            <small style={{ color: '#94a3b8' }}>Live Engine • {config.currency} ({config.currencySymbol})</small>
+          </div>
         </div>
       </aside>
 
-      {/* ── Main Content Area ── */}
+      {/* ── Main Content Canvas ── */}
       <main className="hrms-main">
-        {/* Top Header */}
+        {/* Top Header Bar */}
         <header className="hrms-header">
-          <div>
-            <h1 className="hrms-page-title">
-              {activeTab === 'dashboard' && 'Executive Overview & Attendance Controls'}
-              {activeTab === 'payroll' && 'Balanced Payroll Engine (Indian Rupees ₹)'}
-              {activeTab === 'recruitment' && 'Candidate Pipeline (Google Form Ingestion)'}
-              {activeTab === 'lifecycle' && 'Employee Lifecycle: Onboarding & 60-Day Exit'}
-              {activeTab === 'assets' && 'Institute Asset Inventory & Accountability'}
-            </h1>
-            <p className="hrms-page-subtitle">Ambrits Training Institute • Production Isolated Portal</p>
+          <div className="hrms-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#f1f5f9', borderRadius: '6px', padding: '6px 12px', width: '320px' }}>
+            <span style={{ marginRight: '8px', color: '#64748b' }}>🔍</span>
+            <input
+              type="text"
+              placeholder="Search faculty, payroll, candidate..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%', fontSize: '13px' }}
+            />
           </div>
 
-          <div className="hrms-header-actions">
-            <span className="hrms-currency-badge">Currency: INR (₹)</span>
-            <a href="/admin" className="hrms-back-btn">← Back to Legacy Attendance</a>
+          <div className="hrms-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontSize: '13px', fontWeight: 600 }}>Hakim Sir</div>
+              <small style={{ color: '#64748b' }}>Management Administrator</small>
+            </div>
+            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+              HS
+            </div>
           </div>
         </header>
 
-        {/* ── TAB 1: DASHBOARD & EMERGENCY TOGGLE ── */}
-        {activeTab === 'dashboard' && (
-          <div className="hrms-tab-content">
-            {/* Master Emergency Attendance Toggle Card */}
-            <div className={`hrms-emergency-card ${settings.allowManualWebPunch ? 'warning-active' : ''}`}>
-              <div className="hrms-emergency-info">
-                <div className="hrms-emergency-icon">
-                  {settings.allowManualWebPunch ? '🚨' : '🛡️'}
+        {/* Tab Views */}
+        <div className="hrms-content" style={{ padding: '24px', overflowY: 'auto', flex: 1 }}>
+
+          {/* 1. DASHBOARD */}
+          {activeTab === 'dashboard' && (
+            <div>
+              <div style={{ marginBottom: '20px' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Executive Dashboard</h1>
+                <p style={{ color: '#64748b', margin: 0 }}>Institute performance, faculty attendance, and payroll overview.</p>
+              </div>
+
+              {/* KPI Cards */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Total Faculty</small>
+                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>{kpis.totalEmployees}</div>
+                  <span style={{ fontSize: '12px', color: '#16a34a' }}>● IELTS & PTE Core Staff</span>
                 </div>
+                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Present Today</small>
+                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#2563eb' }}>{kpis.presentToday} / {kpis.totalEmployees}</div>
+                  <span style={{ fontSize: '12px', color: '#2563eb' }}>87% On-Time Biometric Punch</span>
+                </div>
+                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Monthly Payroll Net</small>
+                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>{formatINR(payrollTotals.totalNet)}</div>
+                  <span style={{ fontSize: '12px', color: '#d97706' }}>{payrollTotals.paidCount} Paid • {payrollTotals.pendingCount} Pending</span>
+                </div>
+                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Recruitment Pipeline</small>
+                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#16a34a' }}>{candidates.length} Applicants</div>
+                  <span style={{ fontSize: '12px', color: '#16a34a' }}>{funnel.conversionRate}% Conversion Rate</span>
+                </div>
+              </div>
+
+              {/* Grid: Department Distribution + Activity Stream */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+                <div className="hrms-card" style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Faculty Department Allocation</h3>
+                  {departmentCounts.map(d => (
+                    <div key={d.name} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
+                      <span style={{ fontSize: '13px', color: '#334155' }}>{d.name}</span>
+                      <strong style={{ fontSize: '13px', color: '#0f172a' }}>{d.count} trainers</strong>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hrms-card" style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                  <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Institute Event & Activity Feed</h3>
+                  {recentActivities.map((act, idx) => (
+                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: '12.5px' }}>
+                      <span style={{ color: '#334155' }}>{act.text}</span>
+                      <span style={{ color: '#94a3b8', fontSize: '11px' }}>{act.time}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 2. FACULTY & STAFF DIRECTORY */}
+          {activeTab === 'employees' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
                 <div>
-                  <h3 className="hrms-emergency-title">
-                    Biometric Hardware Fallback Control: {settings.allowManualWebPunch ? 'EMERGENCY WEB CLOCK-IN ACTIVE' : 'NORMAL HARDWARE ATTENDANCE'}
-                  </h3>
-                  <p className="hrms-emergency-desc">
-                    {settings.allowManualWebPunch 
-                      ? 'Biometric device offline override is ENABLED. Staff can currently clock in/out via web buttons.' 
-                      : 'Hardware device online. Manual web buttons are hidden. Attendance strictly requires biometric machine punches.'}
+                  <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Faculty & Staff Directory</h1>
+                  <p style={{ color: '#64748b', margin: 0 }}>All certified IELTS & PTE instructors, counselors, and administrative staff.</p>
+                </div>
+              </div>
+
+              {/* Slot: Intern's DirectoryPage */}
+              <DirectoryPage employees={employees} />
+            </div>
+          )}
+
+          {/* 3. PAYROLL MANAGEMENT (7-Step Workflow) */}
+          {activeTab === 'payroll' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+                <div>
+                  <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Payroll Processing Engine</h1>
+                  <p style={{ color: '#64748b', margin: 0 }}>
+                    26-Day calendar calculation, automatic zero-leave bonuses, and LOP deductions in Indian Rupees.
                   </p>
                 </div>
+                <button
+                  onClick={approveAll}
+                  style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  ✓ Approve All Cycles
+                </button>
               </div>
 
-              <button 
-                onClick={handleToggleEmergencyPunch}
-                className={`hrms-toggle-btn ${settings.allowManualWebPunch ? 'btn-danger' : 'btn-primary'}`}
-              >
-                {settings.allowManualWebPunch ? 'Deactivate Emergency Web Mode' : 'Enable Emergency Web Clock-In'}
-              </button>
-            </div>
-
-            {/* Metric KPI Cards */}
-            <div className="hrms-grid-4">
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Total Active Staff</span>
-                <span className="hrms-kpi-val">{employees.length}</span>
-                <span className="hrms-kpi-sub">IELTS & PTE Faculty</span>
+              {/* 7-Step Pipeline Sub-Navigation Bar */}
+              <div style={{ display: 'flex', gap: '8px', background: '#f1f5f9', padding: '6px', borderRadius: '8px', marginBottom: '20px' }}>
+                {config.payrollPipelineSteps?.map(step => (
+                  <button
+                    key={step.id}
+                    onClick={() => setPayrollStep(step.id)}
+                    style={{
+                      flex: 1,
+                      padding: '8px 12px',
+                      border: 'none',
+                      borderRadius: '6px',
+                      background: payrollStep === step.id ? '#fff' : 'transparent',
+                      color: payrollStep === step.id ? '#2563eb' : '#64748b',
+                      fontWeight: payrollStep === step.id ? 700 : 500,
+                      cursor: 'pointer',
+                      boxShadow: payrollStep === step.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+                    }}
+                  >
+                    <span style={{ marginRight: '6px' }}>{step.icon}</span>
+                    {step.label}
+                  </button>
+                ))}
               </div>
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Monthly Payroll Budget</span>
-                <span className="hrms-kpi-val">₹2,00,000</span>
-                <span className="hrms-kpi-sub">August 2026 Cycle</span>
-              </div>
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Google Form Applicants</span>
-                <span className="hrms-kpi-val">{candidates.length}</span>
-                <span className="hrms-kpi-sub">3 Active Candidates</span>
-              </div>
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Staff on 60-Day Notice</span>
-                <span className="hrms-kpi-val">1</span>
-                <span className="hrms-kpi-sub">Zameer Ahmed (Oct 15)</span>
-              </div>
-            </div>
-          </div>
-        )}
 
-        {/* ── TAB 2: BALANCED PAYROLL WITH EDITABLE OVERRIDES ── */}
-        {activeTab === 'payroll' && (
-          <div className="hrms-tab-content">
-            <div className="hrms-banner-info">
-              💡 <strong>Balanced Payroll Mode:</strong> Draft salaries are pre-calculated below. You can directly <strong>type into the boxes</strong> to adjust LOP, add custom bonuses, or insert deductions before locking.
-            </div>
-
-            <div className="hrms-table-container">
-              <table className="hrms-table">
-                <thead>
-                  <tr>
-                    <th>Emp ID</th>
-                    <th>Employee Name</th>
-                    <th>Dept</th>
-                    <th>Base Salary</th>
-                    <th>Present / Days</th>
-                    <th>LOP Deduction (₹)</th>
-                    <th>Custom Bonus (₹)</th>
-                    <th>Other Deductions (₹)</th>
-                    <th>Net Pay (₹)</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {payroll.map(row => {
-                    const net = calculateNetPay(row);
-                    return (
-                      <tr key={row.id}>
-                        <td><code>{row.employeeId}</code></td>
-                        <td><strong>{row.name}</strong></td>
-                        <td><span className="hrms-dept-pill">{row.department}</span></td>
-                        <td>₹{row.baseSalary.toLocaleString('en-IN')}</td>
-                        <td>{row.daysPresent} / {row.workingDays}</td>
-                        
-                        {/* Editable LOP */}
-                        <td>
-                          <input 
-                            type="number" 
-                            className="hrms-cell-input deduction-input"
-                            value={row.lopDeduction}
-                            onChange={(e) => handlePayrollChange(row.id, 'lopDeduction', e.target.value)}
-                          />
-                        </td>
-
-                        {/* Editable Bonus */}
-                        <td>
-                          <input 
-                            type="number" 
-                            className="hrms-cell-input bonus-input"
-                            value={row.customBonus}
-                            onChange={(e) => handlePayrollChange(row.id, 'customBonus', e.target.value)}
-                          />
-                        </td>
-
-                        {/* Editable Other Deduction */}
-                        <td>
-                          <input 
-                            type="number" 
-                            className="hrms-cell-input deduction-input"
-                            value={row.otherDeduction}
-                            onChange={(e) => handlePayrollChange(row.id, 'otherDeduction', e.target.value)}
-                          />
-                        </td>
-
-                        {/* Net Pay Computed Live */}
-                        <td><strong className="hrms-net-val">₹{net.toLocaleString('en-IN')}</strong></td>
-                        
-                        <td>
-                          <span className={`hrms-badge ${row.status === 'Paid' ? 'badge-paid' : 'badge-draft'}`}>
-                            {row.status}
-                          </span>
-                        </td>
-
-                        <td>
-                          <div className="hrms-btn-group">
-                            <button 
-                              className="hrms-btn-sm btn-print"
-                              onClick={() => setSelectedPayslip({ ...row, netPay: net })}
-                            >
-                              📄 Payslip
-                            </button>
-                            <button 
-                              className={`hrms-btn-sm ${row.status === 'Paid' ? 'btn-undo' : 'btn-pay'}`}
-                              onClick={() => handleMarkPaid(row.id)}
-                            >
-                              {row.status === 'Paid' ? 'Undo' : 'Mark Paid'}
-                            </button>
-                          </div>
-                        </td>
+              {/* Sub-view: Department Summary (Dashboard step) */}
+              {payrollStep === 'dashboard' && (
+                <div style={{ marginBottom: '24px' }}>
+                  <h3 style={{ fontSize: '15px', marginBottom: '12px' }}>Department-Wise Payroll Summary (August 2026)</h3>
+                  <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
+                    <thead>
+                      <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', fontSize: '12px', color: '#475569' }}>
+                        <th style={{ padding: '10px 14px' }}>DEPARTMENT</th>
+                        <th style={{ padding: '10px 14px' }}>STAFF COUNT</th>
+                        <th style={{ padding: '10px 14px' }}>GROSS EARNINGS</th>
+                        <th style={{ padding: '10px 14px' }}>DEDUCTIONS (LOP)</th>
+                        <th style={{ padding: '10px 14px' }}>NET TOTAL (INR)</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+                    </thead>
+                    <tbody>
+                      {departmentSummary.map(d => (
+                        <tr key={d.department} style={{ borderBottom: '1px solid #f1f5f9', fontSize: '13px' }}>
+                          <td style={{ padding: '10px 14px', fontWeight: 600 }}>{d.department}</td>
+                          <td style={{ padding: '10px 14px' }}>{d.count}</td>
+                          <td style={{ padding: '10px 14px', color: '#2563eb' }}>{formatINR(d.gross)}</td>
+                          <td style={{ padding: '10px 14px', color: '#dc2626' }}>{formatINR(d.deductions)}</td>
+                          <td style={{ padding: '10px 14px', fontWeight: 700, color: '#16a34a' }}>{formatINR(d.net)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
 
-        {/* ── TAB 3: RECRUITMENT ATS (GOOGLE FORM INGESTION) ── */}
-        {activeTab === 'recruitment' && (
-          <div className="hrms-tab-content">
-            <div className="hrms-banner-info">
-              📋 <strong>Connected to Client Google Form:</strong> Candidates who apply via the Google Form automatically stream into this review pipeline.
-            </div>
+              {/* Slot: Intern's PayrollTable */}
+              <PayrollTable
+                payrollData={payrollRecords}
+                calculateNetPay={calculateNetPay}
+                onFieldChange={updateField}
+                onMarkPaid={markPaid}
+                onViewPayslip={setSelectedPayslip}
+              />
 
-            <div className="hrms-table-container">
-              <table className="hrms-table">
+              {/* Slot: Intern's PayslipPrint Modal */}
+              {selectedPayslip && (
+                <PayslipPrint
+                  payslipData={selectedPayslip}
+                  onClose={() => setSelectedPayslip(null)}
+                />
+              )}
+            </div>
+          )}
+
+          {/* 4. RECRUITMENT & ATS */}
+          {activeTab === 'recruitment' && (
+            <div>
+              <div style={{ marginBottom: '20px' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Recruitment & ATS Pipeline</h1>
+                <p style={{ color: '#64748b', margin: 0 }}>Track applicant submissions, mock interviews, and job offer releases.</p>
+              </div>
+
+              {/* Funnel Metrics Bar */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '12px', marginBottom: '20px' }}>
+                {Object.entries(funnel.counts).filter(([k]) => k !== 'Rejected').map(([stage, count]) => (
+                  <div key={stage} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '6px', padding: '12px' }}>
+                    <small style={{ color: '#64748b', fontSize: '11px', textTransform: 'uppercase' }}>{stage}</small>
+                    <div style={{ fontSize: '20px', fontWeight: 700, marginTop: '4px' }}>{count}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Slot: Intern's KanbanBoard */}
+              <KanbanBoard
+                candidates={candidates}
+                onStageChange={updateStage}
+              />
+            </div>
+          )}
+
+          {/* 5. FACULTY ONBOARDING */}
+          {activeTab === 'onboarding' && (
+            <div>
+              <div style={{ marginBottom: '20px' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Faculty Onboarding & Document Vault</h1>
+                <p style={{ color: '#64748b', margin: 0 }}>Progress milestones, ID verification, and IT equipment allocation for new trainers.</p>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px', marginBottom: '24px' }}>
+                {newHires.map(nh => (
+                  <div key={nh.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <strong style={{ fontSize: '15px' }}>{nh.name}</strong>
+                      <span style={{ fontSize: '11px', background: '#eff6ff', color: '#2563eb', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>{nh.role}</span>
+                    </div>
+                    <small style={{ color: '#64748b', display: 'block', marginBottom: '12px' }}>Joining Date: {nh.joiningDate}</small>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
+                      <span>Onboarding Checklist Progress</span>
+                      <strong>{Math.round((nh.stepsCompleted / nh.stepsTotal) * 100)}% ({nh.stepsCompleted}/{nh.stepsTotal} steps)</strong>
+                    </div>
+                    <div style={{ width: '100%', height: '8px', background: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
+                      <div style={{ width: `${(nh.stepsCompleted / nh.stepsTotal) * 100}%`, height: '100%', background: '#2563eb' }}></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Slot: Intern's KycChecklist */}
+              <KycChecklist employeeName={newHires[0]?.name || 'New Joiner'} />
+            </div>
+          )}
+
+          {/* 6. LIFECYCLE & 60-DAY NOTICE */}
+          {activeTab === 'lifecycle' && (
+            <div>
+              <div style={{ marginBottom: '20px' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>60-Day Notice Period & Exit Clearance</h1>
+                <p style={{ color: '#64748b', margin: 0 }}>Mandatory 2-month handover enforcement and multi-department clearance prior to F&F settlement.</p>
+              </div>
+
+              {/* Slot: Intern's ExitChecklist */}
+              <ExitChecklist employee={activeNoticeEmp} />
+            </div>
+          )}
+
+          {/* 7. INSTITUTE ASSETS & PENALTY ENGINE */}
+          {activeTab === 'assets' && (
+            <div>
+              <div style={{ marginBottom: '20px' }}>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Institute Asset Register & Penalty Engine</h1>
+                <p style={{ color: '#64748b', margin: 0 }}>Hardware, audio headsets, and Cambridge book master sets. 50% salary deduction cap enforcement.</p>
+              </div>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
                 <thead>
-                  <tr>
-                    <th>Candidate Name</th>
-                    <th>Position Applied</th>
-                    <th>Source</th>
-                    <th>Experience</th>
-                    <th>Expected Pay</th>
-                    <th>Hiring Stage</th>
-                    <th>Fast Contact</th>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', fontSize: '12px', color: '#475569' }}>
+                    <th style={{ padding: '10px 14px' }}>ASSET NAME</th>
+                    <th style={{ padding: '10px 14px' }}>CATEGORY</th>
+                    <th style={{ padding: '10px 14px' }}>ASSIGNED CUSTODIAN</th>
+                    <th style={{ padding: '10px 14px' }}>REPLACEMENT VALUE</th>
+                    <th style={{ padding: '10px 14px' }}>CONDITION</th>
+                    <th style={{ padding: '10px 14px' }}>PENALTY CAP (50%)</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {candidates.map(can => (
-                    <tr key={can.id}>
-                      <td>
-                        <strong>{can.name}</strong><br/>
-                        <small className="hrms-sub-email">{can.email}</small>
-                      </td>
-                      <td>{can.position}</td>
-                      <td><span className="hrms-source-badge">{can.source}</span></td>
-                      <td>{can.experienceYears} Years</td>
-                      <td>₹{can.expectedSalary.toLocaleString('en-IN')}</td>
-                      <td>
-                        <select 
-                          className="hrms-stage-select"
-                          value={can.status}
-                          onChange={(e) => handleCandidateStageChange(can.id, e.target.value)}
-                        >
-                          <option value="Applied">Applied</option>
-                          <option value="Shortlisted">Shortlisted</option>
-                          <option value="Interview Scheduled">Interview Scheduled</option>
-                          <option value="Offered">Offered</option>
-                          <option value="Hired">Hired (Convert)</option>
-                          <option value="Rejected">Rejected</option>
-                        </select>
-                      </td>
-                      <td>
-                        <a 
-                          href={`https://wa.me/${can.phone}?text=Hello%20${encodeURIComponent(can.name)},%20this%20is%20Ambrits%20Institute%20regarding%20your%20application.`}
-                          target="_blank" 
-                          rel="noreferrer"
-                          className="hrms-whatsapp-btn"
-                        >
-                          💬 WhatsApp
-                        </a>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 4: ONBOARDING & 60-DAY EXIT WORKFLOW ── */}
-        {activeTab === 'lifecycle' && (
-          <div className="hrms-tab-content">
-            <div className="hrms-lifecycle-grid">
-              {/* Onboarding KYC Box */}
-              <div className="hrms-card">
-                <h3 className="hrms-card-title">📥 Onboarding KYC Verification Vault</h3>
-                <p className="hrms-card-desc">Mandatory compliance documents for newly joined faculty.</p>
-                <div className="hrms-checklist">
-                  <label className="hrms-check-row"><input type="checkbox" defaultChecked /> National ID / CNIC Copy Verified</label>
-                  <label className="hrms-check-row"><input type="checkbox" defaultChecked /> Academic Degree & Transcripts Verified</label>
-                  <label className="hrms-check-row"><input type="checkbox" /> Employment Offer Letter Counter-Signed</label>
-                  <label className="hrms-check-row"><input type="checkbox" /> Ambrits Code of Conduct & NDA Signed</label>
-                  <label className="hrms-check-row"><input type="checkbox" /> Course Books & Laptop Assigned in Asset Register</label>
-                </div>
-              </div>
-
-              {/* 60-Day Notice Tracker Box */}
-              <div className="hrms-card">
-                <h3 className="hrms-card-title">📤 60-Day Notice Period & Clearance Checklist</h3>
-                <p className="hrms-card-desc">Mandatory 2-month handover enforcement before full & final settlement.</p>
-                
-                <div className="hrms-notice-tracker-box">
-                  <div className="hrms-notice-header">
-                    <strong>Zameer Ahmed</strong> (Resigned on Aug 15, 2026)
-                  </div>
-                  <div className="hrms-progress-bar">
-                    <div className="hrms-progress-fill" style={{ width: '35%' }}></div>
-                  </div>
-                  <small>Day 21 of 60 • Mandatory Last Working Date: <strong>15 October 2026</strong></small>
-                </div>
-
-                <div className="hrms-clearance-list">
-                  <h4>4-Department Clearance Handover:</h4>
-                  <label className="hrms-check-row"><input type="checkbox" defaultChecked /> 1. Academic Library: Cambridge Books Returned</label>
-                  <label className="hrms-check-row"><input type="checkbox" /> 2. IT Lab: Key Card & Headphones Returned</label>
-                  <label className="hrms-check-row"><input type="checkbox" /> 3. Admin: Office Locker Keys Handed Over</label>
-                  <label className="hrms-check-row"><input type="checkbox" /> 4. Accounts: FnF Salary Settlement in INR (₹)</label>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 5: INSTITUTE ASSET REGISTER ── */}
-        {activeTab === 'assets' && (
-          <div className="hrms-tab-content">
-            <div className="hrms-table-container">
-              <table className="hrms-table">
-                <thead>
-                  <tr>
-                    <th>Asset ID</th>
-                    <th>Item Description</th>
-                    <th>Category</th>
-                    <th>Assigned Custodian</th>
-                    <th>Value in INR (₹)</th>
-                    <th>Condition</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assets.map(ast => (
-                    <tr key={ast.id}>
-                      <td><code>{ast.id}</code></td>
-                      <td><strong>{ast.name}</strong></td>
-                      <td><span className="hrms-dept-pill">{ast.category}</span></td>
-                      <td>{ast.assignedTo}</td>
-                      <td>₹{ast.cost.toLocaleString('en-IN')}</td>
-                      <td>
-                        <span className={`hrms-badge ${ast.condition.includes('Lost') ? 'badge-danger' : 'badge-paid'}`}>
-                          {ast.condition}
+                  {assets.map(a => (
+                    <tr key={a.id} style={{ borderBottom: '1px solid #f1f5f9', fontSize: '13px' }}>
+                      <td style={{ padding: '10px 14px', fontWeight: 600 }}>{a.name}</td>
+                      <td style={{ padding: '10px 14px' }}>{a.category}</td>
+                      <td style={{ padding: '10px 14px' }}>{a.assignedTo}</td>
+                      <td style={{ padding: '10px 14px', color: '#2563eb', fontWeight: 600 }}>{formatINR(a.cost)}</td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <span style={{ fontSize: '11px', background: '#f0fdf4', color: '#16a34a', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
+                          {a.condition}
                         </span>
                       </td>
+                      <td style={{ padding: '10px 14px', color: '#dc2626' }}>
+                        Max {formatINR(a.cost * (config.assetPenaltyCap || 0.5))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
-        )}
-      </main>
+          )}
 
-      {/* ── PRINTABLE PAYSLIP MODAL ── */}
-      {selectedPayslip && (
-        <div className="hrms-modal-overlay" onClick={() => setSelectedPayslip(null)}>
-          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="payslip-a4-sheet">
-              <div className="payslip-header">
-                <div className="payslip-brand-logo">AMBRITS</div>
-                <div className="payslip-company-details">
-                  <h2>Ambrits IELTS & PTE Training Institute</h2>
-                  <p>Official Monthly Compensation Voucher • August 2026</p>
-                </div>
-              </div>
-
-              <div className="payslip-meta-grid">
-                <div><strong>Employee:</strong> {selectedPayslip.name}</div>
-                <div><strong>Employee ID:</strong> {selectedPayslip.employeeId}</div>
-                <div><strong>Department:</strong> {selectedPayslip.department}</div>
-                <div><strong>Working Days:</strong> {selectedPayslip.workingDays} Days</div>
-              </div>
-
-              <table className="payslip-table">
-                <thead>
-                  <tr>
-                    <th>Earnings</th>
-                    <th>Amount (₹)</th>
-                    <th>Deductions</th>
-                    <th>Amount (₹)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Base Monthly Salary</td>
-                    <td>₹{selectedPayslip.baseSalary.toLocaleString('en-IN')}</td>
-                    <td>Loss of Pay (LOP)</td>
-                    <td>₹{selectedPayslip.lopDeduction.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>Attendance Bonus</td>
-                    <td>₹{selectedPayslip.customBonus.toLocaleString('en-IN')}</td>
-                    <td>Asset / Other Deductions</td>
-                    <td>₹{selectedPayslip.otherDeduction.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>Performance Incentive</td>
-                    <td>₹{selectedPayslip.customIncentive.toLocaleString('en-IN')}</td>
-                    <td>Tax / PF</td>
-                    <td>₹0</td>
-                  </tr>
-                  <tr className="payslip-total-row">
-                    <td><strong>Gross Earnings</strong></td>
-                    <td><strong>₹{(selectedPayslip.baseSalary + selectedPayslip.customBonus + selectedPayslip.customIncentive).toLocaleString('en-IN')}</strong></td>
-                    <td><strong>Total Deductions</strong></td>
-                    <td><strong>₹{(selectedPayslip.lopDeduction + selectedPayslip.otherDeduction).toLocaleString('en-IN')}</strong></td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div className="payslip-net-box">
-                <span>NET SALARY PAYABLE:</span>
-                <span className="payslip-net-amount">₹{selectedPayslip.netPay.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="payslip-footer-signatures">
-                <div className="sign-line">Employee Signature</div>
-                <div className="sign-line">Authorized HR Signature</div>
-              </div>
-
-              <div className="payslip-actions no-print">
-                <button className="btn-print-action" onClick={() => window.print()}>🖨️ Print Payslip (A4)</button>
-                <button className="btn-close-action" onClick={() => setSelectedPayslip(null)}>Close Window</button>
-              </div>
-            </div>
-          </div>
         </div>
-      )}
+      </main>
     </div>
+  );
+}
+
+export default function HrmsPortal() {
+  return (
+    <HrmsConfigProvider>
+      <HrmsContent />
+    </HrmsConfigProvider>
   );
 }
