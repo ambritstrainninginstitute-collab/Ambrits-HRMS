@@ -423,11 +423,6 @@ git push origin feature/hrms-ui-intern
 ```
 4. Message Shaz: "Day X work pushed. Files: [list the files you worked on]"
 
-### If Git gives an error:
-- Screenshot the error
-- Send it to Shaz on WhatsApp
-- Do NOT try to fix Git errors yourself
-
 ---
 
 ## SECTION 8: Quick Reference — Indian Rupee (₹) Formatting
@@ -446,11 +441,3 @@ Whenever you display money amounts, use this pattern:
 
 **Never show raw numbers without the ₹ symbol and comma formatting.**
 
----
-
-## SECTION 9: Contact & Help
-
-- **Any code question:** Message Shaz directly
-- **Git problems:** Screenshot and send to Shaz (do not try to fix)
-- **Design questions:** Refer to the live attendance app at `https://ambrits-attendance.web.app` for visual consistency
-- **Daily check-in:** Short 5-minute call at end of day to review progress
