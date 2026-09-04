@@ -2,7 +2,6 @@
 export const COLLECTIONS = {
   USERS:      'users',
   ATTENDANCE: 'attendance',
-  BEACONS:    'beacons',
 };
 
 export const ROLES = {

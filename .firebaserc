@@ -1,5 +1,15 @@
 {
   "projects": {
     "default": "ambrits-attendance"
-  }
+  },
+  "targets": {
+    "ambrits-attendance": {
+      "hosting": {
+        "ambrits-attendance": [
+          "ambrits-attendance"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

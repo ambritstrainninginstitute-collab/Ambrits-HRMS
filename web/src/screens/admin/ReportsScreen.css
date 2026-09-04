@@ -1,0 +1,188 @@
+.mobile-reports-screen {
+  background: #F6F5F1;
+  min-height: 100vh;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  box-shadow: 0 0 20px rgba(0,0,0,0.04);
+}
+
+@media (min-width: 1024px) {
+  .reports-scroll-content {
+    padding: 24px 24px 80px 24px !important;
+  }
+
+  .reports-list-feed {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+}
+
+.reports-scroll-content {
+  padding: 14px 14px 80px 14px;
+}
+
+.date-nav-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FFFFFF;
+  border: 1.5px solid #E2DFD7;
+  padding: 10px 14px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+}
+
+.nav-arrow-btn {
+  background: none;
+  border: none;
+  font-size: 14px;
+  cursor: pointer;
+  color: #2463EB;
+}
+
+.selected-date-lbl {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0E0E10;
+}
+
+.reports-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.reports-metrics-row .metric-card {
+  background: #FFFFFF;
+  border-radius: 14px;
+  border: 1px solid #E2DFD7;
+  padding: 10px 2px;
+  text-align: center;
+}
+
+.metric-num {
+  display: block;
+  font-size: 13px;
+  font-weight: 850;
+  color: #0E0E10;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metric-lbl {
+  display: block;
+  font-size: 8px;
+  font-weight: 800;
+  color: #7A7A82;
+  letter-spacing: 0.05em;
+  margin-top: 2px;
+}
+
+.metric-card.present .metric-num { color: #2BA974; }
+.metric-card.late .metric-num { color: #E8763B; }
+.metric-card.duration .metric-num { color: #2463EB; }
+
+.actions-chips-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 8px;
+}
+
+.chips-scroller {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips-scroller::-webkit-scrollbar { display: none; }
+
+.btn-export-csv {
+  background: #2463EB;
+  color: #FFFFFF;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.reports-list-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.report-feed-card {
+  background: #FFFFFF;
+  border-radius: 22px;
+  border: 1px solid #E2DFD7;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+}
+
+.card-accent {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+}
+
+.card-contents {
+  padding: 14px 14px 14px 18px;
+}
+
+.card-meta-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.emp-name-tag {
+  font-size: 13px;
+  font-weight: 800;
+  color: #0E0E10;
+}
+
+.emp-dept-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: #7A7A82;
+  text-transform: uppercase;
+}
+
+.time-row-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #F6F5F1;
+  padding: 8px 6px;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.time-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.time-lbl {
+  font-size: 7px;
+  font-weight: 850;
+  color: #7A7A82;
+}
+
+.time-val {
+  font-size: 11px;
+  font-weight: 750;
+}

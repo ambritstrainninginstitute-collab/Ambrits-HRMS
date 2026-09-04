@@ -15,33 +15,68 @@ export const formatTime = (timestamp) => {
   return format(date, 'hh:mm a');
 };
 
-export const formatDate = (dateStr) => {
+const toDateSafe = (val) => {
+  if (!val) return null;
+  if (val instanceof Date) return isNaN(val.getTime()) ? null : val;
+  if (typeof val.toDate === 'function') {
+    try { return val.toDate(); } catch {}
+  }
+  if (typeof val === 'number') return new Date(val);
+  if (typeof val === 'object') {
+    if (typeof val.seconds === 'number') return new Date(val.seconds * 1000);
+    if (typeof val._seconds === 'number') return new Date(val._seconds * 1000);
+  }
+  if (typeof val === 'string') {
+    const parsed = parseISO(val);
+    if (!isNaN(parsed.getTime())) return parsed;
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+};
+
+export const formatDate = (val) => {
   try {
-    return format(parseISO(dateStr), 'dd-MM-yyyy');
+    const d = toDateSafe(val);
+    return d ? format(d, 'dd-MM-yyyy') : (typeof val === 'string' ? val : '');
   } catch {
-    return dateStr ?? '';
+    return typeof val === 'string' ? val : '';
+  }
+};
+
+/**
+ * Format date with day of week: e.g. "Thursday, 20-08-2026"
+ */
+export const formatDateWithDay = (val) => {
+  try {
+    const d = toDateSafe(val);
+    return d ? format(d, 'EEEE, dd-MM-yyyy') : (typeof val === 'string' ? val : '');
+  } catch {
+    return typeof val === 'string' ? val : '';
   }
 };
 
 /**
  * Format date with day of week: e.g. "Thursday, 26 Mar 2026"
  */
-export const formatDateLong = (dateStr) => {
+export const formatDateLong = (val) => {
   try {
-    return format(parseISO(dateStr), 'EEEE, dd MMM yyyy');
+    const d = toDateSafe(val);
+    return d ? format(d, 'EEEE, dd MMM yyyy') : (typeof val === 'string' ? val : '');
   } catch {
-    return dateStr ?? '';
+    return typeof val === 'string' ? val : '';
   }
 };
 
 /**
  * Format date with short day: e.g. "Thu 26 Mar"
  */
-export const formatDateShort = (dateStr) => {
+export const formatDateShort = (val) => {
   try {
-    return format(parseISO(dateStr), 'EEE dd MMM');
+    const d = toDateSafe(val);
+    return d ? format(d, 'EEE dd MMM') : (typeof val === 'string' ? val : '');
   } catch {
-    return dateStr ?? '';
+    return typeof val === 'string' ? val : '';
   }
 };
 
@@ -107,11 +142,12 @@ export const lateByMinutes = (checkInTimestamp, startHour = 9, startMinute = 0, 
  * e.g. 75 → "1 hr 15 min", 30 → "30 min", 0 → "0 min"
  */
 export const formatLateDuration = (minutes) => {
-  if (!minutes || minutes <= 0) return '0 min';
+  if (!minutes || minutes <= 0) return '0m';
   const hrs = Math.floor(minutes / 60);
   const mins = minutes % 60;
-  if (hrs > 0) return `${hrs} hr ${mins} min`;
-  return `${mins} min`;
+  if (hrs > 0 && mins > 0) return `${hrs}h ${mins}m late`;
+  if (hrs > 0) return `${hrs}h late`;
+  return `${mins}m late`;
 };
 
 /**

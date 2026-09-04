@@ -1,28 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- ── Bluetooth permissions ─────────────────────────────────────── -->
-    <!-- Legacy (API < 31) -->
-    <uses-permission android:name="android.permission.BLUETOOTH"
-        android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN"
-        android:maxSdkVersion="30" />
 
-    <!-- API 31+ -->
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
-
-    <!-- Location (required for BLE scan on API < 31) -->
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-
-    <!-- Foreground service (background BLE scanning) -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
-    <!-- Required on Android 14+ for BLE advertising foreground service -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!-- Notifications (required for foreground service on Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -31,8 +10,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
-    <!-- BLE hardware feature -->
-    <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
 
     <application
         android:name="com.attendanceapp.MainApplication"
@@ -71,20 +48,6 @@
             </intent-filter>
         </service>
 
-        <!-- Background actions foreground service (employee BLE scanner) -->
-        <service
-            android:name="com.asterinet.react.bgactions.RNBackgroundActionsTask"
-            android:foregroundServiceType="dataSync|location|connectedDevice" />
-
-        <!-- Beacon foreground service (admin BLE advertiser — survives app close) -->
-        <!-- android:stopWithTask="false" keeps the service running when the user
-             swipes the app away from Recent Apps. Without this the OS stops the
-             service as soon as the task is removed, regardless of START_STICKY. -->
-        <service
-            android:name="com.attendanceapp.BeaconForegroundService"
-            android:foregroundServiceType="connectedDevice"
-            android:exported="false"
-            android:stopWithTask="false" />
 
     </application>
 

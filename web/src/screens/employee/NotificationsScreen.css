@@ -1,0 +1,68 @@
+.mobile-notifications-screen {
+  background: #F6F5F1;
+  min-height: 100vh;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  box-shadow: 0 0 20px rgba(0,0,0,0.04);
+}
+
+@media (min-width: 1024px) {
+  .notifications-scroll-content {
+    padding: 24px 24px 80px 24px !important;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+}
+
+.notifications-scroll-content {
+  padding: 14px 14px 80px 14px;
+}
+
+.notif-feed-card {
+  background: #FFFFFF;
+  border-radius: 16px;
+  border: 1px solid #ECEAE3;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.notif-feed-card:active {
+  transform: scale(0.98);
+}
+
+.notif-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.notif-card-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #0E0E10;
+}
+
+.notif-card-time {
+  font-size: 11px;
+  font-weight: 600;
+  color: #7A7A82;
+}
+
+.notif-card-sub {
+  font-size: 13px;
+  color: #3A3A40;
+  line-height: 1.4;
+}
+
+.notif-card-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2463EB;
+}

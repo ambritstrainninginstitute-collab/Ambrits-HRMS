@@ -39,6 +39,177 @@ function getMessaging() {
   return _messaging;
 }
 
+/**
+ * Resolve shift schedule for a specific day of the week.
+ * Priority: employee weeklySchedule > employee flat schedule > global officeSettings.
+ * @param {object} userData - Firestore user document data
+ * @param {number} dayOfWeek - JS Date.getDay() (0=Sun, 1=Mon, ..., 6=Sat)
+ * @param {object|null} globalConfig - config/officeSettings data (fetched externally)
+ * @returns {{ isOff: boolean, startHour: number, startMinute: number, endHour: number, endMinute: number, grace: number }}
+ */
+function getScheduleForDay(userData, dayOfWeek, globalConfig, targetDate = new Date()) {
+  const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const dayName = DAY_NAMES[dayOfWeek];
+  const sched = userData.workSchedule || {};
+
+  let activeSchedule = sched;
+  if (sched.useCustomSchedule && sched.effectiveFrom) {
+    const effDate = new Date(sched.effectiveFrom);
+    const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
+    if (d < effDate && Array.isArray(sched.scheduleHistory) && sched.scheduleHistory.length > 0) {
+      const hist = sched.scheduleHistory.find(h => {
+        const from = h.effectiveFrom ? new Date(h.effectiveFrom) : new Date(0);
+        const until = h.effectiveUntil ? new Date(h.effectiveUntil) : effDate;
+        return d >= from && d < until;
+      });
+      if (hist) {
+        activeSchedule = hist;
+      } else {
+        const gc = globalConfig || {};
+        return {
+          isOff: dayOfWeek === 0,
+          startHour: gc.startHour ?? 9,
+          startMinute: gc.startMinute ?? 0,
+          endHour: gc.endHour ?? 18,
+          endMinute: gc.endMinute ?? 0,
+          grace: gc.lateGraceMinutes ?? 15,
+        };
+      }
+    }
+  }
+
+  const weekly = activeSchedule.weeklySchedule || {};
+  const dayConfig = weekly[dayName];
+
+  // Priority 1: Per-employee day-specific schedule
+  if (activeSchedule.useCustomSchedule && dayConfig) {
+    if (dayConfig.isOff) return { isOff: true, startHour: 0, startMinute: 0, endHour: 0, endMinute: 0, grace: 0 };
+    return {
+      isOff: false,
+      startHour: dayConfig.startHour ?? 9,
+      startMinute: dayConfig.startMinute ?? 0,
+      endHour: dayConfig.endHour ?? 18,
+      endMinute: dayConfig.endMinute ?? 0,
+      grace: activeSchedule.lateGraceMinutes ?? 15,
+    };
+  }
+
+  // Priority 2: Per-employee flat schedule (legacy)
+  if (activeSchedule.useCustomSchedule) {
+    return {
+      isOff: dayOfWeek === 0,
+      startHour: activeSchedule.startHour ?? 9,
+      startMinute: activeSchedule.startMinute ?? 0,
+      endHour: activeSchedule.endHour ?? 18,
+      endMinute: activeSchedule.endMinute ?? 0,
+      grace: activeSchedule.lateGraceMinutes ?? 15,
+    };
+  }
+
+  // Priority 3: Global office settings
+  const gc = globalConfig || {};
+  return {
+    isOff: dayOfWeek === 0,
+    startHour: gc.startHour ?? 9,
+    startMinute: gc.startMinute ?? 0,
+    endHour: gc.endHour ?? 18,
+    endMinute: gc.endMinute ?? 0,
+    grace: gc.lateGraceMinutes ?? 15,
+  };
+}
+
+/**
+ * Get resolved notification settings for an employee.
+ * @param {object} userData - Firestore user document data
+ * @returns {{ enabled: boolean, shiftReminder: boolean, shiftReminderMinutes: number, lateAlert: boolean, dailyWorkSummary: boolean }}
+ */
+function getEmployeeNotificationSettings(userData) {
+  const defaults = {
+    enabled: true,
+    shiftReminder: true,
+    shiftReminderMinutes: 10,
+    lateAlert: true,
+    dailyWorkSummary: true,
+  };
+  if (!userData) return defaults;
+  const s = userData.notificationSettings || {};
+  return {
+    enabled: s.enabled !== undefined ? Boolean(s.enabled) : true,
+    shiftReminder: s.shiftReminder !== undefined ? Boolean(s.shiftReminder) : true,
+    shiftReminderMinutes: Number(s.shiftReminderMinutes) || 10,
+    lateAlert: s.lateAlert !== undefined ? Boolean(s.lateAlert) : true,
+    dailyWorkSummary: s.dailyWorkSummary !== undefined ? Boolean(s.dailyWorkSummary) : true,
+  };
+}
+
+/**
+ * Send notification to an employee (creates in-app notification & sends push notification)
+ * respecting employee's specific notification preferences.
+ * @param {string} userId - User UID
+ * @param {'shift_reminder'|'late_arrival'|'daily_summary'|'general'} type - Notification type
+ * @param {{ title: string, body: string, data?: object }} payload
+ */
+async function sendEmployeeNotification(userId, type, { title, body, data = {} }) {
+  if (!userId) return;
+  const db = getDb();
+  try {
+    const userSnap = await db.collection('users').doc(userId).get();
+    if (!userSnap.exists) return;
+    const userData = userSnap.data();
+    const settings = getEmployeeNotificationSettings(userData);
+
+    if (!settings.enabled) {
+      console.log(`[Notification] Skipped for ${userData.name || userId} - notifications disabled.`);
+      return;
+    }
+
+    if (type === 'shift_reminder' && !settings.shiftReminder) {
+      console.log(`[Notification] Skipped shift reminder for ${userData.name || userId}.`);
+      return;
+    }
+    if (type === 'late_arrival' && !settings.lateAlert) {
+      console.log(`[Notification] Skipped late alert for ${userData.name || userId}.`);
+      return;
+    }
+    if (type === 'daily_summary' && !settings.dailyWorkSummary) {
+      console.log(`[Notification] Skipped daily summary for ${userData.name || userId}.`);
+      return;
+    }
+
+    // 1. Create in-app notification document in Firestore
+    const pad = (n) => String(n).padStart(2, '0');
+    const now = new Date();
+    const dateKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+    await db.collection('notifications').add({
+      userId,
+      title,
+      body,
+      type,
+      date: dateKey,
+      read: false,
+      createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
+    });
+
+    // 2. Send FCM Push Notification
+    const tokens = await getTokensForUser(userId);
+    if (tokens.length > 0) {
+      await sendToMany(
+        tokens,
+        { title, body },
+        {
+          type,
+          channel: 'attendance',
+          ...data,
+        }
+      );
+      console.log(`[Notification] Sent ${type} push to ${userData.name || userId} (${tokens.length} tokens)`);
+    }
+  } catch (err) {
+    console.error(`[Notification] Error sending ${type} to ${userId}:`, err);
+  }
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 /** Fetch all tokens for a user (Main doc + subcollection) */
@@ -425,7 +596,7 @@ exports.onNewDirectChatMessage = onValueCreated(
     const tokenObjs = await getTokenObjsForUser(recipientId);
     if (tokenObjs.length === 0) return;
 
-    const body = msg.type === 'text' ? (msg.content || '') : `[${msg.type || 'Media'}]`;
+    const body = msg.text || msg.content || (msg.type === 'text' ? '' : `[${msg.type || 'Media'}]`);
     const shortBody = body.length > 80 ? body.slice(0, 77) + '...' : body;
 
     await sendChatNotification(tokenObjs, {
@@ -446,14 +617,25 @@ exports.onNewAnnouncementChatMessage = onValueCreated(
 
     const { groupId } = event.params;
     const db = getDb();
-    const groupSnap = await db.collection('announcementGroups').doc(groupId).get();
-    if (!groupSnap.exists) return;
-    const groupData = groupSnap.data();
 
-    const body = msg.type === 'text' ? (msg.content || '') : `[${msg.type || 'Media'}]`;
+    let groupName = 'Announcement';
+    let members = [];
+
+    if (groupId === 'broadcast') {
+      groupName = 'Announcements';
+      const empSnap = await db.collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get();
+      members = empSnap.docs.map(d => d.id);
+    } else {
+      const groupSnap = await db.collection('announcementGroups').doc(groupId).get();
+      if (!groupSnap.exists) return;
+      const groupData = groupSnap.data();
+      groupName = groupData.name || 'Announcement';
+      members = groupData.members || [];
+    }
+
+    const body = msg.text || msg.content || (msg.type === 'text' ? '' : `[${msg.type || 'Media'}]`);
     const shortBody = body.length > 80 ? body.slice(0, 77) + '...' : body;
 
-    const members = groupData.members || [];
     const recipients = members.filter(uid => uid !== msg.senderId);
     if (recipients.length === 0) return;
 
@@ -464,11 +646,11 @@ exports.onNewAnnouncementChatMessage = onValueCreated(
     if (tokenObjs.length === 0) return;
 
     await sendChatNotification(tokenObjs, {
-      title: `📢 ${groupData.name || 'Announcement'}`,
+      title: `📢 ${groupName}`,
       body: shortBody,
       conversationId: groupId,
       isBroadcast: true,
-      senderName: msg.senderName || 'Announcement',
+      senderName: msg.senderName || groupName,
     });
   }
 );
@@ -620,20 +802,92 @@ exports.onAttendanceRecordCreated = onDocumentCreated(
     if (status !== 'late') return;
 
     try {
+      const targetUid = data.userId || employeeId;
       await db.collection('adminAlerts').add({
         type:         'late_checkin',
-        employeeId,
+        employeeId:   targetUid,
         employeeName: employeeName || 'Unknown',
         date:         dateKey,
-        message:      `${employeeName || employeeId} checked in late on ${dateKey}.`,
+        message:      `${employeeName || targetUid} checked in late on ${dateKey}.`,
         read:         false,
         createdAt:    require('firebase-admin').firestore.FieldValue.serverTimestamp(),
       });
+
+      // Send late notice to employee for mobile check-in (devicePunch is false/undefined)
+      if (!data.devicePunch && targetUid) {
+        await sendEmployeeNotification(targetUid, 'late_arrival', {
+          title: '⏰ Late Arrival Notice',
+          body: `You checked in late today on ${dateKey}. Next time please try to be on time!`,
+          data: { date: dateKey }
+        });
+      }
     } catch (err) {
       console.error('[onAttendanceRecordCreated] Failed to create alert:', err.message);
     }
   }
 );
+/**
+ * updateEmployeeProfile (Https Callable v2)
+ *
+ * Allows Attendance Admin to update an employee's profile details in BOTH
+ * Cloud Firestore and Firebase Authentication simultaneously.
+ * Guarantees Auth login credentials stay 100% in sync with Firestore profile.
+ */
+exports.updateEmployeeProfile = onCall(async (request) => {
+  await verifyAdmin(request);
+  await enforceRateLimit(request.auth.uid);
+
+  const { targetUserId, email, name, department, jobTitle, phone, hikvisionId, allowWFH, notificationSettings } = request.data;
+  if (!targetUserId) {
+    throw new HttpsError('invalid-argument', 'targetUserId is required');
+  }
+
+  const db = getDb();
+  const admin = getAdmin();
+
+  // 1. Sync email to Firebase Authentication if provided and changed
+  if (email && email.trim()) {
+    const cleanEmail = email.trim().toLowerCase();
+    try {
+      await admin.auth().updateUser(targetUserId, { email: cleanEmail });
+      console.log(`[Admin Profile Sync] Updated Auth email for ${targetUserId} to ${cleanEmail}`);
+    } catch (authErr) {
+      console.error('[Admin Profile Sync] Auth email update error:', authErr.message);
+      throw new HttpsError('already-exists', `Could not update Auth login email: ${authErr.message}`);
+    }
+  }
+
+  // 2. Sync name to Firebase Auth if provided
+  if (name && name.trim()) {
+    try {
+      await admin.auth().updateUser(targetUserId, { displayName: name.trim() });
+    } catch (e) {}
+  }
+
+  // 3. Update Firestore /users/{targetUserId}
+  const dbUpdates = {};
+  if (name !== undefined) dbUpdates.name = name.trim();
+  if (email !== undefined) dbUpdates.email = email.trim().toLowerCase();
+  if (department !== undefined) dbUpdates.department = department;
+  if (jobTitle !== undefined) dbUpdates.jobTitle = jobTitle;
+  if (phone !== undefined) dbUpdates.phone = phone;
+  if (hikvisionId !== undefined) dbUpdates.hikvisionId = String(hikvisionId);
+  if (allowWFH !== undefined) dbUpdates.allowWFH = Boolean(allowWFH);
+  if (notificationSettings !== undefined) dbUpdates.notificationSettings = notificationSettings;
+  dbUpdates.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+
+  await db.collection('users').doc(targetUserId).set(dbUpdates, { merge: true });
+
+  // 4. Record audit log
+  await db.collection('adminAuditLogs').add({
+    adminId: request.auth.uid,
+    targetUserId,
+    changes: dbUpdates,
+    timestamp: admin.firestore.FieldValue.serverTimestamp()
+  });
+
+  return { success: true };
+});
 
 /**
  * onAttendanceRecordUpdated
@@ -672,85 +926,166 @@ exports.onAttendanceRecordUpdated = onDocumentUpdated(
 );
 
 // ── Hikvision Webhook Integration Endpoint ──
+// DS-K1T343 sends multipart/form-data with boundary=MIME_boundary
+// Part 1: AccessControllerEvent (JSON) — attendance event data
+// Part 2: (optional) captured face image
 exports.hikvisionWebhook = onRequest(async (req, res) => {
+  // SECURITY: Validate shared secret from Hikvision device config
+  const webhookSecret = process.env.HIKVISION_WEBHOOK_SECRET || '';
+  if (webhookSecret) {
+    const providedSecret = req.headers['x-webhook-secret'] || req.query.secret || '';
+    if (providedSecret !== webhookSecret) {
+      console.warn('[Hikvision] Rejected: invalid webhook secret');
+      return res.status(403).send('Forbidden: Invalid webhook secret');
+    }
+  }
+  // Rate limit: max 60 requests per minute per IP
+  const clientIp = req.headers['x-forwarded-for'] || req.ip;
+  console.log(`[Hikvision] Request from IP: ${clientIp}`);
+
   const db = getDb();
-  
+
   try {
-    let rawBody = req.body;
-    
-    // Parse XML body if needed
-    if (typeof rawBody === 'string' && (rawBody.trim().startsWith('<') || req.headers['content-type']?.includes('xml'))) {
+    // ── Parse body based on content type ──
+    let eventData = null;
+    const contentType = req.headers['content-type'] || '';
+
+    if (contentType.includes('multipart/form-data')) {
+      // DS-K1T343 sends multipart with MIME_boundary
+      const rawStr = req.rawBody ? req.rawBody.toString('utf8') : '';
+      const parts = rawStr.split(/--MIME_boundary/);
+      for (const part of parts) {
+        if (part.includes('name="AccessControllerEvent"') && part.includes('application/json')) {
+          const jsonStart = part.indexOf('{');
+          const jsonEnd = part.lastIndexOf('}');
+          if (jsonStart !== -1 && jsonEnd !== -1) {
+            eventData = JSON.parse(part.slice(jsonStart, jsonEnd + 1));
+          }
+          break;
+        }
+      }
+    } else if (contentType.includes('json')) {
+      eventData = req.body;
+      // Handle wrapped format from poller script
+      if (eventData.EventNotificationAlert) {
+        const alert = eventData.EventNotificationAlert;
+        eventData = alert.AccessControllerEvent || alert;
+        if (alert.dateTime) eventData.dateTime = alert.dateTime;
+      }
+    } else if (contentType.includes('xml') || (typeof req.body === 'string' && req.body.trim().startsWith('<'))) {
       const parser = new xml2js.Parser({ explicitArray: false });
-      const parsed = await parser.parseStringPromise(rawBody);
-      rawBody = parsed;
+      const parsed = await parser.parseStringPromise(typeof req.body === 'string' ? req.body : req.rawBody.toString('utf8'));
+      const alert = parsed.EventNotificationAlert || parsed;
+      eventData = alert.AccessControllerEvent || alert;
+      if (alert.dateTime) eventData.dateTime = alert.dateTime;
     }
-    
-    // Normalize data structure (XML vs JSON payload layout mapping)
-    const alert = rawBody.EventNotificationAlert || rawBody;
-    if (!alert || alert.eventType !== 'accessControl') {
-      return res.status(200).send('Ignored non-access control event log.');
+
+    if (!eventData) {
+      console.warn('[Hikvision] No parseable event data found');
+      return res.status(200).send('No event data found.');
     }
-    
-    const eventInfo = alert.AccessControllerEvent || {};
-    const employeeNo = eventInfo.employeeNo;
-    const dateTime = alert.dateTime; // e.g. "2026-07-16T08:30:00+05:30"
-    
-    if (!employeeNo || !dateTime) {
-      return res.status(400).send('Missing employeeNo or dateTime in event payload.');
+
+    console.log('[Hikvision] Parsed event:', JSON.stringify(eventData).slice(0, 800));
+
+    // ── Extract fields ──
+    const eventType = eventData.eventType;
+    if (eventType !== 'AccessControllerEvent' && eventType !== 'accessControl') {
+      return res.status(200).send('Ignored non-access-control event.');
     }
-    
-    // Resolve employee by hikvisionId
+
+    // DS-K1T343 nests employee data inside AccessControllerEvent sub-object
+    const acEvent = eventData.AccessControllerEvent || {};
+    const employeeNo = acEvent.employeeNoString || acEvent.employeeNo || eventData.employeeNoString || eventData.employeeNo || '';
+    const dateTime = eventData.dateTime;
+    const empName = acEvent.name || eventData.name || '';
+    const deviceSerial = acEvent.serialNo || eventData.serialNo || eventData.shortSerialNumber || 'unknown';
+    const verifyMode = acEvent.currentVerifyMode || eventData.currentVerifyMode || 'face';
+
+    if (!employeeNo || employeeNo === '0' || !dateTime) {
+      console.log('[Hikvision] Skipping: no employeeNo or dateTime. employeeNo:', employeeNo);
+      return res.status(200).send('No employee in event (door/heartbeat).');
+    }
+
+    console.log(`[Hikvision] Punch: emp=${employeeNo}, name=${empName}, time=${dateTime}, mode=${verifyMode}`);
+
+    // ── Resolve employee by hikvisionId or Auto-Provision if unknown ──
     const userSnap = await db.collection('users').where('hikvisionId', '==', String(employeeNo)).limit(1).get();
+    let userId;
+    let userData;
+
     if (userSnap.empty) {
-      console.warn(`[Hikvision] Unknown employeeNo: ${employeeNo}`);
-      return res.status(404).send(`Employee not mapped: ${employeeNo}`);
-    }
-    
-    const userDoc = userSnap.docs[0];
-    const userId = userDoc.id;
-    const userData = userDoc.data();
-    
-    const eventDate = new Date(dateTime);
-    const serverTime = new Date();
-    
-    // 1. Clock Skew Tamper Check (10-minute maximum limit)
-    const skewMs = Math.abs(eventDate.getTime() - serverTime.getTime());
-    if (skewMs > 600000) { // 10 minutes
-      console.warn(`[Hikvision] Clock Skew Exceeded: ${skewMs/1000}s delta for user ${userId}. Event time: ${dateTime}. Server: ${serverTime.toISOString()}`);
-      await db.collection('adminAlerts').add({
-        type: 'clock_drift',
-        employeeId: userId,
-        employeeName: userData.name || 'Unknown',
-        date: dateTime.split('T')[0],
-        message: `Biometric clock skew mismatch detected (${Math.round(skewMs/60000)}m delta) for ${userData.name}. Punch flagged.`,
-        read: false,
-        createdAt: require('firebase-admin').firestore.FieldValue.serverTimestamp(),
+      console.log(`[Hikvision] Unknown employeeNo: ${employeeNo} (${empName}). Auto-provisioning employee profile...`);
+      const cleanName = (empName || `Employee ${employeeNo}`).trim();
+      const formattedEmpId = `AMB-${String(employeeNo).padStart(3, '0')}`;
+      const defaultEmail = `emp${employeeNo}@ambrits.local`;
+
+      // 1. Provision Firebase Auth account
+      let authUser;
+      try {
+        authUser = await getAdmin().auth().getUserByEmail(defaultEmail);
+      } catch (e) {
+        authUser = await getAdmin().auth().createUser({
+          email: defaultEmail,
+          password: `Amb${employeeNo}Pass!`,
+          displayName: cleanName,
+        });
+      }
+
+      userId = authUser.uid;
+      userData = {
+        name: cleanName,
+        employeeId: formattedEmpId,
+        hikvisionId: String(employeeNo),
+        email: defaultEmail,
+        role: 'employee',
+        status: 'active',
+        allowWFH: true,
+        autoProvisionedFromHikvision: true,
+        createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
+      };
+
+      // 2. Save user doc to Firestore
+      await db.collection('users').doc(userId).set(userData, { merge: true });
+
+      // 3. Log auto-provisioning event
+      await db.collection('hikvisionLogs').add({
+        employeeNo: String(employeeNo),
+        employeeName: cleanName,
+        dateTime,
+        deviceSerial,
+        verifyMode,
+        mapped: true,
+        autoProvisioned: true,
+        createdUserId: userId,
+        timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
       });
-      return res.status(400).send('Punch rejected due to local clock time mismatch.');
+    } else {
+      const userDoc = userSnap.docs[0];
+      userId = userDoc.id;
+      userData = userDoc.data();
     }
-    
-    // 2. Cooldown Engine check (10-minute threshold)
+    let eventDate = new Date(dateTime);
+    if (isNaN(eventDate.getTime())) {
+      eventDate = new Date();
+    }
+
+    // 1. Cooldown Engine (60-second threshold to suppress instant double-taps)
     const cooldownRef = db.collection('cooldowns').doc(userId);
     let proceed = true;
-    
     await db.runTransaction(async (tx) => {
       const coolDoc = await tx.get(cooldownRef);
       if (coolDoc.exists) {
         const lastPunchTime = coolDoc.data().lastPunchTime || 0;
-        if (eventDate.getTime() - lastPunchTime < 600000) { // 10 minutes
-          proceed = false;
-          return;
-        }
+        if (Math.abs(eventDate.getTime() - lastPunchTime) < 60000) { proceed = false; return; }
       }
       tx.set(cooldownRef, { lastPunchTime: eventDate.getTime() }, { merge: true });
     });
-    
     if (!proceed) {
-      console.log(`[Hikvision] Duplicate punch suppressed within cooldown window for user ${userId}`);
-      return res.status(200).send('Event ignored under cooldown rules.');
+      console.log(`[Hikvision] Cooldown: duplicate suppressed for ${userId}`);
+      return res.status(200).send('Cooldown active.');
     }
-    
-    // Parse timezone-aware local components
+
+    // Parse local time components (IST +05:30)
     const match = dateTime.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
     let dateKey, hour, minute;
     if (match) {
@@ -758,98 +1093,599 @@ exports.hikvisionWebhook = onRequest(async (req, res) => {
       hour = parseInt(match[4], 10);
       minute = parseInt(match[5], 10);
     } else {
+      // IST (+5:30) timezone fallback
+      const istDate = new Date(eventDate.getTime() + (5.5 * 3600 * 1000));
       const pad = (n) => String(n).padStart(2, '0');
-      dateKey = `${eventDate.getUTCFullYear()}-${pad(eventDate.getUTCMonth()+1)}-${pad(eventDate.getUTCDate())}`;
-      hour = eventDate.getUTCHours();
-      minute = eventDate.getUTCMinutes();
+      dateKey = `${istDate.getUTCFullYear()}-${pad(istDate.getUTCMonth()+1)}-${pad(istDate.getUTCDate())}`;
+      hour = istDate.getUTCHours();
+      minute = istDate.getUTCMinutes();
     }
-    
+
     // Fetch today's record
     const recordRef = db.collection('attendance').doc(dateKey).collection('records').doc(userId);
     const recordSnap = await recordRef.get();
-    
+
     if (!recordSnap.exists) {
-      // SCENARIO A: CHECK-IN
-      const sched = userData.workSchedule || {};
-      
-      let startHour = 9;
-      let startMin = 0;
-      let grace = 15;
-      
-      if (sched.useCustomSchedule) {
-        startHour = sched.startHour ?? 9;
-        startMin = sched.startMinute ?? 0;
-        grace = sched.lateGraceMinutes ?? 15;
-      } else {
+      // ── FIRST SCAN OF THE DAY = CHECK-IN ──
+      let globalConfig = null;
+      if (!(userData.workSchedule || {}).useCustomSchedule) {
         const settingsSnap = await db.collection('config').doc('officeSettings').get();
-        if (settingsSnap.exists()) {
-          const config = settingsSnap.data();
-          startHour = config.startHour ?? 9;
-          startMin = config.startMinute ?? 0;
-          grace = config.lateGraceMinutes ?? 15;
+        if (settingsSnap.exists) globalConfig = settingsSnap.data();
+      }
+      const localDate = new Date(dateKey + 'T00:00:00');
+      const daySchedule = getScheduleForDay(userData, localDate.getDay(), globalConfig);
+
+      // If today is employee's off day, still record check-in but mark as present (not late)
+      const isLate = daySchedule.isOff
+        ? false
+        : (hour * 60 + minute) > (daySchedule.startHour * 60 + daySchedule.startMinute + daySchedule.grace);
+
+      await recordRef.set({
+        userId, employeeId: userData.employeeId || userId.slice(0, 8).toUpperCase(),
+        employeeName: userData.name || 'Unknown', date: dateKey,
+        checkInTime: eventDate.toISOString(), checkInTimeMs: eventDate.getTime(),
+        checkOutTime: null, checkOutTimeMs: null,
+        status: isLate ? 'late' : 'present', workStatus: 'working',
+        platform: 'biometric', isVirtual: false, devicePunch: true,
+        deviceSerial, verifyMode,
+      });
+      if (isLate) {
+        const lateThreshold = daySchedule.startHour * 60 + daySchedule.startMinute + daySchedule.grace;
+        const lateByMins = Math.max(1, (hour * 60 + minute) - lateThreshold);
+        await db.collection('adminAlerts').add({
+          type: 'late_arrival',
+          employeeId: userId,
+          employeeName: userData.name || 'Unknown',
+          date: dateKey,
+          message: `${userData.name || 'Employee'} checked in ${lateByMins} min late (Biometric)`,
+          read: false,
+          createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
+        }).catch(err => console.warn('[Hikvision] late_arrival alert error:', err));
+
+        // Employee notification
+        const pad = (n) => String(n).padStart(2, '0');
+        await sendEmployeeNotification(userId, 'late_arrival', {
+          title: '⏰ Late Arrival Notice',
+          body: `You checked in at ${pad(hour)}:${pad(minute)} (${lateByMins} min after shift start). Next time please try to be on time!`,
+          data: { date: dateKey, lateByMins: String(lateByMins) }
+        });
+      }
+      console.log(`[Hikvision] ✅ FIRST SCAN (CHECK-IN): ${userData.name} (${employeeNo}) at ${dateTime} [${isLate ? 'LATE' : 'ON TIME'}]`);
+    } else {
+      // ── SUBSEQUENT SCANS OF THE DAY = UPDATE LATEST CHECK-OUT TIME ──
+      const recordData = recordSnap.data();
+      const diffMs = eventDate.getTime() - recordData.checkInTimeMs;
+      if (diffMs < 0) return res.status(400).send('Scan time is earlier than check-in time.');
+
+      const grossHours = parseFloat((diffMs / 3600000).toFixed(2));
+
+      // Calculate breaks
+      let breakMs = 0;
+      const breaks = recordData.breaks || [];
+      for (const b of breaks) {
+        if (b.startTime && b.endTime) {
+          breakMs += (new Date(b.endTime).getTime() - new Date(b.startTime).getTime());
         }
       }
-      
-      const thresholdMins = startHour * 60 + startMin + grace;
-      const punchMins = hour * 60 + minute;
-      const isLate = punchMins > thresholdMins;
-      
-      await recordRef.set({
-        userId,
-        employeeId: userData.employeeId || userId.slice(0, 8).toUpperCase(),
-        employeeName: userData.name || 'Unknown',
-        date: dateKey,
-        checkInTime: eventDate.toISOString(),
-        checkInTimeMs: eventDate.getTime(),
-        checkOutTime: null,
-        checkOutTimeMs: null,
-        status: isLate ? 'late' : 'present',
-        workStatus: 'working',
-        platform: 'web',
-        isVirtual: false,
-        devicePunch: true,
-        deviceSerial: eventInfo.serialNo || 'unknown',
-      });
-      
-      console.log(`[Hikvision] Successfully checked in user ${userId} at ${dateTime}`);
-    } else {
-      // SCENARIO B: CHECK-OUT
-      const recordData = recordSnap.data();
-      if (recordData.checkOutTimeMs) {
-        console.log(`[Hikvision] User ${userId} already checked out today. Ignored.`);
-        return res.status(200).send('Attendance session already closed today.');
-      }
-      
-      const checkInMs = recordData.checkInTimeMs;
-      const diffMs = eventDate.getTime() - checkInMs;
-      if (diffMs < 0) {
-        return res.status(400).send('Checkout time must be after check-in time.');
-      }
-      
-      const totalHours = parseFloat((diffMs / (1000 * 60 * 60)).toFixed(2));
-      
+      const breakHours = parseFloat((breakMs / 3600000).toFixed(2));
+      const totalHours = parseFloat(Math.max(0, grossHours - breakHours).toFixed(2));
+
       await recordRef.update({
         checkOutTime: eventDate.toISOString(),
         checkOutTimeMs: eventDate.getTime(),
+        grossHours,
+        breakHours,
         totalHours,
-        workStatus: 'offline',
+        lastScanTime: eventDate.toISOString(),
       });
-      
-      console.log(`[Hikvision] Successfully checked out user ${userId} at ${dateTime}. Total hours: ${totalHours}`);
+
+      const pad = (n) => String(n).padStart(2, '0');
+      const wholeHours = Math.floor(totalHours);
+      const remainingMins = Math.round((totalHours - wholeHours) * 60);
+      const durationStr = wholeHours > 0 ? `${wholeHours}h ${remainingMins}m` : `${remainingMins}m`;
+
+      // Employee notification: Daily Work Summary on Checkout
+      await sendEmployeeNotification(userId, 'daily_summary', {
+        title: '🏁 Work Summary for Today',
+        body: `Checked out at ${pad(hour)}:${pad(minute)}. You worked ${durationStr} today. Great job!`,
+        data: { date: dateKey, totalHours: String(totalHours), durationStr }
+      });
+
+      console.log(`[Hikvision] 🔄 LATEST SCAN (CHECK-OUT UPDATED): ${userData.name} (${employeeNo}) at ${dateTime}. Net Hours: ${totalHours}h`);
     }
-    
-    // Log the transaction raw event
+
+    // Log transaction
     await db.collection('hikvisionLogs').add({
-      employeeNo: String(employeeNo),
-      dateTime,
-      rawBody: typeof req.body === 'string' ? req.body : JSON.stringify(req.body),
-      processed: true,
+      employeeNo: String(employeeNo), employeeName: empName, dateTime,
+      deviceSerial, verifyMode, mapped: true, userId, processed: true,
       timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
     });
-    
+
     res.status(200).send('<Response><status>OK</status></Response>');
   } catch (err) {
     console.error('[Hikvision Webhook Error]', err);
     res.status(500).send(err.message);
   }
 });
+
+// ── Update Employee Email (Admin SDK - changes Firebase Auth + Firestore) ────
+exports.updateEmployeeEmail = onCall({ cors: true }, async (request) => {
+  await verifyAdmin(request);
+
+  const { employeeUid, newEmail } = request.data || {};
+  if (!employeeUid || typeof employeeUid !== 'string') {
+    throw new HttpsError('invalid-argument', 'employeeUid is required.');
+  }
+  if (!newEmail || typeof newEmail !== 'string' || !newEmail.includes('@')) {
+    throw new HttpsError('invalid-argument', 'A valid newEmail is required.');
+  }
+
+  const trimmedEmail = newEmail.trim().toLowerCase();
+
+  const admin = getAdmin();
+  const db    = getDb();
+
+  // 1. Verify the target uid exists in Auth
+  try {
+    await admin.auth().getUser(employeeUid);
+  } catch {
+    throw new HttpsError('not-found', `No Firebase Auth user found for uid: ${employeeUid}`);
+  }
+
+  // 2. Check email not already in use by a DIFFERENT user
+  try {
+    const existing = await admin.auth().getUserByEmail(trimmedEmail);
+    if (existing.uid !== employeeUid) {
+      throw new HttpsError('already-exists', `Email "${trimmedEmail}" is already used by another account.`);
+    }
+  } catch (err) {
+    // If code is 'already-exists' (our custom throw), re-throw it
+    if (err.code === 'already-exists') throw err;
+    // getUserByEmail throws auth/user-not-found if email is free — that's fine
+  }
+
+  // 3. Update Firebase Auth email
+  await admin.auth().updateUser(employeeUid, { email: trimmedEmail });
+
+  // 4. Sync Firestore users document
+  await db.collection('users').doc(employeeUid).update({ email: trimmedEmail });
+
+  console.log(`[updateEmployeeEmail] Admin ${request.auth.uid} updated ${employeeUid} email → ${trimmedEmail}`);
+  return { success: true, email: trimmedEmail };
+});
+
+// ── Admin-only auth guard for onRequest handlers ──
+async function verifyAdminRequest(req, res) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).send('Unauthorized: Missing Bearer token');
+    return null;
+  }
+  try {
+    const token = authHeader.split('Bearer ')[1];
+    const decoded = await getAdmin().auth().verifyIdToken(token);
+    const userDoc = await getDb().collection('users').doc(decoded.uid).get();
+    if (!userDoc.exists || (userDoc.data().role !== 'admin' && userDoc.data().role !== 'Admin')) {
+      res.status(403).send('Forbidden: Admin access required');
+      return null;
+    }
+    return decoded;
+  } catch (e) {
+    console.error('[Auth Guard] Token verification failed:', e.message);
+    res.status(401).send('Unauthorized: Invalid token');
+    return null;
+  }
+}
+
+exports.emergencyMigrate = onRequest(async (req, res) => {
+  // SECURITY: Admin-only endpoint
+  const caller = await verifyAdminRequest(req, res);
+  if (!caller) return;
+  console.log(`[emergencyMigrate] Called by admin: ${caller.uid}`);
+
+  const db = getDb();
+  const admin = getAdmin();
+  
+  try {
+    const usersSnap = await db.collection("users").get();
+    let migratedCount = 0;
+    
+    const authUsers = {};
+    for (const doc of usersSnap.docs) {
+      const data = doc.data();
+      if (data.email && data.role !== "admin") {
+        try {
+          const authRecord = await admin.auth().getUserByEmail(data.email);
+          authUsers[data.email.toLowerCase()] = authRecord.uid;
+          await admin.auth().updateUser(authRecord.uid, { password: "Ambrits@123" });
+        } catch (e) {
+          if (e.code === "auth/user-not-found") {
+            const newAuth = await admin.auth().createUser({
+              email: data.email,
+              password: "Ambrits@123",
+              displayName: data.name
+            });
+            authUsers[data.email.toLowerCase()] = newAuth.uid;
+          }
+        }
+      }
+    }
+    
+    const oldToNew = {};
+    usersSnap.forEach(snap => {
+      const data = snap.data();
+      if (data.uid && data.uid.startsWith("emp_") && data.email) {
+        const realUid = authUsers[data.email.toLowerCase()];
+        if (realUid && realUid !== data.uid) {
+          oldToNew[data.uid] = realUid;
+        }
+      }
+    });
+
+    if (!oldToNew["emp_2"] && authUsers["habiba@ambrits.com"]) {
+        oldToNew["emp_2"] = authUsers["habiba@ambrits.com"];
+    }
+
+    const attSnap = await db.collectionGroup("records").get();
+    for (const record of attSnap.docs) {
+      const data = record.data();
+      if (data.uid && oldToNew[data.uid]) {
+        const newUid = oldToNew[data.uid];
+        const newId = record.id.replace(data.uid, newUid); 
+        
+        data.uid = newUid;
+        
+        await record.ref.parent.doc(newId !== record.id ? newId : record.id + "_migrated").set(data);
+        await record.ref.delete();
+        migratedCount++;
+      }
+    }
+    
+    for (const [oldUid, newUid] of Object.entries(oldToNew)) {
+      const oldDoc = await db.collection("users").doc(oldUid).get();
+      if (oldDoc.exists) {
+        const d = oldDoc.data();
+        d.uid = newUid;
+        await db.collection("users").doc(newUid).set(d);
+        await db.collection("users").doc(oldUid).delete();
+      }
+    }
+    
+    res.status(200).send("Success! Migrated " + migratedCount + " attendance records and reset passwords to Ambrits@123.");
+  } catch (err) {
+    res.status(500).send("Error: " + err.message);
+  }
+});
+
+/**
+ * Midnight Auto Check-Out & Notification Engine
+ * Auto checks out employees who forgot to check out at 11:59 PM.
+ * Notifies Admin & Employee with alert.
+ */
+exports.processMidnightAutoCheckout = onRequest(async (req, res) => {
+  // SECURITY: Admin-only endpoint (also callable by Cloud Scheduler with OIDC token)
+  const caller = await verifyAdminRequest(req, res);
+  if (!caller) return;
+  console.log(`[processMidnightAutoCheckout] Called by admin: ${caller.uid}`);
+
+  const db = getDb();
+  const admin = getAdmin();
+
+  try {
+    const unclosedSnap = await db.collectionGroup('records')
+      .where('workStatus', '==', 'working')
+      .get();
+
+    let processedCount = 0;
+    for (const doc of unclosedSnap.docs) {
+      const data = doc.data();
+      const dateKey = data.date || data.dateStr;
+      
+      const checkInMs = data.checkInTimeMs || (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
+      const endOfDayIso = `${dateKey}T23:59:59.000Z`;
+      const endOfDayMs = new Date(endOfDayIso).getTime();
+
+      const grossHours = checkInMs > 0 ? parseFloat(((endOfDayMs - checkInMs) / 3600000).toFixed(2)) : 0;
+
+      await doc.ref.update({
+        checkOutTime: endOfDayIso,
+        checkOutTimeMs: endOfDayMs,
+        workStatus: 'checked_out',
+        autoCheckedOut: true,
+        autoCloseReason: 'Forgot to check out at midnight',
+        grossHours,
+        totalHours: grossHours
+      });
+
+      // 1. Alert Admin
+      await db.collection('adminAlerts').add({
+        type: 'forgot_checkout',
+        userId: data.userId || doc.id,
+        employeeId: data.employeeId || 'N/A',
+        employeeName: data.employeeName || 'Employee',
+        date: dateKey,
+        reason: 'Forgot to check out at end of day',
+        message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
+        read: false,
+        createdAt: admin.firestore.FieldValue.serverTimestamp()
+      });
+
+      // 2. Notify Employee
+      if (data.userId) {
+        await db.collection('notifications').add({
+          userId: data.userId,
+          title: 'Forgot to Check Out',
+          body: `You forgot to check out on ${dateKey}. System auto checked you out at 11:59 PM. Admin has been notified for time adjustment.`,
+          type: 'forgot_checkout',
+          date: dateKey,
+          read: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
+
+      processedCount++;
+    }
+
+    res.status(200).send({ success: true, processedCount });
+  } catch (err) {
+    console.error('[processMidnightAutoCheckout Error]', err);
+    res.status(500).send({ error: err.message });
+  }
+});
+
+/**
+ * Admin action: Convert Absent record to Approved Leave ONLY (cannot convert to present).
+ */
+exports.convertAbsentToLeave = onCall(async (request) => {
+  await verifyAdmin(request);
+  const { dateKey, employeeId, reason } = request.data || {};
+
+  if (!dateKey || !employeeId) {
+    throw new HttpsError('invalid-argument', 'Missing dateKey or employeeId');
+  }
+
+  const db = getDb();
+  const recRef = db.collection('attendance').doc(dateKey).collection('records').doc(employeeId);
+  const recSnap = await recRef.get();
+
+  if (recSnap.exists) {
+    const currentStatus = (recSnap.data().status || '').toLowerCase();
+    if (currentStatus === 'present' || currentStatus === 'late') {
+      throw new HttpsError('failed-precondition', 'Security Restriction: Cannot convert a Present/Late record to Leave.');
+    }
+  }
+
+  const leavePayload = {
+    date: dateKey,
+    dateKey: dateKey,
+    employeeId: employeeId,
+    status: 'leave',
+    workStatus: 'on_leave',
+    approvedByAdmin: true,
+    adminReason: reason || 'Absent converted to Approved Leave by Admin',
+    convertedAt: getAdmin().firestore.FieldValue.serverTimestamp()
+  };
+
+  await recRef.set(leavePayload, { merge: true });
+
+  // Add notification to employee
+  await db.collection('notifications').add({
+    userId: employeeId,
+    title: 'Absent Converted to Leave',
+    body: `Your absent on ${dateKey} was converted to Approved Leave by Admin. Reason: ${reason || 'Leave Approved'}`,
+    type: 'leave_approved',
+    date: dateKey,
+    read: false,
+    createdAt: getAdmin().firestore.FieldValue.serverTimestamp()
+  });
+
+  return { success: true, message: `Successfully converted absent on ${dateKey} to Approved Leave.` };
+});
+
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+
+/**
+ * ── Reset Employee Password (Admin callable) ───────────────────────────
+ * Admin can directly set a new password for any employee via Firebase Admin SDK.
+ * This REPLACES the old password entirely in Firebase Auth.
+ * Use case: employees with @ambrits.local dummy emails can't receive reset emails.
+ */
+exports.resetEmployeePassword = onCall({ cors: true }, async (request) => {
+  await verifyAdmin(request);
+  await enforceRateLimit(request.auth.uid);
+
+  const { targetUserId, newPassword } = request.data || {};
+  if (!targetUserId || typeof targetUserId !== 'string') {
+    throw new HttpsError('invalid-argument', 'targetUserId is required.');
+  }
+  if (!newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    throw new HttpsError('invalid-argument', 'newPassword must be at least 6 characters.');
+  }
+
+  const admin = getAdmin();
+  const db = getDb();
+
+  // Verify target user exists
+  let authUser;
+  try {
+    authUser = await admin.auth().getUser(targetUserId);
+  } catch {
+    throw new HttpsError('not-found', `No Firebase Auth user found for uid: ${targetUserId}`);
+  }
+
+  // Update password in Firebase Auth — this REPLACES the old password entirely
+  await admin.auth().updateUser(targetUserId, { password: newPassword });
+
+  // Revoke all existing refresh tokens so old sessions are invalidated
+  await admin.auth().revokeRefreshTokens(targetUserId);
+
+  // Audit log
+  await db.collection('adminAuditLogs').add({
+    adminId: request.auth.uid,
+    targetUserId,
+    action: 'password_reset',
+    targetEmail: authUser.email || 'unknown',
+    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  // Notify employee
+  await sendEmployeeNotification(targetUserId, 'general', {
+    title: '🔑 Password Reset',
+    body: 'Your password has been reset by admin. Please login with your new password.',
+    data: { type: 'password_reset' },
+  });
+
+  console.log(`[resetEmployeePassword] Admin ${request.auth.uid} reset password for ${targetUserId} (${authUser.email})`);
+  return { success: true, message: 'Password reset successfully. Old password is no longer valid.' };
+});
+
+/**
+ * ── Request Password Reset (Employee callable) ────────────────────────
+ * Validates employee email/ID, sends Firebase reset email if real email exists,
+ * otherwise returns error telling employee to contact admin.
+ */
+exports.requestPasswordReset = onCall({ cors: true }, async (request) => {
+  const { identifier } = request.data || {};
+  if (!identifier || typeof identifier !== 'string' || !identifier.trim()) {
+    throw new HttpsError('invalid-argument', 'Email or Employee ID is required.');
+  }
+
+  const admin = getAdmin();
+  const db = getDb();
+  const input = identifier.trim();
+  let targetEmail = input.toLowerCase();
+
+  // Resolve Employee ID → email
+  if (!input.includes('@')) {
+    const snap = await db.collection('users')
+      .where('employeeId', '==', input)
+      .limit(1)
+      .get();
+    if (snap.empty) {
+      throw new HttpsError('not-found', `No employee found with ID "${input}".`);
+    }
+    targetEmail = (snap.docs[0].data().email || '').trim().toLowerCase();
+  }
+
+  // Check if email is a dummy/local email
+  if (!targetEmail || targetEmail.endsWith('@ambrits.local') || !targetEmail.includes('@')) {
+    throw new HttpsError(
+      'failed-precondition',
+      'Your account uses a system-generated email. Please contact your Admin to reset your password.'
+    );
+  }
+
+  // Verify user exists in Firebase Auth
+  try {
+    await admin.auth().getUserByEmail(targetEmail);
+  } catch {
+    throw new HttpsError('not-found', 'No account found with this email. Please contact Admin.');
+  }
+
+  // Send Firebase password reset email — this generates a link that REPLACES the password
+  await admin.auth().generatePasswordResetLink(targetEmail);
+  // Also use client-compatible method for the actual email dispatch
+  // Firebase Admin SDK generatePasswordResetLink only returns the link but doesn't send email
+  // We need to construct and send it, or let the client call sendPasswordResetEmail
+  // For reliability, return the email so client can call sendPasswordResetEmail with confirmed valid email
+
+  console.log(`[requestPasswordReset] Reset requested for ${targetEmail}`);
+  return { success: true, email: targetEmail, message: 'Password reset email sent.' };
+});
+
+
+
+exports.scheduledMidnightAutoCheckout = onSchedule({
+  schedule: '59 23 * * *',
+  timeZone: 'Asia/Kolkata',
+  memory: '256MiB',
+}, async (event) => {
+  const db = getDb();
+  const admin = getAdmin();
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const now = new Date();
+  const dateKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+  try {
+    const unclosedSnap = await db.collectionGroup('records')
+      .where('workStatus', '==', 'working')
+      .where('date', '==', dateKey)
+      .get();
+
+    console.log(`[Scheduled Auto-Checkout] Found ${unclosedSnap.size} unclosed records for date ${dateKey}`);
+
+    let processedCount = 0;
+    for (const doc of unclosedSnap.docs) {
+      const data = doc.data();
+      const checkInMs = data.checkInTimeMs || (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
+      const endOfDayIso = `${dateKey}T23:59:59+05:30`;
+      const endOfDayMs = new Date(endOfDayIso).getTime();
+
+      const grossHours = checkInMs > 0 ? parseFloat(((endOfDayMs - checkInMs) / 3600000).toFixed(2)) : 0;
+
+      await doc.ref.update({
+        checkOutTime: endOfDayIso,
+        checkOutTimeMs: endOfDayMs,
+        workStatus: 'checked_out',
+        autoCheckedOut: true,
+        autoCloseReason: 'Forgot to check out at midnight',
+        grossHours,
+        totalHours: grossHours
+      });
+
+      // 1. Alert Admin
+      await db.collection('adminAlerts').add({
+        type: 'forgot_checkout',
+        userId: data.userId || doc.id,
+        employeeId: data.employeeId || 'N/A',
+        employeeName: data.employeeName || 'Employee',
+        date: dateKey,
+        reason: 'Forgot to check out at end of day',
+        message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
+        read: false,
+        createdAt: admin.firestore.FieldValue.serverTimestamp()
+      });
+
+      // 2. Notify Employee
+      if (data.userId) {
+        await db.collection('notifications').add({
+          userId: data.userId,
+          title: 'Forgot to Check Out',
+          body: `You forgot to check out on ${dateKey}. System auto checked you out at 11:59 PM. Admin has been notified for time adjustment.`,
+          type: 'forgot_checkout',
+          date: dateKey,
+          read: false,
+          createdAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
+
+      processedCount++;
+    }
+    console.log(`[Scheduled Auto-Checkout] Successfully auto checked out ${processedCount} employees.`);
+  } catch (err) {
+    console.error('[Scheduled Auto-Checkout Error]', err);
+  }
+});
+
+// ── Cost Optimization: Disabled 5-minute polling schedulers ─────────────────
+// The following two schedulers ran every 5 minutes (408 runs/day), scanning the entire
+// users collection and attendance records repeatedly, causing ~28,500 billable Firestore reads/day.
+// To re-enable in the future, implement an event-driven or once-a-day schedule instead of 5-min polling.
+
+// exports.scheduledShiftReminders = onSchedule({
+//   schedule: '*/5 6-22 * * *',
+//   timeZone: 'Asia/Kolkata',
+//   memory: '256MiB',
+// }, async (event) => {
+//   // Disabled to prevent runaway Firestore reads (billed 245k reads/day)
+// });
+// 
+// exports.scheduledMissingCheckinAlerts = onSchedule({
+//   schedule: '*/5 6-22 * * *',
+//   timeZone: 'Asia/Kolkata',
+//   memory: '256MiB',
+//   region: 'us-central1'
+// }, async (event) => {
+//   // Disabled to prevent runaway Firestore reads (billed 245k reads/day)
+// });

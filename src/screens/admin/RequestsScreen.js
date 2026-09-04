@@ -185,18 +185,22 @@ const RequestsScreen = () => {
     client_visit:           '🏢',
     absent:                 '❌',
     missed_checkout_reason: '⚠️',
+    forgot_checkout:        '❗',
+    auto_checkout_alert:    '❗',
   }[type] ?? '🔔');
 
-  const alertTitle = (type) => ({
-    check_in:               'Employee Checked In',
-    check_out:              'Employee Checked Out',
-    leave_request:          'New Leave Request',
-    checkout_reminder:      'Overtime — No Checkout',
+  const alertTypeLabel = (type) => ({
+    check_in:               'Check In',
+    check_out:              'Check Out',
+    leave_request:          'Leave Request',
+    checkout_reminder:      'Checkout Reminder',
     late_arrival:           'Late Arrival',
-    early_checkout:         'Early Checkout',
-    client_visit:           'Employee on Client Visit',
-    absent:                 'Employee Absent',
-    missed_checkout_reason: 'Missed Checkout Reason Submitted',
+    early_checkout:         'Early Exit',
+    client_visit:           'Client Visit',
+    absent:                 'Absent',
+    missed_checkout_reason: 'Missed Checkout',
+    forgot_checkout:        'Auto-Closed (Forgot Checkout)',
+    auto_checkout_alert:    'Auto-Closed (Forgot Checkout)',
   }[type] ?? 'Alert');
 
   const alertIconBg = (type) => ({
@@ -209,6 +213,8 @@ const RequestsScreen = () => {
     client_visit:           COLORS.infoLight,
     absent:                 COLORS.errorLight,
     missed_checkout_reason: COLORS.warningLight,
+    forgot_checkout:        '#FEF3C7',
+    auto_checkout_alert:    '#FEF3C7',
   }[type] ?? COLORS.warningLight);
 
   // ── Renderers ─────────────────────────────────────────────────────
@@ -356,7 +362,7 @@ const RequestsScreen = () => {
         <Text style={styles.alertEmoji}>{alertIcon(item.type)}</Text>
       </View>
       <View style={styles.alertBody}>
-        <Text style={styles.alertTitle}>{alertTitle(item.type)}</Text>
+        <Text style={styles.alertTitle}>{item.title || alertTypeLabel(item.type)}</Text>
         <Text style={styles.alertMessage}>{item.message}</Text>
         {item.createdAt && (
           <Text style={styles.alertTime}>{formatTime(item.createdAt)} · {formatDate(item.date)}</Text>

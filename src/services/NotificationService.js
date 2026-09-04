@@ -12,7 +12,7 @@
  *     Fires at a specific future time via Android AlarmManager.
  *     Survives app kills on standard Android.
  *     On aggressive OEMs (Xiaomi/Samsung), users should exempt the app
- *     from battery optimisation (same requirement as the beacon service).
+ *     from battery optimisation.
  *
  * Channel layout (Android):
  *   attendance  — check-in / check-out / overtime / shift-end confirmations
@@ -24,6 +24,7 @@ import notifee, {
   AndroidImportance,
   AndroidVisibility,
   AndroidStyle,
+  TriggerType,
 } from '@notifee/react-native';
 import { Platform } from 'react-native';
 import { messaging, firestore } from '../config/firebase';
@@ -372,6 +373,156 @@ class NotificationService {
       });
     } catch (err) {
       console.warn('[NotificationService] notifyAdminLeaveRequest error:', err);
+    }
+  }
+
+  // ── Employee automated reminders & summaries ──────────────────────────────
+
+  async notifyCheckInReminder(employeeName, shiftStartTime) {
+    try {
+      await notifee.displayNotification({
+        id: 'attendance_checkin_reminder',
+        title: '⚠️ Attendance Pending: Check In Required',
+        body: `Hi ${employeeName}, your shift started at ${shiftStartTime}. You haven't checked in yet. Please scan via biometric device or app.`,
+        android: {
+          channelId: CHANNEL_ATTENDANCE,
+          smallIcon: 'ic_launcher',
+          color: '#D97706',
+          pressAction: { id: 'default' },
+          importance: AndroidImportance.HIGH,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyCheckInReminder error:', err);
+    }
+  }
+
+  async notifyCheckoutReminder(employeeName, shiftEndTime) {
+    try {
+      await notifee.displayNotification({
+        id: 'attendance_checkout_reminder',
+        title: '⏰ Shift Completed: Time to Check Out',
+        body: `Hi ${employeeName}, your shift ended at ${shiftEndTime}. Don't forget to check out before leaving!`,
+        android: {
+          channelId: CHANNEL_ATTENDANCE,
+          smallIcon: 'ic_launcher',
+          color: '#2563EB',
+          pressAction: { id: 'default' },
+          importance: AndroidImportance.HIGH,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyCheckoutReminder error:', err);
+    }
+  }
+
+  async notifyDailySummary(employeeName, netWorkStr, breakStr) {
+    try {
+      await notifee.displayNotification({
+        id: 'attendance_daily_summary',
+        title: '📊 Today\'s Work Summary',
+        body: `Great job, ${employeeName}! You worked ${netWorkStr || '0h'} today (Breaks: ${breakStr || '0m'}). Checked out successfully.`,
+        android: {
+          channelId: CHANNEL_ATTENDANCE,
+          smallIcon: 'ic_launcher',
+          color: '#059669',
+          pressAction: { id: 'default' },
+          importance: AndroidImportance.HIGH,
+        },
+      });
+    } catch (err) {
+      console.warn('[NotificationService] notifyDailySummary error:', err);
+    }
+  }
+
+  // ── Scheduled Local Notifications (Offline Fallback) ──────────────────────
+
+  /**
+   * Schedule a local shift reminder notification via AlarmManager.
+   * Fires even if app is killed / device is offline.
+   * Call daily after loading user's shift schedule.
+   * @param {number} shiftStartHour - 24h format
+   * @param {number} shiftStartMinute
+   * @param {number} reminderMinsBefore - how many mins before shift to remind (default: 10)
+   */
+  // ponytail: single AlarmManager trigger, upgrade to per-day recurring if multi-shift patterns needed
+  async scheduleShiftReminder(shiftStartHour, shiftStartMinute, reminderMinsBefore = 10) {
+    try {
+      // Cancel any existing shift reminder
+      await this.cancelShiftReminders();
+
+      const now = new Date();
+      const shiftTime = new Date();
+      shiftTime.setHours(shiftStartHour, shiftStartMinute, 0, 0);
+
+      // Reminder fires X mins before shift
+      const reminderTime = new Date(shiftTime.getTime() - reminderMinsBefore * 60 * 1000);
+
+      // Only schedule if reminder time is in the future
+      if (reminderTime <= now) return;
+
+      const pad = (n) => String(n).padStart(2, '0');
+      const shiftTimeStr = `${pad(shiftStartHour)}:${pad(shiftStartMinute)}`;
+
+      await notifee.createTriggerNotification(
+        {
+          id: 'local_shift_reminder',
+          title: '🔔 Shift Starting Soon',
+          body: `Reminder: Your shift starts at ${shiftTimeStr} (in ${reminderMinsBefore} minutes). Please reach office on time!`,
+          android: {
+            channelId: CHANNEL_ATTENDANCE,
+            smallIcon: 'ic_launcher',
+            color: '#2563EB',
+            pressAction: { id: 'default' },
+            importance: AndroidImportance.HIGH,
+          },
+        },
+        {
+          type: TriggerType.TIMESTAMP,
+          timestamp: reminderTime.getTime(),
+          alarmManager: { allowWhileIdle: true },
+        }
+      );
+
+      // Also schedule missing check-in alert (shift start + grace)
+      const missingAlertTime = new Date(shiftTime.getTime() + 15 * 60 * 1000); // +15 min grace
+      if (missingAlertTime > now) {
+        await notifee.createTriggerNotification(
+          {
+            id: 'local_missing_checkin',
+            title: '⚠️ Attendance Pending: Check In Required',
+            body: `Your shift started at ${shiftTimeStr}. You haven't checked in yet. Please scan via biometric device or app.`,
+            android: {
+              channelId: CHANNEL_ATTENDANCE,
+              smallIcon: 'ic_launcher',
+              color: '#D97706',
+              pressAction: { id: 'default' },
+              importance: AndroidImportance.HIGH,
+            },
+          },
+          {
+            type: TriggerType.TIMESTAMP,
+            timestamp: missingAlertTime.getTime(),
+            alarmManager: { allowWhileIdle: true },
+          }
+        );
+      }
+
+      console.log(`[NotificationService] Scheduled local shift reminder at ${reminderTime.toLocaleTimeString()} and missing check-in at ${missingAlertTime.toLocaleTimeString()}`);
+    } catch (err) {
+      console.warn('[NotificationService] scheduleShiftReminder error:', err);
+    }
+  }
+
+  /**
+   * Cancel any previously scheduled local shift reminders.
+   */
+  async cancelShiftReminders() {
+    try {
+      await notifee.cancelNotification('local_shift_reminder');
+      await notifee.cancelNotification('local_missing_checkin');
+    } catch (err) {
+      // Ignore errors from cancelling non-existent notifications
     }
   }
 }

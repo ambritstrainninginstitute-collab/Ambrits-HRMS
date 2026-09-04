@@ -1,0 +1,188 @@
+/* Monthly Attendance Calendar Styling */
+.attendance-calendar-container {
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
+  border: 1px solid #E2E8F0;
+  margin-bottom: 24px;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.calendar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.calendar-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0F172A;
+  margin: 0;
+}
+
+.calendar-nav-btn {
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #334155;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.calendar-nav-btn:hover {
+  background: #EFF6FF;
+  color: #2563EB;
+  border-color: #93C5FD;
+}
+
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  background: #F8FAFC;
+  border-radius: 10px;
+}
+
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.legend-badge {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.legend-green { background: #22C55E; }
+.legend-yellow { background: #EAB308; }
+.legend-red { background: #EF4444; }
+.legend-blue { background: #3B82F6; }
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+}
+
+.weekday-header {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #64748B;
+  padding-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.weekday-sunday {
+  color: #D97706;
+}
+
+.calendar-day-cell {
+  min-height: 64px;
+  border-radius: 10px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  position: relative;
+  border: 1px solid transparent;
+}
+
+.calendar-day-cell:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+
+.day-number {
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.day-status-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2px;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Status Cell Color Variants */
+/* Sunday / Holiday - Yellow */
+.cell-sunday, .cell-holiday {
+  background: #FEF9C3 !important;
+  border-color: #FDE047 !important;
+  color: #713F12 !important;
+}
+
+/* Present / Late - Green */
+.cell-present {
+  background: #DCFCE7 !important;
+  border-color: #86EFAC !important;
+  color: #14532D !important;
+}
+
+/* Late Badge variant inside green */
+.cell-late {
+  background: #D1FAE5 !important;
+  border-color: #6EE7B7 !important;
+  color: #065F46 !important;
+}
+
+/* Absent - Red */
+.cell-absent {
+  background: #FEE2E2 !important;
+  border-color: #FCA5A5 !important;
+  color: #7F1D1D !important;
+}
+
+/* Leave - Blue */
+.cell-leave {
+  background: #DBEAFE !important;
+  border-color: #93C5FD !important;
+  color: #1E40AF !important;
+}
+
+/* Other month days */
+.cell-other-month {
+  opacity: 0.35;
+  background: #F8FAFC;
+}
+
+/* Selected Active Day */
+.cell-active-selected {
+  outline: 3px solid #2563EB;
+}
+
+@media (max-width: 640px) {
+  .calendar-day-cell {
+    min-height: 52px;
+    padding: 4px;
+  }
+  .day-number {
+    font-size: 12px;
+  }
+  .day-status-label {
+    font-size: 9px;
+  }
+}

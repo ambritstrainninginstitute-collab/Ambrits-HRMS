@@ -3,19 +3,21 @@
  *
  * Architecture:
  *   Firebase Realtime Database  →  actual messages (fast, low-latency writes)
- *     /chats/{conversationId}/messages/{pushId}
+ *     /directChats/{chatId}/messages/{pushId}         (1-on-1 direct chats)
+ *     /announcementChats/{groupId}/messages/{pushId}  (Announcement groups & Broadcast)
  *       text        : string
  *       senderId    : string
  *       senderName  : string
  *       senderRole  : 'admin' | 'employee'
  *       timestamp   : number  (ServerValue.TIMESTAMP)
- *       readBy      : { [uid]: true }
+ *       readBy      : { [uid]: true | timestamp }
  *       deliveredTo : { [uid]: true }
  *
  *   Firestore  →  conversation metadata (onSnapshot for conversation list)
  *     /conversations/{conversationId}
+ *     /announcementGroups/{groupId}
  *       id                  : string
- *       type                : 'direct' | 'broadcast'
+ *       type                : 'direct' | 'broadcast' | 'group'
  *       participants        : string[]  (UIDs)
  *       participantProfiles : { [uid]: { name, role, employeeId } }
  *       lastMessage         : string
@@ -45,128 +47,231 @@ const getMillis = (ts) => {
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
+const getRtdbTimestamp = () => {
+  try {
+    return database.ServerValue?.TIMESTAMP || Date.now();
+  } catch (e) {
+    return Date.now();
+  }
+};
+
 class ChatService {
+  /**
+   * Helper to determine RTDB message path based on conversation ID.
+   * Direct chat IDs: "uidA_uidB" (contains '_') -> /directChats/${conversationId}/messages
+   * Group / Broadcast IDs: "broadcast", doc IDs without '_' -> /announcementChats/${conversationId}/messages
+   */
+  getRTDBMessagePath(conversationId) {
+    if (!conversationId) return '/directChats/unknown/messages';
+    if (conversationId === 'broadcast' || conversationId === 'broadcast_announcements' || !conversationId.includes('_')) {
+      return `/announcementChats/${conversationId}/messages`;
+    }
+    return `/directChats/${conversationId}/messages`;
+  }
+
   // ── Groups and Broadcast ──────────────────────────────────────────
 
-  async createGroup(name, allowedRoles, createdBy, allowedDepartments = null) {
-    const ref = firestore().collection('conversations').doc();
-    await ref.set({
-      id: ref.id,
-      type: 'group',
-      name: name,
-      allowedRoles: allowedRoles || ['employee'],
-      allowedDepartments: allowedDepartments || null,
-      participants: [],
-      lastMessage: 'Group created',
-      lastMessageTime: firestore.FieldValue.serverTimestamp(),
-      lastSenderId: createdBy,
-      unreadCount: {},
-      createdAt: firestore.FieldValue.serverTimestamp(),
-      updatedAt: firestore.FieldValue.serverTimestamp(),
-    });
-    return ref.id;
+  async createGroup(name, allowedRoles, createdBy, allowedDepartments = null, members = []) {
+    try {
+      const groupRef = firestore().collection('announcementGroups').doc();
+      const groupId = groupRef.id;
+      const now = firestore.FieldValue.serverTimestamp();
+
+      let groupMembers = Array.isArray(members) && members.length > 0 ? [...members] : [];
+      if (createdBy && !groupMembers.includes(createdBy)) {
+        groupMembers.push(createdBy);
+      }
+
+      const groupData = {
+        id: groupId,
+        name: name,
+        allowedRoles: allowedRoles || ['employee'],
+        allowedDepartments: allowedDepartments || null,
+        createdBy: createdBy || null,
+        members: groupMembers,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      // 1. Write to announcementGroups collection (triggers onAnnouncementGroupCreated Cloud Function)
+      await firestore().collection('announcementGroups').doc(groupId).set(groupData);
+
+      // 2. Also write/mirror to conversations collection for UI compatibility
+      await firestore().collection('conversations').doc(groupId).set({
+        ...groupData,
+        type: 'group',
+        participants: groupMembers,
+        lastMessage: 'Group created',
+        lastMessageTime: now,
+        lastSenderId: createdBy || null,
+        unreadCount: {},
+      });
+
+      return groupId;
+    } catch (err) {
+      console.error('[ChatService] createGroup error:', err);
+      throw err;
+    }
   }
 
   async deleteGroup(groupId) {
     try {
-      // 1. Delete Firestore doc
-      await firestore().collection('conversations').doc(groupId).delete();
-      
-      // 2. Delete RTDB message history
-      await database().ref(`/chats/${groupId}`).remove();
+      if (!groupId) return;
+      // 1. Delete Firestore docs
+      await Promise.allSettled([
+        firestore().collection('announcementGroups').doc(groupId).delete(),
+        firestore().collection('conversations').doc(groupId).delete(),
+      ]);
+
+      // 2. Delete RTDB message history and group metadata
+      await Promise.allSettled([
+        database().ref(`/announcementChats/${groupId}`).remove(),
+        database().ref(`/announcementGroups/${groupId}`).remove(),
+        database().ref(`/chats/${groupId}`).remove(),
+      ]);
     } catch (err) {
       console.error('[ChatService] deleteGroup error:', err);
       throw err;
     }
   }
 
-  subscribeGroups(userRole, userDepartment, callback) {
-    return firestore()
-      .collection('conversations')
-      .where('type', 'in', ['broadcast', 'group'])
-      .onSnapshot(snap => {
-        const groups = snap.docs.map(doc => this.normalizeConversation({ id: doc.id, ...doc.data() }));
-        const visibleGroups = groups.filter(g => {
-          if (userRole === 'admin') return true;
-          if (g.type === 'broadcast') return true; // all employees see broadcast
-          
-          const roleMatch = g.allowedRoles?.includes(userRole);
-          const deptMatch = userDepartment && g.allowedDepartments?.includes(userDepartment);
-          return roleMatch || deptMatch;
-        });
-        callback(visibleGroups);
-      }, () => callback([]));
+  subscribeGroups(userRole, userDepartment, callback, errorCallback) {
+    try {
+      const unsub = firestore()
+        .collection('conversations')
+        .where('type', 'in', ['broadcast', 'group'])
+        .onSnapshot(
+          snap => {
+            try {
+              const groups = snap.docs.map(doc => this.normalizeConversation({ id: doc.id, ...doc.data() }));
+              const visibleGroups = groups.filter(g => {
+                if (userRole === 'admin') return true;
+                if (g.type === 'broadcast') return true;
+                
+                const roleMatch = g.allowedRoles?.includes(userRole);
+                const deptMatch = userDepartment && g.allowedDepartments?.includes(userDepartment);
+                return roleMatch || deptMatch;
+              });
+              callback(visibleGroups);
+            } catch (err) {
+              console.error('[ChatService] subscribeGroups parsing error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+            }
+          },
+          err => {
+            console.error('[ChatService] subscribeGroups snapshot error:', err);
+            if (typeof errorCallback === 'function') errorCallback(err);
+            else callback([]);
+          }
+        );
+      return typeof unsub === 'function' ? unsub : () => {};
+    } catch (err) {
+      console.error('[ChatService] subscribeGroups setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
-  subscribeGroupsUnread(userId, userRole, userDepartment, callback) {
-    return firestore()
-      .collection('conversations')
-      .where('type', 'in', ['broadcast', 'group'])
-      .onSnapshot(snap => {
-        const groups = snap.docs.map(doc => this.normalizeConversation({ id: doc.id, ...doc.data() }));
-        const visibleGroups = groups.filter(g => {
-          if (userRole === 'admin') return true;
-          if (g.type === 'broadcast') return true;
-          
-          const roleMatch = g.allowedRoles?.includes(userRole);
-          const deptMatch = userDepartment && g.allowedDepartments?.includes(userDepartment);
-          return roleMatch || deptMatch;
-        });
-        const total = visibleGroups.reduce((acc, g) => acc + (g.unreadCount?.[userId] || 0), 0);
-        callback(total);
-      }, () => callback(0));
+  subscribeGroupsUnread(userId, userRole, userDepartment, callback, errorCallback) {
+    try {
+      const unsub = firestore()
+        .collection('conversations')
+        .where('type', 'in', ['broadcast', 'group'])
+        .onSnapshot(
+          snap => {
+            try {
+              const groups = snap.docs.map(doc => this.normalizeConversation({ id: doc.id, ...doc.data() }));
+              const visibleGroups = groups.filter(g => {
+                if (userRole === 'admin') return true;
+                if (g.type === 'broadcast') return true;
+                
+                const roleMatch = g.allowedRoles?.includes(userRole);
+                const deptMatch = userDepartment && g.allowedDepartments?.includes(userDepartment);
+                return roleMatch || deptMatch;
+              });
+              const total = visibleGroups.reduce((acc, g) => acc + (g.unreadCount?.[userId] || 0), 0);
+              callback(total);
+            } catch (err) {
+              console.error('[ChatService] subscribeGroupsUnread parsing error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+            }
+          },
+          err => {
+            console.error('[ChatService] subscribeGroupsUnread snapshot error:', err);
+            if (typeof errorCallback === 'function') errorCallback(err);
+            else callback(0);
+          }
+        );
+      return typeof unsub === 'function' ? unsub : () => {};
+    } catch (err) {
+      console.error('[ChatService] subscribeGroupsUnread setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   async sendGroupMessage(groupId, senderId, senderName, senderRole, text, targetRoles = null) {
     const trimmed = text.trim();
     if (!trimmed) return;
 
-    // 1. Write message to Realtime Database
-    const msgRef = database().ref('/chats/' + groupId + '/messages').push();
-    await msgRef.set({
-      text: trimmed,
-      senderId,
-      senderName,
-      senderRole,
-      timestamp: database.ServerValue.TIMESTAMP,
-      readBy: { [senderId]: database.ServerValue.TIMESTAMP },
-    });
-
-    // 2. Build Firestore metadata update
-    const updateData = {
-      lastMessage: trimmed,
-      lastMessageTime: firestore.FieldValue.serverTimestamp(),
-      lastSenderId: senderId,
-      updatedAt: firestore.FieldValue.serverTimestamp(),
-    };
-
-    // 3. Fetch all users in the targetRoles to increment their unread counts
-    let query = firestore().collection('users');
-    if (targetRoles && targetRoles.length > 0) {
-       query = query.where('role', 'in', targetRoles);
-    } else {
-       query = query.where('role', '!=', 'admin');
-    }
-    const empSnap = await query.get();
-
-    if (!empSnap.empty) {
-      empSnap.forEach(doc => {
-        const uid = doc.id;
-        if (uid !== senderId) {
-          updateData[`unreadCount.${uid}`] = firestore.FieldValue.increment(1);
-        }
-      });
-    }
-
-    await firestore().collection('conversations').doc(groupId).update(updateData);
-    
     try {
-      functions().httpsCallable('onMessageSent')({
-        conversationId: groupId,
-        senderId,
+      // 1. Write message to Realtime Database at /announcementChats/${groupId}/messages
+      const msgRef = database().ref(`/announcementChats/${groupId}/messages`).push();
+      await msgRef.set({
         text: trimmed,
-      }).catch(() => {});
-    } catch (err) {}
+        senderId,
+        senderName,
+        senderRole,
+        timestamp: getRtdbTimestamp(),
+        readBy: { [senderId]: getRtdbTimestamp() },
+      });
+
+      // 2. Build Firestore metadata update
+      const updateData = {
+        lastMessage: trimmed,
+        lastMessageTime: firestore.FieldValue.serverTimestamp(),
+        lastSenderId: senderId,
+        updatedAt: firestore.FieldValue.serverTimestamp(),
+      };
+
+      // 3. Fetch all users in targetRoles to increment unread counts
+      let query = firestore().collection('users');
+      if (targetRoles && targetRoles.length > 0) {
+        query = query.where('role', 'in', targetRoles);
+      } else {
+        query = query.where('role', '!=', 'admin');
+      }
+      const empSnap = await query.get().catch(() => ({ empty: true }));
+
+      if (!empSnap.empty) {
+        empSnap.forEach(doc => {
+          const uid = doc.id;
+          if (uid !== senderId) {
+            updateData[`unreadCount.${uid}`] = firestore.FieldValue.increment(1);
+          }
+        });
+      }
+
+      await Promise.allSettled([
+        firestore().collection('conversations').doc(groupId).update(updateData).catch(() => {}),
+        firestore().collection('announcementGroups').doc(groupId).update({
+          lastMessage: trimmed,
+          lastMessageTime: firestore.FieldValue.serverTimestamp(),
+          updatedAt: firestore.FieldValue.serverTimestamp(),
+        }).catch(() => {}),
+      ]);
+      
+      try {
+        functions().httpsCallable('onMessageSent')({
+          conversationId: groupId,
+          senderId,
+          text: trimmed,
+        }).catch(() => {});
+      } catch (err) {}
+    } catch (err) {
+      console.error('[ChatService] sendGroupMessage error:', err);
+      throw err;
+    }
   }
 
   // ── Conversation ID helpers ──────────────────────────────────────────
@@ -183,81 +288,88 @@ class ChatService {
    * Returns the conversationId.
    */
   async ensureConversation(currentProfile, otherProfile) {
-    const conversationId = this.getConversationId(currentProfile.id, otherProfile.id);
-    const ref = firestore().collection('conversations').doc(conversationId);
-    const snap = await ref.get();
+    try {
+      const conversationId = this.getConversationId(currentProfile.id, otherProfile.id);
+      const ref = firestore().collection('conversations').doc(conversationId);
+      const snap = await ref.get();
 
-    if (!snap.exists) {
-      await ref.set({
-        id: conversationId,
-        type: 'direct',
-        participants: [currentProfile.id, otherProfile.id],
-        participantProfiles: {
-          [currentProfile.id]: {
-            name: currentProfile.name,
-            role: currentProfile.role,
-            employeeId: currentProfile.employeeId || null,
-          },
-          [otherProfile.id]: {
-            name: otherProfile.name,
-            role: otherProfile.role,
-            employeeId: otherProfile.employeeId || null,
-          },
-        },
-        lastMessage: '',
-        lastMessageTime: firestore.FieldValue.serverTimestamp(),
-        lastSenderId: null,
-        unreadCount: {
-          [currentProfile.id]: 0,
-          [otherProfile.id]: 0,
-        },
-        createdAt: firestore.FieldValue.serverTimestamp(),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
-      });
-    } else {
-      // Doc may have been created by sendMessage (race condition) without full metadata.
-      // Patch participants and participantProfiles if they are missing or incomplete.
-      const data = snap.data();
-      const hasParticipants =
-        Array.isArray(data.participants) &&
-        data.participants.includes(currentProfile.id) &&
-        data.participants.includes(otherProfile.id);
-      if (!hasParticipants) {
-        await ref.update({
+      if (!snap.exists) {
+        await ref.set({
+          id: conversationId,
+          type: 'direct',
           participants: [currentProfile.id, otherProfile.id],
-          [`participantProfiles.${currentProfile.id}`]: {
-            name: currentProfile.name,
-            role: currentProfile.role,
-            employeeId: currentProfile.employeeId || null,
+          participantProfiles: {
+            [currentProfile.id]: {
+              name: currentProfile.name,
+              role: currentProfile.role,
+              employeeId: currentProfile.employeeId || null,
+            },
+            [otherProfile.id]: {
+              name: otherProfile.name,
+              role: otherProfile.role,
+              employeeId: otherProfile.employeeId || null,
+            },
           },
-          [`participantProfiles.${otherProfile.id}`]: {
-            name: otherProfile.name,
-            role: otherProfile.role,
-            employeeId: otherProfile.employeeId || null,
+          lastMessage: '',
+          lastMessageTime: firestore.FieldValue.serverTimestamp(),
+          lastSenderId: null,
+          unreadCount: {
+            [currentProfile.id]: 0,
+            [otherProfile.id]: 0,
           },
+          createdAt: firestore.FieldValue.serverTimestamp(),
+          updatedAt: firestore.FieldValue.serverTimestamp(),
         });
+      } else {
+        const data = snap.data();
+        const hasParticipants =
+          Array.isArray(data.participants) &&
+          data.participants.includes(currentProfile.id) &&
+          data.participants.includes(otherProfile.id);
+        if (!hasParticipants) {
+          await ref.update({
+            participants: [currentProfile.id, otherProfile.id],
+            [`participantProfiles.${currentProfile.id}`]: {
+              name: currentProfile.name,
+              role: currentProfile.role,
+              employeeId: currentProfile.employeeId || null,
+            },
+            [`participantProfiles.${otherProfile.id}`]: {
+              name: otherProfile.name,
+              role: otherProfile.role,
+              employeeId: otherProfile.employeeId || null,
+            },
+          });
+        }
       }
-    }
 
-    return conversationId;
+      return conversationId;
+    } catch (err) {
+      console.error('[ChatService] ensureConversation error:', err);
+      throw err;
+    }
   }
 
   /** Ensure the broadcast conversation document exists in Firestore. */
   async ensureBroadcast() {
-    const ref = firestore().collection('conversations').doc('broadcast');
-    const snap = await ref.get();
-    if (!snap.exists) {
-      await ref.set({
-        id: 'broadcast',
-        type: 'broadcast',
-        participants: [],
-        lastMessage: '',
-        lastMessageTime: firestore.FieldValue.serverTimestamp(),
-        lastSenderId: null,
-        unreadCount: {},
-        createdAt: firestore.FieldValue.serverTimestamp(),
-        updatedAt: firestore.FieldValue.serverTimestamp(),
-      });
+    try {
+      const ref = firestore().collection('conversations').doc('broadcast');
+      const snap = await ref.get();
+      if (!snap.exists) {
+        await ref.set({
+          id: 'broadcast',
+          type: 'broadcast',
+          participants: [],
+          lastMessage: '',
+          lastMessageTime: firestore.FieldValue.serverTimestamp(),
+          lastSenderId: null,
+          unreadCount: {},
+          createdAt: firestore.FieldValue.serverTimestamp(),
+          updatedAt: firestore.FieldValue.serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      console.error('[ChatService] ensureBroadcast error:', err);
     }
   }
 
@@ -296,50 +408,66 @@ class ChatService {
     const trimmed = text.trim();
     if (!trimmed) return;
 
-    // 1. Write message to Realtime Database
-    const msgRef = database().ref(`/chats/${conversationId}/messages`).push();
-    await msgRef.set({
-      text: trimmed,
-      senderId,
-      senderName,
-      senderRole,
-      timestamp: database.ServerValue.TIMESTAMP,
-      readBy: { [senderId]: database.ServerValue.TIMESTAMP },
-    });
-
-    // 2. Update conversation metadata in Firestore
-    const updateData = {
-      lastMessage: trimmed,
-      lastMessageTime: firestore.FieldValue.serverTimestamp(),
-      lastSenderId: senderId,
-      updatedAt: firestore.FieldValue.serverTimestamp(),
-      type: participants.length === 0 ? 'broadcast' : 'direct',
-      participants: participants || [],
-    };
-
     try {
-      const docRef = firestore().collection('conversations').doc(conversationId);
-      await docRef.update(updateData);
+      const path = this.getRTDBMessagePath(conversationId);
 
-      // Increment unread count for every participant except the sender.
-      // Use FieldPath to explicitly target the nested unreadCount map so we
-      // never accidentally write to a legacy flat field.
-      if (participants && participants.length > 0) {
-        const unreadArgs = [];
-        participants.forEach(uid => {
-          if (uid !== senderId) {
-            unreadArgs.push(
-              new firestore.FieldPath('unreadCount', uid),
-              firestore.FieldValue.increment(1),
-            );
+      // 1. Write message to Realtime Database
+      const msgRef = database().ref(path).push();
+      await msgRef.set({
+        text: trimmed,
+        senderId,
+        senderName,
+        senderRole,
+        timestamp: getRtdbTimestamp(),
+        readBy: { [senderId]: getRtdbTimestamp() },
+      });
+
+      if (conversationId === 'broadcast' || conversationId === 'broadcast_announcements') {
+        database().ref('/announcementChats/broadcast/messages').push().set({
+          text: trimmed,
+          senderId,
+          senderName,
+          senderRole,
+          timestamp: getRtdbTimestamp(),
+          readBy: { [senderId]: getRtdbTimestamp() },
+        }).catch(() => {});
+      }
+
+      // 2. Update conversation metadata in Firestore
+      const isDirect = conversationId !== 'broadcast' && conversationId.includes('_');
+      const updateData = {
+        lastMessage: trimmed,
+        lastMessageTime: firestore.FieldValue.serverTimestamp(),
+        lastSenderId: senderId,
+        updatedAt: firestore.FieldValue.serverTimestamp(),
+        type: isDirect ? 'direct' : (participants.length === 0 ? 'broadcast' : 'group'),
+        participants: participants || [],
+      };
+
+      try {
+        const docRef = firestore().collection('conversations').doc(conversationId);
+        await docRef.update(updateData);
+
+        if (participants && participants.length > 0) {
+          const unreadArgs = [];
+          participants.forEach(uid => {
+            if (uid !== senderId) {
+              unreadArgs.push(
+                new firestore.FieldPath('unreadCount', uid),
+                firestore.FieldValue.increment(1),
+              );
+            }
+          });
+          if (unreadArgs.length > 0) {
+            await docRef.update(...unreadArgs);
           }
-        });
-        if (unreadArgs.length > 0) {
-          await docRef.update(...unreadArgs);
         }
+      } catch (err) {
+        console.error('[ChatService] Error updating Firestore metadata:', err);
       }
     } catch (err) {
-      console.error('[ChatService] Error updating Firestore metadata:', err);
+      console.error('[ChatService] sendMessage error:', err);
+      throw err;
     }
   }
 
@@ -350,22 +478,54 @@ class ChatService {
    * Uses .on('value') — fires on every change.
    * Returns an unsubscribe function.
    */
-  listenMessages(conversationId, callback) {
-    const ref = database()
-      .ref(`/chats/${conversationId}/messages`)
-      .orderByChild('timestamp')
-      .limitToLast(150);
+  listenMessages(conversationId, callback, errorCallback) {
+    try {
+      const path = this.getRTDBMessagePath(conversationId);
+      const ref = database()
+        .ref(path)
+        .orderByChild('timestamp')
+        .limitToLast(150);
 
-    const handler = snapshot => {
-      const messages = [];
-      snapshot.forEach(child => {
-        messages.push({ id: child.key, ...child.val() });
-      });
-      callback(messages);
-    };
+      const handler = snapshot => {
+        try {
+          const messages = [];
+          snapshot.forEach(child => {
+            messages.push({ id: child.key, ...child.val() });
+          });
 
-    ref.on('value', handler);
-    return () => ref.off('value', handler);
+          if (conversationId === 'broadcast' && messages.length === 0) {
+            database().ref('/chats/broadcast/messages').orderByChild('timestamp').limitToLast(150).once('value', altSnap => {
+              const altMsgs = [];
+              altSnap.forEach(c => altMsgs.push({ id: c.key, ...c.val() }));
+              if (altMsgs.length > 0) callback(altMsgs);
+              else callback([]);
+            });
+            return;
+          }
+
+          callback(messages);
+        } catch (err) {
+          console.error('[ChatService] listenMessages callback error:', err);
+          if (typeof errorCallback === 'function') errorCallback(err);
+        }
+      };
+
+      const errHandler = err => {
+        console.error('[ChatService] listenMessages RTDB read error:', err);
+        if (typeof errorCallback === 'function') errorCallback(err);
+      };
+
+      ref.on('value', handler, errHandler);
+      return () => {
+        try {
+          ref.off('value', handler);
+        } catch (e) {}
+      };
+    } catch (err) {
+      console.error('[ChatService] listenMessages setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   /** Normalizes conversation data to handle legacy flat-field unread counts. */
@@ -374,9 +534,6 @@ class ChatService {
     const normalized = { ...data };
     if (!normalized.unreadCount) normalized.unreadCount = {};
 
-    // Merge flat fields (e.g. "unreadCount.UID") into the nested unreadCount map.
-    // These flat fields are the ones actually being incremented on new messages,
-    // so they hold the true unread counts. markRead resets both flat and nested to 0.
     Object.keys(normalized).forEach(key => {
       if (key.startsWith('unreadCount.')) {
         const uid = key.slice('unreadCount.'.length);
@@ -393,85 +550,135 @@ class ChatService {
    * Sorted by lastMessageTime descending client-side.
    * Returns an unsubscribe function.
    */
-  subscribeConversations(userId, callback) {
-    return firestore()
-      .collection('conversations')
-      .where('participants', 'array-contains', userId)
-      .onSnapshot(
-        snap => {
-          const convs = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
-          convs.sort((a, b) => {
-            const aTime = getMillis(a.lastMessageTime);
-            const bTime = getMillis(b.lastMessageTime);
-            return bTime - aTime;
-          });
-          callback(convs);
-        },
-        () => callback([]),
-      );
+  subscribeConversations(userId, callback, errorCallback) {
+    try {
+      const unsub = firestore()
+        .collection('conversations')
+        .where('participants', 'array-contains', userId)
+        .onSnapshot(
+          snap => {
+            try {
+              const convs = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
+              convs.sort((a, b) => {
+                const aTime = getMillis(a.lastMessageTime);
+                const bTime = getMillis(b.lastMessageTime);
+                return bTime - aTime;
+              });
+              callback(convs);
+            } catch (err) {
+              console.error('[ChatService] subscribeConversations parsing error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+            }
+          },
+          err => {
+            console.error('[ChatService] subscribeConversations snapshot error:', err);
+            if (typeof errorCallback === 'function') errorCallback(err);
+            else callback([]);
+          },
+        );
+      return typeof unsub === 'function' ? unsub : () => {};
+    } catch (err) {
+      console.error('[ChatService] subscribeConversations setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   /**
    * Subscribe to specific conversation documents by their IDs.
-   * Used for the admin view so the list works even when 'participants' is not
-   * yet set on older documents (bypasses the array-contains query limitation).
-   * Batches into groups of 30 to respect the Firestore 'in' operator limit.
    * Returns an unsubscribe function.
    */
-  subscribeConversationsByIds(convIds, callback) {
-    if (convIds.length === 0) {
+  subscribeConversationsByIds(convIds, callback, errorCallback) {
+    if (!Array.isArray(convIds) || convIds.length === 0) {
       callback([]);
       return () => {};
     }
 
-    const BATCH = 30;
-    const batches = [];
-    for (let i = 0; i < convIds.length; i += BATCH) {
-      batches.push(convIds.slice(i, i + BATCH));
-    }
+    try {
+      const BATCH = 30;
+      const batches = [];
+      for (let i = 0; i < convIds.length; i += BATCH) {
+        batches.push(convIds.slice(i, i + BATCH));
+      }
 
-    // One result array per batch; merged and emitted on every update
-    const batchResults = batches.map(() => []);
-    const unsubs = [];
+      const batchResults = batches.map(() => []);
+      const unsubs = [];
 
-    const emit = () => {
-      const all = batchResults.flat().sort((a, b) => {
-        const aT = getMillis(a.lastMessageTime);
-        const bT = getMillis(b.lastMessageTime);
-        return bT - aT;
+      const emit = () => {
+        try {
+          const all = batchResults.flat().sort((a, b) => {
+            const aT = getMillis(a.lastMessageTime);
+            const bT = getMillis(b.lastMessageTime);
+            return bT - aT;
+          });
+          callback(all);
+        } catch (err) {
+          console.error('[ChatService] subscribeConversationsByIds emit error:', err);
+          if (typeof errorCallback === 'function') errorCallback(err);
+        }
+      };
+
+      batches.forEach((batch, idx) => {
+        const unsub = firestore()
+          .collection('conversations')
+          .where(firestore.FieldPath.documentId(), 'in', batch)
+          .onSnapshot(
+            snap => {
+              try {
+                batchResults[idx] = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
+                emit();
+              } catch (err) {
+                console.error('[ChatService] subscribeConversationsByIds snapshot parsing error:', err);
+                if (typeof errorCallback === 'function') errorCallback(err);
+              }
+            },
+            err => {
+              console.error('[ChatService] subscribeConversationsByIds snapshot error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+              else emit();
+            },
+          );
+        unsubs.push(unsub);
       });
-      callback(all);
-    };
 
-    batches.forEach((batch, idx) => {
-      const unsub = firestore()
-        .collection('conversations')
-        .where(firestore.FieldPath.documentId(), 'in', batch)
-        .onSnapshot(
-          snap => {
-            batchResults[idx] = snap.docs.map(d => this.normalizeConversation({ id: d.id, ...d.data() }));
-            emit();
-          },
-          () => emit(),
-        );
-      unsubs.push(unsub);
-    });
-
-    return () => unsubs.forEach(u => u && u());
+      return () => unsubs.forEach(u => u && typeof u === 'function' && u());
+    } catch (err) {
+      console.error('[ChatService] subscribeConversationsByIds setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   /**
    * Subscribe to the broadcast conversation document (Firestore onSnapshot).
    * Returns an unsubscribe function.
    */
-  subscribeBroadcast(callback) {
-    return firestore()
-      .collection('conversations')
-      .doc('broadcast')
-      .onSnapshot(
-        snap => callback(snap.exists ? this.normalizeConversation({ id: snap.id, ...snap.data() }) : null),
-        () => callback(null),
-      );
+  subscribeBroadcast(callback, errorCallback) {
+    try {
+      const unsub = firestore()
+        .collection('conversations')
+        .doc('broadcast')
+        .onSnapshot(
+          snap => {
+            try {
+              callback(snap.exists ? this.normalizeConversation({ id: snap.id, ...snap.data() }) : null);
+            } catch (err) {
+              console.error('[ChatService] subscribeBroadcast parsing error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+            }
+          },
+          err => {
+            console.error('[ChatService] subscribeBroadcast snapshot error:', err);
+            if (typeof errorCallback === 'function') errorCallback(err);
+            else callback(null);
+          },
+        );
+      return typeof unsub === 'function' ? unsub : () => {};
+    } catch (err) {
+      console.error('[ChatService] subscribeBroadcast setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   /**
@@ -479,21 +686,37 @@ class ChatService {
    * for a given user. Used for the tab badge.
    * Returns an unsubscribe function.
    */
-  subscribeUnreadCount(userId, callback) {
-    return firestore()
-      .collection('conversations')
-      .where('participants', 'array-contains', userId)
-      .onSnapshot(
-        snap => {
-          let total = 0;
-          snap.docs.forEach(d => {
-            const data = this.normalizeConversation(d.data());
-            total += data.unreadCount?.[userId] ?? 0;
-          });
-          callback(total);
-        },
-        () => callback(0),
-      );
+  subscribeUnreadCount(userId, callback, errorCallback) {
+    try {
+      const unsub = firestore()
+        .collection('conversations')
+        .where('participants', 'array-contains', userId)
+        .onSnapshot(
+          snap => {
+            try {
+              let total = 0;
+              snap.docs.forEach(d => {
+                const data = this.normalizeConversation(d.data());
+                total += data.unreadCount?.[userId] ?? 0;
+              });
+              callback(total);
+            } catch (err) {
+              console.error('[ChatService] subscribeUnreadCount parsing error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+            }
+          },
+          err => {
+            console.error('[ChatService] subscribeUnreadCount snapshot error:', err);
+            if (typeof errorCallback === 'function') errorCallback(err);
+            else callback(0);
+          },
+        );
+      return typeof unsub === 'function' ? unsub : () => {};
+    } catch (err) {
+      console.error('[ChatService] subscribeUnreadCount setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   // ── Read receipts ────────────────────────────────────────────────────
@@ -508,40 +731,40 @@ class ChatService {
 
     const docRef = firestore().collection('conversations').doc(conversationId);
 
-    // 1. Reset unread counts in Firestore (background, non-blocking)
-    // We update the local nested field normally, and call the Cloud Function for the "flat" legacy fields.
+    // 1. Reset unread counts in Firestore
     const firestorePromise = (async () => {
       try {
         await docRef.update(new firestore.FieldPath('unreadCount', userId), 0);
         
-        // Call Cloud Function for legacy field cleanup
         functions()
           .httpsCallable('markChatAsRead')({ conversationId, userId })
           .then(res => console.log('[ChatService] CF cleanup success:', res?.data ?? null))
-          .catch(() => {}); // CF may not be deployed — silently ignore
+          .catch(() => {});
       } catch (e) {
         console.warn('[ChatService] Firestore markRead (non-critical):', e);
       }
     })();
 
-    // 2. Stamp readBy in Realtime DB (crucial for "Message Info" stats)
+    // 2. Stamp readBy in Realtime DB
     const rtdbPromise = (async () => {
       try {
+        const basePath = this.getRTDBMessagePath(conversationId);
         const dbSnap = await database()
-          .ref(`/chats/${conversationId}/messages`)
+          .ref(basePath)
           .orderByChild('timestamp')
-          .limitToLast(100) // Increased to catch older unread messages
+          .limitToLast(100)
           .once('value');
 
         if (!dbSnap.exists()) return;
 
         const rtdbUpdates = {};
+        const rtdbTs = getRtdbTimestamp();
         dbSnap.forEach(child => {
           const val = child.val();
           if (!val.readBy?.[userId]) {
-            rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/readBy/${userId}`] = database.ServerValue.TIMESTAMP;
+            rtdbUpdates[`${basePath}/${child.key}/readBy/${userId}`] = rtdbTs;
             if (!val.deliveredTo?.[userId]) {
-              rtdbUpdates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+              rtdbUpdates[`${basePath}/${child.key}/deliveredTo/${userId}`] = true;
             }
           }
         });
@@ -555,18 +778,17 @@ class ChatService {
       }
     })();
 
-    // Return once both are initiated (user shouldn't wait for total completion to see UI update)
     return Promise.allSettled([firestorePromise, rtdbPromise]);
   }
 
   /**
    * Mark all messages in a conversation as delivered for the given user.
-   * This is called when the recipient's app receives the messages in the listener.
    */
   async markDelivered(conversationId, userId) {
     try {
+      const basePath = this.getRTDBMessagePath(conversationId);
       const snap = await database()
-        .ref(`/chats/${conversationId}/messages`)
+        .ref(basePath)
         .orderByChild('timestamp')
         .limitToLast(50)
         .once('value');
@@ -575,7 +797,7 @@ class ChatService {
       snap.forEach(child => {
         const val = child.val();
         if (val.senderId !== userId && !val.deliveredTo?.[userId]) {
-          updates[`/chats/${conversationId}/messages/${child.key}/deliveredTo/${userId}`] = true;
+          updates[`${basePath}/${child.key}/deliveredTo/${userId}`] = true;
         }
       });
 
@@ -591,82 +813,99 @@ class ChatService {
 
   /**
    * Send a broadcast announcement and increment unread count for every employee.
-   * Unlike sendMessage (which needs participants passed in), this fetches
-   * all employee UIDs from Firestore so employees see the unread badge.
    */
   async sendBroadcastMessage(senderId, senderName, senderRole, text) {
     const trimmed = text.trim();
     if (!trimmed) return;
 
-    // 1. Write message to Realtime Database
-    const msgRef = database().ref('/chats/broadcast/messages').push();
-    await msgRef.set({
-      text: trimmed,
-      senderId,
-      senderName,
-      senderRole,
-      timestamp: database.ServerValue.TIMESTAMP,
-      readBy: { [senderId]: database.ServerValue.TIMESTAMP },
-    });
-
-    // 2. Build Firestore metadata update
-    const updateData = {
-      lastMessage: trimmed,
-      lastMessageTime: firestore.FieldValue.serverTimestamp(),
-      lastSenderId: senderId,
-      updatedAt: firestore.FieldValue.serverTimestamp(),
-      type: 'broadcast',
-    };
-
     try {
-      const docRef = firestore().collection('conversations').doc('broadcast');
-      await docRef.update(updateData);
+      // 1. Write message to Realtime Database at /announcementChats/broadcast/messages
+      const msgRef = database().ref('/announcementChats/broadcast/messages').push();
+      await msgRef.set({
+        text: trimmed,
+        senderId,
+        senderName,
+        senderRole,
+        timestamp: getRtdbTimestamp(),
+        readBy: { [senderId]: getRtdbTimestamp() },
+      });
 
-      // Increment unread count for every employee using FieldPath to target
-      // the nested unreadCount map explicitly (avoids creating flat fields).
-      const empSnap = await firestore()
-        .collection('users')
-        .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
-        .get();
-      if (!empSnap.empty) {
-        const unreadArgs = [];
-        empSnap.docs.forEach(doc => {
-          unreadArgs.push(
-            new firestore.FieldPath('unreadCount', doc.id),
-            firestore.FieldValue.increment(1),
-          );
-        });
-        await docRef.update(...unreadArgs);
+      // 2. Build Firestore metadata update
+      const updateData = {
+        lastMessage: trimmed,
+        lastMessageTime: firestore.FieldValue.serverTimestamp(),
+        lastSenderId: senderId,
+        updatedAt: firestore.FieldValue.serverTimestamp(),
+        type: 'broadcast',
+      };
+
+      try {
+        const docRef = firestore().collection('conversations').doc('broadcast');
+        await docRef.update(updateData);
+
+        const empSnap = await firestore()
+          .collection('users')
+          .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
+          .get();
+        if (!empSnap.empty) {
+          const unreadArgs = [];
+          empSnap.docs.forEach(doc => {
+            unreadArgs.push(
+              new firestore.FieldPath('unreadCount', doc.id),
+              firestore.FieldValue.increment(1),
+            );
+          });
+          await docRef.update(...unreadArgs);
+        }
+      } catch (err) {
+        console.error('[ChatService] Error updating broadcast metadata:', err);
       }
     } catch (err) {
-      console.error('[ChatService] Error updating broadcast metadata:', err);
+      console.error('[ChatService] sendBroadcastMessage error:', err);
+      throw err;
     }
   }
 
   /**
    * Subscribe to broadcast unread count for a specific user.
-   * Returns an unsubscribe function.
    */
-  subscribeBroadcastUnread(userId, callback) {
-    return firestore()
-      .collection('conversations')
-      .doc('broadcast')
-      .onSnapshot(
-        snap => {
-          const data = this.normalizeConversation(snap.data());
-          callback(data?.unreadCount?.[userId] ?? 0);
-        },
-        () => callback(0),
-      );
+  subscribeBroadcastUnread(userId, callback, errorCallback) {
+    try {
+      const unsub = firestore()
+        .collection('conversations')
+        .doc('broadcast')
+        .onSnapshot(
+          snap => {
+            try {
+              const data = this.normalizeConversation(snap.data());
+              callback(data?.unreadCount?.[userId] ?? 0);
+            } catch (err) {
+              console.error('[ChatService] subscribeBroadcastUnread parsing error:', err);
+              if (typeof errorCallback === 'function') errorCallback(err);
+            }
+          },
+          err => {
+            console.error('[ChatService] subscribeBroadcastUnread snapshot error:', err);
+            if (typeof errorCallback === 'function') errorCallback(err);
+            else callback(0);
+          },
+        );
+      return typeof unsub === 'function' ? unsub : () => {};
+    } catch (err) {
+      console.error('[ChatService] subscribeBroadcastUnread setup error:', err);
+      if (typeof errorCallback === 'function') errorCallback(err);
+      return () => {};
+    }
   }
 
   async deleteMessage(conversationId, messageId) {
     try {
-      const ref = database().ref(`/chats/${conversationId}/messages/${messageId}`);
+      const basePath = this.getRTDBMessagePath(conversationId);
+      const ref = database().ref(`${basePath}/${messageId}`);
       await ref.update({
         text: 'This message was deleted',
         deleted: true,
-        deletedAt: database.ServerValue.TIMESTAMP,
+        deletedAt: getRtdbTimestamp(),
       });
     } catch (err) {
       console.error('[ChatService] deleteMessage error:', err);
@@ -676,11 +915,12 @@ class ChatService {
 
   async editMessage(conversationId, messageId, newText) {
     try {
-      const ref = database().ref(`/chats/${conversationId}/messages/${messageId}`);
+      const basePath = this.getRTDBMessagePath(conversationId);
+      const ref = database().ref(`${basePath}/${messageId}`);
       await ref.update({
         text: newText,
         edited: true,
-        editedAt: database.ServerValue.TIMESTAMP,
+        editedAt: getRtdbTimestamp(),
       });
     } catch (err) {
       console.error('[ChatService] editMessage error:', err);

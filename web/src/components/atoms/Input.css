@@ -1,0 +1,93 @@
+.atm-input-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  width: 100%;
+}
+
+.atm-input__label {
+  font-size: var(--font-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.atm-input__inner-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.atm-input__icon {
+  position: absolute;
+  left: var(--spacing-3);
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.atm-input__field {
+  width: 100%;
+  padding: var(--spacing-3) var(--spacing-4);
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-family);
+  font-size: var(--font-base);
+  color: var(--color-text-primary);
+  transition: all var(--transition-fast);
+  outline: none;
+}
+
+.atm-input__field--with-icon {
+  padding-left: var(--spacing-10);
+}
+
+.atm-input__field:hover:not(:disabled) {
+  border-color: var(--color-text-muted);
+}
+
+.atm-input__field:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+}
+
+.atm-input__field:disabled {
+  background-color: var(--color-bg-content);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.atm-input__field--error {
+  border-color: var(--color-error);
+}
+
+.atm-input__field--error:focus {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+textarea.atm-input__field {
+  resize: vertical;
+  min-height: 80px;
+}
+
+select.atm-input__field {
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--spacing-3) center;
+  padding-right: var(--spacing-10);
+}
+
+.atm-input__error-text {
+  font-size: var(--font-xs);
+  color: var(--color-error);
+  animation: slideUp var(--transition-fast);
+}
+
+.atm-input__helper-text {
+  font-size: var(--font-xs);
+  color: var(--color-text-secondary);
+}

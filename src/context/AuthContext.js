@@ -1,30 +1,40 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { auth, firestore } from '../config/firebase';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { auth, firestore, functions } from '../config/firebase';
 import { COLLECTIONS, ROLES } from '../utils/constants';
 import SettingsService from '../services/SettingsService';
 
 const AuthContext = createContext(null);
+const PROFILE_CACHE_KEY = '@ambrits_user_profile';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const timeoutRef = useRef(null);
-  // Holds the unsubscribe fn for the active Firestore profile listener.
-  // Must be cleaned up before creating a new one (prevents listener leaks on
-  // token refreshes, which cause onAuthStateChanged to fire multiple times).
   const profileUnsubRef = useRef(null);
+
+  // 1. Instantly hydrate cached profile from local storage (0ms startup)
+  useEffect(() => {
+    AsyncStorage.getItem(PROFILE_CACHE_KEY).then(cached => {
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          if (parsed && parsed.id) {
+            setProfile(parsed);
+            setLoading(false);
+          }
+        } catch (_) {}
+      }
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     const unsubscribeAuth = auth().onAuthStateChanged((firebaseUser) => {
       // Clear any pending timeout from a previous auth state
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
 
-      // Always tear down the previous profile listener before creating a new
-      // one. Firebase's onAuthStateChanged ignores any return value from its
-      // callback, so without this the old listener leaks and can fire later
-      // with stale data or errors — the root cause of spurious auto-logouts.
       if (profileUnsubRef.current) {
         profileUnsubRef.current();
         profileUnsubRef.current = null;
@@ -34,18 +44,14 @@ export const AuthProvider = ({ children }) => {
         setUser(firebaseUser);
         SettingsService.init();
 
-        // Track whether we ever successfully loaded the profile in this
-        // listener's lifetime. Used to decide if an error should clear state.
         let profileEverLoaded = false;
 
-        // Set the timeout BEFORE subscribing to onSnapshot to guarantee loading completes
         timeoutRef.current = setTimeout(() => {
           timeoutRef.current = null;
           if (!profileEverLoaded) {
-            setProfile(null);
             setLoading(false);
           }
-        }, 15000); // 15 seconds fallback timeout
+        }, 8000);
 
         profileUnsubRef.current = firestore()
           .collection(COLLECTIONS.USERS)
@@ -57,17 +63,17 @@ export const AuthProvider = ({ children }) => {
                 timeoutRef.current = null;
               }
               profileEverLoaded = true;
-              setProfile({ id: doc.id, ...doc.data() });
+              const profData = { id: doc.id, ...doc.data() };
+              setProfile(profData);
               setLoading(false);
+              AsyncStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(profData)).catch(() => {});
             }
           }, (_err) => {
-            // Firestore error (network blip, rules denial, etc.).
             if (!profileEverLoaded) {
               if (timeoutRef.current) {
                 clearTimeout(timeoutRef.current);
                 timeoutRef.current = null;
               }
-              setProfile(null);
               setLoading(false);
             }
           });
@@ -76,12 +82,12 @@ export const AuthProvider = ({ children }) => {
         setProfile(null);
         SettingsService.dispose();
         setLoading(false);
+        AsyncStorage.removeItem(PROFILE_CACHE_KEY).catch(() => {});
       }
     });
 
     return () => {
       unsubscribeAuth();
-      // Clean up the profile listener when the AuthProvider unmounts
       if (profileUnsubRef.current) {
         profileUnsubRef.current();
         profileUnsubRef.current = null;
@@ -90,8 +96,40 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const login = async (email, password) => {
-    await auth().signInWithEmailAndPassword(email, password);
+  const resolveIdentifierToEmail = async (identifier) => {
+    const raw = String(identifier || '').trim();
+    if (!raw) return '';
+    if (raw.includes('@')) return raw.toLowerCase();
+
+    try {
+      const usersSnap = await firestore().collection(COLLECTIONS.USERS).get();
+      const normInput = raw.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+      let matchedEmail = null;
+      usersSnap.docs.forEach(doc => {
+        if (matchedEmail) return;
+        const d = doc.data() || {};
+        const empId = String(d.employeeId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const hikId = String(d.hikvisionId || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const name = String(d.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        const email = String(d.email || '').toLowerCase();
+
+        if (empId === normInput || hikId === normInput || name === normInput || (normInput.length >= 3 && name.includes(normInput))) {
+          if (email) matchedEmail = email;
+        }
+      });
+
+      if (matchedEmail) return matchedEmail;
+    } catch (e) {
+      console.warn('Could not resolve login identifier via Firestore query:', e);
+    }
+
+    return raw.toLowerCase();
+  };
+
+  const login = async (identifier, password) => {
+    const emailToUse = await resolveIdentifierToEmail(identifier);
+    await auth().signInWithEmailAndPassword(emailToUse, password);
   };
 
   const register = async ({ name, email, password, employeeId, phone, jobTitle, department, isAdmin, adminCode }) => {
@@ -139,8 +177,53 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
-  const resetPassword = async (email) => {
-    await auth().sendPasswordResetEmail(email.trim().toLowerCase());
+  const resetPassword = async (rawInput) => {
+    if (!rawInput || !rawInput.trim()) {
+      throw new Error('Please enter your email address or Employee ID.');
+    }
+    const input = rawInput.trim();
+
+    // Step 1: Server-side validation — rejects dummy @ambrits.local emails
+    try {
+      const result = await functions().httpsCallable('requestPasswordReset')({ identifier: input });
+      const validatedEmail = result.data?.email;
+      if (validatedEmail) {
+        // Step 2: Send actual reset email via client SDK (Firebase dispatches the email)
+        await auth().sendPasswordResetEmail(validatedEmail);
+        return validatedEmail;
+      }
+    } catch (e) {
+      // Surface server error message (e.g. "contact admin" for dummy emails)
+      const msg = e.message || '';
+      if (msg.includes('system-generated') || msg.includes('contact') || msg.includes('Admin')) {
+        throw new Error(msg);
+      }
+      // If server call fails (network etc), fall back to client-side flow
+      console.warn('[resetPassword] Server validation failed, falling back to client:', msg);
+    }
+
+    // Fallback: resolve email locally and try client-side reset
+    let targetEmail = input.toLowerCase();
+    if (!input.includes('@')) {
+      const snap = await firestore()
+        .collection(COLLECTIONS.USERS)
+        .where('employeeId', '==', input)
+        .limit(1)
+        .get();
+      if (!snap.empty && snap.docs[0].data().email) {
+        targetEmail = snap.docs[0].data().email.trim().toLowerCase();
+      } else {
+        throw new Error(`No registered email found for Employee ID "${input}". Please enter your full email address.`);
+      }
+    }
+
+    // Block dummy emails on client side too
+    if (targetEmail.endsWith('@ambrits.local')) {
+      throw new Error('Your account uses a system-generated email. Please contact your Admin to reset your password.');
+    }
+
+    await auth().sendPasswordResetEmail(targetEmail);
+    return targetEmail;
   };
 
   // Creates a new user account without signing out the current admin.

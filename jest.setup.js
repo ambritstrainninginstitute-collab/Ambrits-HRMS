@@ -27,6 +27,36 @@ jest.mock('@react-native-firebase/app', () => ({
   })),
 }));
 
+// Mock firebase-admin
+const mockAdminDbRef = {
+  set: jest.fn().mockResolvedValue(),
+  update: jest.fn().mockResolvedValue(),
+  remove: jest.fn().mockResolvedValue(),
+};
+const mockAdminFirestoreDoc = {
+  get: jest.fn().mockResolvedValue({ exists: true, data: () => ({ name: 'Test Group', members: ['user1', 'user2'], role: 'employee' }) }),
+  set: jest.fn().mockResolvedValue(),
+  update: jest.fn().mockResolvedValue(),
+  delete: jest.fn().mockResolvedValue(),
+};
+const mockAdminFirestoreColl = {
+  doc: jest.fn().mockReturnValue(mockAdminFirestoreDoc),
+  where: jest.fn().mockReturnValue({
+    get: jest.fn().mockResolvedValue({ empty: false, docs: [{ id: 'user2', data: () => ({ role: 'employee' }) }] }),
+  }),
+  add: jest.fn().mockResolvedValue(),
+};
+const mockAdminInstance = {
+  initializeApp: jest.fn(),
+  firestore: Object.assign(jest.fn(() => ({ collection: () => mockAdminFirestoreColl })), {
+    FieldPath: jest.fn((...args) => args.join('.')),
+    FieldValue: { delete: jest.fn(), serverTimestamp: jest.fn() }
+  }),
+  database: jest.fn(() => ({ ref: () => mockAdminDbRef })),
+  messaging: jest.fn(() => ({ sendEach: jest.fn().mockResolvedValue({ successCount: 1 }) })),
+};
+jest.mock('firebase-admin', () => mockAdminInstance);
+
 // Mock @react-native-firebase/auth
 const mockAuthInstance = {
   onAuthStateChanged: jest.fn(() => jest.fn()), // returns unsubscribe function
@@ -83,7 +113,10 @@ const firestoreInstance = {
 const mockFirestore = jest.fn(() => firestoreInstance);
 mockFirestore.FieldValue = {
   serverTimestamp: jest.fn(() => 'mock-timestamp'),
+  increment: jest.fn(val => ({ type: 'increment', value: val })),
+  delete: jest.fn(() => ({ type: 'delete' })),
 };
+mockFirestore.FieldPath = jest.fn((...args) => args.join('.'));
 jest.mock('@react-native-firebase/firestore', () => mockFirestore);
 
 // Mock @react-native-firebase/database
@@ -108,6 +141,7 @@ const databaseInstance = {
   ref: jest.fn(() => refMock),
 };
 const mockDatabase = jest.fn(() => databaseInstance);
+mockDatabase.ServerValue = { TIMESTAMP: 'mock-timestamp' };
 jest.mock('@react-native-firebase/database', () => mockDatabase);
 
 // Mock @react-native-firebase/functions

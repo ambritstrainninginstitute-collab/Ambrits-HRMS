@@ -19,7 +19,6 @@ class MainApplication : Application(), ReactApplication {
             override fun getPackages(): List<ReactPackage> {
                 val packages = PackageList(this).packages.toMutableList()
                 // Add custom native packages here
-                packages.add(BLEAdvertiserPackage())
                 return packages
             }
 

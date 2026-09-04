@@ -29,13 +29,13 @@
  */
 
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeAuth, browserLocalPersistence } from 'firebase/auth';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 import { getFunctions } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 function requiredEnv(name) { const v = import.meta.env[name]; if (!v) { throw new Error(`Missing environment variable ${name}`); } return v; }
 
@@ -49,29 +49,36 @@ const firebaseConfig = {
   databaseURL:       requiredEnv('VITE_FIREBASE_DATABASE_URL'),
 };
 
-export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || 'BNW8Qu4lblBFO3Kv_gNDHj7sX_nzXNUuLEjnWCKlGWlD5u31X4W0jUMx8-LSL74roHvO-kfdlOj3VwL-gZif8l4';
+export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || '';
 
 const app = initializeApp(firebaseConfig);
 
-// Initialize Firebase App Check (protects backend resources).
-// The reCAPTCHA site key is optional for development/testing to prevent crashes.
-const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY;
-if (appCheckSiteKey) {
-  try {
-    initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(appCheckSiteKey),
-      isTokenAutoRefreshEnabled: true,
-    });
-    console.log('Firebase App Check initialized.');
-  } catch (err) {
-    console.error('Firebase App Check initialization failed:', err);
-  }
-} else {
-  console.warn('Firebase App Check skipped: VITE_FIREBASE_APPCHECK_SITE_KEY is not defined.');
-}
+// App Check temporarily disabled for debugging auth issues
+// const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY;
 
-export const auth      = getAuth(app);
-export const firestore = getFirestore(app);
+// Enable debug token for localhost development
+// if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+//   self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+// }
+
+// if (appCheckSiteKey) {
+//   try {
+//     const appCheck = initializeAppCheck(app, {
+//       provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+//       isTokenAutoRefreshEnabled: true,
+//     });
+//     console.log('Firebase App Check initialized.');
+//   } catch (err) {
+//     console.error('Firebase App Check initialization failed:', err);
+//   }
+// } else {
+//   console.warn('Firebase App Check skipped: VITE_FIREBASE_APPCHECK_SITE_KEY is not defined.');
+// }
+
+export const auth      = initializeAuth(app, { persistence: browserLocalPersistence });
+export const firestore = initializeFirestore(app, {
+  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+});
 export const database  = getDatabase(app);
 export const functions = getFunctions(app);
 export const storage   = getStorage(app);

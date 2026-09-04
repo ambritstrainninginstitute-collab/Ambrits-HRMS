@@ -7,59 +7,99 @@ import {
   onAuthStateChanged,
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, onSnapshot, collection, query, where, orderBy, limit, getDocs, serverTimestamp, runTransaction } from 'firebase/firestore';
-import { auth, firestore } from '../config/firebase';
+import { httpsCallable } from 'firebase/functions';
+import { auth, firestore, functions } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
 
 const AuthContext = createContext(null);
 
 export const AuthProvider = ({ children }) => {
-  const [user,    setUser]    = useState(null);
-  const [profile, setProfile] = useState(null);
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(() => {
+    try {
+      const cached = sessionStorage.getItem('ambrits_profile_cache');
+      return cached ? JSON.parse(cached) : null;
+    } catch { return null; }
+  });
   const [loading, setLoading] = useState(true);
 
   const profileUnsubRef = useRef(null);
   const timeoutRef      = useRef(null);
 
   useEffect(() => {
+    timeoutRef.current = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
+
     const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
+      clearTimeout(timeoutRef.current);
       if (timeoutRef.current)      clearTimeout(timeoutRef.current);
       if (profileUnsubRef.current) { profileUnsubRef.current(); profileUnsubRef.current = null; }
 
       if (firebaseUser) {
         setUser(firebaseUser);
-        let profileEverLoaded = false;
+        const emailLower = (firebaseUser.email || '').toLowerCase().trim();
+        const docRef = doc(firestore, COLLECTIONS.USERS, firebaseUser.uid);
 
         profileUnsubRef.current = onSnapshot(
-          doc(firestore, COLLECTIONS.USERS, firebaseUser.uid),
-          (snap) => {
+          docRef,
+          async (snap) => {
             if (snap.exists()) {
-              if (timeoutRef.current) clearTimeout(timeoutRef.current);
-              if (!profileEverLoaded) {
-                // Init notifications only on the first load, not on every update.
-                // NotificationService guards against duplicate calls internally,
-                // but saving the token triggers another snapshot → infinite loop.
-                NotificationService.init(firebaseUser.uid).catch(() => {});
-              }
-              profileEverLoaded = true;
-              setProfile({ id: snap.id, ...snap.data() });
+              const profData = { id: snap.id, email: snap.data().email || emailLower, ...snap.data() };
+              setProfile(profData);
+              try { sessionStorage.setItem('ambrits_profile_cache', JSON.stringify(profData)); } catch {}
               setLoading(false);
             } else {
-              if (timeoutRef.current) return;
-              timeoutRef.current = setTimeout(() => {
-                timeoutRef.current = null;
-                setProfile(null);
+              try {
+                // Search for existing employee record by email
+                let matchedDoc = null;
+                const qSnap = await getDocs(query(collection(firestore, COLLECTIONS.USERS), where('email', '==', emailLower)));
+                if (!qSnap.empty) {
+                  matchedDoc = qSnap.docs[0];
+                } else {
+                  // Fallback 1: Scan all users to match by name or legacy ID
+                  const allUsersSnap = await getDocs(collection(firestore, COLLECTIONS.USERS));
+                  const emailPrefix = emailLower.split('@')[0].toLowerCase();
+                  allUsersSnap.forEach(d => {
+                    const uData = d.data();
+                    const uEmail = (uData.email || '').toLowerCase();
+                    const uName = (uData.name || '').toLowerCase();
+                    if (uEmail === emailLower || (emailPrefix.length > 2 && uName.includes(emailPrefix))) {
+                      matchedDoc = d;
+                    }
+                  });
+                }
+
+                if (matchedDoc) {
+                  const existingData = matchedDoc.data();
+                  const profData = { id: firebaseUser.uid, ...existingData, email: emailLower, authUid: firebaseUser.uid };
+                  setProfile(profData);
+                  try { sessionStorage.setItem('ambrits_profile_cache', JSON.stringify(profData)); } catch {}
+                  // Bind profile to firebaseUser.uid in Firestore permanently
+                  await setDoc(docRef, { ...existingData, email: emailLower, authUid: firebaseUser.uid }, { merge: true });
+                } else {
+                  // DO NOT CREATE A NEW PROFILE. Sign out unrecognized user to prevent duplicate ID creation.
+                  console.warn('Unrecognized user login attempt:', emailLower);
+                  setProfile(null);
+                  auth.signOut();
+                }
+              } catch (err) {
+                console.warn('Profile lookup error:', err);
+              } finally {
                 setLoading(false);
-              }, 10000);
+              }
             }
           },
-          () => {
-            if (!profileEverLoaded) { setProfile(null); setLoading(false); }
+          (err) => {
+            console.error('Profile snapshot error:', err);
+            setLoading(false);
           },
         );
       } else {
         setUser(null);
         setProfile(null);
+        try { sessionStorage.removeItem('ambrits_profile_cache'); } catch {}
         setLoading(false);
       }
     });
@@ -71,13 +111,93 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  const login = (email, password) =>
-    signInWithEmailAndPassword(auth, email.trim().toLowerCase(), password);
+  const resolveIdentifierToEmail = async (identifier) => {
+    const raw = (identifier || '').trim().toLowerCase();
+    if (!raw) return raw;
+    if (raw.includes('@')) return raw;
 
-  const logout = () => signOut(auth);
+    try {
+      // Query users collection for matching employeeId, hikvisionId, or name
+      const qEmp = query(collection(firestore, COLLECTIONS.USERS), where('employeeId', '==', raw.toUpperCase()));
+      const snapEmp = await getDocs(qEmp);
+      if (!snapEmp.empty && snapEmp.docs[0].data().email) {
+        return snapEmp.docs[0].data().email.toLowerCase();
+      }
 
-  const resetPassword = (email) =>
-    sendPasswordResetEmail(auth, email.trim().toLowerCase());
+      const qHik = query(collection(firestore, COLLECTIONS.USERS), where('hikvisionId', '==', raw));
+      const snapHik = await getDocs(qHik);
+      if (!snapHik.empty && snapHik.docs[0].data().email) {
+        return snapHik.docs[0].data().email.toLowerCase();
+      }
+
+      // Check all users for matching name or id
+      const allUsers = await getDocs(collection(firestore, COLLECTIONS.USERS));
+      for (const d of allUsers.docs) {
+        const u = d.data();
+        const uName = (u.name || '').toLowerCase();
+        const uEmail = (u.email || '').toLowerCase();
+        const uEmpId = (u.employeeId || '').toLowerCase();
+        const uHik = String(u.hikvisionId || '').toLowerCase();
+        if (uName === raw || uName.includes(raw) || uEmpId === raw || uHik === raw) {
+          if (uEmail) return uEmail;
+        }
+      }
+    } catch (e) {
+      console.warn('resolveIdentifierToEmail error:', e);
+    }
+    return raw;
+  };
+
+  const login = async (identifier, password) => {
+    const resolvedEmail = await resolveIdentifierToEmail(identifier);
+    return signInWithEmailAndPassword(auth, resolvedEmail, password);
+  };
+
+  const logout = async () => {
+    try {
+      setUser(null);
+      setProfile(null);
+      try { sessionStorage.clear(); } catch {}
+      try { localStorage.removeItem('ambrits_profile_cache'); } catch {}
+      await signOut(auth);
+    } catch (e) {
+      console.warn('Logout error:', e);
+    } finally {
+      window.location.replace('/');
+    }
+  };
+
+  const resetPassword = async (rawInput) => {
+    const input = (rawInput || '').trim();
+    if (!input) throw new Error('Please enter your email address or Employee ID.');
+
+    // Step 1: Server-side validation — rejects dummy @ambrits.local emails
+    try {
+      const result = await httpsCallable(functions, 'requestPasswordReset')({ identifier: input });
+      const validatedEmail = result.data?.email;
+      if (validatedEmail) {
+        // Step 2: Send actual reset email via client SDK
+        await sendPasswordResetEmail(auth, validatedEmail);
+        return validatedEmail;
+      }
+    } catch (e) {
+      const msg = e.message || '';
+      // Surface clear errors from server (dummy email, not found, etc.)
+      if (msg.includes('system-generated') || msg.includes('contact') || msg.includes('Admin') || msg.includes('not-found')) {
+        throw new Error(msg);
+      }
+      // Network/other errors → fall back to client-side
+      console.warn('[resetPassword] Server validation failed, falling back:', msg);
+    }
+
+    // Fallback: direct client-side reset (for real emails)
+    const email = input.toLowerCase();
+    if (email.endsWith('@ambrits.local')) {
+      throw new Error('Your account uses a system-generated email. Please contact your Admin to reset your password.');
+    }
+    await sendPasswordResetEmail(auth, email);
+    return email;
+  };
 
   const register = async ({ name, email, password, employeeId, phone, jobTitle, department, isAdmin, adminCode }) => {
     if (isAdmin) {
@@ -124,14 +244,19 @@ export const AuthProvider = ({ children }) => {
     if (!API_KEY) {
       throw new Error('Missing VITE_FIREBASE_API_KEY environment variable.');
     }
-    const response = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password, returnSecureToken: false }),
-      }
-    );
+    let response;
+    try {
+      response = await fetch(
+        `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim().toLowerCase(), password, returnSecureToken: false }),
+        }
+      );
+    } catch (err) {
+      throw new Error('Network error: Failed to connect to authentication server.');
+    }
     const data = await response.json();
     if (!response.ok) {
       const msg = data.error?.message || 'Failed to create user account.';

@@ -1,0 +1,524 @@
+/* Ambrits HRMS Modern Enterprise Portal Styles */
+.hrms-container {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  overflow: hidden;
+}
+
+/* Sidebar */
+.hrms-sidebar {
+  width: 260px;
+  background: #0f172a;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #1e293b;
+  flex-shrink: 0;
+}
+
+.hrms-brand {
+  padding: 24px 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.hrms-logo-box {
+  width: 38px;
+  height: 38px;
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: white;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  font-size: 14px;
+  letter-spacing: -0.5px;
+}
+
+.hrms-brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+  color: #ffffff;
+}
+
+.hrms-brand-badge {
+  font-size: 10px;
+  background: rgba(2, 132, 199, 0.2);
+  color: #38bdf8;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.hrms-nav {
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.hrms-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 14px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 13.5px;
+  font-weight: 500;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  text-align: left;
+}
+
+.hrms-nav-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #ffffff;
+}
+
+.hrms-nav-item.active {
+  background: #0284c7;
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.hrms-nav-icon {
+  font-size: 16px;
+}
+
+.hrms-sidebar-footer {
+  padding: 16px 20px;
+  border-top: 1px solid #1e293b;
+  font-size: 11px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hrms-status-dot {
+  width: 8px;
+  height: 8px;
+  background: #22c55e;
+  border-radius: 50%;
+}
+
+/* Main Content */
+.hrms-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: #f8fafc;
+}
+
+.hrms-header {
+  padding: 20px 32px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.hrms-page-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 4px 0;
+}
+
+.hrms-page-subtitle {
+  font-size: 12px;
+  color: #64748b;
+  margin: 0;
+}
+
+.hrms-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.hrms-currency-badge {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 5px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0369a1;
+}
+
+.hrms-back-btn {
+  font-size: 12px;
+  color: #475569;
+  text-decoration: none;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.hrms-tab-content {
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Emergency Toggle Card */
+.hrms-emergency-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.hrms-emergency-card.warning-active {
+  background: #fffbeb;
+  border-color: #f59e0b;
+}
+
+.hrms-emergency-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.hrms-emergency-icon {
+  font-size: 28px;
+}
+
+.hrms-emergency-title {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 4px 0;
+  color: #0f172a;
+}
+
+.hrms-emergency-desc {
+  font-size: 12.5px;
+  color: #475569;
+  margin: 0;
+}
+
+.hrms-toggle-btn {
+  padding: 10px 18px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.2s;
+}
+
+.btn-primary { background: #0284c7; color: white; }
+.btn-primary:hover { background: #0369a1; }
+.btn-danger { background: #dc2626; color: white; }
+.btn-danger:hover { background: #b91c1c; }
+
+/* KPI Grid */
+.hrms-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.hrms-kpi-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+}
+
+.hrms-kpi-label { font-size: 12px; color: #64748b; font-weight: 600; text-transform: uppercase; }
+.hrms-kpi-val { font-size: 24px; font-weight: 800; color: #0f172a; margin: 4px 0; }
+.hrms-kpi-sub { font-size: 11px; color: #94a3b8; }
+
+/* Banner Info */
+.hrms-banner-info {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  padding: 12px 18px;
+  font-size: 13px;
+  color: #1e40af;
+}
+
+/* Tables */
+.hrms-table-container {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+}
+
+.hrms-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.hrms-table th {
+  background: #f8fafc;
+  padding: 12px 16px;
+  color: #475569;
+  font-weight: 700;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.hrms-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #1e293b;
+  vertical-align: middle;
+}
+
+.hrms-cell-input {
+  width: 90px;
+  padding: 6px 8px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: right;
+  outline: none;
+}
+
+.deduction-input:focus { border-color: #ef4444; background: #fff5f5; }
+.bonus-input:focus { border-color: #22c55e; background: #f0fdf4; }
+
+.hrms-net-val { color: #0f172a; font-size: 14px; }
+.hrms-dept-pill { background: #f1f5f9; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; color: #475569; }
+
+.hrms-badge { padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.badge-draft { background: #fef3c7; color: #b45309; }
+.badge-paid { background: #dcfce7; color: #15803d; }
+.badge-danger { background: #fee2e2; color: #b91c1c; }
+
+.hrms-btn-group { display: flex; gap: 6px; }
+.hrms-btn-sm { padding: 5px 10px; border-radius: 5px; font-size: 11.5px; font-weight: 600; cursor: pointer; border: none; }
+.btn-print { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
+.btn-pay { background: #16a34a; color: white; }
+.btn-undo { background: #64748b; color: white; }
+
+.hrms-whatsapp-btn {
+  background: #25d366;
+  color: white;
+  padding: 6px 12px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.hrms-stage-select {
+  padding: 5px 8px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Lifecycle Grid */
+.hrms-lifecycle-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.hrms-card {
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.hrms-card-title { font-size: 16px; font-weight: 700; margin: 0 0 6px 0; color: #0f172a; }
+.hrms-card-desc { font-size: 12px; color: #64748b; margin: 0 0 16px 0; }
+
+.hrms-checklist { display: flex; flex-direction: column; gap: 10px; }
+.hrms-check-row { font-size: 13px; color: #334155; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+.hrms-notice-tracker-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
+
+.hrms-progress-bar {
+  height: 8px;
+  background: #e2e8f0;
+  border-radius: 4px;
+  margin: 8px 0;
+  overflow: hidden;
+}
+
+.hrms-progress-fill {
+  height: 100%;
+  background: #f59e0b;
+}
+
+/* Modal Payslip */
+.hrms-modal-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(15, 23, 42, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+
+.hrms-modal-content {
+  background: white;
+  border-radius: 10px;
+  max-width: 650px;
+  width: 90%;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+}
+
+.payslip-a4-sheet {
+  padding: 36px;
+  background: white;
+  color: #0f172a;
+}
+
+.payslip-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-bottom: 2px solid #0284c7;
+  padding-bottom: 14px;
+  margin-bottom: 20px;
+}
+
+.payslip-brand-logo {
+  font-size: 20px;
+  font-weight: 900;
+  background: #0284c7;
+  color: white;
+  padding: 8px 14px;
+  border-radius: 6px;
+}
+
+.payslip-company-details h2 { margin: 0; font-size: 16px; color: #0f172a; }
+.payslip-company-details p { margin: 2px 0 0 0; font-size: 11px; color: #64748b; }
+
+.payslip-meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: #f8fafc;
+  padding: 12px 16px;
+  border-radius: 6px;
+  font-size: 12px;
+  margin-bottom: 20px;
+}
+
+.payslip-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-bottom: 20px;
+}
+
+.payslip-table th { background: #f1f5f9; padding: 8px 12px; border: 1px solid #cbd5e1; }
+.payslip-table td { padding: 8px 12px; border: 1px solid #e2e8f0; }
+.payslip-total-row td { background: #f8fafc; }
+
+.payslip-net-box {
+  background: #f0fdf4;
+  border: 1.5px solid #86efac;
+  border-radius: 6px;
+  padding: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 700;
+  font-size: 14px;
+  color: #15803d;
+  margin-bottom: 28px;
+}
+
+.payslip-net-amount { font-size: 20px; }
+
+.payslip-footer-signatures {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 40px;
+  padding-top: 10px;
+}
+
+.sign-line {
+  border-top: 1px dashed #94a3b8;
+  padding-top: 6px;
+  font-size: 11px;
+  color: #64748b;
+  width: 180px;
+  text-align: center;
+}
+
+.payslip-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 16px;
+}
+
+.btn-print-action {
+  background: #0284c7;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-close-action {
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media print {
+  body * { visibility: hidden; }
+  .payslip-a4-sheet, .payslip-a4-sheet * { visibility: visible; }
+  .payslip-a4-sheet { position: absolute; left: 0; top: 0; width: 100%; }
+  .no-print { display: none !important; }
+}

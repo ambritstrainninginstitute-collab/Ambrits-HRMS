@@ -2,8 +2,6 @@
  * EmployeeDashboard
  *
  * - Shows today's check-in/check-out status with live duration counter
- * - Starts background BLE scanning on demand
- * - Auto-marks attendance when the admin beacon is detected
  * - Work status system: working, on_break, on_leave, offline
  * - Manual check-out button
  * - Overtime auto-detection: fires when office hours end AND min hours are met
@@ -25,7 +23,6 @@ import { firestore } from '../../config/firebase';
 import { COLLECTIONS } from '../../utils/constants';
 
 import { useAuth } from '../../context/AuthContext';
-import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
 import LeaveService from '../../services/LeaveService';
 import NotificationService from '../../services/NotificationService';
@@ -67,14 +64,10 @@ const EmployeeDashboard = () => {
   }, [profile]);
 
   const [todayRecord, setTodayRecord]     = useState(null);
-  // Initialise from BLEService — if app was closed and re-opened while scan
-  // was running, the foreground service is still active and isScanning = true.
-  const [scanning, setScanning]           = useState(BLEService.isScanning);
-  const [lastRssi, setLastRssi]           = useState(null);
-  const [beaconInRange, setBeaconInRange] = useState(false);
   const [initLoading, setInitLoading]     = useState(true);
   const [liveDuration, setLiveDuration] = useState(null);
   const [currentStatus, setCurrentStatus] = useState(null);
+  const [breakCategory, setBreakCategory] = useState('🍱 Lunch');
 
   const [showLeaveModal,   setShowLeaveModal]   = useState(false);
   const [leaveReason,      setLeaveReason]      = useState('');
@@ -92,7 +85,7 @@ const EmployeeDashboard = () => {
   const profileRef                = useRef(null);       // stable ref to latest profile
   const prevLeaveStatusRef        = useRef(null);
   const leaveFirstLoadRef         = useRef(true);
-  const missedRecordsRef          = useRef([]);         // mirror of missedRecords for BLE callback
+  const missedRecordsRef          = useRef([]);         // mirror of missedRecords
   const missedCheckReadyRef       = useRef(false);      // true once getMissedCheckouts has resolved
   const lastVerifRef              = useRef(null);       // tracks last seen verifiedAt to avoid duplicate alerts
   const notified5MinRef           = useRef(false);
@@ -230,12 +223,17 @@ const EmployeeDashboard = () => {
 
     NotificationService.init(profile.id);
 
+    // Fast-track initial loading to unblock UI immediately
+    const timeout = setTimeout(() => {
+      setInitLoading(false);
+    }, 300);
+
     // Check for any previous-day records where employee didn't checkout.
-    // Must resolve before BLE auto-checkin is allowed (missedCheckReadyRef gates it).
+    // Must resolve before auto-checkin is allowed (missedCheckReadyRef gates it).
     AttendanceService.getMissedCheckouts(profile.id).then(records => {
-      missedRecordsRef.current   = records;
+      missedRecordsRef.current = records || [];
       missedCheckReadyRef.current = true;
-      if (records.length > 0) {
+      if (records && records.length > 0) {
         setMissedRecords(records);
         setMissedIdx(0);
         setMissedReason('');
@@ -243,9 +241,12 @@ const EmployeeDashboard = () => {
         setMissedMinute(0);
         setMissedAmPm('PM');
       }
+    }).catch(() => {
+      missedCheckReadyRef.current = true;
     });
 
-    const unsub = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
+    const unsub = AttendanceService.subscribeTodayRecord(profile, (record) => {
+      clearTimeout(timeout);
       setTodayRecord(record);
       todayRecordRef.current = record;
       startDurationTick(record);
@@ -253,10 +254,56 @@ const EmployeeDashboard = () => {
     });
 
     return () => {
+      clearTimeout(timeout);
       unsub();
       if (durationTimer.current) clearInterval(durationTimer.current);
     };
-  }, [profile?.id]);
+  }, [profile]);
+
+  // ── Shift start check-in reminder ───────────────────────────────────
+  useEffect(() => {
+    if (!profile || todayRecord || initLoading) return;
+    const now = new Date();
+    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const dayName = dayNames[now.getDay()];
+    const ws = profile.workSchedule;
+    let isOff = now.getDay() === 0;
+    let startH = 9;
+    let startM = 0;
+    let grace = ws?.lateGraceMinutes ?? 15;
+
+    if (ws?.useCustomSchedule && ws?.weeklySchedule?.[dayName]) {
+      const dSched = ws.weeklySchedule[dayName];
+      isOff = !!dSched.isOff;
+      startH = dSched.startHour ?? 9;
+      startM = dSched.startMinute ?? 0;
+    } else if (ws?.startHour !== undefined) {
+      startH = ws.startHour;
+      startM = ws.startMinute ?? 0;
+    }
+
+    if (isOff) return;
+
+    const shiftStartMin = startH * 60 + startM;
+    const currentMin = now.getHours() * 60 + now.getMinutes();
+
+    if (currentMin >= shiftStartMin + grace) {
+      const timeFmt = `${startH % 12 || 12}:${String(startM).padStart(2, '0')} ${startH >= 12 ? 'PM' : 'AM'}`;
+      const firstName = profile.name?.split(' ')[0] ?? 'there';
+      NotificationService.notifyCheckInReminder(firstName, timeFmt);
+    }
+
+    // Schedule local AlarmManager-backed shift reminder (offline fallback)
+    // Fires even if app is killed or device is offline — doesn't rely on Cloud Functions + FCM
+    NotificationService.scheduleShiftReminder(startH, startM, 10);
+  }, [profile, todayRecord, initLoading]);
+
+  // Cancel local reminders if employee has checked in (no need for reminder)
+  useEffect(() => {
+    if (todayRecord) {
+      NotificationService.cancelShiftReminders();
+    }
+  }, [todayRecord]);
 
   // ── Subscribe to today's leave request (real-time) ─────────────────
   // When admin approves/rejects the request, this fires and notifies the employee.
@@ -326,270 +373,13 @@ const EmployeeDashboard = () => {
     return () => clearTimeout(timerId);
   }, [profile?.id]);
 
-  // ── Poll BLEService.isBeaconInRange() to keep beaconInRange state fresh ──
-  // React state only updates on events (handleBeaconDetected / handleBeaconLost),
-  // but handleBeaconLost waits 60 s. This poll updates state within ~3 s of
-  // the admin turning off the beacon so status chips disable promptly.
-  useEffect(() => {
-    if (!scanning) return;
-    const pollId = setInterval(() => {
-      const live = BLEService.isBeaconInRange();
-      setBeaconInRange(live);
-      if (!live) setLastRssi(null); // clear stale RSSI so signal bars reset
-    }, 1500);
-    return () => clearInterval(pollId);
-  }, [scanning]);
-
-  // ── On mount: re-register callbacks if scanning was already running ──
-  // The foreground service survives app close. When the user re-opens the app
-  // the component mounts fresh but the scan loop is still running — we just
-  // need to give BLEService fresh references to the new handler functions.
-  useEffect(() => {
-    if (BLEService.isScanning) {
-      BLEService.updateCallbacks(handleBeaconDetected, handleBeaconLost);
-      setBeaconInRange(BLEService.isBeaconInRange());
-    }
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── AppState: re-register callbacks whenever app comes to foreground ─
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active' && BLEService.isScanning) {
-        BLEService.updateCallbacks(handleBeaconDetected, handleBeaconLost);
-        setScanning(true);
-        setBeaconInRange(BLEService.isBeaconInRange());
-      }
-    });
-    return () => sub.remove();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
   // ── Cleanup on unmount ──────────────────────────────────────────────
-  // Do NOT stop the scan here — the BLE foreground service continues running
-  // in the background even after the React component unmounts (app closed).
-  // The user must explicitly press "Stop Scanning" to end the session.
   useEffect(() => {
     return () => {
       if (durationTimer.current) clearInterval(durationTimer.current);
     };
   }, []);
 
-  const requestBLEPermissions = async () => {
-    // Let BleManager handle iOS permissions natively.
-    // react-native-permissions manual check was failing and causing an infinite loop.
-    if (Platform.OS === 'ios') return true;
-
-    const optionalPerms = new Set([PERMISSIONS.ANDROID.POST_NOTIFICATIONS]);
-    const perms = [
-      PERMISSIONS.ANDROID.BLUETOOTH_SCAN,
-      PERMISSIONS.ANDROID.BLUETOOTH_CONNECT,
-      PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-      PERMISSIONS.ANDROID.POST_NOTIFICATIONS,
-    ];
-
-    for (const perm of perms) {
-      if (!perm) {
-        console.error('[Dashboard] Missing BLE permission constant for platform:', Platform.OS);
-        return false;
-      }
-      try {
-        const status = await check(perm);
-        if (status === RESULTS.UNAVAILABLE) continue;
-        if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) continue;
-        if (status === RESULTS.BLOCKED) {
-          if (optionalPerms.has(perm)) continue;
-          return false;
-        }
-
-        const result = await request(perm);
-        if (
-          result !== RESULTS.GRANTED &&
-          result !== RESULTS.LIMITED &&
-          result !== RESULTS.UNAVAILABLE &&
-          !optionalPerms.has(perm)
-        ) {
-          return false;
-        }
-      } catch (err) {
-        console.error('[Dashboard] BLE permission check failed:', perm, err);
-        if (!optionalPerms.has(perm)) return false;
-      }
-    }
-    return true;
-  };
-
-  // ── Called when beacon signal is lost for 30 s ──────────────────────
-  // Beacon loss only updates UI state — employees MUST check out manually.
-  // Auto-checkout was removed: when admin turns off the beacon the signal
-  // disappears for everyone in the office, which should NOT trigger checkout.
-  const handleBeaconLost = () => {
-    setBeaconInRange(false);
-    setLastRssi(null);
-  };
-
-  // Open Android system settings to the right panel
-  const openSettings = (type) => {
-    if (Platform.OS === 'android') {
-      const intents = {
-        bluetooth: 'android.settings.BLUETOOTH_SETTINGS',
-        location:  'android.settings.LOCATION_SOURCE_SETTINGS',
-        app:       'android.settings.APPLICATION_DETAILS_SETTINGS',
-      };
-      Linking.sendIntent(intents[type] || intents.app).catch(() => Linking.openSettings());
-    } else {
-      Linking.openSettings();
-    }
-  };
-
-  const startScan = async () => {
-    const granted = await requestBLEPermissions();
-    if (!granted) {
-      Alert.alert(
-        'Permissions Required',
-        Platform.OS === 'android'
-          ? 'Bluetooth and Location permissions are needed to scan for the office beacon. Please enable them in App Settings.'
-          : 'Bluetooth permission is needed to scan for the office beacon. Please enable it in App Settings.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open App Settings', onPress: () => openSettings('app') },
-        ],
-      );
-      return;
-    }
-
-    try {
-      const btOn = await BLEService.isBluetoothOn();
-      if (!btOn) {
-        Alert.alert(
-          'Bluetooth is Off',
-          'Please turn on Bluetooth to scan for the office beacon.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Bluetooth Settings', onPress: () => openSettings('bluetooth') },
-          ],
-        );
-        return;
-      }
-    } catch (err) {
-      console.warn('[Dashboard] Bluetooth state check failed before scan:', err);
-    }
-
-    // ── Step 3: Check Location services are enabled (Android) ────────
-    if (Platform.OS === 'android') {
-      const locPerm = await check(PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION);
-      if (locPerm === RESULTS.BLOCKED) {
-        Alert.alert(
-          'Location is Disabled',
-          'Android requires Location to be enabled for Bluetooth scanning. Please turn it on.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Location Settings', onPress: () => openSettings('location') },
-          ],
-        );
-        return;
-      }
-    }
-
-    // ── Step 4: Start scanning ────────────────────────────────────────
-    try {
-      setScanning(true);
-      await BLEService.startScanning(handleBeaconDetected, handleBeaconLost);
-    } catch (err) {
-      setScanning(false);
-      const msg = err?.message ?? '';
-      const lowerMsg = msg.toLowerCase();
-      if (lowerMsg.includes('permission') || lowerMsg.includes('authorized')) {
-        Alert.alert(
-          'Permissions Required',
-          'Bluetooth permission is needed to scan for the office beacon. Please enable it in App Settings.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open App Settings', onPress: () => openSettings('app') },
-          ],
-        );
-      } else if (lowerMsg.includes('bluetooth') || lowerMsg.includes('powered')) {
-        Alert.alert(
-          'Bluetooth Error',
-          'Could not start scan. Make sure Bluetooth is turned on.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Settings', onPress: () => openSettings('bluetooth') },
-          ],
-        );
-      } else if (lowerMsg.includes('location')) {
-        Alert.alert(
-          'Location Error',
-          'Scanning requires Location to be enabled.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Settings', onPress: () => openSettings('location') },
-          ],
-        );
-      } else {
-        Alert.alert('Scan Error', msg || 'Could not start scanning. Check Bluetooth and Location are on.');
-      }
-      console.error('[Dashboard] Scan error:', err);
-    }
-  };
-
-  const stopScan = async () => {
-    await BLEService.stopScanning();
-    setScanning(false);
-    setLastRssi(null);
-    setBeaconInRange(false);
-  };
-
-  // ── Called by BLEService when admin beacon is in range ──────────────
-  const handleBeaconDetected = async (deviceId, rssi) => {
-    setLastRssi(rssi);
-    setBeaconInRange(true);
-
-    const currentRecord = todayRecordRef.current;
-    if (markingRef.current) return;
-    // Single session per day — if any record exists (checked in OR checked out), skip
-    if (currentRecord) return;
-    // Block checkin until missed-checkout fetch has resolved
-    if (!missedCheckReadyRef.current) return;
-    // Block checkin until all previous missed checkouts are resolved
-    if (missedRecordsRef.current.length > 0) {
-      Alert.alert(
-        'Missed Checkout',
-        'You did not check out on a previous day. Please resolve it before checking in today.',
-      );
-      return;
-    }
-
-    markingRef.current = true;
-    try {
-      setCurrentStatus(WORK_STATUS.WORKING);
-      const localId = await getOrCreateLocalDeviceId();
-      const result = await AttendanceService.markCheckIn(
-        profileRef.current?.id,
-        profileRef.current?.name,
-        deviceId,
-        rssi,
-        profileRef.current,   // pass profile so per-user schedule is used for late detection
-        false,
-        localId,
-      );
-
-      if (!result.alreadyCheckedIn) {
-        const timeStr = formatTime(new Date());
-        const firstName = profileRef.current?.name?.split(' ')[0] ?? 'there';
-        // In-app alert
-        Alert.alert(
-          'Checked In!',
-          `Welcome ${firstName}. Attendance marked at ${timeStr}.`,
-        );
-        // System notification bar
-        NotificationService.notifyCheckIn(firstName, timeStr);
-      }
-    } catch (err) {
-      console.error('[Dashboard] Mark attendance error:', err);
-      setCurrentStatus(profileRef.current?.currentStatus ?? null);
-    } finally {
-      markingRef.current = false;
-    }
-  };
 
   const handleWFHCheckIn = async () => {
     const currentRecord = todayRecordRef.current;
@@ -605,6 +395,25 @@ const EmployeeDashboard = () => {
     }
 
     markingRef.current = true;
+
+    // Optimistic instant state update (0ms UI latency)
+    const now = new Date();
+    const optimisticRec = {
+      id: `optimistic_${Date.now()}`,
+      employeeId: profileRef.current?.employeeId || profileRef.current?.id,
+      userId: profileRef.current?.id,
+      employeeName: profileRef.current?.name,
+      checkInTime: now.toISOString(),
+      date: getTodayKey(),
+      status: 'present',
+      workStatus: 'working',
+      sessions: [{ checkInTime: now.toISOString() }],
+    };
+    setTodayRecord(optimisticRec);
+    todayRecordRef.current = optimisticRec;
+    setCurrentStatus(WORK_STATUS.WORKING);
+    startDurationTick(optimisticRec);
+
     try {
       const localId = await getOrCreateLocalDeviceId();
       const result = await AttendanceService.markCheckIn(
@@ -618,7 +427,7 @@ const EmployeeDashboard = () => {
       );
 
       if (!result.alreadyCheckedIn) {
-        const timeStr = formatTime(new Date());
+        const timeStr = formatTime(now);
         const firstName = profileRef.current?.name?.split(' ')[0] ?? 'there';
         Alert.alert(
           'WFH Checked In!',
@@ -679,10 +488,9 @@ const EmployeeDashboard = () => {
 
   // ── Status chip handlers ─────────────────────────────────────────────
   const handleStatusChange = async (newStatus) => {
-    const liveBeacon = BLEService.isBeaconInRange();
-    if (newStatus === WORK_STATUS.WORKING      && (!liveBeacon || !todayRecord || checkedOut)) return;
-    if (newStatus === WORK_STATUS.ON_BREAK     && (!liveBeacon || !todayRecord || checkedOut)) return;
-    if (newStatus === WORK_STATUS.CLIENT_VISIT && (!liveBeacon || !todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.WORKING      && (!todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.ON_BREAK     && (!todayRecord || checkedOut)) return;
+    if (newStatus === WORK_STATUS.CLIENT_VISIT && (!todayRecord || checkedOut)) return;
     if (newStatus === WORK_STATUS.ON_LEAVE     && todayRecord) return;
 
     setCurrentStatus(newStatus);
@@ -693,51 +501,85 @@ const EmployeeDashboard = () => {
     }
   };
 
-  // ── Manual checkout ──────────────────────────────────────────────────
-  const handleManualCheckout = async () => {
-    const liveBeacon     = BLEService.isBeaconInRange();
-    const onClientVisit  = currentStatus === WORK_STATUS.CLIENT_VISIT;
+  // ── Calculate late coverage info ──────────────────────────────────────
+  const coverageInfo = useMemo(() => {
+    return SettingsService.calculateCoveredEndTime(
+      todayRecord?.checkInTime,
+      profile,
+      new Date()
+    );
+  }, [todayRecord?.checkInTime, profile]);
 
-    // Client Visit exception: employee is off-site so beacon won't be detected —
-    // allow them to check out remotely. All other statuses require beacon.
-    if (!liveBeacon && !onClientVisit) {
-      Alert.alert(
-        'Beacon Required',
-        'You must be within range of the office beacon to check out.\n\nIf you are visiting a client, set your status to "Client Visit" before leaving the office.',
-      );
+  // ── Manual checkout (Only permitted if WFH is granted by Admin) ──────────
+  const handleManualCheckout = async () => {
+    if (profile?.allowWFH !== true && profile?.workFromHome !== true) {
+      Alert.alert('Permission Denied', 'Manual check-out is restricted to employees with Work From Home permission. Please scan via office biometric device.');
       return;
     }
+
+    const performCheckout = async () => {
+      // Optimistic instant state update (0ms UI latency)
+      const now = new Date();
+      if (todayRecordRef.current) {
+        const optimisticClosed = {
+          ...todayRecordRef.current,
+          checkOutTime: now.toISOString(),
+          workStatus: 'offline',
+        };
+        setTodayRecord(optimisticClosed);
+        todayRecordRef.current = optimisticClosed;
+        setCurrentStatus(WORK_STATUS.OFFLINE);
+      }
+
+      try {
+        await AttendanceService.markCheckOut(profile.id, profile);
+        const coTimeStr = formatTime(now);
+        const firstName = profile?.name?.split(' ')[0] ?? 'there';
+        Alert.alert('Checked Out', `Goodbye ${firstName}! Your checkout has been recorded at ${coTimeStr}.`);
+        NotificationService.notifyCheckOut(firstName, coTimeStr);
+        NotificationService.notifyDailySummary(firstName, liveDuration?.netWork, liveDuration?.breakTime);
+      } catch (err) {
+        console.error(err);
+        Alert.alert('Error', getSafeErrorMessage(err));
+      }
+    };
+
+    if (coverageInfo.requiresCoverage) {
+      const now = new Date();
+      const currentMins = now.getHours() * 60 + now.getMinutes();
+      const reqEndMins = coverageInfo.requiredEndHour * 60 + coverageInfo.requiredEndMinute;
+
+      if (currentMins < reqEndMins) {
+        const remainingMins = reqEndMins - currentMins;
+        const hours = Math.floor(remainingMins / 60);
+        const mins = remainingMins % 60;
+        const remainStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+
+        Alert.alert(
+          'Late Time Coverage Alert',
+          `You checked in ${coverageInfo.lateMinutes} minutes late today.\n\nYour required shift end time is ${coverageInfo.requiredEndFormatted} to complete your required daily hours (${remainStr} remaining).\n\nDo you still want to check out early?`,
+          [
+            { text: 'Stay & Work', style: 'cancel' },
+            {
+              text: 'Check Out Early',
+              style: 'destructive',
+              onPress: performCheckout,
+            },
+          ]
+        );
+        return;
+      }
+    }
+
     Alert.alert('Check Out', 'Are you sure you want to check out?', [
       { text: 'Cancel' },
       {
         text: 'Check Out',
         style: 'destructive',
-        onPress: async () => {
-          try {
-            await AttendanceService.markCheckOut(profile.id, profile);
-            await stopScan();
-            const coTimeStr = formatTime(new Date());
-            const firstName = profile?.name?.split(' ')[0] ?? 'there';
-            Alert.alert('Checked Out', `Goodbye ${firstName}! Your checkout has been recorded at ${coTimeStr}.`);
-            NotificationService.notifyCheckOut(firstName, coTimeStr);
-          } catch (err) {
-            console.error(err);
-            Alert.alert('Error', getSafeErrorMessage(err));
-          }
-        },
+        onPress: performCheckout,
       },
     ]);
   };
-
-  // ── RSSI → signal bars (0–4) ────────────────────────────────────────
-  const signalBars = lastRssi === null ? 0
-    : lastRssi >= -55 ? 4
-    : lastRssi >= -65 ? 3
-    : lastRssi >= -75 ? 2
-    : 1;
-
-  const proximityPct = lastRssi === null ? 0
-    : Math.min(100, Math.max(0, Math.round(((lastRssi + 100) / 50) * 100)));
 
   // ── Derived state ───────────────────────────────────────────────────
   const checkedIn  = !!todayRecord;
@@ -758,44 +600,43 @@ const EmployeeDashboard = () => {
       : COLORS.border;
 
   // Status chips
-  const inOffice = !!((beaconInRange || todayRecord?.wfh) && todayRecord && !checkedOut);
+  const inOffice = !!(todayRecord && !checkedOut);
 
   // On Leave chip state depends on today's leave request
   const leaveChip = (() => {
     const s = todayLeaveRequest?.status;
-    if (s === 'pending')  return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Pending', emoji: '🟡', enabled: true, disabledHint: '' };
-    if (s === 'approved') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Approved', emoji: '✅', enabled: true, disabledHint: '' };
-    if (s === 'rejected') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Rejected', emoji: '🔵', enabled: true, disabledHint: '' };
-    return               { key: WORK_STATUS.ON_LEAVE, label: 'Request Leave',  emoji: '🔵', enabled: true, disabledHint: '' };
+    if (s === 'pending')  return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Pending', emoji: '', enabled: true, disabledHint: '' };
+    if (s === 'approved') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Approved', emoji: '', enabled: true, disabledHint: '' };
+    if (s === 'rejected') return { key: WORK_STATUS.ON_LEAVE, label: 'Leave Rejected', emoji: '', enabled: true, disabledHint: '' };
+    return               { key: WORK_STATUS.ON_LEAVE, label: 'Request Leave',  emoji: '', enabled: true, disabledHint: '' };
   })();
 
   // Build a human-readable hint that explains WHY a chip is disabled and HOW to fix it
   const officeChipHint = (() => {
     if (checkedOut)            return 'Your work day is complete for today';
-    if (!scanning)             return 'Scanner not running — tap "Start Scanning" below to begin';
-    if (beaconInRange && !todayRecord) return 'You\'re in the office — attendance is being recorded, please wait a moment';
-    return 'Office beacon not found — make sure you\'re inside the building and that Bluetooth & Location are enabled on your device';
+    if (!todayRecord)          return 'You must be checked in to change status';
+    return 'Status unavailable';
   })();
 
   const statusChips = [
     {
       key: WORK_STATUS.WORKING,
       label: 'Working',
-      emoji: '🟢',
+      emoji: '',
       enabled: inOffice,
       disabledHint: officeChipHint,
     },
     {
       key: WORK_STATUS.ON_BREAK,
       label: 'On Break',
-      emoji: '🟡',
+      emoji: '',
       enabled: inOffice,
       disabledHint: officeChipHint,
     },
     {
       key: WORK_STATUS.CLIENT_VISIT,
       label: 'Client Visit',
-      emoji: '🔴',
+      emoji: '',
       enabled: inOffice,
       disabledHint: officeChipHint,
     },
@@ -1020,6 +861,14 @@ const EmployeeDashboard = () => {
                   </Text>
                 </View>
               )}
+              {coverageInfo.requiresCoverage && !checkedOut && (
+                <View style={[styles.detailRow, { backgroundColor: '#FEF3C7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, marginVertical: 2 }]}>
+                  <Text style={[styles.detailLabel, { color: '#D97706', fontWeight: '700' }]}>⏳ Required End</Text>
+                  <Text style={[styles.detailValue, { color: '#B45309', fontWeight: '800' }]}>
+                    {coverageInfo.requiredEndFormatted} ({coverageInfo.lateMinutes}m late coverage)
+                  </Text>
+                </View>
+              )}
               {liveDuration && (
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>{checkedOut ? 'Duration' : 'Time on-site'}</Text>
@@ -1029,7 +878,7 @@ const EmployeeDashboard = () => {
             </View>
           ) : (
             <Text style={styles.statusHint}>
-              Move closer to the office beacon to automatically check in.
+              Check in to see your status.
             </Text>
           )}
         </View>
@@ -1054,6 +903,25 @@ const EmployeeDashboard = () => {
             <Text style={{ fontSize: 12, color: COLORS.textMuted, textAlign: 'center', marginTop: 2 }}>
               Max allowed break: {profile?.workSchedule?.maxBreakTimeMinutes ?? 60} minutes.
             </Text>
+
+            {/* Break Category Pills */}
+            <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 12 }}>
+              {['Lunch', 'Tea', 'Personal'].map(cat => (
+                <TouchableOpacity
+                  key={cat}
+                  style={{
+                    backgroundColor: breakCategory === cat ? COLORS.warning : '#FFF',
+                    borderWidth: 1, borderColor: COLORS.warning,
+                    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16,
+                  }}
+                  onPress={() => setBreakCategory(cat)}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: breakCategory === cat ? '#FFF' : COLORS.warning }}>
+                    {cat}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </View>
         )}
 
@@ -1075,9 +943,9 @@ const EmployeeDashboard = () => {
                   : COLORS.warning,
               },
             ]}>
-              {todayLeaveRequest.status === 'approved' ? '✅  Leave Approved'
-                : todayLeaveRequest.status === 'rejected' ? '❌  Leave Not Approved'
-                : '⏳  Leave Request Pending'}
+              {todayLeaveRequest.status === 'approved' ? 'Leave Approved'
+                : todayLeaveRequest.status === 'rejected' ? 'Leave Not Approved'
+                : 'Leave Request Pending'}
             </Text>
             <Text style={styles.leaveBannerReason}>{todayLeaveRequest.reason}</Text>
             {todayLeaveRequest.adminRemark ? (
@@ -1130,7 +998,7 @@ const EmployeeDashboard = () => {
                   }}
                   activeOpacity={chip.enabled ? 0.8 : 0.4}
                 >
-                  <Text style={styles.chipEmoji}>{chip.emoji}</Text>
+                  {chip.emoji ? <Text style={styles.chipEmoji}>{chip.emoji}</Text> : null}
                   <Text style={[
                     styles.chipLabel,
                     isActive && { color: COLORS.white },
@@ -1144,81 +1012,29 @@ const EmployeeDashboard = () => {
           </View>
         </View>
 
-        {/* BLE Scan Card */}
-        <View style={styles.scanCard}>
-          <View style={styles.scanRow}>
-            <View style={[styles.scanDot, {
-              backgroundColor: scanning
-                ? (beaconInRange ? COLORS.success : COLORS.warning)
-                : COLORS.textMuted,
-            }]} />
-            <Text style={styles.scanTitle}>
-              {!scanning
-                ? 'Scanner inactive'
-                : beaconInRange
-                  ? 'Office beacon in range'
-                  : 'Scanning for beacon…'}
-            </Text>
-          </View>
 
-          {scanning && (
-            <View style={styles.signalSection}>
-              <View style={styles.signalBars}>
-                {[1, 2, 3, 4].map(i => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.bar,
-                      {
-                        height: 8 + i * 6,
-                        backgroundColor: i <= signalBars ? COLORS.primary : COLORS.border,
-                      },
-                    ]}
-                  />
-                ))}
-              </View>
-              {lastRssi !== null ? (
-                <View style={{ marginLeft: 12 }}>
-                  <Text style={styles.rssiText}>{lastRssi} dBm</Text>
-                  <Text style={styles.proximityText}>{proximityPct}% proximity</Text>
-                </View>
-              ) : (
-                <Text style={styles.noSignalText}>Not in range</Text>
-              )}
-            </View>
-          )}
-        </View>
 
-        {/* Start / Stop scanning button */}
-        <TouchableOpacity
-          style={[styles.primaryBtn, scanning && styles.dangerBtn]}
-          onPress={scanning ? stopScan : startScan}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.primaryBtnTxt}>
-            {scanning ? '■  Stop Scanning' : '▶  Start Scanning'}
-          </Text>
-        </TouchableOpacity>
 
-        {/* WFH Check-In button */}
-        {profile?.allowWFH === true && !checkedIn && (
+
+        {/* WFH Check-In button — only for WFH enabled staff */}
+        {(profile?.allowWFH === true || profile?.workFromHome === true) && !checkedIn && (
           <TouchableOpacity
             style={[styles.primaryBtn, { backgroundColor: COLORS.success || '#7ED957', marginTop: 12 }]}
             onPress={handleWFHCheckIn}
             activeOpacity={0.8}
           >
-            <Text style={styles.primaryBtnTxt}>🏠  WFH Check In</Text>
+            <Text style={styles.primaryBtnTxt}>WFH Check In</Text>
           </TouchableOpacity>
         )}
 
-        {/* Manual Check-Out button — only shown when checked in and NOT checked out */}
-        {checkedIn && !checkedOut && (
+        {/* Manual Check-Out button — ONLY shown for WFH-enabled staff when checked in */}
+        {(profile?.allowWFH === true || profile?.workFromHome === true) && checkedIn && !checkedOut && (
           <TouchableOpacity
             style={styles.checkoutBtn}
             onPress={handleManualCheckout}
             activeOpacity={0.8}
           >
-            <Text style={styles.checkoutBtnTxt}>⬆  Check Out</Text>
+            <Text style={styles.checkoutBtnTxt}>Check Out</Text>
           </TouchableOpacity>
         )}
 
@@ -1526,29 +1342,6 @@ const styles = StyleSheet.create({
   chipDisabled: { opacity: 0.45 },
   chipEmoji: { fontSize: 13 },
   chipLabel: { fontSize: 12, fontWeight: '700', color: COLORS.text },
-
-  scanCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 12,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  scanRow: { flexDirection: 'row', alignItems: 'center' },
-  scanDot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },
-  scanTitle: { fontSize: 14, fontWeight: '600', color: COLORS.text },
-
-  signalSection: { flexDirection: 'row', alignItems: 'center', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border },
-  signalBars: { flexDirection: 'row', alignItems: 'flex-end', gap: 4 },
-  bar: { width: 6, borderRadius: 3 },
-  rssiText: { fontSize: 14, fontWeight: '700', color: COLORS.primary },
-  proximityText: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
-  noSignalText: { fontSize: 13, color: COLORS.textMuted, marginLeft: 12 },
 
   primaryBtn: {
     backgroundColor: COLORS.primary,

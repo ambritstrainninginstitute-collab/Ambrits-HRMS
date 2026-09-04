@@ -34,12 +34,17 @@ jest.mock('firebase-functions/v2/database', () => ({
 
 jest.mock('firebase-functions/v2/https', () => ({
   onCall: jest.fn(() => jest.fn()),
+  onRequest: jest.fn(() => jest.fn()),
   HttpsError: class HttpsError extends Error {
     constructor(code, message) {
       super(message);
       this.code = code;
     }
   },
+}));
+
+jest.mock('firebase-functions/v2/scheduler', () => ({
+  onSchedule: jest.fn(() => jest.fn()),
 }));
 
 jest.mock('firebase-functions/v2', () => ({

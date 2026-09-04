@@ -1,170 +1,72 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import LeaveService from '../services/LeaveService';
-import ChatService from '../services/ChatService';
-
-const Icon = ({ name, active }) => {
-  const color = active ? '#FFFFFF' : 'rgba(255,255,255,0.6)';
-  switch (name) {
-    case 'dashboard': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect>
-        <rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect>
-      </svg>
-    );
-    case 'team': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle>
-        <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-      </svg>
-    );
-    case 'history':
-    case 'schedule': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line>
-        <line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line>
-      </svg>
-    );
-    case 'reports': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line>
-      </svg>
-    );
-    case 'requests': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-        <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
-      </svg>
-    );
-    case 'leave': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle>
-      </svg>
-    );
-    case 'chat': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-      </svg>
-    );
-    case 'settings': return (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="12" cy="12" r="3"></circle>
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-      </svg>
-    );
-    default: return null;
-  }
-};
-
-const EMPLOYEE_TABS = [
-  { path: '/dashboard',     icon: 'dashboard', label: 'Home' },
-  { path: '/history',       icon: 'history',   label: 'History' },
-  { path: '/leave',         icon: 'leave',     label: 'Leave' },
-  { path: '/conversations', icon: 'chat',      label: 'Chat', chatBadge: true },
-  { path: '/settings',      icon: 'settings',  label: 'Settings' },
-];
-
-const ADMIN_TABS = [
-  { path: '/admin',         icon: 'dashboard', label: 'Dashboard' },
-  { path: '/employees',     icon: 'team',      label: 'Team' },
-  { path: '/reports',       icon: 'reports',   label: 'Reports' },
-  { path: '/conversations', icon: 'chat',      label: 'Chat', chatBadge: true },
-  { path: '/settings',      icon: 'settings',  label: 'Settings' },
-];
+import './BottomNav.css';
 
 export default function BottomNav() {
-  const { profile } = useAuth();
-  const location    = useLocation();
-  const navigate    = useNavigate();
-  const [badge,     setBadge]     = useState(0);
-  const [chatBadge, setChatBadge] = useState(0);
+  const { user, profile, logout } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  // Subscribe to request badge for admin
-  useEffect(() => {
-    if (profile?.role !== 'admin') return;
-    let pending = 0, unread = 0;
-    const update = () => setBadge(pending + unread);
-    const u1 = LeaveService.subscribePendingCount((n) => { pending = n; update(); });
-    const u2 = LeaveService.subscribeUnreadAlertsCount((n) => { unread = n; update(); });
-    return () => { u1(); u2(); };
-  }, [profile?.role]);
+  if (!user) return null;
 
-  // Subscribe to unread chat count
-  useEffect(() => {
-    if (!profile?.id) return;
-    return ChatService.subscribeTotalUnreadCount(profile.id, setChatBadge);
-  }, [profile?.id]);
+  const isAdmin = profile?.role === 'admin' || user.email === 'ambritstraininghub@gmail.com' || user.email === 'ambritstrainninginstitute@gmail.com';
 
-  const tabs = profile?.role === 'admin' ? ADMIN_TABS : EMPLOYEE_TABS;
+  const SVG = {
+    Dashboard: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10Zm0 8h8v-6H3v6Zm10 0h8V11h-8v10Zm0-18v6h8V3h-8Z"/></svg>,
+    Employees: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5s-3 1.34-3 3 1.34 3 3 3Zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3Zm0 2c-2.33 0-7 1.17-7 3.5V21h14v-4.5C15 14.17 10.33 13 8 13Zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V21h6v-4.5c0-2.33-4.67-3.5-7-3.5Z"/></svg>,
+    Reports: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h2v8H3v-8Zm4-6h2v14H7V7Zm4 3h2v11h-2V10Zm4-8h2v19h-2V2Zm4 12h2v7h-2v-7Z"/></svg>,
+    Messages: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>,
+    Settings: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.02 7.02 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 1h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 7.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.13.23.39.32.6.22l2.39-.96c.51.4 1.05.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.58-.23 1.12-.54 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5Z"/></svg>,
+    Home: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8h5Z"/></svg>,
+    History: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/></svg>,
+    Logout: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z"/></svg>,
+  };
+
+  // Android app: 3 employee tabs — Home, Messages, History
+  const adminTabs = [
+    { key: '/admin', label: 'Dashboard', icon: SVG.Dashboard },
+    { key: '/employees', label: 'Employees', icon: SVG.Employees },
+    { key: '/reports', label: 'Reports', icon: SVG.Reports },
+    { key: '/conversations', label: 'Messages', icon: SVG.Messages },
+    { key: '/settings', label: 'Settings', icon: SVG.Settings },
+  ];
+
+  const employeeTabs = [
+    { key: '/dashboard', label: 'Home', icon: SVG.Home },
+    { key: '/conversations', label: 'Messages', icon: SVG.Messages },
+    { key: '/history', label: 'History', icon: SVG.History },
+    { key: '/reports', label: 'Overall Report', icon: SVG.Reports },
+    { key: '/profile', label: 'Profile', icon: <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg> },
+  ];
+
+  const tabs = isAdmin ? adminTabs : employeeTabs;
 
   return (
-    <nav style={styles.nav}>
+    <nav className="bottom-nav">
       {tabs.map((tab) => {
-        const active = location.pathname === tab.path ||
-          (tab.path !== '/' && location.pathname.startsWith(tab.path));
+        const isActive = location.pathname === tab.key ||
+          (tab.key === '/conversations' && location.pathname.startsWith('/chat'));
         return (
-          <button key={tab.path} onClick={() => navigate(tab.path)}
-            style={{ ...styles.tab, ...(active ? styles.tabActive : {}) }}>
-            <div style={{ position: 'relative', display: 'inline-flex', marginBottom: 2 }}>
-              <Icon name={tab.icon} active={active} />
-              {tab.badge && badge > 0 && (
-                <span style={styles.badge}>{badge > 9 ? '9+' : badge}</span>
-              )}
-              {tab.chatBadge && chatBadge > 0 && (
-                <span style={styles.badge}>{chatBadge > 9 ? '9+' : chatBadge}</span>
-              )}
-            </div>
-            <span style={{ ...styles.label, ...(active ? styles.labelActive : {}) }}>
-              {tab.label}
-            </span>
+          <button
+            key={tab.key}
+            className={`bottom-nav-item ${isActive ? 'active' : ''}`}
+            onClick={() => navigate(tab.key)}
+          >
+            <span className="bottom-nav-icon">{tab.icon}</span>
+            <span className="bottom-nav-label">{tab.label}</span>
           </button>
         );
       })}
+
+      <button 
+        className="desktop-logout-btn" 
+        onClick={() => { if (window.confirm('Are you sure you want to sign out?')) logout(); }}
+        data-testid="desktop-logout-btn"
+      >
+        <span className="bottom-nav-icon">{SVG.Logout}</span>
+        <span className="bottom-nav-label">Sign Out</span>
+      </button>
     </nav>
   );
 }
-
-const styles = {
-  nav: {
-    position: 'fixed',
-    bottom: 0, left: 0, right: 0,
-    height: 72,
-    background: '#004AAD',
-    display: 'flex',
-    alignItems: 'center',
-    zIndex: 200,
-    paddingBottom: 'env(safe-area-inset-bottom)',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    boxShadow: '0 -4px 20px rgba(0,74,173,0.15)',
-  },
-  tab: {
-    flex: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '2px',
-    background: 'none',
-    border: 'none',
-    cursor: 'pointer',
-    padding: '8px 2px',
-    WebkitTapHighlightColor: 'transparent',
-    minWidth: 0,
-  },
-  tabActive: {
-    opacity: 1,
-  },
-  icon:  { fontSize: '20px', lineHeight: 1 },
-  label: { fontSize: '10px', fontWeight: 700, color: 'rgba(255,255,255,0.6)', whiteSpace: 'nowrap' },
-  labelActive: { color: '#FFFFFF' },
-  badge: {
-    position: 'absolute', top: -2, right: -4,
-    background: '#FF3B30', color: '#fff',
-    borderRadius: '50%', width: 15, height: 15,
-    fontSize: 9, fontWeight: 800,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    border: '1.5px solid #004AAD',
-  },
-};

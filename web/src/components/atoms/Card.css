@@ -1,0 +1,66 @@
+.atm-card {
+  border-radius: var(--radius-lg);
+  background-color: var(--color-surface);
+  transition: all var(--transition-normal);
+  color: var(--color-text-primary);
+}
+
+/* Variants */
+.atm-card--default {
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--color-border);
+}
+
+.atm-card--elevated {
+  box-shadow: var(--shadow-md);
+  border: none;
+}
+
+.atm-card--outlined {
+  box-shadow: none;
+  border: 1px solid var(--color-border);
+}
+
+.atm-card--glass {
+  background-color: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-md);
+}
+
+/* Dark mode overrides for glass */
+[data-theme='dark'] .atm-card--glass {
+  background-color: var(--glass-bg-dark);
+  border: 1px solid var(--glass-border-dark);
+}
+
+/* Padding options */
+.atm-card--p-none {
+  padding: 0;
+}
+
+.atm-card--p-sm {
+  padding: var(--spacing-4);
+}
+
+.atm-card--p-md {
+  padding: var(--spacing-6);
+}
+
+.atm-card--p-lg {
+  padding: var(--spacing-8);
+}
+
+/* Hover effect */
+.atm-card--hoverable:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lg);
+}
+
+.atm-card--clickable {
+  cursor: pointer;
+}
+.atm-card--clickable:active {
+  transform: translateY(0);
+  box-shadow: var(--shadow-sm);
+}

@@ -1,0 +1,576 @@
+/* ── Android Employee Dashboard ── */
+.android-emp-dashboard {
+  background: #F6F5F1;
+  min-height: 100vh;
+  width: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+.emp-loading-screen {
+  padding: 60px;
+  text-align: center;
+  color: #7A7A82;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.android-emp-content {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+@media (min-width: 900px) {
+  .android-emp-content {
+    max-width: 900px;
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 20px;
+    align-items: start;
+    padding: 24px;
+  }
+}
+
+/* ── Status Card (Android) ── */
+.android-status-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  border: 1.5px solid #E8E6E1;
+  padding: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+}
+
+.status-card-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.status-icon-circle {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.status-text-wrap { flex: 1; }
+
+.status-main-title {
+  font-size: 18px;
+  font-weight: 800;
+  color: #0E0E10;
+  margin-bottom: 4px;
+}
+
+.status-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 99px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.overtime-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #EFF6FF;
+  color: #2563EB;
+  border: 1px solid #BFDBFE;
+  white-space: nowrap;
+}
+
+.status-details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid #ECEAE3;
+}
+
+.detail-item {
+  background: #F8F7F4;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+
+.detail-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #7A7A82;
+  text-transform: uppercase;
+  display: block;
+}
+
+.detail-val {
+  font-size: 17px;
+  font-weight: 900;
+  color: #0E0E10;
+  margin-top: 4px;
+  display: block;
+}
+
+.detail-val.green { color: #2BA974; }
+.detail-val.blue { color: #2463EB; }
+
+.status-hint-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748B;
+  padding: 14px;
+  border-radius: 12px;
+  background: #F8F7F4;
+  margin-top: 12px;
+  line-height: 1.5;
+}
+
+/* ── Generic Card ── */
+.android-card {
+  background: #FFFFFF;
+  border-radius: 18px;
+  border: 1.5px solid #E8E6E1;
+  padding: 18px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+}
+
+.card-header-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #7A7A82;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+/* ── Work Status Chips (Android Colored Dots) ── */
+.android-status-chips {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.android-dot-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 99px;
+  border: 1.5px solid #E8E6E1;
+  background: #FFFFFF;
+  cursor: pointer;
+  transition: all 0.2s;
+  outline: none;
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+}
+
+.android-dot-chip:hover:not(:disabled) {
+  border-color: #CBD5E1;
+  background: #F8FAFC;
+}
+
+.android-dot-chip.active {
+  border-color: #0E0E10;
+  background: #F8F7F4;
+}
+
+.android-dot-chip:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.android-dot-chip .dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.android-dot-chip .chip-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0E0E10;
+  white-space: nowrap;
+}
+
+/* ── Scanner ── */
+.scanner-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.scanner-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #94A3B8;
+}
+
+.scanner-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.btn-scan {
+  width: 100%;
+  padding: 14px 0;
+  border-radius: 14px;
+  border: none;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: all 0.2s;
+  margin-top: 8px;
+}
+
+.btn-scan.blue {
+  background: #2563EB;
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(37,99,235,0.25);
+}
+
+.btn-scan.green {
+  background: #2BA974;
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(43,169,116,0.25);
+}
+
+.btn-scan.red {
+  background: #DC2626;
+  color: #FFFFFF;
+  box-shadow: 0 4px 14px rgba(220,38,38,0.25);
+}
+
+.btn-scan:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ── Hikvision ── */
+.hik-box {
+  background: #E5F2EC;
+  border: 1px solid #BCE3D3;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.hik-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.hik-badge {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2BA974;
+  letter-spacing: 0.04em;
+}
+
+.hik-id {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0E0E10;
+  background: #FFFFFF;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #BCE3D3;
+}
+
+.hik-desc {
+  font-size: 12px;
+  color: #2BA974;
+  line-height: 1.4;
+  font-weight: 600;
+}
+
+/* ── Break Panel ── */
+.android-break-box {
+  background: #FAEBDD;
+  border: 1px solid #FCD34D;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.break-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #E8763B;
+}
+
+.break-types-row {
+  display: flex;
+  gap: 8px;
+}
+
+.break-type-btn {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: 10px;
+  border: 1px solid #E8763B;
+  background: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  color: #E8763B;
+  cursor: pointer;
+}
+
+.break-type-btn.active {
+  background: #E8763B;
+  color: #FFFFFF;
+}
+
+.btn-end-break {
+  width: 100%;
+  padding: 12px 0;
+  border-radius: 12px;
+  border: none;
+  background: #E8763B;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* ── Leave Modal ── */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(14,14,16,0.6);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+@media (min-width: 640px) {
+  .modal-overlay { align-items: center; }
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 500px;
+  background: #FFFFFF;
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  overflow: hidden;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 640px) {
+  .modal-sheet { border-radius: 24px; }
+}
+
+.modal-header {
+  padding: 18px 20px;
+  border-bottom: 1px solid #ECEAE3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #0E0E10;
+}
+
+.modal-close-btn {
+  background: none;
+  border: none;
+  font-size: 18px;
+  color: #7A7A82;
+  cursor: pointer;
+}
+
+.modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #7A7A82;
+}
+
+.pill-row {
+  display: flex;
+  gap: 8px;
+}
+
+.pill-btn {
+  flex: 1;
+  padding: 10px 0;
+  border-radius: 10px;
+  border: 1px solid #ECEAE3;
+  background: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  color: #3A3A40;
+  cursor: pointer;
+}
+
+.pill-btn.active {
+  border-color: #0E0E10;
+  background: #0E0E10;
+  color: #FFFFFF;
+}
+
+.date-row { display: flex; gap: 12px; }
+.date-col { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+
+.date-col input,
+.modal-body textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid #ECEAE3;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0E0E10;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.modal-actions { display: flex; gap: 12px; margin-top: 10px; }
+
+.btn-cancel {
+  flex: 1;
+  padding: 12px 0;
+  border-radius: 10px;
+  border: 1px solid #ECEAE3;
+  background: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  color: #7A7A82;
+  cursor: pointer;
+}
+
+.btn-submit {
+  flex: 1.5;
+  padding: 12px 0;
+  border-radius: 10px;
+  border: none;
+  background: #0E0E10;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-submit:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── Missed Checkout ── */
+.missed-checkout-card {
+  background: #FAEBDD;
+  border-radius: 18px;
+  border: 1px solid #FCD34D;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.missed-header {
+  font-size: 14px;
+  font-weight: 800;
+  color: #E8763B;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.missed-desc { font-size: 12px; color: #3A3A40; margin: 0; line-height: 1.4; }
+
+.missed-time-row { display: flex; gap: 8px; }
+
+.missed-time-row select {
+  flex: 1;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #ECEAE3;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ampm-toggle {
+  display: flex;
+  background: #EFEDE6;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.ampm-toggle button {
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  background: transparent;
+  color: #7A7A82;
+}
+
+.ampm-toggle button.active {
+  background: #E8763B;
+  color: #FFFFFF;
+}
+
+.missed-checkout-card textarea {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #ECEAE3;
+  font-size: 13px;
+  outline: none;
+  resize: none;
+  box-sizing: border-box;
+}
+
+.btn-submit-missed {
+  width: 100%;
+  padding: 11px 0;
+  border-radius: 8px;
+  border: none;
+  background: #E8763B;
+  color: #FFFFFF;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.btn-submit-missed:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import istanbul from 'vite-plugin-istanbul';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -24,6 +25,12 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [
     react(),
+    /* istanbul({
+      include: 'src/*',
+      exclude: ['node_modules', 'e2e/', 'dist/'],
+      extension: ['.js', '.jsx', '.ts', '.tsx'],
+      requireEnv: false,
+    }), */
     VitePWA({
       registerType: 'autoUpdate',
       // Exclude the FCM service worker from being replaced by Vite's SW
@@ -78,6 +85,7 @@ export default defineConfig(({ mode }) => {
   build: {
     outDir: 'dist',
     sourcemap: false,
+    chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
         manualChunks(id) {

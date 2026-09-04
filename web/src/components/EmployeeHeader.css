@@ -1,0 +1,48 @@
+/* ── Employee Greeting Bar (Android Match) ── */
+.emp-greeting-bar {
+  padding: 16px 20px 12px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.greeting-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.greeting-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  border: 2px solid;
+  flex-shrink: 0;
+}
+
+.greeting-name {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1.2;
+}
+
+.greeting-date {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+/* Desktop: greeting bar stays same but gets more padding */
+@media (min-width: 900px) {
+  .emp-greeting-bar {
+    padding: 20px 24px 16px;
+    border-bottom: none;
+  }
+}

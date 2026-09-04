@@ -1,52 +1,53 @@
 import React, { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import ToastContainer from './components/Toast';
 import BottomNav from './components/BottomNav';
-import InstallPrompt from './components/InstallPrompt';
-import AdminGuard from './components/AdminGuard';
+import ErrorBoundary from './components/ErrorBoundary';
 
-// Screens
-import LoginScreen           from './screens/auth/LoginScreen';
-import EmployeeDashboard     from './screens/employee/EmployeeDashboard';
-import HistoryScreen         from './screens/employee/HistoryScreen';
-import LeaveScreen           from './screens/employee/LeaveScreen';
-import AdminDashboard        from './screens/admin/AdminDashboard';
-import EmployeeManagement    from './screens/admin/EmployeeManagementScreen';
-import RequestsScreen        from './screens/admin/RequestsScreen';
-import ReportsScreen         from './screens/admin/ReportsScreen';
-import AdminSettingsScreen   from './screens/admin/AdminSettingsScreen';
-import EmployeeDetailScreen  from './screens/admin/EmployeeDetailScreen';
-import ConversationsScreen   from './screens/shared/ConversationsScreen';
-import ChatScreen            from './screens/shared/ChatScreen';
-import ProfileScreen         from './screens/shared/ProfileScreen';
+// Auth
+import LoginScreen from './screens/auth/LoginScreen';
 
-// Wrapper for EmployeeDetailScreen (gets employee from router state)
-function EmployeeDetailWrapper() {
-  const navigate  = useNavigate();
-  const location  = useLocation();
-  const employee  = location.state?.employee;
-  if (!employee) return <Navigate to="/employees" replace />;
-  return <EmployeeDetailScreen employee={employee} onBack={() => navigate(-1)} />;
-}
+// Admin Pages
+import AdminDashboard from './screens/admin/AdminDashboard';
+import EmployeeManagement from './screens/admin/EmployeeManagementScreen';
+import RequestsScreen from './screens/admin/RequestsScreen';
+import ReportsScreen from './screens/admin/ReportsScreen';
+import AdminSettingsScreen from './screens/admin/AdminSettingsScreen';
+import EmployeeDetailScreen from './screens/admin/EmployeeDetailScreen';
 
-// Wrapper for AdminSettingsScreen
-function AdminSettingsWrapper() {
-  const navigate = useNavigate();
-  return <AdminSettingsScreen onBack={() => navigate(-1)} />;
-}
+// Employee Pages
+import EmployeeDashboard from './screens/employee/EmployeeDashboard';
+import HistoryScreen from './screens/employee/HistoryScreen';
+import LeaveScreen from './screens/employee/LeaveScreen';
+import NotificationsScreen from './screens/employee/NotificationsScreen';
 
-// Wrapper for ReportsScreen
-function ReportsWrapper() {
-  const navigate = useNavigate();
-  return <ReportsScreen onBack={() => navigate(-1)} />;
+// Shared
+import ConversationsScreen from './screens/shared/ConversationsScreen';
+import ChatScreen from './screens/shared/ChatScreen';
+import ProfileScreen from './screens/shared/ProfileScreen';
+
+// New HRMS Modular Portal (Isolated)
+import HrmsPortal from './modules/hrms/HrmsPortal';
+
+function LoadingScreen() {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      height: '100vh', flexDirection: 'column', gap: 16,
+      background: '#F6F5F1',
+    }}>
+      <img src="/logo.jpeg" alt="Ambrits" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 16 }} />
+      <div style={{ fontSize: 18, fontWeight: 800, color: '#0E0E10', letterSpacing: -0.3 }}>Ambrits Attendance</div>
+      <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
+    </div>
+  );
 }
 
 function AppRoutes() {
   const { user, profile, loading } = useAuth();
   const location = useLocation();
 
-  // Listen for service worker navigation requests (from notification clicks)
   useEffect(() => {
     const handler = (e) => {
       if (e.data?.type === 'NAVIGATE' && e.data.url) {
@@ -57,17 +58,9 @@ function AppRoutes() {
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
   }, []);
 
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column', gap: 16, background: '#F8FAFC' }}>
-        <img src="/logo.jpeg" alt="Ambrits" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 16 }} />
-        <div style={{ fontSize: 16, fontWeight: 800, color: '#004AAD', letterSpacing: -0.3 }}>Ambrits Attendance</div>
-        <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
-      </div>
-    );
-  }
+  if (loading) return <LoadingScreen />;
 
-  if (!user || !profile) {
+  if (!user) {
     return (
       <Routes>
         <Route path="*" element={<LoginScreen />} />
@@ -75,47 +68,55 @@ function AppRoutes() {
     );
   }
 
-  const isAdmin = profile.role === 'admin';
-  const inChat  = location.pathname.startsWith('/chat/');
+  const isAdmin = profile?.role === 'admin' || user.email === 'ambritstraininghub@gmail.com' || user.email === 'ambritstrainninginstitute@gmail.com';
+  const inChat = location.pathname.startsWith('/chat/');
+
+  // ── Isolated HRMS Enterprise Portal Gateway ──
+  if (location.pathname.startsWith('/hrms')) {
+    return <HrmsPortal />;
+  }
 
   return (
-    <div style={{ 
-      minHeight: '100vh', 
-      background: 'linear-gradient(135deg, #F0F4FA 0%, #FFFFFF 100%)',
-      position: 'relative'
-    }}>
-      <div style={{ position: 'relative', zIndex: 1 }}>
-        <Routes>
-        {/* Employee routes */}
-        {!isAdmin && (
-          <>
-            <Route path="/dashboard"     element={<EmployeeDashboard />} />
-            <Route path="/history"       element={<HistoryScreen />} />
-            <Route path="/leave"         element={<LeaveScreen />} />
-          </>
-        )}
+    <div className="app-shell">
 
-        {/* Admin routes — wrapped in AdminGuard for server-side-mirrored RBAC */}
-        <Route path="/admin"           element={<AdminGuard><AdminDashboard /></AdminGuard>} />
-        <Route path="/employees"       element={<AdminGuard><EmployeeManagement /></AdminGuard>} />
-        <Route path="/requests"        element={<AdminGuard><RequestsScreen /></AdminGuard>} />
-        <Route path="/reports"         element={<AdminGuard><ReportsWrapper /></AdminGuard>} />
-        <Route path="/settings"        element={<AdminGuard><AdminSettingsWrapper /></AdminGuard>} />
-        <Route path="/employee-detail" element={<AdminGuard><EmployeeDetailWrapper /></AdminGuard>} />
-
-        {/* Shared */}
-        <Route path="/conversations"          element={<ConversationsScreen />} />
-        <Route path="/chat/:conversationId"   element={<ChatScreen />} />
-        <Route path="/profile"               element={<ProfileScreen />} />
-
-        {/* Default redirects */}
-        <Route path="/"  element={<Navigate to={isAdmin ? '/admin' : '/dashboard'} replace />} />
-        <Route path="*"  element={<Navigate to={isAdmin ? '/admin' : '/dashboard'} replace />} />
-      </Routes>
-
-      {/* Bottom nav — hidden inside chat screen */}
+      {/* Sidebar/BottomNav */}
       {!inChat && <BottomNav />}
-      <InstallPrompt />
+
+      <div className={`app-main-content ${inChat ? 'no-nav' : ''}`}>
+        <Routes>
+          {/* Admin Routes */}
+          {isAdmin && (
+            <>
+              <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/employees" element={<EmployeeManagement />} />
+              <Route path="/employee-detail" element={<EmployeeDetailScreen />} />
+              <Route path="/requests" element={<RequestsScreen />} />
+              <Route path="/reports" element={<ReportsScreen />} />
+              <Route path="/settings" element={<AdminSettingsScreen />} />
+              <Route path="/conversations" element={<ConversationsScreen />} />
+              <Route path="/chat/:conversationId" element={<ChatScreen />} />
+              <Route path="/profile" element={<ProfileScreen />} />
+            </>
+          )}
+
+          {/* Employee Routes */}
+          {!isAdmin && (
+            <>
+              <Route path="/dashboard" element={<EmployeeDashboard />} />
+              <Route path="/history" element={<HistoryScreen />} />
+              <Route path="/reports" element={<ReportsScreen />} />
+              <Route path="/leave" element={<LeaveScreen />} />
+              <Route path="/notifications" element={<NotificationsScreen />} />
+              <Route path="/conversations" element={<ConversationsScreen />} />
+              <Route path="/chat/:conversationId" element={<ChatScreen />} />
+              <Route path="/profile" element={<ProfileScreen />} />
+            </>
+          )}
+
+          {/* Default Redirects */}
+          <Route path="/" element={<Navigate to={isAdmin ? '/admin' : '/dashboard'} replace />} />
+          <Route path="*" element={<Navigate to={isAdmin ? '/admin' : '/dashboard'} replace />} />
+        </Routes>
       </div>
     </div>
   );
@@ -123,15 +124,13 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ToastContainer />
-        <AppRoutesWrapper />
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <ToastContainer />
+          <AppRoutes />
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   );
-}
-
-function AppRoutesWrapper() {
-  return <AppRoutes />;
 }

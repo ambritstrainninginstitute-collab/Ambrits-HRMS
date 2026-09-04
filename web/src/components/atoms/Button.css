@@ -1,0 +1,119 @@
+.atm-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-md);
+  font-family: var(--font-family);
+  font-weight: var(--font-weight-medium);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  white-space: nowrap;
+  position: relative;
+  overflow: hidden;
+  gap: var(--spacing-2);
+}
+
+/* Micro-animations */
+.atm-button:not(:disabled):hover {
+  transform: scale(1.02);
+}
+
+.atm-button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+/* Sizes */
+.atm-button--sm {
+  padding: var(--spacing-2) var(--spacing-3);
+  font-size: var(--font-sm);
+}
+
+.atm-button--md {
+  padding: var(--spacing-3) var(--spacing-4);
+  font-size: var(--font-base);
+}
+
+.atm-button--lg {
+  padding: var(--spacing-4) var(--spacing-6);
+  font-size: var(--font-lg);
+}
+
+/* Variants */
+.atm-button--primary {
+  background-color: var(--color-accent);
+  color: var(--color-text-light);
+  box-shadow: var(--shadow-sm);
+}
+.atm-button--primary:hover:not(:disabled) {
+  background-color: var(--color-accent-hover);
+  box-shadow: var(--shadow-md);
+}
+
+.atm-button--secondary {
+  background-color: var(--color-primary);
+  color: var(--color-text-light);
+}
+.atm-button--secondary:hover:not(:disabled) {
+  background-color: #1E293B;
+}
+
+.atm-button--success {
+  background-color: var(--color-success);
+  color: var(--color-text-light);
+}
+.atm-button--success:hover:not(:disabled) {
+  background-color: #059669;
+}
+
+.atm-button--danger {
+  background-color: var(--color-error);
+  color: var(--color-text-light);
+}
+.atm-button--danger:hover:not(:disabled) {
+  background-color: #DC2626;
+}
+
+.atm-button--outline {
+  background-color: transparent;
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent);
+}
+.atm-button--outline:hover:not(:disabled) {
+  background-color: rgba(59, 130, 246, 0.1);
+}
+
+.atm-button--ghost {
+  background-color: transparent;
+  color: var(--color-text-secondary);
+}
+.atm-button--ghost:hover:not(:disabled) {
+  background-color: var(--color-border);
+  color: var(--color-text-primary);
+}
+
+/* States */
+.atm-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.atm-button--loading {
+  cursor: wait;
+}
+
+.atm-button--full-width {
+  width: 100%;
+}
+
+.atm-button__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.atm-button__spinner-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

@@ -1,0 +1,36 @@
+.atm-status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.atm-status-dot--online {
+  background-color: var(--color-success);
+  animation: pulse-success 2s infinite;
+}
+
+.atm-status-dot--offline {
+  background-color: var(--color-text-muted);
+}
+
+.atm-status-dot--break {
+  background-color: var(--color-warning);
+  animation: pulse-warning 2s infinite;
+}
+
+.atm-status-dot--leave {
+  background-color: var(--color-error);
+}
+
+@keyframes pulse-success {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+
+@keyframes pulse-warning {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+  70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}

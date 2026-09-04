@@ -52,6 +52,51 @@ class LeaveService {
   }
 
   /**
+   * Apply for leave (convenience object wrapper for LeaveScreen)
+   */
+  async applyLeave({ userId, userName, leaveType, durationType, halfDayPeriod, startDate, endDate, reason }) {
+    return this.submitRequest(
+      userId,
+      userName,
+      durationType,
+      halfDayPeriod,
+      startDate,
+      endDate,
+      leaveType,
+      reason,
+    );
+  }
+
+  /**
+   * Real-time subscription to current employee's leave requests
+   */
+  subscribeToMyRequests(employeeId, callback) {
+    if (!employeeId) {
+      callback([]);
+      return () => {};
+    }
+    return firestore()
+      .collection('leaveRequests')
+      .where('employeeId', '==', employeeId)
+      .limit(60)
+      .onSnapshot(
+        snap => {
+          const list = (snap?.docs ?? []).map(d => ({ id: d.id, ...d.data() }));
+          list.sort((a, b) => {
+            const aT = a.createdAt?.toMillis?.() ?? (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+            const bT = b.createdAt?.toMillis?.() ?? (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+            return bT - aT;
+          });
+          callback(list);
+        },
+        err => {
+          console.warn('[LeaveService] subscribeToMyRequests error:', err);
+          callback([]);
+        }
+      );
+  }
+
+  /**
    * Submit a new leave request and create an admin alert.
    * Returns the new document ID.
    */

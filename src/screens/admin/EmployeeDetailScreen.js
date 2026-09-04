@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { BarChart } from 'react-native-gifted-charts';
 
+import { subDays } from 'date-fns';
+import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
 import LeaveService from '../../services/LeaveService';
@@ -38,6 +40,7 @@ import {
   statusBgColor as getStatusBgColor,
   getInitials,
 } from '../../utils/helpers';
+import AttendanceCalendar from '../../components/AttendanceCalendar';
 import { getSafeErrorMessage } from '../../utils/errorHelpers';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -385,6 +388,8 @@ const DEFAULT_SCHEDULE = {
 function pad(n) { return String(n).padStart(2, '0'); }
 function fmtScheduleTime(h, m) { return `${pad(h)}:${pad(m)}`; }
 
+const DAYS_KEYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
 const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, onSave }) => {
   const merged = { ...DEFAULT_SCHEDULE, ...globalSettings, ...(currentSchedule?.useCustomSchedule ? currentSchedule : {}) };
 
@@ -395,8 +400,24 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
   const [endM,       setEndM]       = useState(merged.endMinute);
   const [grace,      setGrace]      = useState(merged.lateGraceMinutes);
   const [minHours,   setMinHours]   = useState(merged.minWorkHours);
+  const [salaryDay,  setSalaryDay]  = useState(currentSchedule?.salaryDay ?? 10);
+  const [weeklySchedule, setWeeklySchedule] = useState(() => {
+    const ws = currentSchedule?.weeklySchedule || {};
+    const initial = {};
+    DAYS_KEYS.forEach(d => {
+      initial[d] = {
+        startHour: ws[d]?.startHour ?? merged.startHour,
+        startMinute: ws[d]?.startMinute ?? merged.startMinute,
+        endHour: ws[d]?.endHour ?? merged.endHour,
+        endMinute: ws[d]?.endMinute ?? merged.endMinute,
+        isOff: ws[d]?.isOff ?? (d === 'sunday'),
+      };
+    });
+    return initial;
+  });
+
   const [saving,     setSaving]     = useState(false);
-  const [pickerTarget, setPickerTarget] = useState(null); // 'start' | 'end' | null
+  const [pickerTarget, setPickerTarget] = useState(null); // { day, type: 'start' | 'end' } | null
 
   useEffect(() => {
     if (visible) {
@@ -408,15 +429,36 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
       setEndM(m2.endMinute);
       setGrace(m2.lateGraceMinutes);
       setMinHours(m2.minWorkHours);
+      setSalaryDay(currentSchedule?.salaryDay ?? 10);
+
+      const ws = currentSchedule?.weeklySchedule || {};
+      const nextWs = {};
+      DAYS_KEYS.forEach(d => {
+        nextWs[d] = {
+          startHour: ws[d]?.startHour ?? m2.startHour,
+          startMinute: ws[d]?.startMinute ?? m2.startMinute,
+          endHour: ws[d]?.endHour ?? m2.endHour,
+          endMinute: ws[d]?.endMinute ?? m2.endMinute,
+          isOff: ws[d]?.isOff ?? (d === 'sunday'),
+        };
+      });
+      setWeeklySchedule(nextWs);
     }
   }, [visible, currentSchedule, globalSettings]);
 
-  const handleSave = async () => {
-    if (startH * 60 + startM >= endH * 60 + endM) {
-      Alert.alert('Invalid Schedule', 'Start time must be strictly before end time.');
-      return;
-    }
+  const handleCopyMonday = () => {
+    const mon = weeklySchedule.monday;
+    if (!mon) return;
+    setWeeklySchedule(prev => {
+      const next = { ...prev };
+      ['tuesday', 'wednesday', 'thursday', 'friday'].forEach(d => {
+        next[d] = { ...mon };
+      });
+      return next;
+    });
+  };
 
+  const handleSave = async () => {
     setSaving(true);
     try {
       await onSave({
@@ -425,6 +467,8 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
         endHour: endH,   endMinute: endM,
         lateGraceMinutes: grace,
         minWorkHours: minHours,
+        salaryDay,
+        weeklySchedule,
       });
       onClose();
     } catch (err) {
@@ -447,21 +491,19 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
         <TouchableOpacity style={wsStyles.overlay} activeOpacity={1} onPress={onClose}>
           <TouchableOpacity style={wsStyles.sheet} activeOpacity={1} onPress={() => {}}>
             <View style={wsStyles.header}>
-              <Text style={wsStyles.title}>Work Schedule</Text>
+              <Text style={wsStyles.title}>Work Schedule & Shift Rules</Text>
               <TouchableOpacity onPress={onClose} style={wsStyles.closeBtn}>
                 <Text style={wsStyles.closeTxt}>✕</Text>
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              {/* Global fallback note */}
               <View style={wsStyles.noteBox}>
                 <Text style={wsStyles.noteTxt}>
-                  When disabled, this employee uses the global office hours set in Admin Settings.
+                  When disabled, this employee uses global office timings set in Admin Settings.
                 </Text>
               </View>
 
-              {/* Toggle */}
               <TouchableOpacity
                 style={wsStyles.toggleRow}
                 onPress={() => setUseCustom(v => !v)}
@@ -470,7 +512,7 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
                 <View style={wsStyles.toggleInfo}>
                   <Text style={wsStyles.toggleLabel}>Custom Schedule</Text>
                   <Text style={wsStyles.toggleSub}>
-                    {useCustom ? 'Using individual timings below' : 'Using global office timings'}
+                    {useCustom ? 'Using day-wise weekly shift schedule below' : 'Using global office timings'}
                   </Text>
                 </View>
                 <View style={[wsStyles.togglePill, useCustom && wsStyles.togglePillOn]}>
@@ -480,31 +522,58 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
 
               {useCustom && (
                 <View style={wsStyles.customContainer}>
-                  {/* Shift Time Rows */}
-                  <View style={wsStyles.timeRowGrid}>
-                    <TouchableOpacity
-                      style={wsStyles.timeCard}
-                      onPress={() => setPickerTarget('start')}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={wsStyles.timeCardLabel}>SHIFT START</Text>
-                      <Text style={wsStyles.timeCardValue}>{fmtDisplay(startH, startM)}</Text>
-                      <Text style={wsStyles.timeCardHint}>Tap to edit</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={wsStyles.timeCard}
-                      onPress={() => setPickerTarget('end')}
-                      activeOpacity={0.75}
-                    >
-                      <Text style={wsStyles.timeCardLabel}>SHIFT END</Text>
-                      <Text style={wsStyles.timeCardValue}>{fmtDisplay(endH, endM)}</Text>
-                      <Text style={wsStyles.timeCardHint}>Tap to edit</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                    <Text style={wsStyles.sectionLabel}>Weekly Day-Wise Shifts</Text>
+                    <TouchableOpacity onPress={handleCopyMonday} style={{ backgroundColor: '#E0F2FE', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#0284C7' }}>Copy Mon to Tue–Fri</Text>
                     </TouchableOpacity>
                   </View>
 
+                  {/* Day-by-day rows */}
+                  {DAYS_KEYS.map(dayKey => {
+                    const dayConf = weeklySchedule[dayKey] || {};
+                    const isOff = dayConf.isOff;
+                    const dayCap = dayKey.charAt(0).toUpperCase() + dayKey.slice(1);
+
+                    return (
+                      <View key={dayKey} style={{ backgroundColor: '#F8FAFC', padding: 12, borderRadius: 12, marginBottom: 8, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={{ fontSize: 14, fontWeight: '700', color: '#0F172A', width: 90 }}>{dayCap}</Text>
+                          
+                          {isOff ? (
+                            <View style={{ flex: 1, backgroundColor: '#F1F5F9', paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, marginHorizontal: 8 }}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#64748B', textAlign: 'center' }}>OFF DAY / HOLIDAY</Text>
+                            </View>
+                          ) : (
+                            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginHorizontal: 4 }}>
+                              <TouchableOpacity onPress={() => setPickerTarget({ day: dayKey, type: 'start' })} style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>In: {fmtDisplay(dayConf.startHour, dayConf.startMinute)}</Text>
+                              </TouchableOpacity>
+                              <Text style={{ fontSize: 12, color: '#94A3B8' }}>–</Text>
+                              <TouchableOpacity onPress={() => setPickerTarget({ day: dayKey, type: 'end' })} style={{ backgroundColor: '#FFF', borderWidth: 1, borderColor: '#CBD5E1', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Out: {fmtDisplay(dayConf.endHour, dayConf.endMinute)}</Text>
+                              </TouchableOpacity>
+                            </View>
+                          )}
+
+                          <TouchableOpacity
+                            onPress={() => {
+                              setWeeklySchedule(prev => ({
+                                ...prev,
+                                [dayKey]: { ...prev[dayKey], isOff: !isOff }
+                              }));
+                            }}
+                            style={{ backgroundColor: isOff ? '#FEE2E2' : '#DCFCE7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 }}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: isOff ? '#B91C1C' : '#15803D' }}>{isOff ? 'OFF' : 'WORK'}</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    );
+                  })}
+
                   {/* Grace period */}
-                  <Text style={wsStyles.sectionLabel}>Late Grace Period</Text>
+                  <Text style={[wsStyles.sectionLabel, { marginTop: 12 }]}>Late Grace Period</Text>
                   <View style={wsStyles.chipRow}>
                     {GRACE_OPTIONS.map(g => (
                       <TouchableOpacity
@@ -537,18 +606,28 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
                 </View>
               )}
 
-              <TimePickerModal
-                visible={pickerTarget !== null}
-                title={pickerTarget === 'start' ? 'Shift Start' : 'Shift End'}
-                hour24={pickerTarget === 'start' ? startH : endH}
-                minute={pickerTarget === 'start' ? startM : endM}
-                onConfirm={(h, m) => {
-                  if (pickerTarget === 'start') { setStartH(h); setStartM(m); }
-                  else { setEndH(h); setEndM(m); }
-                  setPickerTarget(null);
-                }}
-                onCancel={() => setPickerTarget(null)}
-              />
+              {pickerTarget && (
+                <TimePickerModal
+                  visible={true}
+                  title={`${pickerTarget.day.toUpperCase()} ${pickerTarget.type.toUpperCase()}`}
+                  hour24={weeklySchedule[pickerTarget.day]?.[pickerTarget.type === 'start' ? 'startHour' : 'endHour'] ?? 9}
+                  minute={weeklySchedule[pickerTarget.day]?.[pickerTarget.type === 'start' ? 'startMinute' : 'endMinute'] ?? 0}
+                  onConfirm={(h, m) => {
+                    const d = pickerTarget.day;
+                    const t = pickerTarget.type;
+                    setWeeklySchedule(prev => ({
+                      ...prev,
+                      [d]: {
+                        ...prev[d],
+                        [t === 'start' ? 'startHour' : 'endHour']: h,
+                        [t === 'start' ? 'startMinute' : 'endMinute']: m,
+                      }
+                    }));
+                    setPickerTarget(null);
+                  }}
+                  onCancel={() => setPickerTarget(null)}
+                />
+              )}
 
               <TouchableOpacity
                 style={[wsStyles.saveBtn, saving && { opacity: 0.7 }]}
@@ -557,7 +636,7 @@ const WorkScheduleModal = ({ visible, currentSchedule, globalSettings, onClose, 
               >
                 {saving
                   ? <ActivityIndicator color={COLORS.white} />
-                  : <Text style={wsStyles.saveBtnTxt}>Save Schedule</Text>
+                  : <Text style={wsStyles.saveBtnTxt}>Save Work Schedule</Text>
                 }
               </TouchableOpacity>
               <TouchableOpacity style={wsStyles.cancelLink} onPress={onClose}>
@@ -736,6 +815,25 @@ const EditProfileModal = ({ visible, employee, onClose, onSave }) => {
                 onChangeText={setDept}
               />
 
+              {/* Interactive Department Quick Picker */}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4, marginBottom: 16 }}>
+                {['Engineering', 'Design', 'Sales', 'Marketing', 'HR', 'Finance', 'Operations'].map(d => (
+                  <TouchableOpacity
+                    key={d}
+                    style={{
+                      paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12,
+                      backgroundColor: dept === d ? '#004AAD' : '#F1F5F9',
+                      borderWidth: 1, borderColor: dept === d ? '#004AAD' : '#CBD5E1',
+                    }}
+                    onPress={() => setDept(d)}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: dept === d ? '#FFF' : '#475569' }}>
+                      {dept === d ? `✓ ${d}` : `+ ${d}`}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <TouchableOpacity
                 style={[styles.saveProfileBtn, loading && { opacity: 0.7 }]}
                 onPress={handleSave}
@@ -775,17 +873,51 @@ const EmployeeDetailScreen = () => {
   }, [isAdmin, isAuthLoading, navigation]);
 
   const [employeeProfile, setEmployeeProfile] = useState(employeeData);
-  const [records, setRecords]       = useState([]);
+  const [records, setRecords]       = useState(() => {
+    const cached = AttendanceService._historyCache?.get(employeeId)?.records;
+    return cached || [];
+  });
   const [leaves, setLeaves]         = useState([]);
-  const [loading, setLoading]       = useState(true);
+  const [loading, setLoading]       = useState(() => {
+    const cached = AttendanceService._historyCache?.get(employeeId)?.records;
+    return cached && cached.length > 0 ? false : true;
+  });
   const [expandedId, setExpandedId] = useState(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const detailsAnim = useRef(new Animated.Value(0)).current;
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [scheduleModalVisible, setScheduleModalVisible] = useState(false);
   const [globalSettings, setGlobalSettings] = useState(null);
   const flatListRef = useRef(null);
   const scrolledToDateRef = useRef(null); // track which date we scrolled to
+
+  const handleExportEmployee = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const now = new Date();
+      const startDate = subDays(now, 30);
+      const endDate = now;
+
+      await exportAttendanceWorkbook({
+        startDate,
+        endDate,
+        employeeStats: [{
+          emp: { id: employeeId, name: employeeName, ...employeeProfile },
+          records: records.map(r => ({ ...r, dateKey: r.date || r.dateKey }))
+        }],
+        filterLabel: employeeProfile?.department || 'Individual Staff',
+        selectedEmployeeName: employeeName
+      });
+    } catch (err) {
+      if (err?.message !== 'User did not share' && !err?.message?.includes('dismissed')) {
+        Alert.alert('Export Failed', err?.message ?? 'Could not export employee report.');
+      }
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // ── Admin missed-checkout verification ───────────────────────────────
   const [verifyTarget, setVerifyTarget]   = useState(null); // { item, dateKey, recordId }
@@ -795,6 +927,103 @@ const EmployeeDetailScreen = () => {
   const [rejectMinute, setRejectMinute]   = useState(0);
   const [rejectAmPm,   setRejectAmPm]     = useState('PM');
   const [verifying,    setVerifying]      = useState(false);
+  const [breakdownModal, setBreakdownModal] = useState(null); // { title, type, empName, items }
+
+  const openBreakdownModal = (type) => {
+    let items = [];
+    let title = '';
+
+    if (type === 'present') {
+      title = 'Present Days Breakdown';
+      items = records.filter(r => (r?.status || '').toLowerCase() === 'present' || (r?.status || '').toLowerCase() === 'late').map(r => {
+        const inD = r.checkInTime?.toDate ? r.checkInTime.toDate() : (r.checkInTime ? new Date(r.checkInTime) : null);
+        const outD = r.checkOutTime?.toDate ? r.checkOutTime.toDate() : (r.checkOutTime ? new Date(r.checkOutTime) : null);
+        let lateMins = 0;
+        if (inD && !isNaN(inD.getTime())) {
+          const startH = globalSettings?.startHour ?? 9;
+          const startM = globalSettings?.startMinute ?? 0;
+          const checkInMins = inD.getHours() * 60 + inD.getMinutes();
+          lateMins = Math.max(0, checkInMins - (startH * 60 + startM));
+        }
+        return {
+          dateKey: r.date,
+          checkInTime: inD,
+          checkOutTime: outD,
+          status: r.status,
+          lateMins,
+          shiftBounds: `${String(globalSettings?.startHour ?? 9).padStart(2, '0')}:${String(globalSettings?.startMinute ?? 0).padStart(2, '0')} - ${String(globalSettings?.endHour ?? 18).padStart(2, '0')}:${String(globalSettings?.endMinute ?? 0).padStart(2, '0')}`
+        };
+      });
+    } else if (type === 'late') {
+      title = 'Late Arrivals Breakdown';
+      items = records.filter(r => (r?.status || '').toLowerCase() === 'late').map(r => {
+        const inD = r.checkInTime?.toDate ? r.checkInTime.toDate() : (r.checkInTime ? new Date(r.checkInTime) : null);
+        const outD = r.checkOutTime?.toDate ? r.checkOutTime.toDate() : (r.checkOutTime ? new Date(r.checkOutTime) : null);
+        let lateMins = 0;
+        if (inD && !isNaN(inD.getTime())) {
+          const startH = globalSettings?.startHour ?? 9;
+          const startM = globalSettings?.startMinute ?? 0;
+          const checkInMins = inD.getHours() * 60 + inD.getMinutes();
+          lateMins = Math.max(0, checkInMins - (startH * 60 + startM));
+        }
+        return {
+          dateKey: r.date,
+          checkInTime: inD,
+          checkOutTime: outD,
+          status: 'late',
+          lateMins,
+          shiftBounds: `${String(globalSettings?.startHour ?? 9).padStart(2, '0')}:${String(globalSettings?.startMinute ?? 0).padStart(2, '0')} - ${String(globalSettings?.endHour ?? 18).padStart(2, '0')}:${String(globalSettings?.endMinute ?? 0).padStart(2, '0')}`
+        };
+      });
+    } else if (type === 'leave') {
+      title = 'Approved Leaves Breakdown';
+      items = leaves.map(l => ({
+        dateKey: `${l.startDate || l.date}${l.endDate && l.endDate !== l.startDate ? ` to ${l.endDate}` : ''}`,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'on_leave',
+        lateMins: 0,
+        shiftBounds: `${l.daysRequested || 1} day(s) · ${l.reason || 'Approved Leave'}`
+      }));
+    } else if (type === 'absent') {
+      title = 'Absences Breakdown (Last 30 Days)';
+      const today = new Date();
+      const SYSTEM_START = new Date('2026-07-27');
+      const empCreated = employeeProfile?.createdAt?.toDate ? employeeProfile.createdAt.toDate() : (employeeProfile?.createdAt ? new Date(employeeProfile.createdAt) : SYSTEM_START);
+      const attendanceStart = empCreated > SYSTEM_START ? empCreated : SYSTEM_START;
+      
+      for (let i = 0; i < 30; i++) {
+        const d = new Date();
+        d.setDate(today.getDate() - i);
+        if (d.getDay() === 0 || d.getDay() === 6) continue;
+        if (d < attendanceStart) continue;
+        const dateStr = d.toISOString().slice(0, 10);
+        const hasRec = records.some(r => r.date === dateStr && (r.status === 'present' || r.status === 'late'));
+        if (hasRec) continue;
+        const isOnLeave = leaves.some(l => {
+          const start = l.startDate ?? l.date;
+          const end = l.endDate ?? l.date ?? l.startDate;
+          return start && end && dateStr >= start && dateStr <= end;
+        });
+        if (isOnLeave) continue;
+        items.push({
+          dateKey: dateStr,
+          checkInTime: null,
+          checkOutTime: null,
+          status: 'absent',
+          lateMins: 0,
+          shiftBounds: 'Scheduled Working Day'
+        });
+      }
+    }
+
+    setBreakdownModal({
+      title,
+      type,
+      empName: employeeName || 'Employee',
+      items
+    });
+  };
 
   useEffect(() => {
     Animated.timing(detailsAnim, {
@@ -905,15 +1134,22 @@ const EmployeeDetailScreen = () => {
     // Leaves calculation
     const leavesCount = leaves.reduce((sum, l) => sum + (l.daysRequested || 0), 0);
     
-    // Absent calculation: check last 30 calendar days
+    // Absent calculation: check last 30 calendar days (only from employee start date)
     let absentCount = 0;
     let workingDaysCount = 0;
     const today = new Date();
+    // Attendance tracking start: employee createdAt or system go-live, whichever is later
+    const SYSTEM_START = new Date('2026-07-27');
+    const empCreated = employeeProfile?.createdAt?.toDate ? employeeProfile.createdAt.toDate() : (employeeProfile?.createdAt ? new Date(employeeProfile.createdAt) : SYSTEM_START);
+    const attendanceStart = empCreated > SYSTEM_START ? empCreated : SYSTEM_START;
+    
     for (let i = 0; i < 30; i++) {
       const d = new Date();
       d.setDate(today.getDate() - i);
       // Skip weekends
       if (d.getDay() === 0 || d.getDay() === 6) continue;
+      // Skip dates before attendance tracking started
+      if (d < attendanceStart) continue;
       
       workingDaysCount++;
       const dateStr = d.toISOString().slice(0, 10);
@@ -1002,9 +1238,36 @@ const EmployeeDetailScreen = () => {
   };
 
   const handleUpdateSchedule = async (schedule) => {
-    await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({ workSchedule: schedule });
+    const nowIso = new Date().toISOString();
+    const currentSched = employeeProfile?.workSchedule || {};
+    const historyEntry = currentSched.useCustomSchedule ? {
+      effectiveFrom: currentSched.effectiveFrom || employeeProfile?.createdAt?.toDate?.().toISOString() || '2026-07-27T00:00:00.000Z',
+      effectiveUntil: nowIso,
+      weeklySchedule: currentSched.weeklySchedule || {},
+      useCustomSchedule: true,
+      lateGraceMinutes: currentSched.lateGraceMinutes ?? 15,
+      minWorkHours: currentSched.minWorkHours ?? 8,
+    } : null;
+
+    const existingHistory = Array.isArray(currentSched.scheduleHistory) ? currentSched.scheduleHistory : [];
+    const updatedHistory = historyEntry ? [...existingHistory, historyEntry] : existingHistory;
+
+    const updatedSchedule = {
+      ...schedule,
+      effectiveFrom: nowIso,
+      updatedAt: nowIso,
+      scheduleHistory: updatedHistory,
+    };
+
+    const targetDocId = employeeId || employeeProfile?.id || employeeData?.id;
+    if (!targetDocId) {
+      throw new Error('Employee ID missing. Cannot save schedule.');
+    }
+
+    await firestore().collection(COLLECTIONS.USERS).doc(targetDocId).update({ workSchedule: updatedSchedule });
+    setEmployeeProfile(prev => ({ ...prev, workSchedule: updatedSchedule }));
     Alert.alert('Saved', schedule.useCustomSchedule
-      ? 'Custom work schedule applied.'
+      ? 'Custom work schedule applied (effective from now).'
       : 'Reverted to global office hours.');
   };
 
@@ -1504,6 +1767,39 @@ const EmployeeDetailScreen = () => {
                     </View>
                   )}
 
+                  {/* Cover Late Time (Admin only) */}
+                  {isAdmin && employeeProfile?.role !== ROLES.ADMIN && (
+                    <View style={[styles.detailSection, { marginTop: 12 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.sectionHeading}>Cover Late Time</Text>
+                          <Text style={{ fontSize: 13, color: COLORS.textSecondary, marginTop: 4 }}>
+                            {employeeProfile?.coverLateTime
+                              ? 'Late arrival time added to shift end'
+                              : 'No late compensation — standard shift end'}
+                          </Text>
+                        </View>
+                        <Switch
+                          value={employeeProfile?.coverLateTime === true}
+                          onValueChange={async (val) => {
+                            try {
+                              await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                coverLateTime: val
+                              });
+                              setEmployeeProfile(prev => ({ ...prev, coverLateTime: val }));
+                              Alert.alert('Updated', `Late time coverage ${val ? 'enabled' : 'disabled'} for ${employeeProfile?.name || 'employee'}`);
+                            } catch (err) {
+                              console.error(err);
+                              Alert.alert('Error', getSafeErrorMessage(err));
+                            }
+                          }}
+                          trackColor={{ false: '#CBD5E1', true: '#FCD34D' }}
+                          thumbColor={employeeProfile?.coverLateTime ? '#D97706' : '#64748B'}
+                        />
+                      </View>
+                    </View>
+                  )}
+
                   {/* Device Control (Admin only) */}
                   {isAdmin && employeeProfile?.role !== ROLES.ADMIN && (
                     <View style={[styles.detailSection, { marginTop: 12 }]}>
@@ -1547,6 +1843,177 @@ const EmployeeDetailScreen = () => {
                       </View>
                     </View>
                   )}
+
+                  {/* Notification Control (Admin only) */}
+                  {isAdmin && employeeProfile?.role !== ROLES.ADMIN && (
+                    <View style={[styles.detailSection, { marginTop: 12 }]}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <View style={{ flex: 1, paddingRight: 10 }}>
+                          <Text style={styles.sectionHeading}>Employee Notifications</Text>
+                          <Text style={{ fontSize: 13, color: COLORS.textSecondary, marginTop: 4 }}>
+                            Configure push alerts & reminders for this employee
+                          </Text>
+                        </View>
+                        <Switch
+                          value={employeeProfile?.notificationSettings?.enabled !== false}
+                          onValueChange={async (val) => {
+                            try {
+                              const updated = {
+                                ...(employeeProfile?.notificationSettings || {}),
+                                enabled: val,
+                                shiftReminder: employeeProfile?.notificationSettings?.shiftReminder !== false,
+                                shiftReminderMinutes: employeeProfile?.notificationSettings?.shiftReminderMinutes || 10,
+                                lateAlert: employeeProfile?.notificationSettings?.lateAlert !== false,
+                                dailyWorkSummary: employeeProfile?.notificationSettings?.dailyWorkSummary !== false,
+                              };
+                              await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                notificationSettings: updated,
+                              });
+                              setEmployeeProfile(prev => ({ ...prev, notificationSettings: updated }));
+                            } catch (err) {
+                              console.error(err);
+                              Alert.alert('Error', getSafeErrorMessage(err));
+                            }
+                          }}
+                          trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                          thumbColor={employeeProfile?.notificationSettings?.enabled !== false ? COLORS.primary : '#64748B'}
+                        />
+                      </View>
+
+                      {employeeProfile?.notificationSettings?.enabled !== false && (
+                        <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+                          {/* 1. Shift Reminder */}
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                            <View style={{ flex: 1, paddingRight: 8 }}>
+                              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.text }}>Upcoming Shift Reminder</Text>
+                              <Text style={{ fontSize: 11, color: COLORS.textMuted }}>Alerts employee to reach office before shift start</Text>
+                            </View>
+                            <Switch
+                              value={employeeProfile?.notificationSettings?.shiftReminder !== false}
+                              onValueChange={async (val) => {
+                                try {
+                                  const updated = {
+                                    ...(employeeProfile?.notificationSettings || {}),
+                                    enabled: true,
+                                    shiftReminder: val,
+                                    shiftReminderMinutes: employeeProfile?.notificationSettings?.shiftReminderMinutes || 10,
+                                  };
+                                  await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                    notificationSettings: updated,
+                                  });
+                                  setEmployeeProfile(prev => ({ ...prev, notificationSettings: updated }));
+                                } catch (err) {
+                                  Alert.alert('Error', getSafeErrorMessage(err));
+                                }
+                              }}
+                              trackColor={{ false: '#CBD5E1', true: '#86EFAC' }}
+                              thumbColor={employeeProfile?.notificationSettings?.shiftReminder !== false ? '#15803D' : '#64748B'}
+                            />
+                          </View>
+
+                          {/* Reminder time pills if enabled */}
+                          {employeeProfile?.notificationSettings?.shiftReminder !== false && (
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14, marginLeft: 4 }}>
+                              <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginRight: 4 }}>Remind:</Text>
+                              {[5, 10, 15, 30].map(mins => {
+                                const currentMins = employeeProfile?.notificationSettings?.shiftReminderMinutes || 10;
+                                const isSel = currentMins === mins;
+                                return (
+                                  <TouchableOpacity
+                                    key={mins}
+                                    onPress={async () => {
+                                      try {
+                                        const updated = {
+                                          ...(employeeProfile?.notificationSettings || {}),
+                                          enabled: true,
+                                          shiftReminder: true,
+                                          shiftReminderMinutes: mins,
+                                        };
+                                        await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                          notificationSettings: updated,
+                                        });
+                                        setEmployeeProfile(prev => ({ ...prev, notificationSettings: updated }));
+                                      } catch (err) {
+                                        Alert.alert('Error', getSafeErrorMessage(err));
+                                      }
+                                    }}
+                                    style={{
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 4,
+                                      borderRadius: 12,
+                                      backgroundColor: isSel ? COLORS.primary : '#F1F5F9',
+                                      borderWidth: 1,
+                                      borderColor: isSel ? COLORS.primary : '#CBD5E1',
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 11, fontWeight: '700', color: isSel ? '#FFF' : COLORS.textSecondary }}>
+                                      {mins} min
+                                    </Text>
+                                  </TouchableOpacity>
+                                );
+                              })}
+                            </View>
+                          )}
+
+                          {/* 2. Late Arrival Notice */}
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                            <View style={{ flex: 1, paddingRight: 8 }}>
+                              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.text }}>Late Arrival Notice</Text>
+                              <Text style={{ fontSize: 11, color: COLORS.textMuted }}>Alerts employee when punched in past grace period</Text>
+                            </View>
+                            <Switch
+                              value={employeeProfile?.notificationSettings?.lateAlert !== false}
+                              onValueChange={async (val) => {
+                                try {
+                                  const updated = {
+                                    ...(employeeProfile?.notificationSettings || {}),
+                                    enabled: true,
+                                    lateAlert: val,
+                                  };
+                                  await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                    notificationSettings: updated,
+                                  });
+                                  setEmployeeProfile(prev => ({ ...prev, notificationSettings: updated }));
+                                } catch (err) {
+                                  Alert.alert('Error', getSafeErrorMessage(err));
+                                }
+                              }}
+                              trackColor={{ false: '#CBD5E1', true: '#FDE68A' }}
+                              thumbColor={employeeProfile?.notificationSettings?.lateAlert !== false ? '#D97706' : '#64748B'}
+                            />
+                          </View>
+
+                          {/* 3. Daily Work Summary on Checkout */}
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                            <View style={{ flex: 1, paddingRight: 8 }}>
+                              <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.text }}>Daily Work Summary</Text>
+                              <Text style={{ fontSize: 11, color: COLORS.textMuted }}>Sends total working hours notification on checkout</Text>
+                            </View>
+                            <Switch
+                              value={employeeProfile?.notificationSettings?.dailyWorkSummary !== false}
+                              onValueChange={async (val) => {
+                                try {
+                                  const updated = {
+                                    ...(employeeProfile?.notificationSettings || {}),
+                                    enabled: true,
+                                    dailyWorkSummary: val,
+                                  };
+                                  await firestore().collection(COLLECTIONS.USERS).doc(employeeId).update({
+                                    notificationSettings: updated,
+                                  });
+                                  setEmployeeProfile(prev => ({ ...prev, notificationSettings: updated }));
+                                } catch (err) {
+                                  Alert.alert('Error', getSafeErrorMessage(err));
+                                }
+                              }}
+                              trackColor={{ false: '#CBD5E1', true: '#BFDBFE' }}
+                              thumbColor={employeeProfile?.notificationSettings?.dailyWorkSummary !== false ? '#2563EB' : '#64748B'}
+                            />
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  )}
                 </View>
               )}
 
@@ -1563,17 +2030,26 @@ const EmployeeDetailScreen = () => {
               <Text style={styles.summaryTitle}>Last 30 Days Summary</Text>
               <View style={styles.summaryRow}>
                 {[
-                  { label: 'Present Days',  value: monthlyStats.present,  color: COLORS.success },
-                  { label: 'Absent Days',   value: monthlyStats.absent,   color: COLORS.danger || '#EF4444' },
-                  { label: 'Total Leaves',  value: monthlyStats.leavesCount, color: COLORS.primary },
-                  { label: 'Late Arrivals', value: `${monthlyStats.late} times`, color: COLORS.warning },
-                  { label: 'Avg Late Time', value: monthlyStats.avgLateMins > 0 ? (monthlyStats.avgLateMins >= 60 ? `${Math.floor(monthlyStats.avgLateMins / 60)}h ${monthlyStats.avgLateMins % 60}m` : `${monthlyStats.avgLateMins}m`) : '—', color: COLORS.info },
-                  { label: 'Attendance %',  value: `${monthlyStats.rate}%`, color: monthlyStats.rate >= 80 ? COLORS.success : COLORS.warning },
+                  { key: 'present', label: 'Present Days',  value: monthlyStats.present,  color: COLORS.success, clickable: true },
+                  { key: 'absent',  label: 'Absent Days',   value: monthlyStats.absent,   color: COLORS.danger || '#EF4444', clickable: true },
+                  { key: 'leave',   label: 'Total Leaves',  value: monthlyStats.leavesCount, color: COLORS.primary, clickable: true },
+                  { key: 'late',    label: 'Late Arrivals', value: `${monthlyStats.late} times`, color: COLORS.warning, clickable: true },
+                  { key: null,      label: 'Avg Late Time', value: monthlyStats.avgLateMins > 0 ? (monthlyStats.avgLateMins >= 60 ? `${Math.floor(monthlyStats.avgLateMins / 60)}h ${monthlyStats.avgLateMins % 60}m` : `${monthlyStats.avgLateMins}m`) : '—', color: COLORS.info, clickable: false },
+                  { key: null,      label: 'Attendance %',  value: `${monthlyStats.rate}%`, color: monthlyStats.rate >= 80 ? COLORS.success : COLORS.warning, clickable: false },
                 ].map(s => (
-                  <View key={s.label} style={styles.summaryItem}>
+                  <TouchableOpacity
+                    key={s.label}
+                    style={[styles.summaryItem, s.clickable && styles.summaryItemClickable]}
+                    onPress={() => s.clickable && openBreakdownModal(s.key)}
+                    activeOpacity={s.clickable ? 0.7 : 1}
+                    disabled={!s.clickable}
+                  >
                     <Text style={[styles.summaryValue, { color: s.color }]}>{s.value}</Text>
                     <Text style={styles.summaryLabel}>{s.label}</Text>
-                  </View>
+                    {s.clickable && (
+                      <Text style={styles.summaryTapHint}>Tap to view</Text>
+                    )}
+                  </TouchableOpacity>
                 ))}
               </View>
 
@@ -1605,10 +2081,37 @@ const EmployeeDetailScreen = () => {
               )}
             </View>
 
+            {/* Monthly Attendance Calendar */}
+            <View style={{ marginHorizontal: 16 }}>
+              <AttendanceCalendar
+                records={records}
+                onSelectDate={(dateStr) => setExpandedId(prev => prev === dateStr ? null : dateStr)}
+              />
+            </View>
+
             {/* History header */}
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Attendance History</Text>
-              <Text style={styles.sectionSub}>Last 30 days · tap to expand</Text>
+            <View style={[styles.sectionHeader, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+              <View>
+                <Text style={styles.sectionTitle}>Attendance History</Text>
+                <Text style={styles.sectionSub}>Last 30 days · tap to expand</Text>
+              </View>
+              <TouchableOpacity
+                onPress={handleExportEmployee}
+                disabled={exporting}
+                style={{
+                  backgroundColor: '#E0F2FE',
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 12,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 4
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0284C7' }}>
+                  {exporting ? 'Exporting...' : '📊 Export .xlsx'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </>
         }
@@ -1639,6 +2142,92 @@ const EmployeeDetailScreen = () => {
         onClose={() => setScheduleModalVisible(false)}
         onSave={handleUpdateSchedule}
       />
+
+      {/* ── Breakdown Modal (Present / Late / Absent / Leave Detailed View) ── */}
+      {breakdownModal && (
+        <Modal
+          visible={true}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setBreakdownModal(null)}
+        >
+          <View style={styles.breakdownOverlay}>
+            <View style={styles.breakdownCard}>
+              {/* Header */}
+              <View style={styles.breakdownHeader}>
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={styles.breakdownTitle}>{breakdownModal.title}</Text>
+                  <Text style={styles.breakdownSub}>
+                    {breakdownModal.empName} • Found {breakdownModal.items.length} {breakdownModal.items.length === 1 ? 'record' : 'records'}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.breakdownCloseBtn}
+                  onPress={() => setBreakdownModal(null)}
+                >
+                  <Text style={styles.breakdownCloseTxt}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* Items List */}
+              <ScrollView style={{ padding: 14 }} showsVerticalScrollIndicator={false}>
+                {breakdownModal.items.length === 0 ? (
+                  <Text style={styles.noBreakdownTxt}>
+                    No {breakdownModal.type} records found for the last 30 days.
+                  </Text>
+                ) : (
+                  breakdownModal.items.map((item, idx) => {
+                    const cIn = item.checkInTime ? formatTime(item.checkInTime) : '—';
+                    const cOut = item.checkOutTime ? formatTime(item.checkOutTime) : (item.checkInTime ? 'Active / Open' : '—');
+                    const isItemLate = item.status === 'late' || (item.lateMins && item.lateMins > 0);
+
+                    return (
+                      <View key={idx} style={styles.breakdownItem}>
+                        <View style={styles.bItemTop}>
+                          <Text style={styles.bItemDate}>📅 {item.dateKey}</Text>
+                          <View style={[
+                            styles.bItemPill,
+                            breakdownModal.type === 'present' ? { backgroundColor: isItemLate ? '#FFFBEB' : '#ECFDF5', borderColor: isItemLate ? '#FCD34D' : '#6EE7B7' } :
+                            breakdownModal.type === 'late' ? { backgroundColor: '#FFFBEB', borderColor: '#FCD34D' } :
+                            breakdownModal.type === 'leave' ? { backgroundColor: '#EFF6FF', borderColor: '#93C5FD' } :
+                            { backgroundColor: '#FEF2F2', borderColor: '#FCA5A5' }
+                          ]}>
+                            <Text style={[
+                              styles.bItemPillTxt,
+                              breakdownModal.type === 'present' ? { color: isItemLate ? '#D97706' : '#059669' } :
+                              breakdownModal.type === 'late' ? { color: '#D97706' } :
+                              breakdownModal.type === 'leave' ? { color: '#004AAD' } :
+                              { color: '#DC2626' }
+                            ]}>
+                              {breakdownModal.type === 'present' ? (isItemLate ? `Late (+${item.lateMins}m)` : 'On Time') :
+                               breakdownModal.type === 'late' ? (item.lateMins > 0 ? `${item.lateMins}m late` : 'Late') :
+                               breakdownModal.type === 'leave' ? 'Leave' : 'Absent'}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.bItemGrid}>
+                          <View>
+                            <Text style={styles.bItemLbl}>CHECK IN</Text>
+                            <Text style={[styles.bItemVal, { color: item.checkInTime ? '#059669' : '#94A3B8' }]}>{cIn}</Text>
+                          </View>
+                          <View>
+                            <Text style={styles.bItemLbl}>CHECK OUT</Text>
+                            <Text style={[styles.bItemVal, { color: item.checkOutTime ? '#0284C7' : '#94A3B8' }]}>{cOut}</Text>
+                          </View>
+                          <View>
+                            <Text style={styles.bItemLbl}>SHIFT BOUNDS</Text>
+                            <Text style={styles.bItemVal}>{item.shiftBounds || '09:00 - 18:00'}</Text>
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 };
@@ -2079,6 +2668,121 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: COLORS.secondary,
     letterSpacing: 0.5,
+  },
+  summaryItemClickable: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  summaryTapHint: {
+    fontSize: 7.5,
+    color: '#004AAD',
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    marginTop: 3,
+  },
+  breakdownOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  breakdownCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    overflow: 'hidden',
+    maxHeight: '85%',
+  },
+  breakdownHeader: {
+    backgroundColor: '#0F172A',
+    padding: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  breakdownTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  breakdownSub: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  breakdownCloseBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  breakdownCloseTxt: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  noBreakdownTxt: {
+    textAlign: 'center',
+    paddingVertical: 20,
+    color: '#94A3B8',
+    fontSize: 13,
+  },
+  breakdownItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    marginBottom: 10,
+  },
+  bItemTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  bItemDate: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  bItemPill: {
+    backgroundColor: '#FFFBEB',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
+  },
+  bItemPillTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#D97706',
+  },
+  bItemGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+  },
+  bItemLbl: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#94A3B8',
+  },
+  bItemVal: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+    marginTop: 2,
   },
   toggleRow: {
     flexDirection: 'row',

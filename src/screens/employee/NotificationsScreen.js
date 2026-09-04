@@ -23,6 +23,8 @@ import { COLORS } from '../../utils/constants';
 import { formatDateLong } from '../../utils/helpers';
 import Screen from '../../ui/components/Screen';
 
+import { firestore } from '../../config/firebase';
+
 function toMillis(ts) {
   if (!ts) return 0;
   if (typeof ts === 'number') return ts;
@@ -49,6 +51,34 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [leaveItems, setLeaveItems] = useState([]);
   const [broadcastMsgs, setBroadcastMsgs] = useState([]);
+  const [systemNotifs, setSystemNotifs] = useState([]);
+
+  // System Notifications (shift reminders, late arrival notices, daily summaries)
+  useEffect(() => {
+    if (!user?.uid) { setSystemNotifs([]); return; }
+    const unsub = firestore()
+      .collection('notifications')
+      .where('userId', '==', user.uid)
+      .limit(60)
+      .onSnapshot((snap) => {
+        const items = (snap?.docs ?? []).map(d => {
+          const data = d.data();
+          return {
+            id: `notif:${d.id}`,
+            type: data.type || 'system',
+            title: data.title || 'Notification',
+            subtitle: data.body || '',
+            time: toMillis(data.createdAt),
+            meta: data,
+          };
+        });
+        setSystemNotifs(items);
+        setLoading(false);
+      }, (err) => {
+        console.warn('[NotificationsScreen] notifs error:', err);
+      });
+    return () => unsub();
+  }, [user?.uid]);
 
   // Leave approvals/rejections (history)
   useEffect(() => {
@@ -93,13 +123,14 @@ export default function NotificationsScreen() {
     const v = profile?.lastMissedCheckoutVerification;
     if (!v?.verifiedAt || !v?.date || !v?.action) return null;
     const ok = v.action === 'approve';
+    const dateStr = typeof v.date === 'string' ? v.date : formatDate(v.date);
     return {
       id: 'missed-checkout:last',
       type: 'missed_checkout',
       title: ok ? 'Missed Checkout Approved' : 'Missed Checkout Corrected',
       subtitle: v.adminRemark ? `Admin: ${v.adminRemark}` : null,
       time: toMillis(v.verifiedAt),
-      meta: v,
+      meta: { ...v, date: dateStr },
     };
   }, [profile?.lastMissedCheckoutVerification]);
 
@@ -119,39 +150,80 @@ export default function NotificationsScreen() {
   const feed = useMemo(() => {
     const all = [];
     if (missedCheckoutItem) all.push(missedCheckoutItem);
+    all.push(...systemNotifs);
     all.push(...leaveItems);
     all.push(...announcementItems);
     all.sort((a, b) => (b.time || 0) - (a.time || 0));
     return all;
-  }, [missedCheckoutItem, leaveItems, announcementItems]);
+  }, [missedCheckoutItem, systemNotifs, leaveItems, announcementItems]);
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity
-      activeOpacity={0.85}
-      style={styles.card}
-      onPress={() => {
-        if (item.type === 'announcement') {
-          navigation.navigate('Chat', {
-            conversationId: 'broadcast',
-            otherName: 'Announcements',
-            isBroadcast: true,
-            isReadOnly: true,
-          });
-        }
-      }}
-    >
-      <View style={styles.cardTop}>
-        <Text style={styles.cardTitle}>{item.title}</Text>
-        <Text style={styles.cardTime}>
-          {item?.meta?.date ? formatDateLong(item.meta.date) : ''}
-        </Text>
-      </View>
-      {!!item.subtitle && <Text style={styles.cardSub} numberOfLines={3}>{item.subtitle}</Text>}
-      {item.type === 'announcement' && (
-        <Text style={styles.cardHint}>Tap to open announcements</Text>
-      )}
-    </TouchableOpacity>
-  );
+  const renderItem = ({ item }) => {
+    const isLate = item.type === 'late_arrival';
+    const isShift = item.type === 'shift_reminder';
+    const isSummary = item.type === 'daily_summary';
+
+    let badgeColor = COLORS.primary;
+    let badgeBg = '#EFF6FF';
+    let icon = '🔔';
+
+    if (isLate) {
+      badgeColor = '#D97706';
+      badgeBg = '#FEF3C7';
+      icon = '⏰';
+    } else if (isShift) {
+      badgeColor = '#059669';
+      badgeBg = '#DCFCE7';
+      icon = '🔔';
+    } else if (isSummary) {
+      badgeColor = '#2563EB';
+      badgeBg = '#DBEAFE';
+      icon = '🏁';
+    } else if (item.type === 'leave') {
+      badgeColor = item.title.includes('Approved') ? '#059669' : '#DC2626';
+      badgeBg = item.title.includes('Approved') ? '#DCFCE7' : '#FEE2E2';
+      icon = item.title.includes('Approved') ? '✅' : '❌';
+    } else if (item.type === 'announcement') {
+      badgeColor = '#7C3AED';
+      badgeBg = '#F3E8FF';
+      icon = '📢';
+    }
+
+    const titleTxt = typeof item.title === 'string' ? item.title : (item.title ? String(item.title) : 'Notification');
+    const subtitleTxt = typeof item.subtitle === 'string' ? item.subtitle : (item.subtitle ? String(item.subtitle) : '');
+    const dateVal = item?.meta?.date || item?.meta?.createdAt || item.time;
+    const timeTxt = dateVal ? formatDateLong(dateVal) : '';
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        style={styles.card}
+        onPress={() => {
+          if (item.type === 'announcement') {
+            navigation.navigate('Chat', {
+              conversationId: 'broadcast',
+              otherName: 'Announcements',
+              isBroadcast: true,
+              isReadOnly: true,
+            });
+          }
+        }}
+      >
+        <View style={styles.cardTop}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+            <View style={[styles.iconBadge, { backgroundColor: badgeBg }]}>
+              <Text style={{ fontSize: 14 }}>{icon}</Text>
+            </View>
+            <Text style={styles.cardTitle}>{titleTxt}</Text>
+          </View>
+          {!!timeTxt && <Text style={styles.cardTime}>{timeTxt}</Text>}
+        </View>
+        {!!subtitleTxt && <Text style={styles.cardSub} numberOfLines={3}>{subtitleTxt}</Text>}
+        {item.type === 'announcement' && (
+          <Text style={styles.cardHint}>Tap to open announcements</Text>
+        )}
+      </TouchableOpacity>
+    );
+  };
 
   return (
     <Screen>
@@ -212,6 +284,13 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     borderWidth: 1,
     borderColor: 'rgba(0,0,0,0.06)',
+  },
+  iconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardTop: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   cardTitle: { fontSize: 14, fontWeight: '800', color: COLORS.text, flex: 1 },

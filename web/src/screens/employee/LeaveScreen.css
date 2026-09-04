@@ -1,0 +1,257 @@
+.emp-leave-screen {
+  padding: 1rem;
+  padding-bottom: 5rem;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .emp-leave-screen {
+    padding: 24px 24px 80px 24px !important;
+  }
+
+  .leave-requests-list {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+}
+
+.emp-leave-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+
+.emp-leave-filters {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.emp-leave-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.emp-leave-loading {
+  display: flex;
+  justify-content: center;
+  padding: 3rem;
+}
+
+.emp-leave-empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+}
+
+.emp-leave-empty .icon {
+  font-size: 3rem;
+  margin-bottom: 1rem;
+}
+
+.emp-leave-empty .title {
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.emp-leave-empty .sub {
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+/* Modal */
+.emp-leave-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px);
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end; /* Mobile style bottom sheet */
+}
+
+.emp-leave-modal {
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  animation: slideUp 0.3s ease-out;
+}
+
+@keyframes slideUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+@media (min-width: 768px) {
+  .emp-leave-modal-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+  .emp-leave-modal {
+    max-width: 500px;
+    border-radius: var(--radius-xl);
+  }
+}
+
+.modal-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 1.5rem;
+  color: var(--text-primary);
+}
+
+.leave-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.form-group label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+.leave-input {
+  width: 100%;
+  padding: 0.75rem 1rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.95rem;
+  transition: all 0.2s ease;
+}
+
+.leave-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.15);
+}
+
+.leave-textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.half-day-group {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg);
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.half-day-select {
+  width: auto;
+  padding: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.total-days-group {
+  background: rgba(var(--primary-rgb), 0.1);
+  padding: 1rem;
+  border-radius: var(--radius-md);
+  color: var(--primary);
+}
+
+.total-days-group p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.form-actions {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+/* Card */
+.emp-leave-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  transition: transform 0.2s ease;
+}
+
+.emp-leave-card:hover {
+  transform: translateY(-2px);
+}
+
+.emp-leave-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.emp-leave-card-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.emp-leave-days {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg);
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+}
+
+.emp-leave-card-dates {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.half-day-label {
+  color: var(--warning);
+  font-size: 0.8rem;
+}
+
+.emp-leave-card-reason {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  background: var(--bg);
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  font-style: italic;
+}
+
+.emp-leave-card-remark {
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  background: rgba(var(--primary-rgb), 0.1);
+  padding: 0.75rem;
+  border-radius: var(--radius-md);
+  border-left: 3px solid var(--primary);
+}

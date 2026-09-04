@@ -103,11 +103,13 @@ const BroadcastRow = ({ conv, onPress, isAdmin, unread }) => {
             : null}
         </View>
         <View style={styles.rowBottom}>
-          <Text style={[styles.rowPreview, unread > 0 && styles.rowPreviewBold, !hasMessage && styles.rowPreviewMuted]} numberOfLines={1}>
-            {hasMessage
-              ? conv.lastMessage
-              : isAdmin ? 'Broadcast to all employees' : 'Read-only announcements'}
-          </Text>
+          <View style={{ flex: 1, marginRight: 8 }}>
+            <Text style={[styles.rowPreview, unread > 0 && styles.rowPreviewBold, !hasMessage && styles.rowPreviewMuted]} numberOfLines={1}>
+              {hasMessage
+                ? conv.lastMessage
+                : isAdmin ? 'Broadcast to all employees' : 'Read-only announcements'}
+            </Text>
+          </View>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             {isAdmin && (
               <View style={styles.allBadge}>
@@ -480,43 +482,47 @@ export default function ConversationsScreen() {
       });
   }, [employees, convMap, user.uid, isAdmin, searchQuery]);
 
-  // ── Employee: all conversations (supports multiple admins) ───────────
+  // ── Employee: dedicated direct chat with Ambrits Admin ───────────
 
   const employeeItems = useMemo(() => {
     if (isAdmin) return [];
     const q = searchQuery.trim().toLowerCase();
-    const shownUids = new Set();
-    const items = [];
+    
+    // Dedicated Ambrits Admin contact profile
+    const targetAdmin = adminProfile || {
+      id: 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2',
+      name: 'Ambrits Admin',
+      role: 'admin',
+      jobTitle: 'Ambrits Admin',
+      email: 'ambritstraininghub@gmail.com',
+    };
 
-    // Real conversations first (most recent first)
-    [...conversations]
-      .sort((a, b) => {
-        const aT = getMillis(a.lastMessageTime);
-        const bT = getMillis(b.lastMessageTime);
-        return bT - aT;
-      })
-      .forEach(conv => {
-        const profiles = conv.participantProfiles || {};
-        const otherUid = Object.keys(profiles).find(uid => uid !== user.uid);
-        if (!otherUid || shownUids.has(otherUid)) return;
-        const other = { id: otherUid, ...profiles[otherUid] };
-        const nameMatch = other.name?.toLowerCase()?.includes(q) ?? false;
-        const msgMatch = conv.lastMessage?.toLowerCase()?.includes(q) ?? false;
-        if (q && !nameMatch && !msgMatch) return;
-        items.push({ conv, other });
-        shownUids.add(otherUid);
-      });
+    const convId = ChatService.getConversationId(user?.uid, targetAdmin.id);
+    const existingConv = convMap[convId] || conversations.find(c => 
+      c.type === 'direct' && (
+        c.participants?.includes(targetAdmin.id) || 
+        Object.values(c.participantProfiles || {}).some(p => p.role === 'admin')
+      )
+    ) || null;
 
-    // If admin profile known but no conversation yet — show entry so employee can initiate
-    if (adminProfile && !shownUids.has(adminProfile.id)) {
-      const adminNameMatch = adminProfile.name?.toLowerCase()?.includes(q) ?? false;
-      if (!q || adminNameMatch) {
-        items.push({ conv: null, other: adminProfile });
-      }
+    const adminDisplayName = targetAdmin.name || 'Ambrits Admin';
+    const nameMatch = adminDisplayName.toLowerCase().includes(q);
+    const msgMatch = existingConv?.lastMessage?.toLowerCase()?.includes(q) ?? false;
+    if (q && !nameMatch && !msgMatch) {
+      return [];
     }
 
-    return items;
-  }, [conversations, adminProfile, user.uid, isAdmin, searchQuery]);
+    return [{
+      conv: existingConv,
+      other: {
+        ...targetAdmin,
+        name: adminDisplayName,
+        role: 'admin',
+        jobTitle: 'Ambrits Admin',
+      },
+      convId: existingConv?.id || convId,
+    }];
+  }, [conversations, adminProfile, convMap, user?.uid, isAdmin, searchQuery]);
 
   const handleCreateGroup = useCallback(async () => {
     const name = newGroupName.trim();

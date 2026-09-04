@@ -1,670 +1,511 @@
 /**
- * ReportsScreen — Admin screen
- * Date-wise attendance report with:
- *   - Date navigation
- *   - Summary cards (Total, Present, Late, Avg Duration)
- *   - Filter bar (All / Present / Late)
- *   - Per-record: name, phone, department, job title, check-in/out, working hours, break time, total time
+ * ReportsScreen — Mobile Administrative Analytics & Attendance Reports Screen
+ * Fully ported with 100% parity from Web ReportsScreen.jsx:
+ *   - Quick Date Filter Pills: Today, This Week, This Month, Salary Cycle, Custom Range
+ *   - Salary Cycle Employee Selector (Habiba 10th, Hannan 18th, Sabita 6th, etc.)
+ *   - 4 Top KPI Cards (Present, Late, Absent, Avg Hours) with clickable breakdown modals
+ *   - Attendance Rate % Overview Card
+ *   - Search and Department Filter
+ *   - Expandable Employee Cards with Mini KPIs, Hours Worked Bar Chart, and Daily Logs Table
+ *   - Edit Attendance Time Modal on every daily log row (with CCTV note)
+ *   - 1-Page Consolidated Excel .xlsx export with native share dialog
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
-  View, Text, FlatList, StyleSheet,
-  TouchableOpacity, ActivityIndicator, ScrollView,
-  TextInput, Modal, Dimensions, Alert, RefreshControl,
+  View, Text, StyleSheet, ScrollView, TouchableOpacity,
+  TextInput, Modal, ActivityIndicator, Alert, Dimensions,
+  RefreshControl, Platform
 } from 'react-native';
-import RNFS from 'react-native-fs';
-import RNShare from 'react-native-share';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { format, subDays, addDays, startOfMonth, endOfMonth, getDay, getDaysInMonth, setMonth, setYear, isSameDay } from 'date-fns';
+import {
+  format, subDays, addDays, startOfWeek, endOfWeek,
+  startOfMonth, endOfMonth, eachDayOfInterval, isSameDay,
+  startOfDay, endOfDay, parseISO
+} from 'date-fns';
 
 import { firestore } from '../../config/firebase';
+import { useAuth } from '../../context/AuthContext';
 import AttendanceService from '../../services/AttendanceService';
-import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
-import { formatTime, formatDate, statusColor, statusBgColor, workStatusColor, workStatusLabel } from '../../utils/helpers';
+import SettingsService from '../../services/SettingsService';
+import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
+import EditAttendanceTimeModal from '../../components/admin/EditAttendanceTimeModal';
+import { COLORS, COLLECTIONS, HARDWARE_START_DATE } from '../../utils/constants';
+import { formatTime, formatDate, getInitials } from '../../utils/helpers';
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+function toDate(v) {
+  if (!v) return null;
+  if (typeof v === 'number') return new Date(v);
+  if (v?.toDate) return v.toDate();
+  if (typeof v === 'string') {
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
 
 function fmtMins(mins) {
-  if (!mins || mins <= 0) return '—';
+  if (!mins || mins <= 0) return '0m';
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
 }
 
-/**
- * Compute working hours and break time from a single attendance record.
- * Uses `sessions[]` for total office time and `statusHistory[]` for break slices.
- */
+function getSalaryCycle(salaryDay, refDate = new Date()) {
+  const day = salaryDay || 10;
+  const ref = refDate;
+  let start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
+  const cutoff = new Date(HARDWARE_START_DATE + 'T00:00:00');
+  if (start < cutoff) start = cutoff; // Attendance before 27/07 is invalid
+  const end = new Date(ref.getFullYear(), ref.getMonth(), day - 1);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+
 function computeWorkBreak(record) {
-  const sessions       = record.sessions ?? [];
-  const statusHistory  = record.statusHistory ?? [];
-  const now            = new Date();
+  if (!record) return { workMins: 0, breakMins: 0, totalMins: 0 };
+  const inD = toDate(record.checkInTime);
+  const outD = toDate(record.checkOutTime);
+  if (!inD) return { workMins: 0, breakMins: 0, totalMins: 0 };
 
-  // Total time in office = sum of all session durations
-  let totalMins = 0;
-  if (sessions.length > 0) {
-    for (const s of sessions) {
-      if (!s.checkInTime) continue;
-      const inT  = new Date(s.checkInTime);
-      const outT = s.checkOutTime
-        ? new Date(s.checkOutTime)
-        : (record.checkOutTime ? null : now);  // open session uses now
-      if (!outT) continue;
-      const diff = Math.floor((outT - inT) / 60000);
-      if (diff > 0) totalMins += diff;
-    }
-  } else {
-    // Fallback: no sessions array (legacy record)
-    if (record.checkInTime) {
-      const inT  = record.checkInTime?.toDate ? record.checkInTime.toDate() : new Date(record.checkInTime);
-      const outT = record.checkOutTime
-        ? (record.checkOutTime?.toDate ? record.checkOutTime.toDate() : new Date(record.checkOutTime))
-        : now;
-      totalMins = Math.max(0, Math.floor((outT - inT) / 60000));
-    }
-  }
-
-  // Break time from statusHistory on_break → next entry transitions
+  const endD = outD || new Date();
+  const totalMins = Math.max(0, Math.floor((endD - inD) / 60000));
+  
   let breakMins = 0;
-  if (statusHistory.length > 1) {
-    const sorted = [...statusHistory].sort((a, b) => {
-      const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
-      const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
-      return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
-    });
-    for (let i = 0; i < sorted.length; i++) {
-      if (sorted[i].status === 'on_break') {
-        const breakStart = new Date(sorted[i].timestamp);
-        const breakEnd   = sorted[i + 1] ? new Date(sorted[i + 1].timestamp) : now;
-        const diff = Math.floor((breakEnd - breakStart) / 60000);
-        if (diff > 0) breakMins += diff;
+  if (record.statusHistory && record.statusHistory.length > 1) {
+    for (let i = 0; i < record.statusHistory.length; i++) {
+      if (record.statusHistory[i].status === 'on_break') {
+        const bStart = toDate(record.statusHistory[i].timestamp);
+        const bEnd = record.statusHistory[i + 1] ? toDate(record.statusHistory[i + 1].timestamp) : endD;
+        if (bStart && bEnd) {
+          breakMins += Math.max(0, Math.floor((bEnd - bStart) / 60000));
+        }
       }
     }
   }
 
-  breakMins = Math.max(0, Math.min(breakMins, totalMins));
   const workMins = Math.max(0, totalMins - breakMins);
-  return { totalMins, breakMins, workMins };
+  return { workMins, breakMins, totalMins };
 }
 
-// ── Build timeline events from an attendance record ───────────────────────────
-function buildTimeline(item) {
-  const events = [];
-  const isLate = item.status === 'late';
-  const hasOut = !!item.checkOutTime;
-
-  let duration = null;
-  const { totalMins } = computeWorkBreak(item);
-  if (totalMins > 0) duration = fmtMins(totalMins);
-
-  if (item.sessions && item.sessions.length > 1) {
-    item.sessions.forEach((s, idx) => {
-      events.push({
-        key: `si_${idx}`,
-        time: s.checkInTime ? formatTime(new Date(s.checkInTime)) : null,
-        label: idx === 0
-          ? (isLate ? 'Checked In · Late' : 'Checked In')
-          : `Re-checked In (Session ${idx + 1})`,
-        color: idx === 0 ? (isLate ? COLORS.warning : COLORS.success) : COLORS.primary,
-        filled: true,
-      });
-      if (s.checkOutTime) {
-        events.push({
-          key: `so_${idx}`,
-          time: formatTime(new Date(s.checkOutTime)),
-          label: idx < item.sessions.length - 1
-            ? `Checked Out (Session ${idx + 1})`
-            : (duration ? `Checked Out · ${duration}` : 'Checked Out'),
-          color: COLORS.primary,
-          filled: true,
-        });
-      } else {
-        events.push({ key: `sa_${idx}`, time: null, label: 'Still Working', color: COLORS.textMuted, filled: false });
-      }
-    });
-  } else {
-    if (item.checkInTime) {
-      events.push({
-        key: 'checkin',
-        time: formatTime(item.checkInTime),
-        label: isLate ? 'Checked In · Late' : 'Checked In',
-        color: isLate ? COLORS.warning : COLORS.success,
-        filled: true,
-      });
-    }
-
-    if (item.statusHistory && Array.isArray(item.statusHistory) && item.statusHistory.length > 0) {
-      const sorted = [...item.statusHistory].sort((a, b) => {
-        const tA = a.timestamp ? new Date(a.timestamp).getTime() : 0;
-        const tB = b.timestamp ? new Date(b.timestamp).getTime() : 0;
-        return (Number.isNaN(tA) ? 0 : tA) - (Number.isNaN(tB) ? 0 : tB);
-      });
-      let firstWorkingSkipped = false;
-      sorted.forEach(h => {
-        if (h.status === 'offline') return;
-        if (h.status === 'working' && !firstWorkingSkipped) { firstWorkingSkipped = true; return; }
-        events.push({
-          key: `sh_${h.timestamp}`,
-          time: formatTime(new Date(h.timestamp)),
-          label: h.status === 'working' ? 'Resumed Working' : workStatusLabel(h.status),
-          color: workStatusColor(h.status),
-          filled: h.status === 'working',
-        });
-      });
-    } else if (!hasOut && item.workStatus && item.workStatus !== 'working' && item.workStatus !== 'offline') {
-      events.push({
-        key: 'wstatus',
-        time: null,
-        label: workStatusLabel(item.workStatus),
-        color: workStatusColor(item.workStatus),
-        filled: false,
-      });
-    }
-
-    if (hasOut) {
-      const outEntry = item.statusHistory?.find(h => h.status === 'offline');
-      events.push({
-        key: 'checkout',
-        time: outEntry ? formatTime(new Date(outEntry.timestamp)) : formatTime(item.checkOutTime),
-        label: duration ? `Checked Out · ${duration}` : 'Checked Out',
-        color: COLORS.primary,
-        filled: true,
-      });
-    } else if (item.checkInTime) {
-      const wStatus = item.workStatus ?? 'working';
-      const alreadyShown = events.some(e => e.key === 'wstatus');
-      events.push({
-        key: 'stillin',
-        time: null,
-        label: wStatus === 'overtime' ? 'Overtime (Still In)' : (alreadyShown ? 'Still In' : 'Still Working'),
-        color: wStatus === 'overtime' ? COLORS.secondary : COLORS.textMuted,
-        filled: false,
-      });
-    }
-  }
-
-  return events;
-}
-
-// ── CSV generator ─────────────────────────────────────────────────────────────
-function generateCSV(rangeMap, empMap) {
-  const headers = [
-    'Date', 'Employee Name', 'Employee ID', 'Department', 'Job Title', 'Phone',
-    'Status', 'Check-In Time', 'Check-Out Time',
-    'Working Hours (mins)', 'Break Time (mins)', 'Total Time (mins)', 'Sessions', 'Work Status',
-  ];
-  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-
-  const lines = [headers.map(esc).join(',')];
-  Object.keys(rangeMap).sort().forEach(dateKey => {
-    (rangeMap[dateKey] ?? []).forEach(rec => {
-      const emp = empMap[rec.employeeId] ?? {};
-      const { workMins, breakMins, totalMins } = computeWorkBreak(rec);
-      const toDate = t => t?.toDate ? t.toDate() : (t ? new Date(t) : null);
-      const fmtHHMM = t => { if (!t) return ''; const d = toDate(t); return d ? `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` : ''; };
-      lines.push([
-        esc(dateKey),
-        esc(rec.employeeName ?? ''),
-        esc(emp.employeeId ?? rec.employeeId?.slice(0, 8) ?? ''),
-        esc(emp.department ?? ''),
-        esc(emp.jobTitle ?? ''),
-        esc(emp.phone ?? ''),
-        esc((rec.status ?? '').toUpperCase()),
-        esc(fmtHHMM(rec.checkInTime)),
-        esc(rec.checkOutTime ? fmtHHMM(rec.checkOutTime) : 'Still In'),
-        esc(workMins),
-        esc(breakMins),
-        esc(totalMins),
-        esc(rec.sessions?.length ?? 1),
-        esc(rec.workStatus ?? ''),
-      ].join(','));
-    });
-  });
-  return lines.join('\n');
-}
-
-// ── Matrix CSV generator (multi-day: employees as rows, days as columns) ──────
-function generateMatrixCSV(dateKeys, rangeMap, empMap) {
-  // Quick lookup: dateKey → { employeeId → record }
-  const byDateEmp = {};
-  dateKeys.forEach(dk => {
-    byDateEmp[dk] = {};
-    (rangeMap[dk] ?? []).forEach(rec => {
-      byDateEmp[dk][rec.employeeId] = rec;
-    });
-  });
-
-  // Non-admin employees sorted by name
-  const employees = Object.entries(empMap)
-    .filter(([, e]) => e.role !== 'admin')
-    .sort((a, b) => (a[1].name ?? '').localeCompare(b[1].name ?? ''));
-
-  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
-
-  // Day column headers — DD-MMM format (e.g. 28-Mar)
-  const dayLabels = dateKeys.map(dk => {
-    const d = new Date(dk + 'T00:00:00');
-    return `${String(d.getDate()).padStart(2, '0')}-${d.toLocaleString('en', { month: 'short' })}`;
-  });
-
-  const headers = [
-    'Employee Name', 'Emp ID', 'Department', 'Job Title',
-    ...dayLabels,
-    'Present', 'Late', 'Absent', 'Sundays', 'Total Work (mins)', 'Avg/Day (mins)', 'Attendance %',
-  ];
-
-  const lines = [headers.map(esc).join(',')];
-
-  employees.forEach(([uid, emp]) => {
-    let presentCount = 0, lateCount = 0, absentCount = 0, sundayCount = 0, totalWork = 0;
-    const cells = dateKeys.map(dk => {
-      const d = new Date(dk + 'T00:00:00');
-      if (d.getDay() === 0) { sundayCount++; return 'S'; }
-      const rec = byDateEmp[dk][uid];
-      if (!rec) { absentCount++; return 'A'; }
-      const { workMins } = computeWorkBreak(rec);
-      totalWork += workMins;
-      if ((rec.status ?? '').toLowerCase() === 'late') { lateCount++; return 'L'; }
-      presentCount++;
-      return 'P';
-    });
-
-    const workedDays   = presentCount + lateCount;
-    const workingDays  = dateKeys.length - sundayCount;
-    const avgPerDay    = workedDays > 0 ? Math.round(totalWork / workedDays) : 0;
-    const attendancePct = workingDays > 0 ? Math.round((workedDays / workingDays) * 100) : 0;
-
-    lines.push([
-      esc(emp.name ?? ''),
-      esc(emp.employeeId ?? uid.slice(0, 8)),
-      esc(emp.department ?? ''),
-      esc(emp.jobTitle ?? ''),
-      ...cells.map(esc),
-      esc(presentCount),
-      esc(lateCount),
-      esc(absentCount),
-      esc(sundayCount),
-      esc(totalWork),
-      esc(avgPerDay),
-      esc(`${attendancePct}%`),
-    ].join(','));
-  });
-
-  return lines.join('\n');
-}
-
-// ── Filter options ─────────────────────────────────────────────────────────────
-// 'on_time' = arrived before the late threshold (status === 'present')
-// 'late'    = arrived after the late threshold   (status === 'late')
-const FILTER_OPTIONS = [
-  { key: 'all',     label: 'All' },
-  { key: 'on_time', label: 'On Time' },
-  { key: 'late',    label: 'Late' },
-];
-
-// ── Component ──────────────────────────────────────────────────────────────────
-const ReportsScreen = () => {
-  const insets     = useSafeAreaInsets();
+export default function ReportsScreen() {
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [records, setRecords]           = useState([]);
-  const [loading, setLoading]           = useState(false);
-  const [error, setError]               = useState(null);
-  const [refreshing, setRefreshing]     = useState(false);
-  const [employeeMap, setEmployeeMap]   = useState({});
-  const [activeFilter, setActiveFilter] = useState('all');
-  const [expandedId, setExpandedId]     = useState(null);
+  const { user, profile, isAdmin } = useAuth();
+
+  const [dateRangeType, setDateRangeType] = useState('this_week'); // 'today', 'this_week', 'this_month', 'salary_cycle', 'custom'
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState('all');
+
+  const [startDate, setStartDate] = useState(() => startOfWeek(new Date(), { weekStartsOn: 1 }));
+  const [endDate, setEndDate]     = useState(() => endOfWeek(new Date(), { weekStartsOn: 1 }));
+  
+  const [loading, setLoading]         = useState(false);
+  const [refreshing, setRefreshing]   = useState(false);
+  const [employees, setEmployees]     = useState({});
+  const [recordsMap, setRecordsMap]   = useState({}); // { 'yyyy-MM-dd': [records] }
+  
+  const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'perfect' | 'late' | 'absent'
   const [searchQuery, setSearchQuery]   = useState('');
-  const [calendarOpen, setCalendarOpen] = useState(false);
-  const [calViewDate, setCalViewDate]   = useState(new Date());
-  const [calMode, setCalMode]           = useState('day'); // 'day' | 'month' | 'year'
-  const [selectedDepts, setSelectedDepts] = useState(['All']);
+  const [selectedDept, setSelectedDept] = useState('All');
+  const [expandedId, setExpandedId]     = useState(null);
 
-  const onRefresh = async () => {
-    setRefreshing(true);
-    try {
-      const snap = await firestore().collection('users').get();
-      const map = {};
-      snap.docs.forEach(d => { map[d.id] = d.data(); });
-      setEmployeeMap(map);
-      
-      // Attendance data is real-time (onSnapshot), so it updates automatically,
-      // but we can force a small delay for UX feedback.
-      await new Promise(r => setTimeout(r, 800));
-    } catch (err) {}
-    setRefreshing(false);
-  };
+  const [exporting, setExporting]       = useState(false);
+  const [editingRecordInfo, setEditingRecordInfo] = useState(null); // { record, dateKey }
+  const [breakdownModal, setBreakdownModal] = useState(null); // { title, empName, type, items }
+  const [cyclePickerVisible, setCyclePickerVisible] = useState(false);
 
-  const availableDepts = useMemo(() => {
-    const depts = new Set(['All']);
-    Object.values(employeeMap).forEach(emp => {
-      if (emp.department) depts.add(emp.department);
-    });
-    return Array.from(depts).sort();
-  }, [employeeMap]);
-
-  const dateKey  = format(selectedDate, 'yyyy-MM-dd');
-  const todayKey = format(new Date(), 'yyyy-MM-dd');
-  const isFuture = dateKey >= todayKey;
-  const isSunday = selectedDate.getDay() === 0;
-
-  // Load all employee profiles once for phone/dept/role lookup
+  // Load employee profiles (Realtime subscription with 0ms cache)
   useEffect(() => {
-    firestore().collection('users').get()
-      .then(snap => {
+    const unsub = firestore().collection(COLLECTIONS.USERS).onSnapshot((snap) => {
+      if (snap) {
         const map = {};
-        snap.docs.forEach(d => { map[d.id] = d.data(); });
-        setEmployeeMap(map);
-      })
-      .catch(() => {});
+        snap.forEach((d) => { map[d.id] = { id: d.id, ...d.data() }; });
+        setEmployees(map);
+      }
+    }, () => {});
+    return () => unsub && unsub();
   }, []);
 
-  // Subscribe to attendance records for selected date
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
-    let unsub;
+  const employeeSourceList = useMemo(() => {
+    const list = Object.values(employees);
+    if (list.length > 0) return list;
+    return profile ? [profile] : [];
+  }, [employees, profile]);
+
+  const uniqueEmployeeList = useMemo(() => {
+    const uniqueMap = new Map();
+    employeeSourceList.forEach(emp => {
+      if (!emp || emp.name === 'Seed Admin' || !emp.employeeId || emp.employeeId === 'Unknown') return;
+      const key = emp.employeeId || emp.email || emp.id;
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, emp);
+      } else {
+        const existing = uniqueMap.get(key);
+        if (existing?.id && !existing.id.startsWith('emp_') && emp.id?.startsWith('emp_')) return;
+        uniqueMap.set(key, emp);
+      }
+    });
+    return Array.from(uniqueMap.values()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  }, [employeeSourceList]);
+
+  const availableDepts = useMemo(() => {
+    const set = new Set(['All']);
+    uniqueEmployeeList.forEach(e => {
+      if (e.department) set.add(e.department);
+    });
+    return Array.from(set);
+  }, [uniqueEmployeeList]);
+
+  const handleRangeChange = (type) => {
+    setDateRangeType(type);
+    const now = new Date();
+    const cutoff = new Date(HARDWARE_START_DATE + 'T00:00:00');
+    if (type === 'today') {
+      setStartDate(startOfDay(now));
+      setEndDate(endOfDay(now));
+    } else if (type === 'this_week') {
+      let st = startOfWeek(now, { weekStartsOn: 1 });
+      if (st < cutoff) st = cutoff;
+      setStartDate(st);
+      setEndDate(endOfDay(now));
+    } else if (type === 'this_month') {
+      let st = startOfMonth(now);
+      if (st < cutoff) st = cutoff;
+      setStartDate(st);
+      setEndDate(endOfDay(now));
+    } else if (type === 'salary_cycle') {
+      if (selectedEmployeeId !== 'all') {
+        const targetEmp = uniqueEmployeeList.find(e => e.id === selectedEmployeeId || e.uid === selectedEmployeeId || e.employeeId === selectedEmployeeId);
+        if (targetEmp) {
+          const salaryDay = targetEmp.workSchedule?.salaryDay || 10;
+          const cycle = getSalaryCycle(salaryDay);
+          setStartDate(cycle.start);
+          setEndDate(cycle.end);
+          return;
+        }
+      }
+      let st = subDays(now, 35);
+      if (st < cutoff) st = cutoff;
+      setStartDate(st);
+      setEndDate(endOfDay(now));
+    }
+  };
+
+  const handleEmployeeCycleSelect = (empId) => {
+    setSelectedEmployeeId(empId);
+    setCyclePickerVisible(false);
+    const cutoff = new Date(HARDWARE_START_DATE + 'T00:00:00');
+    if (empId === 'all') {
+      const now = new Date();
+      let st = subDays(now, 35);
+      if (st < cutoff) st = cutoff;
+      setStartDate(st);
+      setEndDate(endOfDay(now));
+    } else {
+      const emp = uniqueEmployeeList.find(e => e.id === empId || e.uid === empId || e.employeeId === empId) || profile;
+      if (emp) {
+        const salaryDay = emp.workSchedule?.salaryDay || 10;
+        const cycle = getSalaryCycle(salaryDay);
+        setStartDate(cycle.start);
+        setEndDate(cycle.end);
+      }
+    }
+  };
+
+  // Fetch Attendance Records (Cache-first 0ms instant display)
+  const fetchRecords = async (isManualRefresh = false) => {
+    const startStr = format(startDate, 'yyyy-MM-dd');
+    const endStr   = format(endDate, 'yyyy-MM-dd');
+
+    const cached = AttendanceService.getCachedRecordsForDateRange(startStr, endStr);
+    if (cached && Object.keys(cached).length > 0) {
+      setRecordsMap(cached);
+      if (!isManualRefresh) setLoading(false);
+    } else {
+      setLoading(true);
+    }
+
     try {
-      unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
-        setRecords(data ?? []);
-        setLoading(false);
-      });
+      const rangeMap = await AttendanceService.getRecordsForDateRange(startStr, endStr);
+      setRecordsMap(rangeMap || {});
     } catch (err) {
-      setError(err?.message ?? 'Failed to load');
+      console.warn('Failed to load attendance records:', err);
+    } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-    return () => unsub?.();
-  }, [dateKey]);
-
-  const changeDate = (direction) => {
-    setSelectedDate(prev =>
-      direction === 'prev' ? subDays(prev, 1) : addDays(prev, 1)
-    );
   };
 
-  const summary = useMemo(() => {
-    const late  = records.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
-    const total = records.length;
+  useEffect(() => {
+    fetchRecords(false);
+  }, [startDate, endDate]);
 
-    const durations = records
-      .filter(r => r.checkInTime && r.checkOutTime)
-      .map(r => {
-        const start = r.checkInTime?.toDate ? r.checkInTime.toDate() : new Date(r.checkInTime);
-        const end   = r.checkOutTime?.toDate ? r.checkOutTime.toDate() : new Date(r.checkOutTime);
-        return Math.floor((end - start) / 60000);
-      });
-
-    let avgDuration = '—';
-    if (durations.length > 0) {
-      const avg = Math.round(durations.reduce((a, b) => a + b, 0) / durations.length);
-      avgDuration = fmtMins(avg);
-    }
-
-    const onTime = total - late;
-    return { present: total, onTime, late, total, avgDuration };
-  }, [records]);
-
-  const filteredRecords = useMemo(() => {
-    let result = records;
-    if (activeFilter === 'on_time') result = result.filter(r => r.status === ATTENDANCE_STATUS.PRESENT);
-    else if (activeFilter === 'late') result = result.filter(r => r.status === ATTENDANCE_STATUS.LATE);
-
-    if (selectedDepts.length > 0 && !selectedDepts.includes('All')) {
-      result = result.filter(r => {
-        const emp = employeeMap[r.employeeId];
-        return emp?.department && selectedDepts.includes(emp.department);
-      });
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
-      result = result.filter(r => (r.employeeName ?? '').toLowerCase().includes(q));
-    }
-    return result;
-  }, [records, activeFilter, searchQuery, selectedDepts, employeeMap]);
-
-  const renderRecord = ({ item, index }) => {
-    const color      = statusColor(item.status);
-    const bgColor    = statusBgColor(item.status);
-    const emp        = employeeMap[item.employeeId] ?? {};
-    const isExpanded = expandedId === (item.id ?? item.employeeId);
-    const { totalMins, breakMins, workMins } = computeWorkBreak(item);
-    const timelineEvents = isExpanded ? buildTimeline(item) : [];
-
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() => setExpandedId(isExpanded ? null : (item.id ?? item.employeeId))}
-        onLongPress={() => navigation.navigate('EmployeeDetail', {
-          employeeId:   item.employeeId,
-          employeeName: item.employeeName,
-          employeeData: emp,
-        })}
-        activeOpacity={0.85}
-        delayLongPress={350}
-      >
-        <View style={[styles.cardLeftBar, { backgroundColor: color }]} />
-        <View style={styles.cardBody}>
-          {/* Top row: name + badge + caret */}
-          <View style={styles.topRow}>
-            <View style={styles.nameBlock}>
-              <Text style={styles.cardIndex}>{index + 1}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.cardName}>{item.employeeName ?? '—'}</Text>
-                {(emp.jobTitle || emp.department) ? (
-                  <Text style={styles.cardRole}>
-                    {[emp.jobTitle, emp.department].filter(Boolean).join(' · ')}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <View style={[styles.badge, { backgroundColor: bgColor }]}>
-                <Text style={[styles.badgeTxt, { color }]}>
-                  {item.status?.toUpperCase() ?? '—'}
-                </Text>
-              </View>
-              <Text style={styles.caret}>{isExpanded ? '▲' : '▼'}</Text>
-            </View>
-          </View>
-
-          {/* Meta: ID + phone */}
-          <View style={styles.metaRow}>
-            <Text style={styles.metaTxt}>ID: {emp.employeeId ?? item.employeeId?.slice(0, 8) ?? '—'}</Text>
-            {emp.phone ? (
-              <Text style={styles.metaTxt}>📞 {emp.phone}</Text>
-            ) : null}
-          </View>
-
-          {/* Times row */}
-          <View style={styles.timesRow}>
-            <View style={styles.timeItem}>
-              <Text style={styles.timeLbl}>Check In</Text>
-              <Text style={[styles.timeVal, { color: COLORS.success }]}>
-                {formatTime(item.checkInTime)}
-              </Text>
-            </View>
-            <View style={styles.timeDivider} />
-            <View style={styles.timeItem}>
-              <Text style={styles.timeLbl}>Check Out</Text>
-              <Text style={styles.timeVal}>
-                {item.checkOutTime ? formatTime(item.checkOutTime) : '—'}
-              </Text>
-            </View>
-            <View style={styles.timeDivider} />
-            <View style={styles.timeItem}>
-              <Text style={styles.timeLbl}>Total</Text>
-              <Text style={[styles.timeVal, { color: COLORS.primary }]}>
-                {item.checkOutTime ? fmtMins(totalMins) : '—'}
-              </Text>
-            </View>
-          </View>
-
-          {/* Hours row */}
-          <View style={styles.hoursRow}>
-            <View style={styles.hourItem}>
-              <View style={[styles.hourDot, { backgroundColor: COLORS.success }]} />
-              <Text style={styles.hourLbl}>Worked</Text>
-              <Text style={[styles.hourVal, { color: COLORS.success }]}>
-                {item.checkOutTime ? fmtMins(workMins) : '—'}
-              </Text>
-            </View>
-            <View style={styles.hourItem}>
-              <View style={[styles.hourDot, { backgroundColor: COLORS.warning }]} />
-              <Text style={styles.hourLbl}>Break</Text>
-              <Text style={[styles.hourVal, { color: COLORS.warning }]}>
-                {item.checkOutTime ? fmtMins(breakMins) : '—'}
-              </Text>
-            </View>
-            {(item.sessions?.length ?? 0) > 1 && (
-              <View style={styles.hourItem}>
-                <View style={[styles.hourDot, { backgroundColor: COLORS.info }]} />
-                <Text style={styles.hourLbl}>Sessions</Text>
-                <Text style={[styles.hourVal, { color: COLORS.info }]}>{item.sessions.length}</Text>
-              </View>
-            )}
-          </View>
-
-          {/* Expanded timeline */}
-          {isExpanded && timelineEvents.length > 0 && (
-            <View style={styles.timelineWrap}>
-              {timelineEvents.map((evt, idx) => {
-                const isLast = idx === timelineEvents.length - 1;
-                return (
-                  <View key={evt.key} style={styles.timelineRow}>
-                    <View style={styles.timelineLeft}>
-                      <View style={[
-                        styles.timelineDot,
-                        evt.filled
-                          ? { backgroundColor: evt.color, borderColor: evt.color }
-                          : { backgroundColor: COLORS.card, borderColor: evt.color, borderWidth: 2 },
-                      ]} />
-                      {!isLast && <View style={[styles.timelineLine, { backgroundColor: COLORS.border }]} />}
-                    </View>
-                    <View style={styles.timelineContent}>
-                      {evt.time && (
-                        <Text style={[styles.timelineTime, { color: evt.color }]}>{evt.time}</Text>
-                      )}
-                      <Text style={[
-                        styles.timelineLabel,
-                        !evt.time && { color: COLORS.textMuted, fontStyle: 'italic' },
-                      ]}>
-                        {evt.label}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
-              <Text style={styles.timelineHint}>Long-press card to view full employee history</Text>
-            </View>
-          )}
-        </View>
-      </TouchableOpacity>
-    );
+  const onRefresh = () => {
+    setRefreshing(true);
+    fetchRecords(true);
   };
 
-  // ── Custom Picker Modal ─────────────────────────────────────────────────────
-  const PickerModal = ({ visible, onClose, onSelect, options, title, selectedKeys, multi = false }) => (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
-        <View style={styles.pickerSheet}>
-          <View style={styles.pickerHeader}>
-            <Text style={styles.pickerTitle}>{title}</Text>
-            <TouchableOpacity onPress={onClose}><Text style={styles.closeTxt}>Done</Text></TouchableOpacity>
-          </View>
-          <FlatList
-            data={options}
-            keyExtractor={item => item.key}
-            renderItem={({ item }) => {
-              const isActive = multi
-                ? selectedKeys.includes(item.key)
-                : selectedKeys === item.key;
+  // Late evaluation helper (strictly accounts for per-employee shift start and grace minutes)
+  const getRecordLateInfo = (rec, empSchedule) => {
+    if (!rec || !rec.checkInTime) return { lateMins: 0, shiftLabel: '09:00 - 18:00', isLate: false };
 
-              return (
-                <TouchableOpacity
-                  style={[styles.pickerItem, isActive && styles.pickerItemActive]}
-                  onPress={() => {
-                    if (multi) {
-                      if (item.key === 'All') {
-                        onSelect(['All']);
-                      } else {
-                        let next = selectedKeys.filter(k => k !== 'All');
-                        if (next.includes(item.key)) {
-                          next = next.filter(k => k !== item.key);
-                        } else {
-                          next.push(item.key);
-                        }
-                        if (next.length === 0) next = ['All'];
-                        onSelect(next);
-                      }
-                    } else {
-                      onSelect(item.key);
-                      onClose();
-                    }
-                  }}
-                >
-                  <Text style={[styles.pickerItemTxt, isActive && styles.pickerItemTxtActive]}>{item.label}</Text>
-                  {isActive && <Text style={styles.checkIcon}>✓</Text>}
-                </TouchableOpacity>
-              );
-            }}
-          />
-        </View>
-      </TouchableOpacity>
-    </Modal>
-  );
+    const checkInDate = toDate(rec.checkInTime);
+    if (!checkInDate) return { lateMins: 0, shiftLabel: '09:00 - 18:00', isLate: false };
 
-  const [statusPickerOpen, setStatusPickerOpen] = useState(false);
-  const [deptPickerOpen, setDeptPickerOpen]     = useState(false);
+    const dayName = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][checkInDate.getDay()];
+    let startHour = 9, startMinute = 0, endHour = 18, endMinute = 0;
+    const weekly = empSchedule?.weeklySchedule || {};
+    const dayConfig = weekly[dayName];
+    const graceM = empSchedule?.lateGraceMinutes !== undefined ? Number(empSchedule.lateGraceMinutes) : 15;
 
-  // ── Export state ────────────────────────────────────────────────────────────
-  const [exportOpen, setExportOpen]               = useState(false);
-  const [exportStart, setExportStart]             = useState(() => subDays(new Date(), 6));
-  const [exportEnd, setExportEnd]                 = useState(() => new Date());
-  const [exportPickTarget, setExportPickTarget]   = useState(null); // 'start' | 'end' | null
-  const [expCalView, setExpCalView]               = useState(() => new Date());
-  const [expCalMode, setExpCalMode]               = useState('day');
-  const [exportLoading, setExportLoading]         = useState(false);
+    if (empSchedule?.useCustomSchedule && dayConfig && !dayConfig.isOff) {
+      startHour = Number(dayConfig.startHour ?? 9);
+      startMinute = Number(dayConfig.startMinute ?? 0);
+      endHour = Number(dayConfig.endHour ?? 18);
+      endMinute = Number(dayConfig.endMinute ?? 0);
+    } else if (empSchedule?.useCustomSchedule && empSchedule.startHour !== undefined) {
+      startHour = Number(empSchedule.startHour);
+      startMinute = Number(empSchedule.startMinute ?? 0);
+      endHour = Number(empSchedule.endHour ?? 18);
+      endMinute = Number(empSchedule.endMinute ?? 0);
+    }
 
-  const handleExport = async () => {
-    setExportLoading(true);
-    try {
-      const startKey = format(exportStart, 'yyyy-MM-dd');
-      const endKey   = format(exportEnd,   'yyyy-MM-dd');
-      const rangeMap = await AttendanceService.getRecordsForDateRange(startKey, endKey);
-      const totalRows = Object.values(rangeMap).reduce((s, r) => s + r.length, 0);
-      if (totalRows === 0) {
-        Alert.alert('No Data', 'No attendance records found for the selected date range.');
-        return;
+    const shiftStartMins = startHour * 60 + startMinute;
+    const checkInMins = checkInDate.getHours() * 60 + checkInDate.getMinutes();
+    const diff = checkInMins - shiftStartMins;
+    const isLate = (diff > graceM) || (rec.status || '').toLowerCase() === 'late';
+    const lateMins = isLate ? Math.max(1, diff) : 0;
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const shiftLabel = `${pad(startHour)}:${pad(startMinute)} - ${pad(endHour)}:${pad(endMinute)}`;
+
+    return { lateMins, shiftLabel, isLate };
+  };
+
+  // Aggregated stats per employee (strictly clamped to HARDWARE_START_DATE 2026-07-27)
+  const employeeStats = useMemo(() => {
+    const cutoff = new Date(HARDWARE_START_DATE + 'T00:00:00');
+    const todayKey = format(new Date(), 'yyyy-MM-dd');
+
+    return uniqueEmployeeList.map(emp => {
+      const empId = emp.id;
+      const empEmployeeId = emp.employeeId;
+      const empHikId = emp.hikvisionId;
+
+      let empStart = startDate;
+      let empEnd = endDate;
+
+      if (dateRangeType === 'salary_cycle' && selectedEmployeeId === 'all') {
+        const salaryDay = emp.workSchedule?.salaryDay || 10;
+        const cycle = getSalaryCycle(salaryDay);
+        empStart = cycle.start;
+        empEnd = cycle.end;
       }
 
-      const isMultiDay = startKey !== endKey;
-      const dateKeys   = Object.keys(rangeMap).sort();
-      const csv        = isMultiDay
-        ? generateMatrixCSV(dateKeys, rangeMap, employeeMap)
-        : generateCSV(rangeMap, employeeMap);
-      const filename = `Attendance_${startKey}_to_${endKey}.csv`;
+      if (empStart < cutoff) empStart = cutoff;
 
-      // Write CSV to app cache dir (writable on all Android versions without permissions).
-      const path = `${RNFS.CachesDirectoryPath}/${filename}`;
-      await RNFS.writeFile(path, csv, 'utf8');
+      let daysArr = [];
+      try {
+        daysArr = eachDayOfInterval({ start: empStart, end: empEnd });
+      } catch {
+        daysArr = [empStart];
+      }
 
-      await RNShare.open({
-        url:           `file://${path}`,
-        type:          'text/csv',
-        filename,
-        title:         'Export Attendance Report',
-        subject:       `Attendance Report ${startKey} to ${endKey}`,
-        failOnCancel:  false,
+      const empRecords = [];
+      const dateMap = {};
+
+      daysArr.forEach(d => {
+        const dk = format(d, 'yyyy-MM-dd');
+        const dayList = recordsMap[dk] || [];
+        
+        let match = dayList.find(r => 
+          r.userId === empId || 
+          r.employeeId === empId || 
+          (empEmployeeId && r.employeeId === empEmployeeId) ||
+          (empHikId && r.hikvisionId === empHikId)
+        );
+
+        if (match) {
+          const { workMins, breakMins } = computeWorkBreak(match);
+          const fullRec = { ...match, workMins, breakMins, dateKey: dk };
+          empRecords.push(fullRec);
+          dateMap[dk] = fullRec;
+        } else {
+          const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(emp, d);
+          const isFuture = dk > todayKey;
+          dateMap[dk] = {
+            id: `absent_${dk}_${empId}`,
+            dateKey: dk,
+            date: dk,
+            status: !isWorkingDay ? 'off_day' : (isFuture ? 'scheduled' : 'absent'),
+            workMins: 0,
+            breakMins: 0,
+            checkInTime: null,
+            checkOutTime: null,
+          };
+        }
+      });
+
+      const presentRecs = empRecords.filter(r => (r.status || '').toLowerCase() === 'present');
+      const lateRecs = empRecords.filter(r => (r.status || '').toLowerCase() === 'late');
+      const absentCount = daysArr.filter(d => {
+        const dk = format(d, 'yyyy-MM-dd');
+        const rec = dateMap[dk];
+        return rec && rec.status === 'absent' && SettingsService.isEmployeeWorkingOnDate(emp, d) && dk <= todayKey;
+      }).length;
+
+      const totalWorkedMins = empRecords.reduce((sum, r) => sum + (r.workMins || 0), 0);
+
+      return {
+        emp,
+        records: empRecords,
+        dateMap,
+        totalPresent: presentRecs.length,
+        totalLate: lateRecs.length,
+        totalAbsent: absentCount,
+        totalWorkedMins,
+      };
+    });
+  }, [uniqueEmployeeList, recordsMap, startDate, endDate, dateRangeType, selectedEmployeeId]);
+
+  // Filtered List (filters by selectedEmployeeId if specified)
+  const filteredList = useMemo(() => {
+    return employeeStats.filter(st => {
+      if (selectedEmployeeId !== 'all') {
+        const isMatch = st.emp.id === selectedEmployeeId || 
+                        st.emp.employeeId === selectedEmployeeId || 
+                        st.emp.uid === selectedEmployeeId;
+        if (!isMatch) return false;
+      }
+      if (selectedDept !== 'All' && st.emp.department !== selectedDept) return false;
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const n = (st.emp.name || '').toLowerCase();
+        const id = (st.emp.employeeId || '').toLowerCase();
+        if (!n.includes(q) && !id.includes(q)) return false;
+      }
+      if (activeFilter === 'perfect') return st.totalLate === 0 && st.totalPresent > 0;
+      if (activeFilter === 'late') return st.totalLate > 0;
+      if (activeFilter === 'absent') return st.totalAbsent > 0;
+      return true;
+    });
+  }, [employeeStats, selectedEmployeeId, selectedDept, searchQuery, activeFilter]);
+
+  // KPI Overview Metrics
+  const overviewMetrics = useMemo(() => {
+    const allRecords = filteredList.flatMap(st => st.records || []);
+    const totalPresent = allRecords.filter(r => (r?.status || '').toLowerCase() === 'present').length;
+    const totalLate = allRecords.filter(r => (r?.status || '').toLowerCase() === 'late').length;
+    const totalAbsent = filteredList.reduce((sum, st) => sum + st.totalAbsent, 0);
+    const totalCheckins = totalPresent + totalLate;
+
+    const totalWorkedMins = allRecords.reduce((sum, r) => sum + (r.workMins || 0), 0);
+    const avgHours = totalCheckins > 0 ? (totalWorkedMins / totalCheckins / 60).toFixed(1) : '0.0';
+    const totalWorkingDays = totalCheckins + totalAbsent;
+    const attendanceRate = totalWorkingDays > 0 ? Math.round((totalCheckins / totalWorkingDays) * 100) : 0;
+
+    return { totalPresent, totalLate, totalAbsent, totalCheckins, avgHours, attendanceRate };
+  }, [filteredList]);
+
+  // Open Modal Breakdown
+  const openBreakdownModal = (st, type) => {
+    let items = [];
+    const empName = st?.emp?.name || 'All Filtered Employees';
+    const daysArr = eachDayOfInterval({ start: startDate, end: endDate });
+
+    if (st && st.dateMap) {
+      if (type === 'absent') {
+        daysArr.forEach(d => {
+          const dk = format(d, 'yyyy-MM-dd');
+          const rec = st.dateMap[dk];
+          if (rec && rec.status === 'absent' && SettingsService.isEmployeeWorkingOnDate(st.emp, d)) {
+            items.push({
+              dateKey: dk,
+              empName: st.emp?.name,
+              checkInTime: null,
+              checkOutTime: null,
+              lateMins: 0,
+              shiftBounds: 'Scheduled Working Day'
+            });
+          }
+        });
+      } else {
+        items = (st.records || []).filter(r => (r?.status || '').toLowerCase() === type).map(r => {
+          const { lateMins, shiftLabel } = getRecordLateInfo(r, st.emp?.workSchedule);
+          return {
+            dateKey: r.dateKey || r.date,
+            empName: st.emp?.name,
+            checkInTime: r.checkInTime,
+            checkOutTime: r.checkOutTime,
+            lateMins,
+            shiftBounds: shiftLabel
+          };
+        });
+      }
+    } else {
+      filteredList.forEach(s => {
+        const empS = s.emp?.workSchedule || {};
+        const empN = s.emp?.name || 'Employee';
+        if (type === 'absent') {
+          daysArr.forEach(d => {
+            const dk = format(d, 'yyyy-MM-dd');
+            const rec = s.dateMap[dk];
+            if (rec && rec.status === 'absent' && SettingsService.isEmployeeWorkingOnDate(s.emp, d)) {
+              items.push({
+                dateKey: dk,
+                empName: empN,
+                checkInTime: null,
+                checkOutTime: null,
+                lateMins: 0,
+                shiftBounds: 'Scheduled Working Day'
+              });
+            }
+          });
+        } else {
+          (s.records || []).filter(r => (r?.status || '').toLowerCase() === type).forEach(r => {
+            const { lateMins, shiftLabel } = getRecordLateInfo(r, empS);
+            items.push({
+              dateKey: r.dateKey || r.date,
+              empName: empN,
+              checkInTime: r.checkInTime,
+              checkOutTime: r.checkOutTime,
+              lateMins,
+              shiftBounds: shiftLabel
+            });
+          });
+        }
+      });
+    }
+
+    setBreakdownModal({
+      title: type === 'late' ? 'Late Arrivals Breakdown' : 'Absences Breakdown',
+      empName,
+      type,
+      items
+    });
+  };
+
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await exportAttendanceWorkbook({
+        startDate,
+        endDate,
+        employeeStats: filteredList,
+        filterLabel: selectedDept === 'All' ? 'All Departments' : selectedDept
       });
     } catch (err) {
-      if (err?.message !== 'User did not share') {
-        Alert.alert('Export Failed', err?.message ?? 'Could not export data. Please try again.');
+      if (err?.message !== 'User did not share' && !err?.message?.includes('dismissed')) {
+        Alert.alert('Export Failed', err?.message || 'Could not export Excel report.');
       }
     } finally {
-      setExportLoading(false);
+      setExporting(false);
     }
   };
 
@@ -672,938 +513,1157 @@ const ReportsScreen = () => {
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.pageTitle}>Attendance Report</Text>
-        <TouchableOpacity style={styles.exportBtn} onPress={() => setExportOpen(true)}>
-          <Text style={styles.exportBtnTxt}>📊 Export</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Date navigator */}
-      <View style={styles.datePicker}>
-        <TouchableOpacity style={styles.arrow} onPress={() => changeDate('prev')}>
-          <Text style={styles.arrowTxt}>‹</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.dateLabelWrap} onPress={() => { setCalViewDate(selectedDate); setCalendarOpen(true); }} activeOpacity={0.6}>
-          <Text style={styles.dateLabel}>{formatDate(dateKey)}</Text>
-          {dateKey === todayKey ? (
-            <View style={styles.todayBadge}>
-              <Text style={styles.todayBadgeTxt}>Today</Text>
-            </View>
-          ) : isSunday ? (
-            <View style={[styles.todayBadge, { backgroundColor: COLORS.border }]}>
-              <Text style={[styles.todayBadgeTxt, { color: COLORS.textSecondary }]}>Sunday · Holiday</Text>
-            </View>
-          ) : (
-            <Text style={styles.tapToPickTxt}>▼ Tap to pick date</Text>
-          )}
-        </TouchableOpacity>
+        <Text style={styles.pageTitle}>Attendance Analytics</Text>
         <TouchableOpacity
-          style={[styles.arrow, isFuture && styles.arrowDisabled]}
-          onPress={() => !isFuture && changeDate('next')}
-          disabled={isFuture}
+          style={styles.exportBtn}
+          onPress={handleExportExcel}
+          disabled={exporting}
+          activeOpacity={0.8}
         >
-          <Text style={[styles.arrowTxt, isFuture && { color: COLORS.border }]}>›</Text>
+          <Text style={styles.exportBtnTxt}>
+            {exporting ? 'Exporting...' : '📊 Export .xlsx'}
+          </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Summary cards */}
-      <View style={styles.summaryRow}>
-        {[
-          { label: 'Present',      val: summary.present,     color: COLORS.success, bg: COLORS.successLight },
-          { label: 'Late',         val: summary.late,        color: COLORS.warning, bg: COLORS.warningLight },
-          { label: 'Total',        val: summary.total,       color: COLORS.primary, bg: COLORS.primaryLight },
-          { label: 'Avg Duration', val: summary.avgDuration, color: COLORS.info,    bg: COLORS.infoLight },
-        ].map(s => (
-          <View key={s.label} style={[styles.summaryCard, { backgroundColor: s.bg }]}>
-            <Text style={[styles.summaryVal, { color: s.color }]}>{s.val}</Text>
-            <Text style={[styles.summaryLbl, { color: s.color }]}>{s.label}</Text>
-          </View>
-        ))}
-      </View>
-
-      {/* Search bar */}
-      <View style={styles.searchWrap}>
-        <Text style={styles.searchIcon}>🔍</Text>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search by employee name..."
-          placeholderTextColor={COLORS.textMuted}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          returnKeyType="search"
-          clearButtonMode="while-editing"
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearBtn}>
-            <Text style={styles.clearBtnTxt}>✕</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Status Filter Bar */}
-      <View style={styles.filterBarWrap}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterBarContent}
-        >
-          {FILTER_OPTIONS.map(opt => {
-            const isActive = activeFilter === opt.key;
-            return (
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        keyboardShouldPersistTaps="handled"
+      >
+        {/* ── Date Range Quick Selector (4-Column Grid matching Web App) ── */}
+        <View style={styles.rangeContainer}>
+          <View style={styles.rangeGrid}>
+            {[
+              { key: 'today', label: 'Today' },
+              { key: 'this_week', label: 'This Week' },
+              { key: 'this_month', label: 'This Month' },
+              { key: 'salary_cycle', label: 'Salary Cycle' },
+            ].map(pill => (
               <TouchableOpacity
-                key={opt.key}
-                style={[styles.filterPill, isActive && styles.filterPillActive]}
-                onPress={() => setActiveFilter(opt.key)}
-                activeOpacity={0.7}
+                key={pill.key}
+                onPress={() => handleRangeChange(pill.key)}
+                style={[styles.rangePill, dateRangeType === pill.key && styles.rangePillActive]}
+                activeOpacity={0.8}
               >
-                <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
-                  {opt.label}
+                <Text 
+                  style={[styles.rangePillTxt, dateRangeType === pill.key && styles.rangePillTxtActive]}
+                  numberOfLines={1}
+                >
+                  {pill.label}
                 </Text>
               </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Department Dropdown */}
-      <View style={styles.deptRow}>
-        <TouchableOpacity
-          style={styles.deptBtn}
-          onPress={() => setDeptPickerOpen(true)}
-        >
-          <Text style={styles.deptLbl}>Filter by Department</Text>
-          <View style={styles.deptValRow}>
-            <Text style={styles.deptVal} numberOfLines={1}>
-              {selectedDepts.join(', ')}
-            </Text>
-            <Text style={styles.deptIcon}>▼</Text>
+            ))}
           </View>
-        </TouchableOpacity>
-      </View>
 
-      <PickerModal
-        visible={deptPickerOpen}
-        onClose={() => setDeptPickerOpen(false)}
-        onSelect={(val) => setSelectedDepts([val])}
-        options={availableDepts.map(d => ({ key: d, label: d }))}
-        title="Filter by Department"
-        selectedKeys={selectedDepts[0]}
-        multi={false}
-      />
-
-      {/* Records */}
-      {isSunday ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyIcon}>🗓️</Text>
-          <Text style={styles.emptyTxt}>Sunday — Office Holiday</Text>
-          <Text style={styles.emptyHint}>No attendance is recorded on Sundays.</Text>
-        </View>
-      ) : error ? (
-        <View style={styles.empty}>
-          <Text style={styles.emptyTxt}>Failed to load records.</Text>
-          <Text style={styles.emptyHint}>{error}</Text>
-        </View>
-      ) : loading ? (
-        <View style={styles.loaderWrap}>
-          <ActivityIndicator color={COLORS.primary} size="large" />
-        </View>
-      ) : (
-        <FlatList
-          data={filteredRecords}
-          keyExtractor={item => item.id ?? Math.random().toString()}
-          renderItem={renderRecord}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[COLORS.primary]} />
-          }
-          ListHeaderComponent={
-            <View style={styles.listHeader}>
-              <Text style={styles.listHeaderTxt}>
-                {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''}
-                {activeFilter !== 'all' ? ` · ${FILTER_OPTIONS.find(o => o.key === activeFilter)?.label}` : ''}
-              </Text>
-            </View>
-          }
-          ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={styles.emptyIcon}>📅</Text>
-              <Text style={styles.emptyTxt}>No attendance records for this date.</Text>
-            </View>
-          }
-        />
-      )}
-
-      {/* ── Export Modal ─────────────────────────────────────────────────── */}
-      <Modal
-        visible={exportOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => { setExportOpen(false); setExportPickTarget(null); }}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.exportSheet}>
-            {/* Sheet header */}
-            <View style={styles.exportSheetHeader}>
-              <TouchableOpacity onPress={() => { setExportOpen(false); setExportPickTarget(null); }}>
-                <Text style={styles.exportCancelTxt}>Cancel</Text>
-              </TouchableOpacity>
-              <Text style={styles.exportSheetTitle}>Export to Excel</Text>
-              <View style={{ width: 60 }} />
-            </View>
-
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
-
-              {/* Date Range Buttons */}
-              <Text style={styles.exportSectionLbl}>Date Range</Text>
-              <View style={styles.exportDatesRow}>
-                <TouchableOpacity
-                  style={[styles.exportDateBtn, exportPickTarget === 'start' && styles.exportDateBtnActive]}
-                  onPress={() => {
-                    if (exportPickTarget === 'start') { setExportPickTarget(null); return; }
-                    setExpCalView(exportStart);
-                    setExpCalMode('day');
-                    setExportPickTarget('start');
-                  }}
-                >
-                  <Text style={styles.exportDateBtnLbl}>FROM</Text>
-                  <Text style={styles.exportDateBtnVal}>{format(exportStart, 'MMM d, yyyy')}</Text>
-                </TouchableOpacity>
-                <Text style={styles.exportDateArrow}>→</Text>
-                <TouchableOpacity
-                  style={[styles.exportDateBtn, exportPickTarget === 'end' && styles.exportDateBtnActive]}
-                  onPress={() => {
-                    if (exportPickTarget === 'end') { setExportPickTarget(null); return; }
-                    setExpCalView(exportEnd);
-                    setExpCalMode('day');
-                    setExportPickTarget('end');
-                  }}
-                >
-                  <Text style={styles.exportDateBtnLbl}>TO</Text>
-                  <Text style={styles.exportDateBtnVal}>{format(exportEnd, 'MMM d, yyyy')}</Text>
-                </TouchableOpacity>
+          {/* ── Salary Cycle: Inline Staff Selector Bar (Web App Parity) ── */}
+          {dateRangeType === 'salary_cycle' && (
+            <View style={styles.salaryCycleSection}>
+              <View style={styles.salaryCycleHeaderRow}>
+                <Text style={styles.salaryCycleHeaderTitle}>SELECT EMPLOYEE FOR SALARY CYCLE:</Text>
+                {selectedEmployeeId !== 'all' && (
+                  <TouchableOpacity onPress={() => handleEmployeeCycleSelect('all')}>
+                    <Text style={styles.salaryCycleViewAllLink}>View All Employees</Text>
+                  </TouchableOpacity>
+                )}
               </View>
 
-              {/* Inline calendar — shown when a date is being picked */}
-              {exportPickTarget !== null && (
-                <View style={styles.exportCal}>
-                  {/* Cal header */}
-                  <View style={styles.calHeader}>
-                    <TouchableOpacity onPress={() => {
-                      if (expCalMode === 'day') setExpCalView(prev => setMonth(prev, prev.getMonth() - 1));
-                      else if (expCalMode === 'year') setExpCalView(prev => setYear(prev, prev.getFullYear() - 10));
-                    }}>
-                      <Text style={styles.calNav}>‹</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.salaryCyclePillRow}>
+                <TouchableOpacity
+                  onPress={() => handleEmployeeCycleSelect('all')}
+                  style={[
+                    styles.salaryCyclePill,
+                    selectedEmployeeId === 'all' && styles.salaryCyclePillActive
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[
+                    styles.salaryCyclePillTxt,
+                    selectedEmployeeId === 'all' && styles.salaryCyclePillTxtActive
+                  ]}>
+                    👥 All Staff (30 Days)
+                  </Text>
+                </TouchableOpacity>
+
+                {uniqueEmployeeList.map(emp => {
+                  const isSel = selectedEmployeeId === emp.id || selectedEmployeeId === emp.uid || selectedEmployeeId === emp.employeeId;
+                  const sDay = emp.workSchedule?.salaryDay || 10;
+                  const cyc = getSalaryCycle(sDay);
+                  const cycStr = `${format(cyc.start, 'dd MMM')} - ${format(cyc.end, 'dd MMM')}`;
+
+                  return (
+                    <TouchableOpacity
+                      key={emp.id}
+                      onPress={() => handleEmployeeCycleSelect(emp.id)}
+                      style={[
+                        styles.salaryCyclePill,
+                        isSel && styles.salaryCyclePillActive
+                      ]}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[
+                        styles.salaryCyclePillTxt,
+                        isSel && styles.salaryCyclePillTxtActive
+                      ]}>
+                        👤 {emp.name}
+                      </Text>
+                      <View style={[
+                        styles.salaryCycleSubBadge,
+                        isSel && styles.salaryCycleSubBadgeActive
+                      ]}>
+                        <Text style={[
+                          styles.salaryCycleSubBadgeTxt,
+                          isSel && styles.salaryCycleSubBadgeTxtActive
+                        ]}>
+                          {cycStr}
+                        </Text>
+                      </View>
                     </TouchableOpacity>
-                    <View style={styles.calTitleRow}>
-                      <TouchableOpacity onPress={() => setExpCalMode(expCalMode === 'month' ? 'day' : 'month')}>
-                        <Text style={[styles.calTitlePart, expCalMode === 'month' && styles.calTitleActive]}>
-                          {format(expCalView, 'MMMM')}
-                        </Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => setExpCalMode(expCalMode === 'year' ? 'day' : 'year')}>
-                        <Text style={[styles.calTitlePart, expCalMode === 'year' && styles.calTitleActive]}>
-                          {format(expCalView, 'yyyy')}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <TouchableOpacity onPress={() => {
-                      if (expCalMode === 'day') setExpCalView(prev => setMonth(prev, prev.getMonth() + 1));
-                      else if (expCalMode === 'year') setExpCalView(prev => setYear(prev, prev.getFullYear() + 10));
-                    }}>
-                      <Text style={styles.calNav}>›</Text>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          )}
+
+          <Text style={styles.rangeLabelTxt}>
+            Showing: {format(startDate, 'dd-MM-yyyy')} to {format(endDate, 'dd-MM-yyyy')}
+            {dateRangeType === 'salary_cycle' && selectedEmployeeId !== 'all' && (
+              <Text style={{ color: '#004AAD', fontWeight: '800' }}>
+                {' '}• Salary Cycle ({uniqueEmployeeList.find(e => e.id === selectedEmployeeId || e.uid === selectedEmployeeId || e.employeeId === selectedEmployeeId)?.name || 'Employee'})
+              </Text>
+            )}
+          </Text>
+        </View>
+
+        {/* ── Top KPI Metrics Grid ── */}
+        <View style={styles.kpiGrid}>
+          <View style={[styles.kpiCard, { borderColor: '#E2E8F0' }]}>
+            <Text style={[styles.kpiValue, { color: '#16A34A' }]}>{overviewMetrics.totalPresent}</Text>
+            <Text style={styles.kpiLabel}>PRESENT</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => openBreakdownModal(null, 'late')}
+            style={[styles.kpiCard, { borderColor: '#FEF3C7', backgroundColor: '#FFFDF5' }]}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.kpiValue, { color: '#D97706' }]}>{overviewMetrics.totalLate}</Text>
+            <Text style={styles.kpiLabel}>LATE ⏰</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => openBreakdownModal(null, 'absent')}
+            style={[styles.kpiCard, { borderColor: '#FEE2E2', backgroundColor: '#FFFBFB' }]}
+            activeOpacity={0.7}
+          >
+            <Text style={[styles.kpiValue, { color: '#DC2626' }]}>{overviewMetrics.totalAbsent}</Text>
+            <Text style={styles.kpiLabel}>ABSENT ❌</Text>
+          </TouchableOpacity>
+          <View style={[styles.kpiCard, { borderColor: '#E2E8F0' }]}>
+            <Text style={[styles.kpiValue, { color: '#0369A1' }]}>{overviewMetrics.avgHours}h</Text>
+            <Text style={styles.kpiLabel}>AVG HRS</Text>
+          </View>
+        </View>
+
+        {/* ── Attendance Rate Banner ── */}
+        <View style={styles.rateCard}>
+          <View style={styles.rateCircle}>
+            <Text style={styles.ratePercent}>{overviewMetrics.attendanceRate}%</Text>
+            <Text style={styles.rateCircleSub}>RATE</Text>
+          </View>
+          <View style={styles.rateInfo}>
+            <Text style={styles.rateHeading}>Overall Attendance Health</Text>
+            <Text style={styles.rateSub}>
+              {overviewMetrics.totalCheckins} check-ins across {filteredList.length} employees
+            </Text>
+          </View>
+        </View>
+
+        {/* ── Search & Department Filters ── */}
+        <View style={styles.searchBarWrap}>
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search employees by name or ID..."
+            placeholderTextColor="#94A3B8"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+        </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.deptScroll}>
+          {availableDepts.map(d => (
+            <TouchableOpacity
+              key={d}
+              onPress={() => setSelectedDept(d)}
+              style={[styles.deptPill, selectedDept === d && styles.deptPillActive]}
+            >
+              <Text style={[styles.deptPillTxt, selectedDept === d && styles.deptPillTxtActive]}>{d}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* Filter Badges (All / Perfect / Late / Absent) */}
+        <View style={styles.filterBadgesRow}>
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'perfect', label: '⭐ Perfect' },
+            { key: 'late', label: '⏰ Late Arrivals' },
+            { key: 'absent', label: '❌ Absences' },
+          ].map(f => (
+            <TouchableOpacity
+              key={f.key}
+              onPress={() => setActiveFilter(f.key)}
+              style={[styles.filterBadge, activeFilter === f.key && styles.filterBadgeActive]}
+            >
+              <Text style={[styles.filterBadgeTxt, activeFilter === f.key && styles.filterBadgeTxtActive]}>
+                {f.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* ── Employee Accordion Cards ── */}
+        {loading ? (
+          <View style={styles.loadingBox}>
+            <ActivityIndicator size="large" color="#004AAD" />
+            <Text style={styles.loadingTxt}>Loading attendance analytics...</Text>
+          </View>
+        ) : filteredList.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <Text style={styles.emptyTxt}>No employee records found matching your filters.</Text>
+          </View>
+        ) : (
+          filteredList.map((st) => {
+            const isExpanded = expandedId === st.emp.id;
+            const daysArr = eachDayOfInterval({ start: startDate, end: endDate });
+            const avgMins = st.records.length ? Math.round(st.totalWorkedMins / st.records.length) : 0;
+            const maxMins = 600;
+
+            return (
+              <View key={st.emp.id} style={[styles.empCard, isExpanded && styles.empCardExpanded]}>
+                {/* Collapsed Header */}
+                <TouchableOpacity
+                  style={styles.empCardHeader}
+                  onPress={() => setExpandedId(isExpanded ? null : st.emp.id)}
+                  activeOpacity={0.7}
+                >
+                  <View style={styles.empAvatar}>
+                    <Text style={styles.empAvatarTxt}>{getInitials(st.emp.name)}</Text>
+                  </View>
+                  <View style={styles.empMeta}>
+                    <Text style={styles.empName}>{st.emp.name}</Text>
+                    <Text style={styles.empSub}>
+                      {st.emp.department || 'General'} • ID: {st.emp.employeeId || st.emp.id.slice(0,6)}
+                    </Text>
+                  </View>
+                  <View style={styles.empCounts}>
+                    <Text style={styles.pCount}>{st.totalPresent} <Text style={styles.countLbl}>P</Text></Text>
+                    <TouchableOpacity
+                      onPress={(e) => { e.stopPropagation(); openBreakdownModal(st, 'late'); }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Text style={styles.lCount}>{st.totalLate} <Text style={styles.countLbl}>L</Text></Text>
                     </TouchableOpacity>
                   </View>
+                  <View style={styles.expandChevron}>
+                    <Text style={styles.chevronTxt}>{isExpanded ? '−' : '+'}</Text>
+                  </View>
+                </TouchableOpacity>
 
-                  {/* Year picker */}
-                  {expCalMode === 'year' && (
-                    <View style={{ maxHeight: 180 }}>
-                      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.calYearRollContent}>
-                        {Array.from({ length: 10 }, (_, i) => {
-                          const y = new Date().getFullYear() - 4 + i;
-                          const isActive = expCalView.getFullYear() === y;
+                {/* Expanded Content */}
+                {isExpanded && (
+                  <View style={styles.expandedBody}>
+                    {/* Mini Metrics Bar */}
+                    <View style={styles.miniMetricsRow}>
+                      <View style={styles.miniCard}>
+                        <Text style={[styles.miniVal, { color: '#15803D' }]}>{st.totalPresent}</Text>
+                        <Text style={styles.miniLbl}>PRESENT</Text>
+                      </View>
+                      <TouchableOpacity
+                        onPress={() => openBreakdownModal(st, 'late')}
+                        style={[styles.miniCard, { backgroundColor: '#FFFBEB' }]}
+                      >
+                        <Text style={[styles.miniVal, { color: '#B45309' }]}>{st.totalLate}</Text>
+                        <Text style={styles.miniLbl}>LATE</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => openBreakdownModal(st, 'absent')}
+                        style={[styles.miniCard, { backgroundColor: '#FEF2F2' }]}
+                      >
+                        <Text style={[styles.miniVal, { color: '#B91C1C' }]}>{st.totalAbsent}</Text>
+                        <Text style={styles.miniLbl}>ABSENT</Text>
+                      </TouchableOpacity>
+                      <View style={styles.miniCard}>
+                        <Text style={[styles.miniVal, { color: '#0369A1' }]}>{fmtMins(avgMins)}</Text>
+                        <Text style={styles.miniLbl}>AVG/DAY</Text>
+                      </View>
+                    </View>
+
+                    {/* Daily Hours Worked Bar Chart */}
+                    <View style={styles.barChartCard}>
+                      <Text style={styles.chartTitle}>HOURS WORKED PER DAY</Text>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chartScroll}>
+                        {daysArr.map(d => {
+                          const dk = format(d, 'yyyy-MM-dd');
+                          const rec = st.dateMap[dk];
+                          const mins = rec ? rec.workMins : 0;
+                          const heightPct = Math.min(100, Math.max(8, (mins / maxMins) * 100));
+                          const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+
                           return (
-                            <TouchableOpacity
-                              key={y}
-                              style={[styles.calYearRollItem, isActive && styles.calYearRollItemActive]}
-                              onPress={() => { setExpCalView(prev => setYear(prev, y)); setExpCalMode('month'); }}
-                            >
-                              <Text style={[styles.calYearRollTxt, isActive && styles.calYearRollTxtActive]}>{y}</Text>
-                            </TouchableOpacity>
+                            <View key={dk} style={styles.barCol}>
+                              <Text style={styles.barValTxt}>{mins > 0 ? (mins/60).toFixed(1) : ''}</Text>
+                              <View style={styles.barTrack}>
+                                <View style={[
+                                  styles.barFill,
+                                  { height: `${heightPct}%` },
+                                  rec?.status === 'late' ? { backgroundColor: '#FBBF24' } : { backgroundColor: '#3B82F6' }
+                                ]} />
+                              </View>
+                              <Text style={[styles.barDayTxt, isWeekend && { color: '#94A3B8' }]}>{format(d, 'EE')}</Text>
+                              <Text style={styles.barDateTxt}>{format(d, 'dd')}</Text>
+                            </View>
                           );
                         })}
                       </ScrollView>
                     </View>
-                  )}
 
-                  {/* Month picker */}
-                  {expCalMode === 'month' && (
-                    <View style={styles.calPickerGrid}>
-                      {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => {
-                        const isActive = expCalView.getMonth() === i;
+                    {/* Daily Breakdown Logs Table */}
+                    <View style={styles.logsTableCard}>
+                      <View style={styles.tableHead}>
+                        <Text style={[styles.th, { flex: 2 }]}>DATE & STATUS</Text>
+                        <Text style={[styles.th, { flex: 1, textAlign: 'center' }]}>IN</Text>
+                        <Text style={[styles.th, { flex: 1, textAlign: 'center' }]}>OUT</Text>
+                        <Text style={[styles.th, { flex: 1, textAlign: 'center' }]}>EDIT</Text>
+                      </View>
+
+                      {daysArr.map(d => {
+                        const dk = format(d, 'yyyy-MM-dd');
+                        const rec = st.dateMap[dk];
+                        const cIn = rec ? toDate(rec.checkInTime) : null;
+                        const cOut = rec ? toDate(rec.checkOutTime) : null;
+                        const isLate = rec?.status === 'late';
+                        const lateInfo = isLate ? getRecordLateInfo(rec, st.emp?.workSchedule) : null;
+
                         return (
-                          <TouchableOpacity
-                            key={m}
-                            style={[styles.calPickerCell, isActive && styles.calPickerCellActive]}
-                            onPress={() => { setExpCalView(prev => setMonth(prev, i)); setExpCalMode('day'); }}
-                          >
-                            <Text style={[styles.calPickerTxt, isActive && styles.calPickerTxtActive]}>{m}</Text>
-                          </TouchableOpacity>
+                          <View key={dk} style={styles.tableRow}>
+                            <View style={{ flex: 2 }}>
+                              <Text style={styles.rowDate}>{format(d, 'dd-MM-yyyy')}</Text>
+                              <Text style={[
+                                styles.rowStatus,
+                                isLate ? { color: '#D97706' } : rec?.status === 'present' ? { color: '#16A34A' } : { color: '#94A3B8' }
+                              ]}>
+                                {rec ? (isLate ? `LATE (+${fmtMins(lateInfo.lateMins)})` : (rec.status || 'present').toUpperCase()) : 'NO LOG'}
+                              </Text>
+                            </View>
+                            <Text style={[styles.rowTime, { flex: 1, color: '#16A34A' }]}>
+                              {cIn ? format(cIn, 'hh:mm a') : '—'}
+                            </Text>
+                            <Text style={[styles.rowTime, { flex: 1, color: '#0F172A' }]}>
+                              {cOut ? format(cOut, 'hh:mm a') : (cIn ? 'Still In' : '—')}
+                            </Text>
+                            <View style={{ flex: 1, alignItems: 'center' }}>
+                              {rec && (cIn || cOut) ? (
+                                <TouchableOpacity
+                                  onPress={() => setEditingRecordInfo({ record: { ...rec, employeeName: st.emp.name }, dateKey: dk })}
+                                  style={styles.editRowBtn}
+                                >
+                                  <Text style={styles.editRowBtnTxt}>✏️ Edit</Text>
+                                </TouchableOpacity>
+                              ) : (
+                                <Text style={{ color: '#CBD5E1', fontSize: 11 }}>—</Text>
+                              )}
+                            </View>
+                          </View>
                         );
                       })}
                     </View>
-                  )}
-
-                  {/* Day grid */}
-                  {expCalMode === 'day' && (
-                    <>
-                      <View style={styles.calWeekRow}>
-                        {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
-                          <Text key={d} style={styles.calWeekDay}>{d}</Text>
-                        ))}
-                      </View>
-                      <View style={styles.calGrid}>
-                        {(() => {
-                          const firstDay  = getDay(startOfMonth(expCalView));
-                          const totalDays = getDaysInMonth(expCalView);
-                          const today     = new Date();
-                          const cells     = [];
-                          for (let i = 0; i < firstDay; i++) cells.push(<View key={`e${i}`} style={styles.calCell} />);
-                          for (let d = 1; d <= totalDays; d++) {
-                            const cellDate  = new Date(expCalView.getFullYear(), expCalView.getMonth(), d);
-                            const isFut     = cellDate > today;
-                            const isStart   = isSameDay(cellDate, exportStart);
-                            const isEnd     = isSameDay(cellDate, exportEnd);
-                            const isSelected = exportPickTarget === 'start' ? isStart : isEnd;
-                            const inRange   = cellDate >= exportStart && cellDate <= exportEnd;
-                            cells.push(
-                              <TouchableOpacity
-                                key={d}
-                                style={[
-                                  styles.calCell,
-                                  isSelected && styles.calCellSelected,
-                                  !isSelected && inRange && styles.calCellInRange,
-                                ]}
-                                onPress={() => {
-                                  if (isFut) return;
-                                  if (exportPickTarget === 'start') {
-                                    setExportStart(cellDate);
-                                    if (cellDate > exportEnd) setExportEnd(cellDate);
-                                    setExportPickTarget('end');
-                                    setExpCalView(exportEnd > cellDate ? exportEnd : cellDate);
-                                  } else {
-                                    if (cellDate < exportStart) {
-                                      setExportStart(cellDate);
-                                      setExportEnd(exportStart);
-                                    } else {
-                                      setExportEnd(cellDate);
-                                    }
-                                    setExportPickTarget(null);
-                                  }
-                                }}
-                                disabled={isFut}
-                              >
-                                <Text style={[
-                                  styles.calDayTxt,
-                                  isSelected && styles.calDayTxtSelected,
-                                  !isSelected && inRange && { color: COLORS.primary },
-                                  isFut && { color: COLORS.border },
-                                ]}>{d}</Text>
-                              </TouchableOpacity>
-                            );
-                          }
-                          return cells;
-                        })()}
-                      </View>
-                    </>
-                  )}
-                </View>
-              )}
-
-              {/* Quick presets */}
-              <Text style={styles.exportSectionLbl}>Quick Select</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.exportPresetsRow}>
-                {[
-                  { label: 'Today',       fn: () => { setExportStart(new Date()); setExportEnd(new Date()); } },
-                  { label: 'Last 7 Days', fn: () => { setExportStart(subDays(new Date(), 6)); setExportEnd(new Date()); } },
-                  { label: 'This Month',  fn: () => { setExportStart(startOfMonth(new Date())); setExportEnd(new Date()); } },
-                  { label: 'Last 30 Days',fn: () => { setExportStart(subDays(new Date(), 29)); setExportEnd(new Date()); } },
-                  {
-                    label: 'Last Month',
-                    fn: () => {
-                      const lastDay = subDays(startOfMonth(new Date()), 1);
-                      setExportStart(startOfMonth(lastDay));
-                      setExportEnd(lastDay);
-                    },
-                  },
-                ].map(p => (
-                  <TouchableOpacity
-                    key={p.label}
-                    style={styles.exportPreset}
-                    onPress={() => { p.fn(); setExportPickTarget(null); }}
-                  >
-                    <Text style={styles.exportPresetTxt}>{p.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-
-              {/* Range summary */}
-              <View style={styles.exportInfoBox}>
-                <Text style={styles.exportInfoTxt}>
-                  {`${Math.max(1, Math.round((exportEnd - exportStart) / 86400000) + 1)} day(s)  ·  ${format(exportStart, 'MMM d')} – ${format(exportEnd, 'MMM d, yyyy')}`}
-                </Text>
-                <Text style={styles.exportInfoSub}>
-                  All employee records in this range will be exported
-                </Text>
+                  </View>
+                )}
               </View>
+            );
+          })
+        )}
+      </ScrollView>
 
-              {/* Columns preview */}
-              <View style={styles.exportColumnsBox}>
-                <Text style={styles.exportColumnsTxt}>
-                  Columns: Date · Employee · ID · Department · Job Title · Phone · Status · Check-In · Check-Out · Working Hrs · Break · Total · Sessions · Work Status
-                </Text>
-              </View>
-
-              {/* Export button */}
-              <TouchableOpacity
-                style={[styles.exportDoBtn, exportLoading && { opacity: 0.6 }]}
-                onPress={handleExport}
-                disabled={exportLoading}
-              >
-                {exportLoading
-                  ? <ActivityIndicator color="#fff" size="small" />
-                  : <Text style={styles.exportDoBtnTxt}>📤  Export CSV for Excel</Text>
-                }
-              </TouchableOpacity>
-
-              <Text style={styles.exportHint}>
-                The share sheet will offer options to open directly in Google Sheets, save to Drive, send via email, etc.
-              </Text>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Calendar Modal */}
-      <Modal visible={calendarOpen} transparent animationType="fade" onRequestClose={() => setCalendarOpen(false)}>
-        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setCalendarOpen(false)}>
-          <TouchableOpacity activeOpacity={1} style={styles.calendarCard}>
-
-            {/* Header — tappable month and year */}
-            <View style={styles.calHeader}>
-              <TouchableOpacity onPress={() => {
-                if (calMode === 'day') setCalViewDate(prev => setMonth(prev, prev.getMonth() - 1));
-                else if (calMode === 'year') setCalViewDate(prev => setYear(prev, prev.getFullYear() - 12));
-              }}>
-                <Text style={styles.calNav}>‹</Text>
-              </TouchableOpacity>
-              <View style={styles.calTitleRow}>
-                <TouchableOpacity onPress={() => setCalMode(calMode === 'month' ? 'day' : 'month')}>
-                  <Text style={[styles.calTitlePart, calMode === 'month' && styles.calTitleActive]}>
-                    {format(calViewDate, 'MMMM')}
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => setCalMode(calMode === 'year' ? 'day' : 'year')}>
-                  <Text style={[styles.calTitlePart, calMode === 'year' && styles.calTitleActive]}>
-                    {format(calViewDate, 'yyyy')}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-              <TouchableOpacity onPress={() => {
-                if (calMode === 'day') setCalViewDate(prev => setMonth(prev, prev.getMonth() + 1));
-                else if (calMode === 'year') setCalViewDate(prev => setYear(prev, prev.getFullYear() + 12));
-              }}>
-                <Text style={styles.calNav}>›</Text>
+      {/* ── Salary Cycle Staff Picker Modal ── */}
+      <Modal visible={cyclePickerVisible} transparent animationType="slide" onRequestClose={() => setCyclePickerVisible(false)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setCyclePickerVisible(false)}>
+          <View style={styles.pickerSheet}>
+            <View style={styles.pickerHeader}>
+              <Text style={styles.pickerTitle}>Select Employee Salary Cycle</Text>
+              <TouchableOpacity onPress={() => setCyclePickerVisible(false)}>
+                <Text style={styles.pickerClose}>Done</Text>
               </TouchableOpacity>
             </View>
-
-            {/* ── YEAR MODE (Roll) ── */}
-            {calMode === 'year' && (
-              <View style={styles.calYearRollWrap}>
-                <ScrollView
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.calYearRollContent}
-                >
-                  {Array.from({ length: 41 }, (_, i) => {
-                    const y = new Date().getFullYear() - 20 + i;
-                    const isActive = calViewDate.getFullYear() === y;
-                    return (
-                      <TouchableOpacity
-                        key={y}
-                        style={[styles.calYearRollItem, isActive && styles.calYearRollItemActive]}
-                        onPress={() => {
-                          setCalViewDate(prev => setYear(prev, y));
-                          setCalMode('month');
-                        }}
-                      >
-                        <Text style={[styles.calYearRollTxt, isActive && styles.calYearRollTxtActive]}>
-                          {y}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-
-            {/* ── MONTH MODE ── */}
-            {calMode === 'month' && (
-              <View style={styles.calPickerGrid}>
-                {['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m, i) => {
-                  const isActive = calViewDate.getMonth() === i;
-                  const isCurrent = new Date().getMonth() === i && calViewDate.getFullYear() === new Date().getFullYear();
-                  return (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.calPickerCell, isActive && styles.calPickerCellActive, isCurrent && !isActive && styles.calPickerCellCurrent]}
-                      onPress={() => { setCalViewDate(prev => setMonth(prev, i)); setCalMode('day'); }}
-                      activeOpacity={0.6}
-                    >
-                      <Text style={[styles.calPickerTxt, isActive && styles.calPickerTxtActive, isCurrent && !isActive && { color: COLORS.primary }]}>{m}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* ── DAY MODE ── */}
-            {calMode === 'day' && (
-              <>
-                {/* Weekday labels */}
-                <View style={styles.calWeekRow}>
-                  {['Su','Mo','Tu','We','Th','Fr','Sa'].map(d => (
-                    <Text key={d} style={styles.calWeekDay}>{d}</Text>
-                  ))}
-                </View>
-                {/* Day grid */}
-                <View style={styles.calGrid}>
-                  {(() => {
-                    const firstDay = getDay(startOfMonth(calViewDate));
-                    const totalDays = getDaysInMonth(calViewDate);
-                    const today = new Date();
-                    const cells = [];
-                    for (let i = 0; i < firstDay; i++) cells.push(<View key={`e${i}`} style={styles.calCell} />);
-                    for (let d = 1; d <= totalDays; d++) {
-                      const cellDate = new Date(calViewDate.getFullYear(), calViewDate.getMonth(), d);
-                      const isToday = isSameDay(cellDate, today);
-                      const isSelected = isSameDay(cellDate, selectedDate);
-                      const isFut = cellDate > today;
-                      cells.push(
-                        <TouchableOpacity
-                          key={d}
-                          style={[styles.calCell, isSelected && styles.calCellSelected, isToday && !isSelected && styles.calCellToday]}
-                          onPress={() => { if (!isFut) { setSelectedDate(cellDate); setCalendarOpen(false); setCalMode('day'); }}}
-                          disabled={isFut}
-                          activeOpacity={0.6}
-                        >
-                          <Text style={[
-                            styles.calDayTxt,
-                            isSelected && styles.calDayTxtSelected,
-                            isToday && !isSelected && { color: COLORS.primary, fontWeight: '800' },
-                            isFut && { color: COLORS.border },
-                          ]}>{d}</Text>
-                        </TouchableOpacity>
-                      );
-                    }
-                    return cells;
-                  })()}
-                </View>
-              </>
-            )}
-
-            {/* Today shortcut */}
-            <TouchableOpacity style={styles.calTodayBtn} onPress={() => { setSelectedDate(new Date()); setCalendarOpen(false); setCalMode('day'); }}>
-              <Text style={styles.calTodayBtnTxt}>Go to Today</Text>
-            </TouchableOpacity>
-          </TouchableOpacity>
+            <ScrollView style={{ maxHeight: 350 }}>
+              <TouchableOpacity
+                style={[styles.pickerItem, selectedEmployeeId === 'all' && styles.pickerItemActive]}
+                onPress={() => handleEmployeeCycleSelect('all')}
+              >
+                <Text style={[styles.pickerItemTxt, selectedEmployeeId === 'all' && styles.pickerItemTxtActive]}>
+                  🌐 All Staff (Last 30 Days)
+                </Text>
+              </TouchableOpacity>
+              {uniqueEmployeeList.map(emp => {
+                const sDay = emp.workSchedule?.salaryDay || 10;
+                const isSel = selectedEmployeeId === emp.id;
+                return (
+                  <TouchableOpacity
+                    key={emp.id}
+                    style={[styles.pickerItem, isSel && styles.pickerItemActive]}
+                    onPress={() => handleEmployeeCycleSelect(emp.id)}
+                  >
+                    <Text style={[styles.pickerItemTxt, isSel && styles.pickerItemTxtActive]}>
+                      {emp.name} ({sDay}th to {sDay - 1}th)
+                    </Text>
+                    {isSel && <Text style={{ color: '#004AAD', fontWeight: '800' }}>✓</Text>}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
         </TouchableOpacity>
       </Modal>
+
+      {/* ── Edit Attendance Time Modal ── */}
+      {editingRecordInfo && (
+        <EditAttendanceTimeModal
+          record={editingRecordInfo.record}
+          dateKey={editingRecordInfo.dateKey}
+          onClose={() => setEditingRecordInfo(null)}
+          onSuccess={() => {
+            fetchRecords();
+          }}
+        />
+      )}
+
+      {/* ── Breakdown Modal (Late / Absent Detailed View) ── */}
+      {breakdownModal && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setBreakdownModal(null)}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.breakdownCard}>
+              <View style={styles.breakdownHeader}>
+                <View>
+                  <Text style={styles.breakdownTitle}>
+                    {breakdownModal.type === 'late' ? '⏰ LATE ARRIVALS' : '❌ ABSENCES'}
+                  </Text>
+                  <Text style={styles.breakdownSub}>
+                    {breakdownModal.empName} • {breakdownModal.items.length} {breakdownModal.type === 'late' ? 'late records' : 'absent days'}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setBreakdownModal(null)} style={styles.breakdownCloseBtn}>
+                  <Text style={styles.breakdownCloseTxt}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ maxHeight: 420, padding: 16 }}>
+                {breakdownModal.items.length === 0 ? (
+                  <Text style={styles.noBreakdownTxt}>No {breakdownModal.type} records found for this period.</Text>
+                ) : (
+                  breakdownModal.items.map((item, idx) => {
+                    const cIn = item.checkInTime ? formatTime(item.checkInTime) : '—';
+                    const cOut = item.checkOutTime ? formatTime(item.checkOutTime) : 'Active / Open';
+
+                    return (
+                      <View key={idx} style={styles.breakdownItem}>
+                        <View style={styles.bItemTop}>
+                          <Text style={styles.bItemDate}>📅 {item.dateKey} • {item.empName}</Text>
+                          <View style={[styles.bItemPill, breakdownModal.type === 'absent' && { backgroundColor: '#FEF2F2' }]}>
+                            <Text style={[styles.bItemPillTxt, breakdownModal.type === 'absent' && { color: '#DC2626' }]}>
+                              {breakdownModal.type === 'absent' ? 'ABSENT' : (item.lateMins > 0 ? `${fmtMins(item.lateMins)} late` : 'Late')}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.bItemGrid}>
+                          <View>
+                            <Text style={styles.bItemLbl}>CHECK IN</Text>
+                            <Text style={[styles.bItemVal, { color: '#059669' }]}>{cIn}</Text>
+                          </View>
+                          <View>
+                            <Text style={styles.bItemLbl}>CHECK OUT</Text>
+                            <Text style={[styles.bItemVal, { color: '#0284C7' }]}>{cOut}</Text>
+                          </View>
+                          <View>
+                            <Text style={styles.bItemLbl}>SHIFT BOUNDS</Text>
+                            <Text style={styles.bItemVal}>{item.shiftBounds || '09:00 - 18:00'}</Text>
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8FAFC' },
-
+  container: {
+    flex: 1,
+    backgroundColor: '#F8FAFC',
+  },
   header: {
-    backgroundColor: COLORS.card,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
-  pageTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text },
-
-  // Export button (header)
+  pageTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
   exportBtn: {
-    backgroundColor: COLORS.primaryLight,
-    borderRadius: 20,
+    backgroundColor: '#004AAD',
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
-  exportBtnTxt: { color: COLORS.primary, fontWeight: '700', fontSize: 13 },
-
-  // Export modal sheet
-  exportSheet: {
-    backgroundColor: COLORS.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '93%',
-    marginTop: 'auto',
+  exportBtnTxt: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
-  exportSheetHeader: {
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  rangeContainer: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  rangeGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 18,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    gap: 6,
+    marginBottom: 10,
   },
-  exportSheetTitle: { fontSize: 17, fontWeight: '800', color: COLORS.text },
-  exportCancelTxt: { color: COLORS.textSecondary, fontWeight: '600', fontSize: 15, width: 60 },
-
-  exportSectionLbl: {
-    fontSize: 11, color: COLORS.textMuted, textTransform: 'uppercase',
-    fontWeight: '700', letterSpacing: 0.5,
-    marginTop: 20, marginBottom: 10, paddingHorizontal: 20,
-  },
-  exportDatesRow: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingHorizontal: 20, gap: 10,
-  },
-  exportDateBtn: {
-    flex: 1, backgroundColor: COLORS.background, borderRadius: 14,
-    padding: 14, borderWidth: 1.5, borderColor: COLORS.border,
-  },
-  exportDateBtnActive: { borderColor: COLORS.primary, backgroundColor: '#EFF6FF' },
-  exportDateBtnLbl: {
-    fontSize: 9, color: COLORS.textMuted, fontWeight: '800',
-    textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4,
-  },
-  exportDateBtnVal: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  exportDateArrow: { fontSize: 18, color: COLORS.textMuted, fontWeight: '600' },
-
-  exportCal: {
-    marginHorizontal: 20, marginTop: 12,
-    backgroundColor: COLORS.background,
-    borderRadius: 16, padding: 12,
-    borderWidth: 1, borderColor: COLORS.border,
-  },
-
-  exportPresetsRow: { paddingHorizontal: 20, gap: 8 },
-  exportPreset: {
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
-  },
-  exportPresetTxt: { color: COLORS.primary, fontSize: 13, fontWeight: '700' },
-
-  exportInfoBox: {
-    marginHorizontal: 20, marginTop: 16,
-    backgroundColor: COLORS.infoLight,
-    borderRadius: 12, padding: 14,
-  },
-  exportInfoTxt: { color: COLORS.info, fontSize: 14, fontWeight: '700', textAlign: 'center' },
-  exportInfoSub: { color: COLORS.info, fontSize: 11, textAlign: 'center', marginTop: 4, opacity: 0.8 },
-
-  exportColumnsBox: {
-    marginHorizontal: 20, marginTop: 10,
-    backgroundColor: COLORS.background,
-    borderRadius: 10, padding: 12,
-    borderWidth: 1, borderColor: COLORS.border,
-  },
-  exportColumnsTxt: { color: COLORS.textMuted, fontSize: 10, lineHeight: 16 },
-
-  exportDoBtn: {
-    marginHorizontal: 20, marginTop: 16,
-    backgroundColor: COLORS.primary,
-    borderRadius: 16, paddingVertical: 16,
-    alignItems: 'center',
-  },
-  exportDoBtnTxt: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 0.3 },
-  exportHint: {
-    fontSize: 12, color: COLORS.textMuted,
-    textAlign: 'center', marginTop: 12, marginHorizontal: 32,
-  },
-
-  // In-range day highlight for export calendar
-  calCellInRange: { backgroundColor: '#DBEAFE' },
-
-  datePicker: {
-    flexDirection: 'row',
+  rangePill: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 2,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    gap: 14,
   },
-  arrow: {
-    width: 40, height: 40, borderRadius: 12,
-    backgroundColor: COLORS.card,
-    justifyContent: 'center', alignItems: 'center',
-    borderWidth: 1, borderColor: COLORS.border, elevation: 1,
+  rangePillActive: {
+    backgroundColor: '#004AAD',
   },
-  arrowDisabled: { opacity: 0.4 },
-  arrowTxt: { fontSize: 24, color: COLORS.primary, fontWeight: '600', lineHeight: 28 },
-  dateLabelWrap: { alignItems: 'center', flex: 1 },
-  dateLabel: { fontSize: 16, fontWeight: '700', color: COLORS.text },
-  todayBadge: {
-    marginTop: 4, backgroundColor: COLORS.primaryLight,
-    borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2,
+  rangePillTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+    textAlign: 'center',
   },
-  todayBadgeTxt: { fontSize: 10, fontWeight: '700', color: COLORS.primary, textTransform: 'uppercase' },
-  tapToPickTxt: { fontSize: 10, color: COLORS.textMuted, marginTop: 3 },
-
-  summaryRow: { flexDirection: 'row', paddingHorizontal: 16, marginBottom: 4, gap: 8 },
-  summaryCard: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
-  summaryVal: { fontSize: 16, fontWeight: '800' },
-  summaryLbl: { fontSize: 9, fontWeight: '700', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.3, textAlign: 'center' },
-
-  // Status Pills
-  filterBarWrap: { marginBottom: 8 },
-  filterBarContent: { paddingHorizontal: 16, gap: 8, paddingBottom: 4 },
-  filterPill: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+  rangePillTxtActive: {
+    color: '#FFFFFF',
+  },
+  salaryCycleSection: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+    borderStyle: 'dashed',
+    marginBottom: 8,
+  },
+  salaryCycleHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+    paddingHorizontal: 2,
+  },
+  salaryCycleHeaderTitle: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  salaryCycleViewAllLink: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#004AAD',
+    textDecorationLine: 'underline',
+  },
+  salaryCyclePillRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingBottom: 4,
+  },
+  salaryCyclePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     borderRadius: 20,
-    backgroundColor: COLORS.card,
-    borderWidth: 1.5,
-    borderColor: COLORS.border,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 6,
   },
-  filterPillActive: { backgroundColor: COLORS.primary, borderColor: COLORS.primary },
-  filterPillTxt: { fontSize: 13, fontWeight: '600', color: COLORS.text },
-  filterPillTxtActive: { color: COLORS.white },
-
-  // Dept Dropdown
-  deptRow: { paddingHorizontal: 16, marginBottom: 12 },
-  deptBtn: {
-    backgroundColor: COLORS.card,
+  salaryCyclePillActive: {
+    backgroundColor: '#004AAD',
+    borderColor: '#004AAD',
+    elevation: 3,
+    shadowColor: '#004AAD',
+    shadowOpacity: 0.25,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  salaryCyclePillTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  salaryCyclePillTxtActive: {
+    color: '#FFFFFF',
+  },
+  salaryCycleSubBadge: {
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  salaryCycleSubBadgeActive: {
+    backgroundColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  salaryCycleSubBadgeTxt: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  salaryCycleSubBadgeTxtActive: {
+    color: '#FFFFFF',
+  },
+  rangeLabelTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0369A1',
+    textAlign: 'center',
+  },
+  kpiGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  kpiCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  kpiValue: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  kpiLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#94A3B8',
+    marginTop: 2,
+  },
+  rateCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 14,
+  },
+  rateCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 3,
+    borderColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ratePercent: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  rateCircleSub: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  rateInfo: {
+    flex: 1,
+  },
+  rateHeading: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  rateSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  searchBarWrap: {
+    marginBottom: 10,
+  },
+  searchInput: {
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: '#CBD5E1',
     paddingHorizontal: 14,
     paddingVertical: 10,
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#0F172A',
   },
-  deptLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', fontWeight: '700', marginBottom: 2 },
-  deptValRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  deptVal: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-  deptIcon: { fontSize: 10, color: COLORS.textMuted },
-
+  deptScroll: {
+    flexDirection: 'row',
+    marginBottom: 10,
+  },
+  deptPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginRight: 6,
+  },
+  deptPillActive: {
+    backgroundColor: '#0F172A',
+    borderColor: '#0F172A',
+  },
+  deptPillTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#475569',
+  },
+  deptPillTxtActive: {
+    color: '#FFFFFF',
+  },
+  filterBadgesRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 14,
+  },
+  filterBadge: {
+    flex: 1,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+  },
+  filterBadgeActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#3B82F6',
+  },
+  filterBadgeTxt: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  filterBadgeTxtActive: {
+    color: '#1D4ED8',
+  },
+  empCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  empCardExpanded: {
+    shadowColor: '#000',
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  empCardHeader: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  empAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+  },
+  empAvatarTxt: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#004AAD',
+  },
+  empMeta: {
+    flex: 1,
+  },
+  empName: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  empSub: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 1,
+  },
+  empCounts: {
+    alignItems: 'flex-end',
+    marginRight: 10,
+  },
+  pCount: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#16A34A',
+  },
+  lCount: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#D97706',
+  },
+  countLbl: {
+    color: '#94A3B8',
+    fontSize: 9,
+  },
+  expandChevron: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevronTxt: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  expandedBody: {
+    padding: 14,
+    backgroundColor: '#FAFAF9',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  miniMetricsRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: 12,
+  },
+  miniCard: {
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    paddingVertical: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  miniVal: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  miniLbl: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#94A3B8',
+    marginTop: 1,
+  },
+  barChartCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 12,
+  },
+  chartTitle: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#475569',
+    marginBottom: 10,
+  },
+  chartScroll: {
+    flexDirection: 'row',
+  },
+  barCol: {
+    width: 32,
+    alignItems: 'center',
+    marginRight: 6,
+  },
+  barValTxt: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#94A3B8',
+    height: 14,
+  },
+  barTrack: {
+    width: 14,
+    height: 60,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 4,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+    marginVertical: 4,
+  },
+  barFill: {
+    width: '100%',
+    borderRadius: 4,
+  },
+  barDayTxt: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  barDateTxt: {
+    fontSize: 7,
+    color: '#94A3B8',
+  },
+  logsTableCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  tableHead: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+  },
+  th: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#64748B',
+  },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  rowDate: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  rowStatus: {
+    fontSize: 10,
+    fontWeight: '700',
+    marginTop: 1,
+  },
+  rowTime: {
+    fontSize: 11,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  editRowBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  editRowBtnTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#004AAD',
+  },
+  loadingBox: {
+    padding: 40,
+    alignItems: 'center',
+  },
+  loadingTxt: {
+    marginTop: 10,
+    color: '#94A3B8',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  emptyBox: {
+    padding: 30,
+    alignItems: 'center',
+  },
+  emptyTxt: {
+    color: '#94A3B8',
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'flex-end',
+  },
   pickerSheet: {
-    backgroundColor: COLORS.card,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '70%',
-    paddingBottom: 40,
-    marginTop: 'auto',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 20,
+    maxHeight: 450,
   },
   pickerHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
+    marginBottom: 14,
+    paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: '#E2E8F0',
   },
-  pickerTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text },
-  closeTxt: { color: COLORS.primary, fontWeight: '700', fontSize: 15 },
+  pickerTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  pickerClose: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#004AAD',
+  },
   pickerItem: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    marginBottom: 6,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 0.5,
-    borderBottomColor: COLORS.border,
   },
-  pickerItemActive: { backgroundColor: COLORS.primaryLight + '44' },
-  pickerItemTxt: { fontSize: 15, color: COLORS.text },
-  pickerItemTxtActive: { color: COLORS.primary, fontWeight: '700' },
-  checkIcon: { color: COLORS.primary, fontSize: 18 },
-
-  listHeader: { paddingHorizontal: 16, paddingBottom: 8 },
-  listHeaderTxt: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },
-
-  loaderWrap: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  listContent: { paddingHorizontal: 16, paddingBottom: 32 },
-
-  // Record card
-  card: {
-    flexDirection: 'row',
-    backgroundColor: COLORS.card,
-    borderRadius: 16,
-    marginBottom: 12,
+  pickerItemActive: {
+    backgroundColor: '#EFF6FF',
+  },
+  pickerItemTxt: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  pickerItemTxtActive: {
+    color: '#004AAD',
+  },
+  breakdownCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    margin: 16,
     overflow: 'hidden',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    maxHeight: '85%',
   },
-  cardLeftBar: { width: 4 },
-  cardBody: { flex: 1, padding: 14 },
-
-  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 },
-  nameBlock: { flexDirection: 'row', alignItems: 'flex-start', flex: 1, marginRight: 8 },
-  cardIndex: { fontSize: 12, color: COLORS.textMuted, width: 22, fontWeight: '600', paddingTop: 2 },
-  cardName: { fontSize: 15, fontWeight: '700', color: COLORS.text },
-  cardRole: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
-
-  badge: { borderRadius: 20, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase' },
-
-  metaRow: { flexDirection: 'row', gap: 16, marginBottom: 10 },
-  metaTxt: { fontSize: 11, color: COLORS.textSecondary },
-
-  timesRow: {
-    flexDirection: 'row', alignItems: 'center',
-    borderTopWidth: 1, borderTopColor: COLORS.border,
-    paddingTop: 10, marginBottom: 10,
-  },
-  timeItem: { flex: 1, alignItems: 'center' },
-  timeDivider: { width: 1, height: 26, backgroundColor: COLORS.border },
-  timeLbl: { fontSize: 10, color: COLORS.textMuted, textTransform: 'uppercase', letterSpacing: 0.3, marginBottom: 3 },
-  timeVal: { fontSize: 12, fontWeight: '700', color: COLORS.text },
-
-  hoursRow: {
-    flexDirection: 'row', gap: 12,
-    borderTopWidth: 1, borderTopColor: COLORS.border,
-    paddingTop: 10,
-  },
-  hourItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  hourDot: { width: 8, height: 8, borderRadius: 4 },
-  hourLbl: { fontSize: 11, color: COLORS.textSecondary },
-  hourVal: { fontSize: 12, fontWeight: '700' },
-  caret:   { fontSize: 10, fontWeight: '700', color: COLORS.textMuted },
-
-  // Timeline (expanded)
-  timelineWrap: { marginTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 14, paddingLeft: 4 },
-  timelineRow: { flexDirection: 'row', minHeight: 36 },
-  timelineLeft: { width: 20, alignItems: 'center' },
-  timelineDot: { width: 12, height: 12, borderRadius: 6, marginTop: 3 },
-  timelineLine: { flex: 1, width: 2, borderRadius: 1, marginTop: 2 },
-  timelineContent: { flex: 1, paddingLeft: 10, paddingBottom: 12 },
-  timelineTime: { fontSize: 14, fontWeight: '800', marginBottom: 1 },
-  timelineLabel: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '500' },
-  timelineHint: { fontSize: 10, color: COLORS.textMuted, fontStyle: 'italic', marginTop: 6, textAlign: 'center' },
-
-  empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
-  emptyIcon: { fontSize: 40, marginBottom: 12 },
-  emptyTxt: { fontSize: 15, fontWeight: '700', color: COLORS.textSecondary },
-  emptyHint: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center' },
-
-  // Search bar
-  searchWrap: {
+  breakdownHeader: {
+    backgroundColor: '#0F172A',
+    padding: 16,
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginHorizontal: 16,
-    marginBottom: 8,
-    backgroundColor: COLORS.card,
+  },
+  breakdownTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  breakdownSub: {
+    fontSize: 11,
+    color: '#94A3B8',
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  breakdownCloseBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  breakdownCloseTxt: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  noBreakdownTxt: {
+    textAlign: 'center',
+    paddingVertical: 20,
+    color: '#94A3B8',
+    fontSize: 13,
+  },
+  breakdownItem: {
+    backgroundColor: '#F8FAFC',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    height: 44,
+    borderColor: '#E2E8F0',
+    padding: 12,
+    marginBottom: 10,
   },
-  searchIcon: { fontSize: 16, marginRight: 8, opacity: 0.6 },
-  searchInput: { flex: 1, fontSize: 14, color: COLORS.text, paddingVertical: 0 },
-  clearBtn: { padding: 4 },
-  clearBtnTxt: { fontSize: 16, color: COLORS.textMuted, fontWeight: '700' },
-
-  // Calendar modal
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  calendarCard: {
-    width: Dimensions.get('window').width - 48,
-    backgroundColor: COLORS.card,
-    borderRadius: 20,
-    padding: 20,
-    elevation: 10,
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 },
-  },
-  calHeader: {
+  bItemTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 8,
   },
-  calNav: { fontSize: 28, color: COLORS.primary, fontWeight: '700', paddingHorizontal: 8 },
-  calTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  calTitlePart: { fontSize: 17, fontWeight: '800', color: COLORS.text },
-  calTitleActive: { color: COLORS.primary, textDecorationLine: 'underline' },
-
-  // Month & Year picker grids (3×4)
-  calPickerGrid: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: 8 },
-  calPickerCell: {
-    width: '25%',
-    paddingVertical: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: 12,
+  bItemDate: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  calPickerCellActive: { backgroundColor: COLORS.primary },
-  calPickerCellCurrent: { backgroundColor: COLORS.primaryLight },
-  calPickerTxt: { fontSize: 14, fontWeight: '600', color: COLORS.text },
-  calPickerTxtActive: { color: COLORS.white, fontWeight: '800' },
-
-  // Day mode
-  calWeekRow: { flexDirection: 'row', marginBottom: 6 },
-  calWeekDay: { width: `${100/7}%`, textAlign: 'center', fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
-  calGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  calCell: {
-    width: `${100/7}%`,
-    aspectRatio: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  bItemPill: {
+    backgroundColor: '#FFFBEB',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#FCD34D',
   },
-  calCellSelected: { backgroundColor: COLORS.primary, borderRadius: 20 },
-  calCellToday: { backgroundColor: COLORS.primaryLight, borderRadius: 20 },
-  calDayTxt: { fontSize: 14, fontWeight: '600', color: COLORS.text },
-  calDayTxtSelected: { color: COLORS.white, fontWeight: '800' },
-  calTodayBtn: {
-    marginTop: 14,
-    alignSelf: 'center',
-    backgroundColor: COLORS.primaryLight,
-    paddingHorizontal: 20,
-    paddingVertical: 8,
-    borderRadius: 16,
+  bItemPillTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#D97706',
   },
-  calTodayBtnTxt: { fontSize: 13, fontWeight: '700', color: COLORS.primary },
-
-  // Department pills
-  deptPill: {
-    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10,
-    backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border,
+  bItemGrid: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 8,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
   },
-  deptPillActive: { backgroundColor: COLORS.info, borderColor: COLORS.info },
-  deptPillTxt: { fontSize: 11, fontWeight: '700', color: COLORS.textSecondary },
-  deptPillTxtActive: { color: COLORS.white },
-
-  // Year mode (roll)
-  calYearRollWrap: { height: 260, marginBottom: 10 },
-  calYearRollContent: { paddingVertical: 10 },
-  calYearRollItem: {
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: 12,
-    marginHorizontal: 40,
+  bItemLbl: {
+    fontSize: 8,
+    fontWeight: '800',
+    color: '#94A3B8',
   },
-  calYearRollItemActive: { backgroundColor: COLORS.primaryLight },
-  calYearRollTxt: { fontSize: 18, fontWeight: '600', color: COLORS.textSecondary },
-  calYearRollTxtActive: { color: COLORS.primary, fontWeight: '800', fontSize: 22 },
+  bItemVal: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+    marginTop: 2,
+  },
 });
-
-export default ReportsScreen;

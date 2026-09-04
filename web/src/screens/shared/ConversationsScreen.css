@@ -1,0 +1,233 @@
+/* ── Messages Screen (Android Match) ── */
+.android-messages-screen {
+  min-height: 100vh;
+  background: #F6F5F1;
+}
+
+.messages-page-header {
+  padding: 20px 20px 12px;
+  position: relative;
+}
+
+.messages-title {
+  font-size: 26px;
+  font-weight: 900;
+  color: #0E0E10;
+  margin: 0;
+}
+
+.messages-subtitle {
+  font-size: 13px;
+  font-weight: 600;
+  color: #94A3B8;
+  margin: 2px 0 0;
+}
+
+.messages-group-btn {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #DBEAFE;
+  background: #EFF6FF;
+  color: #2563EB;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.messages-content {
+  padding: 0 16px 100px;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+@media (min-width: 900px) {
+  .messages-content {
+    max-width: 700px;
+    padding: 0 24px 40px;
+  }
+}
+
+/* Search */
+.messages-search-wrap {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.messages-search-wrap .search-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.messages-search {
+  width: 100%;
+  padding: 12px 14px 12px 42px;
+  border-radius: 14px;
+  border: 1.5px solid #E8E6E1;
+  background: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  color: #0E0E10;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.messages-search:focus {
+  border-color: #2563EB;
+}
+
+.messages-search::placeholder {
+  color: #94A3B8;
+}
+
+/* Section labels */
+.messages-section-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: #94A3B8;
+  letter-spacing: 0.08em;
+  padding: 8px 4px;
+  border-bottom: 1px solid #E8E6E1;
+  margin-bottom: 4px;
+}
+
+/* Conversation items */
+.messages-conv-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  cursor: pointer;
+  border-bottom: 1px solid #F4F3EF;
+  transition: background 0.15s;
+}
+
+.messages-conv-item:hover {
+  background: #F8F7F4;
+}
+
+.conv-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.conv-avatar.broadcast {
+  background: #E8D5F5;
+  font-size: 22px;
+}
+
+.conv-avatar.group-avatar {
+  background: #7C3AED;
+  font-size: 18px;
+}
+
+.conv-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.conv-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0E0E10;
+  margin-bottom: 2px;
+}
+
+.conv-role-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  color: #2563EB;
+  letter-spacing: 0.03em;
+  margin-bottom: 2px;
+}
+
+.conv-preview {
+  font-size: 13px;
+  color: #7A7A82;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conv-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.conv-time {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94A3B8;
+}
+
+.conv-badge {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #25D366; /* Authentic WhatsApp Green */
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  box-shadow: 0 2px 5px rgba(37, 211, 102, 0.35);
+  box-sizing: border-box;
+}
+
+
+.conv-delete {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 4px;
+}
+
+.messages-empty {
+  text-align: center;
+  color: #7A7A82;
+  padding: 30px;
+  font-size: 14px;
+}
+
+/* FAB */
+.messages-fab {
+  position: fixed;
+  bottom: 80px;
+  right: 20px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: #2563EB;
+  color: #fff;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  z-index: 100;
+  box-shadow: 0 4px 14px rgba(37,99,235,0.3);
+}
+
+@media (min-width: 900px) {
+  .messages-fab {
+    bottom: 30px;
+    right: 30px;
+  }
+}

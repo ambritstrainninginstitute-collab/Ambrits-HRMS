@@ -93,6 +93,7 @@ import RequestsScreen from '../screens/admin/RequestsScreen';
 // Employee screens
 import EmployeeDashboard from '../screens/employee/EmployeeDashboard';
 import HistoryScreen from '../screens/employee/HistoryScreen';
+import LeaveScreen from '../screens/employee/LeaveScreen';
 import EmployeeNotificationsScreen from '../screens/employee/NotificationsScreen';
 
 // Chat screens (shared by both roles)
@@ -106,14 +107,15 @@ const Stack = createNativeStackNavigator();
 const Tab   = createBottomTabNavigator();
 
 const ICONS = {
-  Dashboard:     { icon: '📊', label: 'Dashboard' },
-  Employees:     { icon: '👥', label: 'Employees' },
-  Reports:       { icon: '📅', label: 'Reports' },
-  Notifications: { icon: '🔔', label: 'Notifications' },
-  Conversations: { icon: '💬', label: 'Messages' },
-  Settings:      { icon: '⚙️', label: 'Settings' },
-  Home:          { icon: '🏠', label: 'Home' },
-  History:       { icon: '📋', label: 'History' },
+  Dashboard:     { icon: '', label: 'Dashboard' },
+  Employees:     { icon: '', label: 'Employees' },
+  Reports:       { icon: '', label: 'Reports' },
+  Notifications: { icon: '', label: 'Notifications' },
+  Conversations: { icon: '', label: 'Messages' },
+  Settings:      { icon: '', label: 'Settings' },
+  Home:          { icon: '', label: 'Home' },
+  Leave:         { icon: '', label: 'Leave' },
+  History:       { icon: '', label: 'History' },
 };
 
 const TAB_ICON_PATH = {
@@ -124,6 +126,7 @@ const TAB_ICON_PATH = {
   Conversations: 'M4 4h16v12H5.17L4 17.17V4Zm2 4h12v2H6V8Zm0 4h8v2H6v-2Z',
   Settings: 'M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.02 7.02 0 0 0-1.63-.94l-.36-2.54A.5.5 0 0 0 13.9 1h-3.8a.5.5 0 0 0-.49.42l-.36 2.54c-.58.23-1.12.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 7.48a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.83 14.52a.5.5 0 0 0-.12.64l1.92 3.32c.13.23.39.32.6.22l2.39-.96c.51.4 1.05.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.8c.24 0 .45-.18.49-.42l.36-2.54c.58-.23 1.12-.54 1.63-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58ZM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5Z',
   Home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8h5Z',
+  Leave: 'M17 12h-5v5h5v-5ZM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2Zm3 18H5V8h14v11Z',
   History: 'M13 3a9 9 0 1 0 8.95 10h-2.02A7 7 0 1 1 13 5v3l4-4-4-4v3Zm-1 5h2v6h-6v-2h4V8Z',
 };
 
@@ -138,6 +141,8 @@ const TabIconSvg = ({ route, focused }) => (
 
 const tabBarOptions = (route) => ({
   headerShown: false,
+  lazy: true,
+  unmountOnBlur: false,
   tabBarActiveTintColor: COLORS.primary,
   tabBarInactiveTintColor: COLORS.textMuted,
   tabBarStyle: {
@@ -275,6 +280,7 @@ const EmployeeTabs = () => {
           tabBarBadgeStyle: { backgroundColor: COLORS.primary, fontSize: 10 },
         }}
       />
+      <Tab.Screen name="Leave"         component={LeaveScreen}         options={{ tabBarLabel: 'Leave' }} />
       <Tab.Screen name="History"       component={HistoryScreen}       options={{ tabBarLabel: 'History' }} />
     </Tab.Navigator>
   );
@@ -283,6 +289,7 @@ const EmployeeTabs = () => {
 const EmployeeStack = () => (
   <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}>
     <Stack.Screen name="EmployeeTabs"   component={EmployeeTabs} />
+    <Stack.Screen name="Leave"          component={LeaveScreen} />
     <Stack.Screen name="Notifications"  component={EmployeeNotificationsScreen} />
     <Stack.Screen name="EmployeeDetail" component={EmployeeDetailScreen} />
     <Stack.Screen name="Chat"           component={ChatScreen} />

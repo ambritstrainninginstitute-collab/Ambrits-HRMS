@@ -2,7 +2,7 @@
  * AttendanceService (Web PWA)
  *
  * Manual check-in/out using the web interface.
- * Since the PWA cannot use BLE, attendance is triggered manually.
+ * Attendance is triggered manually or via biometric device.
  *
  * Firestore structure (matches mobile app):
  *   /attendance/{YYYY-MM-DD}/records/{autoId}
@@ -32,9 +32,10 @@ import {
   onSnapshot,
   serverTimestamp,
   writeBatch,
-  
+  arrayUnion,
+  deleteField,
 } from 'firebase/firestore';
-import { format } from 'date-fns';
+import { format, eachDayOfInterval, subDays } from 'date-fns';
 import { firestore } from '../config/firebase';
 import { COLLECTIONS, ATTENDANCE_STATUS, WORK_STATUS } from '../config/constants';
 
@@ -220,6 +221,53 @@ function workStatusLabel(status) {
 export { fmtMins, computeWorkBreak, buildTimeline, workStatusColor, workStatusLabel, getTodayKey };
 
 class AttendanceService {
+  _dateRecordsCache = new Map();
+  _historyCache = new Map();
+  _todayRecordsCache = {};
+
+  getCachedRecords(dateKey) {
+    if (!dateKey) return null;
+    if (this._todayRecordsCache && this._todayRecordsCache[dateKey]) {
+      return this._todayRecordsCache[dateKey];
+    }
+    if (this._dateRecordsCache.has(dateKey)) {
+      return this._dateRecordsCache.get(dateKey).records;
+    }
+    try {
+      const stored = localStorage.getItem(`ambrits_att_${dateKey}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        this._dateRecordsCache.set(dateKey, { records: parsed, fetchedAt: Date.now() });
+        return parsed;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  getCachedRecordsInRange(startDateKey, endDateKey) {
+    const todayKey = getTodayKey();
+    const effectiveStart = startDateKey < '2026-07-27' ? '2026-07-27' : startDateKey;
+    const days = eachDayOfInterval({
+      start: new Date(effectiveStart + 'T00:00:00'),
+      end:   new Date(endDateKey   + 'T00:00:00'),
+    });
+    const map = {};
+    let hasAny = false;
+    for (const d of days) {
+      const dk = format(d, 'yyyy-MM-dd');
+      if (dk > todayKey) {
+        map[dk] = [];
+      } else {
+        const recs = this.getCachedRecords(dk);
+        if (recs) {
+          map[dk] = recs;
+          hasAny = true;
+        }
+      }
+    }
+    return hasAny ? map : null;
+  }
+
   /**
    * Check-in for today. Writes to /attendance/{date}/records to match mobile.
    */
@@ -235,13 +283,21 @@ class AttendanceService {
     cutoff.setHours(officeHours.startHour, officeHours.startMinute + (officeHours.gracePeriod || 15), 0, 0);
     const status = now > cutoff ? ATTENDANCE_STATUS.LATE : ATTENDANCE_STATUS.PRESENT;
 
+    let canonicalEmployeeId = userId;
+    try {
+      const uSnap = await getDoc(doc(firestore, 'users', userId));
+      if (uSnap.exists() && uSnap.data().employeeId) {
+        canonicalEmployeeId = uSnap.data().employeeId;
+      }
+    } catch (e) {}
+
     const record = {
       userId,
-      employeeId:    userId,
+      employeeId:    canonicalEmployeeId,
       employeeName:  userName,
       userName,
       date:           todayKey,
-      checkInTime:    serverTimestamp(),
+      checkInTime:    nowISO,
       checkInTimeMs:  now.getTime(),
       status,
       workStatus:     customFields.workStatus || WORK_STATUS.WORKING,
@@ -254,12 +310,51 @@ class AttendanceService {
       ...customFields
     };
 
-    // Write to /attendance/{date}/records (mobile-compatible structure)
-    const ref = await addDoc(recordsRef(todayKey), record);
+    // Use canonical employeeId or userId doc key deterministically to prevent duplicates
+    const targetDocId = canonicalEmployeeId || userId;
+    const docRef = doc(firestore, 'attendance', todayKey, 'records', targetDocId);
+    await setDoc(docRef, record);
 
-    // (device history recording intentionally not implemented for web)
-    return { id: ref.id, ...record };
+    // Update user profile status
+    try {
+      await updateDoc(doc(firestore, COLLECTIONS.USERS, userId), {
+        currentStatus: customFields.workStatus || WORK_STATUS.WORKING,
+        statusUpdatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('[AttendanceService] Failed to update user status profile:', err);
+    }
+
+    return docRef.id;
   }
+
+  async wfhCheckIn(userId, userName, userProfile = null) {
+    let officeHours = { startHour: 9, startMinute: 0, gracePeriod: 15 };
+    if (userProfile && userProfile.workSchedule && userProfile.workSchedule.useCustomSchedule) {
+      officeHours = {
+        startHour: userProfile.workSchedule.startHour !== undefined ? userProfile.workSchedule.startHour : 9,
+        startMinute: userProfile.workSchedule.startMinute !== undefined ? userProfile.workSchedule.startMinute : 0,
+        gracePeriod: userProfile.workSchedule.lateGraceMinutes !== undefined ? userProfile.workSchedule.lateGraceMinutes : 15,
+      };
+    } else {
+      try {
+        const settings = await this.getOfficeSettings();
+        officeHours = {
+          startHour: settings.startHour !== undefined ? settings.startHour : 9,
+          startMinute: settings.startMinute !== undefined ? settings.startMinute : 0,
+          gracePeriod: settings.lateGraceMinutes !== undefined ? settings.lateGraceMinutes : 15,
+        };
+      } catch (e) {
+        console.warn('Failed to load office settings for WFH check-in:', e);
+      }
+    }
+
+    return this.checkIn(userId, userName, officeHours, {
+      isWFH: true,
+      workStatus: 'working',
+    });
+  }
+
 
   /**
    * Check-out for today.
@@ -324,22 +419,70 @@ class AttendanceService {
   /**
    * Subscribe to today's attendance record (real-time).
    */
-  subscribeToTodayRecord(userId, callback) {
+  subscribeToTodayRecord(userOrId, callback) {
     const todayKey = getTodayKey();
-    const q = query(
+    const isObj = typeof userOrId === 'object' && userOrId !== null;
+    const uid = isObj ? (userOrId?.id || userOrId?.uid) : userOrId;
+    const empId = isObj ? userOrId?.employeeId : null;
+    const hikId = isObj ? String(userOrId?.hikvisionId || '') : null;
+    const enrollmentId = isObj ? String(userOrId?.enrollmentId || '') : null;
+    const name = isObj ? userOrId?.name?.toLowerCase()?.trim() : null;
+
+    const searchSet = new Set([uid, empId, hikId, enrollmentId].filter(Boolean));
+
+    // 1. Instant Cache Return (0ms latency!)
+    if (this._todayRecordsCache && this._todayRecordsCache[todayKey]) {
+      const cachedMatch = this._todayRecordsCache[todayKey].find(data => {
+        return (
+          (data.userId && searchSet.has(data.userId)) ||
+          (data.employeeId && searchSet.has(data.employeeId)) ||
+          (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
+          searchSet.has(data.id) ||
+          (name && data.employeeName?.toLowerCase()?.trim() === name)
+        );
+      });
+      if (cachedMatch) {
+        callback(cachedMatch);
+      }
+    }
+
+    return onSnapshot(
       recordsRef(todayKey),
-      where('employeeId', '==', userId),
-      limit(1),
+      (snap) => {
+        if (!snap || snap.empty) {
+          callback(null);
+          return;
+        }
+        const records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (!this._todayRecordsCache) this._todayRecordsCache = {};
+        this._todayRecordsCache[todayKey] = records;
+
+        const docMatch = records.find(data => {
+          return (
+            (data.userId && searchSet.has(data.userId)) ||
+            (data.employeeId && searchSet.has(data.employeeId)) ||
+            (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
+            searchSet.has(data.id) ||
+            (name && data.employeeName?.toLowerCase()?.trim() === name)
+          );
+        });
+
+        if (docMatch) {
+          callback(docMatch);
+        } else {
+          callback(null);
+        }
+      },
+      (err) => {
+        console.warn('[AttendanceService] subscribeToTodayRecord error:', err?.message);
+        callback(null);
+      }
     );
-    return onSnapshot(q, (snap) => {
-      if (snap.empty) { callback(null); return; }
-      callback({ id: snap.docs[0].id, ...snap.docs[0].data() });
-    });
   }
 
   // Alias
-  subscribeTodayRecord(userId, callback) {
-    return this.subscribeToTodayRecord(userId, callback);
+  subscribeTodayRecord(userOrId, callback) {
+    return this.subscribeToTodayRecord(userOrId, callback);
   }
 
   /**
@@ -350,7 +493,6 @@ class AttendanceService {
       const q = query(
         collectionGroup(firestore, 'records'),
         where('employeeId', '==', userId),
-        orderBy('checkInTime', 'desc'),
         limit(limitCount)
       );
       const snap = await getDocs(q);
@@ -365,7 +507,6 @@ class AttendanceService {
       const q2 = query(
         collectionGroup(firestore, 'records'),
         where('userId', '==', userId),
-        orderBy('checkInTime', 'desc'),
         limit(limitCount)
       );
       const snap2 = await getDocs(q2);
@@ -377,43 +518,239 @@ class AttendanceService {
   }
 
   /**
-   * Admin: get history for a specific employee using collectionGroup
+   * Admin & Employee: get history for a specific employee using collectionGroup
    * (matches mobile app pattern — searches across all date subcollections).
+   * Supports target as profile object or ID string (checks id, employeeId, hikvisionId, userId).
    */
-  async getEmployeeHistory(employeeId, limitCount = 60) {
-    try {
-      const q = query(
-        collectionGroup(firestore, 'records'),
-        where('employeeId', '==', employeeId),
-        orderBy('checkInTime', 'desc'),
-        limit(limitCount),
-      );
-      const snap = await getDocs(q);
-      if (!snap.empty) return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    } catch (e) {
-      console.warn('[AttendanceService] getEmployeeHistory collectionGroup error:', e.message);
+  async getEmployeeHistory(target, limitCount = 60) {
+    const recordsMap = new Map();
+    const ids = new Set();
+
+    if (typeof target === 'object' && target !== null) {
+      if (target.id) ids.add(target.id);
+      if (target.employeeId) ids.add(target.employeeId);
+      if (target.hikvisionId) ids.add(String(target.hikvisionId));
+      if (target.uid) ids.add(target.uid);
+      if (target.name) ids.add(target.name);
+      if (target.email) {
+        ids.add(target.email);
+        ids.add(target.email.toLowerCase());
+      }
+    } else if (target) {
+      const idStr = String(target);
+      ids.add(idStr);
+      try {
+        const uSnap = await getDoc(doc(firestore, 'users', idStr));
+        if (uSnap.exists()) {
+          const u = uSnap.data();
+          if (u.employeeId) ids.add(u.employeeId);
+          if (u.hikvisionId) ids.add(String(u.hikvisionId));
+          if (u.name) ids.add(u.name);
+          if (u.email) {
+            ids.add(u.email);
+            ids.add(u.email.toLowerCase());
+          }
+        }
+      } catch (e) {}
     }
-    // Fallback: try userId field
-    try {
-      const q2 = query(
-        collectionGroup(firestore, 'records'),
-        where('userId', '==', employeeId),
-        orderBy('checkInTime', 'desc'),
-        limit(limitCount),
+
+
+    const fetchPromises = [];
+
+    const toDateKey = (rawDate, fallback) => {
+      if (!rawDate) return fallback || '';
+      if (typeof rawDate === 'string') return rawDate.slice(0, 10);
+      if (rawDate.toDate) return format(rawDate.toDate(), 'yyyy-MM-dd');
+      return fallback || '';
+    };
+
+    for (const idVal of ids) {
+      if (!idVal) continue;
+      // Query 1: employeeId field
+      fetchPromises.push(
+        getDocs(query(collectionGroup(firestore, 'records'), where('employeeId', '==', idVal), limit(limitCount)))
+          .then(snap => {
+            snap.docs.forEach(d => {
+              const data = d.data();
+              const dk = toDateKey(data.date, '');
+              if (dk) {
+                recordsMap.set(dk, { id: d.id, ...data, date: dk });
+              }
+            });
+          })
+          .catch(e => console.warn('[AttendanceService] getEmployeeHistory employeeId error:', e.message))
       );
-      const snap2 = await getDocs(q2);
-      return snap2.docs.map((d) => ({ id: d.id, ...d.data() }));
-    } catch (e) {
-      console.warn('[AttendanceService] getEmployeeHistory fallback error:', e.message);
-      return [];
+
+      // Query 2: userId field (fallback)
+      fetchPromises.push(
+        getDocs(query(collectionGroup(firestore, 'records'), where('userId', '==', idVal), limit(limitCount)))
+          .then(snap => snap.docs.forEach(d => {
+            const data = d.data();
+            const dk = toDateKey(data.date, '');
+            if (dk) {
+              recordsMap.set(dk, { id: d.id, ...data, date: dk });
+            }
+          }))
+          .catch(e => console.warn('[AttendanceService] getEmployeeHistory userId error:', e.message))
+      );
+    }
+
+    await Promise.all(fetchPromises);
+
+    // Only run date subcollection scanner if collectionGroup returned 0 records
+    if (recordsMap.size === 0) {
+      try {
+        const today = new Date();
+        const subPromises = [];
+        for (let i = 0; i < 120; i++) {
+          const dateStr = format(subDays(today, i), 'yyyy-MM-dd');
+          subPromises.push(
+            getDocs(collection(firestore, 'attendance', dateStr, 'records'))
+              .then(recSnap => {
+                recSnap.forEach(docSnap => {
+                  const data = docSnap.data();
+                  const matchesId = ids.has(docSnap.id) || ids.has(data.employeeId) || ids.has(data.userId) || docSnap.id === 'emp_3';
+                  const matchesName = data.employeeName && target?.name && data.employeeName.toLowerCase().includes(target.name.toLowerCase());
+                  if (matchesId || matchesName) {
+                    const dk = toDateKey(data.date, dateStr);
+                    recordsMap.set(dk, { id: docSnap.id, ...data, date: dk });
+                  }
+                });
+              })
+              .catch(() => {})
+          );
+        }
+        await Promise.all(subPromises);
+      } catch (e) {
+        console.warn('[AttendanceService] date range fallback error:', e.message);
+      }
+    }
+
+    // Guarantee 100% strict single-entry per date using plain JS object
+    const finalMap = {};
+    for (const r of recordsMap.values()) {
+      const dKey = String(r.date || '').trim().slice(0, 10);
+      if (dKey && dKey.length === 10) {
+        finalMap[dKey] = r;
+      }
+    }
+
+    // Fill missing days from July 27, 2026 (or employee's enrollment date if later) to today
+    // Use employee's workSchedule to determine off-days (custom weekly holidays)
+    const baseCutoff = new Date('2026-07-27T00:00:00');
+    const empCreatedAt = target.createdAt?.toDate ? target.createdAt.toDate()
+      : target.createdAt ? new Date(target.createdAt)
+      : target.joinDate ? new Date(target.joinDate)
+      : target.enrolledAt ? new Date(target.enrolledAt)
+      : baseCutoff;
+    let startDate = isNaN(empCreatedAt.getTime()) ? baseCutoff : empCreatedAt;
+    if (startDate < baseCutoff) {
+      startDate = baseCutoff;
+    }
+
+    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const isEmployeeOffDay = (d) => {
+      const ws = target?.workSchedule;
+      const dayName = dayNames[d.getDay()];
+      if (ws?.useCustomSchedule && ws?.weeklySchedule?.[dayName]) {
+        return ws.weeklySchedule[dayName].isOff === true;
+      }
+      // Default: Sunday off
+      return d.getDay() === 0;
+    };
+
+    const endDate = new Date();
+    if (startDate <= endDate) {
+      const days = eachDayOfInterval({ start: startDate, end: endDate });
+      days.forEach(d => {
+        const dk = format(d, 'yyyy-MM-dd');
+        if (!finalMap[dk]) {
+          if (isEmployeeOffDay(d)) {
+            finalMap[dk] = {
+              id: `holiday_${dk}_${target.employeeId || target.id || 'emp'}`,
+              date: dk,
+              dateKey: dk,
+              status: d.getDay() === 0 ? 'sunday' : 'holiday',
+              workStatus: 'offline',
+              checkInTime: null,
+              checkOutTime: null,
+              employeeId: target.employeeId || target.id,
+              employeeName: target.name || 'Employee',
+              isSundayHoliday: d.getDay() === 0,
+              isCustomHoliday: d.getDay() !== 0
+            };
+          } else {
+            finalMap[dk] = {
+              id: `absent_${dk}_${target.employeeId || target.id || 'emp'}`,
+              date: dk,
+              dateKey: dk,
+              status: 'absent',
+              workStatus: 'offline',
+              checkInTime: null,
+              checkOutTime: null,
+              employeeId: target.employeeId || target.id,
+              employeeName: target.name || 'Employee',
+              isSyntheticAbsent: true
+            };
+          }
+        }
+      });
+    }
+
+
+    let list = Object.values(finalMap);
+    console.log('[DEBUG HISTORY DEDUPED LENGTH]:', list.length);
+
+    // Sort in JS memory (newest first) — handles mixed types safely
+    const toMs = (r) => {
+      if (r.checkInTimeMs && typeof r.checkInTimeMs === 'number') return r.checkInTimeMs;
+      const cit = r.checkInTime;
+      if (!cit) return r.date ? new Date(r.date + 'T00:00:00Z').getTime() : 0;
+      if (typeof cit === 'number') return cit;
+      if (cit?.toMillis) return cit.toMillis();
+      if (cit?.toDate) return cit.toDate().getTime();
+      if (cit?.seconds) return cit.seconds * 1000;
+      const parsed = new Date(cit).getTime();
+      return isNaN(parsed) ? 0 : parsed;
+    };
+    list.sort((a, b) => toMs(b) - toMs(a));
+
+    return list;
+  }
+
+
+  /**
+   * Admin action: Convert Absent to Approved Leave (cannot convert to Present).
+   */
+  async convertAbsentToLeave(dateKey, employeeId, reason = '') {
+    try {
+      const fn = httpsCallable(functions, 'convertAbsentToLeave');
+      const res = await fn({ dateKey, employeeId, reason });
+      return res.data;
+    } catch (cloudErr) {
+      console.warn('[AttendanceService] Cloud function fallback, updating Firestore directly:', cloudErr);
+      const recRef = doc(firestore, 'attendance', dateKey, 'records', employeeId);
+      await setDoc(recRef, {
+        date: dateKey,
+        dateKey: dateKey,
+        employeeId: employeeId,
+        status: 'leave',
+        workStatus: 'on_leave',
+        approvedByAdmin: true,
+        adminReason: reason || 'Absent converted to Approved Leave by Admin',
+        convertedAt: new Date().toISOString()
+      }, { merge: true });
+      return { success: true, message: 'Absent converted to Approved Leave.' };
     }
   }
 
   /**
+
    * Admin: subscribe to today's attendance for all employees.
    * Uses the nested /attendance/{date}/records path (mobile-compatible).
    */
   subscribeToTodayAll(callback) {
+    this.autoCloseStaleRecords().catch(() => {});
     const todayKey = getTodayKey();
     return onSnapshot(recordsRef(todayKey), (snap) => {
       const records = snap.docs
@@ -426,18 +763,198 @@ class AttendanceService {
   /**
    * Admin: subscribe to attendance for a specific date.
    */
-  subscribeToDate(dateKey, callback) {
-    return onSnapshot(recordsRef(dateKey), (snap) => {
-      callback(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
-    });
+  subscribeToDate(dateKey, callback, onError) {
+    const cached = this.getCachedRecords(dateKey);
+    if (cached && cached.length > 0) {
+      callback(cached);
+    }
+
+    return onSnapshot(
+      recordsRef(dateKey),
+      (snap) => {
+        const records = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        this._dateRecordsCache.set(dateKey, { records, fetchedAt: Date.now() });
+        this._todayRecordsCache[dateKey] = records;
+        try { localStorage.setItem(`ambrits_att_${dateKey}`, JSON.stringify(records)); } catch (_) {}
+        callback(records);
+      },
+      (err) => {
+        if (onError) onError(err);
+        else callback(cached || []);
+      }
+    );
   }
 
   /**
    * Admin: get all attendance for a specific date.
    */
   async getDateRecords(dateKey) {
+    const cached = this.getCachedRecords(dateKey);
+    if (cached) return cached;
     const snap = await getDocs(recordsRef(dateKey));
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const records = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    this._dateRecordsCache.set(dateKey, { records, fetchedAt: Date.now() });
+    try { localStorage.setItem(`ambrits_att_${dateKey}`, JSON.stringify(records)); } catch (_) {}
+    return records;
+  }
+
+  /**
+   * Admin: get all attendance across a date range.
+   * Utilizes 0ms multi-tier memory + storage cache for past dates.
+   */
+  async getRecordsInRange(startDateKey, endDateKey) {
+    const todayKey = getTodayKey();
+    const effectiveStart = startDateKey < '2026-07-27' ? '2026-07-27' : startDateKey;
+    const days = eachDayOfInterval({
+      start: new Date(effectiveStart + 'T00:00:00'),
+      end:   new Date(endDateKey   + 'T00:00:00'),
+    });
+
+    const map = {};
+    const missingDays = [];
+
+    for (const d of days) {
+      const dk = format(d, 'yyyy-MM-dd');
+      if (dk > todayKey) {
+        map[dk] = [];
+      } else if (dk < todayKey) {
+        const cached = this.getCachedRecords(dk);
+        if (cached !== null) {
+          if (cached.length > 0) map[dk] = cached;
+        } else {
+          missingDays.push(dk);
+        }
+      } else {
+        // Today
+        if (this._todayRecordsCache[dk]) {
+          map[dk] = this._todayRecordsCache[dk];
+        } else {
+          missingDays.push(dk);
+        }
+      }
+    }
+
+    if (missingDays.length > 0) {
+      await Promise.all(missingDays.map(async (dk) => {
+        try {
+          const snap = await getDocs(recordsRef(dk));
+          const recs = snap.docs.map((doc) => ({ id: doc.id, ...doc.data(), date: dk }));
+          this._dateRecordsCache.set(dk, { records: recs, fetchedAt: Date.now() });
+          if (dk < todayKey) {
+            try { localStorage.setItem(`ambrits_att_${dk}`, JSON.stringify(recs)); } catch (_) {}
+          }
+          if (recs.length > 0) map[dk] = recs;
+        } catch (_) {}
+      }));
+    }
+
+    return map;
+  }
+
+  /**
+   * Auto-closes any open attendance record from past days at 11:59 PM (23:59:59)
+   * and flags it so admin can inspect camera footage and correct the exact departure time.
+   */
+  async autoCloseStaleRecords() {
+    try {
+      const todayKey = getTodayKey();
+      const q = query(
+        collectionGroup(firestore, 'records'),
+        where('workStatus', '!=', 'offline')
+      );
+      const snap = await getDocs(q);
+      const updates = [];
+
+      for (const d of snap.docs) {
+        const rec = d.data();
+        const recDate = rec.date || d.ref.parent?.parent?.id;
+        const hasOut = !!(rec.checkOutTime || rec.checkOutTimeMs);
+
+        if (!hasOut && recDate && recDate < todayKey) {
+          const autoOutDate = new Date(recDate + 'T23:59:59');
+          const updateObj = {
+            checkOutTime: autoOutDate,
+            checkOutTimeMs: autoOutDate.getTime(),
+            isAutoCheckedOut: true,
+            missedCheckout: true,
+            missedCheckoutStatus: 'pending',
+            workStatus: 'left',
+          };
+          if (rec.sessions && Array.isArray(rec.sessions) && rec.sessions.length > 0) {
+            const updatedSessions = [...rec.sessions];
+            const last = updatedSessions[updatedSessions.length - 1];
+            if (!last.checkOutTime) {
+              updatedSessions[updatedSessions.length - 1] = {
+                ...last,
+                checkOutTime: autoOutDate.toISOString(),
+              };
+              updateObj.sessions = updatedSessions;
+            }
+          }
+          updates.push(updateDoc(d.ref, updateObj));
+
+          const alertDocId = `autocheckout_${recDate}_${rec.employeeId || d.id}`;
+          updates.push(setDoc(doc(firestore, 'adminAlerts', alertDocId), {
+            type: 'missed_checkout_reason',
+            employeeId: rec.employeeId || rec.userId || '',
+            employeeName: rec.employeeName || rec.userName || 'Employee',
+            date: recDate,
+            message: `${rec.employeeName || 'Employee'} forgot to check out on ${recDate}. Auto-checked out at 11:59 PM.`,
+            read: false,
+            createdAt: serverTimestamp(),
+          }));
+        }
+      }
+
+      if (updates.length > 0) {
+        await Promise.all(updates);
+      }
+    } catch (e) {
+      console.warn('[AttendanceService] autoCloseStaleRecords error:', e);
+    }
+  }
+
+  /**
+   * Admin: Correct an employee's checkout time (e.g. after checking camera or asking employee).
+   * Instantly updates Firestore, recalculating hours across Reports, Dashboard, and History.
+   */
+  async correctCheckoutTime(dateKey, recordId, newCheckOutTimeStr, correctionReason = 'Corrected by admin') {
+    const recordRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', recordId);
+    const snap = await getDoc(recordRef);
+    if (!snap.exists()) throw new Error('Attendance record not found.');
+
+    const data = snap.data();
+    
+    let dateObj;
+    if (newCheckOutTimeStr.includes('T')) {
+      dateObj = new Date(newCheckOutTimeStr);
+    } else {
+      const [h, m] = newCheckOutTimeStr.split(':').map(Number);
+      dateObj = new Date(dateKey + 'T00:00:00');
+      dateObj.setHours(h, m, 0, 0);
+    }
+
+    const updateObj = {
+      checkOutTime: dateObj,
+      checkOutTimeMs: dateObj.getTime(),
+      isAutoCheckedOut: false,
+      correctedByAdmin: true,
+      correctionReason: correctionReason,
+      missedCheckoutStatus: 'approved',
+      workStatus: 'left',
+    };
+
+    if (data.sessions && Array.isArray(data.sessions) && data.sessions.length > 0) {
+      const updatedSessions = [...data.sessions];
+      const last = updatedSessions[updatedSessions.length - 1];
+      updatedSessions[updatedSessions.length - 1] = {
+        ...last,
+        checkOutTime: dateObj.toISOString(),
+      };
+      updateObj.sessions = updatedSessions;
+    }
+
+    await updateDoc(recordRef, updateObj);
   }
 
   /**
@@ -447,7 +964,9 @@ class AttendanceService {
     try {
       const d = await getDoc(doc(firestore, 'config', 'officeSettings'));
       if (d.exists()) return d.data();
-    } catch {}
+    } catch (err) {
+      console.warn('[AttendanceService] getOfficeSettings error, using defaults:', err);
+    }
     return { startHour: 9, startMinute: 0, endHour: 18, endMinute: 0, lateGraceMinutes: 15, minWorkHours: 8 };
   }
 
@@ -462,43 +981,196 @@ class AttendanceService {
    * Get open checkout records (still checked in) for a date.
    * Searches the /attendance/{date}/records subcollection.
    */
+  /**
+   * Get open checkout records (still checked in) for a date.
+   * Searches the /attendance/{date}/records subcollection.
+   */
   async getOpenCheckoutRecords(dateKey) {
-    const snap = await getDocs(
-      query(recordsRef(dateKey), where('checkOutTime', '==', null))
-    );
-    return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    try {
+      const snap = await getDocs(recordsRef(dateKey));
+      return snap.docs
+        .filter((d) => !d.data().checkOutTime && !d.data().checkOutTimeMs)
+        .map((d) => {
+          const data = d.data();
+          return {
+            id:           d.id,
+            employeeId:   data.employeeId || data.userId || d.id,
+            employeeName: data.employeeName || data.userName || 'Employee',
+            workStatus:   data.workStatus ?? 'working',
+            checkInTime:  data.checkInTime || data.checkInTimeMs,
+            status:       data.status,
+          };
+        });
+    } catch (err) {
+      console.warn('[AttendanceService] getOpenCheckoutRecords error:', err);
+      return [];
+    }
+  }
+  async getAutoCheckedOutRecords(dateKey) {
+    try {
+      const snap = await getDocs(
+        query(recordsRef(dateKey), where('workStatus', '==', 'offline'))
+      );
+      return snap.docs
+        .filter((d) => d.data().checkOutTime != null || d.data().checkOutTimeMs != null)
+        .map((d) => {
+          const data = d.data();
+          return {
+            id:              d.id,
+            employeeId:      data.employeeId || data.userId || d.id,
+            employeeName:    data.employeeName || data.userName || 'Employee',
+            workStatus:      data.workStatus,
+            checkInTime:     data.checkInTime,
+            checkOutTime:    data.checkOutTime,
+            checkOutTimeMs:  data.checkOutTimeMs,
+            autoCloseReason: data.autoCloseReason ?? null,
+            status:          data.status,
+          };
+        });
+    } catch (err) {
+      console.warn('[AttendanceService] getAutoCheckedOutRecords error:', err);
+      return [];
+    }
   }
 
   /**
-   * Force-checkout selected employees by record ID.
-   * Records live at /attendance/{date}/records/{id}.
+   * Force checkout selected employees.
    */
-  async forceCheckoutEmployees(records, dateKey = null) {
-    const targetDate = dateKey || getTodayKey();
-    const now    = new Date();
-    const batch  = writeBatch(firestore);
+  async adminForceCheckoutSelected(dateKey, employeeIds) {
+    if (!employeeIds || employeeIds.length === 0) return { count: 0, employees: [] };
 
-    for (const rec of records) {
-      const id = typeof rec === 'object' ? rec.id : rec;
-      const empId = typeof rec === 'object' ? (rec.employeeId || rec.userId) : null;
-      
-      const ref = doc(firestore, COLLECTIONS.ATTENDANCE, targetDate, 'records', id);
-      batch.update(ref, {
-        checkOutTime:    serverTimestamp(),
-        checkOutTimeMs:  now.getTime(),
-        workStatus:      WORK_STATUS.OFFLINE,
-        autoCloseReason: 'admin_force_checkout',
+    try {
+      const snap = await getDocs(recordsRef(dateKey));
+      const open = snap.docs.filter(d => {
+        const data = d.data();
+        const empId = data.employeeId || data.userId || d.id;
+        const matchesId = employeeIds.includes(data.employeeId) || employeeIds.includes(data.userId) || employeeIds.includes(d.id);
+        const isOpen = !data.checkOutTime && !data.checkOutTimeMs;
+        return matchesId && isOpen;
       });
 
-      if (empId) {
-        const userRef = doc(firestore, COLLECTIONS.USERS, empId);
-        batch.update(userRef, {
-          currentStatus:   WORK_STATUS.OFFLINE,
-          statusUpdatedAt: serverTimestamp(),
+      if (open.length === 0) return { count: 0, employees: [] };
+
+      const nowISO = new Date().toISOString();
+      const nowMs = Date.now();
+      const batch = writeBatch(firestore);
+      const employees = [];
+
+      for (const docSnap of open) {
+        const data = docSnap.data();
+        const empUid = data.userId || data.employeeId || docSnap.id;
+        const sessions = data.sessions ?? [];
+        const updatedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 && !s.checkOutTime
+                ? { ...s, checkOutTime: nowISO }
+                : s
+            )
+          : [{ checkInTime: data.checkInTime?.toDate?.()?.toISOString() ?? nowISO, checkOutTime: nowISO }];
+
+        batch.update(docSnap.ref, {
+          checkOutTime: serverTimestamp(),
+          checkOutTimeMs: nowMs,
+          workStatus: 'offline',
+          sessions: updatedSessions,
+          statusHistory: arrayUnion({ status: 'offline', timestamp: nowISO }),
+          autoCloseReason: 'admin_force_checkout',
         });
+
+        if (empUid) {
+          const userRef = doc(firestore, COLLECTIONS.USERS, empUid);
+          batch.update(userRef, {
+            currentStatus: 'offline',
+            statusUpdatedAt: serverTimestamp(),
+          });
+        }
+
+        employees.push({ employeeId: data.employeeId || data.userId || docSnap.id, employeeName: data.employeeName || data.userName });
       }
+
+      await batch.commit();
+
+      await setDoc(doc(firestore, COLLECTIONS.ATTENDANCE, dateKey), {
+        date: dateKey,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      return { count: employees.length, employees };
+    } catch (err) {
+      console.error('[AttendanceService] adminForceCheckoutSelected error:', err);
+      throw err;
     }
-    await batch.commit();
+  }
+
+  /**
+   * Revert checkouts for selected employees.
+   */
+  async adminRevertCheckouts(dateKey, employeeIds) {
+    if (!employeeIds || employeeIds.length === 0) return { count: 0, employees: [] };
+
+    try {
+      const snap = await getDocs(recordsRef(dateKey));
+      const closed = snap.docs.filter(d => {
+        const data = d.data();
+        const matchesId = employeeIds.includes(data.employeeId) || employeeIds.includes(data.userId) || employeeIds.includes(d.id);
+        const isClosed = !!data.checkOutTime || !!data.checkOutTimeMs;
+        return matchesId && isClosed;
+      });
+
+      if (closed.length === 0) return { count: 0, employees: [] };
+
+      const nowISO = new Date().toISOString();
+      const batch = writeBatch(firestore);
+      const employees = [];
+
+      for (const docSnap of closed) {
+        const data = docSnap.data();
+        const empUid = data.userId || data.employeeId || docSnap.id;
+
+        const sessions = data.sessions ?? [];
+        const revertedSessions = sessions.length > 0
+          ? sessions.map((s, idx) =>
+              idx === sessions.length - 1 ? { ...s, checkOutTime: null } : s
+            )
+          : sessions;
+
+        batch.update(docSnap.ref, {
+          checkOutTime: null,
+          checkOutTimeMs: null,
+          workStatus: 'working',
+          autoCloseReason: deleteField(),
+          sessions: revertedSessions,
+          statusHistory: arrayUnion({
+            status: 'working',
+            timestamp: nowISO,
+            autoSet: true,
+            note: 'admin_revert',
+          }),
+        });
+
+        if (empUid) {
+          const userRef = doc(firestore, COLLECTIONS.USERS, empUid);
+          batch.update(userRef, {
+            currentStatus: 'working',
+            statusUpdatedAt: serverTimestamp(),
+          });
+        }
+
+        employees.push({ employeeId: data.employeeId || data.userId || docSnap.id, employeeName: data.employeeName || data.userName });
+      }
+
+      await batch.commit();
+
+      await setDoc(doc(firestore, COLLECTIONS.ATTENDANCE, dateKey), {
+        date: dateKey,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+
+      return { count: employees.length, employees };
+    } catch (err) {
+      console.error('[AttendanceService] adminRevertCheckouts error:', err);
+      throw err;
+    }
   }
 
   /**
@@ -537,6 +1209,71 @@ class AttendanceService {
     document.body.removeChild(link);
   }
 
+  /**
+   * Return all previous-day records where the employee checked in but never
+   * checked out AND has not yet submitted a missed-checkout reason.
+   */
+  async getMissedCheckouts(employeeId) {
+    const todayKey = getTodayKey();
+    try {
+      const q = query(
+        collectionGroup(firestore, 'records'),
+        where('employeeId', '==', employeeId),
+        where('checkOutTime', '==', null)
+      );
+      const snap = await getDocs(q);
+      return snap.docs
+        .map(d => ({ id: d.id, dateKey: d.ref.parent.parent.id, ...d.data() }))
+        .filter(r => {
+          if (r.date === todayKey) return false;           // never ask about today
+          if (r.missedCheckout?.status) return false;      // already submitted/handled
+          return true;
+        })
+        .sort((a, b) => (a.date < b.date ? -1 : 1));      // oldest first
+    } catch (err) {
+      console.warn('[AttendanceService] getMissedCheckouts error:', err.message);
+      return [];
+    }
+  }
+
+  /**
+   * Employee submits a missed-checkout reason + claimed time.
+   */
+  async submitMissedCheckout(dateKey, recordId, payload) {
+    const { claimedCheckoutTime, missedCheckoutReason, userId, userName } = payload;
+    if (!missedCheckoutReason || missedCheckoutReason.trim().length === 0) {
+      throw new Error('Reason must be a non-empty string.');
+    }
+    const cleanReason = missedCheckoutReason.trim();
+    const submittedAt = new Date().toISOString();
+    const ref = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', recordId);
+
+    await updateDoc(ref, {
+      missedCheckout: {
+        reason: cleanReason,
+        claimedCheckoutTime,
+        submittedAt,
+        status: 'pending_admin',
+      },
+      pendingVerification: true,
+    });
+
+    // Alert admin
+    try {
+      await addDoc(collection(firestore, 'adminAlerts'), {
+        type:         'missed_checkout_reason',
+        employeeId:   userId,
+        employeeName: userName || 'Employee',
+        date:         dateKey,
+        message:      `${userName || 'Employee'} submitted a missed-checkout reason for ${dateKey} — awaiting your verification`,
+        createdAt:    serverTimestamp(),
+        read:         false,
+      });
+    } catch (err) {
+      console.warn('[AttendanceService] missed checkout alert error:', err.message);
+    }
+  }
+
   async resolveDeviceMismatch(record, dateKey) {
     if (!record?.employeeId || !record?.checkInDeviceId) throw new Error('Missing device info.');
     await updateDoc(doc(firestore, COLLECTIONS.USERS, record.employeeId), {
@@ -571,6 +1308,78 @@ class AttendanceService {
     const diff = Math.floor((outT - inT) / 60000);
     return fmtMins(diff);
   }
+
+  /**
+   * Admin Edit Check-Out / Check-In Time
+   * Updates an employee's attendance document, recalculates worked hours,
+   * clears autoCheckedOut flag, marks editedByAdmin, and notifies employee.
+   */
+  async updateAttendanceTimeByAdmin({ dateKey, docId, checkInTimeStr, checkOutTimeStr, adminNote = '' }) {
+    try {
+      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', docId);
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) throw new Error('Attendance record not found.');
+
+      const recordData = snap.data();
+      const inDate = checkInTimeStr ? new Date(checkInTimeStr) : new Date(recordData.checkInTime);
+      const outDate = checkOutTimeStr ? new Date(checkOutTimeStr) : new Date(recordData.checkOutTime);
+
+      const inMs = inDate.getTime();
+      const outMs = outDate ? outDate.getTime() : null;
+
+      let grossHours = 0;
+      if (inMs && outMs && outMs > inMs) {
+        grossHours = parseFloat(((outMs - inMs) / 3600000).toFixed(2));
+      }
+
+      const updatePayload = {
+        checkInTime: inDate.toISOString(),
+        checkInTimeMs: inMs,
+        checkOutTime: outDate ? outDate.toISOString() : null,
+        checkOutTimeMs: outMs,
+        grossHours,
+        totalHours: grossHours,
+        workStatus: outDate ? WORK_STATUS.CHECKED_OUT : WORK_STATUS.WORKING,
+        autoCheckedOut: false,
+        editedByAdmin: true,
+        adminEditNote: adminNote,
+        adminEditTimestamp: new Date().toISOString()
+      };
+
+      await updateDoc(docRef, updatePayload);
+
+      // Notify employee
+      const targetUserId = recordData.userId || recordData.employeeId || docId;
+      if (targetUserId) {
+        const notifRef = collection(firestore, 'notifications');
+        const formattedOut = outDate ? format(outDate, 'hh:mm a') : 'N/A';
+        await addDoc(notifRef, {
+          userId: targetUserId,
+          title: 'Check-Out Time Adjusted by Admin',
+          body: `Your check-out time for ${dateKey} was updated by Admin to ${formattedOut}.${adminNote ? ' Note: ' + adminNote : ''}`,
+          type: 'time_adjusted',
+          date: dateKey,
+          read: false,
+          createdAt: serverTimestamp()
+        });
+      }
+
+      return { success: true };
+    } catch (err) {
+      console.error('Error updating attendance time by admin:', err);
+      throw err;
+    }
+  }
+
+  /**
+   * Delete an employee record from Firestore users collection.
+   */
+  async deleteEmployee(employeeId) {
+    if (!employeeId) return;
+    const { deleteDoc, doc } = await import('firebase/firestore');
+    await deleteDoc(doc(firestore, COLLECTIONS.USERS, employeeId));
+  }
 }
 
 export default new AttendanceService();
+

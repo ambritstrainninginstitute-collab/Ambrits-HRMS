@@ -6,7 +6,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity,
+  View, Text, FlatList, StyleSheet, ActivityIndicator, TouchableOpacity, Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { format, subDays, parseISO, isAfter, startOfDay } from 'date-fns';
@@ -15,11 +15,13 @@ import { useAuth } from '../../context/AuthContext';
 import AttendanceService from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
 import LeaveService from '../../services/LeaveService';
-import { COLORS, ATTENDANCE_STATUS } from '../../utils/constants';
+import { COLORS, ATTENDANCE_STATUS, HARDWARE_START_DATE } from '../../utils/constants';
+import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
 import {
-  formatTime, formatDateShort, getTodayKey, statusColor, statusBgColor,
+  formatTime, formatDateShort, formatDateWithDay, getTodayKey, statusColor, statusBgColor,
   workStatusColor, workStatusLabel, lateByMinutes,
 } from '../../utils/helpers';
+import AttendanceCalendar from '../../components/AttendanceCalendar';
 
 // ── Work / break time calculation (mirrors ReportsScreen logic) ───────────────
 function computeWorkBreak(record) {
@@ -224,6 +226,7 @@ const HistoryScreen = () => {
   const [records, setRecords]     = useState([]);
   const [loading, setLoading]     = useState(true);
   const [expandedId, setExpandedId] = useState(null);
+  const [exporting, setExporting]   = useState(false);
 
   useEffect(() => {
     if (!profile?.id) { setLoading(false); return; }
@@ -249,14 +252,14 @@ const HistoryScreen = () => {
     };
 
     // Real-time subscription for today's record — updates instantly on any change
-    const unsubToday = AttendanceService.subscribeTodayRecord(profile.id, (record) => {
+    const unsubToday = AttendanceService.subscribeTodayRecord(profile, (record) => {
       liveToday = record ? { ...record } : null;
       merge();
     });
 
     // Real-time subscription for past records — fires immediately and again
     // whenever any record changes (e.g. admin verifies a missed checkout).
-    const unsubHistory = AttendanceService.subscribeEmployeeHistory(profile.id, 60, (attendance) => {
+    const unsubHistory = AttendanceService.subscribeEmployeeHistory(profile, 60, (attendance) => {
       pastRecords = (attendance ?? []).filter(r => r.date !== todayKeyVal);
       merge();
       setLoading(false);
@@ -269,33 +272,79 @@ const HistoryScreen = () => {
     });
 
     return () => { unsubToday(); unsubHistory(); };
-  }, [profile?.id]);
+  }, [profile]);
 
-  // ── Attendance rate over last 30 days ────────────────────────────────
+  // ── Attendance rate over last 30 days (bounded by 27 July setup date & custom schedule) ──────
   const stats = useMemo(() => {
     const cutoff = startOfDay(subDays(new Date(), 30));
+    const setupDate = startOfDay(parseISO(HARDWARE_START_DATE));
+    const effectiveCutoff = isAfter(cutoff, setupDate) ? cutoff : setupDate;
+
     // Stats only count attendance records (not leave requests)
     const recent = records.filter(r => {
       if (r._type !== 'attendance') return false;
-      try { return isAfter(parseISO(r.date ?? ''), cutoff); } catch { return false; }
+      try {
+        const d = parseISO(r.date ?? '');
+        return isAfter(d, effectiveCutoff) || format(d, 'yyyy-MM-dd') === format(effectiveCutoff, 'yyyy-MM-dd');
+      } catch { return false; }
     });
     const leave   = records.filter(r => {
       if (r._type !== 'leave') return false;
-      try { return isAfter(parseISO(r.date ?? ''), cutoff); } catch { return false; }
+      try { return isAfter(parseISO(r.date ?? ''), effectiveCutoff); } catch { return false; }
     });
     const total   = recent.length;
     const present = recent.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
     const late    = recent.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
 
-    // Count working days (Mon–Sat) in the last 30 days for accurate rate
+    // Count scheduled working days according to employee's custom schedule since July 27
     let workingDays = 0;
     for (let i = 0; i < 30; i++) {
-      const d = subDays(new Date(), i);
-      if (d.getDay() !== 0) workingDays++; // 0 = Sunday (holiday)
+      const d = startOfDay(subDays(new Date(), i));
+      if (d >= setupDate && SettingsService.isEmployeeWorkingOnDate(profile, d)) {
+        workingDays++;
+      }
     }
     const rate = workingDays > 0 ? Math.round(((present + late) / workingDays) * 100) : 0;
-    return { total, present, late, rate, leaveCount: leave.length };
-  }, [records]);
+    return { total, present, late, rate, workingDays, leaveCount: leave.length };
+  }, [records, profile]);
+
+  // ── Export Excel Report ────────────────────────────────────────────────
+  const handleExportExcel = async () => {
+    if (exporting || !profile) return;
+    setExporting(true);
+    try {
+      const singleEmpStat = [{
+        emp: profile,
+        stats: {
+          present: stats.present,
+          late: stats.late,
+          absent: Math.max(0, (stats.workingDays || 0) - (stats.present + stats.late)),
+          leave: stats.leaveCount,
+          totalWorkingDays: stats.workingDays || stats.total,
+          attendanceRate: stats.rate,
+          avgWorkHours: '6.5',
+          totalLateMinutes: 0,
+        },
+        records: records.filter(r => r._type === 'attendance'),
+      }];
+
+      const start = new Date(HARDWARE_START_DATE);
+      const end = new Date();
+
+      await exportAttendanceWorkbook({
+        employeeStats: singleEmpStat,
+        startDate: start,
+        endDate: end,
+        dateRangeType: 'custom',
+        selectedEmployeeId: profile.id || profile.employeeId,
+      });
+    } catch (err) {
+      console.error(err);
+      Alert.alert('Export Failed', err?.message || 'Could not export attendance report.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // ── Render timeline (shown when card is expanded) ─────────────────────
   const renderTimeline = (item) => {
@@ -346,7 +395,7 @@ const HistoryScreen = () => {
       : status === 'rejected'
         ? COLORS.errorLight
         : COLORS.warningLight;
-    const dayStr = formatDateShort(item.date);
+    const dayStr = formatDateWithDay(item.date);
 
     return (
       <View style={styles.card}>
@@ -379,7 +428,7 @@ const HistoryScreen = () => {
 
     const color      = statusColor(item.status);
     const bgColor    = statusBgColor(item.status);
-    const dayStr     = formatDateShort(item.date);
+    const dayStr     = formatDateWithDay(item.date);
     const { startHour, startMinute, lateGraceMinutes } = SettingsService.getSettings();
     const lateMins   = lateByMinutes(item.checkInTime, startHour, startMinute, lateGraceMinutes);
     const isExpanded = expandedId === (item.id ?? item.date);
@@ -504,9 +553,21 @@ const HistoryScreen = () => {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>My Attendance</Text>
-        <Text style={styles.subtitle}>Last 60 days · tap a day to see timeline</Text>
+      <View style={[styles.header, { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.title}>My Attendance</Text>
+          <Text style={styles.subtitle}>From 27 Jul 2026 to Today</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.exportBtn}
+          onPress={handleExportExcel}
+          disabled={exporting}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.exportBtnTxt}>
+            {exporting ? 'Exporting…' : '📥 Export .xlsx'}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {/* Summary stats */}
@@ -535,6 +596,15 @@ const HistoryScreen = () => {
           keyExtractor={item => item.id ?? item.date ?? Math.random().toString()}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            <AttendanceCalendar
+              records={records}
+              onSelectDate={(dateStr) => {
+                const rec = records.find(r => (r.date || r.dateKey) === dateStr);
+                if (rec) setExpandedId(rec.id || rec.date || dateStr);
+              }}
+            />
+          }
           ListEmptyComponent={
             <View style={styles.empty}>
               <Text style={styles.emptyIcon}>📋</Text>
@@ -680,6 +750,20 @@ const styles = StyleSheet.create({
   emptyIcon: { fontSize: 40, marginBottom: 12 },
   emptyTxt: { fontSize: 16, fontWeight: '700', color: COLORS.textSecondary },
   emptyHint: { fontSize: 13, color: COLORS.textMuted, marginTop: 6, textAlign: 'center', paddingHorizontal: 32 },
+
+  exportBtn: {
+    backgroundColor: COLORS.text,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportBtnTxt: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });
 
 export default HistoryScreen;

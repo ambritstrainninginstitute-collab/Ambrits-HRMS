@@ -37,8 +37,8 @@ android {
         applicationId "com.ambrits.attendance"
         minSdk rootProject.ext.minSdkVersion
         targetSdk rootProject.ext.targetSdkVersion
-        versionCode 6
-        versionName "1.5"
+        versionCode 8
+        versionName "1.7"
     }
 
     signingConfigs {
@@ -59,15 +59,15 @@ android {
     buildTypes {
         debug {
             debuggable = true
-            signingConfig hasReleaseSigning ? signingConfigs.release : null
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
         }
         release {
-            signingConfig hasReleaseSigning ? signingConfigs.release : null
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
             // Enable code shrinking and obfuscation for Play Store
-            minifyEnabled = true
-            shrinkResources = true
+            minifyEnabled false
+            shrinkResources false
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-            debuggable = false
+            debuggable false
             firebaseCrashlytics {
                 mappingFileUploadEnabled false
             }
@@ -89,3 +89,11 @@ dependencies {
 }
 
 apply from: file("../../node_modules/@react-native-community/cli-platform-android/native_modules.gradle"); applyNativeModulesAppBuildGradle(project)
+
+project.tasks.configureEach { task ->
+    if (task.name == "createBundleReleaseJsAndAssets" || task.name == "createBundleDebugJsAndAssets") {
+        task.enabled = false
+    }
+}
+
+

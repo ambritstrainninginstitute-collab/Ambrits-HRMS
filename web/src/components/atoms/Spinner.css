@@ -1,0 +1,40 @@
+.atm-spinner {
+  display: inline-block;
+  border: 2px solid rgba(0, 0, 0, 0.1);
+  border-radius: 50%;
+  border-top-color: currentColor;
+  animation: spin 0.8s linear infinite;
+}
+
+/* Sizes */
+.atm-spinner--sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+
+.atm-spinner--md {
+  width: 24px;
+  height: 24px;
+  border-width: 3px;
+}
+
+.atm-spinner--lg {
+  width: 32px;
+  height: 32px;
+  border-width: 3px;
+}
+
+/* Variants */
+.atm-spinner--primary {
+  color: var(--color-accent);
+}
+
+.atm-spinner--white {
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.atm-spinner--dark {
+  color: var(--color-primary);
+}

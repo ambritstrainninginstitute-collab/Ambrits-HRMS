@@ -7,6 +7,7 @@ import { AuthProvider } from './context/AuthContext';
 import AppNavigator, { navigationRef, navigateToChatNotification } from './navigation/AppNavigator';
 import SettingsService from './services/SettingsService';
 import { onNotifeeBackgroundEvent } from './services/NotifeeBackgroundHandler';
+import GlobalErrorBoundary from './components/GlobalErrorBoundary';
 import { COLORS } from './utils/constants';
 
 const handleNotifeeEvent = ({ type, detail }) => {
@@ -35,14 +36,16 @@ const App = () => {
     };
   }, []);
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
-      <AuthProvider>
-        <NavigationContainer ref={navigationRef}>
-          <AppNavigator />
-        </NavigationContainer>
-      </AuthProvider>
-    </SafeAreaProvider>
+    <GlobalErrorBoundary>
+      <SafeAreaProvider>
+        <StatusBar barStyle="dark-content" backgroundColor={COLORS.background} />
+        <AuthProvider>
+          <NavigationContainer ref={navigationRef}>
+            <AppNavigator />
+          </NavigationContainer>
+        </AuthProvider>
+      </SafeAreaProvider>
+    </GlobalErrorBoundary>
   );
 };
 

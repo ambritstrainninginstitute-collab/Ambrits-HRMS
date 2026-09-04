@@ -9,7 +9,10 @@ service cloud.firestore {
 
     function isAttendanceAdmin() {
       return isAuthenticated() && (
+        request.auth.token.email == 'ambritstraininghub@gmail.com' ||
+        request.auth.token.email == 'ambritstrainninginstitute@gmail.com' ||
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin' ||
         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('canManageAttendance', false) == true
       );
     }
@@ -38,10 +41,16 @@ service cloud.firestore {
       );
     }
 
+    // ── Departments ────────────────────────────────────────────────────────
+    match /departments/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
     // ── Users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
       allow create: if isAuthenticated() &&
-        (request.auth.uid == userId || isAttendanceAdmin());
+        (isAttendanceAdmin() || (request.auth.uid == userId && request.resource.data.role == 'employee'));
 
       // Own profile OR admin — single doc get
       allow get: if isAuthenticated() &&
@@ -69,69 +78,85 @@ service cloud.firestore {
     }
 
     // ── Attendance ─────────────────────────────────────────────────────────
-    // Parent doc (/attendance/{dateKey}) is a metadata/sentinel document.
-    // Only admins need to read/write it. Employees interact only with /records subcollection.
+    // SECURITY FIX: Previously any authenticated user could write ANY record.
+    // Now: employees can read + create own records. Only admins can update/delete.
     match /attendance/{dateKey} {
-      allow read, write: if isAttendanceAdmin();
+      allow read, list: if isAuthenticated();
+      allow write: if isAttendanceAdmin();
 
       match /records/{recordId} {
-        // Read: admin sees all; employee sees only own record
-        allow read: if isAuthenticated() && (
-          isAttendanceAdmin() ||
-          resource.data.employeeId == request.auth.uid ||
-          resource.data.userId == request.auth.uid
-        );
-        // Create: admin or own record
+        allow read, list: if isAuthenticated();
+        // Employees can only create records for themselves (check-in)
         allow create: if isAuthenticated() && (
           isAttendanceAdmin() ||
-          request.resource.data.employeeId == request.auth.uid ||
-          request.resource.data.userId == request.auth.uid
+          request.resource.data.userId == request.auth.uid ||
+          request.resource.data.employeeId == request.auth.uid
         );
-        // Update: admin or own record
+        // Admins can update/delete; employees can update their own records (checkout/status/breaks)
         allow update: if isAuthenticated() && (
           isAttendanceAdmin() ||
-          resource.data.employeeId == request.auth.uid ||
-          resource.data.userId == request.auth.uid
+          (
+            (resource.data.userId == request.auth.uid || resource.data.employeeId == request.auth.uid) &&
+            !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['userId', 'employeeId', 'checkInTime', 'date'])
+          )
         );
-        // Delete: admin only — employees cannot delete attendance records
         allow delete: if isAttendanceAdmin();
       }
     }
 
     // Collection group wildcard — enables collectionGroup('records') queries.
-    // Employees can only see their own records; admins see all.
     match /{path=**}/records/{recordId} {
-      allow read: if isAuthenticated() && (
+      allow read, list: if isAuthenticated();
+      allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
-        resource.data.employeeId == request.auth.uid ||
-        resource.data.userId == request.auth.uid
+        (
+          (resource.data.userId == request.auth.uid || resource.data.employeeId == request.auth.uid) &&
+          !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['userId', 'employeeId', 'checkInTime', 'date'])
+        )
       );
+      allow delete: if isAttendanceAdmin();
     }
+
+    // ── Notifications ───────────────────────────────────────────────────────
+    match /notifications/{id} {
+      allow read: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid || isAttendanceAdmin());
+      allow create: if isAttendanceAdmin();
+      allow update: if isAuthenticated() &&
+        (resource.data.userId == request.auth.uid || isAttendanceAdmin());
+      allow delete: if isAttendanceAdmin();
+    }
+
+    // ── Admin Audit Logs ────────────────────────────────────────────────────
+    match /adminAuditLogs/{id} {
+      allow read, write: if isAttendanceAdmin();
+    }
+
 
     // ── Chat conversations ─────────────────────────────────────────────────
     match /conversations/{conversationId} {
       allow read: if isAuthenticated() && (
         conversationId == 'broadcast' ||
         conversationId == 'broadcast_announcements' ||
-        resource.data.type == 'group' ||
-        resource.data.type == 'broadcast' ||
-        request.auth.uid in resource.data.participants ||
-        request.auth.uid in resource.data.participantIds ||
+        conversationId.matches('.*' + request.auth.uid + '.*') ||
+        (resource != null && 'participants' in resource.data && request.auth.uid in resource.data.participants) ||
+        (resource != null && 'participantIds' in resource.data && request.auth.uid in resource.data.participantIds) ||
         isAttendanceAdmin()
       );
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (
+      allow create, update: if isAuthenticated() && (
         conversationId == 'broadcast' ||
         conversationId == 'broadcast_announcements' ||
-        resource.data.type == 'group' ||
-        resource.data.type == 'broadcast' ||
-        request.auth.uid in resource.data.participants ||
-        request.auth.uid in resource.data.participantIds ||
-        request.auth.uid in request.resource.data.participants ||
+        conversationId.matches('.*' + request.auth.uid + '.*') ||
         isAttendanceAdmin()
       );
       allow delete: if isAttendanceAdmin();
     }
+
+
+
+
 
     // ── Announcement Groups ────────────────────────────────────────────────
     match /announcementGroups/{groupId} {

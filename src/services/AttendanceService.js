@@ -8,8 +8,6 @@
  *     employeeName  : string
  *     checkInTime   : Timestamp  (first check-in of the day)
  *     checkOutTime  : Timestamp | null  (last checkout; null = currently in)
- *     beaconDeviceId: string
- *     rssi          : number
  *     status        : 'present' | 'late'  (based on first check-in time)
  *     workStatus    : string  (current work status)
  *     date          : string (YYYY-MM-DD)
@@ -18,7 +16,7 @@
  */
 
 import { firestore } from '../config/firebase';
-import { COLLECTIONS, ATTENDANCE_STATUS } from '../utils/constants';
+import { COLLECTIONS, ATTENDANCE_STATUS, HARDWARE_START_DATE } from '../utils/constants';
 import { getTodayKey } from '../utils/helpers';
 import SettingsService from './SettingsService';
 import LeaveService from './LeaveService';
@@ -39,13 +37,29 @@ class AttendanceService {
   /**
    * @param {string}      employeeId
    * @param {string}      employeeName
-   * @param {string}      beaconDeviceId
-   * @param {number}      rssi
    * @param {object|null} userProfile  Pass the employee's Firestore profile so
    *                                   per-user office schedule overrides apply.
    *                                   Falls back to global settings when null.
    */
-  async markCheckIn(employeeId, employeeName, beaconDeviceId, rssi, userProfile = null, isWfh = false, localDeviceId = null) {
+  async markCheckIn(employeeId, employeeName, arg3 = null, arg4 = null, arg5 = null, arg6 = false, arg7 = null) {
+    let beaconId = null;
+    let rssi = null;
+    let userProfile = null;
+    let isWfh = false;
+    let localDeviceId = null;
+
+    if (typeof arg3 === 'string') {
+      beaconId = arg3;
+      rssi = arg4;
+      userProfile = arg5;
+      isWfh = Boolean(arg6);
+      localDeviceId = arg7;
+    } else {
+      userProfile = arg3;
+      isWfh = Boolean(arg4);
+      localDeviceId = arg5;
+    }
+
     const dateKey = getTodayKey();
     const ref = attendanceRef(dateKey);
     const nowISO = new Date().toISOString();
@@ -76,10 +90,11 @@ class AttendanceService {
     const record = {
       employeeId,
       employeeName,
+      beaconId:       beaconId ?? null,
+      beaconDeviceId: beaconId ?? null,
+      rssi:           rssi !== undefined ? rssi : null,
       checkInTime:    firestore.FieldValue.serverTimestamp(),
       checkOutTime:   null,
-      beaconDeviceId,
-      rssi,
       status,
       workStatus:     'working',
       date:           dateKey,
@@ -203,18 +218,22 @@ class AttendanceService {
       statusHistory: firestore.FieldValue.arrayUnion({ status: 'offline', timestamp: nowISO }),
     });
 
-    await firestore()
-      .collection(COLLECTIONS.ATTENDANCE)
-      .doc(dateKey)
-      .set(
-        { date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() },
-        { merge: true },
-      );
+    try {
+      await firestore()
+        .collection(COLLECTIONS.ATTENDANCE)
+        .doc(dateKey)
+        .set(
+          { date: dateKey, updatedAt: firestore.FieldValue.serverTimestamp() },
+          { merge: true },
+        );
+    } catch (err) {
+      // Non-critical: parent timestamp update is optional for employee self-checkout
+      console.warn('[AttendanceService] markCheckOut parent doc update:', err.message);
+    }
 
     try {
       await firestore().collection('users').doc(employeeId).update({
-        currentStatus: 'offline',
-        statusUpdatedAt: firestore.FieldValue.serverTimestamp(),
+        workStatus: 'offline',
       });
     } catch (err) {
       console.error('[AttendanceService] markCheckOut profile update error:', err.message);
@@ -264,10 +283,61 @@ class AttendanceService {
     }
   }
 
+  _dateRecordsCache = new Map();
+  _employeesCache = [];
+  _historyCache = new Map();
+  _todayRecordsCache = {};
+
+  getCachedRecords(dateKey) {
+    if (!dateKey) return null;
+    if (this._todayRecordsCache && this._todayRecordsCache[dateKey]) {
+      return this._todayRecordsCache[dateKey];
+    }
+    const cached = this._dateRecordsCache.get(dateKey);
+    return cached ? cached.records : null;
+  }
+
+  getCachedRecordsForDateRange(startDateKey, endDateKey) {
+    const todayKey = getTodayKey();
+    const effectiveStart = startDateKey < HARDWARE_START_DATE ? HARDWARE_START_DATE : startDateKey;
+    const dateKeys = [];
+    const cursor = new Date(effectiveStart + 'T00:00:00');
+    const end    = new Date(endDateKey   + 'T00:00:00');
+    
+    while (cursor <= end) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getDate()).padStart(2, '0');
+      dateKeys.push(`${y}-${m}-${d}`);
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    const map = {};
+    let hasAny = false;
+    for (const dk of dateKeys) {
+      if (dk > todayKey) {
+        map[dk] = [];
+      } else {
+        const recs = this.getCachedRecords(dk);
+        if (recs) {
+          map[dk] = recs;
+          hasAny = true;
+        }
+      }
+    }
+    return hasAny ? map : null;
+  }
+
   /**
    * Real-time listener for all attendance records on a given date (admin dashboard).
    */
   subscribeToDate(dateKey, callback) {
+    // 0ms cache return if already in memory
+    const cached = this.getCachedRecords(dateKey);
+    if (cached && cached.length > 0) {
+      callback(cached);
+    }
+
     return attendanceRef(dateKey)
       .onSnapshot(
         (snapshot) => {
@@ -278,11 +348,14 @@ class AttendanceService {
               const bTime = b.checkInTime?.toMillis?.() ?? 0;
               return bTime - aTime; // latest check-in first
             });
+          this._dateRecordsCache.set(dateKey, { records, fetchedAt: Date.now() });
+          if (!this._todayRecordsCache) this._todayRecordsCache = {};
+          this._todayRecordsCache[dateKey] = records;
           callback(records);
         },
         (error) => {
           console.error('[AttendanceService] subscribeToDate error:', error.message);
-          callback([]);
+          callback(cached || []);
         }
       );
   }
@@ -297,69 +370,150 @@ class AttendanceService {
    *   Collection group : records
    *   Fields           : employeeId ASC, checkInTime DESC
    *   Scope            : Collection group
-   *
-   * See firestore.indexes.json in the project root to deploy via Firebase CLI,
-   * or create it manually in Firebase Console → Firestore → Indexes.
    */
-  async getEmployeeHistory(employeeId, limitCount = 30) {
-    const snap = await firestore()
-      .collectionGroup('records')
-      .where('employeeId', '==', employeeId)
-      .orderBy('checkInTime', 'desc')
-      .limit(limitCount)
-      .get();
+  async getEmployeeHistory(userOrId, limitCount = 30) {
+    const uid = typeof userOrId === 'object' ? userOrId?.id : userOrId;
+    const empId = typeof userOrId === 'object' ? userOrId?.employeeId : null;
+    const hikId = typeof userOrId === 'object' ? String(userOrId?.hikvisionId) : null;
+    const idsToSearch = Array.from(new Set([uid, empId, hikId].filter(Boolean)));
+    const cacheKey = idsToSearch.join('_');
 
-    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-  }
+    if (this._historyCache.has(cacheKey)) {
+      const entry = this._historyCache.get(cacheKey);
+      if (Date.now() - entry.fetchedAt < 3 * 60 * 1000) {
+        return entry.records;
+      }
+    }
 
-  /**
-   * Real-time listener for an employee's attendance history.
-   * Fires immediately and on every subsequent change (e.g. admin verifies a
-   * missed checkout), so the HistoryScreen stays up-to-date without a refresh.
-   *
-   * Uses the same collectionGroup index as getEmployeeHistory.
-   */
-  subscribeEmployeeHistory(employeeId, limitCount = 60, callback) {
-    return firestore()
-      .collectionGroup('records')
-      .where('employeeId', '==', employeeId)
-      .orderBy('checkInTime', 'desc')
-      .limit(limitCount)
-      .onSnapshot(
-        snap => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-        err  => { console.warn('[AttendanceService] subscribeEmployeeHistory:', err.message); callback([]); },
-      );
-  }
-
-  /**
-   * Get a specific employee's record for a given date.
-   */
-  async getEmployeeRecordForDate(employeeId, dateKey) {
     try {
       const snap = await firestore()
-        .collection(COLLECTIONS.ATTENDANCE)
-        .doc(dateKey)
-        .collection('records')
-        .where('employeeId', '==', employeeId)
-        .limit(1)
+        .collectionGroup('records')
+        .where('userId', 'in', idsToSearch.length > 0 ? idsToSearch : [uid])
+        .limit(limitCount)
         .get();
-      return snap.empty ? null : { id: snap.docs[0].id, ...snap.docs[0].data() };
+      let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      this._historyCache.set(cacheKey, { records: list, fetchedAt: Date.now() });
+      return list;
     } catch (_) {
-      return null;
+      try {
+        const snap = await firestore()
+          .collectionGroup('records')
+          .where('employeeId', 'in', idsToSearch.length > 0 ? idsToSearch : [uid])
+          .limit(limitCount)
+          .get();
+        let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        this._historyCache.set(cacheKey, { records: list, fetchedAt: Date.now() });
+        return list;
+      } catch (err) {
+        console.warn('[AttendanceService] getEmployeeHistory error:', err);
+        return [];
+      }
     }
   }
 
-  /**
-   * Real-time listener for today's record for a specific employee (employee dashboard).
-   */
-  subscribeTodayRecord(employeeId, callback) {
+  subscribeEmployeeHistory(userOrId, limitCount = 60, callback) {
+    const uid = typeof userOrId === 'object' ? userOrId?.id : userOrId;
+    const empId = typeof userOrId === 'object' ? userOrId?.employeeId : null;
+    const hikId = typeof userOrId === 'object' ? String(userOrId?.hikvisionId) : null;
+    const idsToSearch = Array.from(new Set([uid, empId, hikId].filter(Boolean)));
+    const cacheKey = idsToSearch.join('_');
+
+    // 0ms cache return
+    if (this._historyCache.has(cacheKey)) {
+      callback(this._historyCache.get(cacheKey).records);
+    }
+
+    return firestore()
+      .collectionGroup('records')
+      .where('userId', 'in', idsToSearch.length > 0 ? idsToSearch : [uid])
+      .limit(limitCount)
+      .onSnapshot(
+        snap => {
+          let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+          this._historyCache.set(cacheKey, { records: list, fetchedAt: Date.now() });
+          callback(list);
+        },
+        err => {
+          firestore()
+            .collectionGroup('records')
+            .where('employeeId', 'in', idsToSearch.length > 0 ? idsToSearch : [uid])
+            .limit(limitCount)
+            .get()
+            .then(snap => {
+              let list = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+              list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+              this._historyCache.set(cacheKey, { records: list, fetchedAt: Date.now() });
+              callback(list);
+            })
+            .catch(() => callback([]));
+        },
+      );
+  }
+
+  subscribeTodayRecord(userOrId, callback) {
     const dateKey = getTodayKey();
-    return attendanceRef(dateKey)
-      .where('employeeId', '==', employeeId)
-      .limit(1)
-      .onSnapshot((snapshot) => {
-        callback(snapshot.empty ? null : { id: snapshot.docs[0].id, ...snapshot.docs[0].data() });
+    const isObj = typeof userOrId === 'object' && userOrId !== null;
+    const uid = isObj ? (userOrId?.id || userOrId?.uid) : userOrId;
+    const empId = isObj ? userOrId?.employeeId : null;
+    const hikId = isObj ? String(userOrId?.hikvisionId || '') : null;
+    const enrollmentId = isObj ? String(userOrId?.enrollmentId || '') : null;
+    const name = isObj ? userOrId?.name?.toLowerCase()?.trim() : null;
+
+    const searchSet = new Set([uid, empId, hikId, enrollmentId].filter(Boolean));
+
+    // 1. Instant Cache Return (0ms latency!)
+    if (this._todayRecordsCache && this._todayRecordsCache[dateKey]) {
+      const cachedMatch = this._todayRecordsCache[dateKey].find(data => {
+        return (
+          (data.userId && searchSet.has(data.userId)) ||
+          (data.employeeId && searchSet.has(data.employeeId)) ||
+          (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
+          searchSet.has(data.id) ||
+          (name && data.employeeName?.toLowerCase()?.trim() === name)
+        );
       });
+      if (cachedMatch) {
+        callback(cachedMatch);
+      }
+    }
+
+    // 2. Real-time Firestore snapshot listener
+    return attendanceRef(dateKey).onSnapshot(
+      { includeMetadataChanges: false },
+      snapshot => {
+        if (!snapshot || snapshot.empty) {
+          callback(null);
+          return;
+        }
+        const records = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (!this._todayRecordsCache) this._todayRecordsCache = {};
+        this._todayRecordsCache[dateKey] = records;
+        this._dateRecordsCache.set(dateKey, { records, fetchedAt: Date.now() });
+
+        const docMatch = records.find(data => {
+          return (
+            (data.userId && searchSet.has(data.userId)) ||
+            (data.employeeId && searchSet.has(data.employeeId)) ||
+            (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
+            searchSet.has(data.id) ||
+            (name && data.employeeName?.toLowerCase()?.trim() === name)
+          );
+        });
+
+        if (docMatch) {
+          callback(docMatch);
+        } else {
+          callback(null);
+        }
+      },
+      error => {
+        console.warn('[AttendanceService] subscribeTodayRecord snapshot error:', error.message);
+        callback(null);
+      }
+    );
   }
 
   /**
@@ -395,13 +549,17 @@ class AttendanceService {
         .get();
 
       return snap.docs
-        .map(d => ({ id: d.id, dateKey: d.ref.parent.parent.id, ...d.data() }))
+        .map(d => {
+          const data = d.data() || {};
+          const parentId = d.ref?.parent?.parent?.id || '';
+          return { id: d.id, dateKey: data.dateKey || data.date || parentId, ...data };
+        })
         .filter(r => {
           if (r.date === todayKey) return false;           // never ask about today
           if (r.missedCheckout?.status) return false;      // already submitted/handled
           return true;
         })
-        .sort((a, b) => (a.date < b.date ? -1 : 1));      // oldest first
+        .sort((a, b) => ((a.date || a.dateKey || '').localeCompare(b.date || b.dateKey || '')));      // oldest first
     } catch (err) {
       console.warn('[AttendanceService] getMissedCheckouts error:', err.message);
       return [];
@@ -884,18 +1042,25 @@ class AttendanceService {
     }
   }
 
+  // In-memory cache for past attendance records { dateKey: { records: [...], fetchedAt: timestamp } }
+  _dateRecordsCache = new Map();
+
   /**
    * Fetch all attendance records for an inclusive date range.
    * Returns { [YYYY-MM-DD]: records[] } — dates with no records get an empty array.
+   * Cached for past dates to give 0ms instant load across Dashboard, Employees, and Reports.
    *
    * @param {string} startDateKey  'YYYY-MM-DD'
    * @param {string} endDateKey    'YYYY-MM-DD'
    */
   async getRecordsForDateRange(startDateKey, endDateKey) {
-    // Build every date key in the range
+    const todayKey = getTodayKey();
+    // Biometric device was set up on HARDWARE_START_DATE ('2026-07-27'). All dates prior are invalid.
+    const effectiveStart = startDateKey < HARDWARE_START_DATE ? HARDWARE_START_DATE : startDateKey;
     const dateKeys = [];
-    const cursor = new Date(startDateKey + 'T00:00:00');
+    const cursor = new Date(effectiveStart + 'T00:00:00');
     const end    = new Date(endDateKey   + 'T00:00:00');
+    
     while (cursor <= end) {
       const y = cursor.getFullYear();
       const m = String(cursor.getMonth() + 1).padStart(2, '0');
@@ -904,14 +1069,36 @@ class AttendanceService {
       cursor.setDate(cursor.getDate() + 1);
     }
 
-    // Fetch all dates in parallel
+    const now = Date.now();
+    const CACHE_TTL = 3 * 60 * 1000; // 3 minutes cache for past dates
+
+    // Fetch in parallel, skipping future dates and using cache for recent past dates
     const results = await Promise.all(
-      dateKeys.map(dateKey =>
-        attendanceRef(dateKey)
-          .get()
-          .then(snap => ({ dateKey, records: snap.docs.map(d => ({ id: d.id, ...d.data() })) }))
-          .catch(() => ({ dateKey, records: [] }))
-      )
+      dateKeys.map(async (dateKey) => {
+        // If date is in the future beyond today, return empty array immediately (0ms)
+        if (dateKey > todayKey) {
+          return { dateKey, records: [] };
+        }
+
+        // Check in-memory cache for past dates
+        if (dateKey < todayKey && this._dateRecordsCache.has(dateKey)) {
+          const cached = this._dateRecordsCache.get(dateKey);
+          if (now - cached.fetchedAt < CACHE_TTL) {
+            return { dateKey, records: cached.records };
+          }
+        }
+
+        try {
+          const snap = await attendanceRef(dateKey).get();
+          const records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          if (dateKey < todayKey) {
+            this._dateRecordsCache.set(dateKey, { records, fetchedAt: now });
+          }
+          return { dateKey, records };
+        } catch {
+          return { dateKey, records: [] };
+        }
+      })
     );
 
     const map = {};
@@ -929,6 +1116,28 @@ class AttendanceService {
       alerts.docs.forEach(doc => batch.update(doc.ref, { read: true }));
       await batch.commit();
     }
+  }
+
+  async updateAttendanceTimeByAdmin({ dateKey, docId, checkInTimeStr, checkOutTimeStr, adminNote }) {
+    const ref = attendanceRef(dateKey).doc(docId);
+    const snap = await ref.get();
+    if (!snap.exists) throw new Error('Record not found');
+
+    const checkInDate = new Date(checkInTimeStr);
+    const checkOutDate = checkOutTimeStr ? new Date(checkOutTimeStr) : null;
+
+    const updateObj = {
+      checkInTime: firestore.Timestamp.fromDate(checkInDate),
+      checkOutTime: checkOutDate ? firestore.Timestamp.fromDate(checkOutDate) : null,
+      correctionReason: adminNote || 'Verified by Admin',
+      correctedAt: firestore.FieldValue.serverTimestamp()
+    };
+
+    if (checkOutDate) {
+      updateObj.workStatus = 'offline';
+    }
+
+    await ref.update(updateObj);
   }
 
   /** @private Fetch office settings (for admin re-check, where SettingsService may be ready) */

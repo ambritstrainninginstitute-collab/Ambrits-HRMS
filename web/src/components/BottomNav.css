@@ -1,0 +1,130 @@
+/* ── Bottom Navigation (Mobile) ── */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  background: #FFFFFF;
+  border-top: 1.5px solid #E8E6E1;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  z-index: 9999;
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.08);
+}
+
+.bottom-nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 8px 16px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #94A3B8;
+  transition: color 0.2s;
+  flex: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bottom-nav-item.active {
+  color: #2563EB;
+}
+
+.bottom-nav-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+}
+
+.bottom-nav-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+.desktop-logout-btn {
+  display: none;
+}
+
+/* ── Desktop / Laptop / Widescreen Tablet Sidebar ── */
+@media (min-width: 600px) {
+
+  .bottom-nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    right: auto;
+    width: 220px;
+    height: 100vh;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    padding: 20px 12px;
+    padding-bottom: 20px;
+    border-top: none;
+    border-right: 1px solid #E8E6E1;
+    box-shadow: 2px 0 12px rgba(0,0,0,0.04);
+    gap: 4px;
+  }
+
+  .bottom-nav::before {
+    content: 'Ambrits';
+    display: block;
+    font-size: 20px;
+    font-weight: 900;
+    color: #0E0E10;
+    padding: 8px 14px 20px;
+    letter-spacing: -0.5px;
+  }
+
+  .bottom-nav-item {
+    flex-direction: row;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    justify-content: flex-start;
+    flex: initial;
+  }
+
+  .bottom-nav-item:hover {
+    background: #F6F5F1;
+  }
+
+  .bottom-nav-item.active {
+    background: #EFF6FF;
+    color: #2563EB;
+  }
+
+  .bottom-nav-label {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .desktop-logout-btn {
+    display: flex;
+    align-items: center;
+    flex-direction: row;
+    gap: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1.5px solid #FCA5A5;
+    background: #FEF2F2;
+    color: #DC2626;
+    cursor: pointer;
+    margin-top: auto;
+    width: 100%;
+    font-weight: 700;
+    transition: all 0.2s;
+  }
+
+  .desktop-logout-btn:hover {
+    background: #FEE2E2;
+    border-color: #F87171;
+  }
+}
+

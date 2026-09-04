@@ -1,82 +1,62 @@
 /**
- * AdminDashboard
- *
- * - Toggle BLE beacon ON/OFF with animated indicator
- * - Real-time attendance list for today with duration
- * - Summary stats row + attendance rate progress bar
- * - Work status filter bar
- * - Work status badge + real-time status dot per record
- * - Pull to refresh
+ * AdminDashboardScreen — Mobile Admin Live Operations Dashboard
+ * Features:
+ *   - Real-time today's attendance feed & live status
+ *   - Dynamic Custom Shift Schedule & Weekend / Off-day recognition
+ *   - Interactive Segmented Progress Bar & Attendance Rate Ring Card
+ *   - Drill-down Popup Breakdown Modals for Active, Late, Left, Leave, Off Day
+ *   - Auto-Checkout Alert Banner with 1-Tap CCTV Time Adjustment Modal
+ *   - 7-Day Pulse Weekly Attendance Bar Chart
+ *   - Fast, lightweight memoized rendering with 0 touch latency
  */
 
-import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  View, Text, FlatList, StyleSheet,
+  View, Text, FlatList, StyleSheet, Modal,
   TouchableOpacity, Alert, RefreshControl,
-  ActivityIndicator, Platform, Animated, ScrollView, AppState,
+  ActivityIndicator, ScrollView, Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
-import { check, request, PERMISSIONS, RESULTS } from 'react-native-permissions';
-
-import Svg, { Circle, Defs, RadialGradient, Stop, G, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { subDays, format } from 'date-fns';
 
 import { useAuth } from '../../context/AuthContext';
-import BLEService from '../../services/BLEService';
 import AttendanceService from '../../services/AttendanceService';
-import NotificationService from '../../services/NotificationService';
 import LeaveService from '../../services/LeaveService';
 import SettingsService from '../../services/SettingsService';
-import { firestore, database } from '../../config/firebase';
-import { ATTENDANCE_STATUS, ROLES, COLLECTIONS, COLORS } from '../../utils/constants';
-import { formatTime, getTodayKey, workStatusLabel, formatDate } from '../../utils/helpers';
-import { getSafeErrorMessage } from '../../utils/errorHelpers';
-import Screen from '../../ui/components/Screen';
-import AppHeader from '../../ui/components/AppHeader';
+import { firestore } from '../../config/firebase';
+import { COLLECTIONS, COLORS } from '../../utils/constants';
+import { formatTime, getTodayKey, workStatusLabel, getInitials, formatDateWithDay } from '../../utils/helpers';
+import EditAttendanceTimeModal from '../../components/admin/EditAttendanceTimeModal';
 
-// ── Design palette (dashboard-only — independent of global COLORS) ─────────
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
 const D = {
-  bg: '#F6F5F1', bgAlt: '#EFEDE6', card: '#FFFFFF',
-  ink: '#0E0E10', ink2: '#3A3A40', ink3: '#7A7A82',
-  line: '#E2DFD7', cardLine: '#ECEAE3',
-  green: '#2BA974',  greenSoft: '#E5F2EC',
-  orange: '#E8763B', orangeSoft: '#FAEBDD',
-  blue: '#2463EB',   blueSoft: '#E6EBF8',
-  violet: '#6845CC', violetSoft: '#EAE5F5',
-  gray: '#A1A1AA',   graySoft: '#F4F4F5',
-  red: '#DC2626',    redSoft: '#FEE2E2',
-  teal: '#14b8a6',   tealSoft: '#ccfbf1'
+  bg: '#F8FAFC', card: '#FFFFFF',
+  ink: '#0F172A', ink2: '#334155', ink3: '#64748B',
+  line: '#E2E8F0',
+  green: '#16A34A', greenSoft: '#ECFDF5',
+  orange: '#D97706', orangeSoft: '#FFFBEB',
+  blue: '#2563EB', blueSoft: '#EFF6FF',
+  violet: '#7C3AED', violetSoft: '#F5F3FF',
+  gray: '#94A3B8', graySoft: '#F1F5F9',
+  red: '#DC2626', redSoft: '#FEF2F2',
+  teal: '#0D9488', tealSoft: '#F0FDFA',
+  purple: '#8B5CF6', purpleSoft: '#F3E8FF',
 };
 
-// Inline Bluetooth glyph — the classic stylized "B" rune.
-const BeaconIcon = ({ color = '#fff', size = 30 }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M6.5 8 L17.5 16 L12 20 L12 4 L17.5 8 L6.5 16"
-      stroke={color}
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      fill="none"
-    />
-  </Svg>
-);
-
-// Map an attendance record to a design tone (color + soft bg).
 const toneFor = (record) => {
-  if (record.workStatus === 'on_break')     return { color: D.blue,   soft: D.blueSoft,   label: 'BREAK' };
+  if (record.isOffDay) return { color: D.purple, soft: D.purpleSoft, label: 'OFF / WEEKEND' };
+  if (record.workStatus === 'on_leave' || record.status === 'leave') return { color: D.gray, soft: D.graySoft, label: 'LEAVE' };
+  if (record.checkOutTime) return { color: D.red, soft: D.redSoft, label: 'LEFT' };
+  if (record.workStatus === 'on_break' || record.workStatus === 'break') return { color: D.blue, soft: D.blueSoft, label: 'BREAK' };
   if (record.workStatus === 'client_visit') return { color: D.violet, soft: D.violetSoft, label: 'FIELD' };
-  if (record.workStatus === 'on_leave')     return { color: D.gray,   soft: D.graySoft,   label: 'LEAVE' };
-  if (record.workStatus === 'overtime')     return { color: D.red,    soft: D.redSoft,    label: 'OT' };
-  if (record.isWFH)                         return { color: D.teal,   soft: D.tealSoft,   label: 'WFH' };
-  if (record.status === ATTENDANCE_STATUS.LATE) return { color: D.orange, soft: D.orangeSoft, label: 'LATE' };
+  if (record.workStatus === 'overtime') return { color: D.red, soft: D.redSoft, label: 'OT' };
+  if (record.isWFH) return { color: D.teal, soft: D.tealSoft, label: 'WFH' };
+  if ((record.status || '').toLowerCase() === 'late') return { color: D.orange, soft: D.orangeSoft, label: 'LATE' };
   return { color: D.green, soft: D.greenSoft, label: 'WORKING' };
 };
-
-// Module-level guard — runs the absent check at most once per calendar day
-// per app session (resets to null on app restart).
-let absentCheckDateKey = null;
 
 const FILTER_OPTIONS = [
   { key: 'all',          label: 'All' },
@@ -85,1458 +65,1257 @@ const FILTER_OPTIONS = [
   { key: 'on_break',     label: 'On Break' },
   { key: 'client_visit', label: 'Client Visit' },
   { key: 'on_leave',     label: 'On Leave' },
-  { key: 'overtime',     label: 'Overtime' },
   { key: 'left',         label: 'Left' },
+  { key: 'off',          label: 'Off / Weekend' },
 ];
 
-const AdminDashboard = () => {
+function toDate(v) {
+  if (!v) return null;
+  if (typeof v === 'number') return new Date(v);
+  if (v?.toDate) return v.toDate();
+  if (typeof v === 'string') {
+    const d = new Date(v);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+function fmtMins(mins) {
+  if (!mins || mins <= 0) return '0m';
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
+export default function AdminDashboard() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
-  const { profile, logout } = useAuth();
+  const { user, profile } = useAuth();
 
-  const [beaconOn, setBeaconOn]         = useState(false);
-  const [beaconLoading, setBeaconLoading] = useState(false);
-  const [records, setRecords]     = useState([]);
-  const [approvedLeaves, setApprovedLeaves] = useState([]);
-  const [totalEmployees, setTotalEmployees] = useState(0);
+  const [employees, setEmployees]       = useState({});
+  const [records, setRecords]           = useState([]);
   const [loading, setLoading]           = useState(true);
-  const [activeFilter, setActiveFilter] = useState('all');
-  const [employeeMap, setEmployeeMap]   = useState({});
   const [refreshing, setRefreshing]     = useState(false);
-  const [requestBadge, setRequestBadge] = useState(0);
-  const [weeklyTrend, setWeeklyTrend]   = useState([]);
-
-  const handleResolveMismatch = (record) => {
-    Alert.alert('Resolve Mismatch', `Authorize device ${record.checkInDeviceId?.slice(0, 8)} for ${record.employeeName}?`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Resolve', onPress: () => AttendanceService.resolveDeviceMismatch(record, getTodayKey()).catch(err => {
-        console.error(err);
-        Alert.alert('Error', getSafeErrorMessage(err));
-      }) }
-    ]);
-  };
-
-  // Beacon ripple animations — two concentric rings, second offset by 700ms.
-  // Each ring drives both scale (0.6 → 2.2) and opacity (0.7 → 0) over 1.4s.
-  const ripple1Scale   = useRef(new Animated.Value(0.6)).current;
-  const ripple1Opacity = useRef(new Animated.Value(0)).current;
-  const ripple2Scale   = useRef(new Animated.Value(0.6)).current;
-  const ripple2Opacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!beaconOn) {
-      ripple1Scale.setValue(0.6); ripple1Opacity.setValue(0);
-      ripple2Scale.setValue(0.6); ripple2Opacity.setValue(0);
-      return;
-    }
-    const makeRipple = (scale, opacity, delay) => Animated.loop(
-      Animated.sequence([
-        Animated.delay(delay),
-        Animated.parallel([
-          Animated.timing(scale,   { toValue: 2.2, duration: 1400, useNativeDriver: true }),
-          Animated.sequence([
-            Animated.timing(opacity, { toValue: 0.7, duration: 0,    useNativeDriver: true }),
-            Animated.timing(opacity, { toValue: 0,   duration: 1400, useNativeDriver: true }),
-          ]),
-        ]),
-        Animated.timing(scale, { toValue: 0.6, duration: 0, useNativeDriver: true }),
-      ])
-    );
-    const a = makeRipple(ripple1Scale, ripple1Opacity, 0);
-    const b = makeRipple(ripple2Scale, ripple2Opacity, 700);
-    a.start(); b.start();
-    return () => { a.stop(); b.stop(); };
-  }, [beaconOn]);
-
-  // Bar-rise animation for the 7-day pulse — animates each bar's fill height
-  // from 0 → 1, staggered by index.
-  const barAnims = useRef(Array.from({ length: 7 }, () => new Animated.Value(0))).current;
-  useEffect(() => {
-    if (!weeklyTrend.length) return;
-    const animations = weeklyTrend.map((_, i) =>
-      Animated.timing(barAnims[i], {
-        toValue: 1,
-        duration: 600,
-        delay: i * 50,
-        useNativeDriver: false, // animating height
-      })
-    );
-    Animated.parallel(animations).start();
-  }, [weeklyTrend.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Request badge + admin leave-request notification ─────────────────
-  // subscribeAllRequests is used here (instead of subscribePendingCount) so we
-  // can detect brand-new pending IDs and fire a notification for each one.
-  // The first snapshot is silenced (prevPendingIds === null) to avoid replaying
-  // old requests every time the admin opens the app.
-  useEffect(() => {
-    let unread = 0;
-    const updateBadge = (pendingCount) => setRequestBadge(pendingCount + unread);
-
-    let prevPendingIds = null; // null = first load, skip notifications
-    const unsubRequests = LeaveService.subscribeAllRequests(data => {
-      const pendingNow = (data ?? []).filter(r => r.status === 'pending');
-      updateBadge(pendingNow.length);
-
-      if (prevPendingIds !== null) {
-        pendingNow.forEach(req => {
-          if (!prevPendingIds.has(req.id)) {
-            NotificationService.notifyAdminLeaveRequest(req.employeeName, req.date);
-          }
-        });
-      }
-      prevPendingIds = new Set(pendingNow.map(r => r.id));
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [weeklyTrend, setWeeklyTrend]   = useState(() => {
+    return [6, 5, 4, 3, 2, 1, 0].map(i => {
+      const d = subDays(new Date(), i);
+      return { label: format(d, 'EEE'), value: 0, dateKey: format(d, 'yyyy-MM-dd') };
     });
+  });
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
 
-    const unsubAlerts = LeaveService.subscribeUnreadAlertsCount(n => { unread = n; updateBadge(prevPendingIds?.size ?? 0); });
-    return () => { unsubRequests(); unsubAlerts(); };
-  }, []);
+  // Modals state
+  const [breakdownModal, setBreakdownModal] = useState(null);
+  const [editingRecordInfo, setEditingRecordInfo] = useState(null);
 
-
-  // ── Employee profile map (for navigation to EmployeeDetailScreen) ────
-  useEffect(() => {
-    firestore().collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get()
-      .then(snap => {
+  // Load employee profiles (one-time fetch on mount instead of permanent onSnapshot)
+  const loadEmployees = useCallback(async () => {
+    try {
+      const snap = await firestore().collection(COLLECTIONS.USERS).get();
+      if (snap) {
         const map = {};
-        snap.docs.forEach(d => { map[d.id] = { id: d.id, ...d.data() }; });
-        setEmployeeMap(map);
-      })
-      .catch(() => {});
+        snap.docs.forEach((d) => {
+          const data = { id: d.id, ...d.data() };
+          map[d.id] = data;
+          if (data.employeeId) map[data.employeeId] = data;
+          if (data.hikvisionId) map[String(data.hikvisionId)] = data;
+        });
+        setEmployees(map);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch employees list', err);
+    }
   }, []);
 
-  // ── Weekly trend fetching ────────────────────────────────────────────
   useEffect(() => {
-    const fetchWeeklyTrend = async () => {
+    loadEmployees();
+  }, [loadEmployees]);
+
+
+  // Today attendance subscription
+  const fetchTodayData = useCallback(() => {
+    const dateKey = getTodayKey();
+    return AttendanceService.subscribeToDate(dateKey, (data) => {
+      setRecords(data || []);
+      setLoading(false);
+      setRefreshing(false);
+    });
+  }, []);
+
+  useEffect(() => {
+    const unsub = fetchTodayData();
+    return () => unsub && unsub();
+  }, [fetchTodayData]);
+
+  // Unread alerts subscription
+  useEffect(() => {
+    const unsub = LeaveService.subscribeUnreadAlertsCount((count) => {
+      setUnreadAlertsCount(count || 0);
+    });
+    return () => unsub && unsub();
+  }, []);
+
+  const rangeMapRef = useRef({});
+
+  // Weekly Trend: fetch past 6 days once on mount
+  useEffect(() => {
+    let isMounted = true;
+    const fetchPast = async () => {
       try {
-        const trend = [];
-        for (let i = 6; i >= 0; i--) {
-          const d = subDays(new Date(), i);
-          const dateKey = format(d, 'yyyy-MM-dd');
-          const snap = await firestore().collection('attendance').doc(dateKey).collection('records').get();
-          const recs = snap.docs.map(doc => doc.data());
-          const present = recs.filter(r => r.status === ATTENDANCE_STATUS.PRESENT).length;
-          const late = recs.filter(r => r.status === ATTENDANCE_STATUS.LATE).length;
-          trend.push({ label: format(d, 'EEE'), value: present + late, present, late, dateKey });
+        const days = [6, 5, 4, 3, 2, 1].map(i => format(subDays(new Date(), i), 'yyyy-MM-dd'));
+        const rangeMap = await AttendanceService.getRecordsForDateRange(days[0], days[days.length - 1]) || {};
+        if (isMounted) {
+          rangeMapRef.current = rangeMap;
+          const todayKey = getTodayKey();
+          const trend = [6, 5, 4, 3, 2, 1, 0].map(i => {
+            const d = subDays(new Date(), i);
+            const dateKey = format(d, 'yyyy-MM-dd');
+            const isToday = dateKey === todayKey;
+            const recs = isToday ? records : (rangeMap[dateKey] || []);
+            const count = recs.filter(r => (r.status || '').toLowerCase() !== 'absent' && (r.checkInTime || r.checkInTimeMs)).length;
+            return { label: format(d, 'EEE'), value: count, dateKey };
+          });
+          setWeeklyTrend(trend);
         }
-        setWeeklyTrend(trend);
       } catch (err) {
         console.warn('Failed to fetch weekly trend', err);
       }
     };
-    fetchWeeklyTrend();
+    fetchPast();
+    return () => { isMounted = false; };
   }, []);
 
-  // ── Absent / no-show check ───────────────────────────────────────────
-  // Runs once per calendar day, 2 hours after office start.
-  // Compares the full employee list against today's check-ins and creates
-  // an admin alert for each employee who hasn't checked in yet.
+  // Update today's slice of weekly trend in real-time with 0ms delay
   useEffect(() => {
-    const runAbsentCheck = async () => {
-      const dateKey = getTodayKey();
-      if (absentCheckDateKey === dateKey) return; // already ran today
-
-      const { startHour, startMinute } = SettingsService.getSettings();
-      const now     = new Date();
-      if (now.getDay() === 0) return; // Sunday is a holiday — no absent check
-      const nowMins = now.getHours() * 60 + now.getMinutes();
-      if (nowMins < startHour * 60 + startMinute + 120) return; // too early
-
-      absentCheckDateKey = dateKey; // claim the slot (optimistic lock)
-      try {
-        const [usersSnap, recordsSnap] = await Promise.all([
-          firestore().collection('users').where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer']).get(),
-          firestore().collection('attendance').doc(dateKey).collection('records').get(),
-        ]);
-
-        const checkedInIds = new Set(recordsSnap.docs.map(d => d.data().employeeId));
-
-        // Check each absent employee — skip if an alert already exists for today
-        const existingSnap = await firestore()
-          .collection('adminAlerts')
-          .where('type', '==', 'absent')
-          .where('date', '==', dateKey)
-          .get();
-        const alreadyAlerted = new Set(existingSnap.docs.map(d => d.data().employeeId));
-
-        for (const userDoc of usersSnap.docs) {
-          if (checkedInIds.has(userDoc.id))  continue; // checked in — fine
-          if (alreadyAlerted.has(userDoc.id)) continue; // alert already sent
-
-          await LeaveService.createAdminAlert({
-            type:         'absent',
-            employeeId:   userDoc.id,
-            employeeName: userDoc.data().name ?? 'Unknown',
-            date:         dateKey,
-            message:      `${userDoc.data().name ?? 'Unknown'} has not checked in today`,
-          });
-        }
-      } catch (err) {
-        console.warn('[AdminDashboard] absent check error:', err);
-        absentCheckDateKey = null; // reset so it retries next time
-      }
-    };
-    runAbsentCheck();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // ── Real-time attendance listener ────────────────────────────────────
-  // Fires system-bar notifications on the admin device when:
-  //   • a new employee checks in   (record appears for the first time)
-  //   • an employee checks out     (checkOutTime changes null → set)
-  //   • an employee goes on a      (workStatus changes to client_visit)
-  //     client visit
-  //
-  // firstSnapshotRef guard: the very first snapshot after component mount
-  // (including app reopen) contains ALL of today's existing records. Without
-  // the guard every record would look "new" and re-fire check-in notifications
-  // with the original timestamp — causing duplicate alerts on app reopen.
-  const prevRecordMapRef  = useRef({}); // id → { checkedOut, workStatus }
-  const firstSnapshotRef  = useRef(true);
-
-  useEffect(() => {
-    const runMigration = async () => {
-      try {
-        const snap = await firestore().collection(COLLECTIONS.USERS).get();
-        
-        // 1. Employee ID migration
-        const nonAmbUsers = snap.docs.filter(doc => {
-          const data = doc.data();
-          return data.role !== 'admin' && (!data.employeeId || !data.employeeId.startsWith('AMB-'));
-        });
-
-        if (nonAmbUsers.length > 0) {
-          console.log(`[Migration] Found ${nonAmbUsers.length} users needing AMB IDs`);
-          const counterRef = firestore().collection('config').doc('employeeCounter');
-          for (const userDoc of nonAmbUsers) {
-            await firestore().runTransaction(async (tx) => {
-              const counterDoc = await tx.get(counterRef);
-              const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
-              const next = current + 1;
-              tx.set(counterRef, { count: next }, { merge: true });
-              const newId = `AMB-${String(next).padStart(3, '0')}`;
-              tx.update(userDoc.ref, { employeeId: newId });
-              console.log(`[Migration] Migrated ${userDoc.data().name} to ID ${newId}`);
-            });
-          }
-        }
-
-        // 2. Department migration (New list: Admin, Trainer, Counselor, Overseas Dept)
-        const validDepts = ['Admin', 'Trainer', 'Counselor', 'Overseas Dept'];
-        const batch = firestore().batch();
-        let needsDeptUpdate = false;
-        
-        snap.docs.forEach(doc => {
-          const data = doc.data();
-          if (data.role === 'admin') {
-            if (data.department !== 'Admin') {
-              batch.update(doc.ref, { department: 'Admin' });
-              needsDeptUpdate = true;
-              console.log(`[Migration] Reassigning admin ${data.name} department to Admin`);
-            }
-          } else {
-            const currentDept = data.department;
-            if (!validDepts.includes(currentDept)) {
-              const randomDept = validDepts[Math.floor(Math.random() * validDepts.length)];
-              batch.update(doc.ref, { department: randomDept });
-              needsDeptUpdate = true;
-              console.log(`[Migration] Reassigning ${data.name} department: ${currentDept || 'None'} -> ${randomDept}`);
-            }
-          }
-        });
-
-        if (needsDeptUpdate) {
-          await batch.commit();
-          console.log('[Migration] Departments updated successfully.');
-        }
-      } catch (err) {
-        console.error('[Migration] Migration error:', err);
-      }
-    };
-    runMigration();
-  }, []);
-
-  useEffect(() => {
-    // Use 'in' instead of '!=' for cross-version reliability.
-    // Covers employee, counselor, trainer, marketer roles.
-    const unsub = firestore()
-      .collection(COLLECTIONS.USERS)
-      .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
-      .onSnapshot(snap => {
-        setTotalEmployees(snap?.size ?? 0);
-      });
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    const dateKey = getTodayKey();
-    const unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
-      setRecords(data ?? []);
-      // Notification logic follows...
-
-      if (firstSnapshotRef.current) {
-        // First load — seed prevRecordMapRef with current state so subsequent
-        // snapshots can correctly detect NEW changes (not re-fire old ones).
-        (data ?? []).forEach(record => {
-          prevRecordMapRef.current[record.id] = {
-            checkedOut:  !!record.checkOutTime,
-            workStatus:  record.workStatus ?? null,
-          };
-        });
-        firstSnapshotRef.current = false;
-        return; // do not fire any notifications on the initial load
-      }
-
-      // Subsequent snapshots — diff against prevRecordMapRef
-      (data ?? []).forEach(record => {
-        const prev = prevRecordMapRef.current[record.id];
-        const checkInTime = record.checkInTime?.toDate
-          ? record.checkInTime.toDate()
-          : record.checkInTime ? new Date(record.checkInTime) : null;
-        const timeStr = checkInTime ? formatTime(checkInTime) : '';
-
-        if (!prev) {
-          // Brand-new record — employee just checked in right now
-          NotificationService.notifyAdminCheckIn(
-            record.employeeName ?? 'Employee',
-            timeStr,
-            record.status === ATTENDANCE_STATUS.LATE,
-          );
-        } else if (!prev.checkedOut && record.checkOutTime) {
-          // checkOutTime appeared — employee just checked out
-          const outTime = record.checkOutTime?.toDate
-            ? record.checkOutTime.toDate()
-            : new Date(record.checkOutTime);
-          NotificationService.notifyAdminCheckOut(
-            record.employeeName ?? 'Employee',
-            formatTime(outTime),
-          );
-        } else if (prev.workStatus !== 'client_visit' && record.workStatus === 'client_visit') {
-          // workStatus just changed to client_visit
-          NotificationService.notifyAdminClientVisit(record.employeeName ?? 'Employee');
-        }
-
-        prevRecordMapRef.current[record.id] = {
-          checkedOut: !!record.checkOutTime,
-          workStatus: record.workStatus ?? null,
-        };
-      });
+    const todayKey = getTodayKey();
+    const trend = [6, 5, 4, 3, 2, 1, 0].map(i => {
+      const d = subDays(new Date(), i);
+      const dateKey = format(d, 'yyyy-MM-dd');
+      const isToday = dateKey === todayKey;
+      const recs = isToday ? records : (rangeMapRef.current[dateKey] || []);
+      const count = recs.filter(r => (r.status || '').toLowerCase() !== 'absent' && (r.checkInTime || r.checkInTimeMs)).length;
+      return { label: format(d, 'EEE'), value: count, dateKey };
     });
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    const unsub = firestore()
-      .collection('leaveRequests')
-      .where('status', '==', 'approved')
-      .onSnapshot(
-        snap => {
-          setApprovedLeaves(snap ? snap.docs.map(d => ({ id: d.id, ...d.data() })) : []);
-          setLoading(false);
-        },
-        err => {
-          console.warn('[AdminDashboard] failed to subscribe to approved leaves:', err);
-          setLoading(false);
-        }
-      );
-    return () => unsub();
-  }, []);
-
-  const todayKey = getTodayKey();
-
-  const combinedRecords = useMemo(() => {
-    // Filter out records of admin users using employeeMap
-    const list = records.filter(r => {
-      const profile = employeeMap[r.employeeId];
-      return !profile || profile.role !== 'admin';
-    });
-    const checkedInEmployeeIds = new Set(list.map(r => r.employeeId));
-
-    approvedLeaves.forEach(leave => {
-      const sDate = leave.startDate || leave.date;
-      const eDate = leave.endDate || sDate;
-      if (sDate && eDate && sDate <= todayKey && eDate >= todayKey) {
-        if (!checkedInEmployeeIds.has(leave.employeeId)) {
-          const profile = employeeMap[leave.employeeId];
-          if (!profile || profile.role !== 'admin') {
-            list.push({
-              id: `virtual_leave_${leave.id}_${leave.employeeId}`,
-              employeeId: leave.employeeId,
-              employeeName: leave.employeeName,
-              workStatus: 'on_leave',
-              status: 'present',
-              checkInTime: null,
-              checkOutTime: null,
-              isVirtual: true,
-              startDate: sDate,
-              endDate: eDate,
-              leaveType: leave.type || 'Casual',
-            });
-          }
-        }
-      }
-    });
-
-    return list;
-  }, [records, approvedLeaves, todayKey, employeeMap]);
-
-  // ── Filter records ───────────────────────────────────────────────────
-  const filteredRecords = activeFilter === 'all' ? combinedRecords : combinedRecords.filter(r => {
-    if (activeFilter === 'on_leave') return r.workStatus === 'on_leave' || r.status === 'Leave';
-    if (activeFilter === 'left') return !!r.checkOutTime && r.workStatus !== 'on_leave';
-    if (activeFilter === 'wfh') return r.isWFH;
-    return r.workStatus === activeFilter;
-  });
-
-  // ── Request BLE + Location permissions ──────────────────────────────
-  const requestPermissions = async () => {
-    const perms = Platform.OS === 'android'
-      ? [
-          PERMISSIONS.ANDROID.BLUETOOTH_ADVERTISE,
-          PERMISSIONS.ANDROID.BLUETOOTH_CONNECT,
-          PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION,
-        ]
-      : [
-          PERMISSIONS.IOS.BLUETOOTH,
-          PERMISSIONS.IOS.LOCATION_WHEN_IN_USE,
-        ];
-
-    for (const perm of perms) {
-      if (!perm) {
-        console.error('[AdminDashboard] Missing permission constant on iOS');
-        return false;
-      }
-      try {
-        const status = await check(perm);
-        if (status === RESULTS.UNAVAILABLE) continue;
-        if (status !== RESULTS.GRANTED) {
-          const result = await request(perm);
-          if (result !== RESULTS.GRANTED && result !== RESULTS.UNAVAILABLE) return false;
-        }
-      } catch (_) {}
-    }
-    return true;
-  };
-
-  // ── Toggle beacon ────────────────────────────────────────────────────
-  const toggleBeacon = async (value) => {
-    setBeaconLoading(true);
-    try {
-      if (value) {
-        const granted = await requestPermissions();
-        if (!granted) {
-          Alert.alert(
-            'Permission required',
-            'Bluetooth and Location permissions are needed to broadcast the attendance beacon.',
-          );
-          return;
-        }
-        await BLEService.startAdvertising();
-        setBeaconOn(true);
-      } else {
-        await BLEService.stopAdvertising();
-        setBeaconOn(false);
-      }
-    } catch (err) {
-      Alert.alert('Beacon error', err?.message ?? 'Unknown error');
-    } finally {
-      setBeaconLoading(false);
-    }
-  };
-
-  useEffect(() => () => { /* beacon service keeps running — don't stop on unmount */ }, []);
-
-  // Sync beacon state when app comes back to foreground.
-  // Admin may have stopped the beacon via the notification while the app was backgrounded.
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', async (nextState) => {
-      if (nextState === 'active') {
-        const running = await BLEService.checkAdvertisingState();
-        setBeaconOn(running);
-      }
-    });
-    return () => sub.remove();
-  }, []);
+    setWeeklyTrend(trend);
+  }, [records]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 600);
-  }, []);
+    fetchTodayData();
+  }, [fetchTodayData]);
 
-  // ── Render each attendance record ────────────────────────────────────
-  const renderRecord = ({ item }) => {
-    const isLeave   = item.workStatus === 'on_leave';
-    const isLate    = item.status === ATTENDANCE_STATUS.LATE && !isLeave;
-    const tone      = toneFor(item);
-    const duration  = isLeave ? '--:--' : AttendanceService.getDuration(item.checkInTime, item.checkOutTime);
-    const stillIn   = !item.checkOutTime;
-    const employeeProfile = employeeMap[item.employeeId] ?? {};
-    const displayName = item.employeeName ?? employeeProfile.name ?? item.employeeId ?? '—';
-    const empCode   = employeeProfile.employeeId ?? item.employeeId ?? '—';
-    const wStatus   = item.workStatus ?? null;
+  // Non-admin unique employees list
+  const allStaff = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    Object.values(employees).forEach(emp => {
+      if (emp && emp.id && !seen.has(emp.id)) {
+        seen.add(emp.id);
+        if (emp.role !== 'admin' && emp.name !== 'Seed Admin') {
+          list.push(emp);
+        }
+      }
+    });
+    return list;
+  }, [employees]);
 
-    return (
-      <TouchableOpacity
-        style={styles.recordCard}
-        onPress={() => navigation.navigate('EmployeeDetail', {
-          employeeId:   item.employeeId,
-          employeeName: displayName,
-          employeeData: employeeProfile,
-        })}
-        activeOpacity={0.8}
-      >
-        <View style={[styles.recordLeftBar, { backgroundColor: tone.color }]} />
-        <View style={styles.recordBody}>
-          <View style={styles.recordTopRow}>
-            <View style={styles.recordNameRow}>
-              <View style={[styles.recordDot, { backgroundColor: tone.color }]} />
-              <Text style={styles.recordName} numberOfLines={1}>{displayName}</Text>
-              <Text style={styles.recordIdInline}>ID: {empCode}</Text>
-            </View>
-            <View style={styles.recordTagRow}>
-              {wStatus && (
-                <View style={[styles.tagPill, { backgroundColor: tone.soft }]}>
-                  <Text style={[styles.tagPillTxt, { color: tone.color }]}>
-                    {workStatusLabel(wStatus).toUpperCase()}
-                  </Text>
-                </View>
-              )}
-              {isLate && (
-                <View style={[styles.tagPill, { backgroundColor: D.orangeSoft }]}>
-                  <Text style={[styles.tagPillTxt, { color: D.orange }]}>LATE</Text>
-                </View>
-              )}
-              {item.deviceMismatch === true && (
-                <>
-                  <View style={[styles.tagPill, { backgroundColor: '#FEE2E2', borderColor: '#EF4444', borderWidth: 0.5 }]}>
-                    <Text style={[styles.tagPillTxt, { color: '#DC2626', fontWeight: '700' }]}>⚠️ DEVICE MISMATCH</Text>
-                  </View>
-                  <TouchableOpacity
-                    style={[styles.tagPill, { backgroundColor: '#10B981', borderColor: '#059669', borderWidth: 0.5, marginLeft: 6 }]}
-                    onPress={(e) => {
-                      e.stopPropagation();
-                      handleResolveMismatch(item);
-                    }}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={[styles.tagPillTxt, { color: '#FFF', fontWeight: '800' }]}>RESOLVE</Text>
-                  </TouchableOpacity>
-                </>
-              )}
-            </View>
-          </View>
+  // Scheduled vs Off employees for today
+  const { scheduledStaff, offStaff } = useMemo(() => {
+    const today = new Date();
+    const sched = [];
+    const off = [];
+    allStaff.forEach(emp => {
+      if (SettingsService.isEmployeeWorkingOnDate(emp, today)) {
+        sched.push(emp);
+      } else {
+        off.push(emp);
+      }
+    });
+    return { scheduledStaff: sched, offStaff: off };
+  }, [allStaff]);
 
-          <View style={styles.recordTimesRow}>
-            <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>{isLeave ? 'LEAVE FROM' : 'IN'}</Text>
-              <Text style={[styles.recordTimeVal, { color: isLeave ? D.ink2 : D.green }]}>
-                {isLeave ? formatDate(item.startDate) : formatTime(item.checkInTime)}
-              </Text>
-            </View>
-            <View style={styles.timeDivider} />
-            <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>{isLeave ? 'LEAVE TO' : 'OUT'}</Text>
-              <Text style={[styles.recordTimeVal, { color: D.ink }]}>
-                {isLeave ? formatDate(item.endDate) : (stillIn ? 'Still in' : formatTime(item.checkOutTime))}
-              </Text>
-            </View>
-            <View style={styles.timeDivider} />
-            <View style={styles.recordTimeItem}>
-              <Text style={styles.recordTimeLbl}>{isLeave ? 'TYPE' : 'DURATION'}</Text>
-              <Text style={[styles.recordTimeVal, { color: D.blue }]} numberOfLines={1}>
-                {isLeave ? item.leaveType : (duration ?? '—')}
-              </Text>
-            </View>
-          </View>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+  // Helper late evaluation against shift start
+  const getRecordLateDetails = useCallback((rec) => {
+    if (!rec || !rec.checkInTime) return { isLate: false, lateMins: 0, shiftBounds: '09:00 - 18:00' };
 
-  // ── Aggregates ───────────────────────────────────────────────────────
-  const workingCount  = combinedRecords.filter(r =>
-    !r.checkOutTime &&
-    r.status !== ATTENDANCE_STATUS.LATE &&
-    r.workStatus !== 'on_break' &&
-    r.workStatus !== 'break' &&
-    r.workStatus !== 'client_visit' &&
-    r.workStatus !== 'on_leave' &&
-    r.workStatus !== 'offline'
-  ).length;
-  const wfhCount = combinedRecords.filter(r => !r.checkOutTime && r.isWFH).length;
-  const breakCount    = combinedRecords.filter(r => !r.checkOutTime && (r.workStatus === 'on_break' || r.workStatus === 'break')).length;
-  const fieldCount    = combinedRecords.filter(r => !r.checkOutTime && r.workStatus === 'client_visit').length;
-  
-  const presentCount   = workingCount + breakCount + fieldCount;
-  const lateCount      = combinedRecords.filter(r => !r.checkOutTime && r.status === ATTENDANCE_STATUS.LATE && r.workStatus !== 'on_leave' && r.workStatus !== 'offline').length;
-  const leaveCount     = combinedRecords.filter(r => r.status === 'leave' || r.status === 'Leave' || r.workStatus === 'on_leave').length;
-  const totalLeft      = combinedRecords.filter(r => !!r.checkOutTime && r.workStatus !== 'on_leave').length;
-  
+    const inD = toDate(rec.checkInTime);
+    if (!inD) return { isLate: false, lateMins: 0, shiftBounds: '09:00 - 18:00' };
+
+    const emp = employees[rec.userId] || employees[rec.employeeId] || employees[String(rec.hikvisionId)] || {};
+    const effective = SettingsService.getSettingsForUser(emp, inD);
+
+    const startH = effective.startHour ?? 9;
+    const startM = effective.startMinute ?? 0;
+    const endH = effective.endHour ?? 18;
+    const endM = effective.endMinute ?? 0;
+    const graceM = effective.lateGraceMinutes ?? 15;
+
+    const shiftStartMins = startH * 60 + startM;
+    const checkInMins = inD.getHours() * 60 + inD.getMinutes();
+    const diff = checkInMins - shiftStartMins;
+    const isLate = (diff > graceM) || (rec.status || '').toLowerCase() === 'late';
+    const lateMins = isLate ? Math.max(1, diff) : 0;
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const shiftBounds = `${pad(startH)}:${pad(startM)} - ${pad(endH)}:${pad(endM)}`;
+
+    return { isLate, lateMins, shiftBounds };
+  }, [employees]);
+
+  // Metrics computation
+  const isCheckedOut = (r) => !!r.checkOutTime || !!r.checkOutTimeMs;
+  const isLeave = (r) => (r.status || '').toLowerCase() === 'leave' || r.workStatus === 'on_leave';
+
+  const workingRecs = useMemo(() => records.filter(r => !isCheckedOut(r) && !isLeave(r) && r.workStatus !== 'on_break' && r.workStatus !== 'break' && r.workStatus !== 'offline'), [records]);
+  const breakRecs   = useMemo(() => records.filter(r => !isCheckedOut(r) && (r.workStatus === 'on_break' || r.workStatus === 'break')), [records]);
+  const fieldRecs   = useMemo(() => records.filter(r => !isCheckedOut(r) && r.workStatus === 'client_visit'), [records]);
+  const lateRecs    = useMemo(() => records.filter(r => {
+    const { isLate } = getRecordLateDetails(r);
+    return !isCheckedOut(r) && isLate && !isLeave(r);
+  }), [records, getRecordLateDetails]);
+  const leftRecs    = useMemo(() => records.filter(r => isCheckedOut(r) && !isLeave(r)), [records]);
+  const leaveRecs   = useMemo(() => records.filter(r => isLeave(r)), [records]);
+
+  const presentCount = workingRecs.length + breakRecs.length + fieldRecs.length;
+  const lateCount    = lateRecs.length;
+  const totalLeft    = leftRecs.length;
+  const leaveCount   = leaveRecs.length;
   const totalCheckedIn = presentCount + lateCount;
-  const pendingCount   = Math.max(0, totalEmployees - (totalCheckedIn + totalLeft) - leaveCount);
-  const attendanceRate = totalEmployees > 0 ? Math.round(totalCheckedIn / totalEmployees * 100) : 0;
 
-  const absentCount   = pendingCount;
-  const spectrum = [
-    { key: 'working', count: workingCount, color: D.green,  label: 'Working' },
-    { key: 'wfh',     count: wfhCount,     color: D.teal,   label: 'WFH'     },
-    { key: 'field',   count: fieldCount,   color: D.violet, label: 'Field'   },
-    { key: 'break',   count: breakCount,   color: D.blue,   label: 'Break'   },
-    { key: 'late',    count: lateCount,    color: D.orange, label: 'Late'    },
-    { key: 'leave',   count: leaveCount,   color: D.gray,   label: 'Leave'   },
-    { key: 'absent',  count: absentCount,  color: D.red,    label: 'Absent'  },
-  ];
+  const { totalStaffCount, totalScheduledToday, pendingCount, attendanceRate } = useMemo(() => {
+    const staffCount = (allStaff && allStaff.length) || (scheduledStaff && scheduledStaff.length) || 6;
+    const schedToday = (scheduledStaff && scheduledStaff.length) || staffCount;
+    const pending = Math.max(0, schedToday - (totalCheckedIn + totalLeft) - leaveCount);
+    const rate = schedToday > 0 ? Math.round((totalCheckedIn / schedToday) * 100) : 100;
+    return { totalStaffCount: staffCount, totalScheduledToday: schedToday, pendingCount: pending, attendanceRate: rate };
+  }, [allStaff, scheduledStaff, totalCheckedIn, totalLeft, leaveCount]);
 
-  // Yesterday's total (for "vs yesterday" delta) — second-to-last entry in weeklyTrend.
-  const yesterdayTotal = weeklyTrend.length >= 2 ? weeklyTrend[weeklyTrend.length - 2].value : 0;
-  const deltaPct = yesterdayTotal > 0
-    ? Math.round(((totalCheckedIn - yesterdayTotal) / yesterdayTotal) * 100)
-    : null;
+  // Auto-checked out records needing CCTV verification
+  const autoCheckedOutRecords = useMemo(() => {
+    return records.filter(r => r.autoCheckedOut || (r.checkOutTime && r.autoCloseReason === 'midnight_auto_checkout'));
+  }, [records]);
 
-  // 7-day pulse — average attendance %
-  const avgPct = weeklyTrend.length && totalEmployees > 0
-    ? Math.round(
-        weeklyTrend.reduce((sum, d) => sum + d.value, 0) /
-        (weeklyTrend.length * totalEmployees) * 100,
-      )
-    : 0;
-  const pulseMax = Math.max(1, ...weeklyTrend.map(d => d.value));
+  // Open Popup Breakdown Modal
+  const openPopupModal = useCallback((type) => {
+    let items = [];
+    let title = '';
 
-  // Beacon hero — concentric SVG geometry. The decorative SVG sits behind the
-  // hero content at 0.5 opacity, sized 380×380 (square so circles aren't
-  // squashed). It's positioned absolute and clipped by the card's overflow.
-  const HERO_SIZE = 380;
-
-  // Today's status — ring math (84×84, r=36, track + fill via dasharray)
-  const RING_R = 36;
-  const RING_C = 2 * Math.PI * RING_R;
-  const ringFill = RING_C * (attendanceRate / 100);
-
-  // Header date in the format "Tuesday · 28 Apr 2026"
-  const headerDate = format(new Date(), 'EEEE · dd MMM yyyy');
-
-  const seedTestLoop = async () => {
-    try {
-      Alert.alert('Seeding...', 'Initializing test data for all 26 employees.');
-      
-      const adminSnap = await firestore().collection(COLLECTIONS.USERS).where('role', '==', 'admin').limit(1).get();
-      if (adminSnap.empty) {
-        Alert.alert('Error', 'No admin account found to bind messages to.');
-        return;
-      }
-      const adminUser = adminSnap.docs[0].data();
-      const adminId = adminSnap.docs[0].id;
-
-      const snap = await firestore().collection(COLLECTIONS.USERS).get();
-      const staff = snap.docs
-        .map(d => ({ id: d.id, ...d.data() }))
-        .filter(u => u.role !== 'admin');
-
-      if (staff.length === 0) {
-        Alert.alert('Error', 'No staff members found to seed.');
-        return;
-      }
-
-      const dateKey = getTodayKey();
-      const todayISO = new Date().toISOString();
-
-      // Clear today's check-ins and leaves first to avoid overlaps
-      const todayRecordsSnap = await firestore()
-        .collection(COLLECTIONS.ATTENDANCE)
-        .doc(dateKey)
-        .collection('records')
-        .get();
-      
-      const attBatch = firestore().batch();
-      todayRecordsSnap.docs.forEach(doc => attBatch.delete(doc.ref));
-      await attBatch.commit();
-
-      const leavesSnap = await firestore()
-        .collection('leaveRequests')
-        .where('startDate', '==', dateKey)
-        .get();
-      const leaveBatch = firestore().batch();
-      leavesSnap.docs.forEach(doc => leaveBatch.delete(doc.ref));
-      await leaveBatch.commit();
-
-      // Clear today's adminAlerts to avoid duplicates
-      const alertsSnap = await firestore()
-        .collection('adminAlerts')
-        .where('date', '==', dateKey)
-        .get();
-      const alertBatch = firestore().batch();
-      alertsSnap.docs.forEach(doc => alertBatch.delete(doc.ref));
-      await alertBatch.commit();
-
-      // Fetch office settings
-      const officeSettingsDoc = await firestore().collection('config').doc('officeSettings').get();
-      const officeSettings = officeSettingsDoc.exists ? officeSettingsDoc.data() : {
-        startHour: 9,
-        startMinute: 0,
-        lateGraceMinutes: 15
-      };
-
-      // Distribute staff into states
-      for (let i = 0; i < staff.length; i++) {
-        const emp = staff[i];
-        const stateIndex = i % 7; 
-        
-        // Ensure WFH access is turned on for WFH group (stateIndex === 3)
-        if (stateIndex === 3) {
-          await firestore().collection(COLLECTIONS.USERS).doc(emp.id).update({
-            allowWFH: true
-          });
-          emp.allowWFH = true;
-        }
-
-        const sched = emp.workSchedule || {};
-        const startHour = sched.useCustomSchedule ? (sched.startHour ?? officeSettings.startHour) : officeSettings.startHour;
-        const startMinute = sched.useCustomSchedule ? (sched.startMinute ?? officeSettings.startMinute) : officeSettings.startMinute;
-        const grace = sched.useCustomSchedule ? (sched.lateGraceMinutes ?? officeSettings.lateGraceMinutes) : officeSettings.lateGraceMinutes;
-        
-        const now = new Date();
-        const checkInTimeMins = now.getHours() * 60 + now.getMinutes();
-        const lateThreshold = startHour * 60 + startMinute + grace;
-        const status = checkInTimeMins > lateThreshold ? 'late' : 'present';
-
-        if (stateIndex === 0) {
-          // 0. Working Normal (Office Check-in)
-          await firestore()
-            .collection(COLLECTIONS.ATTENDANCE)
-            .doc(dateKey)
-            .collection('records')
-            .add({
-              employeeId: emp.id,
-              employeeName: emp.name,
-              checkInTime: firestore.FieldValue.serverTimestamp(),
-              checkOutTime: null,
-              beaconDeviceId: 'office_beacon_01',
-              rssi: -65,
-              status: status,
-              workStatus: 'working',
-              date: dateKey,
-              wfh: false,
-              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
-              statusHistory: [{ status: 'working', timestamp: todayISO }]
-            });
-        }
-        else if (stateIndex === 1) {
-          // 1. Working but on break
-          await firestore()
-            .collection(COLLECTIONS.ATTENDANCE)
-            .doc(dateKey)
-            .collection('records')
-            .add({
-              employeeId: emp.id,
-              employeeName: emp.name,
-              checkInTime: firestore.FieldValue.serverTimestamp(),
-              checkOutTime: null,
-              beaconDeviceId: 'office_beacon_01',
-              rssi: -65,
-              status: status,
-              workStatus: 'on_break',
-              date: dateKey,
-              wfh: false,
-              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
-              statusHistory: [
-                { status: 'working', timestamp: todayISO },
-                { status: 'on_break', timestamp: todayISO }
-              ]
-            });
-        }
-        else if (stateIndex === 2) {
-          // 2. Client Visit
-          await firestore()
-            .collection(COLLECTIONS.ATTENDANCE)
-            .doc(dateKey)
-            .collection('records')
-            .add({
-              employeeId: emp.id,
-              employeeName: emp.name,
-              checkInTime: firestore.FieldValue.serverTimestamp(),
-              checkOutTime: null,
-              beaconDeviceId: 'office_beacon_01',
-              rssi: -65,
-              status: status,
-              workStatus: 'client_visit',
-              date: dateKey,
-              wfh: false,
-              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
-              statusHistory: [
-                { status: 'working', timestamp: todayISO },
-                { status: 'client_visit', timestamp: todayISO }
-              ]
-            });
-        }
-        else if (stateIndex === 3) {
-          // 3. Working From Home (WFH)
-          await firestore()
-            .collection(COLLECTIONS.ATTENDANCE)
-            .doc(dateKey)
-            .collection('records')
-            .add({
-              employeeId: emp.id,
-              employeeName: emp.name,
-              checkInTime: firestore.FieldValue.serverTimestamp(),
-              checkOutTime: null,
-              beaconDeviceId: 'wfh_manual',
-              rssi: 0,
-              status: status,
-              workStatus: 'working',
-              date: dateKey,
-              wfh: true,
-              sessions: [{ checkInTime: todayISO, checkOutTime: null }],
-              statusHistory: [{ status: 'working', timestamp: todayISO }]
-            });
-        }
-        else if (stateIndex === 4) {
-          // 4. Accepted leave approved today
-          await firestore().collection('leaveRequests').add({
-            employeeId: emp.id,
-            employeeName: emp.name,
-            startDate: dateKey,
-            endDate: dateKey,
-            reason: 'Vacation leave approved',
-            status: 'approved',
-            type: 'casual',
-            durationType: 'full_day',
-            createdAt: firestore.FieldValue.serverTimestamp()
-          });
-        }
-        else if (stateIndex === 5) {
-          // 5. Requested leave pending today
-          const lrRef = await firestore().collection('leaveRequests').add({
-            employeeId: emp.id,
-            employeeName: emp.name,
-            startDate: dateKey,
-            endDate: dateKey,
-            reason: 'Sick leave requested',
-            status: 'pending',
-            type: 'sick',
-            durationType: 'full_day',
-            createdAt: firestore.FieldValue.serverTimestamp()
-          });
-
-          // Create matching admin alert to show in Notifications/Alerts panel
-          await firestore().collection('adminAlerts').add({
-            type: 'leave_request',
-            employeeId: emp.id,
-            employeeName: emp.name,
-            date: dateKey,
-            message: `${emp.name} requested full day leave on ${dateKey}`,
-            leaveRequestId: lrRef.id,
-            read: false,
-            createdAt: firestore.FieldValue.serverTimestamp()
-          });
-        }
-
-
-      }
-
-      Alert.alert('Success', 'Seeded all 26 employees into a dynamic test loop!');
-    } catch (err) {
-      console.error(err);
-      Alert.alert('Error', getSafeErrorMessage(err));
+    if (type === 'active') {
+      title = '🟢 Currently Active Employees';
+      items = [...workingRecs, ...breakRecs, ...fieldRecs].map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId,
+        checkInTime: r.checkInTime,
+        checkOutTime: r.checkOutTime,
+        status: r.workStatus || 'working',
+        lateMins: 0,
+      }));
+    } else if (type === 'late') {
+      title = '⏰ Today Late Arrivals';
+      items = records.filter(r => getRecordLateDetails(r).isLate).map(r => {
+        const { lateMins, shiftBounds } = getRecordLateDetails(r);
+        return {
+          empName: r.employeeName || 'Employee',
+          employeeId: r.employeeId,
+          checkInTime: r.checkInTime,
+          checkOutTime: r.checkOutTime,
+          status: 'late',
+          lateMins,
+          shiftBounds,
+        };
+      });
+    } else if (type === 'left') {
+      title = '🚪 Left Office Today';
+      items = leftRecs.map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId,
+        checkInTime: r.checkInTime,
+        checkOutTime: r.checkOutTime,
+        status: 'left',
+        lateMins: 0,
+      }));
+    } else if (type === 'leave') {
+      title = '🏖️ On Approved Leave';
+      items = leaveRecs.map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'on_leave',
+        lateMins: 0,
+      }));
+    } else if (type === 'off_day') {
+      title = `🏖️ Off-Day / Weekend (${offStaff.length})`;
+      items = offStaff.map(emp => ({
+        empName: emp.name || 'Employee',
+        employeeId: emp.employeeId || emp.id,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'Weekend / Off',
+        lateMins: 0,
+        shiftBounds: emp.workSchedule?.useCustomSchedule ? 'Custom Schedule (Sat & Sun Off)' : 'Standard Weekend Off',
+      }));
+    } else if (type === 'all_today') {
+      title = `📊 Today's Workforce Status (${totalCheckedIn}/${totalScheduledToday} Scheduled)`;
+      items = records.map(r => {
+        const { isLate, lateMins, shiftBounds } = getRecordLateDetails(r);
+        return {
+          empName: r.employeeName || 'Employee',
+          employeeId: r.employeeId,
+          checkInTime: r.checkInTime,
+          checkOutTime: r.checkOutTime,
+          status: isLate ? 'late' : (r.workStatus || 'present'),
+          lateMins,
+          shiftBounds,
+        };
+      });
+      offStaff.forEach(emp => {
+        items.push({
+          empName: emp.name || 'Employee',
+          employeeId: emp.employeeId || emp.id,
+          checkInTime: null,
+          checkOutTime: null,
+          status: 'Weekend / Off',
+          lateMins: 0,
+          shiftBounds: emp.workSchedule?.useCustomSchedule ? 'Custom Schedule (Sat & Sun Off)' : 'Standard Weekend Off',
+        });
+      });
+    } else if (type === 'absent') {
+      title = '❌ Today Absences (Scheduled but Not Checked In)';
+      const checkedInEmpIds = new Set(records.map(r => r.employeeId || r.userId));
+      const absentEmployees = scheduledStaff.filter(emp => !checkedInEmpIds.has(emp.id) && !checkedInEmpIds.has(emp.employeeId));
+      items = absentEmployees.map(emp => ({
+        empName: emp.name || 'Employee',
+        employeeId: emp.employeeId || emp.id,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'absent',
+        lateMins: 0,
+        shiftBounds: 'Shift scheduled today',
+      }));
     }
-  };
+
+    setBreakdownModal({ type, title, items });
+  }, [workingRecs, breakRecs, fieldRecs, records, leftRecs, leaveRecs, offStaff, scheduledStaff, totalCheckedIn, totalScheduledToday, getRecordLateDetails]);
+
+  // Filtered feed
+  const filteredRecords = useMemo(() => {
+    if (activeFilter === 'off') {
+      const checkedInEmpIds = new Set(records.map(r => r.userId || r.employeeId));
+      return offStaff
+        .filter(emp => !checkedInEmpIds.has(emp.id) && !checkedInEmpIds.has(emp.employeeId))
+        .map(emp => ({
+          id: `off_${emp.id}`,
+          employeeId: emp.employeeId || emp.id,
+          employeeName: emp.name,
+          userId: emp.id,
+          isOffDay: true,
+          workStatus: 'offline',
+          checkInTime: null,
+          checkOutTime: null,
+        }));
+    }
+
+    return records.filter((r) => {
+      if (activeFilter === 'all')          return true;
+      if (activeFilter === 'working')      return !isCheckedOut(r) && (r.workStatus === 'working' || !r.workStatus);
+      if (activeFilter === 'wfh')          return !isCheckedOut(r) && r.isWFH;
+      if (activeFilter === 'on_break')     return !isCheckedOut(r) && (r.workStatus === 'on_break' || r.workStatus === 'break');
+      if (activeFilter === 'client_visit') return !isCheckedOut(r) && r.workStatus === 'client_visit';
+      if (activeFilter === 'on_leave')     return r.workStatus === 'on_leave' || (r.status || '').toLowerCase() === 'leave';
+      if (activeFilter === 'left')         return isCheckedOut(r);
+      return true;
+    });
+  }, [records, activeFilter, offStaff]);
+
+  const headerDate = format(new Date(), 'EEEE · dd-MM-yyyy');
 
   return (
-    <Screen>
-      <AppHeader
-        titleTop="Ambrits"
-        titleBottom="Attendance"
-        badgeCount={requestBadge}
-        onPressBell={() => navigation.navigate('Notifications')}
-        onPressProfile={() => navigation.navigate('Profile')}
-      />
-      <View style={styles.body}>
-        <FlatList
-        data={filteredRecords}
-        keyExtractor={item => item.id ?? Math.random().toString()}
-        renderItem={renderRecord}
-        contentContainerStyle={styles.listContent}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={D.green} />
-        }
-        ListHeaderComponent={
-          <>
-            <TouchableOpacity
-              onPress={seedTestLoop}
-              style={{
-                backgroundColor: COLORS.primary || '#0D9488',
-                marginHorizontal: 16,
-                marginTop: 12,
-                marginBottom: 4,
-                paddingVertical: 10,
-                borderRadius: 8,
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexDirection: 'row',
-                elevation: 2,
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 1 },
-                shadowOpacity: 0.2,
-                shadowRadius: 1.41,
-              }}
-            >
-              <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 13 }}>🛠️ SEED DYNAMIC TEST LOOP</Text>
-            </TouchableOpacity>
-            {/* ─── Section 1: Beacon hero ─────────────────────────── */}
-            <View style={styles.heroCard}>
-              {/* Decorative concentric circles + radial gradient */}
-              <View pointerEvents="none" style={styles.heroSvgWrap}>
-                <Svg width={HERO_SIZE} height={HERO_SIZE} viewBox="0 0 380 380">
-                  <Defs>
-                    <RadialGradient id="heroGrad" cx="50%" cy="50%" r="50%">
-                      <Stop offset="0%"   stopColor={D.green} stopOpacity="0.18" />
-                      <Stop offset="100%" stopColor={D.green} stopOpacity="0" />
-                    </RadialGradient>
-                  </Defs>
-                  <G>
-                    <Circle cx="190" cy="190" r="180" stroke={D.line} strokeWidth="1" fill="url(#heroGrad)" />
-                    <Circle cx="190" cy="190" r="130" stroke={D.line} strokeWidth="1" fill="none" />
-                    <Circle cx="190" cy="190" r="80"  stroke={D.line} strokeWidth="1" fill="none" />
-                  </G>
-                </Svg>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Top Header */}
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.brandTop}>Ambrits</Text>
+          <Text style={styles.brandBottom}>Attendance</Text>
+        </View>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.bellBtn}
+            onPress={() => navigation.navigate('Notifications')}
+            activeOpacity={0.7}
+          >
+            <Svg width={20} height={20} viewBox="0 0 24 24" fill="#004AAD">
+              <Path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2Zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2Z"/>
+            </Svg>
+            {unreadAlertsCount > 0 && (
+              <View style={styles.badgeWrap}>
+                <Text style={styles.badgeTxt}>{unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}</Text>
               </View>
+            )}
+          </TouchableOpacity>
+          <Text style={styles.dateBadge}>{headerDate}</Text>
+        </View>
+      </View>
 
-              <View style={styles.heroRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.heroLabel}>ATTENDANCE BEACON</Text>
-                  <View style={styles.heroNumRow}>
-                    <Text style={styles.heroNum}>{totalCheckedIn}</Text>
-                    <Text style={styles.heroNumDen}>/{totalEmployees || 0}</Text>
-                  </View>
-                  <Text style={styles.heroSub}>
-                    checked in · <Text style={styles.heroSubPct}>{attendanceRate}% of team active</Text>
-                  </Text>
-                </View>
-
-                {/* Beacon button + ripples */}
-                <View style={{ alignItems: 'center' }}>
-                  <TouchableOpacity
-                    activeOpacity={0.85}
-                    disabled={beaconLoading}
-                    onPress={() => toggleBeacon(!beaconOn)}
-                    style={styles.beaconBtnWrap}
-                  >
-                    <Animated.View style={[styles.beaconRipple, {
-                      backgroundColor: beaconOn ? D.green : 'transparent',
-                      opacity: ripple1Opacity,
-                      transform: [{ scale: ripple1Scale }],
-                    }]} />
-                    <Animated.View style={[styles.beaconRipple, {
-                      backgroundColor: beaconOn ? D.green : 'transparent',
-                      opacity: ripple2Opacity,
-                      transform: [{ scale: ripple2Scale }],
-                    }]} />
-                    <View style={[styles.beaconBtn, { backgroundColor: beaconOn ? D.green : D.bgAlt }]}>
-                      {beaconLoading
-                        ? <ActivityIndicator color={beaconOn ? '#fff' : D.ink} />
-                        : <BeaconIcon color={beaconOn ? '#fff' : D.ink2} size={30} />
-                      }
-                    </View>
-                  </TouchableOpacity>
-                  {beaconOn && (
-                    <View style={styles.bluetoothOnSign}>
-                      <Text style={styles.bluetoothOnSignTxt}>● BLUETOOTH ON</Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              {/* Segmented progress */}
-              <View style={styles.segTrack}>
-                {totalEmployees > 0 && (
-                  <>
-                    <View style={{ flex: presentCount, backgroundColor: D.green }} />
-                    <View style={{ flex: lateCount,    backgroundColor: D.orange }} />
-                    <View style={{ flex: totalLeft,    backgroundColor: D.red }} />
-                    <View style={{ flex: leaveCount,   backgroundColor: D.gray }} />
-                    <View style={{ flex: pendingCount, backgroundColor: D.bgAlt }} />
-                  </>
-                )}
-              </View>
-
-              <View style={styles.segLegendRow}>
-                <View style={styles.segLegendItem}>
-                  <View style={[styles.segDot, { backgroundColor: D.green }]} />
-                  <Text style={styles.segLegendTxt}>Active {presentCount}</Text>
-                </View>
-                <View style={styles.segLegendItem}>
-                  <View style={[styles.segDot, { backgroundColor: D.orange }]} />
-                  <Text style={styles.segLegendTxt}>Late {lateCount}</Text>
-                </View>
-                <View style={styles.segLegendItem}>
-                  <View style={[styles.segDot, { backgroundColor: D.red }]} />
-                  <Text style={styles.segLegendTxt}>Left {totalLeft}</Text>
-                </View>
-                <View style={styles.segLegendItem}>
-                  <View style={[styles.segDot, { backgroundColor: D.gray }]} />
-                  <Text style={styles.segLegendTxt}>Leave {leaveCount}</Text>
-                </View>
-                <View style={styles.segLegendItem}>
-                  <View style={[styles.segDot, { backgroundColor: D.ink3 }]} />
-                  <Text style={styles.segLegendTxt}>Pending {pendingCount}</Text>
-                </View>
-              </View>
-            </View>
-
-            {/* ─── Section 2: Today's status ─────────────────────── */}
-            <View style={styles.card}>
-              <View style={styles.statusRow}>
-                {/* 84x84 ring */}
-                <View style={styles.ringWrap}>
-                  <Svg width={84} height={84} viewBox="0 0 84 84" style={{ transform: [{ rotate: '-90deg' }] }}>
-                    <Circle cx="42" cy="42" r={RING_R} stroke={D.bgAlt} strokeWidth="8" fill="none" />
-                    <Circle
-                      cx="42" cy="42" r={RING_R}
-                      stroke={D.green} strokeWidth="8" fill="none"
-                      strokeLinecap="round"
-                      strokeDasharray={`${ringFill} ${RING_C}`}
-                    />
-                  </Svg>
-                  <View style={styles.ringInner} pointerEvents="none">
-                    <Text style={styles.ringPct}>{attendanceRate}%</Text>
-                    <Text style={styles.ringSubLbl}>ACTIVE</Text>
-                  </View>
-                </View>
-
-                <View style={{ flex: 1, marginLeft: 16 }}>
-                  <Text style={styles.kicker}>TODAY'S STATUS</Text>
-                  <View style={styles.statusNumRow}>
-                    <Text style={styles.statusNum}>{totalCheckedIn}</Text>
-                    <Text style={styles.statusNumDen}>/{totalEmployees || 0}</Text>
-                    {deltaPct !== null && (
-                      <Text style={[styles.statusDelta, { color: deltaPct >= 0 ? D.green : D.red }]}>
-                        {deltaPct >= 0 ? '↑' : '↓'}{Math.abs(deltaPct)}%
-                      </Text>
-                    )}
-                  </View>
-                  <Text style={styles.statusVs}>vs yesterday at this hour</Text>
-                </View>
-              </View>
-
-              {/* Spectrum bar */}
-              <View style={styles.spectrumRow}>
-                {spectrum.map((s, i) => (
-                  <View
-                    key={s.key}
-                    style={{
-                      flex: Math.max(s.count, 0.001),
-                      backgroundColor: s.count > 0 ? s.color : D.bgAlt,
-                      marginLeft: i === 0 ? 0 : 2,
-                      borderRadius: 2,
-                      height: 8,
-                    }}
-                  />
-                ))}
-              </View>
-
-              {/* Legend chips */}
-              <View style={styles.legendWrap}>
-                {spectrum.map(s => (
-                  <View key={s.key} style={styles.legendChip}>
-                    <View style={[styles.legendSquare, { backgroundColor: s.color }]} />
-                    <Text style={styles.legendChipTxt}>{s.label} {s.count}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-
-            {/* ─── Section 3: 7-day pulse ────────────────────────── */}
-            <View style={styles.card}>
-              <View style={styles.pulseHeadRow}>
-                <View>
-                  <Text style={styles.cardTitle}>7-day pulse</Text>
-                  <Text style={styles.cardSub}>Avg. attendance {avgPct}%</Text>
-                </View>
-                <View style={styles.pulseLegendRow}>
-                  <View style={[styles.legendSquare, { backgroundColor: D.green }]} />
-                  <Text style={styles.legendChipTxt}>present</Text>
-                  <View style={[styles.legendSquare, { backgroundColor: D.orange, marginLeft: 10 }]} />
-                  <Text style={styles.legendChipTxt}>late</Text>
-                </View>
-              </View>
-
-              <View style={styles.pulseBarsRow}>
-                {weeklyTrend.map((d, i) => {
-                  const ratio   = d.value / pulseMax;
-                  const isToday = d.dateKey === todayKey;
-                  const lateRatio = d.value > 0 ? d.late / d.value : 0;
-                  return (
-                    <View key={d.dateKey} style={styles.pulseCol}>
-                      <View style={[styles.pulseTrack, isToday && styles.pulseTrackToday]}>
-                        <Animated.View
-                          style={{
-                            position: 'absolute',
-                            left: 0, right: 0, bottom: 0,
-                            height: barAnims[i].interpolate({
-                              inputRange: [0, 1],
-                              outputRange: ['0%', `${ratio * 100}%`],
-                            }),
-                            backgroundColor: D.green,
-                            opacity: 0.85,
-                            borderTopLeftRadius: 4,
-                            borderTopRightRadius: 4,
-                          }}
-                        >
-                          {lateRatio > 0 && (
-                            <View
-                              style={{
-                                position: 'absolute',
-                                top: 0, left: 0, right: 0,
-                                height: `${Math.min(lateRatio * 100, 100)}%`,
-                                backgroundColor: D.orange,
-                                borderTopLeftRadius: 4,
-                                borderTopRightRadius: 4,
-                              }}
-                            />
-                          )}
-                        </Animated.View>
-                      </View>
-                      <Text style={[styles.pulseLbl, isToday && styles.pulseLblToday]}>{d.label}</Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* ─── Section 4: Filters ────────────────────────────── */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.filterBarContent}
-              style={styles.filterBar}
-            >
-              {FILTER_OPTIONS.map(opt => {
-                const isActive = activeFilter === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
-                    style={[styles.filterPill, isActive && styles.filterPillActive]}
-                    onPress={() => setActiveFilter(opt.key)}
-                    activeOpacity={0.75}
-                  >
-                    <Text style={[styles.filterPillTxt, isActive && styles.filterPillTxtActive]}>
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            {/* List Header */}
-            <View style={styles.listHeader}>
-              <Text style={styles.sectionTitle}>Today's Attendance</Text>
-              <Text style={styles.sectionSub}>
-                {filteredRecords.length} record{filteredRecords.length !== 1 ? 's' : ''}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ── Auto-Checkout Warning Notice Banner ── */}
+        {autoCheckedOutRecords.length > 0 && (
+          <TouchableOpacity
+            style={styles.autoCheckoutBanner}
+            onPress={() => {
+              const target = autoCheckedOutRecords[0];
+              setEditingRecordInfo({ record: target, dateKey: getTodayKey() });
+            }}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.bannerIcon}>⚠️</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.bannerTitle}>
+                {autoCheckedOutRecords.length} Employee(s) Auto-Closed at 11:59 PM
+              </Text>
+              <Text style={styles.bannerSub}>
+                Employee forgot to check out. Tap here to verify CCTV and correct departure time.
               </Text>
             </View>
-          </>
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📊</Text>
-            <Text style={styles.emptyText}>
-              {activeFilter === 'all' ? 'No check-ins yet today.' : `No records for "${FILTER_OPTIONS.find(o => o.key === activeFilter)?.label ?? activeFilter}" filter.`}
-            </Text>
-            <Text style={styles.emptyHint}>
-              {activeFilter === 'all' ? 'Turn on the beacon to start recording attendance.' : 'Try a different filter.'}
+            <Text style={styles.bannerAction}>Correct →</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* ── Section 1: Hero Biometric Hardware Summary Card ── */}
+        <TouchableOpacity
+          style={styles.heroCard}
+          onPress={() => openPopupModal('all_today')}
+          activeOpacity={0.9}
+        >
+          <View style={styles.heroTopRow}>
+            <View>
+              <Text style={styles.heroLabel}>HIKVISION BIOMETRIC HARDWARE</Text>
+              <View style={styles.heroNumRow}>
+                <Text style={styles.heroNum}>{presentCount}</Text>
+                <Text style={styles.heroDen}>/{totalStaffCount}</Text>
+              </View>
+              <Text style={styles.heroSub}>
+                checked in · <Text style={{ color: '#16A34A', fontWeight: '800' }}>{attendanceRate}% of scheduled team active</Text>
+                {offStaff.length > 0 ? ` (${offStaff.length} off/weekend)` : ''}
+              </Text>
+            </View>
+          </View>
+
+          {/* Segmented Progress Track */}
+          <View style={styles.segTrack}>
+            <View style={{ flex: presentCount || 1, backgroundColor: D.green }} />
+            <View style={{ flex: lateCount || 0, backgroundColor: D.orange }} />
+            <View style={{ flex: totalLeft || 0, backgroundColor: D.red }} />
+            <View style={{ flex: leaveCount || 0, backgroundColor: D.gray }} />
+            <View style={{ flex: pendingCount || 0, backgroundColor: '#E2E8F0' }} />
+          </View>
+
+          {/* Clickable Legend Pills (Opens Popup Cards!) */}
+          <View style={styles.legendRow}>
+            <TouchableOpacity onPress={() => openPopupModal('active')} style={styles.legendPill} activeOpacity={0.7}>
+              <View style={[styles.legendDot, { backgroundColor: D.green }]} />
+              <Text style={styles.legendTxt}>Active {presentCount}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => openPopupModal('late')} style={styles.legendPill} activeOpacity={0.7}>
+              <View style={[styles.legendDot, { backgroundColor: D.orange }]} />
+              <Text style={styles.legendTxt}>Late {lateCount}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => openPopupModal('left')} style={styles.legendPill} activeOpacity={0.7}>
+              <View style={[styles.legendDot, { backgroundColor: D.red }]} />
+              <Text style={styles.legendTxt}>Left {totalLeft}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => openPopupModal('leave')} style={styles.legendPill} activeOpacity={0.7}>
+              <View style={[styles.legendDot, { backgroundColor: D.gray }]} />
+              <Text style={styles.legendTxt}>Leave {leaveCount}</Text>
+            </TouchableOpacity>
+            {offStaff.length > 0 && (
+              <TouchableOpacity onPress={() => openPopupModal('off_day')} style={styles.legendPill} activeOpacity={0.7}>
+                <View style={[styles.legendDot, { backgroundColor: D.purple }]} />
+                <Text style={styles.legendTxt}>Off {offStaff.length}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </TouchableOpacity>
+
+        {/* ── Section 2: Attendance Rate Ring Card ── */}
+        <TouchableOpacity
+          style={styles.ringCard}
+          onPress={() => openPopupModal('all_today')}
+          activeOpacity={0.85}
+        >
+          <View style={styles.ringLeft}>
+            <View style={styles.ringCircle}>
+              <Text style={styles.ringPct}>{attendanceRate}%</Text>
+              <Text style={styles.ringSubLbl}>ACTIVE</Text>
+            </View>
+          </View>
+          <View style={styles.ringRight}>
+            <Text style={styles.ringKicker}>TODAY'S STATUS</Text>
+            <View style={styles.ringNumRow}>
+              <Text style={styles.ringBigNum}>{presentCount}</Text>
+              <Text style={styles.ringSmallDen}>/{totalStaffCount} Scheduled</Text>
+            </View>
+            <Text style={styles.ringDesc}>
+              {presentCount} active right now · {lateCount} late · {offStaff.length} off/weekend
             </Text>
           </View>
-        }
-        />
-      </View>
-    </Screen>
-  );
-};
+        </TouchableOpacity>
 
-// Tabular numerals for crisp aligned figures throughout the dashboard.
-const TAB_NUMS = { fontVariant: ['tabular-nums'] };
+        {/* ── Section 3: 7-Day Pulse Trend Card ── */}
+        <View style={styles.pulseCard}>
+          <View style={styles.pulseHeader}>
+            <Text style={styles.pulseTitle}>7-Day Pulse</Text>
+            <Text style={styles.pulseSub}>Weekly team check-ins</Text>
+          </View>
+          <View style={styles.pulseBarsRow}>
+            {weeklyTrend.map((t) => {
+              const pulseMax = Math.max(1, ...weeklyTrend.map(d => d.value));
+              const heightPct = Math.min(100, Math.max(10, (t.value / pulseMax) * 100));
+              const isToday = t.dateKey === getTodayKey();
+
+              return (
+                <View key={t.dateKey} style={styles.pulseCol}>
+                  <Text style={styles.pulseValTxt}>{t.value}</Text>
+                  <View style={[styles.pulseTrack, isToday && styles.pulseToday]}>
+                    <View style={[styles.pulseFill, { height: `${heightPct}%` }]} />
+                  </View>
+                  <Text style={[styles.pulseLbl, isToday && styles.pulseLblToday]}>{t.label}</Text>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ── Section 4: Filter Chips ── */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
+          {FILTER_OPTIONS.map(f => (
+            <TouchableOpacity
+              key={f.key}
+              style={[styles.filterChip, activeFilter === f.key && styles.filterChipActive]}
+              onPress={() => setActiveFilter(f.key)}
+              activeOpacity={0.7}
+            >
+              <Text style={[styles.filterChipTxt, activeFilter === f.key && styles.filterChipTxtActive]}>
+                {f.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* ── Section 5: Employee Attendance Feed ── */}
+        {loading ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color="#004AAD" />
+            <Text style={styles.loadingTxt}>Loading live attendance...</Text>
+          </View>
+        ) : filteredRecords.length === 0 ? (
+          <View style={styles.emptyWrap}>
+            <Text style={styles.emptyTxt}>No attendance records for today matching this filter.</Text>
+          </View>
+        ) : (
+          filteredRecords.map((item) => {
+            const tone = toneFor(item);
+            const stillIn = !isCheckedOut(item) && !item.isOffDay;
+            const lateInfo = item.isOffDay ? { isLate: false, lateMins: 0 } : getRecordLateDetails(item);
+            const inDate = toDate(item.checkInTime || item.checkInTimeMs);
+            const outDate = toDate(item.checkOutTime || item.checkOutTimeMs);
+
+            return (
+              <TouchableOpacity
+                key={item.id || item.employeeId}
+                style={styles.feedCard}
+                onPress={() => {
+                  const empData = employees[item.userId] || employees[item.employeeId] || { name: item.employeeName, employeeId: item.employeeId };
+                  navigation.navigate('EmployeeDetail', {
+                    employeeId: item.employeeId || item.userId,
+                    employeeName: item.employeeName,
+                    employeeData: empData,
+                  });
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.feedLeftBar, { backgroundColor: tone.color }]} />
+                <View style={styles.feedBody}>
+                  <View style={styles.feedTopRow}>
+                    <View style={styles.feedNameRow}>
+                      <View style={[styles.feedDot, { backgroundColor: tone.color }]} />
+                      <Text style={styles.feedName}>{item.employeeName || 'Employee'}</Text>
+                      <Text style={styles.feedId}>ID: {item.employeeId || '—'}</Text>
+                    </View>
+                    <View style={[styles.feedTag, { backgroundColor: tone.soft }]}>
+                      <Text style={[styles.feedTagTxt, { color: tone.color }]}>
+                        {lateInfo.isLate ? `LATE (+${fmtMins(lateInfo.lateMins)})` : tone.label}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.feedTimesRow}>
+                    <View style={styles.timeCol}>
+                      <Text style={styles.timeLbl}>IN</Text>
+                      <Text style={[styles.timeVal, { color: D.green }]}>
+                        {inDate ? format(inDate, 'hh:mm a') : '--:--'}
+                      </Text>
+                    </View>
+                    <View style={styles.timeDivider} />
+                    <View style={styles.timeCol}>
+                      <Text style={styles.timeLbl}>OUT</Text>
+                      <Text style={[styles.timeVal, { color: D.ink }]}>
+                        {item.isOffDay ? 'Off Day' : (stillIn ? 'Still in' : (outDate ? format(outDate, 'hh:mm a') : '--:--'))}
+                      </Text>
+                    </View>
+                    <View style={styles.timeDivider} />
+                    <View style={styles.timeCol}>
+                      <Text style={styles.timeLbl}>DURATION</Text>
+                      <Text style={[styles.timeVal, { color: D.blue }]}>
+                        {item.isOffDay ? 'Weekend / Off' : (stillIn ? 'Working' : (inDate && outDate ? fmtMins(Math.floor((outDate - inDate)/60000)) : '--'))}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Auto Checked Out CCTV Quick Action */}
+                  {item.autoCheckedOut && (
+                    <TouchableOpacity
+                      style={styles.adjustBtn}
+                      onPress={() => setEditingRecordInfo({ record: item, dateKey: getTodayKey() })}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.adjustBtnTxt}>✏️ Adjust Auto-Closed Time</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        )}
+      </ScrollView>
+
+      {/* ── Popup Breakdown Modal ── */}
+      {breakdownModal && (
+        <Modal visible transparent animationType="fade" onRequestClose={() => setBreakdownModal(null)}>
+          <View style={styles.modalOverlay}>
+            <View style={styles.breakdownCard}>
+              <View style={styles.breakdownHeader}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.breakdownTitle}>{breakdownModal.title}</Text>
+                  <Text style={styles.breakdownDateSub}>📅 {formatDateWithDay(new Date())}</Text>
+                </View>
+                <TouchableOpacity onPress={() => setBreakdownModal(null)} style={styles.breakdownCloseBtn} activeOpacity={0.7}>
+                  <Text style={styles.breakdownCloseTxt}>✕</Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView style={{ maxHeight: 420, padding: 16 }}>
+                {breakdownModal.items.length === 0 ? (
+                  <Text style={styles.noItemsTxt}>No records in this category today.</Text>
+                ) : (
+                  breakdownModal.items.map((it, idx) => {
+                    const cIn = it.checkInTime ? formatTime(it.checkInTime) : '—';
+                    const cOut = it.checkOutTime ? formatTime(it.checkOutTime) : (it.status === 'Weekend / Off' ? 'Off Day' : 'Still Active');
+
+                    return (
+                      <View key={idx} style={styles.breakdownItem}>
+                        <View style={styles.bItemTop}>
+                          <Text style={styles.bItemName}>{it.empName} (ID: {it.employeeId})</Text>
+                          <View style={[
+                            styles.bItemBadge,
+                            it.status === 'Weekend / Off' && { backgroundColor: D.purpleSoft },
+                            it.status === 'absent' && { backgroundColor: D.redSoft }
+                          ]}>
+                            <Text style={[
+                              styles.bItemBadgeTxt,
+                              it.status === 'Weekend / Off' && { color: D.purple },
+                              it.status === 'absent' && { color: D.red }
+                            ]}>
+                              {it.status === 'Weekend / Off' ? '🏖️ WEEKEND / OFF' : (it.lateMins > 0 ? `${fmtMins(it.lateMins)} late` : (it.status || 'Active').toUpperCase())}
+                            </Text>
+                          </View>
+                        </View>
+                        <View style={styles.bItemTimes}>
+                          {it.status !== 'Weekend / Off' && (
+                            <>
+                              <Text style={styles.bTimeTxt}>In: <Text style={{ color: D.green, fontWeight: '800' }}>{cIn}</Text></Text>
+                              <Text style={styles.bTimeTxt}>Out: <Text style={{ color: D.ink, fontWeight: '800' }}>{cOut}</Text></Text>
+                            </>
+                          )}
+                          {it.shiftBounds && <Text style={styles.bTimeTxt}>{it.status === 'Weekend / Off' ? 'Schedule: ' : 'Shift: '}{it.shiftBounds}</Text>}
+                        </View>
+                        <Text style={styles.bItemDateTxt}>📅 Date: {formatDateWithDay(it.date || new Date())}</Text>
+                      </View>
+                    );
+                  })
+                )}
+              </ScrollView>
+            </View>
+          </View>
+        </Modal>
+      )}
+
+      {/* ── Edit Attendance Time Modal ── */}
+      {editingRecordInfo && (
+        <EditAttendanceTimeModal
+          record={editingRecordInfo.record}
+          dateKey={editingRecordInfo.dateKey}
+          onClose={() => setEditingRecordInfo(null)}
+          onSuccess={() => fetchTodayData()}
+        />
+      )}
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: D.bg },
-  body: {
+  container: {
     flex: 1,
-    backgroundColor: D.bg,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: -18,
-    overflow: 'hidden',
+    backgroundColor: '#F8FAFC',
   },
-
-  // ── Header ─────────────────────────────────────────────────────────
   header: {
-    backgroundColor: D.bg,
     paddingHorizontal: 16,
     paddingVertical: 12,
     flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerProfileBtn: { alignItems: 'center' },
-  headerAvatar: {
-    width: 36, height: 36, borderRadius: 18,
-    backgroundColor: D.blueSoft,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  headerAvatarText: { fontSize: 13, fontWeight: '700', color: D.blue },
-  greeting:  { fontSize: 16, fontWeight: '700', color: D.ink },
-  dateText:  { fontSize: 12, color: D.ink3, marginTop: 2 },
-  bellBtn:   { padding: 6, position: 'relative' },
-  bellIcon:  { fontSize: 22 },
-  bellBadge: {
-    position: 'absolute', top: 0, right: 0,
-    backgroundColor: D.red,
-    borderRadius: 10, minWidth: 22, height: 18,
-    alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 5,
-  },
-  bellBadgeTxt: { fontSize: 10, fontWeight: '800', color: '#fff', ...TAB_NUMS },
-
-  listContent: { paddingBottom: 40 },
-
-  // ── Generic card ───────────────────────────────────────────────────
-  card: {
-    marginHorizontal: 14,
-    marginBottom: 12,
-    backgroundColor: D.card,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: D.cardLine,
-    padding: 16,
-    overflow: 'hidden',
-  },
-  cardTitle: { fontSize: 13, fontWeight: '700', color: D.ink },
-  cardSub:   { fontSize: 11, color: D.ink3, marginTop: 2 },
-  kicker:    { fontSize: 9, fontWeight: '700', color: D.ink3, letterSpacing: 0.6, textTransform: 'uppercase' },
-
-  // ── Section 1: Beacon hero ────────────────────────────────────────
-  heroCard: {
-    marginHorizontal: 14,
-    marginTop: 4,
-    marginBottom: 12,
-    backgroundColor: D.card,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: D.cardLine,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    overflow: 'hidden',
-  },
-  heroSvgWrap: {
-    position: 'absolute',
-    top: -90, right: -120,
-    opacity: 0.5,
-  },
-  heroRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-  },
-  heroLabel: { fontSize: 9, fontWeight: '700', color: D.ink3, letterSpacing: 0.6, textTransform: 'uppercase' },
-  heroNumRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 6 },
-  heroNum: { fontSize: 56, fontWeight: '800', color: D.ink, letterSpacing: -2, lineHeight: 60, ...TAB_NUMS },
-  heroNumDen: { fontSize: 32, fontWeight: '700', color: D.ink3, letterSpacing: -1, marginLeft: 2, marginBottom: 6, ...TAB_NUMS },
-  heroSub: { fontSize: 12, color: D.ink3, marginTop: 4 },
-  heroSubPct: { color: D.green, fontWeight: '700' },
-
-  beaconBtnWrap: {
-    width: 64, height: 64,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  beaconRipple: {
-    position: 'absolute',
-    width: 64, height: 64, borderRadius: 32,
-  },
-  beaconBtn: {
-    width: 64, height: 64, borderRadius: 32,
-    alignItems: 'center', justifyContent: 'center',
-  },
-
-  segTrack: {
-    flexDirection: 'row',
-    height: 6, marginTop: 14,
-    backgroundColor: D.bgAlt,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  segLegendRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  segLegendItem: { flexDirection: 'row', alignItems: 'center' },
-  segDot: { width: 6, height: 6, borderRadius: 3, marginRight: 5 },
-  segLegendTxt: { fontSize: 11, color: D.ink2, ...TAB_NUMS },
-
-  // ── Section 2: Today's status ─────────────────────────────────────
-  statusRow: { flexDirection: 'row', alignItems: 'center' },
-  ringWrap: {
-    width: 84, height: 84,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  ringInner: {
-    position: 'absolute',
-    width: 84, height: 84,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  ringPct: { fontSize: 22, fontWeight: '700', color: D.ink, ...TAB_NUMS },
-  ringSubLbl: { fontSize: 9, fontWeight: '700', color: D.ink3, letterSpacing: 0.6, marginTop: 1 },
-
-  statusNumRow: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 4 },
-  statusNum:    { fontSize: 26, fontWeight: '800', color: D.ink, letterSpacing: -1, lineHeight: 30, ...TAB_NUMS },
-  statusNumDen: { fontSize: 16, fontWeight: '700', color: D.ink3, marginLeft: 2, marginBottom: 2, ...TAB_NUMS },
-  statusDelta:  { fontSize: 12, fontWeight: '700', marginLeft: 8, marginBottom: 4, ...TAB_NUMS },
-  statusVs:     { fontSize: 11, color: D.ink3, marginTop: 2 },
-
-  spectrumRow: { flexDirection: 'row', height: 8, marginTop: 14 },
-
-  legendWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: 10,
-  },
-  legendChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginRight: 12,
-    marginTop: 4,
-  },
-  legendSquare: { width: 8, height: 8, borderRadius: 2, marginRight: 5 },
-  legendChipTxt: { fontSize: 11, color: D.ink2, ...TAB_NUMS },
-
-  // ── Section 3: 7-day pulse ────────────────────────────────────────
-  pulseHeadRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 10,
-  },
-  pulseLegendRow: { flexDirection: 'row', alignItems: 'center' },
-  pulseBarsRow: { flexDirection: 'row', alignItems: 'flex-end', height: 110 },
-  pulseCol: { flex: 1, marginHorizontal: 4, alignItems: 'center' },
-  pulseTrack: {
-    width: '100%',
-    height: 90,
-    backgroundColor: D.greenSoft,
-    borderRadius: 6,
-    overflow: 'hidden',
-  },
-  pulseTrackToday: {
-    borderWidth: 1.5,
-    borderColor: D.green,
-  },
-  pulseLbl: { fontSize: 10, color: D.ink3, marginTop: 6 },
-  pulseLblToday: { color: D.ink, fontWeight: '700' },
-
-  // ── Filters ───────────────────────────────────────────────────────
-  filterBar: { marginBottom: 4, flexGrow: 0, flexShrink: 0 },
-  filterBarContent: {
-    paddingHorizontal: 14,
-    paddingVertical: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    backgroundColor: D.card,
-    borderWidth: 1,
-    borderColor: D.line,
-    marginRight: 8,
-  },
-  filterPillActive: {
-    backgroundColor: D.blue,
-    borderColor: D.blue,
-  },
-  filterPillTxt: { fontSize: 12, fontWeight: '600', color: D.ink2 },
-  filterPillTxtActive: { color: '#fff' },
-
-  // ── List ─────────────────────────────────────────────────────────
-  listHeader: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 18,
-    marginTop: 8,
-    marginBottom: 8,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
-  sectionTitle: { fontSize: 14, fontWeight: '700', color: D.ink },
-  sectionSub:   { fontSize: 11, color: D.ink3, ...TAB_NUMS },
-
-  recordCard: {
+  brandTop: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  brandBottom: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#004AAD',
+  },
+  headerRight: {
     flexDirection: 'row',
-    backgroundColor: D.card,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: D.cardLine,
-    marginHorizontal: 14,
-    marginBottom: 10,
-    overflow: 'hidden',
+    alignItems: 'center',
+    gap: 10,
+  },
+  bellBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
     position: 'relative',
   },
-  recordLeftBar: {
+  badgeWrap: {
     position: 'absolute',
-    top: 0, bottom: 0, left: 0,
-    width: 4,
+    top: -2,
+    right: -2,
+    backgroundColor: '#DC2626',
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    minWidth: 16,
+    height: 16,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
-  recordBody: { flex: 1, paddingVertical: 12, paddingHorizontal: 14, paddingLeft: 16 },
-  recordTopRow: {
+  badgeTxt: {
+    color: '#FFF',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  dateBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  scrollContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  autoCheckoutBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+    gap: 10,
+  },
+  bannerIcon: {
+    fontSize: 22,
+  },
+  bannerTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  bannerSub: {
+    fontSize: 11,
+    color: '#B45309',
+    marginTop: 2,
+  },
+  bannerAction: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#B45309',
+  },
+  heroCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+    shadowColor: '#000',
+    shadowOpacity: 0.03,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  heroTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 12,
+  },
+  heroLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 1,
+  },
+  heroNumRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginTop: 2,
+  },
+  heroNum: {
+    fontSize: 32,
+    fontWeight: '800',
+    color: '#004AAD',
+  },
+  heroDen: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#94A3B8',
+    marginLeft: 2,
+  },
+  heroSub: {
+    fontSize: 12,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  segTrack: {
+    height: 10,
+    borderRadius: 5,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    backgroundColor: '#E2E8F0',
+    marginBottom: 12,
+  },
+  legendRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  legendPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    gap: 6,
+  },
+  legendDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  legendTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  ringCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 14,
+  },
+  ringLeft: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  ringCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 3,
+    borderColor: '#004AAD',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  ringPct: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#004AAD',
+  },
+  ringSubLbl: {
+    fontSize: 7,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.5,
+  },
+  ringRight: {
+    flex: 1,
+  },
+  ringKicker: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 1,
+  },
+  ringNumRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    marginTop: 2,
+  },
+  ringBigNum: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  ringSmallDen: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#64748B',
+    marginLeft: 4,
+  },
+  ringDesc: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  pulseCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14,
+  },
+  pulseHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  recordNameRow: { flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 },
-  recordDot:  { width: 6, height: 6, borderRadius: 3, marginRight: 8 },
-  recordName: { fontSize: 14, fontWeight: '700', color: D.ink, flexShrink: 1 },
-  recordIdInline: {
-    marginLeft: 8,
-    fontSize: 10,
-    color: D.ink3,
-    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }),
-    ...TAB_NUMS,
+  pulseTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  recordTagRow: { flexDirection: 'row' },
-  tagPill: {
-    paddingHorizontal: 8, paddingVertical: 3,
-    borderRadius: 999,
-    marginLeft: 4,
+  pulseSub: {
+    fontSize: 11,
+    color: '#64748B',
   },
-  tagPillTxt: { fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-
-  recordTimesRow: {
+  pulseBarsRow: {
     flexDirection: 'row',
-    alignItems: 'stretch',
-    borderTopWidth: 1,
-    borderTopColor: D.line,
-    borderStyle: 'dashed',
-    paddingTop: 8,
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    height: 90,
   },
-  recordTimeItem: { flex: 1, alignItems: 'flex-start', paddingHorizontal: 6 },
-  timeDivider:    { width: 1, backgroundColor: D.line, alignSelf: 'stretch', marginHorizontal: 4 },
-  recordTimeLbl:  { fontSize: 9, color: D.ink3, letterSpacing: 0.5, marginBottom: 4 },
-  recordTimeVal:  { fontSize: 14, fontWeight: '700', ...TAB_NUMS },
-
-  empty: { alignItems: 'center', paddingTop: 40, paddingHorizontal: 32 },
-  emptyIcon: { fontSize: 36, marginBottom: 10 },
-  emptyText: { fontSize: 14, fontWeight: '700', color: D.ink2, textAlign: 'center' },
-  emptyHint: { fontSize: 12, color: D.ink3, marginTop: 6, textAlign: 'center' },
-  bluetoothOnSign: {
+  pulseCol: {
+    flex: 1,
+    alignItems: 'center',
+    height: '100%',
+    justifyContent: 'flex-end',
+  },
+  pulseValTxt: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+    marginBottom: 4,
+  },
+  pulseTrack: {
+    width: 14,
+    height: 50,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 7,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  pulseToday: {
+    backgroundColor: '#E0E7FF',
+  },
+  pulseFill: {
+    width: '100%',
+    backgroundColor: '#004AAD',
+    borderRadius: 7,
+  },
+  pulseLbl: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#94A3B8',
     marginTop: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-    backgroundColor: D.greenSoft,
-    borderWidth: 1,
-    borderColor: D.green,
   },
-  bluetoothOnSignTxt: {
+  pulseLblToday: {
+    color: '#004AAD',
+    fontWeight: '900',
+  },
+  filterScroll: {
+    marginBottom: 14,
+  },
+  filterChip: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginRight: 6,
+  },
+  filterChipActive: {
+    backgroundColor: '#004AAD',
+    borderColor: '#004AAD',
+  },
+  filterChipTxt: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  filterChipTxtActive: {
+    color: '#FFFFFF',
+  },
+  loadingWrap: {
+    paddingVertical: 40,
+    alignItems: 'center',
+    gap: 10,
+  },
+  loadingTxt: {
+    fontSize: 13,
+    color: '#64748B',
+  },
+  emptyWrap: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+  },
+  emptyTxt: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  feedCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 10,
+    flexDirection: 'row',
+    overflow: 'hidden',
+  },
+  feedLeftBar: {
+    width: 5,
+  },
+  feedBody: {
+    flex: 1,
+    padding: 12,
+  },
+  feedTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  feedNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  feedDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  feedName: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  feedId: {
+    fontSize: 11,
+    color: '#94A3B8',
+  },
+  feedTag: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  feedTagTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  feedTimesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  timeCol: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  timeLbl: {
     fontSize: 9,
     fontWeight: '800',
-    color: D.green,
-    letterSpacing: 0.5,
+    color: '#94A3B8',
+    marginBottom: 2,
+  },
+  timeVal: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  timeDivider: {
+    width: 1,
+    height: 20,
+    backgroundColor: '#E2E8F0',
+  },
+  adjustBtn: {
+    marginTop: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 8,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  adjustBtnTxt: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#92400E',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  breakdownCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  breakdownHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+  },
+  breakdownTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  breakdownDateSub: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#004AAD',
+    marginTop: 3,
+  },
+  breakdownCloseBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 8,
+  },
+  breakdownCloseTxt: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#475569',
+  },
+  noItemsTxt: {
+    fontSize: 13,
+    color: '#64748B',
+    textAlign: 'center',
+    paddingVertical: 20,
+  },
+  breakdownItem: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 10,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 8,
+  },
+  bItemTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  bItemName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  bItemBadge: {
+    backgroundColor: '#E0F2FE',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
+  },
+  bItemBadgeTxt: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#0369A1',
+  },
+  bItemTimes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  bTimeTxt: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  bItemDateTxt: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+    marginTop: 6,
   },
 });
-
-export default AdminDashboard;

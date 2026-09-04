@@ -42,7 +42,7 @@ export default function RegisterScreen({ onBack }) {
   return (
     <div style={s.root}>
       <div style={s.inner}>
-        <button type="button" onClick={onBack} style={s.back}>← Back</button>
+        <button type="button" data-testid="register-back-btn" onClick={onBack} style={s.back}>← Back</button>
 
         <div className="card" style={s.card}>
           <h2 style={s.title}>Create Account</h2>
@@ -53,13 +53,13 @@ export default function RegisterScreen({ onBack }) {
           <form onSubmit={handleRegister}>
             <div className="input-group">
               <label className="input-label">Full Name *</label>
-              <input className="input" type="text" placeholder="John Doe"
+              <input className="input" data-testid="register-name-input" type="text" placeholder="John Doe"
                 value={name} onChange={(e) => setName(e.target.value)} />
             </div>
 
             <div className="input-group">
               <label className="input-label">Email *</label>
-              <input className="input" type="email" placeholder="you@company.com"
+              <input className="input" data-testid="register-email-input" type="email" placeholder="you@company.com"
                 value={email} onChange={(e) => setEmail(e.target.value)}
                 autoCapitalize="none" autoComplete="email" />
             </div>
@@ -67,7 +67,7 @@ export default function RegisterScreen({ onBack }) {
             <div className="input-group">
               <label className="input-label">Password *</label>
               <div style={s.pwWrap}>
-                <input className="input" type={showPw ? 'text' : 'password'}
+                <input className="input" data-testid="register-password-input" type={showPw ? 'text' : 'password'}
                   placeholder="Min. 6 characters"
                   value={password} onChange={(e) => setPassword(e.target.value)}
                   style={{ paddingRight: 48 }} />
@@ -79,19 +79,19 @@ export default function RegisterScreen({ onBack }) {
 
             <div className="input-group">
               <label className="input-label">Phone Number</label>
-              <input className="input" type="tel" placeholder="+1 234 567 8900"
+              <input className="input" data-testid="register-phone-input" type="tel" placeholder="+1 234 567 8900"
                 value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
 
             <div className="input-group">
               <label className="input-label">Job Title / Role</label>
-              <input className="input" type="text" placeholder="e.g. Software Engineer"
+              <input className="input" data-testid="register-jobtitle-input" type="text" placeholder="e.g. Software Engineer"
                 value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
             </div>
 
             <div className="input-group">
               <label className="input-label">Department</label>
-              <input className="input" type="text" placeholder="e.g. Engineering"
+              <input className="input" data-testid="register-department-input" type="text" placeholder="e.g. Engineering"
                 value={department} onChange={(e) => setDept(e.target.value)} />
             </div>
 
@@ -99,7 +99,7 @@ export default function RegisterScreen({ onBack }) {
             <div style={s.toggleRow}>
               <span style={s.toggleLabel}>Register as Admin</span>
               <label style={s.switch}>
-                <input type="checkbox" checked={isAdmin}
+                <input type="checkbox" data-testid="register-admin-checkbox" checked={isAdmin}
                   onChange={(e) => setIsAdmin(e.target.checked)}
                   style={{ display: 'none' }} />
                 <span style={{ ...s.slider, ...(isAdmin ? s.sliderOn : {}) }}>
@@ -113,7 +113,7 @@ export default function RegisterScreen({ onBack }) {
                 <div className="input-group">
                   <label className="input-label">Admin Registration Code</label>
                   <div style={s.pwWrap}>
-                    <input className="input" type={showCode ? 'text' : 'password'}
+                    <input className="input" data-testid="register-admincode-input" type={showCode ? 'text' : 'password'}
                       placeholder="Enter admin code"
                       value={adminCode} onChange={(e) => setAdminCode(e.target.value)}
                       style={{ paddingRight: 48 }} />
@@ -128,7 +128,7 @@ export default function RegisterScreen({ onBack }) {
               </>
             )}
 
-            <button type="submit" className="btn btn-primary btn-lg btn-full"
+            <button type="submit" data-testid="register-submit-btn" className="btn btn-primary btn-lg btn-full"
               disabled={loading} style={{ marginTop: 4 }}>
               {loading ? <span className="spinner" /> : 'Create Account'}
             </button>

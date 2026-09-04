@@ -182,12 +182,24 @@ const RegistrationModal = ({ visible, role, onClose, onSuccess }) => {
       if (schEndAmPm === 'AM' && ehVal === 12) eh = 0;
       
       if (sh * 60 + sm >= eh * 60 + em)   { Alert.alert('Invalid Schedule', 'Start time must be before end time.'); return; }
+
+      const defaultWeekly = {};
+      ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].forEach(d => {
+        defaultWeekly[d] = {
+          startHour: sh, startMinute: sm,
+          endHour: eh, endMinute: em,
+          isOff: d === 'sunday',
+        };
+      });
+
       workSchedule = {
         useCustomSchedule: true,
         startHour: sh, startMinute: sm,
         endHour: eh,   endMinute: em,
         lateGraceMinutes: schGrace,
         minWorkHours: schMinHours,
+        salaryDay: 10,
+        weeklySchedule: defaultWeekly,
       };
     }
 
@@ -539,13 +551,22 @@ const EmployeeManagement = () => {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const route = useRoute();
-  const [employees, setEmployees]             = useState([]);
-  const [filtered, setFiltered]               = useState([]);
+  const [employees, setEmployees]             = useState(() => AttendanceService._employeesCache || []);
   const [search, setSearch]                   = useState('');
-  const [loading, setLoading]                 = useState(true);
+  const [loading, setLoading]                 = useState(() => (AttendanceService._employeesCache?.length > 0 ? false : true));
   const [statusFilter, setStatusFilter]       = useState(route.params?.initialFilter ?? 'all');
   const [selectedDepts, setSelectedDepts]     = useState(['All']);
-  const [todayAttendance, setTodayAttendance] = useState({});
+  const [todayAttendance, setTodayAttendance] = useState(() => {
+    const cached = AttendanceService.getCachedRecords(getTodayKey()) || [];
+    const map = {};
+    cached.forEach(r => {
+      if (r.userId) map[r.userId] = r;
+      if (r.id) map[r.id] = r;
+      if (r.employeeId) map[r.employeeId] = r;
+      if (r.hikvisionId) map[String(r.hikvisionId)] = r;
+    });
+    return map;
+  });
   const [deptPickerOpen, setDeptPickerOpen]   = useState(false);
 
   // Add-user flow
@@ -590,13 +611,13 @@ const EmployeeManagement = () => {
   useEffect(() => {
     const unsub = firestore()
       .collection(COLLECTIONS.USERS)
-      .where('role', 'in', ['employee', 'counselor', 'trainer', 'marketer'])
       .onSnapshot((snap) => {
         const list = (snap?.docs ?? [])
           .map(d => ({ id: d.id, ...d.data() }))
+          .filter(u => u.role !== 'admin' && u.name !== 'Seed Admin')
           .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
+        AttendanceService._employeesCache = list;
         setEmployees(list);
-        setFiltered(list);
         setLoading(false);
       }, (err) => {
         console.error('[EmployeeMgmt]', err);
@@ -608,13 +629,23 @@ const EmployeeManagement = () => {
   useEffect(() => {
     const unsub = AttendanceService.subscribeToDate(getTodayKey(), (records) => {
       const map = {};
-      records.forEach(r => { if (r.employeeId) map[r.employeeId] = r; });
+      records.forEach(r => {
+        if (r.userId) map[r.userId] = r;
+        if (r.id) map[r.id] = r;
+        if (r.employeeId) map[r.employeeId] = r;
+        if (r.hikvisionId) map[String(r.hikvisionId)] = r;
+      });
       setTodayAttendance(map);
     });
     return () => unsub();
   }, []);
 
-  useEffect(() => {
+  const getEmpTodayRec = (emp) => {
+    if (!emp) return null;
+    return todayAttendance[emp.id] || (emp.employeeId && todayAttendance[emp.employeeId]) || (emp.hikvisionId && todayAttendance[emp.hikvisionId]) || null;
+  };
+
+  const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     let list = q
       ? employees.filter(e =>
@@ -625,24 +656,30 @@ const EmployeeManagement = () => {
       : employees;
 
     if (statusFilter === 'present_today') {
-      list = list.filter(e => todayAttendance[e.id] && (todayAttendance[e.id].status === 'present' || todayAttendance[e.id].status === 'late'));
+      list = list.filter(e => {
+        const tr = getEmpTodayRec(e);
+        return tr && (tr.status === 'present' || tr.status === 'late');
+      });
     } else if (statusFilter === 'late_today') {
-      list = list.filter(e => todayAttendance[e.id] && todayAttendance[e.id].status === 'late');
+      list = list.filter(e => {
+        const tr = getEmpTodayRec(e);
+        return tr && tr.status === 'late';
+      });
     } else if (statusFilter === 'wfh') {
       list = list.filter(e => e.allowWFH === true);
     } else if (statusFilter === 'working') {
       list = list.filter(e => {
-        const tr = todayAttendance[e.id];
+        const tr = getEmpTodayRec(e);
         return tr && !tr.checkOutTime && tr.workStatus !== 'on_break' && tr.workStatus !== 'break';
       });
     } else if (statusFilter === 'on_break') {
       list = list.filter(e => {
-        const tr = todayAttendance[e.id];
+        const tr = getEmpTodayRec(e);
         return tr && !tr.checkOutTime && (tr.workStatus === 'on_break' || tr.workStatus === 'break');
       });
     } else if (statusFilter === 'offline') {
       list = list.filter(e => {
-        const tr = todayAttendance[e.id];
+        const tr = getEmpTodayRec(e);
         return !tr || !!tr.checkOutTime;
       });
     } else if (statusFilter !== 'all') {
@@ -653,7 +690,7 @@ const EmployeeManagement = () => {
       list = list.filter(e => e.department && selectedDepts.includes(e.department));
     }
 
-    setFiltered(list);
+    return list;
   }, [search, employees, statusFilter, todayAttendance, selectedDepts]);
 
   const confirmRemove = (employee) => {

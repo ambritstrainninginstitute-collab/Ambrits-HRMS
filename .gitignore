@@ -68,6 +68,12 @@ GoogleService-Info.plist
 # Admin/seed utility scripts (may contain credentials)
 seed_production.cjs
 change_password.cjs
+reset_admin_password.js
+set_all_passwords.js
+check_db_state*.js
+check_raw_leaves.js
+find_missing_fields.js
+run_playwright_test.js
 
 # Build artifacts
 *.apk
@@ -84,3 +90,33 @@ web-dev.log
 
 # Agent context
 .agentcontext.md
+
+# Crash logs & large debug dumps
+crash_log*.txt
+test result.txt
+Complete_Conversation_History.txt
+
+# Binary artifacts (not source)
+android.exe
+*.exe
+
+# Credentials / sensitive data
+accounts.json
+
+# Accidental shell debris (mistyped commands create empty files)
+/cd
+/git
+/node
+/firebase
+/ambrits-attendance
+/FETCH_HEAD
+/err.txt
+legacy_scripts/
+strix_runs/
+graphify-out/
+web/playwright-report/
+web/test-results*/
+web/.nyc_output/
+web/coverage/
+web/dist/
+

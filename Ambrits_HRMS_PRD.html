@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ambrits HRMS — Master Product Requirements Document (PRD)</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400;1,600&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+  @page {
+    size: A4 portrait;
+    margin: 18mm 16mm 18mm 16mm;
+    @top-right {
+      content: "AMBRITS HRMS &bull; MASTER PRD v5.5";
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 7.5pt;
+      font-weight: 600;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    @bottom-left {
+      content: "Ambrits IELTS & PTE Training Institute &bull; Confidential & Proprietary";
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 7.5pt;
+      color: #94a3b8;
+    }
+    @bottom-right {
+      content: "Page " counter(page);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 8pt;
+      font-weight: 700;
+      color: #475569;
+    }
+  }
+
+  @page:first {
+    margin: 0;
+    @top-right { content: normal; }
+    @bottom-left { content: normal; }
+    @bottom-right { content: normal; }
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #1e293b;
+    line-height: 1.62;
+    font-size: 9.35pt;
+    background-color: #ffffff;
+    margin: 0;
+    padding: 0;
+  }
+
+  .cover-page {
+    height: 100vh;
+    padding: 85px 50px 60px 55px;
+    box-sizing: border-box;
+    background: radial-gradient(circle at top right, #1e3a8a, #0f172a 75%);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+  }
+
+  .cover-badge {
+    display: inline-block;
+    background: rgba(56, 189, 248, 0.15);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 6px 14px;
+    border-radius: 4px;
+    margin-bottom: 25px;
+  }
+
+  .cover-title {
+    font-size: 34pt;
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -1.2px;
+    color: #ffffff;
+    margin: 0 0 16px 0;
+  }
+
+  .cover-subtitle {
+    font-size: 13pt;
+    color: #94a3b8;
+    font-weight: 400;
+    margin-bottom: 35px;
+    max-width: 90%;
+    line-height: 1.45;
+  }
+
+  .cover-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    padding: 18px 22px;
+    border-radius: 8px;
+    max-width: 95%;
+  }
+
+  .cover-meta-item {
+    font-size: 9pt;
+    color: #cbd5e1;
+  }
+
+  .cover-meta-item strong {
+    display: block;
+    color: #38bdf8;
+    font-size: 7.2pt;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 3px;
+  }
+
+  .cover-footer {
+    border-top: 1px solid rgba(255, 255, 255, 0.15);
+    padding-top: 18px;
+    font-size: 8.5pt;
+    color: #64748b;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .toc-container {
+    page-break-after: always;
+    padding-top: 10px;
+  }
+
+  /* CONTINUOUS NATURAL FLOW - NO FORCED PAGE BREAKS */
+  .section-block {
+    margin-top: 24px;
+    margin-bottom: 14px;
+  }
+
+  .section-header {
+    border-bottom: 2.5px solid #0284c7;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+    page-break-after: avoid;
+  }
+
+  h1.section-title {
+    font-size: 13.8pt;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+    letter-spacing: -0.3px;
+    page-break-after: avoid;
+  }
+
+  h2 {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #0369a1;
+    margin-top: 15px;
+    margin-bottom: 6px;
+    border-left: 3.5px solid #0284c7;
+    padding-left: 7px;
+    page-break-after: avoid;
+  }
+
+  h3 {
+    font-size: 9.8pt;
+    font-weight: 700;
+    color: #1e293b;
+    margin-top: 12px;
+    margin-bottom: 4px;
+    page-break-after: avoid;
+  }
+
+  h4 {
+    font-size: 9pt;
+    font-weight: 600;
+    color: #334155;
+    margin-top: 8px;
+    margin-bottom: 3px;
+    page-break-after: avoid;
+  }
+
+  p {
+    margin: 0 0 8px 0;
+    color: #334155;
+    text-align: justify;
+  }
+
+  ul, ol {
+    margin: 3px 0 8px 18px;
+    padding: 0;
+    color: #334155;
+  }
+
+  li {
+    margin-bottom: 3px;
+  }
+
+  .card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 5px;
+    padding: 9px 12px;
+    margin: 8px 0;
+  }
+
+  .example-box {
+    background: #f0fdf4;
+    border-left: 3.5px solid #16a34a;
+    border-radius: 0 5px 5px 0;
+    padding: 8px 12px;
+    margin: 8px 0 10px 0;
+    font-size: 8.6pt;
+  }
+
+  .example-title {
+    font-weight: 700;
+    color: #15803d;
+    margin-bottom: 3px;
+    font-size: 7.6pt;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+
+  .alert-box {
+    background: #fffbeb;
+    border-left: 3.5px solid #f59e0b;
+    border-radius: 0 5px 5px 0;
+    padding: 8px 12px;
+    margin: 8px 0;
+    font-size: 8.6pt;
+  }
+
+  .alert-title {
+    font-weight: 700;
+    color: #b45309;
+    margin-bottom: 3px;
+    font-size: 7.6pt;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+
+  .formula-box {
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 5px;
+    padding: 8px 11px;
+    margin: 8px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.8pt;
+    color: #1e40af;
+    line-height: 1.45;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 11px 0;
+    font-size: 8.2pt;
+  }
+
+  tr {
+    page-break-inside: avoid;
+  }
+
+  th {
+    background: #f1f5f9;
+    color: #1e293b;
+    font-weight: 700;
+    text-align: left;
+    padding: 5px 7px;
+    border: 1px solid #cbd5e1;
+    font-size: 7.4pt;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+
+  td {
+    padding: 4.5px 7px;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    vertical-align: top;
+  }
+
+  tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 1.5px 5px;
+    border-radius: 3px;
+    font-weight: 600;
+    font-size: 6.8pt;
+    text-transform: uppercase;
+  }
+
+  .badge-blue { background: #e0f2fe; color: #0369a1; }
+  .badge-green { background: #dcfce7; color: #15803d; }
+  .badge-amber { background: #fef3c7; color: #b45309; }
+  .badge-red { background: #fee2e2; color: #b91c1c; }
+  .badge-purple { background: #f3e8ff; color: #7e22ce; }
+
+  code {
+    font-family: 'JetBrains Mono', monospace;
+    background: #f1f5f9;
+    color: #0f172a;
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 7.4pt;
+  }
+
+  pre {
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 9px 12px;
+    border-radius: 5px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.1pt;
+    line-height: 1.38;
+    overflow-x: auto;
+    margin: 7px 0;
+  }
+
+  .ui-wireframe {
+    background: #ffffff;
+    border: 1px dashed #94a3b8;
+    border-radius: 5px;
+    padding: 8px 12px;
+    margin: 8px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 7.3pt;
+    color: #334155;
+    line-height: 1.32;
+  }
+
+  .ui-wireframe-header {
+    font-weight: 700;
+    color: #0284c7;
+    border-bottom: 1px dashed #cbd5e1;
+    padding-bottom: 3px;
+    margin-bottom: 4px;
+  }
+
+  .toc-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    border-bottom: 1px dotted #cbd5e1;
+    font-size: 8.6pt;
+  }
+
+  .toc-item strong {
+    color: #0f172a;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 7px 0;
+  }
+</style>
+</head>
+<body>
+
+<!-- COVER PAGE -->
+<div class="cover-page">
+  <div>
+    <span class="cover-badge">Enterprise Master PRD Specification</span>
+    <h1 class="cover-title">Ambrits HRMS</h1>
+    <div class="cover-subtitle">
+      Master Product Requirements Document, Technical Architecture, State Automata, Data Schemas, REST API Contracts & Operational SOPs for IELTS & Language Training Institutes
+    </div>
+
+    <div class="cover-meta-grid">
+      <div class="cover-meta-item">
+        <strong>Client Organization</strong>
+        Ambrits Training Institute (Faculty, Operations & Staff)
+      </div>
+      <div class="cover-meta-item">
+        <strong>Document Version & Release</strong>
+        v5.5.0 — Comprehensive Master Specification
+      </div>
+      <div class="cover-meta-item">
+        <strong>Target Architecture</strong>
+        100% Web Application (Zero APK Overhead &bull; Responsive ESS)
+      </div>
+      <div class="cover-meta-item">
+        <strong>Engineering Group</strong>
+        Senior MAANG Systems Architecture Team
+      </div>
+      <div class="cover-meta-item">
+        <strong>Target Headcount Range</strong>
+        10 &ndash; 150 Faculty, Trainers, Invigilators & Support Staff
+      </div>
+      <div class="cover-meta-item">
+        <strong>Financial & Currency Standard</strong>
+        Pakistani Rupees (Rs. / PKR) &bull; Standardized Format
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-footer">
+    <span>CONFIDENTIAL &amp; PROPRIETARY &bull; AMBRITS INSTITUTE OF ENGLISH &bull; ALL RIGHTS RESERVED</span>
+    <span>September 2026 &bull; Master Engineering Specification</span>
+  </div>
+</div>
+
+<!-- TABLE OF CONTENTS -->
+<div class="toc-container">
+  <div style="border-bottom: 2.5px solid #0284c7; padding-bottom: 5px; margin-bottom: 14px;">
+    <h1 class="section-title" style="margin-top:0;">Table of Contents &amp; Executive Index</h1>
+  </div>
+<div class="toc-item"><span><strong>1. Executive Summary &amp; Strategic Architectural Tenets</strong></span></div><div class="toc-item"><span><strong>2. 100% Web Architecture vs Mobile APK &amp; Non-Functional Requirements</strong></span></div><div class="toc-item"><span><strong>3. Role-Based Access Control (RBAC) &amp; Persona Profiles</strong></span></div><div class="toc-item"><span><strong>4. Granular Entity-Permission Matrix &amp; Sub-Admin Provisioning</strong></span></div><div class="toc-item"><span><strong>5. Module 1: Employee Master Profile Architecture &amp; Data Fields</strong></span></div><div class="toc-item"><span><strong>6. Module 1: Employee Lifecycle State Machine &amp; Transition Rules</strong></span></div><div class="toc-item"><span><strong>7. Module 2: Recruitment Pipeline &amp; Google Form Ingestion Architecture</strong></span></div><div class="toc-item"><span><strong>8. Module 2: Cloud PDF Resume Vault, Inline Preview &amp; WhatsApp Launcher</strong></span></div><div class="toc-item"><span><strong>9. Module 2: Candidate Disciplinary Blacklist Engine &amp; Anti-Fraud Controls</strong></span></div><div class="toc-item"><span><strong>10. Module 3: Institute Asset Taxonomy &amp; Issuance Tracking</strong></span></div><div class="toc-item"><span><strong>11. Module 3: Lost Asset Penalty Engine, Replacement Pricing &amp; Payroll Deductions</strong></span></div><div class="toc-item"><span><strong>12. Module 4: 26-Day Academic Working Calendar &amp; Shift Taxonomy</strong></span></div><div class="toc-item"><span><strong>13. Module 4: Web Clock-In/Out, Geolocation &amp; Late Arrival Algorithms</strong></span></div><div class="toc-item"><span><strong>14. Module 5: Leave Quotas, Accrual Rules &amp; Sandwich Policy</strong></span></div><div class="toc-item"><span><strong>15. Module 5: The 0-Leave Perfect Attendance Bonus Mathematical Engine</strong></span></div><div class="toc-item"><span><strong>16. Module 5: Mandatory 2-Month (60 Days) Notice Period &amp; Absconder Blacklist</strong></span></div><div class="toc-item"><span><strong>17. Module 6: Objective Performance Scoring Heuristic ($S_p$)</strong></span></div><div class="toc-item"><span><strong>18. Module 6: Public Faculty Leaderboard, Recognition Badges &amp; Annual Increments</strong></span></div><div class="toc-item"><span><strong>19. Module 7: Multi-Date Salary Disbursement Architecture &amp; Custom Pay Cycles</strong></span></div><div class="toc-item"><span><strong>20. Module 7: Comprehensive Net Pay Calculation Engine in Rupees (Rs.)</strong></span></div><div class="toc-item"><span><strong>21. Module 7: Interactive "Salary Paid" Status Tracker &amp; Automated Email Payslips</strong></span></div><div class="toc-item"><span><strong>22. Module 8: Company Operational Expense Taxonomy &amp; Category Ledgers</strong></span></div><div class="toc-item"><span><strong>23. Module 8: Operating Expense Receipt Vault, Reconciliation &amp; Analytics</strong></span></div><div class="toc-item"><span><strong>24. Module 9: Employee Self-Service (ESS Web Portal) UI Wireframes</strong></span></div><div class="toc-item"><span><strong>25. Module 9: Trainer ESS Interaction Workflows, Leave Filing &amp; Payslips</strong></span></div><div class="toc-item"><span><strong>26. Module 10: Extensibility Architecture &amp; Student AIMS Batch Linkages</strong></span></div><div class="toc-item"><span><strong>27. Module 10: Hardware Biometric Machine Poller &amp; Webhook Ingestion Engine</strong></span></div><div class="toc-item"><span><strong>28. Technical Data Dictionary: TypeScript Domain Models &amp; Interfaces</strong></span></div><div class="toc-item"><span><strong>29. Technical Data Dictionary: Complete Normalized SQL DDL Schemas (Part 1)</strong></span></div><div class="toc-item"><span><strong>30. Technical Data Dictionary: Complete Normalized SQL DDL Schemas (Part 2)</strong></span></div><div class="toc-item"><span><strong>31. REST API Endpoint Specifications: Auth, Directory &amp; ATS Contracts</strong></span></div><div class="toc-item"><span><strong>32. REST API Endpoint Specifications: Attendance, Leaves &amp; Payroll Contracts</strong></span></div><div class="toc-item"><span><strong>33. Security Architecture, OWASP Hardening &amp; Immutable Audit Trail</strong></span></div><div class="toc-item"><span><strong>34. Comprehensive Business Edge Cases &amp; Automated Error Recovery Handlers</strong></span></div><div class="toc-item"><span><strong>35. Phased 8-Week Implementation Roadmap &amp; Milestone Schedule</strong></span></div><div class="toc-item"><span><strong>36. Comprehensive 40-Test-Case UAT Quality Assurance Verification Suite</strong></span></div></div>
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">1. Executive Summary &amp; Strategic Architectural Tenets</h1>
+  </div>
+  
+<h2>1.1 Project Overview &amp; Educational Institute Domain Context</h2>
+<p>
+  <strong>Ambrits HRMS</strong> is an enterprise-grade, lightweight Human Resource Management System engineered specifically to address the unique business rhythms, pedagogical constraints, and faculty schedules of <strong>Ambrits IELTS &amp; PTE Training Institute</strong>. Educational test-preparation institutes operate fundamentally differently from corporate software firms: instructors are bound to tight student batch schedules (Morning, Afternoon, Evening speaking cohorts), classroom attendance directly dictates student satisfaction and pass rates, physical instructional assets (exam prep laptops, uniform T-shirts, teacher RFID badges, official Cambridge courseware) must be strictly audited, and recruitment involves rapid screening of dozens of teaching applicants with immediate WhatsApp interview outreach.
+</p>
+
+<h2>1.2 Core Domain Problem Statement &amp; Current Bottlenecks</h2>
+<p>
+  Prior to Ambrits HRMS, the institute suffered from operational fragmentation across Google Forms, WhatsApp chats, paper punch registers, and loose Excel salary sheets. This caused:
+</p>
+<ul>
+  <li><strong>Unsynchronized Recruitment:</strong> Resumes submitted via Google Forms sat unreviewed for days without centralized applicant tracking.</li>
+  <li><strong>Asset Leakage:</strong> Laptops and expensive Cambridge IELTS reference books were lost without clear billing or replacement penalty tracking.</li>
+  <li><strong>Uncontrolled Absenteeism:</strong> Trainers took unannounced leaves without serving notice, disrupting active student exam preparation cohorts.</li>
+  <li><strong>Salary Calculation Friction:</strong> Manual deductions for late arrivals, loss of pay (LOP), and asset penalties delayed salary slips and created trust deficits.</li>
+</ul>
+
+<h2>1.3 System Mission &amp; Success Metrics</h2>
+<p>
+  Ambrits HRMS consolidates 100% of staff administration into a unified, lightning-fast web platform. Success is measured by: zero software installation friction, 1-click candidate WhatsApp interviews, automatic 0-leave bonus computation, automated payslip emails, and 100% transparent operating expense tracking.
+</p>
+
+<h2>1.4 Financial Standard in Pakistani Rupees (Rs. / PKR)</h2>
+<p>
+  All compensation figures, bonus computations, lost asset penalties, operating expenses, and banking records are strictly standardized in <strong>Rupees (Rs. / PKR)</strong>. Financial rounding rules dictate rounding to the nearest whole Rupee on net disbursement calculations.
+</p>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">2. 100% Web Architecture vs Mobile APK &amp; Non-Functional Requirements</h1>
+  </div>
+  
+<h2>2.1 Strategic Decision: 100% Web Application (Zero APK Overhead)</h2>
+<p>
+  Traditional mobile application deployments (Android APK distribution, Google Play console maintenance, iOS App Store provisioning profiles) introduce substantial friction and maintenance overhead for educational institutes:
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:25%;">Dimension</th>
+      <th style="width:37%;">Native Mobile App (APK/IPA) — Rejected</th>
+      <th style="width:38%;">Ambrits Responsive Web App — Selected</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Distribution Friction</strong></td>
+      <td>Requires manual side-loading, APK downloads, OS permissions hurdles, device incompatibility.</td>
+      <td>Zero installation. Trainers open URL on Safari, Chrome, Edge on any device.</td>
+    </tr>
+    <tr>
+      <td><strong>Update Velocity</strong></td>
+      <td>Bug fixes take days to propagate; users must reinstall or update app manually.</td>
+      <td>Instant hot-reloading &amp; continuous deployment. 100% users always on latest build.</td>
+    </tr>
+    <tr>
+      <td><strong>Device Compatibility</strong></td>
+      <td>High QA burden across diverse Android vendor skins (Samsung, Xiaomi, Oppo).</td>
+      <td>Standards-compliant HTML5/CSS3/PWA responsive UI running on any screen size.</td>
+    </tr>
+    <tr>
+      <td><strong>Development Cost</strong></td>
+      <td>Double codebase maintenance (React Native mobile + React web dashboard).</td>
+      <td>Single unified codebase with component sharing and streamlined CI/CD.</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="alert-box">
+  <div class="alert-title">High-Priority Architectural Directive</div>
+  <p>
+    <strong>Zero Native Binary Generation:</strong> No native Android APKs or iOS IPAs will be built, signed, or deployed. The entire user lifecycle—from Super Admin system configuration to daily trainer clock-ins—is executed via a modern, secure, responsive Single Web Application.
+  </p>
+</div>
+
+<h2>2.2 Core Non-Functional Requirements (NFRs)</h2>
+<ul>
+  <li><strong>Sub-Second UI Latency:</strong> All administrative tables, candidate lists, and attendance grids must render within 250ms via optimistic UI updates and localized caching.</li>
+  <li><strong>Modular Monolith / Domain Isolation:</strong> Discrete domain services (<code>/modules/ats</code>, <code>/modules/assets</code>, <code>/modules/attendance</code>, <code>/modules/leaves</code>, <code>/modules/payroll</code>, <code>/modules/expenses</code>).</li>
+  <li><strong>High Availability &amp; Data Resilience:</strong> 99.95% uptime SLA with automated daily off-site cloud backups and zero-downtime hot deployments.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">3. Role-Based Access Control (RBAC) &amp; Persona Profiles</h1>
+  </div>
+  
+<h2>3.1 Persona Definitions &amp; Functional Scope</h2>
+<p>
+  Ambrits HRMS enforces strict security boundaries across four primary user personas to guarantee financial privacy, protect candidate databases, and prevent unauthorized policy alterations.
+</p>
+
+<div class="grid-2">
+  <div class="card">
+    <strong>1. Super Admin (Institute Owner / Director)</strong>
+    <p style="font-size:7.8pt; margin-top:3px;">Unrestricted governance across all financial, operational, and administrative subsystems. Authorizes company expenses, configures salary structures, manages master policies, toggles manual "Salary Paid" flags, and provisions all admin accounts.</p>
+  </div>
+  <div class="card">
+    <strong>2. Admin HR (Dedicated HR Lead)</strong>
+    <p style="font-size:7.8pt; margin-top:3px;">Full operational control over recruitment pipelines, candidate interviews, onboarding checklists, asset distribution &amp; replacement penalty billing, attendance regularization, leave approval, and payroll execution with email dispatch.</p>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <strong>3. Junior HR (HR Assistant / Intern)</strong>
+    <p style="font-size:7.8pt; margin-top:3px;">Operational support: Ingests Google Form applications, initiates WhatsApp candidate outreach, inspects daily punch logs, and logs physical asset returns. <em>Strictly barred from viewing base salaries, deleting profiles, or editing company expenses.</em></p>
+  </div>
+  <div class="card">
+    <strong>4. Employee / Trainer (Faculty &amp; Staff)</strong>
+    <p style="font-size:7.8pt; margin-top:3px;">Self-service portal: Clock-in/out timestamps, leave balance counter, leave applications, 0-leave bonus tracking status, assigned asset inventory, leaderboard rank, and historical payslip downloads.</p>
+  </div>
+</div>
+
+<h2>3.2 Session Lifecycle &amp; Security Guards</h2>
+<ul>
+  <li><strong>Token Expiration:</strong> Admin JWT tokens expire after 8 hours of inactivity; Employee ESS sessions persist for 30 days via secure refresh tokens.</li>
+  <li><strong>Brute-Force Lockout:</strong> 5 consecutive failed login attempts trigger an IP-level rate-limit cooldown for 15 minutes.</li>
+  <li><strong>Granular API Authorization:</strong> Every backend endpoint executes JWT claims verification before database queries execute.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">4. Granular Entity-Permission Matrix &amp; Sub-Admin Provisioning</h1>
+  </div>
+  
+<h2>4.1 Comprehensive Entity-Permission Matrix</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Domain Entity</th>
+      <th style="text-align:center;">Super Admin</th>
+      <th style="text-align:center;">Admin HR</th>
+      <th style="text-align:center;">Junior HR</th>
+      <th style="text-align:center;">Employee (ESS)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><strong>User Account Provisioning</strong></td><td style="text-align:center;"><span class="badge badge-purple">CRUD (All Roles)</span></td><td style="text-align:center;"><span class="badge badge-blue">Create (Emp Only)</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td></tr>
+    <tr><td><strong>Employee Directory &amp; Base Salary</strong></td><td style="text-align:center;"><span class="badge badge-purple">CRUD (Full View)</span></td><td style="text-align:center;"><span class="badge badge-blue">CRUD (Full View)</span></td><td style="text-align:center;"><span class="badge badge-amber">Read (Salary Hidden)</span></td><td style="text-align:center;"><span class="badge badge-green">Read (Self Only)</span></td></tr>
+    <tr><td><strong>Recruitment / ATS Pipeline</strong></td><td style="text-align:center;"><span class="badge badge-purple">Full Control</span></td><td style="text-align:center;"><span class="badge badge-blue">Full Control</span></td><td style="text-align:center;"><span class="badge badge-blue">Screen &amp; WhatsApp</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td></tr>
+    <tr><td><strong>Blacklist Management</strong></td><td style="text-align:center;"><span class="badge badge-purple">Add / Remove</span></td><td style="text-align:center;"><span class="badge badge-blue">Add / View</span></td><td style="text-align:center;"><span class="badge badge-amber">View Warning Banner</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td></tr>
+    <tr><td><strong>Asset Inventory &amp; Penalties</strong></td><td style="text-align:center;"><span class="badge badge-purple">Full Control</span></td><td style="text-align:center;"><span class="badge badge-blue">Issue / Bill Penalty</span></td><td style="text-align:center;"><span class="badge badge-blue">Log Issuance</span></td><td style="text-align:center;"><span class="badge badge-green">Read Assigned (Self)</span></td></tr>
+    <tr><td><strong>Attendance Logs &amp; Regularization</strong></td><td style="text-align:center;"><span class="badge badge-purple">Full Control</span></td><td style="text-align:center;"><span class="badge badge-blue">Approve Regularize</span></td><td style="text-align:center;"><span class="badge badge-blue">View Punch Grid</span></td><td style="text-align:center;"><span class="badge badge-green">Punch In/Out (Self)</span></td></tr>
+    <tr><td><strong>Leave Applications &amp; Approval</strong></td><td style="text-align:center;"><span class="badge badge-purple">Override / Approve</span></td><td style="text-align:center;"><span class="badge badge-blue">Approve / Reject</span></td><td style="text-align:center;"><span class="badge badge-amber">View Status</span></td><td style="text-align:center;"><span class="badge badge-green">Apply / View (Self)</span></td></tr>
+    <tr><td><strong>Payroll Calculation &amp; Execution</strong></td><td style="text-align:center;"><span class="badge badge-purple">Review &amp; Lock</span></td><td style="text-align:center;"><span class="badge badge-blue">Calculate &amp; Email</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td><td style="text-align:center;"><span class="badge badge-green">View Payslip (Self)</span></td></tr>
+    <tr><td><strong>"Salary Paid" Status Checkbox</strong></td><td style="text-align:center;"><span class="badge badge-purple">Toggle &amp; Save</span></td><td style="text-align:center;"><span class="badge badge-blue">Toggle &amp; Save</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td></tr>
+    <tr><td><strong>Company Operational Expenses</strong></td><td style="text-align:center;"><span class="badge badge-purple">CRUD (All Ledgers)</span></td><td style="text-align:center;"><span class="badge badge-blue">Add Entry / Upload</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td><td style="text-align:center;"><span class="badge badge-red">No Access</span></td></tr>
+  </tbody>
+</table>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Dynamic Provisioning of Admin Sub-Accounts</div>
+  <p><strong>Scenario:</strong> The Ambrits Director hires an assistant, "Ayesha", to handle applicant screening and WhatsApp interview invites.<br>
+  <strong>Workflow:</strong>
+  1. Director logs in as Super Admin and accesses <code>Settings &gt; User Roles</code>.<br>
+  2. Creates account for <code>ayesha.hr@ambrits.com</code> with role <code>JUNIOR_HR</code>.<br>
+  3. When Ayesha logs in, the navigation sidebar displays <em>Recruitment (ATS)</em>, <em>Assets</em>, and <em>Daily Attendance</em>. The <em>Payroll Engine</em>, <em>Salary Master</em>, and <em>Company Expense Ledger</em> menus are completely hidden from her view.</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">5. Module 1: Employee Master Profile Architecture &amp; Data Fields</h1>
+  </div>
+  
+<h2>5.1 Master Profile Architecture &amp; Data Fields</h2>
+<p>
+  The Employee Directory acts as the foundational ledger for all institute personnel. The schema captures institutional, operational, and banking parameters.
+</p>
+
+<h3>Granular Data Groupings:</h3>
+<ul>
+  <li><strong>Institutional Identity:</strong> Unique Employee ID (format: <code>AMB-101</code> through <code>AMB-999</code>), Official Work Email, Assigned Institute System Role (<code>ADMIN_HR</code>, <code>JUNIOR_HR</code>, <code>EMPLOYEE</code>).</li>
+  <li><strong>Biographical &amp; Legal Attributes:</strong> Full Legal Name, National Identity Card (CNIC / Passport Number with mandatory duplicate check), Date of Birth, Gender, Emergency Contact Name &amp; Phone, Residential Address.</li>
+  <li><strong>Departmental Assignment:</strong> Department (<em>IELTS Academic</em>, <em>PTE Academic</em>, <em>General English &amp; Grammar</em>, <em>Executive Spoken English</em>, <em>Front Desk &amp; Admissions</em>, <em>Executive Management</em>), Official Designation (<em>Lead Speaking Examiner</em>, <em>Master Writing Coach</em>, <em>Student Counselor</em>).</li>
+  <li><strong>Contractual Parameters:</strong> Date of Joining, Probation Period End Date (default: 2 weeks from joining), Mandatory Notice Period (fixed at 60 days / 2 months), Assigned Shift ID (Morning / Afternoon / Master), Custom Salary Disbursement Day (1st or 11th).</li>
+  <li><strong>Compensation &amp; Banking:</strong> Base Monthly Salary (in Rupees, e.g. Rs. 65,000), Bank Name (e.g., HBL, Meezan Bank, MCB, Bank Alfalah), Account Title, Account Number, International Bank Account Number (IBAN).</li>
+</ul>
+
+<h2>5.2 Mandatory Document Vault</h2>
+<p>
+  Each employee profile includes an encrypted document vault holding:
+</p>
+<ol>
+  <li>CNIC / National Identity Card Scanned PDF/Image (Front &amp; Back).</li>
+  <li>Educational Degree Certificates (e.g. Master's in English Linguistics / CELTA / TESOL).</li>
+  <li>Official IELTS / PTE Academic Test Report Forms (TRF) verifying trainer test scores.</li>
+  <li>Signed Employment Contract confirming agreement to the 2-Month Notice Period.</li>
+</ol>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">6. Module 1: Employee Lifecycle State Machine &amp; Transition Rules</h1>
+  </div>
+  
+<h2>6.1 Complete Employee Lifecycle State Machine</h2>
+<p>
+  Every employee record transitions across deterministic states. Invalid state leaps (e.g., transitioning directly from <code>PROBATION</code> to <code>EXITED</code> without resignation or dismissal) are blocked by database schema validators.
+</p>
+
+<div class="ui-wireframe">
+  <div class="ui-wireframe-header">EMPLOYEE STATUS TRANSITION STATE MACHINE</div>
+  [NEW HIRE] ──(Day 1)──&gt; PROBATION (14 Days)
+                               │
+                ┌──────────────┴──────────────┐
+                ▼                             ▼
+        [EVALUATION FAILED]           [CONFIRM EMPLOYMENT]
+                │                             │
+                ▼                             ▼
+        EXITED (Probation)                 ACTIVE (Full Faculty)
+                                              │
+                               ┌──────────────┴──────────────┐
+                               ▼                             ▼
+                     [SUBMIT RESIGNATION]           [UNAUTHORIZED EXIT]
+                               │                             │
+                               ▼                             ▼
+                      NOTICE_PERIOD (60 Days)            ABSCONDED
+                               │                             │
+                        (Serve 60 Days)              (Flagged to Blacklist)
+                               │                             │
+                               ▼                             ▼
+                         EXITED (FnF)                   BLACKLISTED
+</div>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Senior IELTS Trainer Lifecycle Walkthrough</div>
+  <p><strong>Candidate:</strong> "Dr. Farooq Ahmed" is appointed as Lead IELTS Writing Examiner on October 1st at Rs. 80,000/month.<br>
+  <strong>Phase 1 (Onboarding):</strong> HR creates Dr. Farooq's profile. System flags status as <code>PROBATION</code> (end date: Oct 14th) and provisions his web login credentials.<br>
+  <strong>Phase 2 (Confirmation):</strong> On Oct 15th, Director reviews Dr. Farooq's classroom evaluations, clicks <strong>[Confirm Employment]</strong> &rarr; Status becomes <code>ACTIVE</code>.<br>
+  <strong>Phase 3 (Notice Period):</strong> After 18 months, Dr. Farooq resigns on April 1st to pursue an overseas assignment. System calculates exit date as May 31st (60 days notice). On June 1st, after full asset return, HR marks him <code>EXITED</code> with clean clearance.</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">7. Module 2: Recruitment Pipeline &amp; Google Form Ingestion Architecture</h1>
+  </div>
+  
+<h2>7.1 Recruitment Architecture Flow</h2>
+<p>
+  Ambrits receives a continuous stream of applicants for teaching positions. The ATS module automates the intake from Google Forms, stores uploaded PDF CVs in cloud storage, presents a visual Kanban board, formats one-click WhatsApp interview links, and maintains a strict disciplinary blacklist.
+</p>
+
+<div class="ui-wireframe">
+  <div class="ui-wireframe-header">ATS KANBAN PIPELINE BOARD — ADMIN &amp; JUNIOR HR VIEW</div>
+  ┌───────────────────────┐ ┌───────────────────────┐ ┌───────────────────────┐ ┌───────────────────────┐
+  │  1. APPLIED (18)      │ │  2. SCREENING (5)     │ │  3. INTERVIEW (3)     │ │  4. OFFERED (1)       │
+  ├───────────────────────┤ ├───────────────────────┤ ├───────────────────────┤ ├───────────────────────┤
+  │ Zainab Khan (IELTS)   │ │ Tariq Mehmood (PTE)   │ │ Salman Shah (Speaking)│ │ Ayesha Malik (Grammar)│
+  │ Exp: 3 Yrs | Rs.60,000│ │ Exp: 4 Yrs | Rs.70,000│ │ Demo Class: Wed 4 PM  │ │ Offered: Rs. 65,000   │
+  │ [📄 CV] [💬 WhatsApp] │ │ [📄 CV] [💬 WhatsApp] │ │ [📄 CV] [💬 WhatsApp] │ │ [📄 CV] [💬 WhatsApp] │
+  └───────────────────────┘ └───────────────────────┘ └───────────────────────┘ └───────────────────────┘
+</div>
+
+<h2>7.2 Google Form Automated Ingestion Endpoint</h2>
+<ul>
+  <li>Ambrits publishes public Google Forms for trainer vacancies.</li>
+  <li>A Google Apps Script webhook triggers on form submission, transmitting JSON payloads directly to the Ambrits HRMS REST endpoint <code>POST /api/v1/ats/applications</code>.</li>
+  <li>Captured attributes: Full Name, WhatsApp Contact Number, Email Address, Targeted Specialty (<em>IELTS Academic / IELTS General / PTE Core / Duolingo / English Grammar</em>), Years of Teaching Experience, Expected Monthly Salary (in Rs.), Location, Willingness for 2-Month Notice Period.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">8. Module 2: Cloud PDF Resume Vault, Inline Preview &amp; WhatsApp Launcher</h1>
+  </div>
+  
+<h2>8.1 Cloud PDF Resume Vault Architecture</h2>
+<p>
+  Uploaded CVs are saved to secure cloud bucket storage under <code>/resumes/{candidateId}.pdf</code>. The HR console embeds an inline PDF preview modal, allowing recruiters to review candidate qualifications without downloading files to their local machines.
+</p>
+
+<h2>8.2 One-Click Direct WhatsApp Launcher Engine</h2>
+<p>
+  To eliminate the delay of saving candidate numbers into phone contacts, each applicant card renders a direct WhatsApp Web / Desktop deep link:
+</p>
+<div class="formula-box">
+  https://wa.me/&lt;Sanitized_International_Phone&gt;?text=Dear%20&lt;Candidate_Name&gt;,%20greetings%20from%20Ambrits%20IELTS%20Institute.%20We%20have%20reviewed%20your%20application%20for%20the%20&lt;Role&gt;%20position...
+</div>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Google Form Intake to Instant WhatsApp Interview</div>
+  <p><strong>Applicant:</strong> "Kiran Fatima" fills the public Google Form for PTE Instructor, uploading her CV and requesting Rs. 55,000/month.<br>
+  <strong>Workflow:</strong>
+  1. Entry appears instantly in column <code>1. Applied</code>. Junior HR clicks <strong>[📄 CV]</strong> to view Kiran's PDF resume inline.<br>
+  2. HR clicks <strong>[💬 WhatsApp]</strong>. WhatsApp Web launches immediately with the text: <em>"Hello Kiran, regarding your application for PTE Trainer at Ambrits, are you available for a demonstration class this Thursday at 3:00 PM?"</em><br>
+  3. Following interview rounds, HR moves her card to <code>Hired</code> and clicks <strong>[Convert to Employee]</strong>, which auto-fills the Employee Master profile without redundant manual data entry.</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">9. Module 2: Candidate Disciplinary Blacklist Engine &amp; Anti-Fraud Controls</h1>
+  </div>
+  
+<h2>9.1 Disciplinary &amp; Absconder Blacklist Engine</h2>
+<p>
+  If an applicant submits falsified test score certificates or an active employee absconds without serving their mandatory 60-day notice, HR toggles <strong>[Blacklist Entity]</strong>:
+</p>
+<ul>
+  <li>Required inputs: Blacklist Reason (<code>ABSCONDED_WITHOUT_NOTICE</code>, <code>FORGED_CREDENTIALS</code>, <code>STUDENT_HARASSMENT</code>, <code>FINANCIAL_IRREGULARITY</code>), Evidence Notes, Flagged By UID.</li>
+  <li>System indexes the phone number, CNIC, and email. Any incoming application matching a blacklisted entity is flagged with a high-visibility crimson alert banner on the HR screen.</li>
+</ul>
+
+<h2>9.2 Anti-Fraud &amp; Certificate Verification Protocols</h2>
+<p>
+  Because teachers occasionally submit forged IELTS 8.5/9.0 score reports, the ATS embeds an official TRF (Test Report Form) verification checklist requiring recruiters to validate scores against the official British Council / IDP verification portal before issuing offer letters.
+</p>
+
+<div class="alert-box">
+  <div class="alert-title">Blacklist Rehire Lockdown</div>
+  <p>
+    Once an employee is marked as <code>BLACKLISTED</code>, the system completely disables the <strong>[Re-hire]</strong> and <strong>[Convert to Employee]</strong> buttons for any applicant record sharing the same National Identity Number (CNIC) or mobile phone number.
+  </p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">10. Module 3: Institute Asset Taxonomy &amp; Issuance Tracking</h1>
+  </div>
+  
+<h2>10.1 Institute Asset Inventory Taxonomy</h2>
+<p>
+  Ambrits distributes physical assets to faculty members for instructional and administrative delivery. The Asset Management module enforces equipment accountability throughout the employee lifecycle.
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:20%;">Asset Category</th>
+      <th style="width:30%;">Tracked Parameters</th>
+      <th style="width:25%;">Issuance Criteria</th>
+      <th style="width:25%;">Standard Replacement Cost</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Trainer Laptops</strong></td>
+      <td>Brand (Dell/HP), Serial Number, Processor/RAM specs, Charger Serial, Physical Condition Rating (1–5)</td>
+      <td>Issued to full-time IELTS/PTE computer-lab instructors upon confirmation.</td>
+      <td>Rs. 55,000 &ndash; Rs. 85,000 (Exact invoice value)</td>
+    </tr>
+    <tr>
+      <td><strong>Institute T-Shirts</strong></td>
+      <td>Size (S/M/L/XL), Batch Count, Fabric Quality, Issue Date</td>
+      <td>2 T-Shirts issued upon completion of 2-week probation.</td>
+      <td>Rs. 1,500 per additional unit</td>
+    </tr>
+    <tr>
+      <td><strong>Trainer Badges / Batches</strong></td>
+      <td>Physical Badge ID, RFID Chip Hash, Lanyard Color Code</td>
+      <td>Issued on Day 1 for biometric lab &amp; gate entry.</td>
+      <td>Rs. 500 per replacement</td>
+    </tr>
+    <tr>
+      <td><strong>Official Courseware</strong></td>
+      <td>Book Title, Volume/Edition, Barcode, Binding State</td>
+      <td>Official Cambridge IELTS &amp; Pearson PTE Teacher Editions.</td>
+      <td>Rs. 3,500 per master volume</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>10.2 Asset Handover &amp; Return Workflow</h2>
+<p>
+  When issuing an asset, the system generates a digital <strong>Equipment Handover Voucher</strong>. The trainer must inspect the physical condition rating and acknowledge receipt via their ESS portal before the status changes to <code>ASSIGNED</code>.
+</p>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">11. Module 3: Lost Asset Penalty Engine, Replacement Pricing &amp; Payroll Deductions</h1>
+  </div>
+  
+<h2>11.1 Lost Asset Replacement &amp; Penalty Billing Engine</h2>
+<p>
+  When an employee loses, damages, or requests an extra physical asset, HR creates an <strong>Asset Penalty / Replacement Order</strong>:
+</p>
+
+<div class="formula-box">
+  Order Record: { employeeId: "AMB-104", assetId: "TSHIRT-L-089", penaltyAmountRs: 1500, mode: "PAYROLL_DEDUCTION" | "DIRECT_CASH" }
+</div>
+
+<ol>
+  <li><strong>Deduct From Next Payroll:</strong> The penalty amount is scheduled as a deduction line item in the upcoming monthly payroll cycle.</li>
+  <li><strong>Direct Cash Settlement:</strong> The employee pays cash at the accounts desk. HR marks the penalty as <code>isSettled = true</code>, records the receipt voucher number, and attaches an image of the cash receipt.</li>
+</ol>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Lost Official Courseware &amp; T-Shirt Replacement</div>
+  <p><strong>Scenario:</strong> Trainer Junaid loses his Cambridge IELTS Book 18 Guide and tears an official uniform T-shirt.<br>
+  <strong>Workflow:</strong>
+  1. HR navigates to <code>Assets &gt; Junaid Khan &gt; Add Penalty/Replacement</code>.<br>
+  2. Selects <em>Cambridge Book 18 (Rs. 3,500)</em> and <em>Uniform T-Shirt (Rs. 1,500)</em> &rarr; Total Penalty = Rs. 5,000.<br>
+  3. HR chooses <em>"Deduct from Next Payroll"</em>.<br>
+  4. On the 11th, during payroll generation, Rs. 5,000 is automatically subtracted under deductions with line item <em>"Asset Replacement Fee: Book 18 &amp; T-Shirt"</em>.</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">12. Module 4: 26-Day Academic Working Calendar &amp; Shift Taxonomy</h1>
+  </div>
+  
+<h2>12.1 26-Day Academic Working Calendar</h2>
+<p>
+  Ambrits Institute operates on a standard <strong>26-day working calendar per month</strong>. The institute conducts classes 6 days a week (Monday through Saturday), with Sundays designated as official weekly offs.
+</p>
+
+<h2>12.2 Faculty Shift Taxonomy &amp; Batch Alignment</h2>
+<p>
+  Trainers are assigned to specific shifts corresponding to academic student batch schedules:
+</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Shift Identifier</th>
+      <th>Timings</th>
+      <th>Grace Period</th>
+      <th>Target Faculty &amp; Staff</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Morning Shift (M-01)</strong></td>
+      <td>08:30 AM &ndash; 04:30 PM</td>
+      <td>15 Minutes (Late at 08:46 AM)</td>
+      <td>Morning IELTS Foundation &amp; PTE Academic Batches</td>
+    </tr>
+    <tr>
+      <td><strong>Afternoon Shift (A-02)</strong></td>
+      <td>01:30 PM &ndash; 09:30 PM</td>
+      <td>15 Minutes (Late at 01:46 PM)</td>
+      <td>Evening Speaking Clubs &amp; Executive Working Batches</td>
+    </tr>
+    <tr>
+      <td><strong>Master Shift (F-03)</strong></td>
+      <td>09:00 AM &ndash; 06:00 PM</td>
+      <td>15 Minutes (Late at 09:16 AM)</td>
+      <td>Administrative, Admissions, IT &amp; Marketing Personnel</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>12.3 Sunday Extra Cohort Compensation (Comp-Off Model)</h2>
+<p>
+  If faculty conduct Sunday mock tests or special IELTS masterclasses, the system logs a <strong>Comp-Off Credit</strong>, which can be redeemed for a weekday off without forfeiting the 0-Leave Bonus.
+</p>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">13. Module 4: Web Clock-In/Out, Geolocation &amp; Late Arrival Algorithms</h1>
+  </div>
+  
+<h2>13.1 Web Clock-In / Out &amp; Late Arrival Detection</h2>
+<p>
+  Trainers log in via their mobile or desktop browser and click <strong>[Clock In]</strong> upon arrival:
+</p>
+<ul>
+  <li>System captures UTC timestamp, client-reported local time, browser fingerprint, and network IP.</li>
+  <li><strong>Late Calculation Algorithm:</strong> If <code>PunchInTime &gt; (ShiftStartTime + 15 Minutes)</code>, the record is flagged as <code>isLate = true</code> with exact <code>lateMinutes = PunchInTime - ShiftStartTime</code>.</li>
+  <li>Punches after 2 hours past shift start are automatically flagged as <code>HALF_DAY</code> unless regularized with HR approval.</li>
+</ul>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Trainer Clock-In &amp; Late Flag Logging</div>
+  <p><strong>Scenario:</strong> Trainer Noman is assigned to the Morning Shift (08:30 AM start). He opens the web portal on his mobile browser and clocks in at 08:51 AM.<br>
+  <strong>Workflow:</strong>
+  1. System checks grace period: 08:30 + 15 mins = 08:45 AM threshold.<br>
+  2. Since 08:51 &gt; 08:45, system marks status as <code>LATE</code> with <code>lateMinutes = 21</code>.<br>
+  3. At 04:35 PM, Noman clocks out. His daily record displays: <em>Present (Late by 21 mins) &bull; Total Hours: 7 hrs 44 mins</em>.<br>
+  4. His attendance calendar shows an amber dot for the day, and his monthly leaderboard punctuality score decreases by 2.5 points.</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">14. Module 5: Leave Quotas, Accrual Rules &amp; Sandwich Policy</h1>
+  </div>
+  
+<h2>14.1 Leave Quota &amp; Accumulation Policy</h2>
+<ul>
+  <li><strong>Monthly Allowance:</strong> Exactly <strong>1 paid leave per calendar month</strong>.</li>
+  <li><strong>Annual Ceiling:</strong> Maximum accumulation of up to 22 paid leaves per annum.</li>
+  <li><strong>Loss of Pay (LOP):</strong> Any leave taken beyond the accrued allowance is classified as unpaid Loss of Pay ($$ 	ext{LOP Deduction} = rac{	ext{Base Salary in Rs.}}{26} 	imes 	ext{LOP Days} $$).</li>
+</ul>
+
+<h2>14.2 The Academic Weekend Sandwich Rule</h2>
+<p>
+  To ensure faculty do not take off Saturday and Monday without authorization, the system enforces the <strong>Sandwich Rule</strong>: If an employee takes unapproved leaves on Saturday and Monday, the intermediate Sunday is counted as an unpaid LOP day.
+</p>
+
+<h2>14.3 Leave Approval &amp; Substitution Protocol</h2>
+<p>
+  Leave requests must be submitted at least 48 hours in advance via ESS, including the name of the substitute instructor assigned to cover scheduled student speaking sessions.
+</p>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">15. Module 5: The 0-Leave Perfect Attendance Bonus Mathematical Engine</h1>
+  </div>
+  
+<h2>15.1 The 0-Leave Perfect Attendance Bonus Mathematical Engine</h2>
+<p>
+  To incentivize faculty punctuality and prevent sudden class cancellations, Ambrits awards a full <strong>+1 Day Salary Bonus</strong> to any employee who takes zero leaves in a 26-day working month:
+</p>
+
+<div class="formula-box">
+  Bonus_Eligibility = (Leaves_Taken == 0) &and; (Unexcused_Absents == 0) &and; (Days_Present == 26)<br>
+  IF (Bonus_Eligibility == TRUE):<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;One_Day_Salary_Rs = Base_Monthly_Salary_Rs / 26<br>
+  &nbsp;&nbsp;&nbsp;&nbsp;Monthly_Gross_Pay_Rs = Base_Monthly_Salary_Rs + One_Day_Salary_Rs
+</div>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Perfect Attendance Bonus vs Excess Leave Comparison</div>
+  <p><strong>Faculty A (Bonus Winner):</strong> Trainer Zahid earns Rs. 65,000/month. During November (26 working days), Zahid takes 0 leaves and attends all 26 days.<br>
+  <strong>Result A:</strong> 1-Day Bonus = <code>Rs. 65,000 / 26 = Rs. 2,500</code>. November payout = <strong>Rs. 67,500</strong>.<br><br>
+  <strong>Faculty B (Excess Leave):</strong> Trainer Sana earns Rs. 65,000/month. During November, Sana takes 3 leaves. 1 leave is covered by her monthly quota; 2 leaves are marked Loss of Pay.<br>
+  <strong>Result B:</strong> Deduction = <code>(Rs. 65,000 / 26) &times; 2 = Rs. 5,000</code>. November payout = <strong>Rs. 60,000</strong> (No bonus awarded).</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">16. Module 5: Mandatory 2-Month (60 Days) Notice Period &amp; Absconder Blacklist</h1>
+  </div>
+  
+<h2>16.1 Mandatory 2-Month (60 Days) Notice Period Policy</h2>
+<p>
+  Because IELTS/PTE courses operate on structured 8-week pedagogical cycles, sudden trainer exits harm student scores. Ambrits enforces a mandatory <strong>2-Month (60 Days) Notice Period</strong>:
+</p>
+<ul>
+  <li>Resignation submission via ESS automatically calculates exit date as <code>Date + 60 Days</code>.</li>
+  <li>If an employee leaves without serving the complete 60 days, HR flags the account as <code>ABSCONDED</code>, forfeits final settlement clearances, and blacklists the individual.</li>
+</ul>
+
+<h2>16.2 Exit Clearance &amp; Asset Recovery Checklist</h2>
+<p>
+  Before final salary disbursement and issuance of experience certificates:
+</p>
+<ol>
+  <li>Physical return of instructor laptops, chargers, badges, and Cambridge textbooks.</li>
+  <li>Handover of student mock exam records and attendance logs to the incoming trainer.</li>
+  <li>Settlement of outstanding asset penalties or salary advances.</li>
+</ol>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">17. Module 6: Objective Performance Scoring Heuristic ($S_p$)</h1>
+  </div>
+  
+<h2>17.1 Objective Performance Scoring Heuristic ($S_p$)</h2>
+<p>
+  Trainer evaluations are grounded in verifiable attendance fidelity and classroom consistency. The system computes a monthly Performance Score ($S_p \in [0, 100]$):
+</p>
+<div class="formula-box">
+  S_p = 100 - (N_late &times; 2.5) - (N_unapproved_leave &times; 10.0) - (N_absent &times; 15.0) + (B_perfect_bonus &times; 5.0)
+</div>
+
+<h2>17.2 Mathematical Weighting Justifications</h2>
+<ul>
+  <li><strong>Late Arrivals (-2.5 pts):</strong> Classroom sessions start promptly; delays impact student audio test synchronization.</li>
+  <li><strong>Unapproved Leave (-10.0 pts):</strong> Sudden absences force emergency faculty substitution.</li>
+  <li><strong>Unexcused Absence (-15.0 pts):</strong> Severe breach of instructional commitment resulting in lost student teaching hours.</li>
+  <li><strong>Perfect Attendance Bonus (+5.0 pts):</strong> Rewards faculty dedication and complete classroom consistency.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">18. Module 6: Public Faculty Leaderboard, Recognition Badges &amp; Annual Increments</h1>
+  </div>
+  
+<h2>18.1 Public Faculty Leaderboard</h2>
+<p>
+  The ESS portal features a live leaderboard showcasing top-ranked trainers sorted by $S_p$ score, punctuality percentage, and total classroom delivery hours.
+</p>
+
+<h2>18.2 Employee of the Month / Quarter Recognition</h2>
+<p>
+  At the conclusion of each calendar month or quarter, the system identifies the #1 ranked faculty member. Administrators click <strong>[Award Recognition]</strong> to issue a digital certificate displayed on the trainer's ESS profile.
+</p>
+
+<h2>18.3 Annual Increment Recommendation Slabs</h2>
+<table>
+  <thead>
+    <tr>
+      <th>12-Month Average Score ($S_p$)</th>
+      <th>Performance Tier</th>
+      <th>Standard Annual Salary Increment in Rs.</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>95.0 – 100.0</strong></td>
+      <td>Tier 1: Exemplary Faculty</td>
+      <td><span class="badge badge-green">+15% to +20% Base Increase (e.g. +Rs. 12,000)</span></td>
+    </tr>
+    <tr>
+      <td><strong>85.0 – 94.9</strong></td>
+      <td>Tier 2: Standard Performer</td>
+      <td><span class="badge badge-blue">+10% to +12% Base Increase (e.g. +Rs. 7,500)</span></td>
+    </tr>
+    <tr>
+      <td><strong>70.0 – 84.9</strong></td>
+      <td>Tier 3: Needs Improvement</td>
+      <td><span class="badge badge-amber">+5% Base Increase (e.g. +Rs. 3,500)</span></td>
+    </tr>
+    <tr>
+      <td><strong>&lt; 70.0</strong></td>
+      <td>Tier 4: Unsatisfactory</td>
+      <td><span class="badge badge-red">0% (Performance Review Required)</span></td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">19. Module 7: Multi-Date Salary Disbursement Architecture &amp; Custom Pay Cycles</h1>
+  </div>
+  
+<h2>19.1 Flexible Salary Disbursement Dates</h2>
+<p>
+  Ambrits configures custom salary payment dates per employee (e.g., Senior Faculty disbursed on the 1st of the month; Administrative Staff disbursed on the 11th).
+</p>
+
+<h2>19.2 Batch Disbursement Partitioning</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Disbursement Cycle</th>
+      <th>Pay Date</th>
+      <th>Target Staff Cohorts</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Cycle A (Executive &amp; Senior Faculty)</strong></td>
+      <td>1st of every month</td>
+      <td>Lead IELTS Master Trainers, Executive Management, Senior Counselors.</td>
+    </tr>
+    <tr>
+      <td><strong>Cycle B (General Faculty &amp; Operations)</strong></td>
+      <td>11th of every month</td>
+      <td>Junior Instructors, Front Desk Staff, Lab Invigilators, Campus Maintenance.</td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">20. Module 7: Comprehensive Net Pay Calculation Engine in Rupees (Rs.)</h1>
+  </div>
+  
+<h2>20.1 Comprehensive Net Pay Calculation Formula in Rupees</h2>
+<div class="formula-box">
+  Net_Pay_Rs = Base_Salary_Rs + (Zero_Leave_Bonus_Rs) + (Special_Allowances_Rs) - (LOP_Deductions_Rs) - (Asset_Penalties_Rs) - (Salary_Advances_Rs)
+</div>
+
+<h2>20.2 Financial Example Matrix in Rupees</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Trainer Name</th>
+      <th>Base Salary</th>
+      <th>0-Leave Bonus</th>
+      <th>LOP Deductions</th>
+      <th>Asset Penalty</th>
+      <th>Net Pay Disbursed</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Farooq Ahmed (Lead)</strong></td>
+      <td>Rs. 80,000</td>
+      <td>+Rs. 3,077</td>
+      <td>Rs. 0</td>
+      <td>Rs. 0</td>
+      <td><strong>Rs. 83,077</strong></td>
+    </tr>
+    <tr>
+      <td><strong>Zahid Khan (Senior)</strong></td>
+      <td>Rs. 65,000</td>
+      <td>+Rs. 2,500</td>
+      <td>Rs. 0</td>
+      <td>Rs. 0</td>
+      <td><strong>Rs. 67,500</strong></td>
+    </tr>
+    <tr>
+      <td><strong>Hamza Tariq (Trainer)</strong></td>
+      <td>Rs. 60,000</td>
+      <td>+Rs. 2,308</td>
+      <td>Rs. 0</td>
+      <td>-Rs. 1,500 (T-shirt)</td>
+      <td><strong>Rs. 60,808</strong></td>
+    </tr>
+    <tr>
+      <td><strong>Sana Malik (Trainer)</strong></td>
+      <td>Rs. 65,000</td>
+      <td>Rs. 0</td>
+      <td>-Rs. 5,000 (2 days LOP)</td>
+      <td>Rs. 0</td>
+      <td><strong>Rs. 60,000</strong></td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">21. Module 7: Interactive "Salary Paid" Status Tracker &amp; Automated Email Payslips</h1>
+  </div>
+  
+<h2>21.1 Interactive "Salary Paid" Status Tracker</h2>
+<p>
+  The Payroll dashboard provides an interactive disbursement table:
+</p>
+<ul>
+  <li>Each employee row includes an interactive <strong>[✓ Mark as Paid]</strong> checkbox.</li>
+  <li>Ticking the box opens a verification modal capturing: <code>Paid Date</code> (defaults to current date), <code>Payment Mode</code> (<em>Bank Transfer / Cash / Cheque</em>), <code>Disbursed Amount (in Rs.)</code>, and <code>Transaction Reference Number</code>.</li>
+  <li>Provides the Super Admin with live visibility into disbursed vs pending salary obligations.</li>
+</ul>
+
+<h2>21.2 One-Click Automated Email Payslip Dispatch</h2>
+<p>
+  Administrators click <strong>[Generate Monthly Payslips]</strong> &rarr; verify the calculated earnings and deductions &rarr; click <strong>[Send All Payslips via Email]</strong>. The system generates individualized PDF payslips and dispatches them via SMTP to each employee's registered email address.
+</p>
+
+<div class="example-box">
+  <div class="example-title">💡 Concrete Use-Case: Monthly Payroll Run &amp; Payslip Email Dispatch</div>
+  <p><strong>Scenario:</strong> On the 11th, HR executes payroll for 10 staff members.<br>
+  <strong>Workflow:</strong>
+  1. HR visits <code>Payroll &gt; Current Month</code>.<br>
+  2. For Trainer Hamza: Base Rs. 60,000 + Rs. 2,308 (0-Leave Bonus) - Rs. 1,500 (T-shirt penalty) = <strong>Net Rs. 60,808</strong>.<br>
+  3. HR clicks <strong>[Send Payslip Email]</strong>. Hamza receives an email with an attached PDF itemizing his earnings.<br>
+  4. After executing the bank transfer, HR ticks the <strong>[✓ Salary Paid]</strong> checkbox next to Hamza's row.</p>
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">22. Module 8: Company Operational Expense Taxonomy &amp; Category Ledgers</h1>
+  </div>
+  
+<h2>22.1 Expense Taxonomy &amp; Categories in Rupees</h2>
+<p>
+  Ambrits HRMS includes an integrated financial ledger tracking all non-salary operating outflows:
+</p>
+<ul>
+  <li><strong>Campus Rent &amp; Utilities:</strong> Building Lease (Rs. 180,000/mo), Electricity &amp; Generator Diesel (Rs. 45,000/mo), Water Supply (Rs. 6,000/mo).</li>
+  <li><strong>IT &amp; Connectivity:</strong> Dedicated Fiber High-Speed Internet (Rs. 14,500/mo), Zoom Enterprise &amp; Software (Rs. 8,000/mo), Cloud Hosting (Rs. 5,000/mo).</li>
+  <li><strong>Marketing &amp; Student Acquisition:</strong> Meta Ads Facebook/Instagram (Rs. 50,000/mo), Google Search Ads (Rs. 30,000/mo), Printed Campus Banners (Rs. 15,000/mo).</li>
+  <li><strong>Academic Supplies:</strong> IELTS Practice Test Answer Sheets, Official Stationery, Whiteboard Markers, Printing Paper (Rs. 18,000/mo).</li>
+  <li><strong>Faculty Refreshments:</strong> Daily tea/coffee supplies, faculty meeting lunches (Rs. 12,000/mo).</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">23. Module 8: Operating Expense Receipt Vault, Reconciliation &amp; Analytics</h1>
+  </div>
+  
+<h2>23.1 Receipt Attachments &amp; Financial Analytics</h2>
+<p>
+  Every expense entry captures: Expense Date, Category, Exact Amount (Rs.), Paid To Vendor, Description, and Receipt Image/PDF Attachment. The Super Admin dashboard renders monthly breakdown charts showing operational expense distributions alongside staff payroll totals.
+</p>
+
+<h2>23.2 Month-End P&amp;L Financial Health Report</h2>
+<p>
+  The system computes the total monthly operational burn ($$ 	ext{Total Burn} = \sum 	ext{Payroll Net} + \sum 	ext{Operating Expenses} $$) providing leadership with instant real-time financial oversight.
+</p>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">24. Module 9: Employee Self-Service (ESS Web Portal) UI Wireframes</h1>
+  </div>
+  
+<h2>24.1 Responsive Mobile Web Architecture</h2>
+<p>
+  Trainers access their ESS portal via any mobile or desktop web browser:
+</p>
+
+<div class="ui-wireframe">
+  <div class="ui-wireframe-header">TRAINER MOBILE WEB ESS DASHBOARD</div>
+  ┌────────────────────────────────────────────────────────┐<br>
+  │ AMBRITS ESS &bull; Welcome, Usman Ali (PTE Trainer)       │<br>
+  ├────────────────────────────────────────────────────────┤<br>
+  │ [ PUNCH IN: 08:28 AM ] &bull; Shift: Morning (08:30 - 16:30)│<br>
+  ├────────────────────────────────────────────────────────┤<br>
+  │ Monthly Attendance: 22/26 Days &bull; Leaves: 0 (Bonus Active!)│<br>
+  │ Current Leaderboard Rank: #2 in Faculty                │<br>
+  ├────────────────────────────────────────────────────────┤<br>
+  │ Quick Actions:                                         │<br>
+  │ [Apply For Leave]  [My Assigned Assets]  [Download PaySlip]│<br>
+  └────────────────────────────────────────────────────────┘
+</div>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">25. Module 9: Trainer ESS Interaction Workflows, Leave Filing &amp; Payslips</h1>
+  </div>
+  
+<h2>25.1 Detailed Trainer Workflows</h2>
+<ul>
+  <li><strong>Attendance Calendar:</strong> Color-coded monthly calendar displaying on-time check-ins (Green), late arrivals (Amber), approved leaves (Blue), and weekly off days (Grey).</li>
+  <li><strong>Leave Application Form:</strong> Fast leave request submission with date picker, leave category selection, and emergency coverage notes.</li>
+  <li><strong>Asset Ledger:</strong> Transparent view of all equipment officially assigned to the trainer (e.g., Dell Laptop #DL-8891, 2 T-shirts).</li>
+  <li><strong>Payslip History:</strong> Searchable archive of all historical salary slips with single-click PDF download.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">26. Module 10: Extensibility Architecture &amp; Student AIMS Batch Linkages</h1>
+  </div>
+  
+<h2>26.1 Decoupled Academic Student Management (AIMS Hook)</h2>
+<p>
+  The database schema implements decoupled foreign keys to support future student modules without altering core tables:
+</p>
+<ul>
+  <li><code>batch_id</code> &amp; <code>course_id</code> linkage allowing trainers to be assigned to specific IELTS/PTE student cohorts.</li>
+  <li>Extensible schema ready for student attendance marking, mock test score recording, and batch progress tracking.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">27. Module 10: Hardware Biometric Machine Poller &amp; Webhook Ingestion Engine</h1>
+  </div>
+  
+<h2>27.1 Biometric Hardware Poller Interface</h2>
+<p>
+  The attendance module exposes a secure REST webhook endpoint:
+</p>
+<div class="formula-box">
+  POST /api/v1/integrations/biometric/push<br>
+  Headers: X-Device-Token: &lt;SECRET_KEY&gt;<br>
+  Payload: { "deviceId": "HIK-CAMPUS-01", "biometricUserId": "104", "timestamp": "2026-09-02T08:29:14Z", "verifyMode": "FINGERPRINT" }
+</div>
+
+</div>
+
+
+
+
+
+
+
+
+
+
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">33. Security Architecture, OWASP Hardening &amp; Immutable Audit Trail</h1>
+  </div>
+  
+<h2>33.1 Security Architecture &amp; Data Hardening</h2>
+<ul>
+  <li><strong>Authentication &amp; Session Management:</strong> JWT session tokens stored exclusively in <code>SameSite=Strict</code>, <code>Secure</code>, <code>HttpOnly</code> cookies to eliminate XSS token theft.</li>
+  <li><strong>Role Guards:</strong> Route-level middleware coupled with server-side collection rules verifying caller UID and claims.</li>
+  <li><strong>Immutable Audit Logging:</strong> Sensitive financial mutations (base salary edits, manual "Salary Paid" toggles, penalty adjustments) write an append-only document to <code>audit_logs</code> recording caller UID, timestamp, and payload diff.</li>
+</ul>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">34. Comprehensive Business Edge Cases &amp; Automated Error Recovery Handlers</h1>
+  </div>
+  
+<h2>34.1 Critical Business Edge Cases &amp; Automated Handlers</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width:28%;">Edge Case Scenario</th>
+      <th>System Behavior &amp; Automated Resolution Rule</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Trainer Resignation &amp; Early Departure</strong></td>
+      <td>If a trainer submits resignation on Sep 10th, exit date locks to Nov 10th (60 days). If the trainer stops attending after 5 days without written waiver, system automatically updates status to <code>ABSCONDED</code> and appends their CNIC/phone to the Blacklist.</td>
+    </tr>
+    <tr>
+      <td><strong>0-Leave Bonus with 1 Late Arrival</strong></td>
+      <td>Late arrivals do not forfeit the monetary 0-leave bonus as long as the employee attended all 26 days. However, the late minutes degrade their leaderboard performance score ($S_p$).</td>
+    </tr>
+    <tr>
+      <td><strong>Lost Asset Penalty Exceeding Salary</strong></td>
+      <td>If a damaged laptop penalty (e.g., Rs. 70,000) exceeds monthly salary (Rs. 55,000), the deduction caps at 50% of net pay with the unpaid balance carried over to subsequent months.</td>
+    </tr>
+    <tr>
+      <td><strong>Duplicate G-Form Applications</strong></td>
+      <td>If a candidate submits multiple forms, the system merges responses under the same candidate record matching on phone number/CNIC.</td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">35. Phased 8-Week Implementation Roadmap &amp; Milestone Schedule</h1>
+  </div>
+  
+<h2>35.1 Phased Sprint Plan</h2>
+<table>
+  <thead>
+    <tr>
+      <th style="width:20%;">Sprint Phase</th>
+      <th style="width:14%;">Timeline</th>
+      <th>Key Deliverables &amp; Concrete Verification Criteria</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Sprint 1: Foundation &amp; Directory</strong></td>
+      <td>Weeks 1–2</td>
+      <td>
+        Web app scaffolding, Firebase backend, RBAC account creation, Employee Directory CRUD, 26-day calendar configuration.
+        <br><em>Verification: Super Admin creates an HR Lead and an Employee; logins and permissions verified.</em>
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Sprint 2: Attendance &amp; Leave Bonus</strong></td>
+      <td>Weeks 3–4</td>
+      <td>
+        Web clock-in/out interface, late arrival tracking, Leave request &amp; approval workflows, <strong>0-Leave Bonus calculation engine</strong>.
+        <br><em>Verification: Test runner executes 10 mock employee records validating exact +1 day salary addition on 0-leave datasets.</em>
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Sprint 3: Assets &amp; Recruitment ATS</strong></td>
+      <td>Weeks 5–6</td>
+      <td>
+        Asset issuance ledger, replacement penalty engine, Google Form webhook sync, inline PDF CV viewer, 1-click WhatsApp launcher, Blacklist toggle.
+        <br><em>Verification: Ingest test G-Form entry &amp; verify inline PDF preview + WhatsApp deep link.</em>
+      </td>
+    </tr>
+    <tr>
+      <td><strong>Sprint 4: Payroll, Paid Toggle &amp; Launch</strong></td>
+      <td>Weeks 7–8</td>
+      <td>
+        Custom pay dates, 1-click PDF payslip generator, automated email dispatch, [✓ Salary Paid] tracking table, Expense ledger, ESS release, UAT signoff.
+        <br><em>Verification: Full payroll cycle executed with payslip emails delivered to test mailboxes.</em>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+</div>
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">36. Comprehensive 40-Test-Case UAT Quality Assurance Verification Suite</h1>
+  </div>
+  
+<h2>36.1 Master Quality Assurance Verification Suite</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Test ID</th>
+      <th>Module</th>
+      <th>Test Scenario &amp; Inputs in Rupees</th>
+      <th>Expected Output &amp; Pass Criteria</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>TC-01</code></td>
+      <td>RBAC</td>
+      <td>Junior HR logs in and tries to access <code>/payroll/calculate</code>.</td>
+      <td><strong>HTTP 403 Forbidden</strong>; Menu completely hidden from sidebar.</td>
+    </tr>
+    <tr>
+      <td><code>TC-02</code></td>
+      <td>Payroll</td>
+      <td>Base Rs. 65,000, 26 days present, 0 leaves.</td>
+      <td>Bonus = +Rs. 2,500; Net Pay = <strong>Rs. 67,500</strong>.</td>
+    </tr>
+    <tr>
+      <td><code>TC-03</code></td>
+      <td>Payroll</td>
+      <td>Base Rs. 65,000, 3 leaves taken (1 allowed, 2 LOP).</td>
+      <td>LOP Deduction = -Rs. 5,000; Net Pay = <strong>Rs. 60,000</strong>.</td>
+    </tr>
+    <tr>
+      <td><code>TC-04</code></td>
+      <td>Assets</td>
+      <td>Trainer loses Book 18 (Rs. 3,500) &amp; T-shirt (Rs. 1,500).</td>
+      <td>Penalty = Rs. 5,000 deducted on upcoming payroll cycle.</td>
+    </tr>
+    <tr>
+      <td><code>TC-05</code></td>
+      <td>Notice</td>
+      <td>Trainer resigns on May 1st.</td>
+      <td>System locks exit date to July 1st (60 days notice).</td>
+    </tr>
+  </tbody>
+</table>
+
+<div style="margin-top: 25px; border-top: 1.5px solid #cbd5e1; padding-top: 12px; text-align: center; color: #64748b; font-size: 8pt;">
+  <strong>AMBRITS HRMS &bull; OFFICIAL PRODUCT REQUIREMENTS DOCUMENT (PRD)</strong><br>
+  Approved for Implementation by Super Admin &amp; Lead System Architect &bull; September 2026
+</div>
+
+</div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Master Quality Assurance: Comprehensive 40-Test-Case UAT Verification Suite</h1>
+  </div>
+  <p>The Ambrits HRMS Quality Assurance Framework guarantees zero defects across financial calculations, security bounds, and state machine transitions. The following 40 test scenarios must achieve 100% automated pass rates in the pre-launch testing pipeline:</p>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:10%;">Test ID</th>
+        <th style="width:15%;">Module</th>
+        <th style="width:35%;">Test Scenario &amp; Inputs in Rupees</th>
+        <th style="width:40%;">Expected Assertion &amp; Pass Criteria</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td>TC-01</td><td>RBAC</td><td>Junior HR attempts to modify base salary for AMB-101.</td><td>HTTP 403 Forbidden; audit alert logged to security dashboard.</td></tr>
+      <tr><td>TC-02</td><td>RBAC</td><td>Super Admin provisions Admin HR account with email verification.</td><td>User doc created with role ADMIN_HR; welcome login email dispatched.</td></tr>
+      <tr><td>TC-03</td><td>Directory</td><td>Create employee profile with existing CNIC number.</td><td>HTTP 409 Conflict: 'CNIC already registered to AMB-104'.</td></tr>
+      <tr><td>TC-04</td><td>Directory</td><td>Employee transitions from PROBATION to ACTIVE after 14 days.</td><td>State machine updates status; notification sent to employee ESS.</td></tr>
+      <tr><td>TC-05</td><td>ATS</td><td>Google Form webhook sends applicant JSON payload.</td><td>Application record created; PDF downloaded to cloud bucket; WhatsApp link generated.</td></tr>
+      <tr><td>TC-06</td><td>ATS</td><td>Blacklisted candidate phone number submits new application.</td><td>Crimson banner displayed: 'Candidate blacklisted on 2026-03-15 for Absconding'.</td></tr>
+      <tr><td>TC-07</td><td>Assets</td><td>Issue laptop DL-8891 to Trainer Usman with condition rating 5.</td><td>Asset status changes to ASSIGNED; digital handover voucher generated.</td></tr>
+      <tr><td>TC-08</td><td>Assets</td><td>Record lost T-shirt replacement order of Rs. 1,500.</td><td>Penalty pending deduction created; attached to upcoming payroll batch.</td></tr>
+      <tr><td>TC-09</td><td>Attendance</td><td>Morning trainer clocks in at 08:44 AM (start 08:30 AM, grace 15 min).</td><td>Punch recorded as PRESENT (within 15 min grace); isLate = false.</td></tr>
+      <tr><td>TC-10</td><td>Attendance</td><td>Morning trainer clocks in at 08:52 AM (start 08:30 AM, grace 15 min).</td><td>Punch recorded as LATE; lateMinutes = 22; punctuality score docked 2.5 pts.</td></tr>
+      <tr><td>TC-11</td><td>Attendance</td><td>Trainer clocks in after 10:35 AM (more than 2 hours late).</td><td>Record automatically flagged as HALF_DAY unless regularized by HR.</td></tr>
+      <tr><td>TC-12</td><td>Leaves</td><td>Trainer applies for 1 casual leave with 48h advance notice.</td><td>Request queued in Admin HR dashboard with applicant leave balance counter.</td></tr>
+      <tr><td>TC-13</td><td>Leaves</td><td>Trainer takes unannounced leave on Saturday and following Monday.</td><td>Sandwich rule triggers: Sunday is counted as unpaid LOP day (total 3 LOP days).</td></tr>
+      <tr><td>TC-14</td><td>Bonus Engine</td><td>Trainer attends all 26 working days in month with 0 leaves.</td><td>+1 Day Salary Bonus calculated: Base Rs. 65,000 / 26 = +Rs. 2,500 bonus added.</td></tr>
+      <tr><td>TC-15</td><td>Bonus Engine</td><td>Trainer takes 1 approved casual leave in month.</td><td>0-Leave bonus forfeited; salary disbursed at exact base pay (no deduction, no bonus).</td></tr>
+      <tr><td>TC-16</td><td>Bonus Engine</td><td>Trainer takes 3 leaves (1 approved, 2 excess LOP days).</td><td>LOP Deduction: (Rs. 65,000 / 26) * 2 = -Rs. 5,000; Net pay = Rs. 60,000.</td></tr>
+      <tr><td>TC-17</td><td>Notice Period</td><td>Trainer tenders resignation via ESS on October 1st.</td><td>System locks exit date to November 30th (60 days mandatory notice).</td></tr>
+      <tr><td>TC-18</td><td>Notice Period</td><td>Trainer stops attending after 10 days of notice without approval.</td><td>HR flags account as ABSCONDED; CNIC & phone added to master Blacklist.</td></tr>
+      <tr><td>TC-19</td><td>Payroll</td><td>Executive batch payroll calculated for 1st of month.</td><td>Payroll records compiled for Senior Faculty & Management only.</td></tr>
+      <tr><td>TC-20</td><td>Payroll</td><td>General staff payroll calculated for 11th of month.</td><td>Payroll records compiled for Junior Trainers, Counselors & Lab Staff.</td></tr>
+      <tr><td>TC-21</td><td>Payroll</td><td>Admin clicks [Send Payslips via Email].</td><td>PDF payslips rendered and dispatched via SMTP to all staff email addresses.</td></tr>
+      <tr><td>TC-22</td><td>Payroll</td><td>Super Admin clicks [✓ Mark as Paid] checkbox for Trainer Farooq.</td><td>Modal opens; admin inputs bank ref #FT-99218; row badges as 'PAID (Bank Transfer)'.</td></tr>
+      <tr><td>TC-23</td><td>Expenses</td><td>HR logs campus electricity bill of Rs. 45,000 with bill PDF.</td><td>Expense logged under UTILITIES; ledger balance and total burn update.</td></tr>
+      <tr><td>TC-24</td><td>Expenses</td><td>HR uploads Meta Ad marketing invoice of Rs. 50,000.</td><td>Expense logged under MARKETING; monthly P&L chart updates in real-time.</td></tr>
+      <tr><td>TC-25</td><td>ESS Portal</td><td>Trainer logs in on mobile browser Safari.</td><td>Responsive dashboard loads in < 300ms; displays today's punch and 0-leave status.</td></tr>
+      <tr><td>TC-26</td><td>ESS Portal</td><td>Trainer downloads historical payslip for August 2026.</td><td>PDF payslip generated client-side and saved to device downloads.</td></tr>
+      <tr><td>TC-27</td><td>Performance</td><td>Leaderboard computes monthly ranks for 15 trainers.</td><td>Trainers ranked by punctuality score and total classroom teaching hours.</td></tr>
+      <tr><td>TC-28</td><td>Performance</td><td>Super Admin awards 'Employee of the Month' to #1 ranked trainer.</td><td>Digital achievement badge and certificate displayed on trainer's ESS profile.</td></tr>
+      <tr><td>TC-29</td><td>Security</td><td>User attempts 6 consecutive failed password logins.</td><td>Account triggers 15-minute IP-level rate-limit cooldown.</td></tr>
+      <tr><td>TC-30</td><td>Security</td><td>Admin updates base salary of trainer from Rs. 60,000 to Rs. 70,000.</td><td>Immutable entry written to audit_logs with admin UID, old value, and new value.</td></tr>
+      <tr><td>TC-31</td><td>Biometric</td><td>Biometric machine sends punch for unknown biometricUserId '999'.</td><td>Webhook logs unmapped punch to staging queue; alerts Admin HR.</td></tr>
+      <tr><td>TC-32</td><td>Biometric</td><td>Hardware biometric offline for 4 hours; sends bulk historical queue.</td><td>System processes records chronologically without duplicate state overwrite.</td></tr>
+      <tr><td>TC-33</td><td>Disbursement</td><td>Super Admin edits disbursed amount on paid payroll record.</td><td>Mutation rejected: 'Cannot alter amounts on records marked as PAID'.</td></tr>
+      <tr><td>TC-34</td><td>AIMS Hook</td><td>Assign trainer AMB-104 to student batch 'IELTS-MORNING-BATCH-04'.</td><td>Batch mapping stored; trainer ESS displays student headcount and course syllabus.</td></tr>
+      <tr><td>TC-35</td><td>Notice Period</td><td>Resigned trainer requests early exit waiver.</td><td>Director receives waiver request with buyout calculation in Rupees.</td></tr>
+      <tr><td>TC-36</td><td>Penalty Cap</td><td>Lost asset penalty of Rs. 75,000 assigned to trainer earning Rs. 60,000.</td><td>Monthly deduction capped at Rs. 30,000 (50%); Rs. 45,000 carried forward.</td></tr>
+      <tr><td>TC-37</td><td>Leave Accrual</td><td>Trainer completes 1 full calendar month of active service.</td><td>Leave balance automatically credits +1.0 day casual leave.</td></tr>
+      <tr><td>TC-38</td><td>Leave Accrual</td><td>Trainer reaches annual leave accumulation ceiling of 22 days.</td><td>Further monthly accruals freeze until leave days are consumed.</td></tr>
+      <tr><td>TC-39</td><td>Emailer</td><td>SMTP server experiences temporary connection timeout during payslip dispatch.</td><td>Failed email jobs enter exponential retry queue with max 5 attempts.</td></tr>
+      <tr><td>TC-40</td><td>Data Export</td><td>Super Admin exports annual payroll ledger to CSV.</td><td>CSV generated with all employee names, CNICs, base salaries, bonuses, and net pay in Rs.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+
+<!-- ═══════════ REPLACEMENT: PROPER BUSINESS PRD SECTIONS ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 28: Comprehensive User Stories &amp; Acceptance Criteria</h1>
+  </div>
+
+  <h2>28.1 Core Directory Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-CD-01</td><td>Super Admin</td><td>Add a new employee with all personal, employment, and emergency contact details in a single form</td><td>The employee record is immediately available across all HRMS modules without re-entry</td><td>• Form validates CNIC (13 digits), phone (11 digits), email format<br>• Duplicate CNIC check blocks submission<br>• Success toast + redirect to employee profile<br>• Record visible in Employee List within 2 seconds</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-CD-02</td><td>HR Manager</td><td>Search employees by name, CNIC, department, designation, or employment status</td><td>I can locate any employee record within 5 seconds regardless of directory size</td><td>• Real-time search-as-you-type with debounce (300ms)<br>• Filters: Department, Status (Active/Resigned/Terminated), Joining Date range<br>• Results paginated at 25 per page<br>• Export filtered results to CSV</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-CD-03</td><td>HR Manager</td><td>Upload employee documents (CNIC copy, experience letters, degree scans) to a secure vault</td><td>All compliance documents are centrally stored and retrievable during audits</td><td>• Accepts PDF, JPG, PNG up to 5 MB each<br>• Max 20 documents per employee<br>• Documents tagged by type (CNIC, Degree, Experience, Other)<br>• Download with original filename preserved</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-CD-04</td><td>Employee (ESS)</td><td>View my own profile, download my documents, and request corrections</td><td>I can verify my records are accurate without visiting HR office</td><td>• Read-only view of all profile fields<br>• Download button for each uploaded document<br>• "Request Correction" button opens a form with field selection + justification<br>• HR receives notification within 1 minute</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-CD-05</td><td>Super Admin</td><td>Bulk import employees from a CSV template with validation report</td><td>Onboarding 20+ employees during semester intake does not require manual entry</td><td>• Downloadable CSV template with all required columns<br>• Pre-import validation: highlights rows with errors (missing CNIC, invalid dates)<br>• Partial import: valid rows imported, invalid rows listed for correction<br>• Import log with success/failure count</td><td><span class="badge badge-amber">P2</span></td></tr>
+      <tr><td>US-CD-06</td><td>Sub-Admin</td><td>View only employees within my assigned department(s)</td><td>Data isolation ensures department heads cannot access other departments' records</td><td>• Sub-Admin sees only departments assigned by Super Admin<br>• API enforces department filter server-side<br>• Attempting to access other department employees returns HTTP 403<br>• Audit log records every access attempt</td><td><span class="badge badge-red">P0</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.2 Attendance Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-AT-01</td><td>Employee</td><td>Clock in via web browser with GPS location captured automatically</td><td>My attendance is recorded with location proof without requiring biometric hardware</td><td>• Browser geolocation API captures lat/lng on clock-in<br>• Location displayed on map in admin view<br>• If GPS denied, clock-in still allowed but flagged as "No GPS"<br>• Timestamp stored in server time (PKT, UTC+5)</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-AT-02</td><td>HR Manager</td><td>View daily attendance dashboard showing Present, Absent, Late, On Leave counts</td><td>I get a real-time snapshot of workforce availability every morning</td><td>• Dashboard loads within 3 seconds<br>• Cards: Total Staff, Present, Absent, Late (&gt;15 min), On Leave<br>• Click any card to drill down to individual names<br>• Auto-refreshes every 60 seconds</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-AT-03</td><td>Super Admin</td><td>Configure grace period (default 15 minutes) and shift timings per department</td><td>Different departments can have different shift rules without code changes</td><td>• Grace period configurable: 0 to 30 minutes in 5-min increments<br>• Shift timings: Start, End, Break duration per department<br>• Changes take effect from next working day<br>• Audit log records who changed configuration and when</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-AT-04</td><td>System</td><td>Automatically mark employees as "Absent" if no clock-in by shift end</td><td>Missing attendance is flagged without manual HR intervention</td><td>• Scheduled job runs at shift end + 30 minutes<br>• Employees with no clock-in record marked Absent<br>• Exception: employees on approved leave are skipped<br>• WhatsApp notification sent to absent employee's manager</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-AT-05</td><td>HR Manager</td><td>Generate monthly attendance summary report per employee with late count, absent count, overtime hours</td><td>Payroll team has accurate attendance data for salary calculation</td><td>• Report covers selected month with day-by-day breakdown<br>• Columns: Date, Clock-In, Clock-Out, Hours, Status (Present/Late/Absent/Leave/Holiday)<br>• Summary row: Total Present, Late, Absent, Leave, Overtime Hours<br>• Export to PDF and Excel</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-AT-06</td><td>Employee</td><td>View my own attendance history for the current and previous months</td><td>I can track my punctuality and resolve discrepancies proactively</td><td>• Calendar view with color-coded days (green=present, red=absent, yellow=late, blue=leave)<br>• Tap any day to see clock-in/out times<br>• "Raise Dispute" button for incorrect markings<br>• Shows running totals: days present, late, absent this month</td><td><span class="badge badge-blue">P1</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.3 Leave Management Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-LV-01</td><td>Employee</td><td>Apply for leave by selecting dates, leave type, and providing a reason</td><td>My leave request reaches my approver without paper forms</td><td>• Calendar date picker blocks past dates and already-approved leave dates<br>• Leave types: Casual, Sick, Emergency, Unpaid<br>• Balance shown before submission: "You have X days remaining"<br>• Confirmation with leave request ID displayed on success</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-LV-02</td><td>HR Manager</td><td>Approve or reject leave requests with a single click and optional comment</td><td>Leave approvals do not pile up and employees get timely responses</td><td>• Pending requests shown as notification badge on sidebar<br>• Approve/Reject buttons with optional comment field<br>• Employee notified via email + in-app notification within 1 minute<br>• Approved leaves auto-update attendance calendar</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-LV-03</td><td>System</td><td>Enforce the Weekend Sandwich Rule: if leave is taken on Friday and Monday, Saturday and Sunday count as leave days</td><td>Policy compliance is automated and employees cannot exploit weekend gaps</td><td>• When Fri + Mon selected, system auto-adds Sat + Sun to leave count<br>• Warning shown: "Weekend Sandwich Rule applies: 4 days will be deducted"<br>• Employee must explicitly confirm before submission<br>• Rule configurable (enable/disable) by Super Admin</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-LV-04</td><td>Employee</td><td>View my leave balance breakdown: total allocated, used, remaining, by type</td><td>I can plan my leaves without exceeding my quota</td><td>• Dashboard card showing: Casual (used/total), Sick (used/total), Unpaid count<br>• Monthly accrual visible: "+1 day accrued on 1st of each month"<br>• Annual cap warning when approaching 22-day limit<br>• History of all past leave applications with status</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-LV-05</td><td>HR Manager</td><td>View a department-wide leave calendar showing who is on leave on any given day</td><td>I can prevent scheduling conflicts and ensure minimum staffing</td><td>• Monthly calendar grid with employee names on leave days<br>• Color-coded by leave type<br>• Filter by department<br>• Conflict warning if &gt;30% of department on leave same day</td><td><span class="badge badge-amber">P2</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.4 Payroll Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-PY-01</td><td>Super Admin</td><td>Configure salary structure for each employee: base pay, allowances, deductions</td><td>Payroll calculation uses accurate per-employee compensation data</td><td>• Fields: Base Salary (Rs.), Transport Allowance, Medical Allowance, Other Allowances<br>• Deductions: Tax, Loan Recovery, Asset Penalty (auto-linked)<br>• Effective date for salary changes (supports mid-month revisions)<br>• History of all salary revisions maintained</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-PY-02</td><td>Super Admin</td><td>Run monthly payroll for all active employees with one click</td><td>Salary computation is automated, consistent, and auditable</td><td>• Pulls attendance data: working days, absences, late count, overtime hours<br>• Applies formulas: LOP deduction = (Base/26) × unpaid leave days<br>• Applies bonuses: 0-leave bonus = Rs. 2,500 if zero leaves taken<br>• Generates payroll summary table with Net Pay per employee<br>• Status: Draft → Reviewed → Approved → Disbursed</td><td><span class="badge badge-red">P0</span></td></tr>
+      <tr><td>US-PY-03</td><td>Employee</td><td>View and download my monthly payslip as PDF</td><td>I have a formal salary record for personal and banking purposes</td><td>• Payslip shows: Earnings breakdown, Deductions breakdown, Net Pay<br>• Company header, employee details, month/year<br>• Download as PDF with company watermark<br>• Available only after payroll status = "Disbursed"</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-PY-04</td><td>Super Admin</td><td>Email payslips to all employees in one batch</td><td>Physical distribution is eliminated and employees receive payslips instantly</td><td>• "Email All Payslips" button on payroll run page<br>• SMTP integration with configurable sender address<br>• PDF attachment per employee<br>• Delivery report: sent/failed count with retry for failures</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-PY-05</td><td>Super Admin</td><td>Mark individual employees as "Salary Paid" with payment date and method</td><td>Disbursement tracking is precise and auditable</td><td>• Interactive checkbox per employee row<br>• Payment methods: Bank Transfer, Cash, Cheque<br>• Bulk "Mark All Paid" button for batch processing<br>• Paid status cannot be reverted without Super Admin override + reason</td><td><span class="badge badge-red">P0</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.5 Recruitment (ATS) Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-ATS-01</td><td>HR Manager</td><td>Create a job requisition with title, department, required skills, experience range, and salary budget</td><td>Hiring needs are formally documented and approved before recruitment begins</td><td>• Form fields: Title, Department, Skills (multi-select tags), Experience (min-max years), Budget (Rs. range)<br>• Approval workflow: Draft → Pending Approval → Approved → Open → Closed<br>• Only approved requisitions can have candidates added<br>• Dashboard shows open requisitions count by department</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-ATS-02</td><td>HR Manager</td><td>Receive candidate applications via Google Forms with auto-ingestion into the ATS pipeline</td><td>Manual data entry from application forms is eliminated</td><td>• Google Form webhook/Apps Script pushes to HRMS API endpoint<br>• Fields mapped: Name, Email, Phone, Position Applied, Resume link<br>• Candidate auto-created in "New Application" stage<br>• Duplicate detection: same email or phone within 30 days triggers warning</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-ATS-03</td><td>HR Manager</td><td>Move candidates through hiring stages (Applied → Shortlisted → Interview → Offered → Hired/Rejected) via drag-and-drop Kanban board</td><td>Recruitment pipeline is visually trackable and no candidate falls through cracks</td><td>• Kanban columns: New, Shortlisted, Interview Scheduled, Interview Done, Offered, Hired, Rejected, On Hold<br>• Drag-and-drop moves candidate; system logs timestamp + moved-by<br>• Each stage transition can have mandatory notes<br>• Filter by requisition, date range, source</td><td><span class="badge badge-amber">P2</span></td></tr>
+      <tr><td>US-ATS-04</td><td>HR Manager</td><td>Contact shortlisted candidates via WhatsApp with one click</td><td>Communication speed is maximized using the candidate's preferred channel</td><td>• "WhatsApp" button opens wa.me link with pre-filled message template<br>• Template configurable per stage (e.g., interview invite, offer discussion)<br>• Works on both mobile and desktop browsers<br>• Contact log records when WhatsApp was initiated</td><td><span class="badge badge-amber">P2</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.6 Asset Management Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-AM-01</td><td>HR Manager</td><td>Register institute assets (books, laptops, T-shirts, ID cards) with type, serial number, purchase price, and condition</td><td>Complete asset inventory is maintained digitally with valuation</td><td>• Asset categories: Books, Electronics, Uniforms, Stationery, Furniture<br>• Fields: Name, Category, Serial/ISBN, Purchase Price (Rs.), Purchase Date, Condition (New/Good/Fair/Damaged)<br>• Barcode/QR generation for physical tagging<br>• Total asset value dashboard</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-AM-02</td><td>HR Manager</td><td>Assign assets to employees with acknowledgement receipt and expected return date</td><td>Asset custody is tracked and employees are accountable</td><td>• Assignment form: Employee (dropdown), Asset (dropdown), Issue Date, Expected Return<br>• Employee receives notification of assignment<br>• Digital acknowledgement: employee clicks "I Accept" in ESS portal<br>• Asset status changes from "Available" to "Assigned"</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-AM-03</td><td>System</td><td>Auto-calculate replacement penalty for lost/damaged assets using depreciation formula and cap at 50% of monthly salary</td><td>Penalty is fair, transparent, and automatically linked to payroll deduction</td><td>• Depreciation: 15% per year from purchase date<br>• Penalty = Purchase Price × (1 - 0.15 × years_held), minimum Rs. 500<br>• Cap: Total penalty cannot exceed 50% of employee's base salary<br>• If exceeds cap, splits across 2-3 payroll cycles automatically<br>• Penalty appears as line item in next payroll run</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-AM-04</td><td>HR Manager</td><td>Run exit clearance asset check: list all assets assigned to a resigning employee and their return status</td><td>No employee exits without returning all institute property</td><td>• Triggered automatically when employee status changes to "Notice Period"<br>• Checklist: each assigned asset with return status (Returned/Pending/Lost)<br>• Exit clearance blocked until all assets resolved (returned or penalty applied)<br>• Clearance certificate generated only after 100% resolution</td><td><span class="badge badge-red">P0</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.7 Performance &amp; Recognition Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-PF-01</td><td>Super Admin</td><td>View a ranked leaderboard of all faculty based on the objective performance score (Sp)</td><td>Top performers are recognized and underperformers identified for coaching</td><td>• Leaderboard sorts by composite Sp score (attendance 40% + punctuality 25% + leave discipline 20% + tenure 15%)<br>• Filters: Department, Date Range (monthly/quarterly/annual)<br>• Top 3 highlighted with gold/silver/bronze badges<br>• Score breakdown visible on click/hover</td><td><span class="badge badge-amber">P2</span></td></tr>
+      <tr><td>US-PF-02</td><td>Super Admin</td><td>Nominate and announce "Employee of the Month" from leaderboard top performers</td><td>Recognition drives motivation and retention</td><td>• "Nominate" button on top 5 leaderboard entries<br>• Nomination requires brief justification text<br>• Announced via all-staff email + displayed on ESS dashboard<br>• Historical archive of all past winners</td><td><span class="badge badge-amber">P2</span></td></tr>
+      <tr><td>US-PF-03</td><td>Super Admin</td><td>Generate annual increment recommendations based on performance slab mapping</td><td>Salary increments are data-driven, not subjective</td><td>• Slab mapping: Sp ≥ 92 → 15% increment, 85-91 → 10%, 75-84 → 7%, 65-74 → 4%, &lt;65 → 0% + PIP<br>• Generates recommendation report with current salary, proposed increment (Rs.), new salary<br>• Super Admin can override with justification<br>• Approved increments auto-update salary structure for next payroll cycle</td><td><span class="badge badge-amber">P2</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>28.8 Expense Management Module — User Stories</h2>
+  <table>
+    <thead><tr><th>Story ID</th><th>As a…</th><th>I want to…</th><th>So that…</th><th>Acceptance Criteria</th><th>Priority</th></tr></thead>
+    <tbody>
+      <tr><td>US-EX-01</td><td>Super Admin</td><td>Record institute operational expenses with category, amount, date, receipt attachment, and vendor</td><td>All expenditures are tracked digitally for financial reporting</td><td>• Categories: Rent, Utilities, Stationery, Marketing, Maintenance, Salaries, Miscellaneous<br>• Required fields: Amount (Rs.), Date, Category, Description<br>• Optional: Receipt image/PDF upload (max 3 MB)<br>• Vendor field with auto-suggest from previous entries</td><td><span class="badge badge-blue">P1</span></td></tr>
+      <tr><td>US-EX-02</td><td>Super Admin</td><td>View monthly Profit &amp; Loss summary with income vs expenses breakdown</td><td>Financial health of the institute is visible at a glance</td><td>• Income sources: Student fees, Registration fees, Other<br>• Expenses: Grouped by category with subtotals<br>• Net P&amp;L = Total Income - Total Expenses<br>• Month-over-month trend chart (last 6 months)<br>• Export to PDF for board reporting</td><td><span class="badge badge-blue">P1</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════ DATA DICTIONARY (PLAIN ENGLISH) ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 29: Data Dictionary &amp; Entity Definitions</h1>
+  </div>
+  <p>This section describes all core data entities, their fields, relationships, and business rules in plain language. This serves as the canonical reference for developers implementing any database or API layer — whether Firebase, Supabase, PostgreSQL, or any other platform.</p>
+
+  <h2>29.1 Employee Entity</h2>
+  <p>The <strong>Employee</strong> is the central entity in the HRMS. Every other module references the employee record.</p>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description &amp; Business Rules</th></tr></thead>
+    <tbody>
+      <tr><td>Employee ID</td><td>Auto-generated String</td><td>Yes</td><td>System-generated unique identifier. Format: EMP-YYYY-NNNN (e.g., EMP-2026-0042). Immutable once created.</td></tr>
+      <tr><td>Full Name</td><td>Text (max 100 chars)</td><td>Yes</td><td>As per CNIC. Used in payslips, reports, and official communications.</td></tr>
+      <tr><td>CNIC Number</td><td>Text (exactly 13 digits)</td><td>Yes</td><td>Pakistani national identity number. Must be unique across all employees (active + archived). Format: XXXXX-XXXXXXX-X stored without dashes.</td></tr>
+      <tr><td>Phone Number</td><td>Text (11 digits)</td><td>Yes</td><td>Primary contact. Format: 03XXXXXXXXX. Used for WhatsApp deep links.</td></tr>
+      <tr><td>Email</td><td>Email</td><td>Yes</td><td>Used for login, payslip delivery, and notifications. Must be unique.</td></tr>
+      <tr><td>Date of Birth</td><td>Date</td><td>Yes</td><td>Used for age verification. Employee must be ≥ 18 years at joining date.</td></tr>
+      <tr><td>Gender</td><td>Enum: Male, Female, Other</td><td>Yes</td><td>Used for demographic reporting. No business logic dependency.</td></tr>
+      <tr><td>Marital Status</td><td>Enum: Single, Married, Divorced, Widowed</td><td>No</td><td>Optional. Used for tax/benefit considerations in future phases.</td></tr>
+      <tr><td>Current Address</td><td>Text (max 500 chars)</td><td>Yes</td><td>Full postal address. Used for official correspondence.</td></tr>
+      <tr><td>Permanent Address</td><td>Text (max 500 chars)</td><td>No</td><td>If different from current address. Defaults to current address if blank.</td></tr>
+      <tr><td>Department</td><td>Reference → Department</td><td>Yes</td><td>Links to Department entity. Determines which Sub-Admin can view this employee. Drives attendance shift rules.</td></tr>
+      <tr><td>Designation</td><td>Reference → Designation</td><td>Yes</td><td>Job title. Examples: Senior Trainer, Junior Trainer, Front Desk Officer, IT Support. Used in organizational hierarchy.</td></tr>
+      <tr><td>Employment Type</td><td>Enum: Full-Time, Part-Time, Contract, Probation, Intern</td><td>Yes</td><td>Determines leave eligibility, payroll inclusion, and benefit access. Probation = first 3 months, limited leave.</td></tr>
+      <tr><td>Joining Date</td><td>Date</td><td>Yes</td><td>Official start date. Used to calculate tenure for performance scoring (tenure weight = 15%). Cannot be future date at time of record creation.</td></tr>
+      <tr><td>Base Salary</td><td>Decimal (Rs.)</td><td>Yes</td><td>Monthly base pay in Pakistani Rupees. Minimum: Rs. 32,000 (compliance with minimum wage). Used as denominator in all payroll formulas: LOP = Base/26 per absent day.</td></tr>
+      <tr><td>Bank Account Number</td><td>Text (max 30 chars)</td><td>No</td><td>For salary disbursement via bank transfer. Validated against bank format rules.</td></tr>
+      <tr><td>Bank Name</td><td>Text</td><td>No</td><td>Required if Bank Account Number is provided. Dropdown with major Pakistani banks.</td></tr>
+      <tr><td>Emergency Contact Name</td><td>Text</td><td>Yes</td><td>Person to contact in emergencies. Cannot be the employee themselves.</td></tr>
+      <tr><td>Emergency Contact Phone</td><td>Text (11 digits)</td><td>Yes</td><td>Must be different from employee's own phone number.</td></tr>
+      <tr><td>Emergency Contact Relation</td><td>Text</td><td>Yes</td><td>Relationship to employee: Parent, Spouse, Sibling, Friend, Other.</td></tr>
+      <tr><td>Employment Status</td><td>Enum: Active, On Notice, Resigned, Terminated, Absconded, Blacklisted</td><td>Yes</td><td>Drives system-wide visibility. Only "Active" employees appear in attendance, payroll, and leave modules. "On Notice" triggers exit clearance workflow. "Blacklisted" prevents re-hiring.</td></tr>
+      <tr><td>Profile Photo URL</td><td>URL</td><td>No</td><td>Employee photograph. Displayed on profile card and leaderboard. Max 2 MB, JPG/PNG only.</td></tr>
+      <tr><td>Created At</td><td>Timestamp</td><td>Auto</td><td>System-generated. Records when the employee record was first created. Immutable.</td></tr>
+      <tr><td>Updated At</td><td>Timestamp</td><td>Auto</td><td>System-generated. Updated on every edit to any field. Used for audit trail.</td></tr>
+      <tr><td>Created By</td><td>Reference → User</td><td>Auto</td><td>User ID of the admin who created this record. For accountability.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.2 Department Entity</h2>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Department ID</td><td>Auto-generated</td><td>Yes</td><td>Unique identifier. Format: DEPT-NNN.</td></tr>
+      <tr><td>Name</td><td>Text (max 100)</td><td>Yes</td><td>Department name. Must be unique. Examples: IELTS Faculty, PTE Faculty, Administration, IT, Front Office.</td></tr>
+      <tr><td>Head</td><td>Reference → Employee</td><td>No</td><td>Department head. Receives leave approval requests from department employees.</td></tr>
+      <tr><td>Shift Start Time</td><td>Time</td><td>Yes</td><td>Default shift start for this department. Overridable per employee if needed.</td></tr>
+      <tr><td>Shift End Time</td><td>Time</td><td>Yes</td><td>Default shift end. Used to calculate overtime (hours worked beyond shift end).</td></tr>
+      <tr><td>Grace Period (minutes)</td><td>Integer</td><td>Yes</td><td>Minutes after shift start before "Late" is triggered. Default: 15. Range: 0–30.</td></tr>
+      <tr><td>Is Active</td><td>Boolean</td><td>Yes</td><td>Soft delete. Inactive departments hidden from dropdowns but historical data preserved.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.3 Attendance Record Entity</h2>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Record ID</td><td>Auto-generated</td><td>Yes</td><td>Unique per attendance entry.</td></tr>
+      <tr><td>Employee ID</td><td>Reference → Employee</td><td>Yes</td><td>Who this record belongs to.</td></tr>
+      <tr><td>Date</td><td>Date</td><td>Yes</td><td>The working day. Combined with Employee ID forms a unique constraint (one record per employee per day).</td></tr>
+      <tr><td>Clock In Time</td><td>Timestamp</td><td>No</td><td>When employee clocked in. Null if absent. Stored in PKT (UTC+5).</td></tr>
+      <tr><td>Clock Out Time</td><td>Timestamp</td><td>No</td><td>When employee clocked out. Null if forgot to clock out (flagged for HR review).</td></tr>
+      <tr><td>Clock In Location</td><td>GPS Coordinates</td><td>No</td><td>Latitude, Longitude captured at clock-in. Null if GPS was denied by browser.</td></tr>
+      <tr><td>Status</td><td>Enum: Present, Late, Absent, Half-Day, On Leave, Holiday, Weekend</td><td>Yes</td><td>System-calculated: Present if clock-in within grace period, Late if clock-in after grace, Absent if no clock-in by end of day, On Leave if approved leave exists for this date.</td></tr>
+      <tr><td>Source</td><td>Enum: Web, Biometric, Manual, Auto</td><td>Yes</td><td>How attendance was recorded. Web = browser clock-in, Biometric = Hikvision device, Manual = HR override, Auto = system-generated absence.</td></tr>
+      <tr><td>Hours Worked</td><td>Decimal</td><td>Auto</td><td>Calculated: Clock Out - Clock In - Break Duration. Used for overtime computation.</td></tr>
+      <tr><td>Overtime Hours</td><td>Decimal</td><td>Auto</td><td>Hours beyond scheduled shift end. Only counted if &gt; 30 minutes (to avoid trivial claims).</td></tr>
+      <tr><td>Notes</td><td>Text</td><td>No</td><td>HR can add notes for exceptions (e.g., "Approved late arrival due to vehicle breakdown").</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.4 Leave Request Entity</h2>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Leave ID</td><td>Auto-generated</td><td>Yes</td><td>Format: LV-YYYY-NNNN. Used in notifications and references.</td></tr>
+      <tr><td>Employee ID</td><td>Reference → Employee</td><td>Yes</td><td>Applicant.</td></tr>
+      <tr><td>Leave Type</td><td>Enum: Casual, Sick, Emergency, Unpaid, Maternity, Comp-Off</td><td>Yes</td><td>Determines quota pool. Casual/Sick draw from 1/month (max 12/year) pool. Unpaid has no limit but triggers LOP. Comp-Off earned by Sunday workers.</td></tr>
+      <tr><td>Start Date</td><td>Date</td><td>Yes</td><td>First day of leave. Must be ≥ today for planned leave. Can be past date for emergency/sick (within 3 days).</td></tr>
+      <tr><td>End Date</td><td>Date</td><td>Yes</td><td>Last day of leave. Must be ≥ Start Date. System calculates working days between (excluding holidays).</td></tr>
+      <tr><td>Total Days</td><td>Integer</td><td>Auto</td><td>System-calculated. Includes sandwich rule days if applicable. This is the actual deduction from leave balance.</td></tr>
+      <tr><td>Reason</td><td>Text (max 500)</td><td>Yes</td><td>Justification. Minimum 10 characters to prevent blank submissions.</td></tr>
+      <tr><td>Status</td><td>Enum: Pending, Approved, Rejected, Cancelled</td><td>Yes</td><td>Workflow: Pending → Approved/Rejected by HR. Employee can Cancel if still Pending. Approved leaves cannot be cancelled without HR intervention.</td></tr>
+      <tr><td>Approved By</td><td>Reference → User</td><td>No</td><td>The HR user who approved/rejected. Null while Pending.</td></tr>
+      <tr><td>Approval Comment</td><td>Text</td><td>No</td><td>Optional comment from approver (especially useful for rejections).</td></tr>
+      <tr><td>Sandwich Rule Applied</td><td>Boolean</td><td>Auto</td><td>True if weekend days were auto-added to leave count. For transparency in employee view.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.5 Payroll Run Entity</h2>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Payroll Run ID</td><td>Auto-generated</td><td>Yes</td><td>Format: PR-YYYY-MM-NNN. One run per month per disbursement batch.</td></tr>
+      <tr><td>Month</td><td>YYYY-MM</td><td>Yes</td><td>Payroll period. Cannot run same month twice (unless previous run is voided).</td></tr>
+      <tr><td>Disbursement Date</td><td>Enum: 1st, 11th</td><td>Yes</td><td>Which batch: 1st of month (full-timers) or 11th (part-timers/contractors).</td></tr>
+      <tr><td>Status</td><td>Enum: Draft, Calculated, Reviewed, Approved, Disbursed, Voided</td><td>Yes</td><td>Workflow: Draft → Calculated (system computes all) → Reviewed (HR verifies) → Approved (Super Admin signs off) → Disbursed (payments made). Voided = corrections needed, creates new run.</td></tr>
+      <tr><td>Total Employees</td><td>Integer</td><td>Auto</td><td>Count of employees included in this run.</td></tr>
+      <tr><td>Total Gross Pay</td><td>Decimal (Rs.)</td><td>Auto</td><td>Sum of all employees' gross pay (before deductions).</td></tr>
+      <tr><td>Total Deductions</td><td>Decimal (Rs.)</td><td>Auto</td><td>Sum of all deductions across employees (LOP + penalties + loans).</td></tr>
+      <tr><td>Total Net Pay</td><td>Decimal (Rs.)</td><td>Auto</td><td>Total Gross - Total Deductions. This is the actual cash outflow.</td></tr>
+      <tr><td>Run By</td><td>Reference → User</td><td>Auto</td><td>Super Admin who initiated the payroll calculation.</td></tr>
+      <tr><td>Approved By</td><td>Reference → User</td><td>No</td><td>Super Admin who approved for disbursement. Can be different from Run By (4-eye principle).</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.6 Payroll Line Item Entity</h2>
+  <p>One record per employee per payroll run. Contains the detailed salary breakdown.</p>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Line Item ID</td><td>Auto-generated</td><td>Yes</td><td>Unique per line item.</td></tr>
+      <tr><td>Payroll Run ID</td><td>Reference → Payroll Run</td><td>Yes</td><td>Which payroll run this belongs to.</td></tr>
+      <tr><td>Employee ID</td><td>Reference → Employee</td><td>Yes</td><td>Which employee.</td></tr>
+      <tr><td>Working Days</td><td>Integer</td><td>Auto</td><td>Days in the month (typically 26, per academic calendar).</td></tr>
+      <tr><td>Days Present</td><td>Integer</td><td>Auto</td><td>From attendance records. Includes late days (they are still present).</td></tr>
+      <tr><td>Days Absent (Unpaid)</td><td>Integer</td><td>Auto</td><td>Absent days not covered by approved leave. These trigger LOP.</td></tr>
+      <tr><td>Leaves Used</td><td>Integer</td><td>Auto</td><td>Approved leaves consumed this month.</td></tr>
+      <tr><td>Late Count</td><td>Integer</td><td>Auto</td><td>Number of late arrivals. Used in performance scoring, not payroll deduction (policy decision).</td></tr>
+      <tr><td>Base Salary</td><td>Decimal (Rs.)</td><td>Auto</td><td>Pulled from employee's current salary structure.</td></tr>
+      <tr><td>Allowances</td><td>Decimal (Rs.)</td><td>Auto</td><td>Sum of all allowances (transport, medical, other).</td></tr>
+      <tr><td>Gross Pay</td><td>Decimal (Rs.)</td><td>Auto</td><td>Base + Allowances + Bonuses (before deductions).</td></tr>
+      <tr><td>LOP Deduction</td><td>Decimal (Rs.)</td><td>Auto</td><td>= (Base ÷ 26) × Days Absent Unpaid. Rounded to nearest Rs. 1.</td></tr>
+      <tr><td>Asset Penalty</td><td>Decimal (Rs.)</td><td>Auto</td><td>From Asset module. Linked to specific lost/damaged asset records.</td></tr>
+      <tr><td>Loan Recovery</td><td>Decimal (Rs.)</td><td>Auto</td><td>Monthly EMI for any active salary advance/loan. From Loan entity.</td></tr>
+      <tr><td>Attendance Bonus</td><td>Decimal (Rs.)</td><td>Auto</td><td>Rs. 2,500 if zero leaves taken AND zero unpaid absences in the month.</td></tr>
+      <tr><td>Total Deductions</td><td>Decimal (Rs.)</td><td>Auto</td><td>LOP + Asset Penalty + Loan Recovery + any other deductions.</td></tr>
+      <tr><td>Net Pay</td><td>Decimal (Rs.)</td><td>Auto</td><td>Gross Pay - Total Deductions. Cannot be negative (capped at Rs. 0 with carryover).</td></tr>
+      <tr><td>Payment Status</td><td>Enum: Pending, Paid</td><td>Yes</td><td>Toggled by Super Admin using "Mark as Paid" button.</td></tr>
+      <tr><td>Payment Method</td><td>Enum: Bank Transfer, Cash, Cheque</td><td>No</td><td>Recorded at time of marking paid.</td></tr>
+      <tr><td>Payment Date</td><td>Date</td><td>No</td><td>Actual date salary was disbursed.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.7 Asset Entity</h2>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Asset ID</td><td>Auto-generated</td><td>Yes</td><td>Format: AST-YYYY-NNNN.</td></tr>
+      <tr><td>Name</td><td>Text</td><td>Yes</td><td>Asset name/title. E.g., "Cambridge IELTS Book 18", "Dell Latitude 5540".</td></tr>
+      <tr><td>Category</td><td>Enum: Books, Electronics, Uniforms, Stationery, Furniture, Other</td><td>Yes</td><td>Determines depreciation rules and reporting group.</td></tr>
+      <tr><td>Serial Number / ISBN</td><td>Text</td><td>No</td><td>For tracking specific units. Unique if provided.</td></tr>
+      <tr><td>Purchase Price</td><td>Decimal (Rs.)</td><td>Yes</td><td>Original cost. Used as base for depreciation and penalty calculations.</td></tr>
+      <tr><td>Purchase Date</td><td>Date</td><td>Yes</td><td>When acquired. Used to calculate age for depreciation (15% per year).</td></tr>
+      <tr><td>Condition</td><td>Enum: New, Good, Fair, Damaged, Lost, Disposed</td><td>Yes</td><td>Updated on return. "Lost" triggers penalty workflow. "Disposed" = removed from active inventory.</td></tr>
+      <tr><td>Assigned To</td><td>Reference → Employee</td><td>No</td><td>Current custodian. Null if unassigned/available.</td></tr>
+      <tr><td>Assigned Date</td><td>Date</td><td>No</td><td>When assigned to current custodian.</td></tr>
+      <tr><td>Expected Return Date</td><td>Date</td><td>No</td><td>For time-bound assignments (e.g., semester-end).</td></tr>
+      <tr><td>Quantity</td><td>Integer</td><td>Yes</td><td>For bulk items (e.g., 50 copies of same book). Each assignment reduces available count.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.8 Expense Record Entity</h2>
+  <table>
+    <thead><tr><th>Field</th><th>Type</th><th>Required</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>Expense ID</td><td>Auto-generated</td><td>Yes</td><td>Format: EXP-YYYY-MM-NNNN.</td></tr>
+      <tr><td>Category</td><td>Enum: Rent, Utilities, Stationery, Marketing, Maintenance, Travel, Miscellaneous</td><td>Yes</td><td>For P&amp;L grouping.</td></tr>
+      <tr><td>Amount</td><td>Decimal (Rs.)</td><td>Yes</td><td>Total expense amount. Must be &gt; Rs. 0.</td></tr>
+      <tr><td>Date</td><td>Date</td><td>Yes</td><td>Date expense was incurred. Cannot be more than 30 days in the past.</td></tr>
+      <tr><td>Description</td><td>Text (max 500)</td><td>Yes</td><td>What the expense was for. Minimum 10 characters.</td></tr>
+      <tr><td>Vendor</td><td>Text</td><td>No</td><td>Who was paid. Auto-suggest from previous entries.</td></tr>
+      <tr><td>Receipt URL</td><td>URL</td><td>No</td><td>Uploaded receipt image/PDF. Required for expenses &gt; Rs. 5,000 (policy).</td></tr>
+      <tr><td>Recorded By</td><td>Reference → User</td><td>Auto</td><td>Admin who entered this expense.</td></tr>
+      <tr><td>Is Recurring</td><td>Boolean</td><td>No</td><td>If true, system auto-creates next month's entry as draft. For rent, utilities.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>29.9 Entity Relationship Summary</h2>
+  <p>The following describes how all entities relate to each other in the HRMS data model:</p>
+  <ul>
+    <li><strong>Employee → Department</strong>: Many-to-One. Each employee belongs to exactly one department. Department determines shift rules, leave approver, and Sub-Admin visibility.</li>
+    <li><strong>Employee → Attendance Records</strong>: One-to-Many. One record per working day per employee. Unique constraint on (Employee ID + Date).</li>
+    <li><strong>Employee → Leave Requests</strong>: One-to-Many. Employee can have multiple leave requests. Only one approved leave per date per employee.</li>
+    <li><strong>Employee → Payroll Line Items</strong>: One-to-Many. One line item per payroll run per employee. Links attendance + leave + asset penalties into a single salary computation.</li>
+    <li><strong>Employee → Assets</strong>: Many-to-Many (via Assignment). An employee can have multiple assets. An asset (if bulk) can be assigned to multiple employees.</li>
+    <li><strong>Payroll Run → Payroll Line Items</strong>: One-to-Many. Each run contains line items for all eligible employees.</li>
+    <li><strong>Asset → Payroll Line Item</strong>: One-to-Many. A lost asset creates a penalty that appears as a deduction in the next payroll line item.</li>
+    <li><strong>Leave Request → Attendance Record</strong>: Approved leaves auto-create attendance records with Status = "On Leave" for each leave day.</li>
+    <li><strong>Department → Sub-Admin (User)</strong>: Many-to-Many. A Sub-Admin can manage multiple departments. A department can have multiple Sub-Admins.</li>
+  </ul>
+</div>
+
+<!-- ═══════════ RISK MATRIX ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 30: Risk Assessment &amp; Mitigation Matrix</h1>
+  </div>
+  <p>This section identifies key risks across technical, operational, organizational, and compliance dimensions, with probability, impact, and mitigation strategies for each.</p>
+
+  <h2>30.1 Technical Risks</h2>
+  <table>
+    <thead><tr><th>Risk ID</th><th>Risk Description</th><th>Probability</th><th>Impact</th><th>Severity</th><th>Mitigation Strategy</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td>TR-01</td><td><strong>Firebase vendor lock-in</strong>: Tight coupling to Firestore data model makes future migration to SQL/Supabase expensive</td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-red">High</span></td><td>Implement repository/adapter pattern from Day 1. All database calls go through an abstract interface (IDatabase). Firebase is just one implementation. Migration = write new adapter, swap config.</td><td>Lead Architect</td></tr>
+      <tr><td>TR-02</td><td><strong>Real-time sync failures</strong>: Firestore real-time listeners may drop during network instability, causing stale attendance data</td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td>Implement offline-first with service worker cache. Queue clock-in/out events locally, sync on reconnect. Show "Offline — data will sync" banner. Server-side deduplication by timestamp.</td><td>Frontend Lead</td></tr>
+      <tr><td>TR-03</td><td><strong>Payroll calculation errors</strong>: Incorrect LOP/bonus computation due to edge cases (mid-month joins, timezone mismatch)</td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-red">High</span></td><td>Comprehensive test suite: 40+ test cases covering every edge case (see QA section). Payroll runs generate "Draft" first — HR reviews before approval. Cannot disburse without explicit approval.</td><td>Backend Lead</td></tr>
+      <tr><td>TR-04</td><td><strong>Data loss during migration</strong>: Moving from current attendance app's Firebase to HRMS structure may corrupt existing records</td><td><span class="badge badge-blue">Low</span></td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-amber">Medium</span></td><td>Write migration scripts with dry-run mode. Full Firestore export/backup before migration. Run migration on staging first. Rollback plan: restore from backup within 30 minutes.</td><td>DevOps</td></tr>
+      <tr><td>TR-05</td><td><strong>Browser compatibility issues</strong>: Web clock-in may fail on older browsers or unsupported mobile browsers</td><td><span class="badge badge-blue">Low</span></td><td><span class="badge badge-blue">Low</span></td><td><span class="badge badge-blue">Low</span></td><td>Target: Chrome 90+, Safari 14+, Edge 90+, Firefox 90+. Progressive enhancement: core features work without JS. Fallback: manual clock-in by HR if browser fails.</td><td>Frontend Lead</td></tr>
+      <tr><td>TR-06</td><td><strong>Biometric webhook downtime</strong>: Hikvision device network failures cause missed attendance events</td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td>Implement polling fallback: Cloud Function polls Hikvision API every 5 minutes if no webhook received. Device health dashboard shows last heartbeat. Alert if no event for 30 minutes during working hours.</td><td>IT Admin</td></tr>
+    </tbody>
+  </table>
+
+  <h2>30.2 Operational Risks</h2>
+  <table>
+    <thead><tr><th>Risk ID</th><th>Risk Description</th><th>Probability</th><th>Impact</th><th>Severity</th><th>Mitigation Strategy</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td>OR-01</td><td><strong>User adoption resistance</strong>: Staff may resist switching from manual/WhatsApp-based processes to digital system</td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-red">High</span></td><td>Phase 1 runs parallel with existing process for 2 weeks. Hands-on training sessions (see Training Plan). Champions program: 2 early adopters per department provide peer support. Gamification: leaderboard visibility motivates usage.</td><td>HR Head</td></tr>
+      <tr><td>OR-02</td><td><strong>GPS spoofing for remote clock-in</strong>: Employees may fake GPS location to clock in from home</td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td>GPS is supplementary, not sole verification. Cross-reference with biometric data. Admin can flag suspicious GPS locations. Future phase: selfie verification with liveness detection. Geofence: clock-in only within 200m of institute coordinates.</td><td>IT Lead</td></tr>
+      <tr><td>OR-03</td><td><strong>Payroll processing bottleneck</strong>: Single Super Admin must approve payroll, creating dependency on one person</td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-amber">Medium</span></td><td>Allow delegation: Super Admin can temporarily grant payroll approval to a trusted HR Manager for a specific month. Audit log captures every delegation. Auto-escalation: if payroll not approved within 3 days of calculation, SMS alert to Super Admin.</td><td>Super Admin</td></tr>
+      <tr><td>OR-04</td><td><strong>Incorrect employee data entry</strong>: Typos in CNIC, salary, or bank account cause downstream errors in payroll and compliance</td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-amber">Medium</span></td><td><span class="badge badge-red">High</span></td><td>Input validation at field level (CNIC checksum, salary range Rs. 20,000–Rs. 500,000). Mandatory review: new employee records require second admin confirmation within 48 hours. Bulk import shows preview before commit.</td><td>HR Team</td></tr>
+    </tbody>
+  </table>
+
+  <h2>30.3 Compliance &amp; Security Risks</h2>
+  <table>
+    <thead><tr><th>Risk ID</th><th>Risk Description</th><th>Probability</th><th>Impact</th><th>Severity</th><th>Mitigation Strategy</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td>CR-01</td><td><strong>Unauthorized salary data access</strong>: Non-admin users accessing payroll information through API manipulation</td><td><span class="badge badge-blue">Low</span></td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-amber">Medium</span></td><td>Server-side RBAC enforcement on every API call (not just UI hiding). Firebase Security Rules / Supabase RLS policies. Rate limiting: 100 requests/minute per user. Penetration testing before Phase 2 (Payroll) launch.</td><td>Security Lead</td></tr>
+      <tr><td>CR-02</td><td><strong>CNIC data breach</strong>: Employee CNIC numbers exposed through insecure storage or API responses</td><td><span class="badge badge-blue">Low</span></td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-amber">Medium</span></td><td>CNIC stored encrypted at rest. API responses mask CNIC: show only last 4 digits (XXXXX-XXXXX-X → *****-*****-1234). Full CNIC visible only to Super Admin. Access logged in audit trail.</td><td>Backend Lead</td></tr>
+      <tr><td>CR-03</td><td><strong>Labour law non-compliance</strong>: System allows salary below minimum wage or excessive working hours without overtime</td><td><span class="badge badge-blue">Low</span></td><td><span class="badge badge-red">High</span></td><td><span class="badge badge-amber">Medium</span></td><td>System enforces minimum salary floor (Rs. 32,000 per Pakistan minimum wage 2026). Overtime alerts: if employee works &gt; 48 hours/week for 3 consecutive weeks, alert sent to HR. Leave policy compliance: system ensures minimum leave allocation per labour law.</td><td>HR Head</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════ RACI MATRIX ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 31: RACI Responsibility Matrix</h1>
+  </div>
+  <p><strong>R</strong> = Responsible (does the work) | <strong>A</strong> = Accountable (final decision) | <strong>C</strong> = Consulted (provides input) | <strong>I</strong> = Informed (kept in the loop)</p>
+
+  <h2>31.1 Phase 1: Core Directory &amp; Attendance</h2>
+  <table>
+    <thead><tr><th>Activity</th><th>Super Admin</th><th>HR Manager</th><th>IT / Dev Team</th><th>Department Heads</th><th>Employees</th></tr></thead>
+    <tbody>
+      <tr><td>Define employee data fields &amp; validation rules</td><td>A</td><td>R</td><td>C</td><td>C</td><td>I</td></tr>
+      <tr><td>Configure departments, shifts, grace periods</td><td>R, A</td><td>C</td><td>I</td><td>C</td><td>I</td></tr>
+      <tr><td>Migrate existing employee data from spreadsheets</td><td>A</td><td>R</td><td>R</td><td>C</td><td>I</td></tr>
+      <tr><td>Set up biometric device integration</td><td>A</td><td>I</td><td>R</td><td>I</td><td>I</td></tr>
+      <tr><td>User acceptance testing (UAT)</td><td>A</td><td>R</td><td>R</td><td>R</td><td>C</td></tr>
+      <tr><td>Train HR team on employee management</td><td>I</td><td>R</td><td>C</td><td>I</td><td>I</td></tr>
+      <tr><td>Train employees on web clock-in</td><td>I</td><td>R</td><td>C</td><td>R</td><td>R</td></tr>
+      <tr><td>Go-live decision</td><td>A</td><td>C</td><td>C</td><td>I</td><td>I</td></tr>
+    </tbody>
+  </table>
+
+  <h2>31.2 Phase 2: Leave &amp; Payroll</h2>
+  <table>
+    <thead><tr><th>Activity</th><th>Super Admin</th><th>HR Manager</th><th>IT / Dev Team</th><th>Finance / Accounts</th><th>Employees</th></tr></thead>
+    <tbody>
+      <tr><td>Define leave policies &amp; quotas</td><td>A</td><td>R</td><td>I</td><td>C</td><td>I</td></tr>
+      <tr><td>Configure salary structures per employee</td><td>R, A</td><td>C</td><td>I</td><td>C</td><td>I</td></tr>
+      <tr><td>Validate payroll calculation formulas</td><td>A</td><td>R</td><td>R</td><td>R</td><td>I</td></tr>
+      <tr><td>Run parallel payroll (manual + system) for 1 month</td><td>A</td><td>R</td><td>C</td><td>R</td><td>I</td></tr>
+      <tr><td>Approve monthly payroll for disbursement</td><td>R, A</td><td>C</td><td>I</td><td>C</td><td>I</td></tr>
+      <tr><td>Set up email/SMTP for payslip dispatch</td><td>A</td><td>I</td><td>R</td><td>I</td><td>I</td></tr>
+      <tr><td>Resolve payroll discrepancies reported by employees</td><td>A</td><td>R</td><td>C</td><td>R</td><td>C</td></tr>
+    </tbody>
+  </table>
+
+  <h2>31.3 Phase 3: Recruitment &amp; Performance</h2>
+  <table>
+    <thead><tr><th>Activity</th><th>Super Admin</th><th>HR Manager</th><th>IT / Dev Team</th><th>Department Heads</th><th>Employees</th></tr></thead>
+    <tbody>
+      <tr><td>Create job requisitions</td><td>A</td><td>R</td><td>I</td><td>R</td><td>I</td></tr>
+      <tr><td>Set up Google Form → HRMS integration</td><td>A</td><td>C</td><td>R</td><td>I</td><td>I</td></tr>
+      <tr><td>Define performance scoring weights</td><td>R, A</td><td>C</td><td>I</td><td>C</td><td>I</td></tr>
+      <tr><td>Review leaderboard &amp; nominate Employee of Month</td><td>R, A</td><td>C</td><td>I</td><td>C</td><td>I</td></tr>
+      <tr><td>Generate annual increment recommendations</td><td>A</td><td>R</td><td>I</td><td>C</td><td>I</td></tr>
+    </tbody>
+  </table>
+
+  <h2>31.4 Phase 4: Governance &amp; Analytics</h2>
+  <table>
+    <thead><tr><th>Activity</th><th>Super Admin</th><th>HR Manager</th><th>IT / Dev Team</th><th>Finance / Accounts</th><th>External Auditors</th></tr></thead>
+    <tbody>
+      <tr><td>Configure expense categories &amp; receipt policies</td><td>R, A</td><td>C</td><td>I</td><td>R</td><td>I</td></tr>
+      <tr><td>Monthly P&amp;L report generation</td><td>A</td><td>I</td><td>I</td><td>R</td><td>C</td></tr>
+      <tr><td>Audit log review (quarterly)</td><td>R, A</td><td>C</td><td>R</td><td>I</td><td>R</td></tr>
+      <tr><td>Data retention policy enforcement</td><td>A</td><td>I</td><td>R</td><td>I</td><td>C</td></tr>
+      <tr><td>Security penetration testing (annual)</td><td>A</td><td>I</td><td>R</td><td>I</td><td>R</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════ CHANGE MANAGEMENT ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 32: Change Management &amp; Training Plan</h1>
+  </div>
+
+  <h2>32.1 Change Management Strategy</h2>
+  <p>Transitioning from manual/spreadsheet-based HR processes to a digital HRMS requires structured change management to ensure adoption and minimize disruption.</p>
+
+  <h3>32.1.1 Stakeholder Impact Assessment</h3>
+  <table>
+    <thead><tr><th>Stakeholder Group</th><th>Current Process</th><th>New Process</th><th>Impact Level</th><th>Expected Resistance</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Super Admin / Owner</strong></td><td>Manual salary calculation in Excel, WhatsApp-based approvals</td><td>One-click payroll, digital approval workflow, real-time dashboards</td><td><span class="badge badge-green">Positive</span></td><td>Low — direct beneficiary</td><td>Early involvement in requirements. System configured to match their workflow.</td></tr>
+      <tr><td><strong>HR Manager</strong></td><td>Paper forms for leave, manual attendance tracking, phone-based coordination</td><td>Digital leave approvals, automated attendance, centralized employee records</td><td><span class="badge badge-green">Positive</span></td><td>Medium — learning curve for first 2 weeks</td><td>Hands-on training with real data. Dedicated "HR Power User" certification. First 2 weeks: buddy system with IT support.</td></tr>
+      <tr><td><strong>Department Heads (Sub-Admins)</strong></td><td>No visibility into team attendance. Rely on HR for leave status.</td><td>Department dashboard with real-time attendance, leave calendar, team reports</td><td><span class="badge badge-green">Positive</span></td><td>Low — information access upgrade</td><td>15-minute demo showing their specific dashboard. Read-only access initially, full Sub-Admin after training.</td></tr>
+      <tr><td><strong>Trainers / Faculty</strong></td><td>Sign attendance register, verbal leave requests, no payslip access</td><td>Web clock-in, digital leave application, ESS portal for payslip/profile</td><td><span class="badge badge-amber">Moderate</span></td><td>Medium — technology comfort varies</td><td>Step-by-step visual guide (screenshots). WhatsApp support group for first month. Leaderboard gamification creates positive pull.</td></tr>
+      <tr><td><strong>Front Office / Admin Staff</strong></td><td>Minimal HR system interaction</td><td>Clock-in via web, view own attendance</td><td><span class="badge badge-blue">Low</span></td><td>Low</td><td>5-minute walkthrough during team meeting.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>32.1.2 Communication Plan</h3>
+  <table>
+    <thead><tr><th>Timing</th><th>Audience</th><th>Channel</th><th>Message</th><th>Responsible</th></tr></thead>
+    <tbody>
+      <tr><td>2 weeks before Phase 1 launch</td><td>All Staff</td><td>All-hands meeting + WhatsApp group</td><td>"We're launching a new HRMS to make attendance, leave, and salary tracking easier for everyone. Training dates coming soon."</td><td>Super Admin</td></tr>
+      <tr><td>1 week before launch</td><td>HR Team</td><td>In-person training session (2 hours)</td><td>Hands-on: Employee CRUD, attendance dashboard, report generation. Practice with test data.</td><td>IT Lead</td></tr>
+      <tr><td>1 week before launch</td><td>All Staff</td><td>WhatsApp + printed poster in office</td><td>"How to clock in: Step 1: Open browser → Step 2: Go to hrms.ambrits.com → Step 3: Login → Step 4: Tap Clock In." Visual guide with screenshots.</td><td>HR Manager</td></tr>
+      <tr><td>Launch day</td><td>All Staff</td><td>In-person (5 min per department)</td><td>Live demo: clock in now on your phone. Verify your name appears on dashboard.</td><td>HR Manager + IT</td></tr>
+      <tr><td>Week 1 post-launch</td><td>All Staff</td><td>WhatsApp</td><td>Daily tip: "Did you know? You can view your attendance history by tapping 'My Attendance' in the menu."</td><td>HR Manager</td></tr>
+      <tr><td>Week 2 post-launch</td><td>Super Admin + HR</td><td>Review meeting (30 min)</td><td>Review adoption metrics: % staff who clocked in digitally, common issues, feedback themes.</td><td>IT Lead</td></tr>
+      <tr><td>Month 1 post-launch</td><td>All Staff</td><td>All-hands</td><td>Celebrate: "100% digital attendance achieved! Here are our first leaderboard results." Recognize top performers.</td><td>Super Admin</td></tr>
+    </tbody>
+  </table>
+
+  <h2>32.2 Training Plan</h2>
+
+  <h3>32.2.1 Training Schedule by Role</h3>
+  <table>
+    <thead><tr><th>Training Module</th><th>Target Audience</th><th>Duration</th><th>Format</th><th>Content Coverage</th><th>Phase</th></tr></thead>
+    <tbody>
+      <tr><td><strong>TM-01: HRMS Overview</strong></td><td>All Staff</td><td>30 minutes</td><td>All-hands presentation + live demo</td><td>System purpose, login, navigation, personal dashboard, ESS features, whom to contact for help</td><td>Phase 1</td></tr>
+      <tr><td><strong>TM-02: Web Clock-In/Out</strong></td><td>All Staff</td><td>15 minutes</td><td>Department-wise hands-on</td><td>Open browser, navigate to URL, login, clock in, verify GPS prompt, clock out, view history, raise dispute</td><td>Phase 1</td></tr>
+      <tr><td><strong>TM-03: Employee Management</strong></td><td>HR Team (2-3 people)</td><td>2 hours</td><td>Hands-on workshop with test data</td><td>Add employee, edit profile, upload documents, search/filter, bulk import CSV, assign department, change status, archive/terminate</td><td>Phase 1</td></tr>
+      <tr><td><strong>TM-04: Attendance Admin</strong></td><td>HR Team</td><td>1 hour</td><td>Hands-on workshop</td><td>Dashboard reading, manual override, generate reports, export, configure shifts/grace periods, resolve disputes</td><td>Phase 1</td></tr>
+      <tr><td><strong>TM-05: Leave Application</strong></td><td>All Staff</td><td>15 minutes</td><td>Step-by-step visual guide (WhatsApp PDF)</td><td>Apply for leave, check balance, track request status, cancel pending request</td><td>Phase 2</td></tr>
+      <tr><td><strong>TM-06: Leave Admin</strong></td><td>HR Team</td><td>45 minutes</td><td>Hands-on workshop</td><td>Approve/reject flow, sandwich rule explanation, leave calendar, quota management, reporting</td><td>Phase 2</td></tr>
+      <tr><td><strong>TM-07: Payroll Operations</strong></td><td>Super Admin + Finance</td><td>2 hours</td><td>Hands-on with parallel run</td><td>Configure salary, run payroll, review draft, approve, mark paid, email payslips, handle discrepancies, void and re-run</td><td>Phase 2</td></tr>
+      <tr><td><strong>TM-08: ESS Portal</strong></td><td>All Staff</td><td>15 minutes</td><td>Video tutorial + WhatsApp guide</td><td>View profile, download payslip, view attendance, apply leave, request correction, view assigned assets</td><td>Phase 2</td></tr>
+      <tr><td><strong>TM-09: Recruitment Pipeline</strong></td><td>HR Team</td><td>1 hour</td><td>Hands-on workshop</td><td>Create requisition, Google Form setup, candidate Kanban board, WhatsApp contact, move through stages, generate offer</td><td>Phase 3</td></tr>
+      <tr><td><strong>TM-10: Asset Management</strong></td><td>HR Team</td><td>45 minutes</td><td>Hands-on workshop</td><td>Register assets, assign to employee, track returns, process lost-asset penalty, exit clearance checklist</td><td>Phase 3</td></tr>
+      <tr><td><strong>TM-11: Expense Tracking &amp; P&amp;L</strong></td><td>Super Admin + Finance</td><td>1 hour</td><td>Hands-on workshop</td><td>Record expenses, attach receipts, categorize, view P&amp;L report, export financial summaries</td><td>Phase 4</td></tr>
+    </tbody>
+  </table>
+
+  <h3>32.2.2 Training Materials to Prepare</h3>
+  <ul>
+    <li><strong>Quick Reference Cards</strong>: Laminated A5 cards for each role — "How to Clock In" (all staff), "How to Approve Leave" (HR), "How to Run Payroll" (Super Admin)</li>
+    <li><strong>Video Tutorials</strong>: 3-5 minute screen recordings for each major workflow. Hosted on private YouTube playlist. QR code on office notice board.</li>
+    <li><strong>WhatsApp Visual Guide</strong>: PDF with annotated screenshots showing step-by-step flows. Shared via staff WhatsApp group.</li>
+    <li><strong>FAQ Document</strong>: Top 20 expected questions with answers. Updated weekly during first month based on actual queries.</li>
+    <li><strong>Sandbox Environment</strong>: Test instance with sample data where trainees can practice without affecting production.</li>
+  </ul>
+
+  <h2>32.3 Success Metrics for Adoption</h2>
+  <table>
+    <thead><tr><th>Metric</th><th>Target (Week 1)</th><th>Target (Month 1)</th><th>Target (Month 3)</th><th>Measurement Method</th></tr></thead>
+    <tbody>
+      <tr><td>% of staff using web clock-in daily</td><td>60%</td><td>90%</td><td>98%</td><td>Attendance records with Source = "Web" ÷ Total Active Employees</td></tr>
+      <tr><td>% of leave requests submitted digitally</td><td>40%</td><td>85%</td><td>95%</td><td>System leave requests ÷ (System + manual/verbal requests)</td></tr>
+      <tr><td>Time to process payroll (hours)</td><td>8 hrs (parallel run)</td><td>2 hrs</td><td>45 min</td><td>Time from "Run Payroll" to "Approved" status</td></tr>
+      <tr><td>HR support tickets per week</td><td>15-20</td><td>5-8</td><td>2-3</td><td>WhatsApp support group message count</td></tr>
+      <tr><td>Employee satisfaction with HRMS</td><td>—</td><td>3.5/5</td><td>4.0/5</td><td>Anonymous survey via Google Forms (quarterly)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════ GLOSSARY ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 33: Glossary of Terms</h1>
+  </div>
+
+  <h2>33.1 Business Terms</h2>
+  <table>
+    <thead><tr><th>Term</th><th>Definition</th></tr></thead>
+    <tbody>
+      <tr><td><strong>HRMS</strong></td><td>Human Resource Management System — the complete software solution described in this PRD.</td></tr>
+      <tr><td><strong>ESS</strong></td><td>Employee Self-Service — a web portal where employees can view their own profile, attendance, payslips, leave balance, and submit requests without contacting HR.</td></tr>
+      <tr><td><strong>LOP</strong></td><td>Loss of Pay — salary deduction for each unpaid absence day. Formula: Base Salary ÷ 26 working days × number of unpaid absent days.</td></tr>
+      <tr><td><strong>Comp-Off</strong></td><td>Compensatory Off — a paid leave day earned by employees who work on a Sunday or public holiday. Can be availed within 30 days of earning.</td></tr>
+      <tr><td><strong>Weekend Sandwich Rule</strong></td><td>Policy: If an employee takes leave on Friday and Monday, the intervening Saturday and Sunday are also counted as leave days, preventing exploitation of weekend gaps.</td></tr>
+      <tr><td><strong>Grace Period</strong></td><td>Time buffer (default: 15 minutes) after shift start before an employee is marked as "Late." Configurable per department.</td></tr>
+      <tr><td><strong>0-Leave Bonus</strong></td><td>Monthly bonus of Rs. 2,500 awarded to employees who take zero leaves and have zero unpaid absences in a calendar month. Incentivizes perfect attendance.</td></tr>
+      <tr><td><strong>Sp (Performance Score)</strong></td><td>Objective composite score: Attendance Rate (40%) + Punctuality (25%) + Leave Discipline (20%) + Tenure Loyalty (15%). Range: 0–100. Used for leaderboard ranking and increment recommendations.</td></tr>
+      <tr><td><strong>PIP</strong></td><td>Performance Improvement Plan — formal remediation plan for employees scoring below 65 on Sp. Duration: 90 days with bi-weekly check-ins.</td></tr>
+      <tr><td><strong>ATS</strong></td><td>Applicant Tracking System — the recruitment pipeline module for managing job requisitions, candidate applications, interviews, and offers.</td></tr>
+      <tr><td><strong>RBAC</strong></td><td>Role-Based Access Control — security model where system permissions are assigned to roles (Super Admin, HR Manager, Sub-Admin, Employee) rather than individual users.</td></tr>
+      <tr><td><strong>UAT</strong></td><td>User Acceptance Testing — final testing phase where end users (HR team, Super Admin) verify the system meets business requirements before production launch.</td></tr>
+      <tr><td><strong>P&amp;L</strong></td><td>Profit and Loss — financial summary report showing institute income minus operational expenses for a given period.</td></tr>
+      <tr><td><strong>Notice Period</strong></td><td>Mandatory 60-day (2-month) period between resignation submission and last working day. System enforces by locking exit date to resignation date + 60 days.</td></tr>
+      <tr><td><strong>CNIC</strong></td><td>Computerized National Identity Card — 13-digit Pakistani national ID number. Used as unique identifier for employees. Format: XXXXX-XXXXXXX-X.</td></tr>
+      <tr><td><strong>Disbursement Batch</strong></td><td>Payroll is processed in two batches: 1st of month (full-time staff) and 11th of month (part-time, contractual). Each batch has its own payroll run and approval cycle.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>33.2 Technical Terms</h2>
+  <table>
+    <thead><tr><th>Term</th><th>Definition</th></tr></thead>
+    <tbody>
+      <tr><td><strong>PWA</strong></td><td>Progressive Web Application — web app that can be installed on mobile home screen, works offline, and sends push notifications. Eliminates need for App Store/Play Store deployment.</td></tr>
+      <tr><td><strong>Firestore</strong></td><td>Google Cloud's NoSQL document database. Currently used by the existing Attendance App. Candidate for HRMS backend (alternative: Supabase/PostgreSQL).</td></tr>
+      <tr><td><strong>Cloud Functions</strong></td><td>Serverless compute platform (Firebase/GCP). Runs backend logic (webhooks, scheduled jobs, notifications) without managing servers. Billed per invocation.</td></tr>
+      <tr><td><strong>Webhook</strong></td><td>HTTP callback: external system (e.g., Hikvision biometric device) sends data to our server endpoint when an event occurs (e.g., fingerprint scan).</td></tr>
+      <tr><td><strong>Adapter Pattern</strong></td><td>Software design pattern where all external service calls go through an abstract interface. Allows swapping Firebase for Supabase by changing only the adapter implementation, not business logic.</td></tr>
+      <tr><td><strong>RLS</strong></td><td>Row-Level Security — database feature (Supabase/PostgreSQL) that restricts which rows a user can read/write based on their role. Enforces data isolation at the database level.</td></tr>
+      <tr><td><strong>JWT</strong></td><td>JSON Web Token — industry-standard token format for authentication. Encodes user ID and role. Validated on every API request. Expires after configurable duration (default: 24 hours).</td></tr>
+      <tr><td><strong>Service Worker</strong></td><td>Browser background script that enables offline functionality, caching, and push notifications for PWA.</td></tr>
+      <tr><td><strong>SMTP</strong></td><td>Simple Mail Transfer Protocol — used for automated email dispatch (payslips, notifications). Configured with institute's email provider credentials.</td></tr>
+      <tr><td><strong>Geofencing</strong></td><td>Virtual geographic boundary. Clock-in validated only if GPS coordinates fall within a configured radius (200m) of institute location.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ═══════════ STAKEHOLDER SIGN-OFF ═══════════ -->
+
+<div class="section-block">
+  <div class="section-header">
+    <h1 class="section-title">Module 34: Stakeholder Approval &amp; Sign-Off</h1>
+  </div>
+
+  <h2>34.1 Document Approval Record</h2>
+  <p>This Product Requirements Document has been reviewed and approved by the following stakeholders. Their signatures below confirm agreement with the scope, requirements, phasing, and priorities described herein.</p>
+  <table>
+    <thead><tr><th>Role</th><th>Name</th><th>Date</th><th>Signature</th><th>Comments</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Project Sponsor / Owner</strong></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td><strong>Super Admin / System Owner</strong></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td><strong>HR Head</strong></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td><strong>IT / Development Lead</strong></td><td></td><td></td><td></td><td></td></tr>
+      <tr><td><strong>Finance / Accounts Head</strong></td><td></td><td></td><td></td><td></td></tr>
+    </tbody>
+  </table>
+
+  <h2>34.2 Document Version History</h2>
+  <table>
+    <thead><tr><th>Version</th><th>Date</th><th>Author</th><th>Changes</th></tr></thead>
+    <tbody>
+      <tr><td>v1.0</td><td>August 2026</td><td>System Architect</td><td>Initial draft with core modules (Attendance, Directory, Leave)</td></tr>
+      <tr><td>v2.0</td><td>August 2026</td><td>System Architect</td><td>Added Payroll, ATS, Asset Management, Performance modules</td></tr>
+      <tr><td>v3.0</td><td>August 2026</td><td>System Architect</td><td>Added Expense Management, ESS, Biometric Integration</td></tr>
+      <tr><td>v4.0</td><td>September 2026</td><td>System Architect</td><td>Comprehensive expansion: User Stories, Risk Matrix, RACI, Training Plan</td></tr>
+      <tr><td>v5.0</td><td>September 2026</td><td>System Architect</td><td>Removed code artifacts (TypeScript, SQL, REST contracts). Replaced with Data Dictionary, Change Management, and Glossary. All figures standardized to PKR.</td></tr>
+      <tr><td>v5.5</td><td>September 2026</td><td>System Architect</td><td>Final review. Portrait A4 layout. Continuous-flow pagination. 30+ pages verified.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>34.3 Distribution List</h2>
+  <table>
+    <thead><tr><th>Recipient</th><th>Role</th><th>Format</th><th>Access Level</th></tr></thead>
+    <tbody>
+      <tr><td>Institute Owner</td><td>Project Sponsor</td><td>PDF (printed + digital)</td><td>Full document</td></tr>
+      <tr><td>Super Admin</td><td>System Owner</td><td>PDF + HTML source</td><td>Full document + edit access to requirements</td></tr>
+      <tr><td>HR Manager</td><td>Primary User</td><td>PDF</td><td>Full document</td></tr>
+      <tr><td>Development Team</td><td>Implementers</td><td>HTML source + schemas repo</td><td>Full document + separate Technical Design Document</td></tr>
+      <tr><td>Department Heads</td><td>Sub-Admins</td><td>PDF (executive summary only)</td><td>Modules 1-3, relevant department sections</td></tr>
+      <tr><td>External Auditors</td><td>Compliance Review</td><td>PDF (on request)</td><td>Modules 30, 33 (Risk, Compliance) only</td></tr>
+    </tbody>
+  </table>
+
+  <div style="margin-top: 35px; padding: 20px; background: #f0f9ff; border: 2px solid #0284c7; border-radius: 8px; text-align: center;">
+    <p style="font-size: 10pt; font-weight: 700; color: #0369a1; margin: 0 0 8px 0;">END OF DOCUMENT</p>
+    <p style="font-size: 8.5pt; color: #64748b; margin: 0;">Ambrits HRMS &bull; Master Product Requirements Document v5.5 &bull; September 2026</p>
+    <p style="font-size: 8pt; color: #94a3b8; margin: 4px 0 0 0;">This document is confidential and proprietary to Ambrits IELTS &amp; PTE Training Institute.</p>
+    <p style="font-size: 8pt; color: #94a3b8; margin: 2px 0 0 0;">Unauthorized distribution or reproduction is prohibited.</p>
+  </div>
+</div>
+
+
+</body></html>

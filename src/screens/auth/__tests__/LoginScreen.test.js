@@ -35,7 +35,7 @@ describe('LoginScreen', () => {
 
     // Find email and password inputs
     const inputs = root.findAllByType(TextInput);
-    const emailInput = inputs.find(i => i.props.placeholder === 'you@example.com');
+    const emailInput = inputs.find(i => i.props.placeholder?.includes('you@example.com'));
     const passwordInput = inputs.find(i => i.props.placeholder === '••••••••');
 
     // Change text values
@@ -84,7 +84,7 @@ describe('LoginScreen', () => {
     const root = component.root;
 
     const inputs = root.findAllByType(TextInput);
-    const emailInput = inputs.find(i => i.props.placeholder === 'you@example.com');
+    const emailInput = inputs.find(i => i.props.placeholder?.includes('you@example.com'));
     const passwordInput = inputs.find(i => i.props.placeholder === '••••••••');
 
     act(() => {

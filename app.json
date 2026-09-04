@@ -19,17 +19,9 @@
         "aps-environment": "production"
       },
       "infoPlist": {
-        "NSBluetoothAlwaysUsageDescription": "Attendance App uses Bluetooth to detect the office beacon and automatically record your attendance.",
-        "NSBluetoothPeripheralUsageDescription": "Attendance App needs Bluetooth to broadcast the attendance beacon (admin only).",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Attendance App needs location access to scan for the nearby office beacon and mark attendance in the background.",
-        "NSLocationAlwaysUsageDescription": "Attendance App needs always-on location to detect the office beacon even when the app is in the background.",
-        "NSLocationWhenInUseUsageDescription": "Attendance App uses your location to detect the nearby office beacon.",
         "NSPhotoLibraryUsageDescription": "Attendance App needs access to your photo library to let you select and share reports.",
         "NSPhotoLibraryAddUsageDescription": "Attendance App needs access to save generated attendance reports to your photo library.",
         "UIBackgroundModes": [
-          "bluetooth-central",
-          "bluetooth-peripheral",
-          "location",
           "fetch",
           "remote-notification"
         ],
@@ -88,9 +80,6 @@
         "react-native-permissions",
         {
           "iosPermissions": [
-            "Bluetooth",
-            "LocationAlways",
-            "LocationWhenInUse",
             "Notifications"
           ]
         }

@@ -1,510 +1,351 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
+import { collection, getDocs, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import ChatService from '../../services/ChatService';
-import AttendanceService from '../../services/AttendanceService';
 import { firestore } from '../../config/firebase';
-import { COLLECTIONS } from '../../config/constants';
 import { toast } from '../../components/Toast';
+import EmployeeHeader from '../../components/EmployeeHeader';
+import './ConversationsScreen.css';
 
-const AVATAR_COLORS = [
-  '#2563EB', '#7C3AED', '#059669', '#D97706',
-  '#DC2626', '#0284C7', '#DB2777', '#65A30D',
-];
-const avatarColor = (name = '') => AVATAR_COLORS[(name.charCodeAt(0) || 0) % AVATAR_COLORS.length];
+const getMillis = (ts) => {
+  if (!ts) return 0;
+  if (typeof ts.toMillis === 'function') return ts.toMillis();
+  if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  if (ts instanceof Date) return ts.getTime();
+  const parsed = new Date(ts).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
 
-function fmtTime(ts) {
-  if (!ts) return '';
+const getInitials = name => (name || '?').split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+const AVATAR_COLORS = ['#2563EB', '#7C3AED', '#059669', '#D97706', '#0284C7'];
+const avatarColor = name => AVATAR_COLORS[(name?.charCodeAt(0) ?? 0) % AVATAR_COLORS.length];
+
+const formatTime = timestamp => {
+  if (!timestamp) return '';
   try {
-    const d = new Date(ts);
+    let date;
+    if (timestamp?.toDate && typeof timestamp.toDate === 'function') date = timestamp.toDate();
+    else if (timestamp?.seconds !== undefined) date = new Date(timestamp.seconds * 1000);
+    else date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return '';
     const now = new Date();
-    const diff = now - d;
-    if (diff < 60000)  return 'now';
-    if (diff < 3600000) return `${Math.floor(diff / 60000)}m`;
-    if (diff < 86400000) {
-      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
-    }
-    const day = String(d.getDate()).padStart(2, '0');
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    return `${day}-${month}-${d.getFullYear()}`;
+    const diffDays = Math.floor((now - date) / 86400000);
+    if (diffDays === 0) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return date.toLocaleDateString([], { weekday: 'short' });
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
   } catch { return ''; }
-}
+};
 
 export default function ConversationsScreen() {
-  const { profile } = useAuth();
-  const navigate    = useNavigate();
-  const isAdmin     = profile?.role === 'admin';
+  const navigate = useNavigate();
+  const { user, profile, isAdmin } = useAuth();
 
-  const [inboxItems,    setInboxItems]    = useState([]);
-  const [loading,        setLoading]        = useState(true);
-  const [users,          setUsers]          = useState([]);
-  const [showNew,        setShowNew]        = useState(false);
-  const [creating,       setCreating]       = useState(false);
-  const [searchUser,     setSearchUser]     = useState('');
-  const [searchConv,     setSearchConv]     = useState('');
-  const [attendance,     setAttendance]     = useState({});
+  const [employees, setEmployees] = useState([]);
+  const [conversations, setConversations] = useState([]);
+  const [broadcastConv, setBroadcastConv] = useState(null);
+  const [adminProfile, setAdminProfile] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showNewChat, setShowNewChat] = useState(false);
+  const [broadcastUnread, setBroadcastUnread] = useState(0);
+  const [groups, setGroups] = useState([]);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [selectedTargetRole, setSelectedTargetRole] = useState('all');
+  const [customDept, setCustomDept] = useState('');
+  const [departments, setDepartments] = useState([]);
+  const [deptLoading, setDeptLoading] = useState(false);
 
-  // Group creation/management state
-  const [showGroupModal, setShowGroupModal] = useState(false);
-  const [groupName, setGroupName]           = useState('');
-  const [selectedMembers, setSelectedMembers] = useState([]);
-  const [editingGroupId, setEditingGroupId]   = useState(null);
-  const [groupSearch, setGroupSearch]         = useState('');
-
-  // Subscribe to today's attendance for status dots
   useEffect(() => {
-    return AttendanceService.subscribeToTodayAll((recs) => {
-      const map = {};
-      recs.forEach((r) => { map[r.userId || r.employeeId] = r; });
-      setAttendance(map);
-    });
+    const subs = [];
+    subs.push(ChatService.subscribeBroadcast(setBroadcastConv));
+    ChatService.ensureBroadcast().catch(console.error);
+    if (!isAdmin && user?.uid) {
+      subs.push(ChatService.subscribeBroadcastUnread(user.uid, count => setBroadcastUnread(count || 0)));
+    }
+    const userRole = isAdmin ? 'admin' : (profile?.role || 'employee');
+    const userDept = isAdmin ? null : (profile?.department || null);
+    subs.push(ChatService.subscribeGroups(userRole, userDept, grps => setGroups(grps.filter(g => g.type === 'group'))));
+    if (isAdmin) {
+      subs.push(onSnapshot(query(collection(firestore, 'users'), where('role', '==', 'employee')), snap => setEmployees(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => setEmployees([])));
+    } else {
+      ChatService.getAdminProfile().then(ap => { if (ap) setAdminProfile(ap); }).catch(() => {});
+      if (user?.uid) subs.push(ChatService.subscribeConversations(user.uid, convs => { setConversations(convs); setLoading(false); }));
+    }
+    const timer = setTimeout(() => setLoading(false), 3000);
+    return () => { clearTimeout(timer); subs.forEach(u => u && u()); };
+  }, [user?.uid, isAdmin, profile]);
+
+  useEffect(() => {
+    if (!isAdmin || employees.length === 0 || !user?.uid) return;
+    const convIds = employees.map(emp => ChatService.getConversationId(user.uid, emp.id));
+    return ChatService.subscribeConversationsByIds(convIds, convs => { setConversations(convs); setLoading(false); });
+  }, [isAdmin, employees, user?.uid]);
+
+  const convMap = useMemo(() => {
+    const m = {};
+    conversations.forEach(c => { m[c.id] = c; });
+    return m;
+  }, [conversations]);
+
+  const adminItems = useMemo(() => {
+    if (!isAdmin) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return employees.map(emp => {
+      const convId = ChatService.getConversationId(user.uid, emp.id);
+      return { emp, conv: convMap[convId] || null, convId };
+    }).filter(({ emp, conv }) => {
+      if (!q) return true;
+      return (emp.name?.toLowerCase()?.includes(q)) || (conv?.lastMessage?.toLowerCase()?.includes(q));
+    }).sort((a, b) => getMillis(b.conv?.lastMessageTime) - getMillis(a.conv?.lastMessageTime));
+  }, [employees, convMap, user.uid, isAdmin, searchQuery]);
+
+  const employeeItems = useMemo(() => {
+    if (isAdmin) return [];
+    const q = searchQuery.trim().toLowerCase();
+    const targetAdmin = adminProfile || {
+      id: 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2',
+      name: 'Ambrits Admin',
+      role: 'admin',
+      email: 'ambritstrainninginstitute@gmail.com',
+    };
+
+    const convId = ChatService.getConversationId(user?.uid, targetAdmin.id);
+    const existingConv = convMap[convId] || conversations.find(c => c.type === 'direct' && c.participants?.includes(targetAdmin.id)) || null;
+
+    if (q && !targetAdmin.name.toLowerCase().includes(q) && !(existingConv?.lastMessage?.toLowerCase()?.includes(q))) {
+      return [];
+    }
+
+    return [{ conv: existingConv, other: targetAdmin }];
+  }, [conversations, adminProfile, user?.uid, isAdmin, searchQuery, convMap]);
+
+
+  const openCreateGroup = useCallback(async () => {
+    setShowCreateGroup(true);
+    setDeptLoading(true);
+    try {
+      const deptSnap = await getDocs(collection(firestore, 'departments'));
+      const deptNames = deptSnap.docs.map(d => d.data().name).sort();
+      const empSnap = await getDocs(query(collection(firestore, 'users'), where('role', '!=', 'admin')));
+      const empList = empSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const deptMap = {};
+      deptNames.forEach(name => { deptMap[name] = { name, count: 0, employees: [] }; });
+      empList.forEach(emp => { const dept = (emp.department || '').trim(); if (dept && deptMap[dept]) { deptMap[dept].count++; deptMap[dept].employees.push(emp); } });
+      setDepartments(Object.values(deptMap));
+    } catch (e) { console.error(e); }
+    finally { setDeptLoading(false); }
   }, []);
 
-  // Subscribe to user inbox (direct chats + announcement groups)
-  useEffect(() => {
-    if (!profile?.id) return;
-    const unsub = ChatService.subscribeToInbox(profile.id, (data) => {
-      setInboxItems(data);
-      setLoading(false);
-    });
-    return unsub;
-  }, [profile?.id]);
-
-  const loadUsers = async () => {
+  const handleCreateGroup = useCallback(async () => {
+    const name = newGroupName.trim();
+    if (!name) return;
     try {
-      const snap = await getDocs(collection(firestore, COLLECTIONS.USERS));
-      const allUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-      // Enforce constraint: Admin sees employees, Employee sees admins only.
-      if (isAdmin) {
-        setUsers(allUsers.filter((u) => u.id !== profile?.id && u.role !== 'admin'));
-      } else {
-        setUsers(allUsers.filter((u) => u.id !== profile?.id && u.role === 'admin'));
+      let allowedRoles = ['employee', 'counselor', 'trainer', 'marketer'];
+      let allowedDepartments = null;
+      if (selectedTargetRole === 'custom_dept') {
+        if (!customDept) { toast.error('Select a department.'); return; }
+        allowedDepartments = [customDept];
+      } else if (selectedTargetRole !== 'all') {
+        allowedRoles = [selectedTargetRole];
       }
-      setShowNew(true);
-    } catch (err) {
-      toast.error('Failed to load users.');
-    }
+      const groupId = await ChatService.createGroup(name, allowedRoles, user.uid, allowedDepartments);
+      setShowCreateGroup(false); setNewGroupName(''); setCustomDept(''); setSelectedTargetRole('all');
+      navigate(`/chat/${groupId}`);
+    } catch { toast.error('Failed to create group'); }
+  }, [newGroupName, selectedTargetRole, customDept, user.uid, navigate]);
+
+  const openBroadcast = () => navigate('/chat/broadcast');
+
+  const openDirectChat = (targetProfile) => {
+    const convId = ChatService.getConversationId(user.uid, targetProfile.id);
+    navigate(`/chat/${convId}`, { state: { recipient: targetProfile } });
+    ChatService.ensureConversation(
+      { id: user.uid, name: profile?.name || 'User', role: profile?.role || 'employee', employeeId: profile?.employeeId || null },
+      { id: targetProfile.id, name: targetProfile.name || 'Ambrits Admin', role: targetProfile.role || 'admin', employeeId: targetProfile.employeeId || null }
+    ).catch(console.error);
   };
 
-  const startConversation = async (otherUser) => {
-    setCreating(true);
-    try {
-      const chatId = ChatService.getChatId(profile.id, otherUser.id);
-      // Initiate inbox entry for both
-      await ChatService.sendDirectMessage({
-        chatId,
-        senderId: profile.id,
-        senderName: profile.name,
-        senderRole: profile.role,
-        type: 'text',
-        content: 'Conversation started',
-        recipientId: otherUser.id,
-        recipientName: otherUser.name,
-      });
-      navigate(`/chat/${chatId}`);
-    } catch (err) {
-      toast.error('Failed to open chat.');
-    } finally {
-      setCreating(false);
-      setShowNew(false);
-    }
-  };
-
-  const openGroupModal = async (group = null) => {
-    setGroupSearch('');
-    // Load users first to show list
-    const snap = await getDocs(collection(firestore, COLLECTIONS.USERS));
-    const allUsers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-    // Only employees can be members of announcement groups
-    setUsers(allUsers.filter((u) => u.id !== profile?.id && u.role !== 'admin'));
-
-    if (group) {
-      setEditingGroupId(group.id);
-      setGroupName(group.groupName || '');
-      // Load current members from Firestore
-      const groupDoc = await getDoc(doc(firestore, 'announcementGroups', group.id));
-      if (groupDoc.exists()) {
-        setSelectedMembers(groupDoc.data().members || []);
-      }
-    } else {
-      setEditingGroupId(null);
-      setGroupName('');
-      setSelectedMembers([]);
-    }
-    setShowGroupModal(true);
-  };
-
-  const handleSaveGroup = async () => {
-    if (!groupName.trim()) {
-      toast.error('Group name is required.');
-      return;
-    }
-    if (selectedMembers.length === 0) {
-      toast.error('Select at least one member.');
-      return;
-    }
-
-    setCreating(true);
-    try {
-      if (editingGroupId) {
-        await ChatService.updateAnnouncementGroup(editingGroupId, groupName.trim(), selectedMembers);
-        toast.success('Group updated successfully.');
-      } else {
-        await ChatService.createAnnouncementGroup(groupName.trim(), profile.id, selectedMembers);
-        toast.success('Group created successfully.');
-      }
-      setShowGroupModal(false);
-    } catch (err) {
-      toast.error('Failed to save group.');
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const handleDeleteGroup = async (groupId) => {
-    if (!window.confirm('Are you sure you want to delete this announcement group?')) return;
-    try {
-      await ChatService.deleteAnnouncementGroup(groupId);
-      toast.success('Group deleted.');
-      setShowGroupModal(false);
-    } catch (err) {
-      toast.error('Failed to delete group.');
-    }
-  };
-
-  const toggleMemberSelection = (uid) => {
-    if (selectedMembers.includes(uid)) {
-      setSelectedMembers(selectedMembers.filter((id) => id !== uid));
-    } else {
-      setSelectedMembers([...selectedMembers, uid]);
-    }
-  };
-
-  const filteredUsers = users.filter((u) => {
-    const s = searchUser.toLowerCase().trim();
-    return !s || 
-      u.name?.toLowerCase().includes(s) || 
-      u.role?.toLowerCase().includes(s) || 
-      u.department?.toLowerCase().includes(s);
-  });
-
-  const filteredGroupUsers = users.filter((u) => {
-    const s = groupSearch.toLowerCase().trim();
-    return !s || 
-      u.name?.toLowerCase().includes(s) || 
-      u.role?.toLowerCase().includes(s) || 
-      u.department?.toLowerCase().includes(s);
-  });
-
-  // Filter conversations by search
-  const filteredInbox = inboxItems.filter((item) => {
-    if (!searchConv.trim()) return true;
-    const name = item.isGroup ? item.groupName : item.otherUserName;
-    return name?.toLowerCase().includes(searchConv.toLowerCase());
-  });
 
   return (
-    <div className="page" style={{ background: 'var(--primary)' }}>
+    <div className="android-messages-screen" data-testid="conversations-screen">
+      {!isAdmin && <EmployeeHeader />}
+
       {/* Header */}
-      <div style={{ background: 'transparent', color: '#fff', padding: '16px 16px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <div style={{ fontSize: 13, opacity: 0.8, fontWeight: 600, letterSpacing: 0.5 }}>AMBRITS APP</div>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>Chat Hub</div>
-        </div>
+      <div className="messages-page-header">
+        <h1 className="messages-title">Messages</h1>
+        <p className="messages-subtitle">Your conversations</p>
         {isAdmin && (
-          <button
-            onClick={() => openGroupModal()}
-            style={{
-              background: 'rgba(255,255,255,0.2)',
-              color: '#fff',
-              border: 'none',
-              padding: '8px 14px',
-              borderRadius: 10,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6
-            }}
-          >
-            📢 New Group
-          </button>
+          <button className="messages-group-btn" data-testid="create-group-btn" onClick={openCreateGroup}>📢 Group</button>
         )}
       </div>
 
-      <div className="page-scroll" style={{ 
-        background: '#fff', 
-        borderTopLeftRadius: 40, 
-        borderTopRightRadius: 40,
-        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)',
-        minHeight: 'calc(100vh - 100px)',
-        position: 'relative',
-        paddingBottom: 80
-      }}>
+      <div className="messages-content">
         {/* Search */}
-        <div style={{ padding: '20px 16px 0' }}>
-          <input
-            className="input"
-            placeholder="🔍  Search chats & announcements..."
-            value={searchConv}
-            onChange={(e) => setSearchConv(e.target.value)}
-          />
+        <div className="messages-search-wrap">
+          <svg className="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="#94A3B8"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+          <input className="messages-search" data-testid="conversations-search-input" placeholder="Search messages..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
         </div>
 
-        {/* List of items */}
-        {loading ? (
-          <div style={{ textAlign: 'center', padding: 40 }}><span className="spinner spinner-dark" /></div>
-        ) : filteredInbox.length === 0 ? (
-          <div className="empty-state" style={{ paddingTop: 32 }}>
-            <div className="icon">💬</div>
-            <div className="title">{searchConv ? 'No matches' : 'No chats yet'}</div>
-            <div className="sub">{searchConv ? 'Try a different search.' : 'Start communicating with your team.'}</div>
+        {/* PINNED Section */}
+        <div className="messages-section-label">PINNED</div>
+        <div className="messages-conv-item pinned" data-testid="announcements-card" onClick={openBroadcast}>
+          <div className="conv-avatar broadcast">📢</div>
+          <div className="conv-info">
+            <div className="conv-name">Announcements</div>
+            <div className="conv-preview">{broadcastConv?.lastMessage || (isAdmin ? 'Broadcast to all' : 'Read-only announcements')}</div>
           </div>
-        ) : (
-          <div style={{ padding: '16px 16px 0' }}>
-            {filteredInbox.map((item) => {
-              if (item.isGroup) {
-                return (
-                  <GroupRow
-                    key={item.id}
-                    group={item}
-                    isAdmin={isAdmin}
-                    onClick={() => navigate(`/chat/${item.id}?group=true`)}
-                    onEdit={() => openGroupModal(item)}
-                  />
-                );
-              } else {
-                return (
-                  <ConvRow
-                    key={item.id}
-                    name={item.otherUserName || 'Unknown'}
-                    lastMessage={item.lastMessage}
-                    lastMessageTime={item.lastTimestamp}
-                    unreadCount={item.unread || 0}
-                    status={attendance[item.otherUserId]}
-                    onClick={() => navigate(`/chat/${item.id}`)}
-                  />
-                );
-              }
-            })}
+          <div className="conv-meta">
+            {broadcastConv?.lastMessageTime && <span className="conv-time">{formatTime(broadcastConv.lastMessageTime)}</span>}
+            {broadcastUnread > 0 && <span className="conv-badge">{broadcastUnread > 99 ? '99+' : broadcastUnread}</span>}
           </div>
-        )}
+        </div>
 
-        {/* Floating + New Chat button */}
-        <button onClick={loadUsers}
-          style={{
-            position: 'fixed', bottom: 80, right: 20,
-            width: 52, height: 52, borderRadius: '50%',
-            background: 'var(--primary)', color: '#fff',
-            border: 'none', fontSize: 26, fontWeight: 300,
-            cursor: 'pointer', boxShadow: '0 4px 16px rgba(0,74,173,0.35)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            zIndex: 50
-          }}>
-          +
-        </button>
-      </div>
+        {/* Groups */}
+        {groups.map(g => (
+          <div key={g.id} className="messages-conv-item group" data-testid={`group-item-${g.id}`} onClick={() => navigate(`/chat/${g.id}`)}>
+            <div className="conv-avatar group-avatar">👥</div>
+            <div className="conv-info">
+              <div className="conv-name">{g.name}</div>
+              <div className="conv-preview">{g.lastMessage || 'Group created'}</div>
+            </div>
+            <div className="conv-meta">
+              {isAdmin && (
+                <button className="conv-delete" data-testid={`delete-group-btn-${g.id}`} onClick={(e) => { e.stopPropagation(); if (window.confirm("Delete group?")) ChatService.deleteGroup(g.id); }}>🗑️</button>
+              )}
+            </div>
+          </div>
+        ))}
 
-      {/* New conversation modal */}
-      {showNew && (
-        <div className="modal-overlay modal-center" onClick={() => setShowNew(false)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '80vh', overflowY: 'auto' }}>
-            <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 14 }}>New Chat</h3>
-            <input
-              className="input"
-              placeholder="Search people..."
-              value={searchUser}
-              onChange={(e) => setSearchUser(e.target.value)}
-              style={{ marginBottom: 12 }}
-            />
-
-            {filteredUsers.map((u) => {
-              const initials = (u.name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
+        {/* DIRECT MESSAGES */}
+        <div className="messages-section-label">DIRECT MESSAGES</div>
+        {isAdmin ? (
+          adminItems.length === 0 ? (
+            <div className="messages-empty">No active chats</div>
+          ) : (
+            adminItems.map(({ emp, conv }) => {
+              const unread = conv?.unreadCount?.[user?.uid] || 0;
               return (
-                <div key={u.id}
-                  onClick={() => !creating && startConversation(u)}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, marginBottom: 6, border: '1px solid var(--border)', cursor: 'pointer' }}>
-                  <div style={{ width: 40, height: 40, borderRadius: '50%', background: avatarColor(u.name), color: '#fff', fontSize: 14, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                    {initials}
+                <div key={emp.id} className="messages-conv-item" data-testid={`direct-chat-item-${emp.id}`} onClick={() => openDirectChat(emp)}>
+                  <div className="conv-avatar" style={{ background: avatarColor(emp.name) }}>{getInitials(emp.name)}</div>
+                  <div className="conv-info">
+                    <div className="conv-name" style={{ fontWeight: unread > 0 ? 900 : 800 }}>{emp.name}</div>
+                    <div className="conv-preview" style={{ fontWeight: unread > 0 ? 700 : 400, color: unread > 0 ? '#0E0E10' : '#7A7A82' }}>
+                      {conv?.lastMessage || 'Start a conversation'}
+                    </div>
                   </div>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 14 }}>{u.name}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{u.role === 'admin' ? 'Administrator' : 'Employee'} {u.department ? `· ${u.department}` : ''}</div>
+                  <div className="conv-meta">
+                    {conv?.lastMessageTime && <span className="conv-time" style={{ color: unread > 0 ? '#25D366' : '#94A3B8', fontWeight: unread > 0 ? 800 : 600 }}>{formatTime(conv.lastMessageTime)}</span>}
+                    {unread > 0 && <span className="conv-badge" data-testid={`unread-badge-${emp.id}`}>{unread > 99 ? '99+' : unread}</span>}
                   </div>
                 </div>
               );
-            })}
+            })
+          )
+        ) : (
+          employeeItems.length === 0 ? (
+            <div className="messages-empty">No admins available</div>
+          ) : (
+            employeeItems.map(({ conv, other }) => {
+              const unread = conv?.unreadCount?.[user?.uid] || 0;
+              return (
+                <div key={other.id} className="messages-conv-item" data-testid={`direct-chat-item-${other.id}`} onClick={() => openDirectChat(other)}>
+                  <div className="conv-avatar" style={{ background: avatarColor(other.name) }}>{getInitials(other.name)}</div>
+                  <div className="conv-info">
+                    <div className="conv-name" style={{ fontWeight: unread > 0 ? 900 : 800 }}>{other.name}</div>
+                    {other.role && <span className="conv-role-badge">{other.role === 'admin' ? 'Admin' : other.role}</span>}
+                    <div className="conv-preview" style={{ fontWeight: unread > 0 ? 700 : 400, color: unread > 0 ? '#0E0E10' : '#7A7A82' }}>
+                      {conv?.lastMessage || 'Start a conversation'}
+                    </div>
+                  </div>
+                  <div className="conv-meta">
+                    {conv?.lastMessageTime && <span className="conv-time" style={{ color: unread > 0 ? '#25D366' : '#94A3B8', fontWeight: unread > 0 ? 800 : 600 }}>{formatTime(conv.lastMessageTime)}</span>}
+                    {unread > 0 && <span className="conv-badge" data-testid={`unread-badge-${other.id}`}>{unread > 99 ? '99+' : unread}</span>}
+                  </div>
+                </div>
+              );
+            })
+          )
+        )}
+
+
+
+        {/* FAB for admin */}
+        {isAdmin && (
+          <button className="messages-fab" data-testid="new-chat-fab-btn" onClick={() => setShowNewChat(true)}>+</button>
+        )}
+      </div>
+
+      {/* New Chat Modal */}
+      {showNewChat && (
+        <div className="modal-overlay" data-testid="new-chat-overlay" style={{ alignItems: 'center' }} onClick={() => setShowNewChat(false)}>
+          <div className="modal-sheet" data-testid="new-chat-modal" onClick={e => e.stopPropagation()} style={{ maxHeight: '80vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 16px 0' }}>
+              <h3 style={{ fontSize: 16, fontWeight: 800, margin: 0 }}>New Chat</h3>
+              <button className="btn-cancel" data-testid="new-chat-cancel-btn" onClick={() => setShowNewChat(false)} style={{ padding: '4px 12px', fontSize: 12 }}>Close</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '12px 16px 16px' }}>
+              {employees.map(emp => (
+                <div key={emp.id} data-testid="employee-item" onClick={() => { openDirectChat(emp); setShowNewChat(false); }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 10, borderBottom: '1px solid #F4F3EF', cursor: 'pointer' }}>
+                  <div style={{ width: 36, height: 36, borderRadius: '50%', background: avatarColor(emp.name), color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{getInitials(emp.name)}</div>
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700 }}>{emp.name}</div>
+                    <div style={{ fontSize: 11, color: '#7A7A82' }}>{emp.department || 'No department'}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
 
-      {/* Group Creation/Edit Modal */}
-      {showGroupModal && (
-        <div className="modal-overlay modal-center" onClick={() => setShowGroupModal(false)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()} style={{ maxHeight: '80vh', overflowY: 'auto', width: '90%', maxWidth: 450 }}>
-            <h3 style={{ fontSize: 18, fontWeight: 800, marginBottom: 14 }}>
-              {editingGroupId ? 'Edit Group Settings' : 'Create Announcement Group'}
-            </h3>
-            
-            <div style={{ marginBottom: 14 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>Group Name</label>
-              <input
-                className="input"
-                placeholder="e.g. Sales Announcements"
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                style={{ marginTop: 4 }}
-              />
-            </div>
-
-            <div style={{ marginBottom: 14 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>Select Members (Employees Only)</label>
-              <input
-                className="input"
-                placeholder="Search by name, role, or department..."
-                value={groupSearch}
-                onChange={(e) => setGroupSearch(e.target.value)}
-                style={{ marginTop: 4, marginBottom: 8, height: 36, fontSize: 13 }}
-              />
-              <div style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10, padding: 8 }}>
-                {filteredGroupUsers.map((u) => (
-                  <div key={u.id}
-                    onClick={() => toggleMemberSelection(u.id)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, marginBottom: 4, cursor: 'pointer', background: selectedMembers.includes(u.id) ? '#EFF6FF' : 'transparent' }}>
-                    <input
-                      type="checkbox"
-                      checked={selectedMembers.includes(u.id)}
-                      onChange={() => {}}
-                      style={{ pointerEvents: 'none' }}
-                    />
-                    <span style={{ fontSize: 13, fontWeight: 600 }}>{u.name}</span>
-                    {u.department && (
-                      <span style={{ fontSize: 11, color: 'var(--text-muted)', marginLeft: 'auto', background: '#F3F4F6', padding: '2px 8px', borderRadius: 12 }}>
-                        {u.department}
-                      </span>
+      {/* Group Create Modal */}
+      {showCreateGroup && (
+        <div className="modal-overlay" data-testid="create-group-overlay" style={{ alignItems: 'center' }} onClick={() => setShowCreateGroup(false)}>
+          <div className="modal-sheet" data-testid="create-group-modal" onClick={e => e.stopPropagation()}>
+            <div style={{ padding: 20 }}>
+              <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>Create Group</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                <div className="profile-input-group">
+                  <label>Group Name</label>
+                  <input type="text" data-testid="group-name-input" value={newGroupName} onChange={e => setNewGroupName(e.target.value)} placeholder="e.g. Sales Team" />
+                </div>
+                <div className="profile-input-group">
+                  <label>Target Segment</label>
+                  <select data-testid="group-segment-select" value={selectedTargetRole} onChange={e => { setSelectedTargetRole(e.target.value); setCustomDept(''); }}
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: '1.5px solid #E8E6E1', fontSize: 14, fontWeight: 600 }}>
+                    <option value="all">All Employees</option>
+                    <option value="custom_dept">Specific Department</option>
+                  </select>
+                </div>
+                {selectedTargetRole === 'custom_dept' && (
+                  <div className="profile-input-group">
+                    <label>Department</label>
+                    {deptLoading ? <div style={{ fontSize: 12, color: '#7A7A82' }}>Loading...</div>
+                    : departments.length === 0 ? <div style={{ fontSize: 12, color: '#DC2626' }}>No departments found.</div>
+                    : (
+                      <select data-testid="group-department-select" value={customDept} onChange={e => setCustomDept(e.target.value)}
+                        style={{ width: '100%', padding: '11px 14px', borderRadius: 10, border: '1.5px solid #E8E6E1', fontSize: 14, fontWeight: 600 }}>
+                        <option value="">— Select —</option>
+                        {departments.map(d => <option key={d.name} value={d.name}>{d.name} ({d.count})</option>)}
+                      </select>
                     )}
                   </div>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 20 }}>
-              {editingGroupId && (
-                <button
-                  onClick={() => handleDeleteGroup(editingGroupId)}
-                  style={{ background: '#DC2626', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  Delete Group
-                </button>
-              )}
-              <div style={{ display: 'flex', gap: 10, marginLeft: 'auto' }}>
-                <button
-                  onClick={() => setShowGroupModal(false)}
-                  style={{ background: '#E5E7EB', color: '#374151', border: 'none', padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveGroup}
-                  disabled={creating}
-                  style={{ background: 'var(--primary)', color: '#fff', border: 'none', padding: '10px 16px', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
-                >
-                  {creating ? 'Saving...' : 'Save'}
-                </button>
+                )}
+                <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
+                  <button className="btn-cancel" data-testid="create-group-cancel-btn" style={{ flex: 1 }} onClick={() => setShowCreateGroup(false)}>Cancel</button>
+                  <button className="btn-submit" data-testid="create-group-submit-btn" style={{ flex: 1 }}
+                    disabled={!newGroupName.trim() || (selectedTargetRole === 'custom_dept' && !customDept)}
+                    onClick={handleCreateGroup}>Create</button>
+                </div>
               </div>
             </div>
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function GroupRow({ group, isAdmin, onClick, onEdit }) {
-  return (
-    <div
-      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 16, background: '#EFF6FF', border: '1.5px solid #BFDBFE', marginBottom: 8, cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}
-      onClick={onClick}
-    >
-      <div style={{ width: 48, height: 48, borderRadius: 14, background: '#2563EB', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>
-        🎙️
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontWeight: 800, fontSize: 15, color: '#1E3A8A' }}>{group.groupName}</div>
-          <span style={{ fontSize: 9, fontWeight: 800, color: '#2563EB', background: '#DBEAFE', padding: '2px 6px', borderRadius: 4 }}>GROUP</span>
-        </div>
-        <div style={{ fontSize: 13, color: group.unread > 0 ? '#1E3A8A' : 'var(--text-secondary)', fontWeight: group.unread > 0 ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
-          {group.lastMessage || 'No announcements yet'}
-        </div>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }} onClick={(e) => e.stopPropagation()}>
-        {group.lastTimestamp && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{fmtTime(group.lastTimestamp)}</div>}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {isAdmin && (
-            <button
-              onClick={onEdit}
-              style={{ background: 'transparent', border: 'none', fontSize: 12, color: '#2563EB', cursor: 'pointer', padding: 2 }}
-            >
-              ⚙️
-            </button>
-          )}
-          {group.unread > 0 && (
-            <div style={{ background: '#2563EB', color: '#fff', borderRadius: 10, minWidth: 20, height: 20, fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
-              {group.unread}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ConvRow({ name, lastMessage, lastMessageTime, unreadCount, status, onClick }) {
-  const initials = (name || '?').split(' ').map((w) => w[0]).join('').toUpperCase().slice(0, 2);
-  const bg       = avatarColor(name);
-
-  let statusCol = 'transparent';
-  let statusText = '';
-  if (status) {
-    if (status.workStatus === 'on_break') { statusCol = '#D97706'; statusText = 'Break'; }
-    else if (status.workStatus === 'client_visit') { statusCol = '#D9434F'; statusText = 'Client'; }
-    else if (status.workStatus === 'on_leave') { statusCol = '#004AAD'; statusText = 'Leave'; }
-    else if (status.workStatus === 'overtime') { statusCol = '#7ED957'; statusText = 'OT'; }
-    else if (!status.checkOutTime) { statusCol = '#059669'; statusText = 'Online'; }
-  }
-
-  return (
-    <div onClick={onClick}
-      style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px', borderRadius: 16, background: '#fff', border: '1px solid var(--border)', marginBottom: 8, cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
-      <div style={{ position: 'relative' }}>
-        <div style={{ width: 48, height: 48, borderRadius: '50%', background: bg, color: '#fff', fontSize: 16, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          {initials}
-        </div>
-        {statusCol !== 'transparent' && (
-          <div style={{ position: 'absolute', bottom: 0, right: 0, width: 14, height: 14, borderRadius: '50%', background: statusCol, border: '2.5px solid #fff' }} />
-        )}
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>{name}</div>
-          {statusText && <span style={{ fontSize: 9, fontWeight: 800, color: statusCol }}>{statusText.toUpperCase()}</span>}
-        </div>
-        <div style={{ fontSize: 13, color: unreadCount > 0 ? 'var(--text)' : 'var(--text-muted)', fontWeight: unreadCount > 0 ? 600 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: 2 }}>
-          {lastMessage || 'No messages yet'}
-        </div>
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-        {lastMessageTime && <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{fmtTime(lastMessageTime)}</div>}
-        {unreadCount > 0 && (
-          <div style={{ background: 'var(--primary)', color: '#fff', borderRadius: 10, minWidth: 20, height: 20, fontSize: 10, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </div>
-        )}
-      </div>
     </div>
   );
 }

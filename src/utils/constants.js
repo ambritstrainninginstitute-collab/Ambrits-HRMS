@@ -1,21 +1,17 @@
-// BLE service UUID — all admin beacons advertise this UUID so employees can find them
-export const BLE_SERVICE_UUID = '3E8FC510-E308-476E-87C4-1D74CDD9FEB1';
 
-// RSSI threshold: -100 dBm for maximum hardware limit range (~30-50 meters open space)
-// Lower the value (e.g. -95) to increase range; raise it (e.g. -60) to tighten range
+// Hardware biometric setup start date (July 27, 2026) — attendance before this date is invalid
+export const HARDWARE_START_DATE = '2026-07-27';
+
+// Legacy BLE & Scanner constants (kept for backward compatibility & beacon simulations)
 export const RSSI_THRESHOLD = -100;
-
-// How often the background scanner polls for BLE devices (milliseconds)
-export const SCAN_INTERVAL_MS = 6000;
-
-// Duration of each individual BLE scan pass (milliseconds)
+export const BLE_SERVICE_UUID = '4FAFC201-1FB5-459E-8FCC-C5C9C331914B';
+export const SCAN_INTERVAL_MS = 10000;
 export const SCAN_DURATION_MS = 4000;
 
 // Firestore collection names
 export const COLLECTIONS = {
   USERS: 'users',
   ATTENDANCE: 'attendance',
-  BEACONS: 'beacons',
 };
 
 // User roles

@@ -1,777 +1,603 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { format, subDays } from 'date-fns';
-import { collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import AttendanceService from '../../services/AttendanceService';
-import LeaveService from '../../services/LeaveService';
+import { format, subDays } from 'date-fns';
+import { collection, onSnapshot, getDocs, query, where } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
-import { COLLECTIONS } from '../../config/constants';
-import { getSafeErrorMessage } from '../../utils/errorHelpers';
+import { COLLECTIONS, ATTENDANCE_STATUS } from '../../config/constants';
+import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
+import LeaveService from '../../services/LeaveService';
+import settingsService from '../../services/settingsService';
+import './AdminDashboard.css';
 
-// ── Design tokens ──────────────────────────────────────────────────────
-const C = {
-  bg: '#F0F4FA', bgAlt: '#E2E8F0', card: '#FFFFFF',
-  ink: '#0E0E10',  primary:   '#004AAD',  primarySoft: '#E6EDF7',
-  secondary: '#7ED957',  secondarySoft: '#F2FBEF',
-  green:     '#7ED957',  greenSoft:     '#F2FBEF',
-  yellow:    '#FFDE59',  yellowSoft:    '#FFFCEB',
-  blue:      '#004AAD',  blueSoft:      '#E6EDF7',
-  red:   '#D9434F',  redSoft:   '#FADCDF',
-  gray:  '#9CA0A6',  graySoft:  '#EDEDEE',
+const D = {
+  bg: '#F6F5F1', bgAlt: '#EFEDE6', card: '#FFFFFF',
+  ink: '#0E0E10', ink2: '#3A3A40', ink3: '#7A7A82',
+  line: '#E2DFD7', cardLine: '#ECEAE3',
+  green: '#2BA974', greenSoft: '#E5F2EC',
+  orange: '#E8763B', orangeSoft: '#FAEBDD',
+  blue: '#2463EB', blueSoft: '#E6EBF8',
+  violet: '#6845CC', violetSoft: '#EAE5F5',
+  gray: '#A1A1AA', graySoft: '#F4F4F5',
+  red: '#DC2626', redSoft: '#FEE2E2',
+  teal: '#14b8a6', tealSoft: '#ccfbf1',
+  purple: '#8B5CF6', purpleSoft: '#F3E8FF',
 };
 
-const FILTERS = [
-  { key: 'all',          label: 'All' },
-  { key: 'working',      label: 'Working' },
-  { key: 'on_break',     label: 'On Break' },
+const toneFor = (record) => {
+  if (record.isOffDay) return { color: D.purple, soft: D.purpleSoft, label: 'OFF / WEEKEND' };
+  if (record.workStatus === 'on_leave' || record.status === 'leave') return { color: D.gray, soft: D.graySoft, label: 'LEAVE' };
+  if (record.checkOutTime || record.checkOutTimeMs) return { color: D.red, soft: D.redSoft, label: 'LEFT' };
+  if (record.workStatus === 'on_break' || record.workStatus === 'break') return { color: D.blue, soft: D.blueSoft, label: 'BREAK' };
+  if (record.workStatus === 'client_visit') return { color: D.violet, soft: D.violetSoft, label: 'FIELD' };
+  if (record.workStatus === 'overtime') return { color: D.red, soft: D.redSoft, label: 'OT' };
+  if (record.isWFH) return { color: D.teal, soft: D.tealSoft, label: 'WFH' };
+  if (record.status === 'late' || record.status === ATTENDANCE_STATUS.LATE) return { color: D.orange, soft: D.orangeSoft, label: 'LATE' };
+  return { color: D.green, soft: D.greenSoft, label: 'WORKING' };
+};
+
+const FILTER_OPTIONS = [
+  { key: 'all', label: 'All' },
+  { key: 'working', label: 'Working' },
+  { key: 'wfh', label: 'WFH' },
+  { key: 'on_break', label: 'On Break' },
   { key: 'client_visit', label: 'Client Visit' },
-  { key: 'on_leave',     label: 'On Leave' },
-  { key: 'overtime',     label: 'Overtime' },
-  { key: 'offline',      label: 'Left' },
+  { key: 'on_leave', label: 'On Leave' },
+  { key: 'left', label: 'Left' },
+  { key: 'off', label: 'Off / Weekend' },
 ];
 
-const num = { fontVariantNumeric: 'tabular-nums' };
-const mono = { fontFamily: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace' };
+function formatTime(val) {
+  if (!val) return '--:--';
+  let d;
+  if (val?.toDate && typeof val.toDate === 'function') {
+    d = val.toDate();
+  } else if (typeof val === 'number') {
+    d = new Date(val);
+  } else if (val?.seconds !== undefined) {
+    d = new Date(val.seconds * 1000);
+  } else {
+    d = new Date(val);
+  }
+  return (d && !isNaN(d.getTime())) ? format(d, 'hh:mm a') : '--:--';
+}
 
 export default function AdminDashboard() {
-  const { profile } = useAuth();
   const navigate = useNavigate();
-
-  const [records,      setRecords]      = useState([]);
-  const [employees,    setEmployees]    = useState({});
-  const [totalEmp,     setTotalEmp]     = useState(0);
-  const [filter,       setFilter]       = useState('all');
-  const [now,          setNow]          = useState(new Date());
-  const [requestBadge, setRequestBadge] = useState(0);
-  const [weeklyTrend,  setWeeklyTrend]  = useState([]);
-  const [beaconOn,     setBeaconOn]     = useState(false);
-
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
-    let pending = 0, unread = 0;
-    const update = () => setRequestBadge(pending + unread);
-    const u1 = LeaveService.subscribePendingCount((n) => { pending = n; update(); });
-    const u2 = LeaveService.subscribeUnreadAlertsCount((n) => { unread  = n; update(); });
-    return () => { u1(); u2(); };
-  }, []);
-
-  useEffect(() => {
-    const q = collection(firestore, COLLECTIONS.USERS);
-    getDocs(q).then((snap) => {
-      const map = {};
-      snap.forEach((d) => { map[d.id] = d.data(); });
-      setEmployees(map);
-    });
-    const unsub = onSnapshot(
-      query(collection(firestore, COLLECTIONS.USERS), where('role', '==', 'employee')),
-      (snap) => setTotalEmp(snap.size),
-    );
-    return unsub;
-  }, []);
-
-  const handleResolveMismatch = async (record) => {
-    const confirm = window.confirm(`Authorize device ${record.checkInDeviceId?.slice(0, 8)} for ${record.employeeName || record.userName}?`);
-    if (!confirm) return;
+  const [records, setRecords] = useState(() => AttendanceService.getCachedRecords(getTodayKey()) || []);
+  const [employeesList, setEmployeesList] = useState(() => {
     try {
-      await AttendanceService.resolveDeviceMismatch(record, record.date || format(new Date(), 'yyyy-MM-dd'));
-      alert('Device mismatch resolved successfully!');
-    } catch (err) {
-      console.error(err);
-      alert(`Error: ${getSafeErrorMessage(err)}`);
+      const cached = sessionStorage.getItem('ambrits_employees_cache');
+      return cached ? JSON.parse(cached) : [];
+    } catch { return []; }
+  });
+  const [activeFilter, setActiveFilter] = useState('all');
+  const [loading, setLoading] = useState(() => {
+    const cached = AttendanceService.getCachedRecords(getTodayKey());
+    return cached && cached.length > 0 ? false : true;
+  });
+  const [weeklyTrend, setWeeklyTrend] = useState([]);
+  const [unreadAlertsCount, setUnreadAlertsCount] = useState(0);
+  const pastRangeRef = useRef({});
+
+  useEffect(() => {
+    LeaveService.cleanOldAlerts().catch(() => {});
+    const unsub = LeaveService.subscribeUnreadAlertsCount(count => {
+      setUnreadAlertsCount(count || 0);
+    });
+    return () => unsub();
+  }, []);
+
+  // Fetch employees list (one-time cached fetch instead of permanent onSnapshot to save reads)
+  useEffect(() => {
+    let isMounted = true;
+    const loadEmployees = async () => {
+      try {
+        const cached = sessionStorage.getItem('ambrits_employees_cache');
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0 && isMounted) {
+            setEmployeesList(parsed);
+          }
+        }
+        const q = query(collection(firestore, COLLECTIONS.USERS), where('role', '!=', 'admin'));
+        const snap = await getDocs(q);
+        const emps = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(emps)); } catch {}
+        if (isMounted) setEmployeesList(emps);
+      } catch (err) {
+        console.warn('Failed to load employees list:', err);
+      }
+    };
+    loadEmployees();
+    return () => { isMounted = false; };
+  }, []);
+
+
+  // Subscribe to today's attendance records
+  useEffect(() => {
+    const dateKey = getTodayKey();
+    const unsub = AttendanceService.subscribeToDate(dateKey, (data) => {
+      setRecords(data || []);
+      setLoading(false);
+    }, (err) => {
+      console.warn('Today attendance query error', err);
+      setLoading(false);
+    });
+    return () => {
+      unsub();
+    };
+  }, []);
+
+  // Fetch weekly trend data (fetch past 6 days once on mount)
+  useEffect(() => {
+    let isMounted = true;
+    const fetchWeeklyTrend = async () => {
+      try {
+        const pastDays = [6, 5, 4, 3, 2, 1].map(i => format(subDays(new Date(), i), 'yyyy-MM-dd'));
+        const startKey = pastDays[0];
+        const endKey   = pastDays[pastDays.length - 1];
+        const rangeMap = await AttendanceService.getRecordsInRange(startKey, endKey) || {};
+
+        if (isMounted) {
+          pastRangeRef.current = rangeMap;
+          const todayKey = getTodayKey();
+          const trend = [6, 5, 4, 3, 2, 1, 0].map(i => {
+            const d = subDays(new Date(), i);
+            const dk = format(d, 'yyyy-MM-dd');
+            const isToday = dk === todayKey;
+            const recs = isToday ? records : (rangeMap[dk] || []);
+            const count = recs.filter(r => (r.status || '').toLowerCase() !== 'absent' && (r.checkInTime || r.checkInTimeMs)).length;
+            return { label: format(d, 'EEE'), value: count, dateKey: dk };
+          });
+          setWeeklyTrend(trend);
+        }
+      } catch (err) {
+        console.warn('Failed to fetch weekly trend', err);
+      }
+    };
+    fetchWeeklyTrend();
+    return () => { isMounted = false; };
+  }, []);
+
+  // Live-merge today's slice of weekly trend when today's records update (0ms delay)
+  useEffect(() => {
+    const todayKey = getTodayKey();
+    const trend = [6, 5, 4, 3, 2, 1, 0].map(i => {
+      const d = subDays(new Date(), i);
+      const dk = format(d, 'yyyy-MM-dd');
+      const isToday = dk === todayKey;
+      const recs = isToday ? records : (pastRangeRef.current[dk] || []);
+      const count = recs.filter(r => (r.status || '').toLowerCase() !== 'absent' && (r.checkInTime || r.checkInTimeMs)).length;
+      return { label: format(d, 'EEE'), value: count, dateKey: dk };
+    });
+    setWeeklyTrend(trend);
+  }, [records]);
+
+  // Filter scheduled vs off employees
+  const { scheduledStaff, offStaff } = useMemo(() => {
+    const today = new Date();
+    const sched = [];
+    const off = [];
+    employeesList.forEach(emp => {
+      if (settingsService.isEmployeeWorkingOnDate(emp, today)) {
+        sched.push(emp);
+      } else {
+        off.push(emp);
+      }
+    });
+    return { scheduledStaff: sched, offStaff: off };
+  }, [employeesList]);
+
+  // Helper to check if a record is checked out
+  const isCheckedOut = (r) => !!r.checkOutTime || !!r.checkOutTimeMs;
+  const isLate = (r) => (r.status || '').toLowerCase() === 'late';
+  const isLeave = (r) => (r.status || '').toLowerCase() === 'leave' || r.workStatus === 'on_leave';
+
+  // Stats calculation
+  const workingCount = records.filter(r => !isCheckedOut(r) && !isLate(r) && !isLeave(r) && r.workStatus !== 'on_break' && r.workStatus !== 'break' && r.workStatus !== 'offline').length;
+  const wfhCount = records.filter(r => !isCheckedOut(r) && r.isWFH).length;
+  const breakCount = records.filter(r => !isCheckedOut(r) && (r.workStatus === 'on_break' || r.workStatus === 'break')).length;
+  const fieldCount = records.filter(r => !isCheckedOut(r) && r.workStatus === 'client_visit').length;
+
+  const presentCount = workingCount + breakCount + fieldCount;
+  const lateCount = records.filter(r => !isCheckedOut(r) && isLate(r) && !isLeave(r)).length;
+  const leaveCount = records.filter(r => isLeave(r)).length;
+  const totalLeft = records.filter(r => isCheckedOut(r) && !isLeave(r)).length;
+
+  const totalScheduled = scheduledStaff.length || 6;
+  const totalCheckedIn = presentCount + lateCount;
+  const pendingCount = Math.max(0, totalScheduled - (totalCheckedIn + totalLeft) - leaveCount);
+  const attendanceRate = totalScheduled > 0 ? Math.round(totalCheckedIn / totalScheduled * 100) : 100;
+
+  // Ring circular progress math
+  const RING_R = 36;
+  const RING_C = 2 * Math.PI * RING_R;
+  const ringFill = RING_C * (attendanceRate / 100);
+
+  // Filtered records
+  const filteredRecords = useMemo(() => {
+    if (activeFilter === 'off') {
+      const checkedInEmpIds = new Set(records.map(r => r.userId || r.employeeId));
+      return offStaff
+        .filter(emp => !checkedInEmpIds.has(emp.id) && !checkedInEmpIds.has(emp.employeeId))
+        .map(emp => ({
+          id: `off_${emp.id}`,
+          employeeId: emp.employeeId || emp.id,
+          employeeName: emp.name,
+          userId: emp.id,
+          isOffDay: true,
+          workStatus: 'offline',
+          checkInTime: null,
+          checkOutTime: null,
+        }));
     }
+
+    return records.filter(r => {
+      if (activeFilter === 'all') return true;
+      if (activeFilter === 'working') return !isCheckedOut(r) && (r.workStatus === 'working' || !r.workStatus);
+      if (activeFilter === 'wfh') return !isCheckedOut(r) && r.isWFH;
+      if (activeFilter === 'on_break') return !isCheckedOut(r) && (r.workStatus === 'on_break' || r.workStatus === 'break');
+      if (activeFilter === 'client_visit') return !isCheckedOut(r) && r.workStatus === 'client_visit';
+      if (activeFilter === 'on_leave') return r.workStatus === 'on_leave';
+      if (activeFilter === 'left') return isCheckedOut(r);
+      return true;
+    });
+  }, [records, activeFilter, offStaff]);
+
+  const [breakdownModal, setBreakdownModal] = useState(null);
+
+  const handleOpenBreakdown = (type) => {
+    let title = '';
+    let items = [];
+
+    if (type === 'active') {
+      title = '🟢 Active Staff (Working / On Break / Client Visit)';
+      items = records.filter(r => !isCheckedOut(r) && !isLeave(r)).map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId || r.userId,
+        checkInTime: r.checkInTime || r.checkInTimeMs,
+        checkOutTime: null,
+        status: (r.status || '').toLowerCase() === 'late' ? 'Late' : (r.workStatus || 'working'),
+        date: r.date || getTodayKey(),
+      }));
+    } else if (type === 'late') {
+      title = '🟠 Late Check-Ins Today';
+      items = records.filter(r => !isCheckedOut(r) && isLate(r) && !isLeave(r)).map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId || r.userId,
+        checkInTime: r.checkInTime || r.checkInTimeMs,
+        checkOutTime: r.checkOutTime || r.checkOutTimeMs,
+        status: 'late',
+        date: r.date || getTodayKey(),
+      }));
+    } else if (type === 'left') {
+      title = '🔴 Checked Out Today';
+      items = records.filter(r => isCheckedOut(r) && !isLeave(r)).map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId || r.userId,
+        checkInTime: r.checkInTime || r.checkInTimeMs,
+        checkOutTime: r.checkOutTime || r.checkOutTimeMs,
+        status: 'checked_out',
+        date: r.date || getTodayKey(),
+      }));
+    } else if (type === 'leave') {
+      title = '⚪ On Leave Today';
+      items = records.filter(r => isLeave(r)).map(r => ({
+        empName: r.employeeName || 'Employee',
+        employeeId: r.employeeId || r.userId,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'on_leave',
+        date: r.date || getTodayKey(),
+      }));
+    } else if (type === 'off') {
+      title = '🟣 Weekend / Scheduled Off Staff';
+      items = offStaff.map(emp => ({
+        empName: emp.name || 'Employee',
+        employeeId: emp.employeeId || emp.id,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'Weekend / Off',
+        date: getTodayKey(),
+      }));
+    } else if (type === 'pending' || type === 'absent') {
+      title = '❌ Today Absences (Scheduled but Not Checked In)';
+      const checkedInEmpIds = new Set(records.map(r => r.employeeId || r.userId));
+      items = scheduledStaff.filter(emp => !checkedInEmpIds.has(emp.id) && !checkedInEmpIds.has(emp.employeeId)).map(emp => ({
+        empName: emp.name || 'Employee',
+        employeeId: emp.employeeId || emp.id,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'absent',
+        date: getTodayKey(),
+      }));
+    }
+
+    setBreakdownModal({ type, title, items });
   };
 
-  useEffect(() => {
-    const unsub = AttendanceService.subscribeToTodayAll((recs) => setRecords(recs));
-    return unsub;
-  }, []);
-
-  // 7-day trend
-  useEffect(() => {
-    (async () => {
-      const trend = [];
-      for (let i = 6; i >= 0; i--) {
-        const d = subDays(new Date(), i);
-        const dateKey = format(d, 'yyyy-MM-dd');
-        const recs = await AttendanceService.getDateRecords(dateKey);
-        const present = recs.filter((r) => r.status === 'present').length;
-        const late    = recs.filter((r) => r.status === 'late').length;
-        trend.push({
-          label: format(d, 'EEE'),
-          dateKey,
-          present,
-          late,
-          total: present + late,
-          isToday: i === 0,
-        });
-      }
-      setWeeklyTrend(trend);
-    })();
-  }, []);
-
-  // ── Derived stats ────────────────────────────────────────────────────
-  const stats = useMemo(() => {
-    const present  = records.filter((r) => r.status === 'present').length;
-    const late     = records.filter((r) => r.status === 'late').length;
-    const checkIn  = records.length;
-    const working  = records.filter((r) => r.workStatus === 'working').length;
-    const field    = records.filter((r) => r.workStatus === 'client_visit').length;
-    const breakN   = records.filter((r) => r.workStatus === 'on_break').length;
-    const onLeave  = records.filter((r) => r.workStatus === 'on_leave').length;
-    const absent   = Math.max(0, totalEmp - checkIn - onLeave);
-    const pending  = Math.max(0, totalEmp - checkIn);
-    const teamPct  = totalEmp > 0 ? Math.round((checkIn / totalEmp) * 100) : 0;
-    return { present, late, checkIn, working, field, breakN, onLeave, absent, pending, teamPct };
-  }, [records, totalEmp]);
-
-  const filtered = filter === 'all'
-    ? records
-    : filter === 'offline'
-      ? records.filter((r) => !!r.checkOutTimeMs)
-      : records.filter((r) => r.workStatus === filter);
-
-  // ── Header ───────────────────────────────────────────────────────────
-  const firstName = profile?.name?.split(' ')[0] ?? 'Admin';
-  const initials  = (profile?.name ?? 'A').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  const headerDate = format(new Date(), 'EEEE · dd-MM-yyyy');
 
   return (
-    <div className="page" style={{ background: C.primary, position: 'relative', overflow: 'hidden' }}>
-      <style>{KEYFRAMES}</style>
-
-      {/* Header (Floating on Blue) */}
-      <div style={{ ...S.header, background: 'transparent', boxShadow: 'none', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
-          <img 
-            src="/logo.jpeg" 
-            alt="Ambrits Logo" 
-            style={S.logo}
-            onError={(e) => e.target.style.display = 'none'} 
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#FFFFFF', letterSpacing: -0.5 }}>Ambrits</div>
-            <div style={{ fontSize: 18, fontWeight: 800, color: '#FFFFFF', letterSpacing: -0.5 }}>Attendance</div>
-          </div>
-        </div>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ position: 'relative' }} onClick={() => navigate('/requests')}>
-            <button style={{ ...S.bell, position: 'relative', fontSize: 22, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
-              🔔
-              {requestBadge > 0 && (
-                <span style={{
-                  position: 'absolute', top: -4, right: -6,
-                  background: '#FF3B30', color: '#fff',
-                  borderRadius: 10, minWidth: 16, height: 16,
-                  fontSize: 10, fontWeight: 800,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  padding: '0 4px', border: '1.5px solid #004AAD'
-                }}>
-                  {requestBadge > 9 ? '9+' : requestBadge}
-                </span>
-              )}
-            </button>
-          </div>
-          <div onClick={() => navigate('/profile')} style={S.avatar}>
-            {initials}
-          </div>
-        </div>
-      </div>
-
-      <div className="page-scroll" style={{ 
-        padding: '0 16px 100px', 
-        position: 'relative', 
-        zIndex: 1, 
-        background: `linear-gradient(135deg, ${C.bg} 0%, #FFFFFF 100%)`,
-        borderTopLeftRadius: 40,
-        borderTopRightRadius: 40,
-        boxShadow: '0 -10px 30px rgba(0,0,0,0.1)'
-      }}>
-        
-        {/* Welcome Greeting Area */}
-        <div style={{ padding: '32px 8px 12px' }}>
-          <div style={{ fontSize: 24, fontWeight: 800, color: C.ink, marginBottom: 4 }}>
-            Welcome back, {firstName}!
-          </div>
-          <div style={{ fontSize: 14, color: C.ink2, fontWeight: 600 }}>
-            {new Date().toLocaleDateString('en-US', { weekday: 'long' })}
-            <span style={{ margin: '0 8px', color: C.primary, opacity: 0.8 }}>•</span>
-            {new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
-          </div>
-        </div>
-
-        {/* Section 1 — Beacon hero ─────────────────────────────────────── */}
-        <BeaconHero
-          checkIn={stats.checkIn}
-          total={totalEmp}
-          present={stats.present}
-          late={stats.late}
-          pending={stats.pending}
-          teamPct={stats.teamPct}
-          on={beaconOn}
-          onToggle={() => setBeaconOn((v) => !v)}
-        />
-
-        {/* Section 2 — Today's status ──────────────────────────────────── */}
-        <StatusSpectrum
-          checkIn={stats.checkIn}
-          total={totalEmp}
-          teamPct={stats.teamPct}
-          working={stats.working}
-          field={stats.field}
-          breakN={stats.breakN}
-          late={stats.late}
-          onLeave={stats.onLeave}
-          absent={stats.absent}
-        />
-
-        {/* Section 3 — 7-day pulse ─────────────────────────────────────── */}
-        <WeeklyPulse trend={weeklyTrend} />
-
-        {/* Section 4 — Filters ────────────────────────────────────────── */}
-        <div style={S.filterRow}>
-          {FILTERS.map((f) => {
-            const active = filter === f.key;
-            return (
-              <button
-                key={f.key}
-                onClick={() => setFilter(f.key)}
-                style={{
-                  ...S.chip,
-                  background: active ? C.blue : C.card,
-                  color:      active ? '#fff' : C.ink2,
-                  border:     active ? `1px solid ${C.blue}` : `1px solid ${C.line}`,
-                }}
-              >
-                {f.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* List header */}
-        <div style={S.listHeader}>
-          <div style={{ fontSize: 16, fontWeight: 700, color: C.ink }}>Today's Attendance</div>
-          <div style={{ fontSize: 12, color: C.ink3 }}>
-            {filtered.length} record{filtered.length !== 1 ? 's' : ''}
-          </div>
-        </div>
-
-        {/* Records */}
-        {filtered.length === 0 ? (
-          <div style={S.empty}>
-            <div style={{ fontSize: 13, color: C.ink3 }}>
-              {filter === 'all' ? 'No check-ins yet today.' : 'No records for this filter.'}
-            </div>
-          </div>
-        ) : (
-          filtered.map((rec) => {
-            // Try mapping by UID (userId or employeeId)
-            const empData = employees[rec.userId] || employees[rec.employeeId] || {};
-            return (
-              <AttendanceCard
-                key={rec.id}
-                record={rec}
-                empData={empData}
-                onClick={() => navigate('/employee-detail', {
-                  state: {
-                    employee: {
-                      id:         rec.userId || rec.employeeId,
-                      name:       rec.userName || rec.employeeName || empData.name || '—',
-                      email:      empData.email      || '',
-                      phone:      empData.phone      || '',
-                      jobTitle:   empData.jobTitle   || '',
-                      department: empData.department || '',
-                      role:       empData.role       || 'employee',
-                    },
-                  },
-                })}
-                onResolve={() => handleResolveMismatch(rec)}
-              />
-            );
-          })
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Section 1: Beacon hero ──────────────────────────────────────────────
-function BeaconHero({ checkIn, total, present, late, pending, teamPct, on, onToggle }) {
-  const presentW = total > 0 ? (present / total) * 100 : 0;
-  const lateW    = total > 0 ? (late    / total) * 100 : 0;
-
-  return (
-    <div style={{ ...S.card, padding: 18, position: 'relative', overflow: 'hidden' }}>
-      {/* Concentric SVG backdrop */}
-      <svg
-        width="100%" height="100%" viewBox="0 0 380 280" preserveAspectRatio="xMidYMid slice"
-        style={{ position: 'absolute', inset: 0, opacity: 0.5, pointerEvents: 'none' }}
-      >
-        <defs>
-          <radialGradient id="beaconGrad" cx="50%" cy="50%" r="50%">
-            <stop offset="0%"   stopColor={C.green} stopOpacity="0.18" />
-            <stop offset="100%" stopColor={C.green} stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <circle cx="320" cy="120" r="180" fill="none" stroke={C.line} />
-        <circle cx="320" cy="120" r="130" fill="none" stroke={C.line} />
-        <circle cx="320" cy="120" r="80"  fill="none" stroke={C.line} />
-        <circle cx="320" cy="120" r="180" fill="url(#beaconGrad)" />
-      </svg>
-
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+    <div className="mobile-admin-dashboard">
+      {/* App Header matching mobile */}
+      <div className="mobile-app-header">
         <div>
-          <div style={S.kicker}>ATTENDANCE BEACON</div>
-          <div style={{ ...S.heroNum, ...num }}>
-            {checkIn}<span style={{ color: C.ink3 }}>/{total || 0}</span>
-          </div>
-          <div style={{ fontSize: 13, color: C.ink2, marginTop: 6 }}>
-            checked in · <span style={{ color: C.green, fontWeight: 600 }}>{teamPct}%</span> of team active
-          </div>
+          <div className="header-brand-top">Ambrits</div>
+          <div className="header-brand-bottom">Attendance</div>
         </div>
-
-        {/* Beacon button */}
-        <div style={{ position: 'relative', width: 64, height: 64, flexShrink: 0 }}>
-          {on && (
-            <>
-              <span style={{ ...S.ripple, background: C.green, animationDelay: '0s' }} />
-              <span style={{ ...S.ripple, background: C.green, animationDelay: '0.7s' }} />
-            </>
-          )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button
-            onClick={onToggle}
+            className="notification-bell"
+            data-testid="notification-bell"
             style={{
-              ...S.beaconBtn,
-              background: on ? C.green : C.bgAlt,
-              color:      on ? '#fff'  : C.ink3,
+              background: '#F1F5F9',
+              border: 'none',
+              borderRadius: 10,
+              width: 36,
+              height: 36,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              position: 'relative',
+              cursor: 'pointer',
             }}
-            aria-label={on ? 'Stop beacon' : 'Start beacon'}
+            onClick={() => navigate('/requests')}
+            title="Notifications & Alerts"
           >
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M17.71 7.71L12 2v7.59L7.71 5.29 6.29 6.71l5.3 5.29-5.3 5.29 1.42 1.42L12 14.41V22l5.71-5.71-4.3-4.29 4.3-4.29zM13 5.83l1.88 1.88L13 9.59V5.83zm1.88 10.46L13 18.17v-3.76l1.88 1.88z"/>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#004AAD">
+              <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2Zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2Z"/>
             </svg>
+            {unreadAlertsCount > 0 && (
+              <span style={{
+                position: 'absolute',
+                top: -2,
+                right: -2,
+                background: '#DC2626',
+                color: '#FFF',
+                fontSize: '0.65rem',
+                fontWeight: 800,
+                minWidth: 16,
+                height: 16,
+                borderRadius: 99,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '0 4px',
+              }}>
+                {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+              </span>
+            )}
           </button>
-          {on && (
-            <div style={{ position: 'absolute', top: -6, right: -8, background: C.green, color: '#fff', fontSize: 8, fontWeight: 900, padding: '2px 6px', borderRadius: 8, letterSpacing: 0.5, boxShadow: '0 2px 6px rgba(126,217,87,0.4)' }}>BLE ON</div>
+          <div className="header-date-badge">{headerDate}</div>
+        </div>
+      </div>
+
+      <div className="mobile-dashboard-content">
+        {/* ── Section 1: Hero Beacon Box ── */}
+        <div className="mobile-hero-card">
+          <div className="hero-top-row">
+            <div>
+              <div className="hero-label">HIKVISION BIOMETRIC HARDWARE</div>
+              <div className="hero-num-row">
+                <span className="hero-num">{totalCheckedIn}</span>
+                <span className="hero-den">/{totalScheduled}</span>
+              </div>
+              <div className="hero-sub">
+                checked in · <span className="hero-sub-pct">{attendanceRate}% of scheduled team active</span>
+                {offStaff.length > 0 && <span> ({offStaff.length} weekend/off)</span>}
+              </div>
+            </div>
+          </div>
+
+          {/* Segmented progress bar */}
+          <div className="seg-track" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('active')}>
+            <div style={{ flex: presentCount || 1, background: D.green }} title="Active" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('active'); }} />
+            <div style={{ flex: lateCount || 0, background: D.orange }} title="Late" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('late'); }} />
+            <div style={{ flex: totalLeft || 0, background: D.red }} title="Left" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('left'); }} />
+            <div style={{ flex: leaveCount || 0, background: D.gray }} title="Leave" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('leave'); }} />
+            <div style={{ flex: pendingCount || 0, background: D.bgAlt }} title="Absent" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('pending'); }} />
+          </div>
+
+          <div className="seg-legend-row">
+            <div className="seg-legend-item" data-testid="stat-active" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('active')}>
+              <span className="seg-dot" style={{ background: D.green }} />Active {presentCount}
+            </div>
+            <div className="seg-legend-item" data-testid="stat-late" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('late')}>
+              <span className="seg-dot" style={{ background: D.orange }} />Late {lateCount}
+            </div>
+            <div className="seg-legend-item" data-testid="stat-left" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('left')}>
+              <span className="seg-dot" style={{ background: D.red }} />Left {totalLeft}
+            </div>
+            <div className="seg-legend-item" data-testid="stat-leave" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('leave')}>
+              <span className="seg-dot" style={{ background: D.gray }} />Leave {leaveCount}
+            </div>
+            {offStaff.length > 0 ? (
+              <div className="seg-legend-item" data-testid="stat-off" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('off')}>
+                <span className="seg-dot" style={{ background: D.purple }} />Off {offStaff.length}
+              </div>
+            ) : (
+              <div className="seg-legend-item" data-testid="stat-pending" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('pending')}>
+                <span className="seg-dot" style={{ background: D.ink3 }} />Absent {pendingCount}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* ── Section 2: Attendance Rate Ring Card ── */}
+        <div className="mobile-ring-card attendance-rate-chart" data-testid="attendance-rate-chart">
+          <div className="ring-left">
+            <div className="ring-svg-wrapper">
+              <svg width="84" height="84" viewBox="0 0 84 84" className="ring-rotate">
+                <circle cx="42" cy="42" r={RING_R} stroke={D.bgAlt} strokeWidth="8" fill="none" />
+                <circle
+                  cx="42" cy="42" r={RING_R}
+                  stroke={D.green} strokeWidth="8" fill="none"
+                  strokeLinecap="round"
+                  strokeDasharray={`${ringFill} ${RING_C}`}
+                />
+              </svg>
+              <div className="ring-inner">
+                <div className="ring-pct">{attendanceRate}%</div>
+                <div className="ring-sub-lbl">ACTIVE</div>
+              </div>
+            </div>
+          </div>
+          <div className="ring-right-text">
+            <div className="ring-kicker">TODAY'S STATUS</div>
+            <div className="ring-num-row">
+              <span className="ring-big-num">{totalCheckedIn}</span>
+              <span className="ring-small-den">/{totalScheduled} Scheduled</span>
+            </div>
+            <div className="ring-desc-text">
+              {presentCount} active right now · {lateCount} late · {offStaff.length} off/weekend
+            </div>
+          </div>
+        </div>
+
+        {/* ── Section 3: 7-Day Pulse Trend Card ── */}
+        <div className="mobile-pulse-card pulse-trend-chart" data-testid="pulse-trend-chart">
+          <div className="pulse-header">
+            <span className="pulse-title">7-Day Pulse</span>
+            <span className="pulse-sub">Weekly attendance checkins</span>
+          </div>
+          <div className="pulse-bars">
+            {weeklyTrend.map((t, idx) => {
+              const pulseMax = Math.max(1, ...weeklyTrend.map(d => d.value));
+              const heightPct = `${(t.value / pulseMax) * 100}%`;
+              const isToday = t.dateKey === getTodayKey();
+              return (
+                <div key={t.dateKey} className="pulse-col">
+                  <div className={`pulse-track ${isToday ? 'pulse-today' : ''}`}>
+                    <div className="pulse-fill" style={{ height: heightPct, background: D.green }} />
+                  </div>
+                  <span className={`pulse-lbl ${isToday ? 'pulse-lbl-today' : ''}`}>{t.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ── Section 4: Filter Chips ── */}
+        <div className="mobile-filter-bar" data-testid="filter-bar">
+          {FILTER_OPTIONS.map(f => (
+            <button
+              key={f.key}
+              data-testid={`filter-chip-${f.key}`}
+              className={`filter-chip ${activeFilter === f.key ? 'active' : ''}`}
+              onClick={() => setActiveFilter(f.key)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        {/* ── Section 5: Employee Attendance Record Feed ── */}
+        <div className="mobile-records-list" data-testid="employee-feed-list">
+          {loading ? (
+            <div style={{ textAlign: 'center', padding: 30, color: D.ink3 }}>Loading records...</div>
+          ) : filteredRecords.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: 40, color: D.ink3 }}>No attendance records found</div>
+          ) : (
+            filteredRecords.map(item => {
+              const tone = toneFor(item);
+              const stillIn = !isCheckedOut(item) && !item.isOffDay;
+
+              return (
+                <div key={item.id} className="record-card employee-feed-card" data-testid="employee-feed-card">
+                  <div className="record-left-bar" style={{ background: tone.color }} />
+                  <div className="record-body">
+                    <div className="record-top-row">
+                      <div className="record-name-row">
+                        <span className="record-dot" style={{ background: tone.color }} />
+                        <span className="record-name employee-name" data-testid="employee-name">{item.employeeName || 'Employee'}</span>
+                        <span className="record-id">ID: {item.employeeId || '—'}</span>
+                      </div>
+                      <span className="tag-pill employee-status" data-testid="employee-status" style={{ background: tone.soft, color: tone.color }}>
+                        {tone.label}
+                      </span>
+                    </div>
+
+                    <div className="record-times-row">
+                      <div className="record-time-col">
+                        <span className="time-lbl">IN</span>
+                        <span className="time-val" style={{ color: D.green }}>
+                          {formatTime(item.checkInTime || item.checkInTimeMs)}
+                        </span>
+                      </div>
+                      <div className="time-divider" />
+                      <div className="record-time-col">
+                        <span className="time-lbl">OUT</span>
+                        <span className="time-val" style={{ color: D.ink }}>
+                          {item.isOffDay ? 'Off Day' : (stillIn ? 'Still in' : formatTime(item.checkOutTime || item.checkOutTimeMs))}
+                        </span>
+                      </div>
+                      <div className="time-divider" />
+                      <div className="record-time-col">
+                        <span className="time-lbl">DURATION</span>
+                        <span className="time-val" style={{ color: D.blue }}>
+                          {(() => {
+                            if (item.isOffDay) return 'Weekend / Off';
+                            if (item.totalHours) return `${item.totalHours}h`;
+                            if (stillIn) return 'Working';
+                            const inT = item.checkInTimeMs || (item.checkInTime ? new Date(item.checkInTime).getTime() : 0);
+                            const outT = item.checkOutTimeMs || (item.checkOutTime ? new Date(item.checkOutTime).getTime() : 0);
+                            if (inT && outT && outT > inT) {
+                              const diffMins = Math.floor((outT - inT) / 60000);
+                              const h = Math.floor(diffMins / 60);
+                              const m = diffMins % 60;
+                              return h > 0 ? `${h}h ${m}m` : `${m}m`;
+                            }
+                            return '--';
+                          })()}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       </div>
 
-      {/* Segmented progress */}
-      <div style={{ position: 'relative', marginTop: 18 }}>
-        <div style={{ display: 'flex', height: 6, borderRadius: 3, overflow: 'hidden', background: C.bgAlt }}>
-          <div style={{ width: `${presentW}%`, background: C.green }} />
-          <div style={{ width: `${lateW}%`,    background: C.yellow }} />
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, fontSize: 11, color: C.ink2, fontWeight: 500 }}>
-          <Legend dot={C.green}  text={`Present ${present}`} />
-          <Legend dot={C.yellow} text={`Late ${late}`} />
-          <Legend dot={C.ink3}   text={`Pending ${pending}`} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ── Section 2: Status ring + spectrum ───────────────────────────────────
-function StatusSpectrum({ checkIn, total, teamPct, working, field, breakN, late, onLeave, absent }) {
-  const r = 36;
-  const circ = 2 * Math.PI * r;
-  const dash = circ * (teamPct / 100);
-
-  const segs = [
-    { key: 'working', n: working, color: C.green,  label: 'Working' },
-    { key: 'field',   n: field,   color: C.blue,  label: 'Field' },
-    { key: 'break',   n: breakN,  color: C.blue,   label: 'Break' },
-    { key: 'late',    n: late,    color: C.yellow, label: 'Late' },
-    { key: 'leave',   n: onLeave, color: C.gray,   label: 'Leave' },
-    { key: 'absent',  n: absent,  color: C.red,    label: 'Absent' },
-  ];
-  const totalN = segs.reduce((s, x) => s + x.n, 0) || 1;
-
-  return (
-    <div style={{ ...S.card, padding: 18, marginTop: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-        {/* Ring */}
-        <div style={{ width: 84, height: 84, position: 'relative', flexShrink: 0 }}>
-          <svg width="84" height="84" style={{ transform: 'rotate(-90deg)' }}>
-            <circle cx="42" cy="42" r={r} fill="none" stroke={C.bgAlt} strokeWidth="8" />
-            <circle
-              cx="42" cy="42" r={r} fill="none"
-              stroke={C.green} strokeWidth="8" strokeLinecap="round"
-              strokeDasharray={`${dash} ${circ}`}
-              style={{ transition: 'stroke-dasharray .8s cubic-bezier(.2,.8,.2,1)' }}
-            />
-          </svg>
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-            <div style={{ fontSize: 22, fontWeight: 700, color: C.ink, ...num }}>{teamPct}%</div>
-            <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.6, color: C.ink3 }}>ACTIVE</div>
-          </div>
-        </div>
-
-        {/* Right side */}
-        <div style={{ flex: 1 }}>
-          <div style={S.kicker}>TODAY'S STATUS</div>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginTop: 4 }}>
-            <div style={{ fontSize: 24, fontWeight: 800, color: C.ink, ...num }}>
-              {checkIn}<span style={{ color: C.ink3, fontWeight: 600 }}>/{total || 0}</span>
+      {/* Drill-down breakdown popup modal */}
+      {breakdownModal && (
+        <div className="web-breakdown-modal-overlay" onClick={() => setBreakdownModal(null)}>
+          <div className="web-breakdown-card" onClick={e => e.stopPropagation()}>
+            <div className="web-breakdown-header">
+              <div>
+                <h3 className="web-breakdown-title">{breakdownModal.title}</h3>
+                <div className="web-breakdown-date">📅 {format(new Date(), 'EEEE, dd-MM-yyyy')}</div>
+              </div>
+              <button className="web-breakdown-close" onClick={() => setBreakdownModal(null)}>✕</button>
             </div>
-            <div style={{ fontSize: 12, color: C.green, fontWeight: 700, ...num }}>↑12%</div>
-          </div>
-          <div style={{ fontSize: 11, color: C.ink3, marginTop: 2 }}>vs. yesterday at this hour</div>
-        </div>
-      </div>
-
-      {/* Spectrum bar */}
-      <div style={{ display: 'flex', gap: 2, height: 8, marginTop: 14, borderRadius: 4, overflow: 'hidden' }}>
-        {segs.filter((s) => s.n > 0).map((s) => (
-          <div key={s.key} style={{ flex: s.n, background: s.color }} />
-        ))}
-        {totalN === 1 && segs.every((s) => s.n === 0) && (
-          <div style={{ flex: 1, background: C.bgAlt }} />
-        )}
-      </div>
-
-      {/* Legend chips */}
-      <div style={S.legendWrap}>
-        {segs.map((s) => (
-          <div key={s.key} style={S.legendChip}>
-            <span style={{ width: 8, height: 8, borderRadius: 2, background: s.color, display: 'inline-block' }} />
-            <span style={{ fontSize: 11, color: C.ink2, fontWeight: 500 }}>{s.label} {s.n}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ── Section 3: 7-day pulse bars ─────────────────────────────────────────
-function WeeklyPulse({ trend }) {
-  const max = Math.max(1, ...trend.map((d) => d.total));
-  const avgPct = trend.length > 0
-    ? Math.round(trend.reduce((s, d) => s + d.total, 0) / trend.length)
-    : 0;
-
-  return (
-    <div style={{ ...S.card, padding: 18, marginTop: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <div>
-          <div style={{ fontSize: 14, fontWeight: 700, color: C.ink }}>7-day pulse</div>
-          <div style={{ fontSize: 11, color: C.ink3, marginTop: 2 }}>Avg. attendance {avgPct}</div>
-        </div>
-        <div style={{ display: 'flex', gap: 10, fontSize: 10, color: C.ink2 }}>
-          <Legend dot={C.green}  text="present" />
-          <Legend dot={C.yellow} text="late" />
-        </div>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'flex-end', height: 90, gap: 8, marginTop: 14 }}>
-        {trend.map((d, i) => {
-          const h = (d.total / max) * 100;
-          const lateRatio = d.total > 0 ? d.late / d.total : 0;
-          return (
-            <div key={d.dateKey} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-              <div style={S.barTrack}>
-                <div
-                  style={{
-                    ...S.barFill,
-                    height: `${h}%`,
-                    background: C.greenSoft,
-                    border: d.isToday ? `1.5px solid ${C.green}` : 'none',
-                    animation: `barRise .55s cubic-bezier(.2,.8,.2,1) ${i * 0.05}s both`,
-                  }}
-                >
-                  <div style={{ position: 'absolute', inset: 0, background: C.green, opacity: 0.85, borderRadius: 'inherit' }} />
-                  {lateRatio > 0 && (
-                    <div style={{
-                      position: 'absolute', top: 0, left: 0, right: 0,
-                      height: `${Math.max(8, lateRatio * 100)}%`,
-                      background: C.yellow, borderRadius: 'inherit',
-                    }} />
-                  )}
-                </div>
-              </div>
-              <div style={{ fontSize: 10, color: d.isToday ? C.ink : C.ink3, fontWeight: d.isToday ? 700 : 500 }}>
-                {d.label}
-              </div>
+            <div className="web-breakdown-body">
+              {breakdownModal.items.length === 0 ? (
+                <div className="web-breakdown-empty">No employees in this status today.</div>
+              ) : (
+                breakdownModal.items.map((it, idx) => (
+                  <div key={idx} className="web-breakdown-item">
+                    <div className="web-b-item-top">
+                      <span className="web-b-name">{it.empName} (ID: {it.employeeId})</span>
+                      <span className={`web-b-badge status-${(it.status || '').toLowerCase()}`}>
+                        {(it.status || 'Active').toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="web-b-times">
+                      {it.checkInTime && <span>IN: <strong>{new Date(it.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong></span>}
+                      {it.checkOutTime && <span>OUT: <strong>{new Date(it.checkOutTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</strong></span>}
+                    </div>
+                    <div className="web-b-date-row">
+                      📅 Date: {format(new Date(), 'EEEE, dd-MM-yyyy')}
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
-          );
-        })}
-        {trend.length === 0 && Array.from({ length: 7 }).map((_, i) => (
-          <div key={i} style={{ flex: 1, height: '100%', background: C.bgAlt, borderRadius: 6 }} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ── Attendance card ─────────────────────────────────────────────────────
-function AttendanceCard({ record, empData, onClick, onResolve }) {
-  const isLate     = record.status === 'late';
-  const checkedOut = !!record.checkOutTimeMs;
-  const wStatus    = record.workStatus;
-
-  // Tone color for left bar
-  const tone =
-    wStatus === 'client_visit' ? C.blue   :
-    wStatus === 'on_break'     ? C.blue   :
-    wStatus === 'on_leave'     ? C.gray   :
-    wStatus === 'overtime'     ? C.blue   :
-    checkedOut                 ? C.gray   :
-    isLate                     ? C.yellow :
-                                 C.green;
-
-  const dot =
-    wStatus === 'client_visit' ? C.blue   :
-    wStatus === 'on_break'     ? C.blue   :
-    wStatus === 'on_leave'     ? C.gray   :
-    checkedOut                 ? C.gray   :
-                                 C.green;
-
-  const checkIn  = record.checkInTimeMs  ? format(new Date(record.checkInTimeMs),  'h:mm a') : '—';
-  const checkOut = record.checkOutTimeMs ? format(new Date(record.checkOutTimeMs), 'h:mm a') : 'Still in';
-  const dur      = AttendanceService.getDuration(record.checkInTimeMs, record.checkOutTimeMs);
-  const name     = record.userName || record.employeeName || empData?.name || '—';
-  const empId    = empData?.employeeId || (record.employeeId?.length > 15 ? null : record.employeeId) || '—';
-
-  const wsLabel =
-    wStatus === 'working'      ? 'WORKING' :
-    wStatus === 'on_break'     ? 'ON BREAK' :
-    wStatus === 'client_visit' ? 'CLIENT VISIT' :
-    wStatus === 'on_leave'     ? 'ON LEAVE' :
-    wStatus === 'overtime'     ? 'OVERTIME' :
-    checkedOut                 ? 'LEFT' :
-                                 null;
-
-  const wsBg =
-    wStatus === 'working'      ? C.greenSoft  :
-    wStatus === 'on_break'     ? C.blueSoft   :
-    wStatus === 'client_visit' ? C.primarySoft :
-    wStatus === 'on_leave'     ? C.graySoft   :
-    wStatus === 'overtime'     ? C.primarySoft :
-                                 C.graySoft;
-
-  const wsColor =
-    wStatus === 'working'      ? C.green  :
-    wStatus === 'on_break'     ? C.blue   :
-    wStatus === 'client_visit' ? C.primary :
-    wStatus === 'on_leave'     ? C.gray   :
-    wStatus === 'overtime'     ? C.primary :
-                                 C.ink3;
-
-  return (
-    <div onClick={onClick} style={{ ...S.recordCard }}>
-      <div style={{ ...S.recordTone, background: tone }} />
-      <div style={{ padding: '14px 16px 12px 18px' }}>
-        {/* Top row */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-            <span style={{ width: 8, height: 8, borderRadius: 4, background: dot, flexShrink: 0 }} />
-            <span style={{ fontSize: 14, fontWeight: 700, color: C.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {name}
-            </span>
-            <span style={{ ...mono, fontSize: 10, color: C.ink3 }}>ID: {empId}</span>
-          </div>
-          <div style={{ display: 'flex', gap: 4, flexShrink: 0, alignItems: 'center' }}>
-            {record.deviceMismatch && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginRight: 4 }}>
-                <span style={{ ...S.tag, background: C.redSoft, color: C.red, border: `1px solid ${C.red}` }}>
-                  ⚠️ DEVICE MISMATCH
-                </span>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onResolve();
-                  }}
-                  style={{
-                    padding: '2px 8px',
-                    fontSize: 10,
-                    fontWeight: 800,
-                    background: C.primary,
-                    color: '#FFF',
-                    border: 'none',
-                    borderRadius: 6,
-                    cursor: 'pointer',
-                  }}
-                >
-                  RESOLVE
-                </button>
-              </div>
-            )}
-            {wsLabel && (
-              <span style={{ ...S.tag, background: wsBg, color: wsColor }}>{wsLabel}</span>
-            )}
-            {isLate && (
-              <span style={{ ...S.tag, background: C.yellowSoft, color: C.yellow }}>LATE</span>
-            )}
           </div>
         </div>
-
-        {/* Bottom 3-col grid */}
-        <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px dashed ${C.line}`, display: 'grid', gridTemplateColumns: '1fr 1fr 1fr' }}>
-          <Cell label="IN"       value={checkIn}                            color={C.green} />
-          <Cell label="OUT"      value={checkOut}                           color={checkedOut ? C.ink : C.ink3} divider />
-          <Cell label="DURATION" value={dur && dur !== '—' ? dur : '—'}      color={C.blue}  divider />
-        </div>
-      </div>
+      )}
     </div>
   );
 }
-
-function Cell({ label, value, color, divider }) {
-  return (
-    <div style={{ padding: '0 8px', borderLeft: divider ? `1px solid ${C.line}` : 'none', textAlign: divider ? 'center' : 'left' }}>
-      <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 0.6, color: C.ink3 }}>{label}</div>
-      <div style={{ fontSize: 14, fontWeight: 700, color, marginTop: 2, ...num }}>{value}</div>
-    </div>
-  );
-}
-
-function Legend({ dot, text }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-      <span style={{ width: 6, height: 6, borderRadius: 3, background: dot }} />
-      {text}
-    </span>
-  );
-}
-
-// ── Styles ──────────────────────────────────────────────────────────────
-const S = {
-  header: {
-    display: 'flex', alignItems: 'center',
-    padding: '20px 20px 24px', background: C.primary,
-    position: 'sticky', top: 0, zIndex: 100,
-    boxShadow: '0 8px 25px rgba(0,74,173,0.12)',
-    borderBottomLeftRadius: 32,
-    borderBottomRightRadius: 32,
-  },
-  logo: {
-    height: 48,
-    width: 48,
-    marginRight: 14,
-    objectFit: 'cover',
-    borderRadius: 8,
-  },
-  greeting: { fontSize: 16, fontWeight: 700, color: '#FFFFFF', lineHeight: 1.2 },
-  dateRow:  { fontSize: 11, color: 'rgba(255,255,255,0.75)', marginTop: 4, fontWeight: 500 },
-  avatar: {
-    width: 38, height: 38, borderRadius: '50%',
-    background: C.primarySoft, color: C.primary,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    fontSize: 12, fontWeight: 800, cursor: 'pointer',
-    boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-  },
-  bell: {
-    width: 44, height: 44, borderRadius: 14, border: 'none',
-    background: 'rgba(255,255,255,0.12)', color: '#FFFFFF', cursor: 'pointer',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    transition: 'background 0.2s',
-  },
-  bellBadge: {
-    position: 'absolute', top: -4, right: -4,
-    background: C.red, color: '#fff', borderRadius: 10,
-    minWidth: 20, height: 18, padding: '0 5px',
-    fontSize: 9, fontWeight: 800,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    border: `2px solid ${C.bg}`,
-  },
-
-  card: {
-    background: 'rgba(255, 255, 255, 0.95)',
-    backdropFilter: 'blur(10px)',
-    borderRadius: 24,
-    border: `1px solid rgba(255, 255, 255, 0.3)`,
-    boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
-  },
-
-  kicker: { fontSize: 10, fontWeight: 700, letterSpacing: 0.8, color: C.ink3, textTransform: 'uppercase' },
-  heroNum: { fontSize: 56, fontWeight: 800, letterSpacing: -2, color: C.ink, lineHeight: 1, marginTop: 8 },
-
-  beaconBtn: {
-    position: 'absolute', inset: 0,
-    width: 64, height: 64, borderRadius: 32, border: 'none',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    cursor: 'pointer', zIndex: 2,
-    boxShadow: '0 4px 12px rgba(43,169,116,.25)',
-    transition: 'background .25s ease',
-  },
-  ripple: {
-    position: 'absolute', inset: 0, width: 64, height: 64, borderRadius: 32,
-    opacity: 0.7, transformOrigin: 'center',
-    animation: 'beaconRipple 1.6s ease-out infinite',
-  },
-
-  legendWrap: {
-    display: 'flex', flexWrap: 'wrap', gap: '8px 14px',
-    marginTop: 12,
-  },
-  legendChip: { display: 'inline-flex', alignItems: 'center', gap: 5 },
-
-  barTrack: {
-    width: '100%', flex: 1, height: 90,
-    display: 'flex', alignItems: 'flex-end',
-    position: 'relative',
-  },
-  barFill: {
-    width: '100%', borderRadius: 6, position: 'relative', overflow: 'hidden',
-    transformOrigin: 'bottom',
-  },
-
-  filterRow: {
-    display: 'flex', gap: 8, marginTop: 16, marginBottom: 12,
-    overflowX: 'auto', paddingBottom: 4,
-    WebkitOverflowScrolling: 'touch',
-    scrollbarWidth: 'none',
-  },
-  chip: {
-    padding: '7px 14px', borderRadius: 999,
-    fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap',
-    cursor: 'pointer', flexShrink: 0,
-    transition: 'all .15s ease',
-  },
-
-  listHeader: {
-    display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-
-  recordCard: {
-    background: C.card,
-    borderRadius: 14,
-    border: `1px solid ${C.cardLine}`,
-    marginBottom: 10,
-    cursor: 'pointer',
-    position: 'relative',
-    overflow: 'hidden',
-    transition: 'transform .15s ease, box-shadow .15s ease',
-  },
-  recordTone: {
-    position: 'absolute', left: 0, top: 0, bottom: 0, width: 4,
-  },
-  tag: {
-    fontSize: 9, fontWeight: 700, letterSpacing: 0.5,
-    padding: '3px 8px', borderRadius: 999,
-  },
-
-  empty: {
-    padding: '32px 16px', textAlign: 'center',
-    background: C.card, borderRadius: 14, border: `1px solid ${C.cardLine}`,
-  },
-};
-
-const KEYFRAMES = `
-  @keyframes beaconRipple {
-    0%   { transform: scale(0.6); opacity: 0.7; }
-    100% { transform: scale(2.2); opacity: 0; }
-  }
-  @keyframes barRise {
-    from { transform: scaleY(0); }
-    to   { transform: scaleY(1); }
-  }
-`;

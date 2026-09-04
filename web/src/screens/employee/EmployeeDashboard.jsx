@@ -1,566 +1,501 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { format } from 'date-fns';
+import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
-import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
+import AttendanceService, { getTodayKey, fmtMins } from '../../services/AttendanceService';
+import settingsService from '../../services/settingsService';
 import LeaveService from '../../services/LeaveService';
+import EmployeeHeader from '../../components/EmployeeHeader';
+import { COLLECTIONS, WORK_STATUS } from '../../config/constants';
 import { toast } from '../../components/Toast';
-import { WORK_STATUS } from '../../config/constants';
-import { getSafeErrorMessage } from '../../utils/errorHelpers';
-
-const STATUS_COLORS = {
-  working:      { bg: '#ECFDF5', color: '#059669', dot: '#059669' },
-  overtime:     { bg: '#F5F3FF', color: '#7C3AED', dot: '#7C3AED' },
-  on_break:     { bg: '#FFFBEB', color: '#D97706', dot: '#D97706' },
-  client_visit: { bg: '#FEF2F2', color: '#DC2626', dot: '#DC2626' },
-  on_leave:     { bg: '#F0F9FF', color: '#0284C7', dot: '#0284C7' },
-  offline:      { bg: '#F1F5F9', color: '#64748B', dot: '#94A3B8' },
-};
-
-const QUICK_STATUSES = [
-  { key: WORK_STATUS.WORKING,      label: 'Working',      emoji: '💼' },
-  { key: WORK_STATUS.ON_BREAK,     label: 'On Break',     emoji: '☕' },
-  { key: WORK_STATUS.CLIENT_VISIT, label: 'Client Visit', emoji: '🏢' },
-  { key: WORK_STATUS.OVERTIME,     label: 'Overtime',     emoji: '🌙' },
-];
-
-const LEAVE_TYPES = [
-  { key: 'annual',    label: 'Annual Leave' },
-  { key: 'sick',      label: 'Sick Leave' },
-  { key: 'emergency', label: 'Emergency Leave' },
-  { key: 'unpaid',    label: 'Unpaid Leave' },
-];
-
-function pad2(n) { return String(n).padStart(2, '0'); }
-function fmtH(h, m) {
-  const period = h >= 12 ? 'PM' : 'AM';
-  const h12    = h % 12 || 12;
-  return `${h12}:${pad2(m)} ${period}`;
-}
-function calculateDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371e3; // Earth radius in meters
-  const φ1 = lat1 * Math.PI/180;
-  const φ2 = lat2 * Math.PI/180;
-  const Δφ = (lat2-lat1) * Math.PI/180;
-  const Δλ = (lon2-lon1) * Math.PI/180;
-
-  const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
-            Math.cos(φ1) * Math.cos(φ2) *
-            Math.sin(Δλ/2) * Math.sin(Δλ/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-
-  return R * c; // in meters
-}
-
+import './EmployeeDashboard.css';
 
 export default function EmployeeDashboard() {
   const { profile } = useAuth();
-  const [record,     setRecord]     = useState(null);
-  const [loading,    setLoading]    = useState(true);
-  const [actionLd,   setActionLd]   = useState(false);
-  const [now,        setNow]        = useState(new Date());
-  const [officeSettings, setOfficeSettings] = useState({ startHour: 9, startMinute: 0, endHour: 18, endMinute: 0, lateGraceMinutes: 15 });
-  const [checkInType, setCheckInType]       = useState('office');
+  const [record, setRecord] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(new Date());
 
-  // Today's leave request
-  const [todayLeave, setTodayLeave] = useState(null);
+  const [breakType, setBreakType] = useState('Lunch');
+  const [breakLoading, setBreakLoading] = useState(false);
 
-  // Leave modal
-  const [leaveOpen,     setLeaveOpen]     = useState(false);
-  const [leaveReason,   setLeaveReason]   = useState('');
-  const [leaveType,     setLeaveType]     = useState('annual');
-  const [leaveSaving,   setLeaveSaving]   = useState(false);
-
-  // Tick every second
   useEffect(() => {
     const tick = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(tick);
   }, []);
 
-  // Office settings
   useEffect(() => {
-    AttendanceService.getOfficeSettings().then(setOfficeSettings).catch(() => {});
-  }, []);
-
-  // Today's attendance record
-  useEffect(() => {
-    if (!profile?.id) return;
-    const unsub = AttendanceService.subscribeToTodayRecord(profile.id, (rec) => {
+    if (!profile?.id) { setLoading(false); return; }
+    setLoading(true);
+    const timer = setTimeout(() => setLoading(false), 300);
+    const unsub = AttendanceService.subscribeToTodayRecord(profile, (rec) => {
+      clearTimeout(timer);
       setRecord(rec);
       setLoading(false);
     });
-    return unsub;
-  }, [profile?.id]);
+    return () => { clearTimeout(timer); unsub(); };
+  }, [profile]);
 
-  // Today's leave request
-  useEffect(() => {
-    if (!profile?.id) return;
-    const unsub = LeaveService.subscribeEmployeeDateRequest(profile.id, getTodayKey(), setTodayLeave);
-    return unsub;
-  }, [profile?.id]);
+  const checkedIn = !!record?.checkInTime || !!record?.checkInTimeMs;
+  const checkedOut = !!record?.checkOutTime || !!record?.checkOutTimeMs;
+  const currentStatus = record?.workStatus || WORK_STATUS.OFFLINE;
+  const isOnBreak = currentStatus === WORK_STATUS.ON_BREAK || currentStatus === 'break';
+  const isClientVisit = currentStatus === WORK_STATUS.CLIENT_VISIT || currentStatus === 'client_visit';
 
-  const handleCheckIn = async () => {
-    setActionLd(true);
-    try {
-      const customFields = {};
-
-      if (checkInType === 'client_visit') {
-        customFields.workStatus = WORK_STATUS.CLIENT_VISIT;
-        customFields.isVirtual = true;
-        customFields.isClientVisit = true;
-      } else {
-        // Office check-in type: verify IP and GPS
-        if (officeSettings.enableIpVerification) {
-          let clientIp = "";
-          try {
-            const res = await fetch('https://api.ipify.org?format=json');
-            const data = await res.json();
-            clientIp = data.ip;
-          } catch (err) {
-            throw new Error("Could not verify your network connection. Please connect to the office Wi-Fi.");
-          }
-          
-          const allowedIps = (officeSettings.officeIp || "").split(',').map(ip => ip.trim());
-          if (!allowedIps.includes(clientIp)) {
-            throw new Error(`IP Verification failed. Connected via: ${clientIp || 'unknown'}. Please connect to the office Wi-Fi network.`);
-          }
-        }
-
-        if (officeSettings.enableGpsVerification) {
-          const getCoords = () => new Promise((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(
-              (pos) => resolve(pos.coords),
-              (err) => reject(new Error("Please enable location access in your browser to check in.")),
-              { enableHighAccuracy: true, timeout: 10000 }
-            );
-          });
-          
-          const coords = await getCoords();
-          const dist = calculateDistance(
-            coords.latitude,
-            coords.longitude,
-            parseFloat(officeSettings.officeLatitude || 0),
-            parseFloat(officeSettings.officeLongitude || 0)
-          );
-          
-          const allowedRadius = parseFloat(officeSettings.allowedRadius || 50);
-          if (dist > allowedRadius) {
-            throw new Error(`You are outside the office range. Distance: ${Math.round(dist)}m. Limit: ${allowedRadius}m.`);
-          }
+  const liveDurations = useMemo(() => {
+    if (!checkedIn) return { elapsed: '--', breakMins: 0, netWork: '--' };
+    const parseTs = (ms, ts) => {
+      if (ms) return ms;
+      if (!ts) return null;
+      if (ts?.toDate) return ts.toDate().getTime();
+      const parsed = new Date(ts).getTime();
+      return isNaN(parsed) ? null : parsed;
+    };
+    const inMs = parseTs(record.checkInTimeMs, record.checkInTime);
+    if (!inMs) return { elapsed: '--', breakMins: 0, netWork: '--' };
+    const outMs = checkedOut ? (parseTs(record.checkOutTimeMs, record.checkOutTime) || now.getTime()) : now.getTime();
+    const elapsedMins = Math.max(0, Math.floor((outMs - inMs) / 60000));
+    let breakMins = 0;
+    const history = record.statusHistory ?? [];
+    if (history.length > 0) {
+      const sorted = [...history].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      for (let i = 0; i < sorted.length; i++) {
+        if (sorted[i].status === 'on_break') {
+          const start = new Date(sorted[i].timestamp);
+          const end = sorted[i + 1] ? new Date(sorted[i + 1].timestamp) : (checkedOut ? new Date(outMs) : now);
+          const diff = Math.floor((end - start) / 60000);
+          if (diff > 0) breakMins += diff;
         }
       }
-
-      await AttendanceService.checkIn(profile.id, profile.name, {
-        startHour:   officeSettings.startHour,
-        startMinute: officeSettings.startMinute,
-        gracePeriod: officeSettings.lateGraceMinutes,
-      }, customFields);
-      toast.success(`Welcome ${profile.name}! Attendance marked.`);
-    } catch (err) {
-      console.error(err);
-      toast.error(getSafeErrorMessage(err));
-    } finally {
-      setActionLd(false);
-    }
-  };
-
-  const handleCheckOut = async () => {
-    setActionLd(true);
-    try {
-      const result = await AttendanceService.checkOut(profile.id);
-      toast.success(`Goodbye ${profile.name}! Worked ${result.totalHours} hrs today.`);
-    } catch (err) {
-      console.error(err);
-      toast.error(getSafeErrorMessage(err));
-    } finally {
-      setActionLd(false);
-    }
-  };
-
-  const handleStatusChange = async (statusKey) => {
-    if (!record) return;
-    try {
-      await AttendanceService.updateWorkStatus(record.id, statusKey);
-    } catch {
-      toast.error('Failed to update status.');
-    }
-  };
-
-  const handleLeaveSubmit = async (e) => {
-    e.preventDefault();
-    if (!leaveReason.trim()) { toast.error('Please enter a reason.'); return; }
-    setLeaveSaving(true);
-    try {
-      await LeaveService.submitRequest(profile.id, profile.name, {
-        date:   getTodayKey(),
-        reason: leaveReason.trim(),
-        type:   leaveType,
+    } else if (record.breaks && Array.isArray(record.breaks)) {
+      record.breaks.forEach(b => {
+        if (!b.startTime) return;
+        const start = new Date(b.startTime);
+        if (isNaN(start.getTime())) return;
+        const end = b.endTime ? new Date(b.endTime) : now;
+        if (isNaN(end.getTime())) return;
+        const diff = Math.floor((end - start) / 60000);
+        if (diff > 0) breakMins += diff;
       });
-      toast.success('Leave request submitted.');
-      setLeaveOpen(false);
-      setLeaveReason('');
+    }
+    const netMins = Math.max(0, elapsedMins - breakMins);
+    return { elapsed: fmtMins(elapsedMins), breakMins, breakStr: fmtMins(breakMins), netWork: fmtMins(netMins) };
+  }, [record, checkedIn, checkedOut, now]);
+
+  const coverageInfo = useMemo(() => {
+    return settingsService.calculateCoveredEndTime(
+      record?.checkInTime,
+      profile,
+      new Date()
+    );
+  }, [record?.checkInTime, profile]);
+
+  const [statusLoading, setStatusLoading] = useState(false);
+
+  const handleStatusChange = async (newStatus) => {
+    if (!record?.id || statusLoading) return;
+    setStatusLoading(true);
+    // Optimistic status update
+    setRecord(prev => prev ? { ...prev, workStatus: newStatus } : null);
+    try {
+      const dateKey = record.date || getTodayKey();
+      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', record.id);
+      await updateDoc(docRef, {
+        workStatus: newStatus,
+        statusHistory: arrayUnion({ status: newStatus, timestamp: new Date().toISOString() })
+      });
+      toast.success(`Status: ${newStatus}`);
     } catch (err) {
       console.error(err);
-      toast.error(getSafeErrorMessage(err));
-    } finally {
-      setLeaveSaving(false);
-    }
+      toast.error('Failed to update status');
+    } finally { setStatusLoading(false); }
   };
 
-  const checkedIn  = !!record?.checkInTimeMs;
-  const checkedOut = !!record?.checkOutTimeMs;
-  const workStatus = record?.workStatus || WORK_STATUS.OFFLINE;
-  const statusInfo = STATUS_COLORS[workStatus] || STATUS_COLORS.offline;
+  const handleManualCheckout = async () => {
+    if (!record?.id || statusLoading) return;
 
-  // Elapsed time (HH:MM:SS)
-  let elapsed = '';
-  if (checkedIn && !checkedOut) {
-    const ms  = now.getTime() - record.checkInTimeMs;
-    const hrs = Math.floor(ms / 3600000);
-    const min = Math.floor((ms % 3600000) / 60000);
-    const sec = Math.floor((ms % 60000) / 1000);
-    elapsed = `${pad2(hrs)}:${pad2(min)}:${pad2(sec)}`;
-  }
+    if (coverageInfo.requiresCoverage) {
+      const nowDate = new Date();
+      const currentMins = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const reqEndMins = coverageInfo.requiredEndHour * 60 + coverageInfo.requiredEndMinute;
 
-  // Office hours display
-  const lateAfterH = officeSettings.startHour;
-  const lateAfterM = officeSettings.startMinute + (officeSettings.lateGraceMinutes || 15);
-  const lateAfterHAdj = lateAfterH + Math.floor(lateAfterM / 60);
-  const lateAfterMAdj = lateAfterM % 60;
+      if (currentMins < reqEndMins) {
+        const remainingMins = reqEndMins - currentMins;
+        const hours = Math.floor(remainingMins / 60);
+        const mins = remainingMins % 60;
+        const remainStr = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
+
+        const proceed = window.confirm(
+          `Late Time Coverage Alert:\nYou checked in ${coverageInfo.lateMinutes} minutes late today.\n\nYour required shift end time is ${coverageInfo.requiredEndFormatted} to complete required work hours (${remainStr} remaining).\n\nDo you still want to check out early?`
+        );
+        if (!proceed) return;
+      }
+    } else {
+      if (!window.confirm('Check out now?')) return;
+    }
+
+    setStatusLoading(true);
+    // Optimistic UI state update (0ms latency!)
+    const nowTs = new Date();
+    setRecord(prev => prev ? { ...prev, checkOutTime: nowTs.toISOString(), checkOutTimeMs: nowTs.getTime(), workStatus: 'offline' } : null);
+
+    try {
+      const dateKey = record.date || getTodayKey();
+      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', record.id);
+      await updateDoc(docRef, {
+        checkOutTime: nowTs,
+        checkOutTimeMs: nowTs.getTime(),
+        workStatus: 'offline',
+        statusHistory: arrayUnion({ status: 'offline', timestamp: nowTs.toISOString() })
+      });
+      toast.success('Checked out successfully!');
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to check out');
+    } finally { setStatusLoading(false); }
+  };
+
+  const handleStartBreak = async () => {
+    if (!record?.id) return;
+    setBreakLoading(true);
+    try {
+      const dateKey = record.date || getTodayKey();
+      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', record.id);
+      await updateDoc(docRef, {
+        breaks: arrayUnion({ type: breakType, startTime: new Date().toISOString(), endTime: null }),
+        workStatus: WORK_STATUS.ON_BREAK,
+        statusHistory: arrayUnion({ status: WORK_STATUS.ON_BREAK, timestamp: new Date().toISOString() })
+      });
+      toast.success('Break started');
+    } catch (err) {
+      console.error(err); toast.error('Failed to start break');
+    } finally { setBreakLoading(false); }
+  };
+
+  const handleEndBreak = async () => {
+    if (!record?.id) return;
+    setBreakLoading(true);
+    try {
+      const dateKey = record.date || getTodayKey();
+      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', record.id);
+      const existingBreaks = record.breaks || [];
+      const updatedBreaks = [...existingBreaks];
+      if (updatedBreaks.length > 0 && !updatedBreaks[updatedBreaks.length - 1].endTime) {
+        updatedBreaks[updatedBreaks.length - 1].endTime = new Date().toISOString();
+      }
+      await updateDoc(docRef, {
+        breaks: updatedBreaks,
+        workStatus: WORK_STATUS.WORKING,
+        statusHistory: arrayUnion({ status: WORK_STATUS.WORKING, timestamp: new Date().toISOString() })
+      });
+      toast.success('Break ended');
+    } catch (err) {
+      console.error(err); toast.error('Failed to end break');
+    } finally { setBreakLoading(false); }
+  };
+
+  const format12Hour = (val) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? '—' : format(d, 'hh:mm a');
+  };
+
+  // Leave Modal State
+  const [showLeaveModal, setShowLeaveModal] = useState(false);
+  const [leaveType, setLeaveType] = useState('casual');
+  const [leaveDurationType, setLeaveDurationType] = useState('full_day');
+  const [halfDayPeriod, setHalfDayPeriod] = useState('AM');
+  const [leaveStartDate, setLeaveStartDate] = useState(getTodayKey());
+  const [leaveEndDate, setLeaveEndDate] = useState(getTodayKey());
+  const [leaveReason, setLeaveReason] = useState('');
+  const [leaveSubmitting, setLeaveSubmitting] = useState(false);
+
+  const handleRequestLeave = async () => {
+    if (!profile?.id || leaveSubmitting) return;
+    if (!leaveReason.trim()) { toast.error('Please provide a reason.'); return; }
+    setLeaveSubmitting(true);
+    try {
+      await LeaveService.submitRequest(profile.id, profile.name || 'Employee', {
+        leaveType,
+        startDate: leaveStartDate,
+        endDate: leaveDurationType === 'multi_day' ? leaveEndDate : leaveStartDate,
+        halfDay: leaveDurationType === 'half_day',
+        halfDayPeriod: leaveDurationType === 'half_day' ? halfDayPeriod : null,
+        reason: leaveReason.trim(),
+        totalDays: leaveDurationType === 'half_day' ? 0.5 : 1,
+      });
+      toast.success('Leave request submitted!');
+      setShowLeaveModal(false); setLeaveReason('');
+    } catch (err) {
+      console.error(err); toast.error(err.message || 'Failed to submit leave');
+    } finally { setLeaveSubmitting(false); }
+  };
+
+  // Missed checkout state
+  const [missedRecords, setMissedRecords] = useState([]);
+  const [missedIdx, setMissedIdx] = useState(0);
+  const [missedReason, setMissedReason] = useState('');
+  const [missedHour, setMissedHour] = useState('06');
+  const [missedMin, setMissedMin] = useState('00');
+  const [missedAmPm, setMissedAmPm] = useState('PM');
+  const [submittingMissed, setSubmittingMissed] = useState(false);
+
+  useEffect(() => {
+    if (!profile?.id) return;
+    AttendanceService.getMissedCheckouts(profile.id).then(recs => {
+      if (recs?.length > 0) setMissedRecords(recs);
+    }).catch(console.error);
+  }, [profile?.id]);
+
+  const handleSubmitMissedCheckout = async () => {
+    const rec = missedRecords[missedIdx];
+    if (!rec || !missedReason.trim()) { toast.error('Enter a reason.'); return; }
+    setSubmittingMissed(true);
+    try {
+      const hr = parseInt(missedHour, 10);
+      const min = parseInt(missedMin, 10);
+      const h24 = missedAmPm === 'PM' ? (hr === 12 ? 12 : hr + 12) : (hr === 12 ? 0 : hr);
+      const claimedStr = `${rec.date}T${String(h24).padStart(2,'0')}:${String(min).padStart(2,'0')}:00`;
+      await AttendanceService.submitMissedCheckout(rec.date, rec.id, {
+        claimedCheckoutTime: new Date(claimedStr).toISOString(),
+        missedCheckoutReason: missedReason.trim(),
+        missedCheckoutStatus: 'pending_admin',
+        userId: profile.id,
+        userName: profile.name,
+      });
+      toast.success('Submitted for admin review!');
+      setMissedRecords(prev => prev.filter((_, i) => i !== missedIdx));
+      setMissedIdx(0); setMissedReason('');
+    } catch (err) {
+      console.error(err); toast.error('Failed to submit.');
+    } finally { setSubmittingMissed(false); }
+  };
+
+  if (loading) return <div className="emp-loading-screen">Loading dashboard...</div>;
+
+  const currentMissed = missedRecords[missedIdx];
+  const hikvisionId = profile?.hikvisionId || profile?.enrollmentId || null;
+
+  // Status card styling
+  const statusConfig = checkedOut
+    ? { icon: '✓', title: 'Work Day Complete', badge: 'COMPLETED', iconBg: '#DCFCE7', iconColor: '#15803D', badgeBg: '#DCFCE7', badgeColor: '#15803D' }
+    : checkedIn
+      ? { icon: '⏱', title: 'Checked In', badge: record?.status === 'late' ? 'LATE' : 'ON TIME', iconBg: '#DBEAFE', iconColor: '#1D4ED8', badgeBg: record?.status === 'late' ? '#FEF3C7' : '#DCFCE7', badgeColor: record?.status === 'late' ? '#D97706' : '#15803D' }
+      : { icon: '○', title: 'Not Checked In', badge: 'NOT CHECKED IN', iconBg: '#F1F5F9', iconColor: '#64748B', badgeBg: '#F1F5F9', badgeColor: '#64748B' };
+
+  // Work status chips matching Android: colored dots
+  const statusChips = [
+    { key: 'working', label: 'Working', color: '#22C55E', status: WORK_STATUS.WORKING, active: currentStatus === WORK_STATUS.WORKING || currentStatus === 'working' },
+    { key: 'break', label: 'On Break', color: '#EAB308', status: WORK_STATUS.ON_BREAK, active: isOnBreak },
+    { key: 'client', label: 'Client Visit', color: '#EF4444', status: WORK_STATUS.CLIENT_VISIT, active: isClientVisit },
+    { key: 'leave', label: 'On Leave', color: '#3B82F6', status: null, active: false, isLeave: true },
+  ];
 
   return (
-    <div className="page">
-      {/* Header */}
-      <div style={s.header}>
-        <div>
-          <div style={s.greeting}>Good {getGreeting()}, 👋</div>
-          <div style={s.name}>{profile?.name}</div>
-        </div>
-        <div style={{ textAlign: 'right' }}>
-          <div style={s.date}>{format(now, 'EEE, d MMM')}</div>
-          <div style={s.time}>{format(now, 'hh:mm a')}</div>
-        </div>
-      </div>
+    <div className="android-emp-dashboard">
+      <EmployeeHeader />
 
-      <div className="page-scroll" style={{ padding: '16px 16px 0' }}>
-
-        {/* Office Hours Info */}
-        <div style={s.officeCard}>
-          <span style={{ fontSize: 14 }}>🏢</span>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>
-              Office Hours: {fmtH(officeSettings.startHour, officeSettings.startMinute)} — {fmtH(officeSettings.endHour, officeSettings.endMinute)}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-              Late after {fmtH(lateAfterHAdj, lateAfterMAdj)} · Min {officeSettings.minWorkHours || 8}h work
-            </div>
-          </div>
-        </div>
-
-        {/* Today's leave status */}
-        {todayLeave && (
-          <div style={{ ...s.leaveBanner, background: todayLeave.status === 'approved' ? 'var(--success-light)' : todayLeave.status === 'rejected' ? 'var(--error-light)' : 'var(--warning-light)' }}>
-            <span style={{ fontSize: 16 }}>
-              {todayLeave.status === 'approved' ? '✅' : todayLeave.status === 'rejected' ? '❌' : '⏳'}
-            </span>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: todayLeave.status === 'approved' ? 'var(--success)' : todayLeave.status === 'rejected' ? 'var(--error)' : 'var(--warning)' }}>
-                Leave {todayLeave.status === 'approved' ? 'Approved' : todayLeave.status === 'rejected' ? 'Not Approved' : 'Pending Approval'}
+      <div className="android-emp-content">
+        {/* Missed Checkout Resolution */}
+        {currentMissed && (
+          <div className="missed-checkout-card missed-checkout-section" data-testid="missed-checkout-card">
+            <div className="missed-header"><span>⚠️</span> Missed Checkout ({currentMissed.date})</div>
+            <p className="missed-desc">You didn't check out on {currentMissed.date}. State your departure time for admin review.</p>
+            <div className="missed-time-row">
+              <select data-testid="missed-hour-select" value={missedHour} onChange={e => setMissedHour(e.target.value)}>
+                {Array.from({length:12},(_,i)=>String(i+1).padStart(2,'0')).map(h => <option key={h} value={h}>{h}</option>)}
+              </select>
+              <select data-testid="missed-min-select" value={missedMin} onChange={e => setMissedMin(e.target.value)}>
+                {Array.from({length:60},(_,i)=>String(i).padStart(2,'0')).map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+              <div className="ampm-toggle am-pm-toggle" data-testid="ampm-toggle">
+                {['AM','PM'].map(a => (
+                  <button key={a} data-testid={`missed-ampm-${a}`} className={missedAmPm === a ? 'active' : ''} onClick={() => setMissedAmPm(a)}>{a}</button>
+                ))}
               </div>
-              {todayLeave.adminRemark && (
-                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Admin: "{todayLeave.adminRemark}"</div>
+            </div>
+            <textarea data-testid="missed-reason-input" value={missedReason} onChange={e => setMissedReason(e.target.value)} placeholder="Reason for missing checkout..." rows={2} />
+            <button className="btn-submit-missed" data-testid="submit-missed-btn" onClick={handleSubmitMissedCheckout} disabled={submittingMissed || !missedReason.trim()}>
+              {submittingMissed ? 'Submitting...' : 'Submit to Admin for Review'}
+            </button>
+          </div>
+        )}
+
+        {/* 1. Attendance Status Card — Android Style */}
+        <div className="android-status-card status-card" data-testid="status-card">
+          <div className="status-card-top">
+            <div className="status-icon-circle" style={{ background: statusConfig.iconBg, color: statusConfig.iconColor }}>
+              {statusConfig.icon}
+            </div>
+            <div className="status-text-wrap">
+              <div className="status-main-title">{statusConfig.title}</div>
+              <div className="status-pill" data-testid="status-pill" style={{ background: statusConfig.badgeBg, color: statusConfig.badgeColor }}>
+                {statusConfig.badge}
+              </div>
+            </div>
+            {record?.overtime && (
+              <div className="overtime-badge" data-testid="overtime-badge">OVERTIME</div>
+            )}
+          </div>
+
+          {checkedIn ? (
+            <div className="status-details-grid">
+              <div className="detail-item">
+                <span className="detail-label">Check-in</span>
+                <span className="detail-val green" data-testid="checkin-time">{format12Hour(record.checkInTimeMs || record.checkInTime)}</span>
+              </div>
+              {checkedOut && (
+                <div className="detail-item">
+                  <span className="detail-label">Check-out</span>
+                  <span className="detail-val blue" data-testid="checkout-time">{format12Hour(record.checkOutTimeMs || record.checkOutTime)}</span>
+                </div>
               )}
-            </div>
-          </div>
-        )}
-
-        {/* Device Mismatch Banner */}
-        {record?.deviceMismatch && (
-          <div style={s.mismatchBanner}>
-            <span style={{ fontSize: 16 }}>⚠️</span>
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--warning)' }}>
-                Device Mismatch Flagged
+              <div className="detail-item">
+                <span className="detail-label">{checkedOut ? 'Total' : 'On-site'}</span>
+                <span className="detail-val elapsed-time" data-testid="elapsed-time">{liveDurations.elapsed}</span>
               </div>
-              <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                Your check-in was recorded from an unauthorized device. Please ask your administrator to authorize this device.
+              <div className="detail-item">
+                <span className="detail-label">Net Work</span>
+                <span className="detail-val green" data-testid="net-work-time">{liveDurations.netWork}</span>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Status Card */}
-        <div className="card" style={{ padding: 20, marginBottom: 16 }}>
-          {loading ? (
-            <div style={{ textAlign: 'center', padding: 24 }}>
-              <span className="spinner spinner-dark" />
+              {coverageInfo.requiresCoverage && !checkedOut && (
+                <div className="detail-item" style={{ gridColumn: '1 / -1', background: '#FEF3C7', padding: '6px 10px', borderRadius: 8 }}>
+                  <span className="detail-label" style={{ color: '#D97706', fontWeight: 800 }}>⏳ Required End Time</span>
+                  <span className="detail-val" style={{ color: '#B45309', fontWeight: 800 }}>
+                    {coverageInfo.requiredEndFormatted} (Covers {coverageInfo.lateMinutes}m late check-in)
+                  </span>
+                </div>
+              )}
             </div>
           ) : (
-            <>
-              {/* Status badge */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-                <div style={{ ...s.statusDot, background: statusInfo.dot }} />
-                <span style={{ fontWeight: 600, color: statusInfo.color }}>
-                  {workStatusLabel(workStatus)}
-                </span>
-                {record?.status && (
-                  <span
-                    className={`badge ${record.status === 'late' ? 'badge-warning' : 'badge-success'}`}
-                    style={{ marginLeft: 'auto' }}
-                  >
-                    {record.status === 'late' ? 'Late' : 'On Time'}
-                  </span>
-                )}
-              </div>
-
-              {/* Check-in / out times */}
-              {checkedIn && (
-                <div style={s.timeRow}>
-                  <div style={s.timeCol}>
-                    <div style={s.timeLabel}>Checked In</div>
-                    <div style={s.timeValue}>{format(new Date(record.checkInTimeMs), 'hh:mm a')}</div>
-                  </div>
-                  {checkedOut ? (
-                    <div style={s.timeCol}>
-                      <div style={s.timeLabel}>Checked Out</div>
-                      <div style={s.timeValue}>{format(new Date(record.checkOutTimeMs), 'hh:mm a')}</div>
-                    </div>
-                  ) : (
-                    <div style={s.timeCol}>
-                      <div style={s.timeLabel}>Duration</div>
-                      <div style={{ ...s.timeValue, fontVariantNumeric: 'tabular-nums', fontSize: 18 }}>{elapsed}</div>
-                    </div>
-                  )}
-                  {checkedOut && (
-                    <div style={s.timeCol}>
-                      <div style={s.timeLabel}>Total Hours</div>
-                      <div style={s.timeValue}>{record.totalHours}h</div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Action button */}
-              {!checkedIn ? (
-                <>
-                  <div style={{ display: 'flex', gap: 8, marginBottom: 12, marginTop: 12 }}>
-                    <button 
-                      onClick={() => setCheckInType('office')}
-                      type="button"
-                      style={{
-                        flex: 1,
-                        padding: '10px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border)',
-                        fontSize: '13px',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                        background: checkInType === 'office' ? 'var(--primary)' : '#fff',
-                        color: checkInType === 'office' ? '#fff' : 'var(--text)'
-                      }}
-                    >
-                      🏢 Office
-                    </button>
-                    <button 
-                      onClick={() => setCheckInType('client_visit')}
-                      type="button"
-                      style={{
-                        flex: 1,
-                        padding: '10px',
-                        borderRadius: '10px',
-                        border: '1px solid var(--border)',
-                        fontSize: '13px',
-                        fontWeight: '700',
-                        cursor: 'pointer',
-                        background: checkInType === 'client_visit' ? '#DC2626' : '#fff',
-                        color: checkInType === 'client_visit' ? '#fff' : 'var(--text)'
-                      }}
-                    >
-                      🚗 Client Visit
-                    </button>
-                  </div>
-                  <button className="btn btn-success btn-lg btn-full" onClick={handleCheckIn}
-                    disabled={actionLd}>
-                    {actionLd ? <span className="spinner" /> : '✅ Check In'}
-                  </button>
-                </>
-              ) : !checkedOut ? (
-                <button className="btn btn-error btn-lg btn-full" onClick={handleCheckOut}
-                  disabled={actionLd} style={{ marginTop: 16 }}>
-                  {actionLd ? <span className="spinner" /> : '🏁 Check Out'}
-                </button>
-              ) : (
-                <div style={s.doneBox}>
-                  <span style={{ fontSize: 20 }}>🎉</span>
-                  <span>Day complete! See you tomorrow.</span>
-                </div>
-              )}
-            </>
+            <div className="status-hint-text">
+              Check in via Biometric device or use WFH Check In below.
+            </div>
           )}
         </div>
 
-        {/* Quick status buttons (only when checked in & not checked out) */}
-        {checkedIn && !checkedOut && (
-          <div className="card" style={{ padding: '16px 20px', marginBottom: 16 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 12 }}>
-              Update Status
-            </div>
-            <div style={s.statusGrid}>
-              {QUICK_STATUSES.map((st) => (
-                <button key={st.key} onClick={() => handleStatusChange(st.key)}
-                  style={{ ...s.statusBtn, ...(workStatus === st.key ? s.statusBtnActive : {}) }}>
-                  <span>{st.emoji}</span>
-                  <span style={{ fontSize: 12, fontWeight: 600 }}>{st.label}</span>
-                </button>
+        {/* 2. Work Status Chips — Android Colored Dots */}
+        <div className="android-card" data-testid="work-status-card">
+          <div className="card-header-label">WORK STATUS</div>
+          <div className="android-status-chips" data-testid="status-chips-container">
+            {statusChips.map(chip => (
+              <button
+                key={chip.key}
+                data-testid={`chip-${chip.key}`}
+                className={`android-dot-chip ${chip.active ? 'active' : ''}`}
+                onClick={() => {
+                  if (chip.isLeave) { setShowLeaveModal(true); return; }
+                  if (chip.key === 'break' && !isOnBreak) { handleStartBreak(); return; }
+                  if (chip.status) handleStatusChange(chip.status);
+                }}
+                disabled={!chip.isLeave && (!checkedIn || checkedOut)}
+              >
+                <span className="dot" style={{ background: chip.color }} />
+                <span className="chip-label">{chip.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 3. Break Panel */}
+        {isOnBreak && (
+          <div className="android-break-box status-indicator on-break" data-testid="break-box">
+            <div className="break-title">☕ On Break ({liveDurations.breakStr})</div>
+            <div className="break-types-row" data-testid="break-type-selector">
+              {['Lunch', 'Tea', 'Personal'].map(t => (
+                <button key={t} data-testid={`break-type-${t.toLowerCase()}`} className={`break-type-btn ${breakType === t ? 'active' : ''}`} onClick={() => setBreakType(t)}>{t}</button>
               ))}
             </div>
+            <button className="btn-end-break" data-testid="end-break-btn" onClick={handleEndBreak} disabled={breakLoading}>End Break & Resume</button>
           </div>
         )}
 
-        {/* Leave Request Card */}
-        {!todayLeave && (
-          <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>🌴 Request Leave</div>
-                <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>For today or upcoming dates</div>
-              </div>
-              <button onClick={() => setLeaveOpen(true)}
-                style={{ background: 'var(--primary-light)', color: 'var(--primary)', border: 'none', borderRadius: 8, padding: '8px 14px', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>
-                Request
-              </button>
+        {/* 4. Hikvision Hardware Info & Actions */}
+        <div className="android-card" data-testid="hardware-card">
+          <div className="hik-box">
+            <div className="hik-status-top">
+              <span className="hik-badge">HIKVISION ENROLLED</span>
+              <span className="hik-id">{hikvisionId ? `ID: #${hikvisionId}` : 'ID: Pending'}</span>
             </div>
+            <div className="hik-desc">Biometric face recognition syncs with attendance automatically.</div>
           </div>
-        )}
 
-        {/* Employee Details */}
-        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 10, fontWeight: 600, letterSpacing: '.04em', textTransform: 'uppercase' }}>
-            Employee Details
-          </div>
-          <InfoRow label="Employee ID" value={profile?.employeeId || profile?.id?.slice(0, 8).toUpperCase() || '—'} />
-          <InfoRow label="Department"  value={profile?.department  || '—'} />
-          <InfoRow label="Job Title"   value={profile?.jobTitle    || '—'} />
-          {profile?.phone && <InfoRow label="Phone" value={profile.phone} />}
+          {/* WFH Check-In */}
+          {profile?.allowWFH && !checkedIn && (
+            <button className="btn-scan green" data-testid="wfh-checkin-btn" style={{ marginTop: 12 }} onClick={async () => {
+              try {
+                await AttendanceService.wfhCheckIn(profile.id, profile.name || 'Employee', profile);
+
+                toast.success('WFH Check-In done!');
+              } catch { toast.error('WFH Check-In failed.'); }
+            }}>🏠 WFH Check In</button>
+          )}
+
+          {/* Manual Check-Out */}
+          {checkedIn && !checkedOut && (
+            <button className="btn-scan red" data-testid="checkout-btn" style={{ marginTop: 12 }} onClick={handleManualCheckout} disabled={statusLoading}>⬆ Check Out</button>
+          )}
         </div>
       </div>
 
-      {/* Leave Request Modal */}
-      {leaveOpen && (
-        <div className="modal-overlay modal-center" onClick={() => setLeaveOpen(false)}>
-          <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
-            <div style={{ textAlign: 'center', marginBottom: 16 }}>
-              <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--success-light)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, marginBottom: 8 }}>🌴</div>
-              <h3 style={{ fontSize: 18, fontWeight: 800 }}>Request Leave</h3>
-              <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>Submit a leave request for approval</p>
+      {/* LEAVE REQUEST MODAL */}
+      {showLeaveModal && (
+        <div className="modal-overlay leave-modal" data-testid="leave-modal">
+          <div className="modal-sheet">
+            <div className="modal-header">
+              <h3>Request Leave</h3>
+              <button className="modal-close-btn" data-testid="leave-modal-close-btn" onClick={() => setShowLeaveModal(false)}>✕</button>
             </div>
-
-            <form onSubmit={handleLeaveSubmit}>
-              <div className="input-group">
-                <label className="input-label">Leave Type</label>
-                <select className="input" value={leaveType} onChange={(e) => setLeaveType(e.target.value)}>
-                  {LEAVE_TYPES.map((t) => (
-                    <option key={t.key} value={t.key}>{t.label}</option>
-                  ))}
-                </select>
+            <div className="modal-body">
+              <div className="form-label">DURATION</div>
+              <div className="pill-row" data-testid="leave-duration-pills">
+                {[{ key: 'full_day', label: 'Full Day' }, { key: 'half_day', label: 'Half Day' }, { key: 'multi_day', label: 'Multi Day' }].map(t => (
+                  <button key={t.key} data-testid={`duration-${t.key}`} className={`pill-btn ${leaveDurationType === t.key ? 'active' : ''}`} onClick={() => setLeaveDurationType(t.key)}>{t.label}</button>
+                ))}
               </div>
-
-              <div className="input-group">
-                <label className="input-label">Reason *</label>
-                <textarea
-                  className="input"
-                  value={leaveReason}
-                  onChange={(e) => setLeaveReason(e.target.value)}
-                  placeholder="Briefly describe the reason for your leave..."
-                  rows={3}
-                  style={{ resize: 'none' }}
-                />
+              {leaveDurationType === 'half_day' && (
+                <>
+                  <div className="form-label">HALF DAY PERIOD</div>
+                  <div className="pill-row" data-testid="leave-halfday-pills">
+                    {['AM', 'PM'].map(p => (
+                      <button key={p} data-testid={`halfday-${p.toLowerCase()}`} className={`pill-btn ${halfDayPeriod === p ? 'active' : ''}`} onClick={() => setHalfDayPeriod(p)}>
+                        {p === 'AM' ? 'Morning (AM)' : 'Afternoon (PM)'}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="form-label">LEAVE TYPE</div>
+              <div className="pill-row" data-testid="leave-type-pills">
+                {[{ key: 'casual', label: 'Casual' }, { key: 'sick', label: 'Sick' }, { key: 'earned', label: 'Earned' }].map(c => (
+                  <button key={c.key} data-testid={`leave-type-${c.key}`} className={`pill-btn ${leaveType === c.key ? 'active' : ''}`} onClick={() => setLeaveType(c.key)}>{c.label}</button>
+                ))}
               </div>
-
-              <button type="submit" className="btn btn-primary btn-lg btn-full" disabled={leaveSaving}>
-                {leaveSaving ? <span className="spinner" /> : 'Submit Request'}
-              </button>
-              <button type="button" className="btn btn-ghost btn-full" style={{ marginTop: 10 }}
-                onClick={() => setLeaveOpen(false)}>
-                Cancel
-              </button>
-            </form>
+              <div className="date-row">
+                <div className="date-col">
+                  <div className="form-label">{leaveDurationType === 'multi_day' ? 'START DATE' : 'DATE'}</div>
+                  <input type="date" data-testid="leave-start-date" value={leaveStartDate} onChange={e => setLeaveStartDate(e.target.value)} />
+                </div>
+                {leaveDurationType === 'multi_day' && (
+                  <div className="date-col">
+                    <div className="form-label">END DATE</div>
+                    <input type="date" data-testid="leave-end-date" value={leaveEndDate} onChange={e => setLeaveEndDate(e.target.value)} />
+                  </div>
+                )}
+              </div>
+              <div className="form-label">REASON</div>
+              <textarea data-testid="leave-reason-input" placeholder="Reason for leave..." rows={3} value={leaveReason} onChange={e => setLeaveReason(e.target.value)} />
+              <div className="modal-actions">
+                <button className="btn-cancel" data-testid="leave-modal-cancel-btn" onClick={() => setShowLeaveModal(false)}>Cancel</button>
+                <button className="btn-submit" data-testid="leave-modal-submit-btn" onClick={handleRequestLeave} disabled={leaveSubmitting || !leaveReason.trim()}>
+                  {leaveSubmitting ? 'Submitting...' : 'Submit Request'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
     </div>
   );
 }
-
-function InfoRow({ label, value }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-      <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{label}</span>
-      <span style={{ fontSize: 13, fontWeight: 600 }}>{value}</span>
-    </div>
-  );
-}
-
-function getGreeting() {
-  const h = new Date().getHours();
-  if (h < 12) return 'Morning';
-  if (h < 17) return 'Afternoon';
-  return 'Evening';
-}
-
-function workStatusLabel(s) {
-  const map = {
-    working:      'Working',
-    on_break:     'On Break',
-    overtime:     'Overtime',
-    client_visit: 'Client Visit',
-    on_leave:     'On Leave',
-    offline:      'Not Checked In',
-  };
-  return map[s] || s;
-}
-
-const s = {
-  header: {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start',
-    padding: '20px 16px 14px',
-    background: 'var(--primary)', color: '#fff',
-  },
-  greeting: { fontSize: 14, opacity: 0.85 },
-  name:     { fontSize: 22, fontWeight: 800, marginTop: 2 },
-  date:     { fontSize: 13, opacity: 0.85 },
-  time:     { fontSize: 22, fontWeight: 700 },
-  officeCard: {
-    display: 'flex', gap: 10, alignItems: 'flex-start',
-    background: 'var(--info-light)', borderRadius: 12,
-    padding: '12px 14px', marginBottom: 12,
-  },
-  leaveBanner: {
-    display: 'flex', gap: 10, alignItems: 'flex-start',
-    borderRadius: 12, padding: '12px 14px', marginBottom: 12,
-  },
-  mismatchBanner: {
-    display: 'flex', gap: 10, alignItems: 'flex-start',
-    background: 'var(--warning-light)', borderRadius: 12,
-    padding: '12px 14px', marginBottom: 12,
-  },
-  statusDot: { width: 10, height: 10, borderRadius: '50%' },
-  timeRow:   { display: 'flex', gap: 16, flexWrap: 'wrap' },
-  timeCol:   { flex: 1, minWidth: 80 },
-  timeLabel: { fontSize: 12, color: 'var(--text-muted)', marginBottom: 2 },
-  timeValue: { fontSize: 20, fontWeight: 700 },
-  statusGrid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 },
-  statusBtn: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-    padding: '12px 8px',
-    background: 'var(--bg)', border: '1.5px solid var(--border)',
-    borderRadius: 12, cursor: 'pointer', fontSize: 18,
-    WebkitTapHighlightColor: 'transparent',
-  },
-  statusBtnActive: { background: 'var(--primary-light)', borderColor: 'var(--primary)' },
-  doneBox: {
-    display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'center',
-    background: 'var(--success-light)', borderRadius: 12,
-    padding: '14px 16px', marginTop: 16,
-    fontWeight: 600, color: 'var(--success)',
-  },
-};
