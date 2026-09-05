@@ -323,9 +323,21 @@ recordLeaveDeduction(currentFaculty.employeeId, unpaid);
   };
 
   const handleSyncAllAims = async () => {
+    const ok = window.confirm(
+      "Confirm AIMS Expenses Push:\n\n" +
+      "Push reconciled payroll totals into AIMS (ambrits-training-hub) 'expenses' collection?\n\n" +
+      "Click OK to proceed or Cancel to abort."
+    );
+    if (!ok) return;
+
     try {
       const res = await syncAllToAims();
-      setAimsSyncToast(`Successfully synchronized ${res?.length || filteredPayroll.length} salary records to AIMS Expenses collection.`);
+      const failed = res?.filter(r => !r.success) || [];
+      if (failed.length > 0) {
+        setAimsSyncToast(`AIMS push blocked: ${failed[0]?.error || 'Insufficient permissions on AIMS database'}. No production records modified.`);
+      } else {
+        setAimsSyncToast(`Successfully synchronized ${res?.length || 0} salary records.`);
+      }
       setTimeout(() => setAimsSyncToast(null), 6000);
     } catch (err) {
       setAimsSyncToast(`AIMS Sync failed: ${err.message || err}`);
