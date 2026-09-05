@@ -8,6 +8,7 @@ const STATUS_COLORS = {
   Confirmed:      { bg: '#dbeafe', text: '#1d4ed8', border: '#bfdbfe' },
   Probation:      { bg: '#fef3c7', text: '#b45309', border: '#fde68a' },
   'Notice Period':{ bg: '#fee2e2', text: '#b91c1c', border: '#fecaca' },
+  Blacklisted:    { bg: '#fef2f2', text: '#991b1b', border: '#f87171' },
   Relieved:       { bg: '#f1f5f9', text: '#64748b', border: '#e2e8f0' },
 };
 
@@ -82,6 +83,15 @@ export default function EmployeeCard({ employee, onSelect }) {
           <div>📞 +91 {employee.phone}</div>
           <div>📅 Joined: {employee.joiningDate}</div>
         </div>
+
+        {(employee.isBlacklisted || employee.status === 'Blacklisted') && (
+          <div style={{
+            background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '4px',
+            padding: '6px 8px', marginBottom: '12px', fontSize: '11px', color: '#991b1b'
+          }}>
+            🚫 <strong>Blacklisted:</strong> {employee.blacklistReason || 'Disciplinary misconduct / Absconded'}
+          </div>
+        )}
       </div>
 
       {/* Bottom info: Leave Balance & Performance */}

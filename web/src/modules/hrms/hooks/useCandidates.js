@@ -3,6 +3,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { db } from '../services/HrmsMockAdapter'; // P4: swap to HrmsFirestoreAdapter
+import { convertCandidateToEmployee, validateCandidateAgainstBlacklist } from '../services/HrmsEngine';
 
 export function useCandidates() {
   const [candidates, setCandidates] = useState([]);
@@ -21,6 +22,28 @@ export function useCandidates() {
     );
     db.updateCandidateStage(id, newStage);
   }, []);
+
+  const hireCandidate = useCallback((candidateId, existingEmployees = [], onEmployeeCreated) => {
+    const candidate = candidates.find(c => c.id === candidateId);
+    if (!candidate) return { success: false, error: 'Candidate not found' };
+
+    // Blacklist validation guard
+    const blacklisted = existingEmployees.filter(e => e.isBlacklisted || e.status === 'Blacklisted');
+    const check = validateCandidateAgainstBlacklist(candidate, blacklisted);
+    if (!check.allowed) {
+      return { success: false, error: check.reason };
+    }
+
+    // Convert candidate to formal employee
+    const newEmployee = convertCandidateToEmployee(candidate, existingEmployees);
+    updateStage(candidateId, 'Hired');
+
+    if (onEmployeeCreated) {
+      onEmployeeCreated(newEmployee);
+    }
+
+    return { success: true, newEmployee };
+  }, [candidates, updateStage]);
 
   const funnel = useMemo(() => {
     const counts = {
@@ -45,5 +68,5 @@ export function useCandidates() {
     return { counts, sources, conversionRate };
   }, [candidates]);
 
-  return { candidates, loading, updateStage, funnel };
+  return { candidates, loading, updateStage, hireCandidate, funnel };
 }

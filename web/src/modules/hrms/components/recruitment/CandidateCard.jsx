@@ -110,6 +110,29 @@ export default function CandidateCard({ candidate, onStageChange }) {
           💬
         </a>
       </div>
+
+      {candidate.status === 'Offered' && (
+        <button
+          onClick={() => onStageChange && onStageChange(candidate.id, 'HIRE_ACTION')}
+          style={{
+            width: '100%',
+            padding: '6px',
+            borderRadius: '4px',
+            border: 'none',
+            background: '#16a34a',
+            color: '#fff',
+            fontSize: '11.5px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          🎉 Hire & Provision AMB-ID
+        </button>
+      )}
     </div>
   );
 }

@@ -20,6 +20,11 @@ export const db = {
   getEmployees: () =>
     Promise.resolve(_employees),
 
+  addEmployee: (emp) => {
+    _employees.unshift(emp);
+    return Promise.resolve(emp);
+  },
+
   updateEmployee: (id, patch) => {
     _employees = _employees.map(e => e.id === id ? { ...e, ...patch } : e);
     return Promise.resolve();
@@ -28,6 +33,11 @@ export const db = {
   // ── Payroll ────────────────────────────────────────────────────────
   getPayrollRecords: () =>
     Promise.resolve(_payroll),
+
+  addPayrollRecord: (rec) => {
+    _payroll.unshift(rec);
+    return Promise.resolve(rec);
+  },
 
   updatePayrollRecord: (id, patch) => {
     _payroll = _payroll.map(r => r.id === id ? { ...r, ...patch } : r);
@@ -38,6 +48,11 @@ export const db = {
   getCandidates: () =>
     Promise.resolve(_candidates),
 
+  addCandidate: (cand) => {
+    _candidates.unshift(cand);
+    return Promise.resolve(cand);
+  },
+
   updateCandidateStage: (id, stage) => {
     _candidates = _candidates.map(c => c.id === id ? { ...c, status: stage } : c);
     return Promise.resolve();
@@ -46,6 +61,11 @@ export const db = {
   // ── Assets ─────────────────────────────────────────────────────────
   getAssets: () =>
     Promise.resolve(_assets),
+
+  addAsset: (asset) => {
+    _assets.unshift(asset);
+    return Promise.resolve(asset);
+  },
 
   updateAsset: (id, patch) => {
     _assets = _assets.map(a => a.id === id ? { ...a, ...patch } : a);

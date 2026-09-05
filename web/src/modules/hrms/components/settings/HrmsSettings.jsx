@@ -55,6 +55,7 @@ export default function HrmsSettings() {
   const [form, setForm] = useState({
     workingDaysPerMonth:    config.calendarPolicy?.workingDaysPerMonth    ?? 26,
     gracePeriodMinutes:     config.calendarPolicy?.gracePeriodMinutes      ?? 15,
+    allowManualWebPunch:    config.calendarPolicy?.allowManualWebPunch     ?? false,
     lopDivisor:             config.leavePolicy?.lopDivisor                 ?? 26,
     zeroLeaveBonusActive:   config.leavePolicy?.zeroLeaveBonusActive       ?? true,
     noticePeriodDays:       config.exitPolicy?.noticePeriodDays            ?? 60,
@@ -73,7 +74,11 @@ export default function HrmsSettings() {
   const handleSave = async () => {
     setSaving(true);
     await save({
-      calendarPolicy:  { workingDaysPerMonth: form.workingDaysPerMonth, gracePeriodMinutes: form.gracePeriodMinutes },
+      calendarPolicy:  {
+        workingDaysPerMonth: form.workingDaysPerMonth,
+        gracePeriodMinutes: form.gracePeriodMinutes,
+        allowManualWebPunch: form.allowManualWebPunch,
+      },
       leavePolicy:     { lopDivisor: form.lopDivisor, zeroLeaveBonusActive: form.zeroLeaveBonusActive },
       exitPolicy:      { noticePeriodDays: form.noticePeriodDays },
       lifecycleRules:  { probationDays: form.probationDays },
@@ -114,6 +119,17 @@ export default function HrmsSettings() {
             min={0} max={60}
             onChange={v => set('gracePeriodMinutes', v)}
           />
+          <Toggle
+            label="Emergency Web Punch Fallback (AT-01)"
+            hint="Turn ON ONLY if biometric machine offline. Unlocks web punch for staff."
+            value={form.allowManualWebPunch}
+            onChange={v => set('allowManualWebPunch', v)}
+          />
+          {form.allowManualWebPunch && (
+            <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', borderRadius: '6px', padding: '8px 12px', fontSize: '11.5px', color: '#92400e', marginBottom: '14px' }}>
+              ⚠️ Emergency punch active: Faculty web portal displays Clock In / Out buttons with audit reason "manual_admin_override".
+            </div>
+          )}
         </div>
 
         {/* Payroll Rules */}

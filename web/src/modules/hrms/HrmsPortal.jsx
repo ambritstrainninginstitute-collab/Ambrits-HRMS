@@ -14,14 +14,20 @@ import { useCandidates } from './hooks/useCandidates';
 import { useAssets } from './hooks/useAssets';
 import { useLifecycle } from './hooks/useLifecycle';
 import { useOnboarding } from './hooks/useOnboarding';
+import { useInternalForms } from './hooks/useInternalForms';
 
-// Intern's Presentational Components
+// Domain Services
+import { createEmergencyPunch } from './services/HrmsEngine';
+
+// Presentational & Lifecycle Components
 import DirectoryPage from './components/directory/DirectoryPage';
 import PayrollTable from './components/payroll/PayrollTable';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import KanbanBoard from './components/recruitment/KanbanBoard';
 import KycChecklist from './components/lifecycle/KycChecklist';
 import ExitChecklist from './components/lifecycle/ExitChecklist';
+import LeaveApplyModal from './components/leave/LeaveApplyModal';
+import InternalFormsModal from './components/forms/InternalFormsModal';
 
 import HrmsSettings from './components/settings/HrmsSettings';
 import { ScenarioSwitcher } from './dev/ScenarioSwitcher';
@@ -36,6 +42,7 @@ const ADMIN_TABS = [
   { id: 'onboarding', label: 'Faculty Onboarding', icon: '🚀' },
   { id: 'lifecycle', label: '60-Day Notice & Exit', icon: '🔄' },
   { id: 'assets', label: 'Institute Assets', icon: '📦' },
+  { id: 'operations', label: 'Internal Requests', icon: '📝' },
   { id: 'settings', label: 'Rules & Policies', icon: '⚙️' },
 ];
 
@@ -43,6 +50,7 @@ const FACULTY_TABS = [
   { id: 'dashboard', label: 'My Attendance & Leaves', icon: '👤' },
   { id: 'employees', label: 'Faculty Directory', icon: '👥' },
   { id: 'my-payslip', label: 'My Salary Slip', icon: '📄' },
+  { id: 'my-requests', label: 'My HR Requests', icon: '📝' },
   { id: 'assets', label: 'My Assigned Assets', icon: '📦' },
 ];
 
@@ -54,9 +62,15 @@ function HrmsContent() {
   const [selectedNewHire, setSelectedNewHire] = useState(null);
   const [scenarioPatch, setScenarioPatch] = useState(null);
 
+  // New Modals & Punch states
+  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [isFormsModalOpen, setIsFormsModalOpen] = useState(false);
+  const [emergencyPunchNotice, setEmergencyPunchNotice] = useState(null);
+  const [leaveToast, setLeaveToast] = useState(null);
+
   const { config, save: saveConfig } = useHrmsConfig();
   const { kpis, departmentCounts, recentActivities, upcomingEvents } = useDashboard();
-  const { employees, loading: empLoading } = useEmployees();
+  const { employees, loading: empLoading, addEmployee, updateEmployee, blacklistEmployee, applyLeave } = useEmployees();
   const {
     records: payrollRecords,
     activeStep: payrollStep,
@@ -70,10 +84,11 @@ function HrmsContent() {
     approveAll,
     exportNeftBatch,
   } = usePayroll();
-  const { candidates, updateStage, funnel } = useCandidates();
+  const { candidates, updateStage, hireCandidate, funnel } = useCandidates();
   const { assets } = useAssets();
   const { kycItems, exitItems, toggleKyc, toggleExit } = useLifecycle();
   const { newHires } = useOnboarding();
+  const { requests: internalTickets, submitRequest: submitInternalTicket, updateRequestStatus } = useInternalForms();
 
   const activeNoticeEmp = employees.find(e => e.status === 'Notice Period') || employees[0];
   const displayPayrollRecords = scenarioPatch ? scenarioPatch(payrollRecords) : payrollRecords;
@@ -132,6 +147,63 @@ function HrmsContent() {
   const facultyPayrollRow = useMemo(() => {
     return displayPayrollRecords.find(r => r.employeeId === 'AMB-01') || displayPayrollRecords[0];
   }, [displayPayrollRecords]);
+
+  // Handlers for dynamic domain actions
+  const handleEmergencyPunch = (type) => {
+    try {
+      const punch = createEmergencyPunch({
+        employeeId: currentFaculty.employeeId,
+        type,
+        allowManualPunch: config.calendarPolicy?.allowManualWebPunch,
+      });
+      const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      setEmergencyPunchNotice({
+        type: 'success',
+        msg: `${type === 'clock_in' ? 'Clock In' : 'Clock Out'} confirmed at ${timeStr} (Tagged: manual_admin_override).`,
+      });
+      setTimeout(() => setEmergencyPunchNotice(null), 6000);
+    } catch (err) {
+      setEmergencyPunchNotice({ type: 'error', msg: err.message });
+      setTimeout(() => setEmergencyPunchNotice(null), 6000);
+    }
+  };
+
+  const handleLeaveApplied = (leaveData) => {
+    applyLeave(currentFaculty.id, {
+      leaveType: leaveData.leaveType,
+      days: leaveData.totalDeductionDays,
+      isSandwich: leaveData.isSandwich,
+    });
+    setLeaveToast(
+      `Leave application submitted for ${leaveData.requestedDays} day(s). ` +
+      (leaveData.isSandwich ? `⚠️ Weekend Sandwich Rule applied: ${leaveData.totalDeductionDays} days total deduction.` : 'Status: Approved.')
+    );
+    setTimeout(() => setLeaveToast(null), 7000);
+  };
+
+  const handleCandidateStageChange = (candId, newStage) => {
+    if (newStage === 'HIRE_ACTION') {
+      const cand = candidates.find(c => c.id === candId);
+      const res = hireCandidate(candId, employees, (newEmp) => {
+        addEmployee(newEmp);
+      });
+      if (res.success) {
+        alert(
+          `🎉 CONGRATULATIONS!\n\n` +
+          `Candidate ${cand?.name} hired and provisioned into Faculty Directory:\n` +
+          `• Formal Employee ID: ${res.newEmployee.employeeId}\n` +
+          `• Role: ${res.newEmployee.role}\n` +
+          `• Department: ${res.newEmployee.department}\n` +
+          `• Status: Probation (Initial 14-day review)\n` +
+          `• Base Monthly Salary: ${formatINR(res.newEmployee.baseSalary)}`
+        );
+      } else {
+        alert(`❌ HIRE BLOCKED:\n\n${res.error}`);
+      }
+    } else {
+      updateStage(candId, newStage);
+    }
+  };
 
   return (
     <div className="hrms-container">
@@ -264,6 +336,80 @@ function HrmsContent() {
                   </p>
                 </div>
 
+                {/* Emergency Attendance Biometric Fallback Banner (AT-01 / AT-02 / AT-03) */}
+                {config.calendarPolicy?.allowManualWebPunch ? (
+                  <div style={{
+                    background: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: '8px',
+                    padding: '16px 20px', marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center'
+                  }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                        <span style={{ fontSize: '18px' }}>⚠️</span>
+                        <strong style={{ color: '#92400e', fontSize: '14px' }}>
+                          Emergency Web Punch Authorized (Biometric Fallback Mode)
+                        </strong>
+                      </div>
+                      <p style={{ margin: 0, fontSize: '12px', color: '#78350f' }}>
+                        Biometric terminal offline / admin override active. Web punch allowed for faculty. All entries tagged <code>manual_admin_override</code>.
+                      </p>
+                      {emergencyPunchNotice && (
+                        <div style={{
+                          marginTop: '8px', fontSize: '12px', fontWeight: 600,
+                          color: emergencyPunchNotice.type === 'success' ? '#15803d' : '#b91c1c'
+                        }}>
+                          {emergencyPunchNotice.type === 'success' ? '✓ ' : '✕ '}{emergencyPunchNotice.msg}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <button
+                        onClick={() => handleEmergencyPunch('clock_in')}
+                        style={{
+                          background: '#16a34a', color: '#fff', border: 'none',
+                          padding: '9px 16px', borderRadius: '6px', fontWeight: 700, fontSize: '12.5px', cursor: 'pointer',
+                          boxShadow: '0 2px 4px rgba(22,163,74,0.2)'
+                        }}
+                      >
+                        ⏰ Emergency Clock In
+                      </button>
+                      <button
+                        onClick={() => handleEmergencyPunch('clock_out')}
+                        style={{
+                          background: '#dc2626', color: '#fff', border: 'none',
+                          padding: '9px 16px', borderRadius: '6px', fontWeight: 700, fontSize: '12.5px', cursor: 'pointer',
+                          boxShadow: '0 2px 4px rgba(220,38,38,0.2)'
+                        }}
+                      >
+                        ⏰ Emergency Clock Out
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{
+                    background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px',
+                    padding: '12px 18px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '16px' }}>🔒</span>
+                      <span style={{ fontSize: '12.5px', color: '#475569' }}>
+                        <strong>Biometric Terminal Online:</strong> Facial & fingerprint scanner active at IELTS & PTE Centre. Manual web punch disabled per policy AT-01.
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '11px', background: '#dcfce7', color: '#15803d', padding: '2px 8px', borderRadius: '12px', fontWeight: 700 }}>
+                      Device Synced
+                    </span>
+                  </div>
+                )}
+
+                {leaveToast && (
+                  <div style={{
+                    background: '#f0fdf4', border: '1px solid #86efac', borderRadius: '6px',
+                    padding: '10px 16px', marginBottom: '16px', color: '#166534', fontSize: '12.5px', fontWeight: 600
+                  }}>
+                    ✓ {leaveToast}
+                  </div>
+                )}
+
                 {/* Faculty Personal Metric Cards */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
                   <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
@@ -279,11 +425,22 @@ function HrmsContent() {
                   </div>
 
                   <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Remaining Leaves</small>
-                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Remaining Leaves</small>
+                      <button
+                        onClick={() => setIsLeaveModalOpen(true)}
+                        style={{
+                          background: '#2563eb', color: '#fff', border: 'none',
+                          padding: '2px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: 700, cursor: 'pointer'
+                        }}
+                      >
+                        + Apply
+                      </button>
+                    </div>
+                    <div style={{ fontSize: '22px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>
                       {currentFaculty.leaveBalance?.casual || 0} Casual | {currentFaculty.leaveBalance?.sick || 0} Sick
                     </div>
-                    <span style={{ fontSize: '12px', color: '#64748b' }}>Accrued for Cycle B</span>
+                    <span style={{ fontSize: '12px', color: '#64748b' }}>Cycle B Accrued</span>
                   </div>
 
                   <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
@@ -520,7 +677,7 @@ function HrmsContent() {
               {/* Slot: KanbanBoard */}
               <KanbanBoard
                 candidates={filteredCandidates}
-                onStageChange={updateStage}
+                onStageChange={handleCandidateStageChange}
               />
             </div>
           )}
@@ -626,11 +783,133 @@ function HrmsContent() {
             </div>
           )}
 
-          {/* 8. SETTINGS — Dynamic Rules & Policy */}
+          {/* 8. INTERNAL REQUESTS & DIGITAL FORMS (FM-03) */}
+          {(activeTab === 'operations' || activeTab === 'my-requests') && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <div>
+                  <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>
+                    {persona === 'admin' ? 'Internal Operational Requests & Grievance Inbox' : 'My Internal HR Requests'}
+                  </h1>
+                  <p style={{ color: '#64748b', margin: 0 }}>
+                    Native digital forms for Leave Disputes, Asset Handover Requests, and Institute Grievances.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setIsFormsModalOpen(true)}
+                  style={{
+                    background: '#2563eb', color: '#fff', border: 'none',
+                    padding: '9px 18px', borderRadius: '6px', fontWeight: 700, fontSize: '13px', cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', gap: '8px'
+                  }}
+                >
+                  📝 + Submit New Request
+                </button>
+              </div>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', textAlign: 'left', fontSize: '12px', color: '#475569' }}>
+                    <th style={{ padding: '12px 14px' }}>TICKET ID</th>
+                    <th style={{ padding: '12px 14px' }}>STAFF MEMBER</th>
+                    <th style={{ padding: '12px 14px' }}>TYPE</th>
+                    <th style={{ padding: '12px 14px' }}>SUBJECT & DETAILS</th>
+                    <th style={{ padding: '12px 14px' }}>PRIORITY</th>
+                    <th style={{ padding: '12px 14px' }}>STATUS</th>
+                    {persona === 'admin' && <th style={{ padding: '12px 14px', textAlign: 'right' }}>ACTION</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(persona === 'faculty'
+                    ? internalTickets.filter(t => t.employeeId === currentFaculty.employeeId || t.employeeName?.includes('Habiba'))
+                    : internalTickets
+                  ).map(t => (
+                    <tr key={t.id} style={{ borderBottom: '1px solid #f1f5f9', fontSize: '13px' }}>
+                      <td style={{ padding: '12px 14px', fontWeight: 700, color: '#64748b' }}>{t.id}</td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{t.employeeName}</div>
+                        <small style={{ color: '#64748b' }}>{t.employeeId}</small>
+                      </td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <span style={{
+                          fontSize: '11px', fontWeight: 700, padding: '3px 8px', borderRadius: '4px',
+                          background: t.type === 'Leave Dispute' ? '#eff6ff' : t.type === 'Asset Request' ? '#f0fdf4' : '#fff1f2',
+                          color: t.type === 'Leave Dispute' ? '#1d4ed8' : t.type === 'Asset Request' ? '#15803d' : '#be123c'
+                        }}>
+                          {t.type}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <div style={{ fontWeight: 600, color: '#0f172a', marginBottom: '2px' }}>{t.title}</div>
+                        <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>{t.description}</p>
+                      </td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <span style={{
+                          fontSize: '11px', fontWeight: 700,
+                          color: t.priority === 'Urgent' ? '#dc2626' : t.priority === 'High' ? '#d97706' : '#64748b'
+                        }}>
+                          ● {t.priority}
+                        </span>
+                      </td>
+                      <td style={{ padding: '12px 14px' }}>
+                        <span style={{
+                          fontSize: '11.5px', fontWeight: 700, padding: '3px 8px', borderRadius: '12px',
+                          background: t.status === 'Approved' || t.status === 'Resolved' ? '#dcfce7' : t.status === 'Rejected' ? '#fee2e2' : '#fef3c7',
+                          color: t.status === 'Approved' || t.status === 'Resolved' ? '#15803d' : t.status === 'Rejected' ? '#b91c1c' : '#b45309'
+                        }}>
+                          {t.status}
+                        </span>
+                      </td>
+                      {persona === 'admin' && (
+                        <td style={{ padding: '12px 14px', textAlign: 'right' }}>
+                          {t.status === 'Pending' ? (
+                            <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                              <button
+                                onClick={() => updateRequestStatus(t.id, 'Approved')}
+                                style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '4px 10px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer' }}
+                              >
+                                ✓ Approve
+                              </button>
+                              <button
+                                onClick={() => updateRequestStatus(t.id, 'Rejected')}
+                                style={{ background: '#f1f5f9', color: '#dc2626', border: '1px solid #fca5a5', padding: '4px 10px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                ✕ Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11px', color: '#94a3b8' }}>Processed</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* 9. SETTINGS — Dynamic Rules & Policy */}
           {activeTab === 'settings' && <HrmsSettings />}
 
         </div>
       </main>
+
+      {/* Leave Application Modal with Sandwich Rule Engine */}
+      <LeaveApplyModal
+        isOpen={isLeaveModalOpen}
+        onClose={() => setIsLeaveModalOpen(false)}
+        onApply={handleLeaveApplied}
+        employee={currentFaculty}
+      />
+
+      {/* Internal Forms Modal (FM-03) */}
+      <InternalFormsModal
+        isOpen={isFormsModalOpen}
+        onClose={() => setIsFormsModalOpen(false)}
+        onSubmit={submitInternalTicket}
+        employee={currentFaculty}
+      />
 
       {/* Dev-only Scenario Switcher — hidden in production */}
       <ScenarioSwitcher onApply={setScenarioPatch} />

@@ -1,0 +1,210 @@
+// web/src/modules/hrms/components/leave/LeaveApplyModal.jsx
+// LV-01: Faculty Leave Application Modal with live Weekend Sandwich Rule Engine
+
+import React, { useState, useMemo } from 'react';
+import { calculateLeaveDaysWithSandwich } from '../../services/HrmsEngine';
+
+export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) {
+  const [leaveType, setLeaveType] = useState('casual');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [reason, setReason] = useState('');
+
+  // Expand date range to individual YYYY-MM-DD dates
+  const dateList = useMemo(() => {
+    if (!startDate) return [];
+    if (!endDate || endDate === startDate) return [startDate];
+    const dates = [];
+    let cur = new Date(startDate);
+    const stop = new Date(endDate);
+    while (cur <= stop) {
+      dates.push(cur.toISOString().split('T')[0]);
+      cur.setDate(cur.getDate() + 1);
+    }
+    return dates;
+  }, [startDate, endDate]);
+
+  const sandwichCheck = useMemo(() => {
+    return calculateLeaveDaysWithSandwich(dateList);
+  }, [dateList]);
+
+  if (!isOpen) return null;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (dateList.length === 0) return;
+
+    onApply({
+      employeeId: employee?.employeeId || 'AMB-01',
+      employeeName: employee?.name || 'Faculty Member',
+      leaveType,
+      startDate,
+      endDate: endDate || startDate,
+      requestedDays: dateList.length,
+      totalDeductionDays: sandwichCheck.totalDeductionDays,
+      isSandwich: sandwichCheck.sandwichPenaltyApplied,
+      reason,
+    });
+
+    onClose();
+  };
+
+  const casualBal = employee?.leaveBalance?.casual || 0;
+  const sickBal = employee?.leaveBalance?.sick || 0;
+  const remainingBal = leaveType === 'casual' ? casualBal : sickBal;
+
+  return (
+    <div style={{
+      position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+      background: 'rgba(15, 23, 42, 0.65)', backdropFilter: 'blur(3px)',
+      display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+    }}>
+      <div style={{
+        background: '#fff', borderRadius: '12px', width: '480px', maxWidth: '90%',
+        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)', border: '1px solid #e2e8f0',
+        overflow: 'hidden',
+      }}>
+        <div style={{
+          padding: '16px 20px', background: '#0f172a', color: '#fff',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        }}>
+          <div>
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>📅 Apply for Faculty Leave</h3>
+            <small style={{ color: '#94a3b8' }}>Remaining: {casualBal} Casual | {sickBal} Sick</small>
+          </div>
+          <button
+            onClick={onClose}
+            style={{ background: 'transparent', border: 'none', color: '#94a3b8', fontSize: '20px', cursor: 'pointer' }}
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ padding: '20px' }}>
+          {/* Leave Type Selector */}
+          <div style={{ marginBottom: '16px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+              LEAVE CATEGORY
+            </label>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setLeaveType('casual')}
+                style={{
+                  flex: 1, padding: '8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600,
+                  border: leaveType === 'casual' ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                  background: leaveType === 'casual' ? '#eff6ff' : '#f8fafc',
+                  color: leaveType === 'casual' ? '#2563eb' : '#475569',
+                  cursor: 'pointer',
+                }}
+              >
+                Casual Leave ({casualBal} left)
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeaveType('sick')}
+                style={{
+                  flex: 1, padding: '8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600,
+                  border: leaveType === 'sick' ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                  background: leaveType === 'sick' ? '#eff6ff' : '#f8fafc',
+                  color: leaveType === 'sick' ? '#2563eb' : '#475569',
+                  cursor: 'pointer',
+                }}
+              >
+                Sick Leave ({sickBal} left)
+              </button>
+            </div>
+          </div>
+
+          {/* Dates */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                START DATE
+              </label>
+              <input
+                type="date"
+                required
+                value={startDate}
+                onChange={e => {
+                  setStartDate(e.target.value);
+                  if (!endDate) setEndDate(e.target.value);
+                }}
+                style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+                END DATE
+              </label>
+              <input
+                type="date"
+                required
+                min={startDate}
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', boxSizing: 'border-box' }}
+              />
+            </div>
+          </div>
+
+          {/* Sandwich Rule Live Alert */}
+          {sandwichCheck.sandwichPenaltyApplied && (
+            <div style={{
+              background: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: '8px',
+              padding: '12px', marginBottom: '16px', color: '#92400e', fontSize: '12px'
+            }}>
+              <strong style={{ display: 'block', marginBottom: '4px' }}>⚠️ Weekend Sandwich Rule Triggered!</strong>
+              Because your leave request spans Friday and Monday, Saturday (working day) and Sunday (off day) are counted as leave days under institute policy.
+              <div style={{ marginTop: '6px', fontWeight: 700 }}>
+                Total Deduction: {sandwichCheck.totalDeductionDays} Days ({dateList.length} applied + 2 sandwich days)
+              </div>
+            </div>
+          )}
+
+          {/* Balance exhaustion warning */}
+          {sandwichCheck.totalDeductionDays > remainingBal && (
+            <div style={{
+              background: '#fef2f2', border: '1px solid #f87171', borderRadius: '6px',
+              padding: '10px 12px', marginBottom: '16px', color: '#991b1b', fontSize: '11.5px'
+            }}>
+              ⚠️ Leaves requested ({sandwichCheck.totalDeductionDays} days) exceed your remaining {leaveType} balance ({remainingBal} days).
+              Excess days will be deducted as <strong>Loss of Pay (LOP)</strong> in the next payroll run.
+            </div>
+          )}
+
+          {/* Reason */}
+          <div style={{ marginBottom: '20px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+              REASON FOR LEAVE
+            </label>
+            <textarea
+              required
+              rows={3}
+              placeholder="e.g., Medical appointment, family event..."
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+              style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', boxSizing: 'border-box' }}
+            />
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={onClose}
+              style={{ padding: '9px 16px', background: '#f1f5f9', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: '#475569', cursor: 'pointer' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              style={{ padding: '9px 20px', background: '#2563eb', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, color: '#fff', cursor: 'pointer' }}
+            >
+              Submit Application ({sandwichCheck.totalDeductionDays || 1} Days) →
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
