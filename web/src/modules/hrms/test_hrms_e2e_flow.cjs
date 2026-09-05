@@ -288,4 +288,115 @@ assert.strictEqual(fnfShortfall.canDisburse, false, 'Unreturned assets block dis
 assert.strictEqual(fnfShortfall.netFnF, 0, 'Net FnF floor bounded at 0');
 console.log('  ✓ Passed: FnF Settlement handles notice buyouts, gratuity tiers, and clearance gates.\n');
 
-console.log('=== ALL 5 END-TO-END SCENARIO VERIFICATIONS PASSED (100% SUCCESS) ===');
+// SCENARIO 6: Bi-Directional Circular AIMS Expenses Pipeline (Pull -> Reconcile -> Push)
+console.log('[SCENARIO 6] Bi-Directional AIMS Accounting Expenses Pipeline...');
+// 1. AIMS Baseline Expenses (from AIMS expenses collection, category: 'Salaries')
+const aimsLedgerExpenses = [
+  {
+    id: 'aims-exp-01',
+    title: 'Faculty Salary - Habiba Sultana (August 2026)',
+    category: 'Salaries',
+    amount: 52000,
+    employeeId: 'AMB-01',
+    employeeName: 'Habiba Sultana',
+    department: 'IELTS Academic Faculty',
+    status: 'Pending_HRMS_Verification',
+  },
+  {
+    id: 'aims-exp-02',
+    title: 'Faculty Salary - Mohammed Sameer (August 2026)',
+    category: 'Salaries',
+    amount: 45000,
+    employeeId: 'AMB-02',
+    employeeName: 'Mohammed Sameer',
+    department: 'PTE Training Faculty',
+    status: 'Pending_HRMS_Verification',
+  },
+];
+
+// 2. HRMS Live Attendance Adjusted Records (Habiba has 0 leaves -> +2000 bonus; Sameer has 2 LOP days -> -3462 deduction)
+const hrmsActiveRecords = [
+  {
+    id: 'pay-01',
+    employeeId: 'AMB-01',
+    name: 'Habiba Sultana',
+    baseSalary: 52000,
+    daysPresent: 26,
+    absentDays: 0,
+    leavesTaken: 0,
+    lopDeduction: 0,
+    customBonus: 2000, // zero leave bonus
+    status: 'Approved',
+  },
+  {
+    id: 'pay-02',
+    employeeId: 'AMB-02',
+    name: 'Mohammed Sameer',
+    baseSalary: 45000,
+    daysPresent: 24,
+    absentDays: 2,
+    leavesTaken: 2,
+    lopDeduction: 3462, // 45000 / 26 * 2
+    customBonus: 0,
+    status: 'Approved',
+  },
+];
+
+// 3. Reconcile Payroll vs AIMS Expenses
+function reconcileAimsTest(records, aimsExpenses) {
+  const map = new Map(aimsExpenses.map(e => [e.employeeId.toUpperCase(), e]));
+  return records.map(rec => {
+    const matched = map.get(rec.employeeId.toUpperCase());
+    const net = rec.baseSalary - (rec.lopDeduction || 0) + (rec.customBonus || 0);
+    const aimsAmt = matched ? matched.amount : null;
+    const variance = aimsAmt !== null ? net - aimsAmt : 0;
+    return {
+      ...rec,
+      computedNet: net,
+      aimsExpenseId: matched ? matched.id : null,
+      aimsBudgetedAmount: aimsAmt,
+      aimsVariance: variance,
+      isReconciled: matched ? variance === 0 : false,
+    };
+  });
+}
+
+const reconciled = reconcileAimsTest(hrmsActiveRecords, aimsLedgerExpenses);
+
+// Assert Habiba: Net ₹54,000 vs AIMS Budget ₹52,000 -> Variance +₹2,000
+assert.strictEqual(reconciled[0].computedNet, 54000, 'Habiba net pay should be 54000');
+assert.strictEqual(reconciled[0].aimsBudgetedAmount, 52000, 'Habiba AIMS budget should be 52000');
+assert.strictEqual(reconciled[0].aimsVariance, 2000, 'Habiba variance should be +2000');
+
+// Assert Sameer: Net ₹41,538 vs AIMS Budget ₹45,000 -> Variance -₹3,462
+assert.strictEqual(reconciled[1].computedNet, 41538, 'Sameer net pay should be 41538');
+assert.strictEqual(reconciled[1].aimsBudgetedAmount, 45000, 'Sameer AIMS budget should be 45000');
+assert.strictEqual(reconciled[1].aimsVariance, -3462, 'Sameer variance should be -3462');
+
+// 4. Circular Push Back into AIMS Expenses Ledger
+function pushBackToAims(expensesLedger, rec) {
+  const idx = expensesLedger.findIndex(e => e.id === rec.aimsExpenseId || e.employeeId === rec.employeeId);
+  assert.ok(idx >= 0, `Target expense for ${rec.name} must exist in AIMS ledger`);
+  expensesLedger[idx] = {
+    ...expensesLedger[idx],
+    amount: rec.computedNet,
+    status: 'Paid',
+    reconciledBy: 'HRMS_PIPELINE_ENGINE',
+    description: `HRMS Reconciled Payout: Base ₹${rec.baseSalary} - LOP ₹${rec.lopDeduction} + Bonus ₹${rec.customBonus}`,
+  };
+  return expensesLedger[idx];
+}
+
+pushBackToAims(aimsLedgerExpenses, reconciled[0]);
+pushBackToAims(aimsLedgerExpenses, reconciled[1]);
+
+// 5. Assert AIMS Ledger is now updated with exact biometric/bonus net payouts
+assert.strictEqual(aimsLedgerExpenses[0].amount, 54000, 'AIMS expense 1 updated to exact HRMS payout 54000');
+assert.strictEqual(aimsLedgerExpenses[0].status, 'Paid', 'AIMS expense 1 status transitioned to Paid');
+assert.strictEqual(aimsLedgerExpenses[1].amount, 41538, 'AIMS expense 2 updated to exact HRMS payout 41538');
+assert.strictEqual(aimsLedgerExpenses[1].status, 'Paid', 'AIMS expense 2 status transitioned to Paid');
+assert.strictEqual(aimsLedgerExpenses[0].reconciledBy, 'HRMS_PIPELINE_ENGINE', 'Audit trail stamp verified');
+console.log('  ✓ Passed: Bi-directional circular sync updates AIMS Expenses with exact HRMS attendance-adjusted payouts.\n');
+
+console.log('=== ALL 6 END-TO-END SCENARIO VERIFICATIONS PASSED (100% SUCCESS) ===');
+

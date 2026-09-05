@@ -1,14 +1,19 @@
-// web/src/modules/hrms/hooks/usePayroll.js
-// Owns 7-step payroll pipeline + AIMS live incentive sync + calculations.
-
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '../services/HrmsDataAdapter';
 import { useHrmsConfig } from './useHrmsConfig';
-import { listenAimsIncentives, closeAllIncentivesForStaff, postAimsSalaryExpense, isAimsConfigured } from '../services/AimsAdapter';
+import { listenAimsIncentives, closeAllIncentivesForStaff, isAimsConfigured } from '../services/AimsAdapter';
+import {
+  fetchAimsSalaryExpenses,
+  reconcilePayrollVsAimsExpenses,
+  pushHrmsSalaryToAims,
+  batchSyncApprovedSalariesToAims,
+} from '../services/AimsExpensesPipeline';
 
 export function usePayroll() {
   const { config } = useHrmsConfig();
   const [records, setRecords] = useState([]);
+  const [aimsExpenses, setAimsExpenses] = useState([]);
+  const [isSyncingAims, setIsSyncingAims] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeStep, setActiveStep] = useState('dashboard');
 
@@ -17,11 +22,22 @@ export function usePayroll() {
   const [aimsIncentives, setAimsIncentives] = useState({});
 
   useEffect(() => {
-    db.getPayrollRecords().then(data => {
-      setRecords(data);
+    Promise.all([
+      db.getPayrollRecords(),
+      fetchAimsSalaryExpenses(config.currentCycle || 'August 2026'),
+    ]).then(([payrollData, aimsData]) => {
+      setAimsExpenses(aimsData || []);
+      const reconciled = reconcilePayrollVsAimsExpenses(payrollData, aimsData || []);
+      setRecords(reconciled);
       setLoading(false);
+    }).catch(err => {
+      console.warn('[usePayroll] Initial load error:', err);
+      db.getPayrollRecords().then(data => {
+        setRecords(data);
+        setLoading(false);
+      });
     });
-  }, []);
+  }, [config.currentCycle]);
 
   // Live AIMS incentive listeners — one per employee
   useEffect(() => {
@@ -132,7 +148,7 @@ export function usePayroll() {
     // Safety check: if employee on Notice Period, confirm FnF clearance
     if (row.status !== 'Paid' && (row.employeeStatus === 'Notice Period' || row.employeeStatus === 'Relieved') && !options.confirmedFnF) {
       const ok = window.confirm(
-        `⚠️ Full & Final (FnF) Notice Warning:\n\n` +
+        `Full & Final (FnF) Notice Warning:\n\n` +
         `${row.name} is on Notice Period.\n` +
         `Ensure all assigned institute assets (laptops, library books, keys) are returned before releasing final payout.\n\n` +
         `Proceed to mark as Paid?`
@@ -143,17 +159,39 @@ export function usePayroll() {
     const status = row.status === 'Paid' ? 'Approved' : 'Paid';
     const paidDate = status === 'Paid' ? new Date().toISOString().split('T')[0] : null;
 
-    // Close AIMS incentives & post salary expense when marking Paid
-    if (status === 'Paid' && isAimsConfigured) {
+    // Close AIMS incentives & circularly post/update salary expense in AIMS
+    if (status === 'Paid') {
       const uid = row.aimsUid || row.employeeId;
-      const items = aimsIncentives[uid]?.items || [];
-      await closeAllIncentivesForStaff(uid, items.map(i => i.id));
-      await postAimsSalaryExpense(row, calculateNetPay(row), config.currentCycle || 'August 2026');
+      if (isAimsConfigured && uid) {
+        const items = aimsIncentives[uid]?.items || [];
+        await closeAllIncentivesForStaff(uid, items.map(i => i.id));
+      }
+      await pushHrmsSalaryToAims(row, calculateNetPay(row), config.currentCycle || 'August 2026');
     }
 
-    setRecords(prev => prev.map(r => r.id === id ? { ...r, status, paidDate } : r));
+    setRecords(prev => prev.map(r => r.id === id ? { ...r, status, paidDate, aimsSyncStatus: 'Paid' } : r));
     db.updatePayrollRecord(id, { status, paidDate });
   }, [records, aimsIncentives, calculateNetPay, config]);
+
+  const syncToAims = useCallback(async (recordId) => {
+    setIsSyncingAims(true);
+    const row = records.find(r => r.id === recordId);
+    if (!row) return;
+    const net = calculateNetPay(row);
+    const res = await pushHrmsSalaryToAims(row, net, config.currentCycle || 'August 2026');
+    if (res.success) {
+      setRecords(prev => prev.map(r => r.id === recordId ? { ...r, aimsExpenseId: res.aimsExpenseId, aimsSyncStatus: 'Synced' } : r));
+    }
+    setIsSyncingAims(false);
+    return res;
+  }, [records, calculateNetPay, config.currentCycle]);
+
+  const syncAllToAims = useCallback(async () => {
+    setIsSyncingAims(true);
+    const results = await batchSyncApprovedSalariesToAims(records, calculateNetPay, config.currentCycle || 'August 2026');
+    setIsSyncingAims(false);
+    return results;
+  }, [records, calculateNetPay, config.currentCycle]);
 
   const approveAll = useCallback(() => {
     setRecords(prev => prev.map(r => {
@@ -238,5 +276,9 @@ export function usePayroll() {
     addPayrollRecord,
     recordLeaveDeduction,
     recordAssetPenalty,
+    syncToAims,
+    syncAllToAims,
+    aimsExpenses,
+    isSyncingAims,
   };
 }

@@ -1,8 +1,5 @@
-// web/src/modules/hrms/HrmsPortal.jsx
-// Main Ambrits HRMS Enterprise Orchestrator
-// Decoupled architecture: reads hooks, renders SaaS layout, delegates UI to presentational slots.
-
 import React, { useState, useMemo } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { HrmsConfigProvider, useHrmsConfig } from './config/HrmsConfig';
 import { formatINR } from './config/hrmsDefaults';
 
@@ -34,28 +31,67 @@ import { ScenarioSwitcher } from './dev/ScenarioSwitcher';
 
 import './HrmsPortal.css';
 
+const TabIcon = ({ id }) => {
+  const p = { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" };
+  switch (id) {
+    case 'dashboard':
+      return <svg {...p}><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>;
+    case 'employees':
+      return <svg {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
+    case 'payroll':
+      return <svg {...p}><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>;
+    case 'recruitment':
+      return <svg {...p}><circle cx="12" cy="12" r="10"/><path d="m4.93 4.93 4.24 4.24"/><path d="m14.83 9.17 4.24-4.24"/><path d="m14.83 14.83 4.24 4.24"/><path d="m9.17 14.83-4.24 4.24"/></svg>;
+    case 'onboarding':
+      return <svg {...p}><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>;
+    case 'lifecycle':
+      return <svg {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 14 14"/></svg>;
+    case 'assets':
+      return <svg {...p}><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>;
+    case 'operations':
+    case 'my-requests':
+      return <svg {...p}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>;
+    case 'my-payslip':
+      return <svg {...p}><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6"/><path d="M16 12h-6"/><path d="M16 16h-4"/></svg>;
+    case 'settings':
+    default:
+      return <svg {...p}><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>;
+  }
+};
+
 const ADMIN_TABS = [
-  { id: 'dashboard', label: 'Dashboard', icon: '📊' },
-  { id: 'employees', label: 'Faculty & Staff', icon: '👥' },
-  { id: 'payroll', label: 'Payroll Management', icon: '💰' },
-  { id: 'recruitment', label: 'Recruitment & ATS', icon: '🎯' },
-  { id: 'onboarding', label: 'Faculty Onboarding', icon: '🚀' },
-  { id: 'lifecycle', label: '60-Day Notice & Exit', icon: '🔄' },
-  { id: 'assets', label: 'Institute Assets', icon: '📦' },
-  { id: 'operations', label: 'Internal Requests', icon: '📝' },
-  { id: 'settings', label: 'Rules & Policies', icon: '⚙️' },
+  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'employees', label: 'Faculty & Staff' },
+  { id: 'payroll', label: 'Payroll Management' },
+  { id: 'recruitment', label: 'Recruitment & ATS' },
+  { id: 'onboarding', label: 'Faculty Onboarding' },
+  { id: 'lifecycle', label: 'Notice & Exit Clearance' },
+  { id: 'assets', label: 'Institute Assets' },
+  { id: 'operations', label: 'Internal Requests' },
+  { id: 'settings', label: 'Rules & Policies' },
 ];
 
 const FACULTY_TABS = [
-  { id: 'dashboard', label: 'My Attendance & Leaves', icon: '👤' },
-  { id: 'employees', label: 'Faculty Directory', icon: '👥' },
-  { id: 'my-payslip', label: 'My Salary Slip', icon: '📄' },
-  { id: 'my-requests', label: 'My HR Requests', icon: '📝' },
-  { id: 'assets', label: 'My Assigned Assets', icon: '📦' },
+  { id: 'dashboard', label: 'My Attendance & Leaves' },
+  { id: 'employees', label: 'Faculty Directory' },
+  { id: 'my-payslip', label: 'My Salary Slip' },
+  { id: 'my-requests', label: 'My HR Requests' },
+  { id: 'assets', label: 'My Assigned Assets' },
 ];
 
 function HrmsContent() {
-  const [persona, setPersona] = useState('admin'); // 'admin' | 'faculty'
+  const { user, profile, logout } = useAuth();
+
+  const isActualAdmin = useMemo(() => {
+    if (!user) return true; // dev fallback
+    const email = (user.email || '').toLowerCase().trim();
+    return profile?.role === 'admin' ||
+           profile?.role === 'super_admin' ||
+           email === 'ambritstraininghub@gmail.com' ||
+           email === 'ambritstrainninginstitute@gmail.com';
+  }, [user, profile]);
+
+  const [persona, setPersona] = useState(() => isActualAdmin ? 'admin' : 'faculty');
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPayslip, setSelectedPayslip] = useState(null);
@@ -67,6 +103,7 @@ function HrmsContent() {
   const [isFormsModalOpen, setIsFormsModalOpen] = useState(false);
   const [emergencyPunchNotice, setEmergencyPunchNotice] = useState(null);
   const [leaveToast, setLeaveToast] = useState(null);
+  const [aimsSyncToast, setAimsSyncToast] = useState(null);
 
   const { config, save: saveConfig } = useHrmsConfig();
   const { kpis, departmentCounts, recentActivities, upcomingEvents } = useDashboard();
@@ -86,6 +123,10 @@ function HrmsContent() {
     addPayrollRecord,
     recordLeaveDeduction,
     recordAssetPenalty,
+    syncToAims,
+    syncAllToAims,
+    aimsExpenses,
+    isSyncingAims,
   } = usePayroll();
   const { candidates, updateStage, hireCandidate, funnel } = useCandidates();
   const { assets } = useAssets();
@@ -131,7 +172,7 @@ function HrmsContent() {
       a.assignedTo?.toLowerCase().includes(q) ||
       a.serialNumber?.toLowerCase().includes(q)
     );
-  }, [assets, q, persona]);
+  }, [assets, q, persona, currentFaculty]);
 
   const filteredCandidates = useMemo(() => {
     if (!q) return candidates;
@@ -142,14 +183,23 @@ function HrmsContent() {
     );
   }, [candidates, q]);
 
-  // Current faculty member for ESS view (Habiba Sultana AMB-01)
+  // Current faculty member for ESS view — matches logged-in user or defaults to first staff
   const currentFaculty = useMemo(() => {
+    if (user?.email) {
+      const emailLower = user.email.toLowerCase().trim();
+      const match = employees.find(e => (e.email || '').toLowerCase().trim() === emailLower);
+      if (match) return match;
+    }
     return employees.find(e => e.employeeId === 'AMB-01') || employees[0];
-  }, [employees]);
+  }, [employees, user]);
 
   const facultyPayrollRow = useMemo(() => {
+    if (currentFaculty?.employeeId) {
+      const match = displayPayrollRecords.find(r => r.employeeId === currentFaculty.employeeId);
+      if (match) return match;
+    }
     return displayPayrollRecords.find(r => r.employeeId === 'AMB-01') || displayPayrollRecords[0];
-  }, [displayPayrollRecords]);
+  }, [displayPayrollRecords, currentFaculty]);
 
   // Handlers for dynamic domain actions
   const handleEmergencyPunch = (type) => {
@@ -180,12 +230,12 @@ function HrmsContent() {
 
     // Cross-Module State Sync: propagate unpaid deduction days into active cycle payroll
     if (unpaid > 0) {
-      recordLeaveDeduction(currentFaculty.employeeId, unpaid);
+recordLeaveDeduction(currentFaculty.employeeId, unpaid);
     }
 
     setLeaveToast(
       `Leave application submitted for ${leaveData.requestedDays} day(s). ` +
-      (leaveData.isSandwich ? `⚠️ Weekend Sandwich Rule applied: ${leaveData.totalDeductionDays} days total deduction.` : 'Status: Approved.') +
+      (leaveData.isSandwich ? `Weekend Sandwich Rule applied: ${leaveData.totalDeductionDays} days total deduction.` : 'Status: Approved.') +
       (unpaid > 0 ? ` (${unpaid} days reflected as LOP in payroll)` : '')
     );
     setTimeout(() => setLeaveToast(null), 7000);
@@ -219,18 +269,9 @@ function HrmsContent() {
           payableDays: 0,
         });
       });
-      if (res.success) {
-        alert(
-          `🎉 CONGRATULATIONS!\n\n` +
-          `Candidate ${cand?.name} hired and provisioned into Faculty Directory & Payroll Ledger:\n` +
-          `• Formal Employee ID: ${res.newEmployee.employeeId}\n` +
-          `• Role: ${res.newEmployee.role}\n` +
-          `• Department: ${res.newEmployee.department}\n` +
-          `• Status: Probation (Initial 14-day review)\n` +
-          `• Base Monthly Salary: ${formatINR(res.newEmployee.baseSalary)}`
-        );
-      } else {
-        alert(`❌ HIRE BLOCKED:\n\n${res.error}`);
+
+      if (!res.success) {
+        alert(res.error);
       }
     } else {
       updateStage(candId, newStage);
@@ -247,7 +288,7 @@ function HrmsContent() {
       department: newEmp.department,
       cycle: config.currentCycle || 'August 2026',
       baseSalary: newEmp.baseSalary,
-      daysPresent: 0,
+      daysPresent: 26,
       absentDays: 0,
       leavesTaken: 0,
       lopDeduction: 0,
@@ -255,9 +296,9 @@ function HrmsContent() {
       customBonus: 0,
       customIncentive: 0,
       status: 'Draft',
-      employeeStatus: newEmp.status || 'Probation',
-      isMidMonthJoiner: true,
-      payableDays: 0,
+      employeeStatus: newEmp.status || 'Active',
+      isMidMonthJoiner: false,
+      payableDays: 26,
     });
   };
 
@@ -265,7 +306,7 @@ function HrmsContent() {
     const custodian = asset.assignedTo || 'Habiba Sultana';
     const cost = Number(asset.cost) || 5000;
     const ok = window.confirm(
-      `⚠️ Statutory Asset Penalty Action:\n\n` +
+      `Statutory Asset Penalty Action:\n\n` +
       `Asset: ${asset.name} (Value: ${formatINR(cost)})\n` +
       `Assigned Custodian: ${custodian}\n\n` +
       `This will inject ${formatINR(cost)} into ${custodian}'s monthly deductions.\n` +
@@ -276,9 +317,20 @@ function HrmsContent() {
 
     recordAssetPenalty(custodian, cost);
     alert(
-      `✓ Asset penalty of ${formatINR(cost)} injected into ${custodian}'s payroll ledger!\n` +
+      `Asset penalty of ${formatINR(cost)} injected into ${custodian}'s payroll ledger.\n` +
       `The net pay will automatically clamp at the statutory 50% threshold.`
     );
+  };
+
+  const handleSyncAllAims = async () => {
+    try {
+      const res = await syncAllToAims();
+      setAimsSyncToast(`Successfully synchronized ${res?.length || filteredPayroll.length} salary records to AIMS Expenses collection.`);
+      setTimeout(() => setAimsSyncToast(null), 6000);
+    } catch (err) {
+      setAimsSyncToast(`AIMS Sync failed: ${err.message || err}`);
+      setTimeout(() => setAimsSyncToast(null), 6000);
+    }
   };
 
   return (
@@ -305,7 +357,9 @@ function HrmsContent() {
                 }
               }}
             >
-              <span className="hrms-nav-icon">{tab.icon}</span>
+              <span className="hrms-nav-icon" style={{ display: 'inline-flex', alignItems: 'center' }}>
+                <TabIcon id={tab.id} />
+              </span>
               <span>{tab.label}</span>
             </button>
           ))}
@@ -315,11 +369,11 @@ function HrmsContent() {
         <div className="hrms-sidebar-footer" style={{ borderTop: '1px solid #1e293b', paddingTop: '12px', marginTop: 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
             <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e' }}></div>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#e2e8f0' }}>AIMS Sync: Active</span>
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#e2e8f0' }}>AIMS Pipeline: Connected</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
             <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#38bdf8' }}></div>
-            <span style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8' }}>Attendance DB: Synced</span>
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8' }}>Biometric Sync: Live</span>
           </div>
           <small style={{ color: '#64748b', fontSize: '10px' }}>Ambrits Institute • {config.currency} ({config.currencySymbol})</small>
         </div>
@@ -330,7 +384,9 @@ function HrmsContent() {
         {/* Top Header Bar */}
         <header className="hrms-header">
           <div className="hrms-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#f1f5f9', borderRadius: '6px', padding: '6px 12px', width: '340px' }}>
-            <span style={{ marginRight: '8px', color: '#64748b' }}>🔍</span>
+            <span style={{ marginRight: '8px', color: '#64748b', display: 'inline-flex', alignItems: 'center' }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/></svg>
+            </span>
             <input
               type="text"
               placeholder="Search faculty, leaves, payroll, assets..."
@@ -348,50 +404,62 @@ function HrmsContent() {
             )}
           </div>
 
-          <div className="hrms-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div className="hrms-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             {/* Persona Switcher Toggle (Admin vs Faculty) */}
-            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '20px', padding: '3px' }}>
-              <button
-                onClick={() => { setPersona('admin'); setActiveTab('dashboard'); }}
-                style={{
-                  padding: '5px 12px', borderRadius: '16px', border: 'none',
-                  background: persona === 'admin' ? '#0f172a' : 'transparent',
-                  color: persona === 'admin' ? '#fff' : '#64748b',
-                  fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s'
-                }}
-              >
-                👑 Admin View
-              </button>
-              <button
-                onClick={() => { setPersona('faculty'); setActiveTab('dashboard'); }}
-                style={{
-                  padding: '5px 12px', borderRadius: '16px', border: 'none',
-                  background: persona === 'faculty' ? '#2563eb' : 'transparent',
-                  color: persona === 'faculty' ? '#fff' : '#64748b',
-                  fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s'
-                }}
-              >
-                👤 Faculty View
-              </button>
-            </div>
+            {isActualAdmin && (
+              <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '6px', padding: '2px', border: '1px solid #e2e8f0' }}>
+                <button
+                  onClick={() => { setPersona('admin'); setActiveTab('dashboard'); }}
+                  style={{
+                    padding: '5px 12px', borderRadius: '4px', border: 'none',
+                    background: persona === 'admin' ? '#0f172a' : 'transparent',
+                    color: persona === 'admin' ? '#fff' : '#64748b',
+                    fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s'
+                  }}
+                >
+                  Admin Console
+                </button>
+                <button
+                  onClick={() => { setPersona('faculty'); setActiveTab('dashboard'); }}
+                  style={{
+                    padding: '5px 12px', borderRadius: '4px', border: 'none',
+                    background: persona === 'faculty' ? '#2563eb' : 'transparent',
+                    color: persona === 'faculty' ? '#fff' : '#64748b',
+                    fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s'
+                  }}
+                >
+                  Faculty Portal
+                </button>
+              </div>
+            )}
 
-            {/* User Profile Pill */}
+            {/* Authenticated User Profile & Sign Out */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
-                  {persona === 'admin' ? 'Hakim Sir' : 'Habiba Sultana (AMB-01)'}
+                <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#0f172a' }}>
+                  {user?.displayName || (persona === 'admin' ? 'Hakim Sir' : currentFaculty.name)}
                 </div>
-                <small style={{ color: '#64748b' }}>
-                  {persona === 'admin' ? 'Management Administrator' : 'Head IELTS Academic Lead'}
-                </small>
+                <div style={{ fontSize: '10.5px', color: '#64748b' }}>
+                  {user?.email || (persona === 'admin' ? 'Managing Director' : currentFaculty.role)}
+                </div>
               </div>
               <div style={{
-                width: '36px', height: '36px', borderRadius: '50%',
+                width: '32px', height: '32px', borderRadius: '50%',
                 background: persona === 'admin' ? '#0f172a' : '#2563eb',
-                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px'
+                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '12px'
               }}>
-                {persona === 'admin' ? 'HS' : 'HS'}
+                {(user?.email?.[0] || 'A').toUpperCase()}
               </div>
+              <button
+                onClick={() => logout && logout()}
+                title="Sign out of Ambrits HRMS"
+                style={{
+                  background: '#fff', border: '1px solid #cbd5e1', borderRadius: '6px',
+                  padding: '5px 10px', fontSize: '11px', fontWeight: 600, color: '#475569', cursor: 'pointer'
+                }}
+              >
+                Sign Out
+              </button>
             </div>
           </div>
         </header>
@@ -420,7 +488,9 @@ function HrmsContent() {
                   }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-                        <span style={{ fontSize: '18px' }}>⚠️</span>
+                        <span style={{ color: '#d97706', display: 'inline-flex', alignItems: 'center' }}>
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        </span>
                         <strong style={{ color: '#92400e', fontSize: '14px' }}>
                           Emergency Web Punch Authorized (Biometric Fallback Mode)
                         </strong>
@@ -446,7 +516,7 @@ function HrmsContent() {
                           boxShadow: '0 2px 4px rgba(22,163,74,0.2)'
                         }}
                       >
-                        ⏰ Emergency Clock In
+                        Emergency Clock In
                       </button>
                       <button
                         onClick={() => handleEmergencyPunch('clock_out')}
@@ -456,7 +526,7 @@ function HrmsContent() {
                           boxShadow: '0 2px 4px rgba(220,38,38,0.2)'
                         }}
                       >
-                        ⏰ Emergency Clock Out
+                        Emergency Clock Out
                       </button>
                     </div>
                   </div>
@@ -466,7 +536,9 @@ function HrmsContent() {
                     padding: '12px 18px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{ fontSize: '16px' }}>🔒</span>
+                      <span style={{ color: '#475569', display: 'inline-flex', alignItems: 'center' }}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                      </span>
                       <span style={{ fontSize: '12.5px', color: '#475569' }}>
                         <strong>Biometric Terminal Online:</strong> Facial & fingerprint scanner active at IELTS & PTE Centre. Manual web punch disabled per policy AT-01.
                       </span>
@@ -528,7 +600,7 @@ function HrmsContent() {
                       onClick={() => facultyPayrollRow && setSelectedPayslip(facultyPayrollRow)}
                       style={{ border: 'none', background: 'transparent', color: '#0284c7', fontSize: '12px', fontWeight: 700, padding: 0, cursor: 'pointer', marginTop: '4px' }}
                     >
-                      📄 Open My Payslip →
+                      Open My Payslip →
                     </button>
                   </div>
                 </div>
@@ -536,10 +608,12 @@ function HrmsContent() {
                 {/* Assigned Assets & Notices */}
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
                   <div style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>📦 Institute Assets Assigned to Me</h3>
+                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Institute Assets Assigned to Me</h3>
                     {currentFaculty.assignedAssets?.map((asset, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-                        <span style={{ fontSize: '18px' }}>💻</span>
+                        <span style={{ color: '#64748b', display: 'inline-flex', alignItems: 'center' }}>
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
+                        </span>
                         <div>
                           <div style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>{asset}</div>
                           <small style={{ color: '#64748b' }}>Verified & Insured • Good Condition</small>
@@ -549,7 +623,7 @@ function HrmsContent() {
                   </div>
 
                   <div style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>📢 Faculty Notice Board</h3>
+                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Faculty Notice Board</h3>
                     <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: '12.5px' }}>
                       <strong style={{ color: '#0f172a' }}>Cambridge IELTS 19 Mock Test Series:</strong> Scheduled for upcoming Saturday 10:00 AM.
                     </div>
@@ -652,16 +726,106 @@ function HrmsContent() {
                     title="Export standard Indian bank NEFT / RTGS payment batch CSV"
                     style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
                   >
-                    📥 Export Bank NEFT CSV
+                    Export Bank NEFT CSV
                   </button>
                   <button
                     onClick={approveAll}
                     style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
                   >
-                    ✓ Approve All Cycles
+                    Approve All Cycles
                   </button>
                 </div>
               </div>
+
+              {/* AIMS Expenses Accounting Pipeline Reconciler Banner */}
+              <div style={{
+                background: '#f8fafc',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                padding: '16px 20px',
+                marginBottom: '20px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '16px'
+              }}>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                    <span style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.5px',
+                      background: '#e0f2fe',
+                      color: '#0369a1',
+                      padding: '2px 8px',
+                      borderRadius: '4px'
+                    }}>
+                      AIMS Accounting Pipeline (Bi-Directional)
+                    </span>
+                    <span style={{
+                      fontSize: '11px',
+                      fontWeight: 600,
+                      color: aimsExpenses.length > 0 ? '#15803d' : '#94a3b8',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}>
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: aimsExpenses.length > 0 ? '#22c55e' : '#94a3b8' }} />
+                      {aimsExpenses.length} AIMS Salary Entries Linked
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#334155' }}>
+                    Budgeted: <strong>{formatINR(aimsExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0))}</strong>
+                    {' • '}
+                    HRMS Reconciled Net: <strong>{formatINR(payrollTotals.totalNet)}</strong>
+                    {' • '}
+                    Net Variance: <strong style={{ color: (payrollTotals.totalNet - aimsExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0)) === 0 ? '#15803d' : '#b45309' }}>
+                      {formatINR(payrollTotals.totalNet - aimsExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0))}
+                    </strong>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <button
+                    onClick={handleSyncAllAims}
+                    disabled={isSyncingAims}
+                    title="Synchronize all approved HRMS net payouts back into AIMS expenses collection"
+                    style={{
+                      background: isSyncingAims ? '#94a3b8' : '#0f172a',
+                      color: '#fff',
+                      border: 'none',
+                      padding: '8px 16px',
+                      borderRadius: '6px',
+                      fontSize: '12.5px',
+                      fontWeight: 700,
+                      cursor: isSyncingAims ? 'not-allowed' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>
+                    {isSyncingAims ? 'Syncing to AIMS...' : 'Sync Payouts to AIMS Expenses'}
+                  </button>
+                </div>
+              </div>
+
+              {aimsSyncToast && (
+                <div style={{
+                  background: '#f0fdf4',
+                  border: '1px solid #86efac',
+                  borderRadius: '6px',
+                  padding: '10px 16px',
+                  marginBottom: '16px',
+                  color: '#166534',
+                  fontSize: '12.5px',
+                  fontWeight: 600
+                }}>
+                  {aimsSyncToast}
+                </div>
+              )}
 
               {/* 7-Step Pipeline Sub-Navigation Bar */}
               <div style={{ display: 'flex', gap: '8px', background: '#f1f5f9', padding: '6px', borderRadius: '8px', marginBottom: '20px' }}>
@@ -681,7 +845,6 @@ function HrmsContent() {
                       boxShadow: payrollStep === step.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
                     }}
                   >
-                    <span style={{ marginRight: '6px' }}>{step.icon}</span>
                     {step.label}
                   </button>
                 ))}
@@ -723,6 +886,7 @@ function HrmsContent() {
                 onFieldChange={updateField}
                 onMarkPaid={markPaid}
                 onViewPayslip={setSelectedPayslip}
+                onSyncRowToAims={syncToAims}
               />
 
               {/* Slot: PayslipPrint Modal — full A4 template */}
@@ -871,7 +1035,7 @@ function HrmsContent() {
                               cursor: 'pointer'
                             }}
                           >
-                            ⚠️ Charge to Payroll
+                            Charge to Payroll
                           </button>
                         </td>
                       )}
@@ -902,7 +1066,7 @@ function HrmsContent() {
                     display: 'flex', alignItems: 'center', gap: '8px'
                   }}
                 >
-                  📝 + Submit New Request
+                  + Submit New Request
                 </button>
               </div>
 
@@ -967,13 +1131,13 @@ function HrmsContent() {
                                 onClick={() => updateRequestStatus(t.id, 'Approved')}
                                 style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '4px 10px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer' }}
                               >
-                                ✓ Approve
+                                Approve
                               </button>
                               <button
                                 onClick={() => updateRequestStatus(t.id, 'Rejected')}
                                 style={{ background: '#f1f5f9', color: '#dc2626', border: '1px solid #fca5a5', padding: '4px 10px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 600, cursor: 'pointer' }}
                               >
-                                ✕ Reject
+                                Reject
                               </button>
                             </div>
                           ) : (

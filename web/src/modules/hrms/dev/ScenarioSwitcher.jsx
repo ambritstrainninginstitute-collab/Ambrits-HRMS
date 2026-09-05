@@ -14,7 +14,7 @@ const SCENARIOS = {
     patch: null, // null = reset
   },
   perfectMonth: {
-    label: '⭐ Perfect Month',
+    label: 'Perfect Month',
     color: '#16a34a',
     description: 'All staff 26/26 days → 0-leave bonus auto-applied',
     patch: (records) => records.map(r => ({
@@ -24,7 +24,7 @@ const SCENARIOS = {
     })),
   },
   heavyLop: {
-    label: '🔴 Heavy LOP Cap',
+    label: 'Heavy LOP Cap',
     color: '#dc2626',
     description: 'Employee absent 13 of 26 days — tests 50% cap',
     patch: (records) => records.map((r, i) => i === 0 ? {
@@ -35,7 +35,7 @@ const SCENARIOS = {
     } : r),
   },
   highAimsIncentive: {
-    label: '💰 Big AIMS Bonus',
+    label: 'AIMS Bonus',
     color: '#0284c7',
     description: 'Inject ₹15,000 AIMS admission incentive into payroll row 1',
     patch: (records) => records.map((r, i) => i === 1 ? {
@@ -45,7 +45,7 @@ const SCENARIOS = {
     } : r),
   },
   midMonthJoiner: {
-    label: '📅 Mid-Month Joiner',
+    label: 'Mid-Month Joiner',
     color: '#f59e0b',
     description: 'Joined on 15th Aug → pro-rated 13/26 days base salary',
     patch: (records) => records.map((r, i) => i === 2 ? {
@@ -61,7 +61,7 @@ const SCENARIOS = {
     } : r),
   },
   assetDamage50Cap: {
-    label: '🛡️ 50% Asset Cap',
+    label: '50% Asset Cap',
     color: '#e11d48',
     description: 'Lost ₹45,000 laptop against ₹38,000 salary — proves 50% statutory floor',
     patch: (records) => records.map((r, i) => i === 4 ? {
@@ -72,7 +72,7 @@ const SCENARIOS = {
     } : r),
   },
   missingBiometric: {
-    label: '👁️ Missing Punch',
+    label: 'Missing Punch',
     color: '#7c3aed',
     description: 'Employee has no biometric record for 3 days → flags for review',
     patch: (records) => records.map((r, i) => i === 3 ? {

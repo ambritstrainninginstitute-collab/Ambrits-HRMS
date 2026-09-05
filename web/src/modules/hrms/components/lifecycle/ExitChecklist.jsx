@@ -53,7 +53,7 @@ export default function ExitChecklist({ employee = {} }) {
             color: allCleared ? '#15803d' : '#b45309',
             border: `1px solid ${allCleared ? '#86efac' : '#fde68a'}`
           }}>
-            {allCleared ? '✓ Ready for Full & Final Settlement' : `⏳ Clearance Incomplete (${departments.filter(d => d.checked).length}/4)`}
+            {allCleared ? 'Ready for Full & Final Settlement' : `Clearance Incomplete (${departments.filter(d => d.checked).length}/4)`}
           </span>
         </div>
       </div>
@@ -121,7 +121,7 @@ export default function ExitChecklist({ employee = {} }) {
             background: '#f0f9ff', color: '#0284c7', fontSize: '13px', fontWeight: 700, cursor: 'pointer'
           }}
         >
-          📄 {showLetterPreview ? 'Hide Relieving Letter' : 'Preview Relieving & Experience Letter'}
+          {showLetterPreview ? 'Hide Relieving Letter' : 'Preview Relieving & Experience Letter'}
         </button>
 
         <button
@@ -132,7 +132,7 @@ export default function ExitChecklist({ employee = {} }) {
             display: 'flex', alignItems: 'center', gap: '6px'
           }}
         >
-          💰 Generate & Print Full & Final (FnF) Statement
+          Generate & Print Full & Final (FnF) Statement
         </button>
 
         <span style={{ fontSize: '12px', color: '#64748b' }}>

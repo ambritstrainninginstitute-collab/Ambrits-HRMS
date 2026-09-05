@@ -91,7 +91,7 @@ export default function HrmsSettings() {
   return (
     <div>
       <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>⚙️ Institute Rules & Policy Settings</h1>
+        <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Institute Rules & Policy Settings</h1>
         <p style={{ color: '#64748b', margin: 0 }}>
           All changes take effect instantly — no redeploy needed.
           Payroll calculations update on next refresh.
@@ -103,7 +103,7 @@ export default function HrmsSettings() {
         {/* Calendar & Attendance */}
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
           <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            📅 Calendar & Attendance
+            Calendar & Attendance
           </h3>
           <Field
             label="Working Days per Month"
@@ -127,7 +127,7 @@ export default function HrmsSettings() {
           />
           {form.allowManualWebPunch && (
             <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', borderRadius: '6px', padding: '8px 12px', fontSize: '11.5px', color: '#92400e', marginBottom: '14px' }}>
-              ⚠️ Emergency punch active: Faculty web portal displays Clock In / Out buttons with audit reason "manual_admin_override".
+              Notice: Emergency punch active. Faculty web portal displays Clock In / Out buttons with audit reason "manual_admin_override".
             </div>
           )}
         </div>
@@ -135,7 +135,7 @@ export default function HrmsSettings() {
         {/* Payroll Rules */}
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
           <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            💰 Payroll Calculation Rules
+            Payroll Calculation Rules
           </h3>
           <Field
             label="LOP Divisor"
@@ -162,7 +162,7 @@ export default function HrmsSettings() {
         {/* Exit & Lifecycle */}
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
           <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            🔄 Faculty Lifecycle Rules
+            Faculty Lifecycle Rules
           </h3>
           <Field
             label="Notice Period (Days)"
@@ -183,7 +183,7 @@ export default function HrmsSettings() {
         {/* Asset Policy */}
         <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
           <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            📦 Asset Penalty Policy
+            Asset Penalty Policy
           </h3>
           <Field
             label="Max Salary Deduction for Asset Loss (%)"
@@ -193,7 +193,7 @@ export default function HrmsSettings() {
             onChange={v => set('assetPenaltyCapPercent', v)}
           />
           <div style={{ padding: '12px', background: '#fef9c3', borderRadius: '6px', fontSize: '12px', color: '#854d0e' }}>
-            ⚠️ Currently capped at: <strong>{form.assetPenaltyCapPercent}%</strong> of net salary.
+            Statutory safeguard: Currently capped at <strong>{form.assetPenaltyCapPercent}%</strong> of net salary.
             Minimum take-home guaranteed = <strong>{100 - form.assetPenaltyCapPercent}% of Net Pay</strong>.
           </div>
         </div>
@@ -210,10 +210,10 @@ export default function HrmsSettings() {
             fontWeight: 700, fontSize: '14px', cursor: saving ? 'not-allowed' : 'pointer',
           }}
         >
-          {saving ? 'Saving...' : '💾 Save Rules to Firestore'}
+          {saving ? 'Saving...' : 'Save Rules to Firestore'}
         </button>
 
-        {saved && <span style={{ color: '#16a34a', fontSize: '13px', fontWeight: 600 }}>✓ Rules saved — payroll recalculates on next load.</span>}
+        {saved && <span style={{ color: '#16a34a', fontSize: '13px', fontWeight: 600 }}>Rules saved — payroll recalculates on next load.</span>}
       </div>
 
       {/* Cloud Firestore & Mock Isolation Controls */}

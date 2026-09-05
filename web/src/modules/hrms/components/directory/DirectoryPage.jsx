@@ -111,7 +111,7 @@ export default function DirectoryPage({ employees = [], onAddEmployee, onUpdateE
                 transition: 'all 0.15s'
               }}
             >
-              {dept === 'All' ? '🏢 All Departments' : dept}
+              {dept === 'All' ? 'All Departments' : dept}
             </button>
           ))}
         </div>

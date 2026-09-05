@@ -65,11 +65,11 @@ export default function EmployeeCard({ employee, onSelect, onEdit }) {
                 title="Edit Faculty Member"
                 style={{
                   background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px',
-                  padding: '2px 6px', fontSize: '10.5px', fontWeight: 600, color: '#475569',
+                  padding: '2px 8px', fontSize: '10.5px', fontWeight: 600, color: '#475569',
                   cursor: 'pointer'
                 }}
               >
-                ✏️
+                Edit
               </button>
             )}
           </div>
@@ -91,15 +91,15 @@ export default function EmployeeCard({ employee, onSelect, onEdit }) {
         {/* Department Badge */}
         <div style={{ marginBottom: '12px' }}>
           <span style={{ fontSize: '11px', background: '#eff6ff', color: '#2563eb', padding: '3px 8px', borderRadius: '4px', fontWeight: 600 }}>
-            🏢 {employee.department}
+            {employee.department}
           </span>
         </div>
 
         {/* Contacts */}
         <div style={{ fontSize: '11px', color: '#64748b', marginBottom: '14px', lineHeight: '1.6' }}>
-          <div>📧 {employee.email}</div>
-          <div>📞 +91 {employee.phone}</div>
-          <div>📅 Joined: {employee.joiningDate}</div>
+          <div>Email: {employee.email}</div>
+          <div>Phone: +91 {employee.phone}</div>
+          <div>Joined: {employee.joiningDate}</div>
         </div>
 
         {(employee.isBlacklisted || employee.status === 'Blacklisted') && (
@@ -107,7 +107,7 @@ export default function EmployeeCard({ employee, onSelect, onEdit }) {
             background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '4px',
             padding: '6px 8px', marginBottom: '12px', fontSize: '11px', color: '#991b1b'
           }}>
-            🚫 <strong>Blacklisted:</strong> {employee.blacklistReason || 'Disciplinary misconduct / Absconded'}
+            <strong>Blacklisted:</strong> {employee.blacklistReason || 'Disciplinary misconduct / Absconded'}
           </div>
         )}
       </div>
@@ -117,14 +117,14 @@ export default function EmployeeCard({ employee, onSelect, onEdit }) {
         <div>
           <span style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>Leave Balance</span>
           <div style={{ fontSize: '12px', fontWeight: 700, color: totalLeaves > 3 ? '#16a34a' : '#ea580c' }}>
-            🌴 {casualLeaves} Casual | {sickLeaves} Sick
+            {casualLeaves} Casual | {sickLeaves} Sick
           </div>
         </div>
         {employee.performanceScore && (
           <div style={{ textAlign: 'right' }}>
             <span style={{ fontSize: '10px', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>Score</span>
             <div style={{ fontSize: '12px', fontWeight: 700, color: '#2563eb' }}>
-              ⭐ {employee.performanceScore}%
+              {employee.performanceScore}%
             </div>
           </div>
         )}

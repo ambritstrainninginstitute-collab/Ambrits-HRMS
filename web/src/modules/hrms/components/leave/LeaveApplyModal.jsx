@@ -154,7 +154,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               background: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: '8px',
               padding: '12px', marginBottom: '16px', color: '#92400e', fontSize: '12px'
             }}>
-              <strong style={{ display: 'block', marginBottom: '4px' }}>⚠️ Weekend Sandwich Rule Triggered!</strong>
+              <strong style={{ display: 'block', marginBottom: '4px' }}>Notice: Weekend Sandwich Rule Applied</strong>
               Because your leave request spans Friday and Monday, Saturday (working day) and Sunday (off day) are counted as leave days under institute policy.
               <div style={{ marginTop: '6px', fontWeight: 700 }}>
                 Total Deduction: {sandwichCheck.totalDeductionDays} Days ({dateList.length} applied + 2 sandwich days)
@@ -168,7 +168,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               background: '#fef2f2', border: '1px solid #f87171', borderRadius: '6px',
               padding: '10px 12px', marginBottom: '16px', color: '#991b1b', fontSize: '11.5px'
             }}>
-              ⚠️ Leaves requested ({sandwichCheck.totalDeductionDays} days) exceed your remaining {leaveType} balance ({remainingBal} days).
+              Notice: Leaves requested ({sandwichCheck.totalDeductionDays} days) exceed your remaining {leaveType} balance ({remainingBal} days).
               Excess days will be deducted as <strong>Loss of Pay (LOP)</strong> in the next payroll run.
             </div>
           )}

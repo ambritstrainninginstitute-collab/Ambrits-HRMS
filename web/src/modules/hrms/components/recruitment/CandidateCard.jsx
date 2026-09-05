@@ -96,7 +96,6 @@ export default function CandidateCard({ candidate, onStageChange }) {
           rel="noreferrer"
           title="Message candidate on WhatsApp"
           style={{
-            padding: '5px 8px',
             borderRadius: '4px',
             background: '#22c55e',
             color: '#fff',
@@ -104,10 +103,11 @@ export default function CandidateCard({ candidate, onStageChange }) {
             fontSize: '11px',
             fontWeight: 700,
             display: 'flex',
-            alignItems: 'center'
+            alignItems: 'center',
+            padding: '5px 7px'
           }}
         >
-          💬
+          WA
         </a>
       </div>
 
@@ -130,7 +130,7 @@ export default function CandidateCard({ candidate, onStageChange }) {
             gap: '6px'
           }}
         >
-          🎉 Hire & Provision AMB-ID
+          Hire & Provision AMB-ID
         </button>
       )}
     </div>

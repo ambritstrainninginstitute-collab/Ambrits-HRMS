@@ -21,7 +21,7 @@ function getAimsApp() {
     || initializeApp(AIMS_CONFIG, 'aimsApp');
 }
 
-function getAimsDb() {
+export function getAimsDb() {
   return getFirestore(getAimsApp());
 }
 

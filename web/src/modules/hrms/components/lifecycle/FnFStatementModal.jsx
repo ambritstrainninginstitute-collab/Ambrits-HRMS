@@ -146,7 +146,7 @@ export default function FnFStatementModal({
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '20px' }}>
             <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '12px', background: '#f8fafc' }}>
               <div style={{ fontWeight: 700, fontSize: '12.5px', marginBottom: '6px', color: '#0f172a' }}>
-                📋 Notice Period Compliance ({noticeRequired} Days Required)
+                Notice Period Compliance ({noticeRequired} Days Required)
               </div>
               <div style={{ fontSize: '11.5px', color: '#475569', lineHeight: '1.6' }}>
                 <div>• Notice Period Required: <strong>{noticeRequired} days</strong></div>
@@ -154,17 +154,17 @@ export default function FnFStatementModal({
                 <div>• Shortfall in Notice: <strong style={{ color: noticeShortfall > 0 ? '#dc2626' : '#15803d' }}>{noticeShortfall} days</strong></div>
                 {noticeShortfall > 0 ? (
                   <div style={{ color: '#b91c1c', marginTop: '4px' }}>
-                    ⚠️ Shortfall recovery: {noticeShortfall} days × {formatINR(perDayRate)} = {formatINR(noticeShortfallDeduction)}
+                    Shortfall recovery: {noticeShortfall} days × {formatINR(perDayRate)} = {formatINR(noticeShortfallDeduction)}
                   </div>
                 ) : (
-                  <div style={{ color: '#15803d', marginTop: '4px' }}>✓ Full mandatory notice served.</div>
+                  <div style={{ color: '#15803d', marginTop: '4px' }}>Full mandatory notice served.</div>
                 )}
               </div>
             </div>
 
             <div style={{ border: '1px solid #e2e8f0', borderRadius: '6px', padding: '12px', background: '#f8fafc' }}>
               <div style={{ fontWeight: 700, fontSize: '12.5px', marginBottom: '6px', color: '#0f172a' }}>
-                🛡️ 4-Department Handover Status
+                4-Department Handover Status
               </div>
               <div style={{ fontSize: '11.5px', color: '#475569', lineHeight: '1.6' }}>
                 {clearanceDepartments.map(d => (

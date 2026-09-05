@@ -10,6 +10,7 @@ export default function PayrollTable({
   onMarkPaid,
   onViewPayslip,
   calculateNetPay,
+  onSyncRowToAims,
 }) {
   return (
     <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
@@ -19,7 +20,7 @@ export default function PayrollTable({
             Faculty & Staff Salary Register (Cycle B: 11th - 10th)
           </h3>
           <span style={{ fontSize: '12px', color: '#64748b' }}>
-            Yellow cells are inline-editable. Net Pay auto-recomputes in real-time.
+            Yellow cells are inline-editable. Net Pay auto-recomputes in real-time. Reconciled against AIMS expenses.
           </span>
         </div>
         <span style={{ fontSize: '12px', fontWeight: 600, color: '#0284c7', background: '#e0f2fe', padding: '4px 10px', borderRadius: '4px' }}>
@@ -39,6 +40,8 @@ export default function PayrollTable({
               <th style={{ padding: '12px 14px', background: '#fefce8' }}>Custom Bonus</th>
               <th style={{ padding: '12px 14px', background: '#fefce8' }}>Other Deductions</th>
               <th style={{ padding: '12px 14px', textAlign: 'right' }}>Calculated Net</th>
+              <th style={{ padding: '12px 14px', textAlign: 'center' }}>AIMS Budget</th>
+              <th style={{ padding: '12px 14px', textAlign: 'center' }}>Variance</th>
               <th style={{ padding: '12px 14px', textAlign: 'center' }}>Status</th>
               <th style={{ padding: '12px 14px', textAlign: 'center' }}>Actions</th>
             </tr>
@@ -47,6 +50,9 @@ export default function PayrollTable({
             {payrollData.map((row) => {
               const net = calculateNetPay ? calculateNetPay(row) : (row.netPay || 0);
               const isPaid = row.status === 'Paid';
+              const aimsBudget = row.aimsBudgetedAmount;
+              const hasAims = aimsBudget !== null && aimsBudget !== undefined;
+              const variance = hasAims ? (net - aimsBudget) : 0;
 
               return (
                 <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s' }}>
@@ -133,22 +139,52 @@ export default function PayrollTable({
                     {formatINR(net)}
                   </td>
 
+                  {/* AIMS Budgeted Column */}
+                  <td style={{ padding: '12px 14px', textAlign: 'center', fontSize: '12px', color: '#475569' }}>
+                    {hasAims ? formatINR(aimsBudget) : <span style={{ color: '#94a3b8' }}>—</span>}
+                  </td>
+
+                  {/* Variance Column */}
                   <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                    <span style={{
-                      display: 'inline-block',
-                      padding: '3px 8px',
-                      borderRadius: '12px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      background: isPaid ? '#dcfce7' : '#fef3c7',
-                      color: isPaid ? '#166534' : '#92400e',
-                    }}>
-                      {isPaid ? '✓ Paid' : (row.status || 'Draft')}
-                    </span>
+                    {hasAims ? (
+                      <span style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        background: variance === 0 ? '#dcfce7' : (variance > 0 ? '#eff6ff' : '#fef2f2'),
+                        color: variance === 0 ? '#15803d' : (variance > 0 ? '#1d4ed8' : '#b91c1c'),
+                      }}>
+                        {variance === 0 ? '±₹0' : (variance > 0 ? `+${formatINR(variance)}` : `-${formatINR(Math.abs(variance))}`)}
+                      </span>
+                    ) : (
+                      <span style={{ color: '#94a3b8', fontSize: '11px' }}>—</span>
+                    )}
                   </td>
 
                   <td style={{ padding: '12px 14px', textAlign: 'center' }}>
-                    <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'center' }}>
+                      <span style={{
+                        display: 'inline-block',
+                        padding: '3px 8px',
+                        borderRadius: '12px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        background: isPaid ? '#dcfce7' : '#fef3c7',
+                        color: isPaid ? '#166534' : '#92400e',
+                      }}>
+                        {isPaid ? 'Paid' : (row.status || 'Draft')}
+                      </span>
+                      {row.aimsSyncStatus && (
+                        <small style={{ fontSize: '9.5px', color: '#64748b', fontWeight: 600 }}>
+                          AIMS: {row.aimsSyncStatus}
+                        </small>
+                      )}
+                    </div>
+                  </td>
+
+                  <td style={{ padding: '12px 14px', textAlign: 'center' }}>
+                    <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center' }}>
                       <button
                         onClick={() => onViewPayslip && onViewPayslip(row)}
                         title="View & Print A4 Payslip"
@@ -161,9 +197,13 @@ export default function PayrollTable({
                           fontSize: '11px',
                           fontWeight: 700,
                           cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px'
                         }}
                       >
-                        📄 Payslip
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                        Payslip
                       </button>
 
                       <button
@@ -182,6 +222,25 @@ export default function PayrollTable({
                       >
                         {isPaid ? 'Undo' : 'Mark Paid'}
                       </button>
+
+                      {onSyncRowToAims && (
+                        <button
+                          onClick={() => onSyncRowToAims(row.id)}
+                          title="Push salary record to AIMS Expenses"
+                          style={{
+                            padding: '6px 8px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '4px',
+                            background: '#fff',
+                            color: '#334155',
+                            fontSize: '10.5px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Sync AIMS
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
