@@ -1,35 +1,80 @@
+// web/src/modules/hrms/components/recruitment/KanbanBoard.jsx
+// 4-Column recruitment pipeline board for IELTS & PTE applicant tracking.
+
 import React from 'react';
 import CandidateCard from './CandidateCard';
 
-/**
- * KanbanBoard — 4-column recruitment pipeline board.
- * 
- * Columns: Applied (grey) | Shortlisted (blue) | Interview (orange) | Offered (green)
- * 
- * Props:
- *   candidates = array of candidate objects from mockData.js
- *   onStageChange = function(candidateId, newStage)
- * 
- * TODO (Naymeen): Build 4-column layout. Filter candidates by status into columns.
- *                 See guide Section 4, File 6.
- */
 const STAGES = [
-  { key: 'Applied', label: 'APPLIED', color: '#94a3b8' },
-  { key: 'Shortlisted', label: 'SHORTLISTED', color: '#2563eb' },
-  { key: 'Interview Scheduled', label: 'INTERVIEW', color: '#d97706' },
-  { key: 'Offered', label: 'OFFERED / HIRED', color: '#16a34a' },
+  { key: 'Applied', label: 'Applied', color: '#64748b', bg: '#f8fafc' },
+  { key: 'Shortlisted', label: 'Screening / Shortlist', color: '#2563eb', bg: '#eff6ff' },
+  { key: 'Interview Scheduled', label: 'Demo Class / Interview', color: '#d97706', bg: '#fffbeb' },
+  { key: 'Offered', label: 'Offer Released', color: '#16a34a', bg: '#f0fdf4' },
 ];
 
-export default function KanbanBoard({ candidates, onStageChange }) {
+export default function KanbanBoard({ candidates = [], onStageChange }) {
   return (
-    <div className="hrms-kanban-board">
-      {/* TODO: Map STAGES to create 4 columns */}
-      {/* Each column: header with label + colored background */}
-      {/* Filter candidates: candidates.filter(c => c.status === stage.key) */}
-      {/* Render CandidateCard for each candidate in the column */}
-      <p style={{ color: '#94a3b8', textAlign: 'center', padding: '40px' }}>
-        🚧 KanbanBoard — Build 4-column pipeline (see guide Section 4, File 6)
-      </p>
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: 'repeat(4, 1fr)',
+      gap: '16px',
+      alignItems: 'flex-start'
+    }}>
+      {STAGES.map(stage => {
+        const stageCandidates = candidates.filter(c => c.status === stage.key);
+
+        return (
+          <div
+            key={stage.key}
+            style={{
+              background: '#f1f5f9',
+              borderRadius: '8px',
+              border: '1px solid #e2e8f0',
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column',
+              minHeight: '420px'
+            }}
+          >
+            {/* Column Header */}
+            <div style={{
+              padding: '12px 14px',
+              borderBottom: '2px solid #e2e8f0',
+              background: '#fff',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: stage.color }} />
+                <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>{stage.label}</span>
+              </div>
+              <span style={{
+                fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '12px',
+                background: stage.bg, color: stage.color, border: `1px solid ${stage.color}30`
+              }}>
+                {stageCandidates.length}
+              </span>
+            </div>
+
+            {/* Candidate Cards Container */}
+            <div style={{ padding: '12px', overflowY: 'auto', flex: 1 }}>
+              {stageCandidates.length === 0 ? (
+                <div style={{ padding: '30px 10px', textAlign: 'center', color: '#94a3b8', fontSize: '12px' }}>
+                  No candidates in this stage
+                </div>
+              ) : (
+                stageCandidates.map(c => (
+                  <CandidateCard
+                    key={c.id}
+                    candidate={c}
+                    onStageChange={onStageChange}
+                  />
+                ))
+              )}
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

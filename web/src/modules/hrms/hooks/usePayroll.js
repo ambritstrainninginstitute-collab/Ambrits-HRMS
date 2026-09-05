@@ -4,7 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { db } from '../services/HrmsMockAdapter'; // P4: swap to HrmsFirestoreAdapter
 import { useHrmsConfig } from './useHrmsConfig';
-import { listenAimsIncentives, closeAllIncentivesForStaff, isAimsConfigured } from '../services/AimsAdapter';
+import { listenAimsIncentives, closeAllIncentivesForStaff, postAimsSalaryExpense, isAimsConfigured } from '../services/AimsAdapter';
 
 export function usePayroll() {
   const { config } = useHrmsConfig();
@@ -143,16 +143,17 @@ export function usePayroll() {
     const status = row.status === 'Paid' ? 'Approved' : 'Paid';
     const paidDate = status === 'Paid' ? new Date().toISOString().split('T')[0] : null;
 
-    // Close AIMS incentives for this employee when marking Paid
+    // Close AIMS incentives & post salary expense when marking Paid
     if (status === 'Paid' && isAimsConfigured) {
       const uid = row.aimsUid || row.employeeId;
       const items = aimsIncentives[uid]?.items || [];
       await closeAllIncentivesForStaff(uid, items.map(i => i.id));
+      await postAimsSalaryExpense(row, calculateNetPay(row), config.currentCycle || 'August 2026');
     }
 
     setRecords(prev => prev.map(r => r.id === id ? { ...r, status, paidDate } : r));
     db.updatePayrollRecord(id, { status, paidDate });
-  }, [records, aimsIncentives]);
+  }, [records, aimsIncentives, calculateNetPay, config]);
 
   const approveAll = useCallback(() => {
     setRecords(prev => prev.map(r => {

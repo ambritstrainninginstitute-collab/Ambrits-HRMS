@@ -4,7 +4,7 @@
 // Zero cost: direct client-side secondary Firebase app, no Cloud Functions.
 
 import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp, addDoc } from 'firebase/firestore';
 
 const AIMS_CONFIG = {
   apiKey:            import.meta.env.VITE_AIMS_FIREBASE_API_KEY,
@@ -100,4 +100,28 @@ export async function markAimsIncentivePaid(incentiveId) {
 export async function closeAllIncentivesForStaff(staffUid, incentiveIds = []) {
   if (!isAimsConfigured || !incentiveIds.length) return;
   await Promise.all(incentiveIds.map(id => markAimsIncentivePaid(id)));
+}
+
+/**
+ * Post salary payout to AIMS expenses collection under "Salaries" category.
+ * Completes client requirement: Sync salary expense directly to AIMS accounting.
+ */
+export async function postAimsSalaryExpense(employeeRow, netPay, cycle = 'August 2026') {
+  if (!isAimsConfigured || !netPay) return;
+  try {
+    const expensesRef = collection(getAimsDb(), 'expenses');
+    await addDoc(expensesRef, {
+      title: `Faculty Salary - ${employeeRow.name} (${cycle})`,
+      category: 'Salaries',
+      amount: Number(netPay),
+      paymentMode: 'Bank',
+      expenseDate: new Date().toISOString().split('T')[0],
+      description: `HRMS Auto-Posted Payout: ${employeeRow.employeeId} (${employeeRow.department})`,
+      createdBy: 'HRMS_ENGINE',
+      createdAt: serverTimestamp(),
+    });
+    console.log(`[AIMS Sync] Salary expense posted to AIMS for ${employeeRow.name}: ₹${netPay}`);
+  } catch (err) {
+    console.warn('[AIMS Sync] Failed to post salary expense to AIMS:', err?.message || err);
+  }
 }

@@ -51,6 +51,7 @@ function HrmsContent() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPayslip, setSelectedPayslip] = useState(null);
+  const [selectedNewHire, setSelectedNewHire] = useState(null);
   const [scenarioPatch, setScenarioPatch] = useState(null);
 
   const { config, save: saveConfig } = useHrmsConfig();
@@ -113,6 +114,15 @@ function HrmsContent() {
       a.serialNumber?.toLowerCase().includes(q)
     );
   }, [assets, q, persona]);
+
+  const filteredCandidates = useMemo(() => {
+    if (!q) return candidates;
+    return candidates.filter(c =>
+      c.name?.toLowerCase().includes(q) ||
+      c.position?.toLowerCase().includes(q) ||
+      c.status?.toLowerCase().includes(q)
+    );
+  }, [candidates, q]);
 
   // Current faculty member for ESS view (Habiba Sultana AMB-01)
   const currentFaculty = useMemo(() => {
@@ -507,9 +517,9 @@ function HrmsContent() {
                 ))}
               </div>
 
-              {/* Slot: Intern's KanbanBoard */}
+              {/* Slot: KanbanBoard */}
               <KanbanBoard
-                candidates={candidates}
+                candidates={filteredCandidates}
                 onStageChange={updateStage}
               />
             </div>
@@ -524,26 +534,41 @@ function HrmsContent() {
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '16px', marginBottom: '24px' }}>
-                {newHires.map(nh => (
-                  <div key={nh.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                      <strong style={{ fontSize: '15px' }}>{nh.name}</strong>
-                      <span style={{ fontSize: '11px', background: '#eff6ff', color: '#2563eb', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>{nh.role}</span>
+                {newHires.map(nh => {
+                  const isSelected = (selectedNewHire || newHires[0]?.name) === nh.name;
+                  return (
+                    <div
+                      key={nh.id}
+                      onClick={() => setSelectedNewHire(nh.name)}
+                      style={{
+                        background: '#fff',
+                        border: `1.5px solid ${isSelected ? '#2563eb' : '#e2e8f0'}`,
+                        borderRadius: '8px',
+                        padding: '16px',
+                        cursor: 'pointer',
+                        boxShadow: isSelected ? '0 0 0 3px rgba(37,99,235,0.1)' : 'none',
+                        transition: 'all 0.15s'
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                        <strong style={{ fontSize: '15px' }}>{nh.name}</strong>
+                        <span style={{ fontSize: '11px', background: '#eff6ff', color: '#2563eb', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>{nh.role}</span>
+                      </div>
+                      <small style={{ color: '#64748b', display: 'block', marginBottom: '12px' }}>Joining Date: {nh.joiningDate}</small>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
+                        <span>Onboarding Checklist Progress</span>
+                        <strong>{Math.round((nh.stepsCompleted / nh.stepsTotal) * 100)}% ({nh.stepsCompleted}/{nh.stepsTotal} steps)</strong>
+                      </div>
+                      <div style={{ width: '100%', height: '8px', background: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
+                        <div style={{ width: `${(nh.stepsCompleted / nh.stepsTotal) * 100}%`, height: '100%', background: '#2563eb' }}></div>
+                      </div>
                     </div>
-                    <small style={{ color: '#64748b', display: 'block', marginBottom: '12px' }}>Joining Date: {nh.joiningDate}</small>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '6px' }}>
-                      <span>Onboarding Checklist Progress</span>
-                      <strong>{Math.round((nh.stepsCompleted / nh.stepsTotal) * 100)}% ({nh.stepsCompleted}/{nh.stepsTotal} steps)</strong>
-                    </div>
-                    <div style={{ width: '100%', height: '8px', background: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
-                      <div style={{ width: `${(nh.stepsCompleted / nh.stepsTotal) * 100}%`, height: '100%', background: '#2563eb' }}></div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              {/* Slot: Intern's KycChecklist */}
-              <KycChecklist employeeName={newHires[0]?.name || 'New Joiner'} />
+              {/* Slot: KycChecklist */}
+              <KycChecklist employeeName={selectedNewHire || newHires[0]?.name || 'New Joiner'} />
             </div>
           )}
 
