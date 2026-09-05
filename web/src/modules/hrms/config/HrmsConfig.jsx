@@ -10,20 +10,49 @@ import { HRMS_DEFAULTS } from './hrmsDefaults';
 const HrmsConfigContext = createContext({ config: HRMS_DEFAULTS, save: async () => {} });
 
 export function HrmsConfigProvider({ children }) {
-  const [config, setConfig] = useState(HRMS_DEFAULTS);
+  const [config, setConfig] = useState(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const cached = window.localStorage.getItem('HRMS_CONFIG_CACHE');
+        if (cached) {
+          return { ...HRMS_DEFAULTS, ...JSON.parse(cached) };
+        }
+      } catch (e) {
+        console.warn('[HrmsConfig] Failed to parse cached config:', e);
+      }
+    }
+    return HRMS_DEFAULTS;
+  });
 
   useEffect(() => {
     getDoc(doc(firestore, 'hrms_settings', 'config'))
       .then(snap => {
-        if (snap.exists()) setConfig({ ...HRMS_DEFAULTS, ...snap.data() });
+        if (snap.exists()) {
+          const merged = { ...HRMS_DEFAULTS, ...snap.data() };
+          setConfig(merged);
+          if (typeof window !== 'undefined') {
+            try {
+              window.localStorage.setItem('HRMS_CONFIG_CACHE', JSON.stringify(merged));
+            } catch (_) {}
+          }
+        }
       })
-      .catch(() => {}); // offline → use defaults silently
+      .catch(() => {}); // offline / mock → retain cached or defaults silently
   }, []);
 
   const save = async (patch) => {
     const next = { ...config, ...patch };
     setConfig(next);
-    await setDoc(doc(firestore, 'hrms_settings', 'config'), next, { merge: true });
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('HRMS_CONFIG_CACHE', JSON.stringify(next));
+      } catch (_) {}
+    }
+    try {
+      await setDoc(doc(firestore, 'hrms_settings', 'config'), next, { merge: true });
+    } catch (err) {
+      console.warn('[HrmsConfig] Firestore save failed, persisted locally:', err);
+    }
   };
 
   return (

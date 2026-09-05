@@ -12,7 +12,7 @@ const STATUS_COLORS = {
   Relieved:       { bg: '#f1f5f9', text: '#64748b', border: '#e2e8f0' },
 };
 
-export default function EmployeeCard({ employee, onSelect }) {
+export default function EmployeeCard({ employee, onSelect, onEdit }) {
   if (!employee) return null;
 
   const st = STATUS_COLORS[employee.status] || STATUS_COLORS.Active;
@@ -49,12 +49,30 @@ export default function EmployeeCard({ employee, onSelect }) {
           <span style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', background: '#f1f5f9', padding: '2px 8px', borderRadius: '4px' }}>
             {employee.employeeId}
           </span>
-          <span style={{
-            fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '12px',
-            background: st.bg, color: st.text, border: `1px solid ${st.border}`
-          }}>
-            {employee.status}
-          </span>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+            <span style={{
+              fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '12px',
+              background: st.bg, color: st.text, border: `1px solid ${st.border}`
+            }}>
+              {employee.status}
+            </span>
+            {onEdit && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(employee);
+                }}
+                title="Edit Faculty Member"
+                style={{
+                  background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '4px',
+                  padding: '2px 6px', fontSize: '10.5px', fontWeight: 600, color: '#475569',
+                  cursor: 'pointer'
+                }}
+              >
+                ✏️
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Avatar + Name */}

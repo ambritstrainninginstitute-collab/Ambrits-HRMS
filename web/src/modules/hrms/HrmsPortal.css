@@ -518,7 +518,8 @@
 
 @media print {
   body * { visibility: hidden; }
-  .payslip-a4-sheet, .payslip-a4-sheet * { visibility: visible; }
-  .payslip-a4-sheet { position: absolute; left: 0; top: 0; width: 100%; }
+  .payslip-a4-sheet, .payslip-a4-sheet *,
+  #fnf-print-area, #fnf-print-area * { visibility: visible; }
+  .payslip-a4-sheet, #fnf-print-area { position: absolute; left: 0; top: 0; width: 100%; }
   .no-print { display: none !important; }
 }

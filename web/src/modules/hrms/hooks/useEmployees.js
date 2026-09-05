@@ -45,11 +45,13 @@ export function useEmployees() {
   }, [updateEmployee]);
 
   const applyLeave = useCallback((id, { leaveType = 'casual', days = 1, isSandwich = false }) => {
+    let unpaidDaysResult = 0;
     setEmployees(prev => prev.map(e => {
       if (e.id !== id && e.employeeId !== id) return e;
       const currentBal = e.leaveBalance?.[leaveType] || 0;
       const approvedPaidDays = Math.min(currentBal, days);
       const unpaidDays = Math.max(0, days - approvedPaidDays);
+      unpaidDaysResult = unpaidDays;
 
       return {
         ...e,
@@ -61,6 +63,7 @@ export function useEmployees() {
         sandwichFlagged: isSandwich,
       };
     }));
+    return unpaidDaysResult;
   }, []);
 
   // Convenience derived values used across tabs

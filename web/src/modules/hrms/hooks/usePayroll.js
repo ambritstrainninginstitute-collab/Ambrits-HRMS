@@ -163,6 +163,38 @@ export function usePayroll() {
     }));
   }, []);
 
+  const addPayrollRecord = useCallback(async (newRec) => {
+    const created = await db.addPayrollRecord(newRec);
+    setRecords(prev => [created, ...prev]);
+    return created;
+  }, []);
+
+  const recordLeaveDeduction = useCallback((employeeId, unpaidDays) => {
+    setRecords(prev => prev.map(r => {
+      if (r.employeeId === employeeId || r.id === employeeId) {
+        const newAbsent = (r.absentDays || 0) + unpaidDays;
+        db.updatePayrollRecord(r.id, { absentDays: newAbsent });
+        return { ...r, absentDays: newAbsent };
+      }
+      return r;
+    }));
+  }, []);
+
+  const recordAssetPenalty = useCallback((target, amount) => {
+    setRecords(prev => prev.map(r => {
+      const match = r.employeeId === target ||
+                    r.id === target ||
+                    (target && r.name && target.toLowerCase().includes(r.name.toLowerCase())) ||
+                    (target && r.name && r.name.toLowerCase().includes(target.toLowerCase()));
+      if (match) {
+        const newOther = (r.otherDeduction || 0) + Number(amount);
+        db.updatePayrollRecord(r.id, { otherDeduction: newOther });
+        return { ...r, otherDeduction: newOther };
+      }
+      return r;
+    }));
+  }, []);
+
   /**
    * One-click Export: Bank NEFT / RTGS Salary Batch CSV
    * Standard Indian banking format (HDFC / ICICI / SBI)
@@ -190,7 +222,6 @@ export function usePayroll() {
     URL.revokeObjectURL(url);
   }, [records, calculateNetPay]);
 
-
   return {
     records,
     loading,
@@ -204,5 +235,8 @@ export function usePayroll() {
     markPaid,
     approveAll,
     exportNeftBatch,
+    addPayrollRecord,
+    recordLeaveDeduction,
+    recordAssetPenalty,
   };
 }

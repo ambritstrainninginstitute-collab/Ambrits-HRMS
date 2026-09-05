@@ -1,25 +1,26 @@
-// web/src/modules/hrms/components/lifecycle/ExitChecklist.jsx
-// 60-Day Notice Period Tracker & 4-Department Exit Clearance Checklist.
-
 import React, { useState } from 'react';
+import { useHrmsConfig } from '../../config/HrmsConfig';
+import FnFStatementModal from './FnFStatementModal';
 
 const DEFAULT_DEPARTMENTS = [
-  { id: 'library', name: 'Academic Library', item: 'Cambridge IELTS 14-19 Master Teacher Sets returned', checked: true, clearedBy: 'Habiba Sultana' },
-  { id: 'it', name: 'IT & Lab Equipment', item: 'Noise-Cancelling Headsets & Bio Keycard surrendered', checked: true, clearedBy: 'IT Lab Admin' },
-  { id: 'admin', name: 'Center Administration', item: 'Institute Locker Keys & Biometric access revoked', checked: false, clearedBy: 'Center Lead' },
-  { id: 'accounts', name: 'Finance & Accounts', item: 'Full & Final (FnF) Salary & Gratuity ledger verified', checked: false, clearedBy: 'Accounts Mgr' },
+  { id: 'library', name: 'Academic Library', item: 'Cambridge IELTS 14-19 Master Teacher Sets returned', checked: true, clearedBy: 'Habiba Sultana', liabilityCost: 4500 },
+  { id: 'it', name: 'IT & Lab Equipment', item: 'Noise-Cancelling Headsets & Bio Keycard surrendered', checked: true, clearedBy: 'IT Lab Admin', liabilityCost: 3200 },
+  { id: 'admin', name: 'Center Administration', item: 'Institute Locker Keys & Biometric access revoked', checked: false, clearedBy: 'Center Lead', liabilityCost: 500 },
+  { id: 'accounts', name: 'Finance & Accounts', item: 'Full & Final (FnF) Salary & Gratuity ledger verified', checked: false, clearedBy: 'Accounts Mgr', liabilityCost: 0 },
 ];
 
 export default function ExitChecklist({ employee = {} }) {
+  const { config } = useHrmsConfig();
   const [departments, setDepartments] = useState(DEFAULT_DEPARTMENTS);
   const [showLetterPreview, setShowLetterPreview] = useState(false);
+  const [showFnFModal, setShowFnFModal] = useState(false);
 
   const start = new Date(employee.noticeStartDate || '2026-08-15');
   const end = new Date(employee.expectedExitDate || '2026-10-15');
   const today = new Date();
 
-  // Total notice days (Ambrits standard: 60)
-  const totalDays = 60;
+  // Dynamic notice days from institute policy (Ambrits standard: 60)
+  const totalDays = config.exitPolicy?.noticePeriodDays || config.noticePeriodDays || 60;
   const elapsedDays = Math.max(0, Math.min(totalDays, Math.floor((today - start) / (1000 * 60 * 60 * 24))));
   const remainingDays = totalDays - elapsedDays;
   const progressPercent = Math.round((elapsedDays / totalDays) * 100);
@@ -35,7 +36,7 @@ export default function ExitChecklist({ employee = {} }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
         <div>
           <span style={{ fontSize: '11px', background: '#fee2e2', color: '#b91c1c', padding: '3px 8px', borderRadius: '4px', fontWeight: 700, textTransform: 'uppercase' }}>
-            Active 60-Day Notice Period
+            Active {totalDays}-Day Notice Period
           </span>
           <h2 style={{ fontSize: '18px', fontWeight: 700, margin: '8px 0 2px 0', color: '#0f172a' }}>
             {employee.name || 'Amina Khatoon'} ({employee.employeeId || 'AMB-05'})
@@ -112,7 +113,7 @@ export default function ExitChecklist({ employee = {} }) {
       </div>
 
       {/* Actions: Generate Relieving / FnF letter */}
-      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
+      <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', borderTop: '1px solid #e2e8f0', paddingTop: '16px' }}>
         <button
           onClick={() => setShowLetterPreview(prev => !prev)}
           style={{
@@ -123,10 +124,31 @@ export default function ExitChecklist({ employee = {} }) {
           📄 {showLetterPreview ? 'Hide Relieving Letter' : 'Preview Relieving & Experience Letter'}
         </button>
 
+        <button
+          onClick={() => setShowFnFModal(true)}
+          style={{
+            padding: '8px 16px', borderRadius: '6px', border: 'none',
+            background: '#0f172a', color: '#fff', fontSize: '13px', fontWeight: 700, cursor: 'pointer',
+            display: 'flex', alignItems: 'center', gap: '6px'
+          }}
+        >
+          💰 Generate & Print Full & Final (FnF) Statement
+        </button>
+
         <span style={{ fontSize: '12px', color: '#64748b' }}>
           * Full & final settlement payment locked until all 4 departments confirm zero pending assets.
         </span>
       </div>
+
+      {showFnFModal && (
+        <FnFStatementModal
+          employee={employee}
+          config={config}
+          clearanceDepartments={departments}
+          allCleared={allCleared}
+          onClose={() => setShowFnFModal(false)}
+        />
+      )}
 
       {/* Relieving Letter Modal Preview */}
       {showLetterPreview && (

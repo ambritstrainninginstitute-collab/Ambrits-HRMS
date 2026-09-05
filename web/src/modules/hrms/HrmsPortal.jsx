@@ -83,6 +83,9 @@ function HrmsContent() {
     markPaid,
     approveAll,
     exportNeftBatch,
+    addPayrollRecord,
+    recordLeaveDeduction,
+    recordAssetPenalty,
   } = usePayroll();
   const { candidates, updateStage, hireCandidate, funnel } = useCandidates();
   const { assets } = useAssets();
@@ -169,14 +172,21 @@ function HrmsContent() {
   };
 
   const handleLeaveApplied = (leaveData) => {
-    applyLeave(currentFaculty.id, {
+    const unpaid = applyLeave(currentFaculty.id, {
       leaveType: leaveData.leaveType,
       days: leaveData.totalDeductionDays,
       isSandwich: leaveData.isSandwich,
     });
+
+    // Cross-Module State Sync: propagate unpaid deduction days into active cycle payroll
+    if (unpaid > 0) {
+      recordLeaveDeduction(currentFaculty.employeeId, unpaid);
+    }
+
     setLeaveToast(
       `Leave application submitted for ${leaveData.requestedDays} day(s). ` +
-      (leaveData.isSandwich ? `⚠️ Weekend Sandwich Rule applied: ${leaveData.totalDeductionDays} days total deduction.` : 'Status: Approved.')
+      (leaveData.isSandwich ? `⚠️ Weekend Sandwich Rule applied: ${leaveData.totalDeductionDays} days total deduction.` : 'Status: Approved.') +
+      (unpaid > 0 ? ` (${unpaid} days reflected as LOP in payroll)` : '')
     );
     setTimeout(() => setLeaveToast(null), 7000);
   };
@@ -186,11 +196,33 @@ function HrmsContent() {
       const cand = candidates.find(c => c.id === candId);
       const res = hireCandidate(candId, employees, (newEmp) => {
         addEmployee(newEmp);
+
+        // Cross-Module State Sync: automatically provision active cycle payroll entry
+        addPayrollRecord({
+          id: `pay-${Date.now()}`,
+          employeeId: newEmp.employeeId,
+          name: newEmp.name,
+          role: newEmp.role,
+          department: newEmp.department,
+          cycle: config.currentCycle || 'August 2026',
+          baseSalary: newEmp.baseSalary,
+          daysPresent: 0,
+          absentDays: 0,
+          leavesTaken: 0,
+          lopDeduction: 0,
+          otherDeduction: 0,
+          customBonus: 0,
+          customIncentive: 0,
+          status: 'Draft',
+          employeeStatus: 'Probation',
+          isMidMonthJoiner: true,
+          payableDays: 0,
+        });
       });
       if (res.success) {
         alert(
           `🎉 CONGRATULATIONS!\n\n` +
-          `Candidate ${cand?.name} hired and provisioned into Faculty Directory:\n` +
+          `Candidate ${cand?.name} hired and provisioned into Faculty Directory & Payroll Ledger:\n` +
           `• Formal Employee ID: ${res.newEmployee.employeeId}\n` +
           `• Role: ${res.newEmployee.role}\n` +
           `• Department: ${res.newEmployee.department}\n` +
@@ -203,6 +235,50 @@ function HrmsContent() {
     } else {
       updateStage(candId, newStage);
     }
+  };
+
+  const handleAddEmployee = (empData) => {
+    const newEmp = addEmployee(empData);
+    addPayrollRecord({
+      id: `pay-${Date.now()}`,
+      employeeId: newEmp.employeeId,
+      name: newEmp.name,
+      role: newEmp.role,
+      department: newEmp.department,
+      cycle: config.currentCycle || 'August 2026',
+      baseSalary: newEmp.baseSalary,
+      daysPresent: 0,
+      absentDays: 0,
+      leavesTaken: 0,
+      lopDeduction: 0,
+      otherDeduction: 0,
+      customBonus: 0,
+      customIncentive: 0,
+      status: 'Draft',
+      employeeStatus: newEmp.status || 'Probation',
+      isMidMonthJoiner: true,
+      payableDays: 0,
+    });
+  };
+
+  const handleChargeAssetLoss = (asset) => {
+    const custodian = asset.assignedTo || 'Habiba Sultana';
+    const cost = Number(asset.cost) || 5000;
+    const ok = window.confirm(
+      `⚠️ Statutory Asset Penalty Action:\n\n` +
+      `Asset: ${asset.name} (Value: ${formatINR(cost)})\n` +
+      `Assigned Custodian: ${custodian}\n\n` +
+      `This will inject ${formatINR(cost)} into ${custodian}'s monthly deductions.\n` +
+      `Payment of Wages Act Sec 7(3) statutory 50% cap will automatically protect net salary floor.\n\n` +
+      `Confirm deduction injection?`
+    );
+    if (!ok) return;
+
+    recordAssetPenalty(custodian, cost);
+    alert(
+      `✓ Asset penalty of ${formatINR(cost)} injected into ${custodian}'s payroll ledger!\n` +
+      `The net pay will automatically clamp at the statutory 50% threshold.`
+    );
   };
 
   return (
@@ -551,7 +627,12 @@ function HrmsContent() {
               </div>
 
               {/* Slot: Intern's DirectoryPage */}
-              <DirectoryPage employees={filteredEmployees} />
+              <DirectoryPage
+                employees={filteredEmployees}
+                onAddEmployee={handleAddEmployee}
+                onUpdateEmployee={updateEmployee}
+                isAdmin={persona === 'admin'}
+              />
             </div>
           )}
 
@@ -733,8 +814,10 @@ function HrmsContent() {
           {activeTab === 'lifecycle' && (
             <div>
               <div style={{ marginBottom: '20px' }}>
-                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>60-Day Notice Period & Exit Clearance</h1>
-                <p style={{ color: '#64748b', margin: 0 }}>Mandatory 2-month handover enforcement and multi-department clearance prior to F&F settlement.</p>
+                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>
+                  {config.exitPolicy?.noticePeriodDays || config.noticePeriodDays || 60}-Day Notice Period & Exit Clearance
+                </h1>
+                <p style={{ color: '#64748b', margin: 0 }}>Mandatory handover enforcement and multi-department clearance prior to F&F settlement.</p>
               </div>
 
               {/* Slot: Intern's ExitChecklist */}
@@ -759,6 +842,7 @@ function HrmsContent() {
                     <th style={{ padding: '10px 14px' }}>REPLACEMENT VALUE</th>
                     <th style={{ padding: '10px 14px' }}>CONDITION</th>
                     <th style={{ padding: '10px 14px' }}>PENALTY CAP (50%)</th>
+                    {persona === 'admin' && <th style={{ padding: '10px 14px', textAlign: 'right' }}>PAYROLL RECOVERY</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -776,6 +860,21 @@ function HrmsContent() {
                       <td style={{ padding: '10px 14px', color: '#dc2626' }}>
                         Max {formatINR(a.cost * (config.assetPenaltyCap || 0.5))}
                       </td>
+                      {persona === 'admin' && (
+                        <td style={{ padding: '10px 14px', textAlign: 'right' }}>
+                          <button
+                            onClick={() => handleChargeAssetLoss(a)}
+                            title="Charge replacement penalty to custodian payroll (50% statutory deduction cap enforced)"
+                            style={{
+                              background: '#fff1f2', border: '1px solid #fecaca', color: '#be123c',
+                              padding: '4px 10px', borderRadius: '4px', fontSize: '11.5px', fontWeight: 700,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            ⚠️ Charge to Payroll
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
