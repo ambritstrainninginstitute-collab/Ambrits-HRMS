@@ -90,11 +90,22 @@ export default function PayslipPrint({ payslipData, onClose, netPay, aimsIncenti
 
   // AIMS live incentives override static field if available
   const aimsTotal = aimsIncentives?.totalIncentive ?? customIncentive;
-  const zeroBonusEligible = daysPresent === workingDays && leavesTaken === 0;
+  const zeroBonusEligible = !payslipData.isMidMonthJoiner && daysPresent === workingDays && leavesTaken === 0;
   const zeroBonus = zeroBonusEligible ? Math.round(baseSalary / workingDays) : 0;
 
-  const grossEarnings = baseSalary + zeroBonus + customBonus + aimsTotal;
-  const totalDeductions = (lopDeduction || 0) + (otherDeduction || 0);
+  // Mid-Month Joiner Pro-rated Base
+  const effectiveBase = (payslipData.isMidMonthJoiner && payslipData.payableDays !== undefined)
+    ? Math.round((baseSalary / workingDays) * payslipData.payableDays)
+    : baseSalary;
+
+  const grossEarnings = effectiveBase + zeroBonus + customBonus + aimsTotal;
+
+  // 50% Statutory Cap on Deductions
+  const maxAllowedDeductions = Math.round(grossEarnings * 0.5);
+  const effectiveOtherDeduction = Math.min(otherDeduction || 0, Math.max(0, maxAllowedDeductions - (lopDeduction || 0)));
+  const carryOverDebt = Math.max(0, (otherDeduction || 0) - effectiveOtherDeduction);
+  const totalDeductions = (lopDeduction || 0) + effectiveOtherDeduction;
+
   const computedNet = netPay ?? Math.max(0, Math.round(grossEarnings - totalDeductions));
 
   const handlePrint = () => {
@@ -266,8 +277,15 @@ export default function PayslipPrint({ payslipData, onClose, netPay, aimsIncenti
                   )}
                   {otherDeduction > 0 && (
                     <tr>
-                      <td style={{ ...S.td, color: '#dc2626' }}>Other Deductions</td>
-                      <td style={{ ...S.td, textAlign: 'right', color: '#dc2626' }}>−{formatINR(otherDeduction)}</td>
+                      <td style={{ ...S.td, color: '#dc2626' }}>
+                        <div>Asset Recovery / Other</div>
+                        {carryOverDebt > 0 && (
+                          <small style={{ color: '#d97706', fontSize: '10px', display: 'block', fontWeight: 600 }}>
+                            (Capped at 50% statutory limit; {formatINR(carryOverDebt)} deferred)
+                          </small>
+                        )}
+                      </td>
+                      <td style={{ ...S.td, textAlign: 'right', color: '#dc2626' }}>−{formatINR(effectiveOtherDeduction)}</td>
                     </tr>
                   )}
                   <tr>

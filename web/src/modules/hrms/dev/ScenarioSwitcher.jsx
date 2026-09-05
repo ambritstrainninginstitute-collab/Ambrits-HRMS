@@ -47,13 +47,28 @@ const SCENARIOS = {
   midMonthJoiner: {
     label: '📅 Mid-Month Joiner',
     color: '#f59e0b',
-    description: 'Joined on 15th → pro-rated 13/26 days salary',
+    description: 'Joined on 15th Aug → pro-rated 13/26 days base salary',
     patch: (records) => records.map((r, i) => i === 2 ? {
       ...r,
-      daysPresent: 12, absentDays: 0, leavesTaken: 0,
-      lopDeduction: Math.round((r.baseSalary / 26) * 14), // 14 missed days
+      isMidMonthJoiner: true,
+      payableDays: 13,
+      daysPresent: 13,
+      absentDays: 0,
+      leavesTaken: 0,
+      lopDeduction: 0,
       status: 'Draft',
-      note: 'Mid-month joiner (joined 15th Sep)'
+      note: 'Joined mid-month (15th August)'
+    } : r),
+  },
+  assetDamage50Cap: {
+    label: '🛡️ 50% Asset Cap',
+    color: '#e11d48',
+    description: 'Lost ₹45,000 laptop against ₹38,000 salary — proves 50% statutory floor',
+    patch: (records) => records.map((r, i) => i === 4 ? {
+      ...r,
+      otherDeduction: 45000,
+      status: 'Draft',
+      note: 'Lost Dell Latitude laptop (₹45,000 value)'
     } : r),
   },
   missingBiometric: {

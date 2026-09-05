@@ -68,11 +68,18 @@ export function listenAimsIncentives(staffUid, callback) {
     where('status', 'in', ['Active', 'Pending'])
   );
 
-  return onSnapshot(q, snap => {
-    const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    const totalIncentive = items.reduce((sum, i) => sum + (i.amount || 0), 0);
-    callback({ totalIncentive, items });
-  });
+  return onSnapshot(
+    q,
+    snap => {
+      const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const totalIncentive = items.reduce((sum, i) => sum + (i.amount || 0), 0);
+      callback({ totalIncentive, items });
+    },
+    err => {
+      console.warn(`[AIMS Sync] Listener error for staff ${staffUid}:`, err?.message || err);
+      callback({ totalIncentive: 0, items: [], error: err?.message });
+    }
+  );
 }
 
 /**

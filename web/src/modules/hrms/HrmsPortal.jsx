@@ -58,7 +58,8 @@ function HrmsContent() {
     aimsIncentives,
     updateField,
     markPaid,
-    approveAll
+    approveAll,
+    exportNeftBatch,
   } = usePayroll();
   const { candidates, updateStage, funnel } = useCandidates();
   const { assets } = useAssets();
@@ -213,12 +214,21 @@ function HrmsContent() {
                     26-Day calendar calculation, automatic zero-leave bonuses, and LOP deductions in Indian Rupees.
                   </p>
                 </div>
-                <button
-                  onClick={approveAll}
-                  style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
-                >
-                  ✓ Approve All Cycles
-                </button>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    onClick={() => exportNeftBatch(config.currentCycle || 'August_2026')}
+                    title="Export standard Indian bank NEFT / RTGS payment batch CSV"
+                    style={{ background: '#0284c7', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    📥 Export Bank NEFT CSV
+                  </button>
+                  <button
+                    onClick={approveAll}
+                    style={{ background: '#16a34a', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    ✓ Approve All Cycles
+                  </button>
+                </div>
               </div>
 
               {/* 7-Step Pipeline Sub-Navigation Bar */}
