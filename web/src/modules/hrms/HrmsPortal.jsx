@@ -140,6 +140,16 @@ function HrmsContent() {
   const navTabs = persona === 'admin' ? ADMIN_TABS : FACULTY_TABS;
   const q = searchQuery.toLowerCase().trim();
 
+  // Current faculty member for ESS view — matches logged-in user or defaults to first staff
+  const currentFaculty = useMemo(() => {
+    if (user?.email) {
+      const emailLower = user.email.toLowerCase().trim();
+      const match = employees.find(e => (e.email || '').toLowerCase().trim() === emailLower);
+      if (match) return match;
+    }
+    return employees.find(e => e.employeeId === 'AMB-01') || employees[0] || {};
+  }, [employees, user]);
+
   // Universal Filtered Lists across modules
   const filteredEmployees = useMemo(() => {
     if (!q) return employees;
@@ -164,7 +174,7 @@ function HrmsContent() {
 
   const filteredAssets = useMemo(() => {
     const baseList = persona === 'faculty'
-      ? assets.filter(a => a.assignedTo?.toLowerCase().includes('habiba') || a.assignedTo?.includes('AMB-01'))
+      ? assets.filter(a => a.assignedTo?.toLowerCase().includes(currentFaculty.name?.toLowerCase()) || a.assignedTo?.includes(currentFaculty.employeeId || 'AMB-01'))
       : assets;
     if (!q) return baseList;
     return baseList.filter(a =>
@@ -182,16 +192,6 @@ function HrmsContent() {
       c.status?.toLowerCase().includes(q)
     );
   }, [candidates, q]);
-
-  // Current faculty member for ESS view — matches logged-in user or defaults to first staff
-  const currentFaculty = useMemo(() => {
-    if (user?.email) {
-      const emailLower = user.email.toLowerCase().trim();
-      const match = employees.find(e => (e.email || '').toLowerCase().trim() === emailLower);
-      if (match) return match;
-    }
-    return employees.find(e => e.employeeId === 'AMB-01') || employees[0];
-  }, [employees, user]);
 
   const facultyPayrollRow = useMemo(() => {
     if (currentFaculty?.employeeId) {
