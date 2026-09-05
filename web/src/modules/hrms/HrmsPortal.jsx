@@ -55,6 +55,7 @@ function HrmsContent() {
     calculateNetPay,
     departmentSummary,
     totals: payrollTotals,
+    aimsIncentives,
     updateField,
     markPaid,
     approveAll
@@ -65,6 +66,7 @@ function HrmsContent() {
   const { newHires } = useOnboarding();
 
   const activeNoticeEmp = employees.find(e => e.status === 'Notice Period') || employees[0];
+  const displayPayrollRecords = scenarioPatch ? scenarioPatch(payrollRecords) : payrollRecords;
 
   return (
     <div className="hrms-container">
@@ -272,19 +274,21 @@ function HrmsContent() {
                 </div>
               )}
 
-              {/* Slot: Intern's PayrollTable */}
+              {/* Slot: PayrollTable */}
               <PayrollTable
-                payrollData={payrollRecords}
+                payrollData={displayPayrollRecords}
                 calculateNetPay={calculateNetPay}
                 onFieldChange={updateField}
                 onMarkPaid={markPaid}
                 onViewPayslip={setSelectedPayslip}
               />
 
-              {/* Slot: Intern's PayslipPrint Modal */}
+              {/* Slot: PayslipPrint Modal — full A4 template */}
               {selectedPayslip && (
                 <PayslipPrint
                   payslipData={selectedPayslip}
+                  netPay={calculateNetPay(selectedPayslip)}
+                  aimsIncentives={aimsIncentives[selectedPayslip.aimsUid || selectedPayslip.employeeId]}
                   onClose={() => setSelectedPayslip(null)}
                 />
               )}
