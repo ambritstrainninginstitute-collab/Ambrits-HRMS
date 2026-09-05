@@ -2,7 +2,7 @@
 // Main Ambrits HRMS Enterprise Orchestrator
 // Decoupled architecture: reads hooks, renders SaaS layout, delegates UI to presentational slots.
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { HrmsConfigProvider, useHrmsConfig } from './config/HrmsConfig';
 import { formatINR } from './config/hrmsDefaults';
 
@@ -28,7 +28,7 @@ import { ScenarioSwitcher } from './dev/ScenarioSwitcher';
 
 import './HrmsPortal.css';
 
-const TABS = [
+const ADMIN_TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: '📊' },
   { id: 'employees', label: 'Faculty & Staff', icon: '👥' },
   { id: 'payroll', label: 'Payroll Management', icon: '💰' },
@@ -39,7 +39,15 @@ const TABS = [
   { id: 'settings', label: 'Rules & Policies', icon: '⚙️' },
 ];
 
+const FACULTY_TABS = [
+  { id: 'dashboard', label: 'My Attendance & Leaves', icon: '👤' },
+  { id: 'employees', label: 'Faculty Directory', icon: '👥' },
+  { id: 'my-payslip', label: 'My Salary Slip', icon: '📄' },
+  { id: 'assets', label: 'My Assigned Assets', icon: '📦' },
+];
+
 function HrmsContent() {
+  const [persona, setPersona] = useState('admin'); // 'admin' | 'faculty'
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPayslip, setSelectedPayslip] = useState(null);
@@ -69,6 +77,52 @@ function HrmsContent() {
   const activeNoticeEmp = employees.find(e => e.status === 'Notice Period') || employees[0];
   const displayPayrollRecords = scenarioPatch ? scenarioPatch(payrollRecords) : payrollRecords;
 
+  const navTabs = persona === 'admin' ? ADMIN_TABS : FACULTY_TABS;
+  const q = searchQuery.toLowerCase().trim();
+
+  // Universal Filtered Lists across modules
+  const filteredEmployees = useMemo(() => {
+    if (!q) return employees;
+    return employees.filter(e =>
+      e.name?.toLowerCase().includes(q) ||
+      e.department?.toLowerCase().includes(q) ||
+      e.role?.toLowerCase().includes(q) ||
+      e.employeeId?.toLowerCase().includes(q) ||
+      (q.includes('leave') && `${(e.leaveBalance?.casual || 0) + (e.leaveBalance?.sick || 0)}`.includes(q.replace(/\D/g, '')))
+    );
+  }, [employees, q]);
+
+  const filteredPayroll = useMemo(() => {
+    if (!q) return displayPayrollRecords;
+    return displayPayrollRecords.filter(r =>
+      r.name?.toLowerCase().includes(q) ||
+      r.employeeId?.toLowerCase().includes(q) ||
+      r.department?.toLowerCase().includes(q) ||
+      r.status?.toLowerCase().includes(q)
+    );
+  }, [displayPayrollRecords, q]);
+
+  const filteredAssets = useMemo(() => {
+    const baseList = persona === 'faculty'
+      ? assets.filter(a => a.assignedTo?.toLowerCase().includes('habiba') || a.assignedTo?.includes('AMB-01'))
+      : assets;
+    if (!q) return baseList;
+    return baseList.filter(a =>
+      a.name?.toLowerCase().includes(q) ||
+      a.assignedTo?.toLowerCase().includes(q) ||
+      a.serialNumber?.toLowerCase().includes(q)
+    );
+  }, [assets, q, persona]);
+
+  // Current faculty member for ESS view (Habiba Sultana AMB-01)
+  const currentFaculty = useMemo(() => {
+    return employees.find(e => e.employeeId === 'AMB-01') || employees[0];
+  }, [employees]);
+
+  const facultyPayrollRow = useMemo(() => {
+    return displayPayrollRecords.find(r => r.employeeId === 'AMB-01') || displayPayrollRecords[0];
+  }, [displayPayrollRecords]);
+
   return (
     <div className="hrms-container">
       {/* ── Left SaaS Sidebar ── */}
@@ -77,16 +131,21 @@ function HrmsContent() {
           <div className="hrms-logo-box">AH</div>
           <div>
             <h2 className="hrms-brand-title">AMBRITS HRMS</h2>
-            <span className="hrms-brand-badge">Enterprise v2.0</span>
+            <span className="hrms-brand-badge">{persona === 'admin' ? 'Enterprise v2.0' : 'Faculty Portal'}</span>
           </div>
         </div>
 
         <nav className="hrms-nav">
-          {TABS.map(tab => (
+          {navTabs.map(tab => (
             <button
               key={tab.id}
               className={`hrms-nav-item ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => {
+                setActiveTab(tab.id);
+                if (tab.id === 'my-payslip' && facultyPayrollRow) {
+                  setSelectedPayslip(facultyPayrollRow);
+                }
+              }}
             >
               <span className="hrms-nav-icon">{tab.icon}</span>
               <span>{tab.label}</span>
@@ -94,12 +153,17 @@ function HrmsContent() {
           ))}
         </nav>
 
-        <div className="hrms-sidebar-footer">
-          <div className="hrms-status-dot"></div>
-          <div>
-            <div>Ambrits Training Institute</div>
-            <small style={{ color: '#94a3b8' }}>Live Engine • {config.currency} ({config.currencySymbol})</small>
+        {/* Live Cloud Sync & Institute Status */}
+        <div className="hrms-sidebar-footer" style={{ borderTop: '1px solid #1e293b', paddingTop: '12px', marginTop: 'auto' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e' }}></div>
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#e2e8f0' }}>AIMS Sync: Active</span>
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#38bdf8' }}></div>
+            <span style={{ fontSize: '11px', fontWeight: 600, color: '#94a3b8' }}>Attendance DB: Synced</span>
+          </div>
+          <small style={{ color: '#64748b', fontSize: '10px' }}>Ambrits Institute • {config.currency} ({config.currencySymbol})</small>
         </div>
       </aside>
 
@@ -107,24 +171,69 @@ function HrmsContent() {
       <main className="hrms-main">
         {/* Top Header Bar */}
         <header className="hrms-header">
-          <div className="hrms-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#f1f5f9', borderRadius: '6px', padding: '6px 12px', width: '320px' }}>
+          <div className="hrms-search-bar" style={{ display: 'flex', alignItems: 'center', background: '#f1f5f9', borderRadius: '6px', padding: '6px 12px', width: '340px' }}>
             <span style={{ marginRight: '8px', color: '#64748b' }}>🔍</span>
             <input
               type="text"
-              placeholder="Search faculty, payroll, candidate..."
+              placeholder="Search faculty, leaves, payroll, assets..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%', fontSize: '13px' }}
             />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery('')}
+                style={{ border: 'none', background: 'transparent', color: '#94a3b8', cursor: 'pointer', fontSize: '12px' }}
+              >
+                ✕
+              </button>
+            )}
           </div>
 
           <div className="hrms-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '13px', fontWeight: 600 }}>Hakim Sir</div>
-              <small style={{ color: '#64748b' }}>Management Administrator</small>
+            {/* Persona Switcher Toggle (Admin vs Faculty) */}
+            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: '20px', padding: '3px' }}>
+              <button
+                onClick={() => { setPersona('admin'); setActiveTab('dashboard'); }}
+                style={{
+                  padding: '5px 12px', borderRadius: '16px', border: 'none',
+                  background: persona === 'admin' ? '#0f172a' : 'transparent',
+                  color: persona === 'admin' ? '#fff' : '#64748b',
+                  fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s'
+                }}
+              >
+                👑 Admin View
+              </button>
+              <button
+                onClick={() => { setPersona('faculty'); setActiveTab('dashboard'); }}
+                style={{
+                  padding: '5px 12px', borderRadius: '16px', border: 'none',
+                  background: persona === 'faculty' ? '#2563eb' : 'transparent',
+                  color: persona === 'faculty' ? '#fff' : '#64748b',
+                  fontSize: '11.5px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s'
+                }}
+              >
+                👤 Faculty View
+              </button>
             </div>
-            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
-              HS
+
+            {/* User Profile Pill */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>
+                  {persona === 'admin' ? 'Hakim Sir' : 'Habiba Sultana (AMB-01)'}
+                </div>
+                <small style={{ color: '#64748b' }}>
+                  {persona === 'admin' ? 'Management Administrator' : 'Head IELTS Academic Lead'}
+                </small>
+              </div>
+              <div style={{
+                width: '36px', height: '36px', borderRadius: '50%',
+                background: persona === 'admin' ? '#0f172a' : '#2563eb',
+                color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '13px'
+              }}>
+                {persona === 'admin' ? 'HS' : 'HS'}
+              </div>
             </div>
           </div>
         </header>
@@ -134,59 +243,134 @@ function HrmsContent() {
 
           {/* 1. DASHBOARD */}
           {activeTab === 'dashboard' && (
-            <div>
-              <div style={{ marginBottom: '20px' }}>
-                <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Executive Dashboard</h1>
-                <p style={{ color: '#64748b', margin: 0 }}>Institute performance, faculty attendance, and payroll overview.</p>
-              </div>
+            persona === 'faculty' ? (
+              <div>
+                <div style={{ marginBottom: '20px' }}>
+                  <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>
+                    Welcome back, {currentFaculty.name}!
+                  </h1>
+                  <p style={{ color: '#64748b', margin: 0 }}>
+                    {currentFaculty.role} • {currentFaculty.department} ({currentFaculty.employeeId})
+                  </p>
+                </div>
 
-              {/* KPI Cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
-                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Total Faculty</small>
-                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>{kpis.totalEmployees}</div>
-                  <span style={{ fontSize: '12px', color: '#16a34a' }}>● IELTS & PTE Core Staff</span>
-                </div>
-                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Present Today</small>
-                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#2563eb' }}>{kpis.presentToday} / {kpis.totalEmployees}</div>
-                  <span style={{ fontSize: '12px', color: '#2563eb' }}>87% On-Time Biometric Punch</span>
-                </div>
-                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Monthly Payroll Net</small>
-                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>{formatINR(payrollTotals.totalNet)}</div>
-                  <span style={{ fontSize: '12px', color: '#d97706' }}>{payrollTotals.paidCount} Paid • {payrollTotals.pendingCount} Pending</span>
-                </div>
-                <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Recruitment Pipeline</small>
-                  <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#16a34a' }}>{candidates.length} Applicants</div>
-                  <span style={{ fontSize: '12px', color: '#16a34a' }}>{funnel.conversionRate}% Conversion Rate</span>
-                </div>
-              </div>
+                {/* Faculty Personal Metric Cards */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+                  <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>August Attendance</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#16a34a' }}>26 / 26 Days</div>
+                    <span style={{ fontSize: '12px', color: '#16a34a' }}>● 100% On-Time Record</span>
+                  </div>
 
-              {/* Grid: Department Distribution + Activity Stream */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-                <div className="hrms-card" style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Faculty Department Allocation</h3>
-                  {departmentCounts.map(d => (
-                    <div key={d.name} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9' }}>
-                      <span style={{ fontSize: '13px', color: '#334155' }}>{d.name}</span>
-                      <strong style={{ fontSize: '13px', color: '#0f172a' }}>{d.count} trainers</strong>
+                  <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>0-Leave Bonus Status</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#2563eb' }}>Eligible ✓</div>
+                    <span style={{ fontSize: '12px', color: '#2563eb' }}>+1 Day Extra Salary Credit</span>
+                  </div>
+
+                  <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Remaining Leaves</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>
+                      {currentFaculty.leaveBalance?.casual || 0} Casual | {currentFaculty.leaveBalance?.sick || 0} Sick
                     </div>
-                  ))}
+                    <span style={{ fontSize: '12px', color: '#64748b' }}>Accrued for Cycle B</span>
+                  </div>
+
+                  <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>My Net Payout</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>
+                      {formatINR(facultyPayrollRow ? calculateNetPay(facultyPayrollRow) : currentFaculty.baseSalary)}
+                    </div>
+                    <button
+                      onClick={() => facultyPayrollRow && setSelectedPayslip(facultyPayrollRow)}
+                      style={{ border: 'none', background: 'transparent', color: '#0284c7', fontSize: '12px', fontWeight: 700, padding: 0, cursor: 'pointer', marginTop: '4px' }}
+                    >
+                      📄 Open My Payslip →
+                    </button>
+                  </div>
                 </div>
 
-                <div className="hrms-card" style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                  <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Institute Event & Activity Feed</h3>
-                  {recentActivities.map((act, idx) => (
-                    <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: '12.5px' }}>
-                      <span style={{ color: '#334155' }}>{act.text}</span>
-                      <span style={{ color: '#94a3b8', fontSize: '11px' }}>{act.time}</span>
+                {/* Assigned Assets & Notices */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+                  <div style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>📦 Institute Assets Assigned to Me</h3>
+                    {currentFaculty.assignedAssets?.map((asset, i) => (
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
+                        <span style={{ fontSize: '18px' }}>💻</span>
+                        <div>
+                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a' }}>{asset}</div>
+                          <small style={{ color: '#64748b' }}>Verified & Insured • Good Condition</small>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>📢 Faculty Notice Board</h3>
+                    <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: '12.5px' }}>
+                      <strong style={{ color: '#0f172a' }}>Cambridge IELTS 19 Mock Test Series:</strong> Scheduled for upcoming Saturday 10:00 AM.
                     </div>
-                  ))}
+                    <div style={{ padding: '10px 0', borderBottom: '1px solid #f1f5f9', fontSize: '12.5px' }}>
+                      <strong style={{ color: '#0f172a' }}>Biometric Punch Reminder:</strong> Grace period is 15 minutes past 09:00 AM.
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <div>
+                <div style={{ marginBottom: '20px' }}>
+                  <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Executive Dashboard</h1>
+                  <p style={{ color: '#64748b', margin: 0 }}>Institute performance, faculty attendance, and payroll overview.</p>
+                </div>
+
+                {/* KPI Cards */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
+                  <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Total Faculty</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>{kpis.totalEmployees}</div>
+                    <span style={{ fontSize: '12px', color: '#16a34a' }}>● IELTS & PTE Core Staff</span>
+                  </div>
+                  <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Present Today</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#2563eb' }}>{kpis.presentToday} / {kpis.totalEmployees}</div>
+                    <span style={{ fontSize: '12px', color: '#2563eb' }}>87% On-Time Biometric Punch</span>
+                  </div>
+                  <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Monthly Payroll Net</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#0f172a' }}>{formatINR(payrollTotals.totalNet)}</div>
+                    <span style={{ fontSize: '12px', color: '#d97706' }}>{payrollTotals.paidCount} Paid • {payrollTotals.pendingCount} Pending</span>
+                  </div>
+                  <div className="hrms-card" style={{ padding: '16px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <small style={{ color: '#64748b', textTransform: 'uppercase', fontWeight: 600 }}>Recruitment Pipeline</small>
+                    <div style={{ fontSize: '24px', fontWeight: 700, margin: '6px 0', color: '#16a34a' }}>{candidates.length} Applicants</div>
+                    <span style={{ fontSize: '12px', color: '#16a34a' }}>{funnel.conversionRate}% Conversion Rate</span>
+                  </div>
+                </div>
+
+                {/* Grid: Department Distribution + Activity Stream */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+                  <div className="hrms-card" style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Faculty Department Allocation</h3>
+                    {departmentCounts.map(d => (
+                      <div key={d.department} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: '13px' }}>
+                        <span>{d.department}</span>
+                        <strong style={{ color: '#2563eb' }}>{d.count}</strong>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hrms-card" style={{ padding: '18px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <h3 style={{ margin: '0 0 14px 0', fontSize: '15px' }}>Institute Event & Activity Feed</h3>
+                    {recentActivities.map((act, idx) => (
+                      <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f9', fontSize: '12.5px' }}>
+                        <span style={{ color: '#334155' }}>{act.text}</span>
+                        <span style={{ color: '#94a3b8', fontSize: '11px' }}>{act.time}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )
           )}
 
           {/* 2. FACULTY & STAFF DIRECTORY */}
@@ -200,7 +384,7 @@ function HrmsContent() {
               </div>
 
               {/* Slot: Intern's DirectoryPage */}
-              <DirectoryPage employees={employees} />
+              <DirectoryPage employees={filteredEmployees} />
             </div>
           )}
 
@@ -286,7 +470,7 @@ function HrmsContent() {
 
               {/* Slot: PayrollTable */}
               <PayrollTable
-                payrollData={displayPayrollRecords}
+                payrollData={filteredPayroll}
                 calculateNetPay={calculateNetPay}
                 onFieldChange={updateField}
                 onMarkPaid={markPaid}
@@ -396,7 +580,7 @@ function HrmsContent() {
                   </tr>
                 </thead>
                 <tbody>
-                  {assets.map(a => (
+                  {filteredAssets.map(a => (
                     <tr key={a.id} style={{ borderBottom: '1px solid #f1f5f9', fontSize: '13px' }}>
                       <td style={{ padding: '10px 14px', fontWeight: 600 }}>{a.name}</td>
                       <td style={{ padding: '10px 14px' }}>{a.category}</td>

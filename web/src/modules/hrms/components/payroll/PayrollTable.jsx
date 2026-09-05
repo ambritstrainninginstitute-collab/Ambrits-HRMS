@@ -51,7 +51,14 @@ export default function PayrollTable({
               return (
                 <tr key={row.id} style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s' }}>
                   <td style={{ padding: '12px 14px' }}>
-                    <div style={{ fontWeight: 600, color: '#0f172a' }}>{row.name}</div>
+                    <div style={{ fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      {row.name}
+                      {(row.status === 'Notice Period' || row.employeeStatus === 'Notice Period') && (
+                        <span style={{ fontSize: '10px', background: '#fee2e2', color: '#b91c1c', padding: '1px 5px', borderRadius: '3px', fontWeight: 700 }}>
+                          FnF Pending
+                        </span>
+                      )}
+                    </div>
                     <small style={{ color: '#94a3b8' }}>{row.employeeId}</small>
                   </td>
                   <td style={{ padding: '12px 14px' }}>
@@ -68,44 +75,56 @@ export default function PayrollTable({
                     <span style={{ color: '#94a3b8' }}>/26</span>
                   </td>
                   
-                  {/* Inline Editable: LOP */}
-                  <td style={{ padding: '8px 10px', background: '#fffde7' }}>
+                  {/* Inline Editable: LOP (Locked if Paid) */}
+                  <td style={{ padding: '8px 10px', background: isPaid ? '#f8fafc' : '#fffde7' }}>
                     <input
                       type="number"
+                      disabled={isPaid}
                       value={row.lopDeduction ?? ''}
                       onChange={(e) => onFieldChange && onFieldChange(row.id, 'lopDeduction', e.target.value)}
                       placeholder="0"
+                      title={isPaid ? 'Record is Paid and locked' : 'Edit LOP Deduction'}
                       style={{
-                        width: '80px', padding: '6px 8px', border: '1px solid #fcd34d',
-                        borderRadius: '4px', background: '#fff', fontSize: '12px', color: '#dc2626', fontWeight: 600
+                        width: '80px', padding: '6px 8px', border: `1px solid ${isPaid ? '#cbd5e1' : '#fcd34d'}`,
+                        borderRadius: '4px', background: isPaid ? '#f1f5f9' : '#fff', fontSize: '12px',
+                        color: isPaid ? '#64748b' : '#dc2626', fontWeight: 600,
+                        cursor: isPaid ? 'not-allowed' : 'text'
                       }}
                     />
                   </td>
 
-                  {/* Inline Editable: Bonus */}
-                  <td style={{ padding: '8px 10px', background: '#fffde7' }}>
+                  {/* Inline Editable: Bonus (Locked if Paid) */}
+                  <td style={{ padding: '8px 10px', background: isPaid ? '#f8fafc' : '#fffde7' }}>
                     <input
                       type="number"
+                      disabled={isPaid}
                       value={row.customBonus ?? ''}
                       onChange={(e) => onFieldChange && onFieldChange(row.id, 'customBonus', e.target.value)}
                       placeholder="0"
+                      title={isPaid ? 'Record is Paid and locked' : 'Edit Bonus'}
                       style={{
-                        width: '80px', padding: '6px 8px', border: '1px solid #86efac',
-                        borderRadius: '4px', background: '#fff', fontSize: '12px', color: '#16a34a', fontWeight: 600
+                        width: '80px', padding: '6px 8px', border: `1px solid ${isPaid ? '#cbd5e1' : '#86efac'}`,
+                        borderRadius: '4px', background: isPaid ? '#f1f5f9' : '#fff', fontSize: '12px',
+                        color: isPaid ? '#64748b' : '#16a34a', fontWeight: 600,
+                        cursor: isPaid ? 'not-allowed' : 'text'
                       }}
                     />
                   </td>
 
-                  {/* Inline Editable: Deductions */}
-                  <td style={{ padding: '8px 10px', background: '#fffde7' }}>
+                  {/* Inline Editable: Deductions (Locked if Paid) */}
+                  <td style={{ padding: '8px 10px', background: isPaid ? '#f8fafc' : '#fffde7' }}>
                     <input
                       type="number"
+                      disabled={isPaid}
                       value={row.otherDeduction ?? ''}
                       onChange={(e) => onFieldChange && onFieldChange(row.id, 'otherDeduction', e.target.value)}
                       placeholder="0"
+                      title={isPaid ? 'Record is Paid and locked' : 'Edit Other Deductions'}
                       style={{
-                        width: '80px', padding: '6px 8px', border: '1px solid #fca5a5',
-                        borderRadius: '4px', background: '#fff', fontSize: '12px', color: '#dc2626', fontWeight: 600
+                        width: '80px', padding: '6px 8px', border: `1px solid ${isPaid ? '#cbd5e1' : '#fca5a5'}`,
+                        borderRadius: '4px', background: isPaid ? '#f1f5f9' : '#fff', fontSize: '12px',
+                        color: isPaid ? '#64748b' : '#dc2626', fontWeight: 600,
+                        cursor: isPaid ? 'not-allowed' : 'text'
                       }}
                     />
                   </td>
