@@ -2,7 +2,7 @@
 // Owns ATS recruitment pipeline & funnel intelligence.
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { db } from '../services/HrmsMockAdapter'; // P4: swap to HrmsFirestoreAdapter
+import { db } from '../services/HrmsDataAdapter';
 import { convertCandidateToEmployee, validateCandidateAgainstBlacklist } from '../services/HrmsEngine';
 
 export function useCandidates() {

@@ -3,7 +3,7 @@
 // P4: swap import to HrmsFirestoreAdapter
 
 import { useState, useEffect, useCallback } from 'react';
-import { db } from '../services/HrmsMockAdapter'; // P4: swap to HrmsFirestoreAdapter
+import { db } from '../services/HrmsDataAdapter';
 
 export function useAssets() {
   const [assets, setAssets] = useState([]);

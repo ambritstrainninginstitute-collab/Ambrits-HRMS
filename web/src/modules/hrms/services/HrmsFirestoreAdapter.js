@@ -6,7 +6,7 @@
 import { firestore } from '../../../config/firebase';
 import {
   collection, doc, getDocs, updateDoc, query, where, orderBy,
-  serverTimestamp, setDoc, getDoc
+  serverTimestamp, setDoc, getDoc, addDoc
 } from 'firebase/firestore';
 
 const fs = firestore;
@@ -26,6 +26,15 @@ async function getEmployees() {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+async function addEmployee(employeeData) {
+  const docRef = await addDoc(collection(fs, C.employees), {
+    ...employeeData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { id: docRef.id, ...employeeData };
+}
+
 async function updateEmployee(id, patch) {
   await updateDoc(doc(fs, C.employees, id), { ...patch, updatedAt: serverTimestamp() });
 }
@@ -39,6 +48,15 @@ async function getPayrollRecords(cycle) {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+async function addPayrollRecord(record) {
+  const docRef = await addDoc(collection(fs, C.payroll), {
+    ...record,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { id: docRef.id, ...record };
+}
+
 async function updatePayrollRecord(id, patch) {
   await updateDoc(doc(fs, C.payroll, id), { ...patch, updatedAt: serverTimestamp() });
 }
@@ -49,6 +67,15 @@ async function getCandidates() {
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+async function addCandidate(candidateData) {
+  const docRef = await addDoc(collection(fs, C.candidates), {
+    ...candidateData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { id: docRef.id, ...candidateData };
+}
+
 async function updateCandidateStage(id, stage) {
   await updateDoc(doc(fs, C.candidates, id), { status: stage, updatedAt: serverTimestamp() });
 }
@@ -57,6 +84,15 @@ async function updateCandidateStage(id, stage) {
 async function getAssets() {
   const snap = await getDocs(collection(fs, C.assets));
   return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function addAsset(assetData) {
+  const docRef = await addDoc(collection(fs, C.assets), {
+    ...assetData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  return { id: docRef.id, ...assetData };
 }
 
 async function updateAsset(id, patch) {
@@ -76,12 +112,16 @@ async function saveSettings(rules) {
 // ── Identical interface to HrmsMockAdapter.db ──────────────────────────────
 export const db = {
   getEmployees,
+  addEmployee,
   updateEmployee,
   getPayrollRecords,
+  addPayrollRecord,
   updatePayrollRecord,
   getCandidates,
+  addCandidate,
   updateCandidateStage,
   getAssets,
+  addAsset,
   updateAsset,
   getSettings,
   saveSettings,

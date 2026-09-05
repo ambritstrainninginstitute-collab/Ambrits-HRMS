@@ -2,7 +2,7 @@
 // Owns 7-step payroll pipeline + AIMS live incentive sync + calculations.
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { db } from '../services/HrmsMockAdapter'; // P4: swap to HrmsFirestoreAdapter
+import { db } from '../services/HrmsDataAdapter';
 import { useHrmsConfig } from './useHrmsConfig';
 import { listenAimsIncentives, closeAllIncentivesForStaff, postAimsSalaryExpense, isAimsConfigured } from '../services/AimsAdapter';
 

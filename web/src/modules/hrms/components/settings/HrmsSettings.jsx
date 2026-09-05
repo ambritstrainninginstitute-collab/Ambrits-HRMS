@@ -199,8 +199,8 @@ export default function HrmsSettings() {
         </div>
       </div>
 
-      {/* Save Button */}
-      <div style={{ marginTop: '24px', display: 'flex', gap: '12px', alignItems: 'center' }}>
+      {/* Save Button & Data Source Controls */}
+      <div style={{ marginTop: '24px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           onClick={handleSave}
           disabled={saving}
@@ -212,7 +212,38 @@ export default function HrmsSettings() {
         >
           {saving ? 'Saving...' : '💾 Save Rules to Firestore'}
         </button>
+
         {saved && <span style={{ color: '#16a34a', fontSize: '13px', fontWeight: 600 }}>✓ Rules saved — payroll recalculates on next load.</span>}
+      </div>
+
+      {/* Cloud Firestore & Mock Isolation Controls */}
+      <div style={{ marginTop: '30px', padding: '18px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
+        <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', color: '#0f172a' }}>🌐 Database Engine & Sync Gateway</h4>
+        <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: '#64748b' }}>
+          Ambrits HRMS operates with dual-mode storage: Instantaneous local in-memory mock for zero-dependency demos, and live Cloud Firestore synchronization.
+        </p>
+
+        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+          <button
+            onClick={() => {
+              const cur = window.localStorage.getItem('HRMS_DATA_SOURCE') === 'firestore' ? 'mock' : 'firestore';
+              window.localStorage.setItem('HRMS_DATA_SOURCE', cur);
+              window.location.reload();
+            }}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              background: '#fff',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              color: '#1e293b',
+              cursor: 'pointer',
+            }}
+          >
+            🔄 Active Storage: <strong>{(typeof window !== 'undefined' && window.localStorage.getItem('HRMS_DATA_SOURCE') === 'firestore') ? 'Cloud Firestore (Live)' : 'Local Fast Mock DB (Isolated)'}</strong> (Click to Toggle)
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -191,5 +191,44 @@ service cloud.firestore {
     match /cooldowns/{id} {
       allow read, write: if isAttendanceAdmin();
     }
+
+    // ── HRMS Enterprise Collections (Ambrits HRMS Isolation Protocol) ─────
+    match /hrms_settings/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_employees/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_payroll/{id} {
+      // Individual faculty can read own slip; admin has full financial control
+      allow read: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.uid == request.auth.uid))
+      );
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_candidates/{id} {
+      allow read, write: if isAttendanceAdmin();
+    }
+
+    match /hrms_assets/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_tickets/{id} {
+      // Internal staff tickets (Leave Disputes, Asset Requests, Grievances)
+      allow read: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.employeeName == request.auth.token.name))
+      );
+      allow create: if isAuthenticated();
+      allow update, delete: if isAttendanceAdmin();
+    }
   }
 }
