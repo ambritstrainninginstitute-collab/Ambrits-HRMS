@@ -1,17 +1,46 @@
 // web/src/modules/hrms/hooks/useDashboard.js
-// Aggregates high-level metrics for the executive dashboard.
+// Aggregates high-level metrics for the executive dashboard linked to live data.
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { initialDashboardMetrics } from '../mockData';
 import { useEmployees } from './useEmployees';
 import { useCandidates } from './useCandidates';
 import { usePayroll } from './usePayroll';
+import AttendanceService, { getTodayKey } from '../../../services/AttendanceService';
 
 export function useDashboard() {
   const { employees } = useEmployees();
   const { candidates } = useCandidates();
   const { totals } = usePayroll();
   const [metrics] = useState(initialDashboardMetrics);
+  const [liveAttendance, setLiveAttendance] = useState({
+    present: null,
+    onLeave: null,
+    absent: null,
+  });
+
+  // Real-time listener for today's live biometric/web attendance
+  useEffect(() => {
+    try {
+      const todayKey = getTodayKey();
+      const unsub = AttendanceService.subscribeToDate(todayKey, (records) => {
+        if (records && Array.isArray(records)) {
+          const present = records.filter(r => r.status === 'present' || r.status === 'late').length;
+          const onLeave = records.filter(r => r.status === 'on_leave' || (r.workStatus || '').toLowerCase() === 'on_leave').length;
+          setLiveAttendance({
+            present,
+            onLeave,
+            absent: Math.max(0, (employees.length || 0) - present - onLeave),
+          });
+        }
+      });
+      return () => {
+        if (typeof unsub === 'function') unsub();
+      };
+    } catch (e) {
+      console.warn('[useDashboard] Live attendance listener warning:', e);
+    }
+  }, [employees.length]);
 
   const departmentCounts = useMemo(() => {
     const map = {};
@@ -23,14 +52,14 @@ export function useDashboard() {
   }, [employees]);
 
   const kpis = useMemo(() => ({
-    totalEmployees: employees.length || metrics.totalEmployees,
-    presentToday: metrics.presentToday,
-    onLeave: metrics.onLeave,
-    absent: metrics.absent,
-    pendingApprovals: totals.pendingCount || metrics.pendingApprovals,
+    totalEmployees: employees.length,
+    presentToday: liveAttendance.present !== null ? liveAttendance.present : metrics.presentToday,
+    onLeave: liveAttendance.onLeave !== null ? liveAttendance.onLeave : metrics.onLeave,
+    absent: liveAttendance.absent !== null ? liveAttendance.absent : metrics.absent,
+    pendingApprovals: totals.pendingCount || 0,
     openPositions: candidates.filter(c => c.status !== 'Hired').length || metrics.openPositions,
     monthlyGrossPayroll: totals.totalGross
-  }), [employees, candidates, totals, metrics]);
+  }), [employees, candidates, totals, metrics, liveAttendance]);
 
   return {
     kpis,
@@ -39,3 +68,4 @@ export function useDashboard() {
     upcomingEvents: metrics.upcomingEvents
   };
 }
+

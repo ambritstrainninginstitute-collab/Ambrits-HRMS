@@ -7,7 +7,8 @@ import { db as firestoreDb } from './HrmsFirestoreAdapter';
 
 const isFirestoreMode = () => {
   if (typeof window === 'undefined') return false;
-  return window.localStorage.getItem('HRMS_DATA_SOURCE') === 'firestore';
+  // Default to live database unless explicitly set to mock in localStorage
+  return window.localStorage.getItem('HRMS_DATA_SOURCE') !== 'mock';
 };
 
 export const setDataSourceMode = (mode) => {
@@ -17,8 +18,8 @@ export const setDataSourceMode = (mode) => {
 };
 
 export const getDataSourceMode = () => {
-  if (typeof window === 'undefined') return 'mock';
-  return window.localStorage.getItem('HRMS_DATA_SOURCE') || 'mock';
+  if (typeof window === 'undefined') return 'firestore';
+  return window.localStorage.getItem('HRMS_DATA_SOURCE') || 'firestore';
 };
 
 export const db = {
