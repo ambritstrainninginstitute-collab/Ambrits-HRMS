@@ -1,39 +1,88 @@
 // web/src/modules/hrms/services/HrmsFirestoreAdapter.js
-// Production adapter — reads/writes Firestore hrms_* collections.
-// DO NOT wire this until P4. Keep using HrmsMockAdapter for dev/demo.
+// Production Firestore adapter — identical interface to HrmsMockAdapter.
+// P4 swap: change `import { db } from './HrmsMockAdapter'`
+//       to `import { db } from './HrmsFirestoreAdapter'` in each hook.
 
-import { collection, getDocs, doc, updateDoc, setDoc, addDoc } from 'firebase/firestore';
 import { firestore } from '../../../config/firebase';
+import {
+  collection, doc, getDocs, updateDoc, query, where, orderBy,
+  serverTimestamp, setDoc, getDoc
+} from 'firebase/firestore';
 
-const snap = (querySnapshot) =>
-  querySnapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+const fs = firestore;
 
+// ── Collection paths ───────────────────────────────────────────────────────
+const C = {
+  employees:  'hrms_employees',
+  payroll:    'hrms_payroll',
+  candidates: 'hrms_candidates',
+  assets:     'hrms_assets',
+  settings:   'hrms_settings',
+};
+
+// ── Employees ──────────────────────────────────────────────────────────────
+async function getEmployees() {
+  const snap = await getDocs(collection(fs, C.employees));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function updateEmployee(id, patch) {
+  await updateDoc(doc(fs, C.employees, id), { ...patch, updatedAt: serverTimestamp() });
+}
+
+// ── Payroll ────────────────────────────────────────────────────────────────
+async function getPayrollRecords(cycle) {
+  const q = cycle
+    ? query(collection(fs, C.payroll), where('cycle', '==', cycle))
+    : collection(fs, C.payroll);
+  const snap = await getDocs(q);
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function updatePayrollRecord(id, patch) {
+  await updateDoc(doc(fs, C.payroll, id), { ...patch, updatedAt: serverTimestamp() });
+}
+
+// ── Candidates ────────────────────────────────────────────────────────────
+async function getCandidates() {
+  const snap = await getDocs(collection(fs, C.candidates));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function updateCandidateStage(id, stage) {
+  await updateDoc(doc(fs, C.candidates, id), { status: stage, updatedAt: serverTimestamp() });
+}
+
+// ── Assets ────────────────────────────────────────────────────────────────
+async function getAssets() {
+  const snap = await getDocs(collection(fs, C.assets));
+  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+async function updateAsset(id, patch) {
+  await updateDoc(doc(fs, C.assets, id), { ...patch, updatedAt: serverTimestamp() });
+}
+
+// ── Dynamic Rules / Settings ───────────────────────────────────────────────
+async function getSettings() {
+  const snap = await getDoc(doc(fs, C.settings, 'rules'));
+  return snap.exists() ? snap.data() : null;
+}
+
+async function saveSettings(rules) {
+  await setDoc(doc(fs, C.settings, 'rules'), { ...rules, updatedAt: serverTimestamp() }, { merge: true });
+}
+
+// ── Identical interface to HrmsMockAdapter.db ──────────────────────────────
 export const db = {
-  // ── Employees ──────────────────────────────────────────────────────
-  getEmployees: () =>
-    getDocs(collection(firestore, 'hrms_employees')).then(snap),
-
-  updateEmployee: (id, patch) =>
-    updateDoc(doc(firestore, 'hrms_employees', id), patch),
-
-  // ── Payroll ────────────────────────────────────────────────────────
-  getPayrollRecords: () =>
-    getDocs(collection(firestore, 'hrms_payroll')).then(snap),
-
-  updatePayrollRecord: (id, patch) =>
-    updateDoc(doc(firestore, 'hrms_payroll', id), patch),
-
-  // ── ATS Candidates ─────────────────────────────────────────────────
-  getCandidates: () =>
-    getDocs(collection(firestore, 'hrms_candidates')).then(snap),
-
-  updateCandidateStage: (id, stage) =>
-    updateDoc(doc(firestore, 'hrms_candidates', id), { status: stage }),
-
-  // ── Assets ─────────────────────────────────────────────────────────
-  getAssets: () =>
-    getDocs(collection(firestore, 'hrms_assets')).then(snap),
-
-  updateAsset: (id, patch) =>
-    updateDoc(doc(firestore, 'hrms_assets', id), patch),
+  getEmployees,
+  updateEmployee,
+  getPayrollRecords,
+  updatePayrollRecord,
+  getCandidates,
+  updateCandidateStage,
+  getAssets,
+  updateAsset,
+  getSettings,
+  saveSettings,
 };

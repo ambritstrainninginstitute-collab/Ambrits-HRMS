@@ -23,6 +23,9 @@ import KanbanBoard from './components/recruitment/KanbanBoard';
 import KycChecklist from './components/lifecycle/KycChecklist';
 import ExitChecklist from './components/lifecycle/ExitChecklist';
 
+import HrmsSettings from './components/settings/HrmsSettings';
+import { ScenarioSwitcher } from './dev/ScenarioSwitcher';
+
 import './HrmsPortal.css';
 
 const TABS = [
@@ -32,13 +35,15 @@ const TABS = [
   { id: 'recruitment', label: 'Recruitment & ATS', icon: '🎯' },
   { id: 'onboarding', label: 'Faculty Onboarding', icon: '🚀' },
   { id: 'lifecycle', label: '60-Day Notice & Exit', icon: '🔄' },
-  { id: 'assets', label: 'Institute Assets', icon: '📦' }
+  { id: 'assets', label: 'Institute Assets', icon: '📦' },
+  { id: 'settings', label: 'Rules & Policies', icon: '⚙️' },
 ];
 
 function HrmsContent() {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPayslip, setSelectedPayslip] = useState(null);
+  const [scenarioPatch, setScenarioPatch] = useState(null);
 
   const { config, save: saveConfig } = useHrmsConfig();
   const { kpis, departmentCounts, recentActivities, upcomingEvents } = useDashboard();
@@ -398,8 +403,14 @@ function HrmsContent() {
             </div>
           )}
 
+          {/* 8. SETTINGS — Dynamic Rules & Policy */}
+          {activeTab === 'settings' && <HrmsSettings />}
+
         </div>
       </main>
+
+      {/* Dev-only Scenario Switcher — hidden in production */}
+      <ScenarioSwitcher onApply={setScenarioPatch} />
     </div>
   );
 }
