@@ -6,6 +6,7 @@ import { initialDashboardMetrics } from '../mockData';
 import { useEmployees } from './useEmployees';
 import { useCandidates } from './useCandidates';
 import { usePayroll } from './usePayroll';
+import { getDataSourceMode } from '../services/HrmsDataAdapter';
 import AttendanceService, { getTodayKey } from '../../../services/AttendanceService';
 
 export function useDashboard() {
@@ -19,8 +20,9 @@ export function useDashboard() {
     absent: null,
   });
 
-  // Real-time listener for today's live biometric/web attendance
+  // Real-time listener for today's live biometric/web attendance (active only in live mode)
   useEffect(() => {
+    if (getDataSourceMode() === 'mock') return;
     try {
       const todayKey = getTodayKey();
       const unsub = AttendanceService.subscribeToDate(todayKey, (records) => {

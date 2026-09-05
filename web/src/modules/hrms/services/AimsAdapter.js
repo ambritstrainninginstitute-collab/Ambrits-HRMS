@@ -6,28 +6,17 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp, addDoc } from 'firebase/firestore';
 
-const AIMS_CONFIG = {
-  apiKey:            import.meta.env.VITE_AIMS_FIREBASE_API_KEY,
-  authDomain:        import.meta.env.VITE_AIMS_FIREBASE_AUTH_DOMAIN,
-  projectId:         import.meta.env.VITE_AIMS_FIREBASE_PROJECT_ID,
-  storageBucket:     import.meta.env.VITE_AIMS_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_AIMS_FIREBASE_MESSAGING_SENDER_ID,
-  appId:             import.meta.env.VITE_AIMS_FIREBASE_APP_ID,
-};
+// AIMS connection explicitly disconnected per user instruction
+// Operates in 100% offline/mock mode for safety
+export const isAimsConfigured = false;
 
-// Singleton secondary app — won't re-init on hot reload
 function getAimsApp() {
-  return getApps().find(a => a.name === 'aimsApp')
-    || initializeApp(AIMS_CONFIG, 'aimsApp');
+  return null;
 }
 
 export function getAimsDb() {
-  return getFirestore(getAimsApp());
+  return null;
 }
-
-export const isAimsConfigured = Boolean(
-  AIMS_CONFIG.apiKey && AIMS_CONFIG.projectId
-);
 
 /**
  * Fetch all active AIMS staff (trainers + counselors).
