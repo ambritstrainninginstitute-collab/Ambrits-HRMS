@@ -1,80 +1,70 @@
-// web/src/modules/hrms/components/recruitment/KanbanBoard.jsx
-// 4-Column recruitment pipeline board for IELTS & PTE applicant tracking.
-
-import React from 'react';
+import React, { useMemo } from 'react';
+import { initialCandidates } from '../../mockData';
 import CandidateCard from './CandidateCard';
 
+// The 4 hiring stages rendered as Kanban columns (grey / blue / orange / green).
 const STAGES = [
-  { key: 'Applied', label: 'Applied', color: '#64748b', bg: '#f8fafc' },
-  { key: 'Shortlisted', label: 'Screening / Shortlist', color: '#2563eb', bg: '#eff6ff' },
-  { key: 'Interview Scheduled', label: 'Demo Class / Interview', color: '#d97706', bg: '#fffbeb' },
-  { key: 'Offered', label: 'Offer Released', color: '#16a34a', bg: '#f0fdf4' },
+  { key: 'Applied', label: 'APPLIED', accent: 'grey' },
+  { key: 'Shortlisted', label: 'SHORTLISTED', accent: 'blue' },
+  { key: 'Interview Scheduled', label: 'INTERVIEW', accent: 'orange' },
+  { key: 'Offered', label: 'OFFERED', accent: 'green' },
 ];
 
-export default function KanbanBoard({ candidates = [], onStageChange }) {
+/**
+ * File 6: KanbanBoard
+ * Candidates organized in 4 vertical columns by hiring stage.
+ *
+ * Props:
+ *   candidates    = array of candidate objects (falls back to mockData.initialCandidates)
+ *   onStageChange = function(candidateId, newStage)
+ */
+export default function KanbanBoard({ candidates, onStageChange }) {
+  const allCandidates =
+    candidates && candidates.length ? candidates : initialCandidates;
+
+  const candidatesByStage = useMemo(() => {
+    const grouped = {};
+    STAGES.forEach((stage) => {
+      grouped[stage.key] = [];
+    });
+    allCandidates.forEach((candidate) => {
+      if (grouped[candidate.status]) {
+        grouped[candidate.status].push(candidate);
+      }
+      // Candidates in closed states (Hired / Rejected) are intentionally not
+      // shown on the active pipeline board.
+    });
+    return grouped;
+  }, [allCandidates]);
+
   return (
-    <div style={{
-      display: 'grid',
-      gridTemplateColumns: 'repeat(4, 1fr)',
-      gap: '16px',
-      alignItems: 'flex-start'
-    }}>
-      {STAGES.map(stage => {
-        const stageCandidates = candidates.filter(c => c.status === stage.key);
-
-        return (
-          <div
-            key={stage.key}
-            style={{
-              background: '#f1f5f9',
-              borderRadius: '8px',
-              border: '1px solid #e2e8f0',
-              overflow: 'hidden',
-              display: 'flex',
-              flexDirection: 'column',
-              minHeight: '420px'
-            }}
-          >
-            {/* Column Header */}
-            <div style={{
-              padding: '12px 14px',
-              borderBottom: '2px solid #e2e8f0',
-              background: '#fff',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: stage.color }} />
-                <span style={{ fontSize: '13px', fontWeight: 700, color: '#0f172a' }}>{stage.label}</span>
-              </div>
-              <span style={{
-                fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '12px',
-                background: stage.bg, color: stage.color, border: `1px solid ${stage.color}30`
-              }}>
-                {stageCandidates.length}
-              </span>
-            </div>
-
-            {/* Candidate Cards Container */}
-            <div style={{ padding: '12px', overflowY: 'auto', flex: 1 }}>
-              {stageCandidates.length === 0 ? (
-                <div style={{ padding: '30px 10px', textAlign: 'center', color: '#94a3b8', fontSize: '12px' }}>
-                  No candidates in this stage
-                </div>
-              ) : (
-                stageCandidates.map(c => (
-                  <CandidateCard
-                    key={c.id}
-                    candidate={c}
-                    onStageChange={onStageChange}
-                  />
-                ))
-              )}
-            </div>
+    <div className="hrms-kanban-board">
+      {STAGES.map((stage) => (
+        <div
+          key={stage.key}
+          className={`hrms-kanban-column kanban-${stage.accent}`}
+        >
+          <div className="hrms-kanban-header">
+            <span className="hrms-kanban-title">{stage.label}</span>
+            <span className="hrms-kanban-count">
+              {candidatesByStage[stage.key].length}
+            </span>
           </div>
-        );
-      })}
+
+          <div className="hrms-kanban-cards">
+            {candidatesByStage[stage.key].length === 0 && (
+              <div className="hrms-kanban-empty">No candidates yet</div>
+            )}
+            {candidatesByStage[stage.key].map((candidate) => (
+              <CandidateCard
+                key={candidate.id}
+                candidate={candidate}
+                onStageChange={onStageChange}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -71,4 +71,9 @@ export const db = {
     _assets = _assets.map(a => a.id === id ? { ...a, ...patch } : a);
     return Promise.resolve();
   },
+
+  // ── Live Read Fallbacks ─────────────────────────────────────────────
+  getLiveAttendance: () => Promise.resolve([]),
+  getLiveLeaves: () => Promise.resolve([]),
+  getLiveShiftSettings: () => Promise.resolve({ start: '09:00', end: '18:00', graceMinutes: 15, minWorkHours: 8, maxBreakMinutes: 60 }),
 };

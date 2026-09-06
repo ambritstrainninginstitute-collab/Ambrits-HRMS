@@ -1,43 +1,65 @@
 // web/src/modules/hrms/services/AimsAdapter.js
-// Lean read bridge → AIMS (ambrits-training-hub) Firestore.
-// 3 operations: getStaff, listenIncentives, markIncentivePaid.
-// Zero cost: direct client-side secondary Firebase app, no Cloud Functions.
+// Lean STRICT READ-ONLY bridge → AIMS (ambrits-training-hub) Firestore.
+// Reads live salaries and incentives. ZERO WRITE OPERATIONS PERMITTED.
 
 import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, serverTimestamp, addDoc } from 'firebase/firestore';
+import { getFirestore, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 
-// AIMS connection explicitly disconnected per user instruction
-// Operates in 100% offline/mock mode for safety
-export const isAimsConfigured = false;
+const AIMS_CONFIG = {
+  apiKey: import.meta.env.VITE_AIMS_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_AIMS_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_AIMS_FIREBASE_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_AIMS_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_AIMS_FIREBASE_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_AIMS_FIREBASE_APP_ID,
+};
+
+export const isAimsConfigured = Boolean(AIMS_CONFIG.apiKey && AIMS_CONFIG.projectId);
 
 function getAimsApp() {
-  return null;
+  if (!isAimsConfigured) return null;
+  const existing = getApps().find(app => app.name === 'aimsApp');
+  if (existing) return existing;
+  return initializeApp(AIMS_CONFIG, 'aimsApp');
 }
 
 export function getAimsDb() {
-  return null;
+  const app = getAimsApp();
+  return app ? getFirestore(app) : null;
 }
 
 /**
- * Fetch all active AIMS staff (trainers + counselors).
- * Returns array of { uid, name, email, phone, role }
+ * Fetch all active AIMS staff profiles and salaries.
+ * Returns map keyed by lowercase email and name.
  */
-export async function getAimsStaff() {
-  if (!isAimsConfigured) return [];
-  const { getDocs } = await import('firebase/firestore');
-  const snap = await getDocs(
-    query(collection(getAimsDb(), 'users'),
-      where('role', 'in', ['counselor', 'trainer', 'super_admin']),
-      where('isActive', '==', true)
-    )
-  );
-  return snap.docs.map(d => ({
-    uid: d.id,
-    name: d.data().name,
-    email: d.data().email,
-    phone: d.data().phone,
-    role: d.data().role,
-  }));
+export async function getAimsStaffSalaries() {
+  if (!isAimsConfigured) return {};
+  try {
+    const db = getAimsDb();
+    if (!db) return {};
+    const snap = await getDocs(collection(db, 'users'));
+    const staffMap = {};
+    snap.docs.forEach(d => {
+      const data = d.data();
+      const salary = Number(data.salary || data.baseSalary || data.fixedSalary || data.monthlySalary || 0);
+      const record = {
+        uid: d.id,
+        name: data.name || data.displayName || '',
+        email: (data.email || '').toLowerCase().trim(),
+        phone: data.phone || data.phoneNumber || '',
+        role: data.role || 'Staff',
+        salary: salary > 0 ? salary : null,
+        hasSalaryConfigured: salary > 0,
+      };
+      if (record.email) staffMap[record.email] = record;
+      if (record.name) staffMap[record.name.toLowerCase().trim()] = record;
+      staffMap[d.id] = record;
+    });
+    return staffMap;
+  } catch (err) {
+    console.warn('[AIMS Adapter] Error reading AIMS staff salaries (read-only):', err);
+    return {};
+  }
 }
 
 /**
@@ -72,45 +94,58 @@ export function listenAimsIncentives(staffUid, callback) {
 }
 
 /**
- * Mark AIMS incentive as Paid after HRMS processes salary.
- * Closes the loop so the counselor isn't paid twice.
+ * Fetch all active/pending AIMS incentives grouped by user ID and email.
+ * STRICT READ-ONLY.
  */
-export async function markAimsIncentivePaid(incentiveId) {
-  if (!isAimsConfigured || !incentiveId) return;
-  await updateDoc(doc(getAimsDb(), 'incentives', incentiveId), {
-    status: 'Paid',
-    paidAt: serverTimestamp(),
-  });
-}
-
-/**
- * Batch close all Active incentives for a staff member after payroll is marked Paid.
- */
-export async function closeAllIncentivesForStaff(staffUid, incentiveIds = []) {
-  if (!isAimsConfigured || !incentiveIds.length) return;
-  await Promise.all(incentiveIds.map(id => markAimsIncentivePaid(id)));
-}
-
-/**
- * Post salary payout to AIMS expenses collection under "Salaries" category.
- * Completes client requirement: Sync salary expense directly to AIMS accounting.
- */
-export async function postAimsSalaryExpense(employeeRow, netPay, cycle = 'August 2026') {
-  if (!isAimsConfigured || !netPay) return;
+export async function getAimsIncentivesSummary() {
+  if (!isAimsConfigured) return {};
   try {
-    const expensesRef = collection(getAimsDb(), 'expenses');
-    await addDoc(expensesRef, {
-      title: `Faculty Salary - ${employeeRow.name} (${cycle})`,
-      category: 'Salaries',
-      amount: Number(netPay),
-      paymentMode: 'Bank',
-      expenseDate: new Date().toISOString().split('T')[0],
-      description: `HRMS Auto-Posted Payout: ${employeeRow.employeeId} (${employeeRow.department})`,
-      createdBy: 'HRMS_ENGINE',
-      createdAt: serverTimestamp(),
+    const db = getAimsDb();
+    if (!db) return {};
+    const snap = await getDocs(query(
+      collection(db, 'incentives'),
+      where('status', 'in', ['Active', 'Pending'])
+    ));
+    const incentiveMap = {};
+    snap.docs.forEach(d => {
+      const data = d.data();
+      const userId = data.userId || data.staffId;
+      const userEmail = (data.userEmail || data.email || '').toLowerCase().trim();
+      const amount = Number(data.amount || 0);
+
+      const addRecord = (key) => {
+        if (!key) return;
+        if (!incentiveMap[key]) {
+          incentiveMap[key] = { total: 0, count: 0, items: [] };
+        }
+        incentiveMap[key].total += amount;
+        incentiveMap[key].count += 1;
+        incentiveMap[key].items.push({ id: d.id, ...data, amount });
+      };
+
+      if (userId) addRecord(userId);
+      if (userEmail) addRecord(userEmail);
     });
-    console.log(`[AIMS Sync] Salary expense posted to AIMS for ${employeeRow.name}: ₹${netPay}`);
+    return incentiveMap;
   } catch (err) {
-    console.warn('[AIMS Sync] Failed to post salary expense to AIMS:', err?.message || err);
+    console.warn('[AIMS Adapter] Error reading AIMS incentives (read-only):', err);
+    return {};
   }
+}
+
+// ── ZERO-WRITE SAFEGUARDS ──
+// All writes to AIMS are disabled to guarantee zero database mutations.
+export async function markAimsIncentivePaid() {
+  console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
+  return Promise.resolve();
+}
+
+export async function closeAllIncentivesForStaff() {
+  console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
+  return Promise.resolve();
+}
+
+export async function postAimsSalaryExpense() {
+  console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
+  return Promise.resolve();
 }

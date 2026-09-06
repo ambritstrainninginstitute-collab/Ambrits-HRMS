@@ -6,9 +6,10 @@ import { db as mockDb } from './HrmsMockAdapter';
 import { db as firestoreDb } from './HrmsFirestoreAdapter';
 
 const isFirestoreMode = () => {
-  if (typeof window === 'undefined') return false;
-  // Default to mock data for safe client preview
-  return window.localStorage.getItem('HRMS_DATA_SOURCE') === 'firestore';
+  if (typeof window === 'undefined') return true;
+  // Default to isolated Firestore collections (hrms_*)
+  const stored = window.localStorage.getItem('HRMS_DATA_SOURCE');
+  return stored ? stored === 'firestore' : true;
 };
 
 export const setDataSourceMode = (mode) => {
@@ -18,8 +19,8 @@ export const setDataSourceMode = (mode) => {
 };
 
 export const getDataSourceMode = () => {
-  if (typeof window === 'undefined') return 'mock';
-  return window.localStorage.getItem('HRMS_DATA_SOURCE') || 'mock';
+  if (typeof window === 'undefined') return 'firestore';
+  return window.localStorage.getItem('HRMS_DATA_SOURCE') || 'firestore';
 };
 
 export const db = {
@@ -172,5 +173,42 @@ export const db = {
 
   saveSettings: async (rules) => {
     return firestoreDb.saveSettings(rules);
+  },
+
+  // ── STRICT READ-ONLY TAP: Attendance, Leaves & Shifts from Legacy Database ──
+  getLiveAttendance: async (dateKey) => {
+    if (isFirestoreMode()) {
+      try {
+        const live = await firestoreDb.getLiveAttendance(dateKey);
+        if (live && live.length > 0) return live;
+      } catch (err) {
+        console.warn('[HrmsDataAdapter] Live attendance read failed, using fallback:', err);
+      }
+    }
+    return mockDb.getLiveAttendance(dateKey);
+  },
+
+  getLiveLeaves: async () => {
+    if (isFirestoreMode()) {
+      try {
+        const live = await firestoreDb.getLiveLeaves();
+        if (live && live.length > 0) return live;
+      } catch (err) {
+        console.warn('[HrmsDataAdapter] Live leaves read failed, using fallback:', err);
+      }
+    }
+    return mockDb.getLiveLeaves();
+  },
+
+  getLiveShiftSettings: async () => {
+    if (isFirestoreMode()) {
+      try {
+        const live = await firestoreDb.getLiveShiftSettings();
+        if (live) return live;
+      } catch (err) {
+        console.warn('[HrmsDataAdapter] Live shift settings read failed, using fallback:', err);
+      }
+    }
+    return mockDb.getLiveShiftSettings();
   },
 };

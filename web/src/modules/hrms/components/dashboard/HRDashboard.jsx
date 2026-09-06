@@ -1,0 +1,293 @@
+import React from 'react';
+import HrmsIcon from '../common/HrmsIcon';
+
+/**
+ * HR Dashboard — quick overview of the workforce and important HR activities.
+ *
+ * Key information surfaced:
+ *   Total employees • New joiners • Present/absent • On leave • Late arrivals
+ *   Pending approvals • Upcoming birthdays • Work anniversaries
+ *   Open positions • Payroll status
+ *
+ * Props:
+ *   employees  = employee list (mockData.initialEmployees)
+ *   attendance = today's attendance rows (mockData.initialAttendanceToday)
+ *   approvals  = pending approvals (mockData.initialApprovals)
+ *   positions  = open job positions (mockData.initialOpenPositions)
+ *   payroll    = payroll records (mockData.initialPayrollRecords)
+ *   onNavigate = function(tabId) — deep-links panels to their module tab
+ */
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const TODAY = new Date('2026-09-06T00:00:00');
+
+/** Days until the next occurrence of MM-DD (today counts as 0). */
+const daysUntil = (isoDate, ref) => {
+  const [, m, d] = isoDate.split('-').map(Number);
+  let next = new Date(ref.getFullYear(), m - 1, d);
+  if (next < ref) next = new Date(ref.getFullYear() + 1, m - 1, d);
+  return Math.round((next - ref) / 86400000);
+};
+
+const fmtDate = (iso) => {
+  const [, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+};
+
+export default function HRDashboard({
+  employees = [],
+  attendance = [],
+  approvals = [],
+  positions = [],
+  payroll = [],
+  onNavigate,
+}) {
+  const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
+
+  const active = employees.filter((e) => e.status !== 'Relieved');
+
+  // ── Attendance roll-up (drives the KPI row) ──
+  const stateOf = Object.fromEntries(attendance.map((a) => [a.employeeId, a.state]));
+  const present = active.filter((e) => stateOf[e.employeeId] === 'present');
+  const late = active.filter((e) => stateOf[e.employeeId] === 'late');
+  const onLeave = active.filter((e) => stateOf[e.employeeId] === 'on-leave');
+  const absent = active.filter((e) => !stateOf[e.employeeId]); // no punch, no leave record
+
+  // ── Hiring / joiners ──
+  const newJoiners = [...active]
+    .sort((a, b) => (a.joiningDate < b.joiningDate ? 1 : -1))
+    .slice(0, 4);
+
+  // ── Celebrations ──
+  const birthdays = active
+    .map((e) => ({ ...e, inDays: daysUntil(e.dateOfBirth, TODAY) }))
+    .filter((e) => e.inDays <= 90)
+    .sort((a, b) => a.inDays - b.inDays)
+    .slice(0, 4);
+
+  const anniversaries = active
+    .map((e) => ({ ...e, inDays: daysUntil(e.joiningDate, TODAY) }))
+    .filter((e) => e.inDays <= 120)
+    .sort((a, b) => a.inDays - b.inDays)
+    .slice(0, 4);
+
+  // ── Payroll status ──
+  const paid = payroll.filter((r) => r.status === 'Paid').length;
+  const draft = payroll.filter((r) => r.status !== 'Paid').length;
+  const netTotal = payroll.reduce(
+    (sum, r) =>
+      sum +
+      Math.max(0, (r.baseSalary || 0) + (r.customBonus || 0) + (r.customIncentive || 0) -
+        (r.lopDeduction || 0) - (r.otherDeduction || 0)),
+    0
+  );
+
+  const openPositionsCount = positions.reduce((n, p) => n + p.openings, 0);
+
+  const kpis = [
+    { label: 'Total Employees', value: active.length, icon: 'users', tone: 'blue', sub: `${employees.length} incl. relieved`, tab: 'employees' },
+    { label: 'Present Today', value: present.length, icon: 'shieldCheck', tone: 'green', sub: `of ${active.length} expected`, tab: 'dashboard' },
+    { label: 'On Leave', value: onLeave.length, icon: 'calendar', tone: 'amber', sub: 'Approved time off', tab: 'dashboard' },
+    { label: 'Absent', value: absent.length, icon: 'alertTriangle', tone: 'red', sub: 'No punch & no leave', tab: 'dashboard' },
+    { label: 'Late Arrivals', value: late.length, icon: 'trendUp', tone: 'orange', sub: 'After 09:15 grace', tab: 'dashboard' },
+    { label: 'Pending Approvals', value: approvals.length, icon: 'clipboard', tone: 'violet', sub: 'Leave • claims • reviews', tab: 'lifecycle' },
+    { label: 'Open Positions', value: openPositionsCount, icon: 'briefcase', tone: 'cyan', sub: `${positions.length} requisitions`, tab: 'recruitment' },
+    { label: 'Payroll Status', value: `${paid}/${payroll.length}`, icon: 'banknote', tone: 'emerald', sub: draft ? `${draft} awaiting action` : 'Cycle complete', tab: 'payroll' },
+  ];
+
+  return (
+    <div className="hrms-hrdash">
+      {/* ── KPI row ── */}
+      <div className="hrms-hrdash-kpis">
+        {kpis.map((k) => (
+          <button
+            key={k.label}
+            type="button"
+            className={`hrms-hrdash-kpi tone-${k.tone}`}
+            onClick={() => go(k.tab)}
+            title={`Open ${k.label}`}
+          >
+            <span className="hrms-hrdash-kpi-ic">
+              <HrmsIcon name={k.icon} size={18} />
+            </span>
+            <span className="hrms-hrdash-kpi-body">
+              <span className="hrms-hrdash-kpi-label">{k.label}</span>
+              <span className="hrms-hrdash-kpi-val">{k.value}</span>
+              <span className="hrms-hrdash-kpi-sub">{k.sub}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="hrms-hrdash-grid">
+        {/* ── Pending approvals ── */}
+        <section className="hrms-hrdash-card hrms-hrdash-approvals">
+          <header className="hrms-hrdash-card-head">
+            <h4><HrmsIcon name="clipboard" size={15} /> Pending Approvals</h4>
+            <span className="hrms-hrdash-count">{approvals.length}</span>
+          </header>
+          <ul className="hrms-hrdash-list">
+            {approvals.slice(0, 6).map((a) => (
+              <li key={a.id} className="hrms-hrdash-appr">
+                <span className={`hrms-hrdash-appr-dot type-${a.type.split(' ')[0].toLowerCase()}`} />
+                <span className="hrms-hrdash-appr-main">
+                  <span className="hrms-hrdash-appr-title">{a.type} — {a.employee}</span>
+                  <span className="hrms-hrdash-appr-sub">{a.detail}</span>
+                </span>
+                <span className="hrms-hrdash-appr-date">{fmtDate(a.submittedAt)}</span>
+              </li>
+            ))}
+            {approvals.length > 6 && (
+              <li className="hrms-hrdash-more">+{approvals.length - 6} more pending</li>
+            )}
+          </ul>
+        </section>
+
+        {/* ── Attendance today ── */}
+        <section className="hrms-hrdash-card">
+          <header className="hrms-hrdash-card-head">
+            <h4><HrmsIcon name="shieldCheck" size={15} /> Attendance Today</h4>
+            <span className="hrms-hrdash-date">{TODAY.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          </header>
+          <ul className="hrms-hrdash-list">
+            {[...present, ...late, ...onLeave, ...absent].map((e) => {
+              const st = stateOf[e.employeeId];
+              const cls = st === 'late' ? 'late' : st === 'on-leave' ? 'leave' : st === 'present' ? 'present' : 'absent';
+              const label = st === 'late' ? `Late ${attendance.find((a) => a.employeeId === e.employeeId)?.checkIn}` : st === 'on-leave' ? 'On Leave' : st === 'present' ? `In ${attendance.find((a) => a.employeeId === e.employeeId)?.checkIn}` : 'Absent';
+              return (
+                <li key={e.employeeId} className="hrms-hrdash-row">
+                  <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                  <span className="hrms-hrdash-row-main">
+                    <span className="hrms-hrdash-row-title">{e.name}</span>
+                    <span className="hrms-hrdash-row-sub">{e.department}</span>
+                  </span>
+                  <span className={`hrms-hrdash-state st-${cls}`}>{label}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        {/* ── New joiners ── */}
+        <section className="hrms-hrdash-card">
+          <header className="hrms-hrdash-card-head">
+            <h4><HrmsIcon name="user" size={15} /> New Joiners</h4>
+          </header>
+          <ul className="hrms-hrdash-list">
+            {newJoiners.map((e) => (
+              <li key={e.employeeId} className="hrms-hrdash-row">
+                <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                <span className="hrms-hrdash-row-main">
+                  <span className="hrms-hrdash-row-title">{e.name}</span>
+                  <span className="hrms-hrdash-row-sub">{e.designation}</span>
+                </span>
+                <span className="hrms-hrdash-date">{fmtDate(e.joiningDate)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ── Celebrations: birthdays & anniversaries ── */}
+        <section className="hrms-hrdash-card">
+          <header className="hrms-hrdash-card-head">
+            <h4><HrmsIcon name="calendar" size={15} /> Birthdays &amp; Anniversaries</h4>
+          </header>
+          <p className="hrms-hrdash-group-label">Upcoming birthdays</p>
+          <ul className="hrms-hrdash-list">
+            {birthdays.map((e) => (
+              <li key={`b-${e.employeeId}`} className="hrms-hrdash-row">
+                <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                <span className="hrms-hrdash-row-main">
+                  <span className="hrms-hrdash-row-title">{e.name}</span>
+                  <span className="hrms-hrdash-row-sub">{fmtDate(e.dateOfBirth)}</span>
+                </span>
+                <span className={`hrms-hrdash-chip ${e.inDays === 0 ? 'today' : ''}`}>
+                  {e.inDays === 0 ? 'Today 🎂' : `${e.inDays}d`}
+                </span>
+              </li>
+            ))}
+            {birthdays.length === 0 && <li className="hrms-hrdash-empty">None in the next 90 days</li>}
+          </ul>
+          <p className="hrms-hrdash-group-label">Work anniversaries</p>
+          <ul className="hrms-hrdash-list">
+            {anniversaries.map((e) => {
+              const years = TODAY.getFullYear() - Number(e.joiningDate.split('-')[0]);
+              return (
+                <li key={`a-${e.employeeId}`} className="hrms-hrdash-row">
+                  <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                  <span className="hrms-hrdash-row-main">
+                    <span className="hrms-hrdash-row-title">{e.name}</span>
+                    <span className="hrms-hrdash-row-sub">{years} {years === 1 ? 'year' : 'years'} — {fmtDate(e.joiningDate)}</span>
+                  </span>
+                  <span className={`hrms-hrdash-chip ${e.inDays === 0 ? 'today' : ''}`}>
+                    {e.inDays === 0 ? 'Today 🎉' : `${e.inDays}d`}
+                  </span>
+                </li>
+              );
+            })}
+            {anniversaries.length === 0 && <li className="hrms-hrdash-empty">None in the next 120 days</li>}
+          </ul>
+        </section>
+
+        {/* ── Open positions ── */}
+        <section className="hrms-hrdash-card">
+          <header className="hrms-hrdash-card-head">
+            <h4><HrmsIcon name="briefcase" size={15} /> Open Positions</h4>
+            <button type="button" className="hrms-hrdash-link" onClick={() => go('recruitment')}>
+              View pipeline →
+            </button>
+          </header>
+          <ul className="hrms-hrdash-list">
+            {positions.map((p) => (
+              <li key={p.id} className="hrms-hrdash-row">
+                <span className="hrms-hrdash-row-main">
+                  <span className="hrms-hrdash-row-title">{p.title}</span>
+                  <span className="hrms-hrdash-row-sub">{p.department}</span>
+                </span>
+                <span className="hrms-hrdash-chip">{p.openings} open • {p.applicants} applied</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ── Payroll status ── */}
+        <section className="hrms-hrdash-card">
+          <header className="hrms-hrdash-card-head">
+            <h4><HrmsIcon name="banknote" size={15} /> Payroll Status</h4>
+            <button type="button" className="hrms-hrdash-link" onClick={() => go('payroll')}>
+              Open payroll →
+            </button>
+          </header>
+          <div className="hrms-hrdash-payrow">
+            <div className="hrms-hrdash-paybox">
+              <span className="hrms-hrdash-payval">{paid}</span>
+              <span className="hrms-hrdash-paylbl">Paid</span>
+            </div>
+            <div className="hrms-hrdash-paybox amber">
+              <span className="hrms-hrdash-payval">{draft}</span>
+              <span className="hrms-hrdash-paylbl">Draft / Approved</span>
+            </div>
+            <div className="hrms-hrdash-paybox">
+              <span className="hrms-hrdash-payval">₹{netTotal.toLocaleString('en-IN')}</span>
+              <span className="hrms-hrdash-paylbl">Net this cycle</span>
+            </div>
+          </div>
+          <ul className="hrms-hrdash-list">
+            {payroll.map((r) => (
+              <li key={r.id} className="hrms-hrdash-row">
+                <span className="hrms-hrdash-row-main">
+                  <span className="hrms-hrdash-row-title">{r.name}</span>
+                  <span className="hrms-hrdash-row-sub">{r.department}</span>
+                </span>
+                <span className={`hrms-hrdash-state ${r.status === 'Paid' ? 'st-present' : 'st-leave'}`}>
+                  {r.status === 'Paid' ? `Paid ${r.paidDate || ''}` : r.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </div>
+  );
+}
