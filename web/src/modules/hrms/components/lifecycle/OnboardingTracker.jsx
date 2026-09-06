@@ -10,7 +10,7 @@ const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 const initials = (name) =>
-  name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+  (name || '').split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase() || 'EM';
 
 // Boolean completion of each checklist step for a hire.
 const stepDone = (hire, key) => {
@@ -91,7 +91,10 @@ export default function OnboardingTracker() {
           return { ...h, documents: { ...h.documents, [stepKey]: { ...h.documents[stepKey], sent: true, signed: !done } } };
         }
         if (stepKey === 'email') {
-          return { ...h, itSetup: { ...h.itSetup, email: { account: !done ? `${h.name.split(' ')[0].toLowerCase()}.${h.name.split(' ')[1]?.toLowerCase() || 'x'}@ambrits.com` : null, created: !done } } };
+          const parts = (h.name || 'user').split(' ').filter(Boolean);
+          const first = (parts[0] || 'employee').toLowerCase();
+          const second = (parts[1] || 'x').toLowerCase();
+          return { ...h, itSetup: { ...h.itSetup, email: { account: !done ? `${first}.${second}@ambrits.com` : null, created: !done } } };
         }
         if (stepKey === 'laptop') {
           return { ...h, itSetup: { ...h.itSetup, laptop: { model: !done ? 'Dell Latitude 5540' : null, serial: !done ? `AMB-${Math.floor(Math.random() * 9000 + 1000)}` : null, allocated: !done, date: !done ? new Date().toISOString().slice(0, 10) : null } } };

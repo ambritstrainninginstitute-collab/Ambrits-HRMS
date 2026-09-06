@@ -20,19 +20,40 @@ import HrmsIcon from '../common/HrmsIcon';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const TODAY = new Date('2026-09-06T00:00:00');
+const TODAY = new Date();
+TODAY.setHours(0, 0, 0, 0);
 
-/** Days until the next occurrence of MM-DD (today counts as 0). */
+const parseDateParts = (isoStr) => {
+  if (!isoStr) return null;
+  if (isoStr instanceof Date && !isNaN(isoStr)) {
+    return { y: isoStr.getFullYear(), m: isoStr.getMonth() + 1, d: isoStr.getDate() };
+  }
+  if (typeof isoStr !== 'string') return null;
+  const cleanStr = isoStr.split('T')[0];
+  const parts = cleanStr.split('-');
+  if (parts.length < 3) return null;
+  const y = Number(parts[0]);
+  const m = Number(parts[1]);
+  const d = Number(parts[2]);
+  if (isNaN(y) || isNaN(m) || isNaN(d) || m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return { y, m, d };
+};
+
+/** Days until the next occurrence of MM-DD (today counts as 0). Returns 999 if invalid. */
 const daysUntil = (isoDate, ref) => {
-  const [, m, d] = isoDate.split('-').map(Number);
+  const parsed = parseDateParts(isoDate);
+  if (!parsed) return 999;
+  const { m, d } = parsed;
   let next = new Date(ref.getFullYear(), m - 1, d);
   if (next < ref) next = new Date(ref.getFullYear() + 1, m - 1, d);
   return Math.round((next - ref) / 86400000);
 };
 
 const fmtDate = (iso) => {
-  const [, m, d] = iso.split('-').map(Number);
-  return `${d} ${MONTHS[m - 1]}`;
+  const parsed = parseDateParts(iso);
+  if (!parsed) return '—';
+  const { m, d } = parsed;
+  return `${d} ${MONTHS[m - 1] || ''}`;
 };
 
 export default function HRDashboard({
@@ -56,17 +77,20 @@ export default function HRDashboard({
 
   // ── Hiring / joiners ──
   const newJoiners = [...active]
-    .sort((a, b) => (a.joiningDate < b.joiningDate ? 1 : -1))
+    .filter((e) => Boolean(e.joiningDate))
+    .sort((a, b) => ((b.joiningDate || '').localeCompare(a.joiningDate || '')))
     .slice(0, 4);
 
   // ── Celebrations ──
   const birthdays = active
+    .filter((e) => Boolean(e.dateOfBirth))
     .map((e) => ({ ...e, inDays: daysUntil(e.dateOfBirth, TODAY) }))
     .filter((e) => e.inDays <= 90)
     .sort((a, b) => a.inDays - b.inDays)
     .slice(0, 4);
 
   const anniversaries = active
+    .filter((e) => Boolean(e.joiningDate))
     .map((e) => ({ ...e, inDays: daysUntil(e.joiningDate, TODAY) }))
     .filter((e) => e.inDays <= 120)
     .sort((a, b) => a.inDays - b.inDays)
@@ -130,7 +154,7 @@ export default function HRDashboard({
           <ul className="hrms-hrdash-list">
             {approvals.slice(0, 6).map((a) => (
               <li key={a.id} className="hrms-hrdash-appr">
-                <span className={`hrms-hrdash-appr-dot type-${a.type.split(' ')[0].toLowerCase()}`} />
+                <span className={`hrms-hrdash-appr-dot type-${(a.type || 'general').split(' ')[0].toLowerCase()}`} />
                 <span className="hrms-hrdash-appr-main">
                   <span className="hrms-hrdash-appr-title">{a.type} — {a.employee}</span>
                   <span className="hrms-hrdash-appr-sub">{a.detail}</span>
@@ -153,14 +177,19 @@ export default function HRDashboard({
           <ul className="hrms-hrdash-list">
             {[...present, ...late, ...onLeave, ...absent].map((e) => {
               const st = stateOf[e.employeeId];
+              const att = attendance.find((a) => a.employeeId === e.employeeId);
               const cls = st === 'late' ? 'late' : st === 'on-leave' ? 'leave' : st === 'present' ? 'present' : 'absent';
-              const label = st === 'late' ? `Late ${attendance.find((a) => a.employeeId === e.employeeId)?.checkIn}` : st === 'on-leave' ? 'On Leave' : st === 'present' ? `In ${attendance.find((a) => a.employeeId === e.employeeId)?.checkIn}` : 'Absent';
+              const label = st === 'late' ? `Late ${att?.checkIn || ''}` : st === 'on-leave' ? 'On Leave' : st === 'present' ? `In ${att?.checkIn || ''}` : 'Absent';
               return (
                 <li key={e.employeeId} className="hrms-hrdash-row">
-                  <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                  {e.avatar ? (
+                    <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                  ) : (
+                    <span className="hrms-avatar-fallback">{(e.name || '?').slice(0, 2).toUpperCase()}</span>
+                  )}
                   <span className="hrms-hrdash-row-main">
                     <span className="hrms-hrdash-row-title">{e.name}</span>
-                    <span className="hrms-hrdash-row-sub">{e.department}</span>
+                    <span className="hrms-hrdash-row-sub">{e.department || 'Academic Faculty'}</span>
                   </span>
                   <span className={`hrms-hrdash-state st-${cls}`}>{label}</span>
                 </li>
@@ -177,10 +206,14 @@ export default function HRDashboard({
           <ul className="hrms-hrdash-list">
             {newJoiners.map((e) => (
               <li key={e.employeeId} className="hrms-hrdash-row">
-                <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                {e.avatar ? (
+                  <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                ) : (
+                  <span className="hrms-avatar-fallback">{(e.name || '?').slice(0, 2).toUpperCase()}</span>
+                )}
                 <span className="hrms-hrdash-row-main">
                   <span className="hrms-hrdash-row-title">{e.name}</span>
-                  <span className="hrms-hrdash-row-sub">{e.designation}</span>
+                  <span className="hrms-hrdash-row-sub">{e.designation || e.role || 'Faculty'}</span>
                 </span>
                 <span className="hrms-hrdash-date">{fmtDate(e.joiningDate)}</span>
               </li>
@@ -197,7 +230,11 @@ export default function HRDashboard({
           <ul className="hrms-hrdash-list">
             {birthdays.map((e) => (
               <li key={`b-${e.employeeId}`} className="hrms-hrdash-row">
-                <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                {e.avatar ? (
+                  <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                ) : (
+                  <span className="hrms-avatar-fallback">{(e.name || '?').slice(0, 2).toUpperCase()}</span>
+                )}
                 <span className="hrms-hrdash-row-main">
                   <span className="hrms-hrdash-row-title">{e.name}</span>
                   <span className="hrms-hrdash-row-sub">{fmtDate(e.dateOfBirth)}</span>
@@ -212,10 +249,15 @@ export default function HRDashboard({
           <p className="hrms-hrdash-group-label">Work anniversaries</p>
           <ul className="hrms-hrdash-list">
             {anniversaries.map((e) => {
-              const years = TODAY.getFullYear() - Number(e.joiningDate.split('-')[0]);
+              const parsed = parseDateParts(e.joiningDate);
+              const years = parsed ? Math.max(0, TODAY.getFullYear() - parsed.y) : 0;
               return (
                 <li key={`a-${e.employeeId}`} className="hrms-hrdash-row">
-                  <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                  {e.avatar ? (
+                    <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
+                  ) : (
+                    <span className="hrms-avatar-fallback">{(e.name || '?').slice(0, 2).toUpperCase()}</span>
+                  )}
                   <span className="hrms-hrdash-row-main">
                     <span className="hrms-hrdash-row-title">{e.name}</span>
                     <span className="hrms-hrdash-row-sub">{years} {years === 1 ? 'year' : 'years'} — {fmtDate(e.joiningDate)}</span>

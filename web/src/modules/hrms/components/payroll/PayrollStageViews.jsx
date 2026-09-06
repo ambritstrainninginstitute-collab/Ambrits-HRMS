@@ -6,7 +6,7 @@ const REVIEWER = 'HR Manager';
 const APPROVER = 'Dr. Farooq Ahmed (Principal)';
 
 const initials = (name = '') =>
-  name.split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  (name || '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'EM';
 
 // Same employee-cell pattern as the portal's employee database tables:
 // .hrms-emp-cell-name + .hrms-avatar-fallback + name / subtitle.

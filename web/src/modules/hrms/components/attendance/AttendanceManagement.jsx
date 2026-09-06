@@ -11,14 +11,18 @@ import EmployeeAttendanceModal from './EmployeeAttendanceModal';
 /* ── helpers ─────────────────────────────────────────────────── */
 
 const toMinutes = (hhmm) => {
-  if (!hhmm) return null;
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
+  if (!hhmm || typeof hhmm !== 'string' || !hhmm.includes(':')) return null;
+  const parts = hhmm.split(':').map(Number);
+  if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return null;
+  return parts[0] * 60 + parts[1];
 };
 
 const fmt12h = (hhmm) => {
-  if (!hhmm) return '—';
-  const [h, m] = hhmm.split(':').map(Number);
+  if (!hhmm || typeof hhmm !== 'string' || !hhmm.includes(':')) return '—';
+  const parts = hhmm.split(':').map(Number);
+  if (parts.length < 2 || isNaN(parts[0]) || isNaN(parts[1])) return '—';
+  const h = parts[0];
+  const m = parts[1];
   const period = h >= 12 ? 'PM' : 'AM';
   const hour12 = h % 12 === 0 ? 12 : h % 12;
   return `${hour12}:${String(m).padStart(2, '0')} ${period}`;

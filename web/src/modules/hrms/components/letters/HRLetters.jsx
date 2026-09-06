@@ -86,8 +86,10 @@ export default function HRLetters() {
 
   const letterBody = () => {
     if (!preview) return null;
-    const { template: t, person: p, values } = preview;
-    const salutation = p.kind === 'Employee' ? `Dear ${p.name.split(' ')[0]},` : `Dear ${p.name.replace(' (Candidate)', '').split(' ')[0]},`;
+    const pName = p.name || '';
+    const salutation = p.kind === 'Employee'
+      ? `Dear ${pName.split(' ')[0] || 'Team Member'},`
+      : `Dear ${pName.replace(' (Candidate)', '').split(' ')[0] || 'Candidate'},`;
     const bodies = {
       'LT-OFF': (
         <>
