@@ -58,6 +58,12 @@ function AppRoutes() {
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
   }, []);
 
+  // Exact-match the portal so sibling paths like /hrms-components-demo.html
+  // are not swallowed by the SPA shell.
+  if (location.pathname === '/hrms' || location.pathname.startsWith('/hrms/')) {
+    return <HrmsPortal />;
+  }
+
   if (loading) return <LoadingScreen />;
 
   if (!user) {
@@ -72,10 +78,6 @@ function AppRoutes() {
   const inChat = location.pathname.startsWith('/chat/');
 
   // ── Isolated HRMS Enterprise Portal Gateway ──
-  if (location.pathname.startsWith('/hrms')) {
-    return <HrmsPortal />;
-  }
-
   return (
     <div className="app-shell">
 

@@ -1,0 +1,358 @@
+import React, { useMemo, useState } from 'react';
+import HrmsIcon from '../common/HrmsIcon';
+import PayslipPrint from '../payroll/PayslipPrint';
+import {
+  ESS_EMPLOYEE_ID,
+  initialEmployees,
+  initialPayrollRecords,
+  initialPayrollComponents,
+  initialLeaveRequests,
+  initialLeaveTypes,
+  initialAttendanceRegister,
+  initialHolidays,
+  initialAnnouncements,
+  initialEmployeeDocuments,
+  initialHelpdeskTickets,
+  HELPDESK_CATEGORIES,
+} from '../../mockData';
+
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+const fmtDate = (d) =>
+  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+/**
+ * MODULE 8 — Employee Self-Service (ESS)
+ * The employee persona (Sameer Khan) can: view/edit permitted profile info,
+ * check attendance, apply for leave, view balances, download payslips,
+ * upload documents, view holidays, raise HR requests and read announcements.
+ */
+export default function EmployeeSelfService() {
+  const emp = initialEmployees.find((e) => e.employeeId === ESS_EMPLOYEE_ID);
+  const [profile, setProfile] = useState({
+    phone: emp ? emp.phone : '',
+    address: emp ? emp.address : '',
+    emergencyContact: emp && emp.emergencyContact ? emp.emergencyContact.phone : '',
+  });
+  const [editOpen, setEditOpen] = useState(false);
+  const [payslipOpen, setPayslipOpen] = useState(false);
+  const [ticketForm, setTicketForm] = useState({ category: HELPDESK_CATEGORIES[0], subject: '', detail: '' });
+  const [myTickets, setMyTickets] = useState(
+    initialHelpdeskTickets.filter((t) => t.employeeId === ESS_EMPLOYEE_ID),
+  );
+  const [docRows, setDocRows] = useState(
+    initialEmployeeDocuments.filter((d) => d.employeeId === ESS_EMPLOYEE_ID),
+  );
+
+  const myLeave = useMemo(
+    () => initialLeaveRequests.filter((r) => r.employeeId === ESS_EMPLOYEE_ID),
+    [],
+  );
+  const myAttendance = useMemo(
+    () => initialAttendanceRegister.filter((r) => r.employeeId === ESS_EMPLOYEE_ID),
+    [],
+  );
+  const myPayslip = useMemo(
+    () => initialPayrollRecords.find((r) => r.employeeId === ESS_EMPLOYEE_ID),
+    [],
+  );
+  const myBalance = emp ? emp.leaveBalance : { casual: 0, sick: 0, unpaid: 0 };
+
+  // Full leave-balance ledger across all 8 leave types. Legacy small balances
+  // (casual/sick/unpaid) seed the consumed days so this view always agrees
+  // with the "Casual Leave Left" KPI; approved applications deduct on top.
+  const leaveBalanceRows = useMemo(() => {
+    const legacy = emp ? emp.leaveBalance : {};
+    const quotaOf = (id) => {
+      const t = initialLeaveTypes.find((x) => x.id === id);
+      return t && t.quota != null ? t.quota : 0;
+    };
+    const seedUsed = {
+      CL: Math.max(0, quotaOf('CL') - (legacy.casual || 0)),
+      SL: Math.max(0, quotaOf('SL') - (legacy.sick || 0)),
+      LOP: legacy.unpaid || 0,
+    };
+    const approved = myLeave.filter((l) => l.status === 'Approved');
+    const pending = myLeave.filter((l) => l.status === 'Pending');
+    return initialLeaveTypes.map((t) => {
+      const used =
+        (seedUsed[t.id] || 0) +
+        approved.filter((l) => l.type === t.id).reduce((s, l) => s + l.days, 0);
+      const pendingDays =
+        pending.filter((l) => l.type === t.id).reduce((s, l) => s + l.days, 0);
+      const remaining = t.quota != null ? Math.max(0, t.quota - used) : null;
+      const pct = t.quota ? Math.min(100, Math.round((used / t.quota) * 100)) : 0;
+      return { ...t, used, pendingDays, remaining, pct };
+    });
+  }, [emp, myLeave]);
+
+  if (!emp) {
+    return <div className="hrms-banner-info">ESS persona not configured.</div>;
+  }
+
+  const submitTicket = (e) => {
+    e.preventDefault();
+    if (!ticketForm.subject) return;
+    setMyTickets((prev) => [
+      {
+        id: `HRQ-${prev.length + 10}`,
+        employeeId: ESS_EMPLOYEE_ID,
+        employeeName: emp.name,
+        category: ticketForm.category,
+        subject: ticketForm.subject,
+        detail: ticketForm.detail,
+        priority: 'Medium',
+        status: 'Open',
+        openedAt: new Date().toISOString().slice(0, 10),
+        assignedTo: null,
+        resolvedAt: null,
+        resolution: null,
+      },
+      ...prev,
+    ]);
+    setTicketForm({ category: ticketForm.category, subject: '', detail: '' });
+  };
+
+  const simulateUpload = () => {
+    setDocRows((prev) => [
+      {
+        id: `DOC-${prev.length + 20}`,
+        employeeId: ESS_EMPLOYEE_ID,
+        name: `Upload_${new Date().toISOString().slice(0, 10)}.pdf`,
+        category: 'Certificates',
+        uploadedAt: new Date().toISOString().slice(0, 10),
+        expiryDate: null,
+        access: 'HR + Employee',
+        sizeKb: 320,
+      },
+      ...prev,
+    ]);
+  };
+
+  return (
+    <div className="hrms-mod-grid">
+      {/* ── ESS header card: profile snapshot ── */}
+      <div className="hrms-card hrms-ess-head">
+        <img className="hrms-ess-avatar" src={emp.avatar} alt={emp.name} />
+        <div className="hrms-ess-id">
+          <h3 className="hrms-card-title">{emp.name}</h3>
+          <div className="hrms-ess-meta">
+            <code>{emp.employeeId}</code>
+            <span>{emp.designation}</span>
+            <span className="hrms-dept-pill">{emp.department}</span>
+            <span className={`hrms-badge ${emp.status === 'Active' ? 'badge-paid' : 'badge-draft'}`}>{emp.status}</span>
+          </div>
+          <div className="hrms-ess-contact">
+            <span><HrmsIcon name="mail" size={13} /> {emp.email}</span>
+            <span><HrmsIcon name="phone" size={13} /> {profile.phone}</span>
+            <span><HrmsIcon name="mapPin" size={13} /> {emp.workLocation}</span>
+          </div>
+        </div>
+        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setEditOpen(!editOpen)}>
+          {editOpen ? 'Close Editor' : 'Update Permitted Info'}
+        </button>
+      </div>
+
+      {/* ── Permitted profile editor ── */}
+      {editOpen && (
+        <div className="hrms-card hrms-span-2">
+          <h3 className="hrms-card-title"><HrmsIcon name="idCard" size={16} /> Update Permitted Information</h3>
+          <p className="hrms-card-desc">Only phone, address and emergency contact are self-editable. Name, salary and bank changes require HR.</p>
+          <div className="hrms-form-2col">
+            <label>Phone
+              <input type="text" className="hrms-cell-input" value={profile.phone}
+                onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
+            </label>
+            <label>Emergency Contact
+              <input type="text" className="hrms-cell-input" value={profile.emergencyContact}
+                onChange={(e) => setProfile({ ...profile, emergencyContact: e.target.value })} />
+            </label>
+          </div>
+          <label>Address
+            <input type="text" className="hrms-cell-input" value={profile.address}
+              onChange={(e) => setProfile({ ...profile, address: e.target.value })} />
+          </label>
+          <button type="button" className="hrms-btn-sm btn-pay hrms-submit-btn" onClick={() => setEditOpen(false)}>Save Changes</button>
+        </div>
+      )}
+
+      {/* ── Quick stats ── */}
+      <div className="hrms-kpi-card">
+        <span className="hrms-kpi-label">Casual Leave Left</span>
+        <span className="hrms-kpi-val">{myBalance.casual}</span>
+        <span className="hrms-kpi-sub">Sick {myBalance.sick} · LOP {myBalance.unpaid}</span>
+      </div>
+      <div className="hrms-kpi-card">
+        <span className="hrms-kpi-label">My Payslip (Aug 2026)</span>
+        <span className="hrms-kpi-val hrms-kpi-money">
+          {myPayslip ? inr(myPayslip.baseSalary + myPayslip.customBonus + myPayslip.customIncentive - myPayslip.lopDeduction - myPayslip.otherDeduction) : '—'}
+        </span>
+        <button type="button" className="hrms-btn-sm btn-print hrms-kpi-action" onClick={() => setPayslipOpen(true)}>
+          <HrmsIcon name="downloadIn" size={13} /> Download Payslip
+        </button>
+      </div>
+      <div className="hrms-kpi-card">
+        <span className="hrms-kpi-label">Open HR Requests</span>
+        <span className="hrms-kpi-val">{myTickets.filter((t) => t.status !== 'Resolved').length}</span>
+        <span className="hrms-kpi-sub">{myTickets.length} lifetime</span>
+      </div>
+
+      {/* ── My leave balance (all 8 types) ── */}
+      <div className="hrms-card hrms-span-2">
+        <h3 className="hrms-card-title">
+          <HrmsIcon name="wallet" size={16} /> My Leave Balance — All Types
+          <span className="hrms-count-chip">Cycle 2026</span>
+        </h3>
+        <p className="hrms-card-desc">
+          Quota, consumed and remaining for every leave type. Approved
+          applications deduct here automatically; Loss of Pay and Compensatory
+          Off have no annual cap.
+        </p>
+        <div className="hrms-ess-balance-grid">
+          {leaveBalanceRows.map((t) => (
+            <div key={t.id} className="hrms-ess-balance-card" style={{ borderLeftColor: t.color }}>
+              <div className="hrms-ess-balance-head">
+                <span className="hrms-ess-balance-name">{t.name}</span>
+                <span className="hrms-ess-balance-left" style={{ color: t.color }}>
+                  {t.remaining != null ? `${t.remaining} left` : t.paid ? 'As earned' : 'No cap'}
+                </span>
+              </div>
+              <div className="hrms-progress-bar hrms-progress-thin">
+                <div className="hrms-progress-fill" style={{ width: `${t.pct}%`, background: t.color }} />
+              </div>
+              <div className="hrms-ess-balance-meta">
+                <span>{t.used} used</span>
+                {t.pendingDays > 0 && (
+                  <span className="hrms-ess-balance-pending">{t.pendingDays} pending</span>
+                )}
+                <span>{t.quota != null ? `of ${t.quota} / yr` : t.paid ? 'paid' : 'unpaid'}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── My attendance ── */}
+      <div className="hrms-card">
+        <h3 className="hrms-card-title"><HrmsIcon name="clock" size={16} /> My Recent Attendance</h3>
+        <div className="hrms-table-container hrms-table-flush">
+          <table className="hrms-table">
+            <thead><tr><th>Date</th><th>In</th><th>Out</th><th>Status</th></tr></thead>
+            <tbody>
+              {myAttendance.map((a) => (
+                <tr key={a.id}>
+                  <td>{fmtDate(a.date)}</td>
+                  <td>{a.inTime || '—'}</td>
+                  <td>{a.outTime || '—'}</td>
+                  <td><span className={`hrms-badge ${a.status === 'Present' ? 'badge-paid' : a.status === 'Late' ? 'badge-draft' : 'badge-danger'}`}>{a.status}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* ── My leave ── */}
+      <div className="hrms-card">
+        <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> My Leave</h3>
+        <div className="hrms-holiday-list">
+          {myLeave.map((l) => (
+            <div key={l.id} className="hrms-holiday-row">
+              <span className="hrms-holiday-date">{fmtDate(l.fromDate)}</span>
+              <span>{l.type} · {l.days}d</span>
+              <span className={`hrms-badge ${l.status === 'Approved' ? 'badge-paid' : l.status === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{l.status}</span>
+            </div>
+          ))}
+          {myLeave.length === 0 && <div className="hrms-kanban-empty">No leave applications yet</div>}
+        </div>
+      </div>
+
+      {/* ── My documents ── */}
+      <div className="hrms-card">
+        <h3 className="hrms-card-title">
+          <HrmsIcon name="folder" size={16} /> My Documents
+          <button type="button" className="hrms-btn-sm btn-pay" onClick={simulateUpload}>
+            <HrmsIcon name="downloadIn" size={12} /> Upload
+          </button>
+        </h3>
+        <div className="hrms-holiday-list">
+          {docRows.map((d) => (
+            <div key={d.id} className="hrms-holiday-row">
+              <HrmsIcon name="fileText" size={14} />
+              <span className="hrms-doc-name">{d.name}</span>
+              <span className="hrms-badge badge-draft">{d.category}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Raise HR request ── */}
+      <div className="hrms-card">
+        <h3 className="hrms-card-title"><HrmsIcon name="messageCircle" size={16} /> Raise HR Request</h3>
+        <form className="hrms-apply-form" onSubmit={submitTicket}>
+          <label>Category
+            <select className="hrms-stage-select" value={ticketForm.category}
+              onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value })}>
+              {HELPDESK_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </label>
+          <label>Subject
+            <input type="text" className="hrms-cell-input" value={ticketForm.subject}
+              onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })} />
+          </label>
+          <label>Details
+            <input type="text" className="hrms-cell-input" value={ticketForm.detail}
+              onChange={(e) => setTicketForm({ ...ticketForm, detail: e.target.value })} />
+          </label>
+          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Submit Request</button>
+        </form>
+        <div className="hrms-holiday-list hrms-mt">
+          {myTickets.map((t) => (
+            <div key={t.id} className="hrms-holiday-row">
+              <span className="hrms-badge badge-draft">{t.category}</span>
+              <span className="hrms-doc-name">{t.subject}</span>
+              <span className={`hrms-badge ${t.status === 'Resolved' ? 'badge-paid' : 'badge-draft'}`}>{t.status}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Holidays ── */}
+      <div className="hrms-card">
+        <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Holiday Calendar</h3>
+        <div className="hrms-holiday-list">
+          {initialHolidays.map((h) => (
+            <div key={h.id} className="hrms-holiday-row">
+              <span className="hrms-holiday-date">{fmtDate(h.date)}</span>
+              <span>{h.name}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Announcements ── */}
+      <div className="hrms-card">
+        <h3 className="hrms-card-title"><HrmsIcon name="clipboard" size={16} /> Announcements</h3>
+        <div className="hrms-announce-list">
+          {initialAnnouncements.map((a) => (
+            <div key={a.id} className={`hrms-announce-row ${a.pinned ? 'pinned' : ''}`}>
+              <div className="hrms-announce-title">
+                {a.pinned && <span className="hrms-badge badge-draft">Pinned</span>}
+                {a.title}
+              </div>
+              <p>{a.body}</p>
+              <small>{a.author} · {fmtDate(a.date)}</small>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Payslip modal (File 5 component reused for ESS download) */}
+      {payslipOpen && myPayslip && (
+        <PayslipPrint
+          payslipData={{ ...myPayslip, netPay: myPayslip.baseSalary + myPayslip.customBonus + myPayslip.customIncentive - myPayslip.lopDeduction - myPayslip.otherDeduction }}
+          onClose={() => setPayslipOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { fileURLToPath } from 'node:url';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -58,6 +59,9 @@ export default defineConfig(({ mode }) => {
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Serve real files instead of the SPA shell for the standalone
+        // component-gallery page (it has its own HTML entry).
+        navigateFallbackDenylist: [/^\/hrms-components-demo/],
         // Pull Firebase messaging code into the single active SW so background
         // notifications work even when the app is killed / closed.
         importScripts: ['/firebase-messaging-sw.js'],
@@ -82,12 +86,24 @@ export default defineConfig(({ mode }) => {
   ],
   server: {
     port: 3000,
+    strictPort: true,
+  },
+  // `vite preview` must serve on the same fixed port as dev.
+  preview: {
+    port: 3000,
+    strictPort: true,
   },
   build: {
     outDir: 'dist',
     sourcemap: false,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
+      // Multi-page: hrms-components-demo.html is a standalone component
+      // gallery entry served at /hrms-components-demo.html.
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        hrmsDemo: fileURLToPath(new URL('./hrms-components-demo.html', import.meta.url)),
+      },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
