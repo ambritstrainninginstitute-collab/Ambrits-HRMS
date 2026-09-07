@@ -57,6 +57,7 @@ export default function HRReports({
   employees = initialEmployees,
   attendanceRegister = initialAttendanceRegister,
   payroll = initialPayrollRecords,
+  candidates = initialCandidates,
 }) {
   const activeEmployees = useMemo(
     () => (employees && employees.length > 0 ? employees : initialEmployees).filter((e) => e.status !== 'Relieved'),
@@ -259,7 +260,7 @@ export default function HRReports({
   const joiners = initialJoinersExitLog.filter((m) => m.type === 'Joiner');
   const exits = initialJoinersExitLog.filter((m) => m.type === 'Exit' || m.type === 'Resignation');
   const turnoverPct = ((exits.length / (activeEmployees.length + exits.length)) * 100).toFixed(1);
-  const hired = initialCandidates.filter((c) => c.status === 'Hired').length;
+  const hired = candidates.filter((c) => c.status === 'Hired').length;
 
   const statusRows = ['Active', 'Probation', 'Confirmed', 'Notice Period', 'Relieved'].map((s) => ({
     status: s,
@@ -314,7 +315,7 @@ export default function HRReports({
         </div>
         <div className="hrms-kpi-card">
           <span className="hrms-kpi-label">Recruitment Funnel</span>
-          <span className="hrms-kpi-val">{initialCandidates.length}</span>
+          <span className="hrms-kpi-val">{candidates.length}</span>
           <span className="hrms-kpi-sub">
             {initialOpenPositions.length} open roles · {hired} hired
           </span>

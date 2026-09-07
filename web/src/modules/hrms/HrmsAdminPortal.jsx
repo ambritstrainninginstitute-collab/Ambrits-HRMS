@@ -118,7 +118,7 @@ export default function HrmsPortal() {
   });
   const [payroll, setPayroll] = useState(initialPayrollRecords);
   const [candidates, setCandidates] = useState(initialCandidates);
-  const [assets] = useState(initialAssets);
+  const [assets, setAssets] = useState(initialAssets);
   const [attendance] = useState(initialAttendanceToday);
   const [approvals] = useState(initialApprovals);
   const [openPositions] = useState(initialOpenPositions);
@@ -161,6 +161,20 @@ export default function HrmsPortal() {
         setPayroll(livePayroll);
       }
     }).catch(e => console.warn('[HrmsAdminPortal] Live payroll read:', e));
+
+    // Live candidates from hrms_candidates (read-only) — falls back to mock if empty
+    db.getCandidates().then((liveCandidates) => {
+      if (active && liveCandidates && liveCandidates.length > 0) {
+        setCandidates(liveCandidates);
+      }
+    }).catch(e => console.warn('[HrmsAdminPortal] Live candidates read:', e));
+
+    // Live assets from hrms_assets (read-only) — falls back to mock if empty
+    db.getAssets().then((liveAssets) => {
+      if (active && liveAssets && liveAssets.length > 0) {
+        setAssets(liveAssets);
+      }
+    }).catch(e => console.warn('[HrmsAdminPortal] Live assets read:', e));
 
     return () => {
       active = false;
@@ -979,6 +993,7 @@ export default function HrmsPortal() {
               employees={employees}
               attendanceRegister={attendanceRegister}
               payroll={payroll}
+              candidates={candidates}
             />
           </div>
         )}
