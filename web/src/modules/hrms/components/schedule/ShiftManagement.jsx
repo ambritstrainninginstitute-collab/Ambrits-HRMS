@@ -211,19 +211,16 @@ export default function ShiftManagement({ employees = [] }) {
           <div className="hrms-inline-assign">
             <select
               className="hrms-stage-select"
-              defaultValue=""
-              onChange={(e) => {
-                const shiftSel = document.getElementById('assign-shift');
-                handleAssign(e.target.value, shiftSel ? shiftSel.value : null);
-                e.target.value = '';
-              }}
+              disabled
+              style={{ opacity: 0.6, cursor: 'not-allowed' }}
+              title="Shift assignment locked in read-only testing mode"
             >
-              <option value="">Assign employee…</option>
+              <option value="">Assign employee (Locked)…</option>
               {unassigned.map((e) => (
                 <option key={e.id} value={e.id}>{e.name}</option>
               ))}
             </select>
-            <select className="hrms-stage-select" id="assign-shift" defaultValue="SHF-01">
+            <select className="hrms-stage-select" id="assign-shift" defaultValue="SHF-01" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }}>
               {shifts.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -250,8 +247,8 @@ export default function ShiftManagement({ employees = [] }) {
               </div>
               {s.status === 'Pending' ? (
                 <div className="hrms-swap-actions">
-                  <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setPendingDecision({ id: s.id, decision: 'Approved' })}>Approve</button>
-                  <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setPendingDecision({ id: s.id, decision: 'Rejected' })}>Reject</button>
+                  <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Approvals locked in read-only testing mode">Approve (Locked)</button>
+                  <button type="button" className="hrms-btn-sm btn-undo" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Rejections locked in read-only testing mode">Reject (Locked)</button>
                 </div>
               ) : (
                 <span className={`hrms-badge ${s.status === 'Approved' ? 'badge-paid' : 'badge-danger'}`}>

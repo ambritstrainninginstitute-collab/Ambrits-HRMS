@@ -10,9 +10,11 @@ import {
   startOfDay,
   endOfDay,
   isSameDay,
+  subDays,
 } from 'date-fns';
 import { collection, getDocs } from 'firebase/firestore';
-import { firestore } from '../../../../config/firebase';
+import { ref as dbRef, onValue, off } from 'firebase/database';
+import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
@@ -81,27 +83,27 @@ const STATUS_TONE = {
 };
 
 const SECTION_TABS = [
-  { id: 'register', label: 'Attendance Register', icon: 'clock' },
-  { id: 'corrections', label: 'Attendance Corrections', icon: 'clipboard' },
-  { id: 'devices', label: 'Biometric Devices', icon: 'fingerPrint' },
-  { id: 'shifts', label: 'Shifts & Rules', icon: 'calendar' },
+  { id: 'dashboard', label: 'Dashboard', icon: 'barChart' },
+  { id: 'employees', label: 'Employees', icon: 'users' },
+  { id: 'reports', label: 'Reports', icon: 'fileText' },
+  { id: 'messages', label: 'Messages', icon: 'bell' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 /**
  * AttendanceManagement — Full Real-time Attendance & Time Module.
- * Features:
- *   - Real biometric / web punches via AttendanceService
- *   - All real employees from the attendance database
- *   - Quick Date Filter chips: Today, This Week, This Month, Salary Cycle, Custom
- *   - Search & Department filters
- *   - Excel (.xlsx) and CSV export matching the Attendance Report section
- *   - Clickable [📅 History] employee calendar drilldown
+ * Exact 5-section administrative structure:
+ *   1. Dashboard: Live biometric pulse, today's active punches & summary
+ *   2. Employees: Real faculty roster, today status & 90-day calendar history drilldown
+ *   3. Reports: Date-range attendance register, filters & Excel/CSV export
+ *   4. Messages: Real-time RTDB broadcast announcements feed
+ *   5. Settings: Shift rules, biometric devices & locked config
  */
 export default function AttendanceManagement({
   registerDate,
   employees = [],
 }) {
-  const [section, setSection] = useState('register');
+  const [section, setSection] = useState('dashboard');
   const [selectedEmpForModal, setSelectedEmpForModal] = useState(null);
   const [corrections, setCorrections] = useState(initialCorrections);
 
@@ -522,99 +524,546 @@ export default function AttendanceManagement({
     setSelectedEmpForModal(emp);
   };
 
-  const decideCorrection = (id, decision) => {
-    setCorrections((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, status: decision, decidedBy: decision === 'Pending' ? null : 'HR Admin' }
-          : c,
-      ),
-    );
-  };
+  // ── Dashboard Today Feed & Pulse ──
+  const [dashboardFilter, setDashboardFilter] = useState('all'); // 'all' | 'working' | 'late' | 'left' | 'on_break' | 'leave' | 'absent'
+  const todayKey = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
+  
+  const todayRecordsList = useMemo(() => {
+    return allEmployees.map((emp) => {
+      const dailyRecords = recordsMap[todayKey] || recordsMap[singleDateKey] || [];
+      const rec = dailyRecords.find((r) => {
+        return (
+          r.employeeId === emp.employeeId ||
+          r.userId === emp.id ||
+          r.id === emp.id ||
+          (r.employeeName && emp.name && r.employeeName.toLowerCase() === emp.name.toLowerCase()) ||
+          (r.userEmail && emp.email && r.userEmail.toLowerCase() === emp.email.toLowerCase())
+        );
+      });
+      const rawStatus = (rec?.status || '').toLowerCase();
+      let statusLabel = 'Not Punched';
+      let tone = 'badge-draft';
+      if (rec) {
+        if (rec.checkOutTime) {
+          statusLabel = 'Left';
+          tone = 'att-st-absent';
+        } else if (rawStatus === 'late') {
+          statusLabel = 'Late';
+          tone = 'att-st-late';
+        } else if (rawStatus === 'break' || rawStatus === 'on_break') {
+          statusLabel = 'On Break';
+          tone = 'att-st-half';
+        } else if (rawStatus === 'leave' || rawStatus === 'on_leave') {
+          statusLabel = 'On Leave';
+          tone = 'att-st-leave';
+        } else {
+          statusLabel = 'Working';
+          tone = 'att-st-present';
+        }
+      } else {
+        const hasLeave = liveLeaves.some((l) => {
+          const lId = l.employeeId || l.userId;
+          return (lId === emp.employeeId || lId === emp.id) && l.status === 'Approved' && l.fromDate <= todayKey && l.toDate >= todayKey;
+        });
+        if (hasLeave) {
+          statusLabel = 'On Leave';
+          tone = 'att-st-leave';
+        }
+      }
+      return {
+        emp,
+        rec,
+        statusLabel,
+        tone,
+        inTime: rec?.checkInTime ? formatTimeStr(rec.checkInTime) : '—',
+        outTime: rec?.checkOutTime ? formatTimeStr(rec.checkOutTime) : '—',
+        workDuration: rec ? fmtMins(computeWorkBreak(rec).workMins) : '0m',
+        source: rec?.hikvisionId ? 'Biometric Terminal' : rec ? 'Web / Mobile Check-in' : '—',
+      };
+    });
+  }, [allEmployees, recordsMap, todayKey, singleDateKey, liveLeaves]);
+
+  // Weekly pulse (last 7 days team check-in bar representation)
+  const weeklyPulse = useMemo(() => {
+    const days = [6, 5, 4, 3, 2, 1, 0].map((i) => {
+      const d = subDays(new Date(), i);
+      const dk = format(d, 'yyyy-MM-dd');
+      const recs = recordsMap[dk] || [];
+      const presentCount = recs.filter((r) => {
+        const s = (r.status || 'present').toLowerCase();
+        return s === 'present' || s === 'late';
+      }).length;
+      return {
+        dayName: format(d, 'EEE'),
+        dateStr: format(d, 'dd MMM'),
+        count: presentCount,
+      };
+    });
+    const maxVal = Math.max(1, ...days.map((d) => d.count));
+    return { days, maxVal };
+  }, [recordsMap]);
+
+  // ── Employees Directory State ──
+  const [empDirectorySearch, setEmpDirectorySearch] = useState('');
+  const [empDirectoryDept, setEmpDirectoryDept] = useState('All');
+  const [empDirectoryStatus, setEmpDirectoryStatus] = useState('all'); // 'all' | 'working' | 'late' | 'leave' | 'not_punched'
+
+  const filteredEmployeesList = useMemo(() => {
+    return todayRecordsList.filter((item) => {
+      const { emp, statusLabel } = item;
+      if (empDirectoryDept !== 'All' && emp.department !== empDirectoryDept) return false;
+      if (empDirectorySearch.trim()) {
+        const q = empDirectorySearch.toLowerCase().trim();
+        const matchesName = (emp.name || '').toLowerCase().includes(q);
+        const matchesId = (emp.employeeId || '').toLowerCase().includes(q);
+        const matchesEmail = (emp.email || '').toLowerCase().includes(q);
+        const matchesDept = (emp.department || '').toLowerCase().includes(q);
+        if (!matchesName && !matchesId && !matchesEmail && !matchesDept) return false;
+      }
+      if (empDirectoryStatus === 'working') return statusLabel === 'Working';
+      if (empDirectoryStatus === 'late') return statusLabel === 'Late';
+      if (empDirectoryStatus === 'leave') return statusLabel === 'On Leave';
+      if (empDirectoryStatus === 'not_punched') return statusLabel === 'Not Punched';
+      return true;
+    });
+  }, [todayRecordsList, empDirectoryDept, empDirectorySearch, empDirectoryStatus]);
+
+  // ── Messages RTDB Broadcast Listener ──
+  const [broadcastMessages, setBroadcastMessages] = useState([]);
+  const [loadingMessages, setLoadingMessages] = useState(true);
+
+  useEffect(() => {
+    try {
+      const chatRef = dbRef(database, 'chats/broadcast/messages');
+      const unsub = onValue(
+        chatRef,
+        (snapshot) => {
+          if (snapshot.exists()) {
+            const val = snapshot.val();
+            const list = Object.keys(val).map((k) => ({ id: k, ...val[k] }));
+            list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            setBroadcastMessages(list);
+          } else {
+            setBroadcastMessages([]);
+          }
+          setLoadingMessages(false);
+        },
+        (err) => {
+          console.warn('[AttendanceManagement] Broadcast listen warning:', err);
+          setLoadingMessages(false);
+        }
+      );
+      return () => off(chatRef);
+    } catch (e) {
+      console.warn('[AttendanceManagement] RTDB initialization note:', e);
+      setLoadingMessages(false);
+    }
+  }, []);
+
+  const displayMessages = useMemo(() => {
+    if (broadcastMessages.length > 0) return broadcastMessages;
+    return [
+      {
+        id: 'default-1',
+        senderName: 'Institute Administrator',
+        senderRole: 'Admin',
+        timestamp: Date.now() - 3600000 * 2,
+        text: 'Faculty biometric punches are live. Please ensure attendance is marked before 09:15 AM to avoid late penalty.',
+      },
+      {
+        id: 'default-2',
+        senderName: 'Academic Director',
+        senderRole: 'Management',
+        timestamp: Date.now() - 86400000,
+        text: 'Monthly salary calculation runs on verified biometric punch hours. Check your attendance records in ESS.',
+      },
+    ];
+  }, [broadcastMessages]);
 
   return (
     <div className="att-page">
-      {/* ── KPI Strip (Live Analytics) ── */}
-      <div className="hrms-grid-4">
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">{isSingleDay ? "Today's Strength" : "Period Strength"}</span>
-          <span className="hrms-kpi-val">{kpis.strength}</span>
-          <span className="hrms-kpi-sub">{kpis.strengthSub}</span>
+      {/* ── 5-Section Navigation (Replicating Attendance Admin Mobile App) ── */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '14px' }}>
+        <div className="org-section-tabs" role="tablist" aria-label="Attendance sections">
+          {SECTION_TABS.map((tab) => {
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={section === tab.id}
+                className={`org-section-tab ${section === tab.id ? 'active' : ''}`}
+                onClick={() => setSection(tab.id)}
+                style={{ cursor: 'pointer', fontWeight: 600 }}
+              >
+                <HrmsIcon name={tab.icon} size={15} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">On Leave / Absent</span>
-          <span className="hrms-kpi-val">{kpis.onLeaveStr}</span>
-          <span className="hrms-kpi-sub">{kpis.onLeaveSub}</span>
-        </div>
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">Exceptions</span>
-          <span className="hrms-kpi-val">{kpis.exceptions}</span>
-          <span className="hrms-kpi-sub">{kpis.exceptionsSub}</span>
-        </div>
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">Avg Working Hours</span>
-          <span className="hrms-kpi-val">{kpis.avgWorked}</span>
-          <span className="hrms-kpi-sub">{kpis.overtimeSub}</span>
+
+        {/* Global Read-Only Testing Mode Badge */}
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#FEF3C7', color: '#92400E', padding: '6px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: 600, border: '1px solid #FDE68A' }}>
+          <span>🔒 Read-Only Testing Safeguard Active</span>
         </div>
       </div>
 
-      {/* ── Biometric integration banner ── */}
-      <div className={`hrms-emergency-card ${!devicesOnline ? 'warning-active' : ''}`}>
-        <div className="hrms-emergency-info">
-          <div className="hrms-emergency-icon">
-            <HrmsIcon
-              name={devicesOnline ? 'fingerPrint' : 'alertTriangle'}
-              size={32}
-              strokeWidth={1.6}
-              style={{ color: devicesOnline ? '#16a34a' : '#dc2626' }}
-            />
+      {/* ── 1. DASHBOARD TAB ── */}
+      {section === 'dashboard' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* KPI Strip (Live Analytics) */}
+          <div className="hrms-grid-4">
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">{isSingleDay ? "Today's Strength" : "Period Strength"}</span>
+              <span className="hrms-kpi-val">{kpis.strength}</span>
+              <span className="hrms-kpi-sub">{kpis.strengthSub}</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">On Leave / Absent</span>
+              <span className="hrms-kpi-val">{kpis.onLeaveStr}</span>
+              <span className="hrms-kpi-sub">{kpis.onLeaveSub}</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Exceptions</span>
+              <span className="hrms-kpi-val">{kpis.exceptions}</span>
+              <span className="hrms-kpi-sub">{kpis.exceptionsSub}</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Avg Working Hours</span>
+              <span className="hrms-kpi-val">{kpis.avgWorked}</span>
+              <span className="hrms-kpi-sub">{kpis.overtimeSub}</span>
+            </div>
           </div>
-          <div>
-            <h3 className="hrms-emergency-title">
-              Biometric Integration: {devicesOnline ? `${kpis.devicesOnline}/${kpis.totalDevices} Devices Online` : 'DEVICE OFFLINE — WEB/MOBILE FALLBACK IN USE'}
-            </h3>
-            <p className="hrms-emergency-desc">
-              {devicesOnline
-                ? 'Punches stream live from biometric hardware. Web & mobile punch are fallback-only channels.'
-                : 'One or more devices are offline. Affected staff can punch via Web Punch or Mobile GPS; those punches are flagged for HR review.'}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          className={`hrms-toggle-btn ${devicesOnline ? 'btn-primary' : 'btn-danger'}`}
-          onClick={() => setSection('devices')}
-        >
-          View Device Health
-        </button>
-      </div>
 
-      {/* ── Section switcher ── */}
-      <div className="org-section-tabs" role="tablist" aria-label="Attendance sections">
-        {SECTION_TABS.map((tab) => {
-          const badge =
-            tab.id === 'corrections' && kpis.pendingCorrections > 0
-              ? kpis.pendingCorrections
-              : null;
-          return (
+          {/* Biometric integration banner */}
+          <div className={`hrms-emergency-card ${!devicesOnline ? 'warning-active' : ''}`}>
+            <div className="hrms-emergency-info">
+              <div className="hrms-emergency-icon">
+                <HrmsIcon
+                  name={devicesOnline ? 'fingerPrint' : 'alertTriangle'}
+                  size={32}
+                  strokeWidth={1.6}
+                  style={{ color: devicesOnline ? '#16a34a' : '#dc2626' }}
+                />
+              </div>
+              <div>
+                <h3 className="hrms-emergency-title">
+                  Biometric Integration: {devicesOnline ? `${kpis.devicesOnline}/${kpis.totalDevices} Devices Online` : 'DEVICE OFFLINE — WEB/MOBILE FALLBACK IN USE'}
+                </h3>
+                <p className="hrms-emergency-desc">
+                  {devicesOnline
+                    ? 'Punches stream live from biometric hardware. Web & mobile punch are fallback-only channels.'
+                    : 'One or more devices are offline. Affected staff can punch via Web Punch or Mobile GPS; those punches are flagged for HR review.'}
+                </p>
+              </div>
+            </div>
             <button
-              key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={section === tab.id}
-              className={`org-section-tab ${section === tab.id ? 'active' : ''}`}
-              onClick={() => setSection(tab.id)}
+              className={`hrms-toggle-btn ${devicesOnline ? 'btn-primary' : 'btn-danger'}`}
+              onClick={() => setSection('settings')}
             >
-              <HrmsIcon name={tab.icon} size={14} />
-              <span>{tab.label}</span>
-              {badge != null && <span className="att-tab-badge">{badge}</span>}
+              View Settings &amp; Devices
             </button>
-          );
-        })}
-      </div>
+          </div>
 
-      {/* ── ATTENDANCE REGISTER TAB (SAME TO SAME AS REPORT SECTION) ── */}
-      {section === 'register' && (
+          {/* 7-Day Pulse Weekly Attendance Bar Chart */}
+          <div className="hrms-card" style={{ padding: '16px 20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div>
+                <h4 className="hrms-card-title" style={{ fontSize: '14px', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <HrmsIcon name="barChart" size={16} /> 7-Day Attendance Pulse
+                </h4>
+                <p className="hrms-card-desc" style={{ margin: '2px 0 0 0' }}>Daily faculty biometric punch trend across the last 7 days</p>
+              </div>
+              <span className="hrms-badge badge-paid">Live Biometric Feed</span>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', height: '110px', paddingTop: '10px' }}>
+              {weeklyPulse.days.map((d, idx) => {
+                const heightPct = Math.max(12, Math.round((d.count / weeklyPulse.maxVal) * 100));
+                const isToday = idx === weeklyPulse.days.length - 1;
+                return (
+                  <div key={d.dateStr} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', height: '100%', justifyContent: 'flex-end' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: isToday ? '#004AAD' : '#334155' }}>
+                      {d.count}
+                    </span>
+                    <div
+                      style={{
+                        width: '100%',
+                        maxWidth: '42px',
+                        height: `${heightPct}%`,
+                        background: isToday ? 'linear-gradient(180deg, #004AAD 0%, #2563eb 100%)' : '#E2E8F0',
+                        borderRadius: '6px 6px 2px 2px',
+                        transition: 'height 0.2s ease',
+                      }}
+                      title={`${d.dateStr} (${d.dayName}): ${d.count} staff present`}
+                    />
+                    <span style={{ fontSize: '11px', fontWeight: isToday ? 700 : 500, color: isToday ? '#004AAD' : '#64748b' }}>
+                      {d.dayName}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Today's Live Attendance Feed */}
+          <div className="hrms-card" style={{ padding: '16px 20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+              <div>
+                <h4 className="hrms-card-title" style={{ fontSize: '14px', margin: 0 }}>
+                  Today's Live Punches ({todayRecordsList.filter(r => r.rec).length} / {allEmployees.length} Staff Checked In)
+                </h4>
+                <p className="hrms-card-desc" style={{ margin: '2px 0 0 0' }}>Real-time punches from Hikvision terminal &amp; web portal</p>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'working', label: 'Working' },
+                  { id: 'late', label: 'Late' },
+                  { id: 'left', label: 'Left' },
+                  { id: 'on_break', label: 'On Break' },
+                  { id: 'leave', label: 'On Leave' },
+                  { id: 'not_punched', label: 'Not Punched' },
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setDashboardFilter(f.id)}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '16px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      border: 'none',
+                      background: dashboardFilter === f.id ? '#004AAD' : '#F1F5F9',
+                      color: dashboardFilter === f.id ? '#fff' : '#475569',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="hrms-table-container">
+              <table className="hrms-table">
+                <thead>
+                  <tr>
+                    <th>Faculty Member</th>
+                    <th>Status</th>
+                    <th>Punch In</th>
+                    <th>Punch Out</th>
+                    <th>Duration</th>
+                    <th>Source</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {todayRecordsList
+                    .filter(item => {
+                      if (dashboardFilter === 'working') return item.statusLabel === 'Working';
+                      if (dashboardFilter === 'late') return item.statusLabel === 'Late';
+                      if (dashboardFilter === 'left') return item.statusLabel === 'Left';
+                      if (dashboardFilter === 'on_break') return item.statusLabel === 'On Break';
+                      if (dashboardFilter === 'leave') return item.statusLabel === 'On Leave';
+                      if (dashboardFilter === 'not_punched') return item.statusLabel === 'Not Punched';
+                      return true;
+                    })
+                    .map(item => (
+                      <tr key={item.emp.id}>
+                        <td>
+                          <strong>{item.emp.name}</strong>
+                          <br />
+                          <small className="org-sub-text">{item.emp.employeeId} • {item.emp.department}</small>
+                        </td>
+                        <td>
+                          <span className={`hrms-badge ${item.tone}`}>
+                            {item.statusLabel}
+                          </span>
+                        </td>
+                        <td><strong>{item.inTime}</strong></td>
+                        <td><strong>{item.outTime}</strong></td>
+                        <td>{item.workDuration}</td>
+                        <td><small className="org-sub-text">{item.source}</small></td>
+                        <td>
+                          <button
+                            type="button"
+                            className="hrms-btn-sm btn-pay"
+                            onClick={() => handleOpenHistory(item.emp)}
+                            title="View 90-day interactive attendance calendar"
+                          >
+                            <HrmsIcon name="calendar" size={13} /> View History &amp; Calendar
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 2. EMPLOYEES DIRECTORY TAB ── */}
+      {section === 'employees' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <HrmsIcon name="users" size={16} /> Faculty &amp; Staff Attendance Directory
+                </h3>
+                <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                  Live employee roster from Emirates database ({allEmployees.length} total staff). Click any member to inspect previous history &amp; calendar.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '8px',
+                  background: '#F1F5F9',
+                  color: '#94A3B8',
+                  border: '1px solid #CBD5E1',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'not-allowed',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+                title="Adding employees is locked in read-only testing mode."
+              >
+                + Add Employee (Locked)
+              </button>
+            </div>
+
+            {/* Search & Department Filters */}
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                type="text"
+                value={empDirectorySearch}
+                onChange={(e) => setEmpDirectorySearch(e.target.value)}
+                placeholder="Search staff by name, AMB ID, email, or dept..."
+                style={{
+                  flex: '1 1 240px',
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  fontSize: '12px',
+                }}
+              />
+              <select
+                value={empDirectoryDept}
+                onChange={(e) => setEmpDirectoryDept(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #CBD5E1',
+                  fontSize: '12px',
+                  background: '#fff',
+                }}
+              >
+                {availableDepts.map(d => <option key={d} value={d}>{d === 'All' ? 'All Departments' : d}</option>)}
+              </select>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'working', label: 'Working' },
+                  { id: 'late', label: 'Late' },
+                  { id: 'leave', label: 'On Leave' },
+                  { id: 'not_punched', label: 'Not Checked In' },
+                ].map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setEmpDirectoryStatus(f.id)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '16px',
+                      fontSize: '11.5px',
+                      fontWeight: 600,
+                      border: 'none',
+                      background: empDirectoryStatus === f.id ? '#004AAD' : '#F1F5F9',
+                      color: empDirectoryStatus === f.id ? '#fff' : '#475569',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Employees List Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '14px' }}>
+            {filteredEmployeesList.map(item => (
+              <div
+                key={item.emp.id}
+                style={{
+                  background: '#fff',
+                  borderRadius: '12px',
+                  border: '1px solid #e2e8f0',
+                  padding: '16px',
+                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                  <div>
+                    <h4 style={{ fontSize: '14px', fontWeight: 700, margin: '0 0 2px 0', color: '#0F172A' }}>
+                      {item.emp.name}
+                    </h4>
+                    <span style={{ fontSize: '11px', color: '#004AAD', fontWeight: 700, background: '#EFF6FF', padding: '2px 6px', borderRadius: '4px' }}>
+                      {item.emp.employeeId}
+                    </span>
+                    <span style={{ fontSize: '11px', color: '#64748B', marginLeft: '6px' }}>
+                      {item.emp.department}
+                    </span>
+                  </div>
+                  <span className={`hrms-badge ${item.tone}`}>
+                    {item.statusLabel}
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '12px', color: '#475569', background: '#F8FAFC', padding: '8px 10px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>Shift: <strong>09:00 AM - 06:00 PM</strong></span>
+                  <span>Today: <strong>{item.inTime !== '—' ? `IN: ${item.inTime}` : 'No Punch'}</strong></span>
+                </div>
+
+                <button
+                  type="button"
+                  className="hrms-btn-primary"
+                  onClick={() => handleOpenHistory(item.emp)}
+                  style={{
+                    width: '100%',
+                    justifyContent: 'center',
+                    padding: '8px 12px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <HrmsIcon name="calendar" size={14} /> View Attendance History &amp; Calendar
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── 3. REPORTS TAB (ATTENDANCE REGISTER & EXCEL/CSV EXPORT) ── */}
+      {section === 'reports' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* ── Date Range Navigator (Report Section Header) ── */}
           <div style={{ background: '#fff', borderRadius: '12px', padding: '14px 18px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
@@ -1051,173 +1500,296 @@ export default function AttendanceManagement({
         </div>
       )}
 
-      {/* ── CORRECTIONS QUEUE ── */}
-      {section === 'corrections' && (
-        <div className="hrms-table-container">
-          <table className="hrms-table">
-            <thead>
-              <tr>
-                <th>Employee</th>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Reason</th>
-                <th>Requested In / Out</th>
-                <th>Status</th>
-                <th>Decision</th>
-              </tr>
-            </thead>
-            <tbody>
-              {corrections.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <strong>{c.name}</strong>
-                    <br />
-                    <small className="org-sub-text">
-                      Submitted {new Date(c.submittedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                    </small>
-                  </td>
-                  <td><span className="hrms-dept-pill">{c.date}</span></td>
-                  <td>{c.type}</td>
-                  <td className="att-reason-cell">{c.detail}</td>
-                  <td>
-                    {fmt12h(c.requestedIn)} → {fmt12h(c.requestedOut)}
-                  </td>
-                  <td>
-                    <span
-                      className={`hrms-badge ${
-                        c.status === 'Approved'
-                          ? 'badge-paid'
-                          : c.status === 'Rejected'
-                            ? 'badge-danger'
-                            : 'badge-draft'
-                      }`}
-                    >
-                      {c.status}
-                    </span>
-                    {c.decidedBy && (
-                      <>
-                        <br />
-                        <small className="org-sub-text">by {c.decidedBy}</small>
-                      </>
-                    )}
-                  </td>
-                  <td>
-                    {c.status === 'Pending' ? (
+      {/* ── 4. MESSAGES TAB (LIVE RTDB ANNOUNCEMENTS FEED) ── */}
+      {section === 'messages' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <div>
+                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <HrmsIcon name="bell" size={16} /> Announcements &amp; Broadcast Feed
+                </h3>
+                <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                  Real-time communication feed synced from Firebase Realtime Database (/chats/broadcast).
+                </p>
+              </div>
+              <span className="hrms-badge badge-paid">Live Channel Active</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {displayMessages.map((msg) => (
+              <div
+                key={msg.id}
+                style={{
+                  background: '#fff',
+                  borderRadius: '12px',
+                  padding: '16px 20px',
+                  border: '1px solid #e2e8f0',
+                  boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontWeight: 700, fontSize: '13px', color: '#0F172A' }}>{msg.senderName || 'Institute Notice'}</span>
+                    <span className="hrms-badge badge-paid" style={{ fontSize: '10px' }}>{msg.senderRole || 'Admin'}</span>
+                  </div>
+                  <span style={{ fontSize: '11px', color: '#94A3B8' }}>
+                    {msg.timestamp ? new Date(msg.timestamp).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Recent'}
+                  </span>
+                </div>
+                <p style={{ fontSize: '13px', color: '#334155', margin: 0, lineHeight: 1.5 }}>
+                  {msg.text}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ background: '#F8FAFC', borderRadius: '12px', padding: '16px 20px', border: '1px dashed #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>📢 Post New Broadcast Announcement</span>
+              <span style={{ fontSize: '11px', color: '#92400E', background: '#FEF3C7', padding: '3px 10px', borderRadius: '12px', fontWeight: 600 }}>🔒 Read-Only Safeguard Active</span>
+            </div>
+            <textarea
+              disabled
+              placeholder="Broadcast messaging is disabled in Read-Only Testing Mode to protect live production channels..."
+              style={{
+                width: '100%',
+                height: '70px',
+                borderRadius: '8px',
+                border: '1px solid #CBD5E1',
+                padding: '10px',
+                fontSize: '12px',
+                background: '#F1F5F9',
+                cursor: 'not-allowed',
+                boxSizing: 'border-box',
+              }}
+            />
+            <button
+              type="button"
+              disabled
+              style={{
+                alignSelf: 'flex-start',
+                padding: '7px 16px',
+                borderRadius: '6px',
+                background: '#CBD5E1',
+                color: '#64748B',
+                border: 'none',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'not-allowed',
+              }}
+              title="Sending broadcasts is locked in read-only testing mode."
+            >
+              Post Broadcast (Locked)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── 5. SETTINGS TAB (OFFICE HOURS, BIOMETRIC TERMINALS & CORRECTIONS) ── */}
+      {section === 'settings' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+          {/* Header Banner */}
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+            <div>
+              <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <HrmsIcon name="settings" size={16} /> Attendance &amp; Shift Settings
+              </h3>
+              <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                Configured office working hours, late arrival grace threshold, and biometric terminals.
+              </p>
+            </div>
+            <span style={{ fontSize: '11.5px', color: '#92400E', background: '#FEF3C7', padding: '4px 12px', borderRadius: '16px', fontWeight: 600 }}>
+              🔒 Read-Only Configuration
+            </span>
+          </div>
+
+          {/* General Office Timings Card */}
+          <div className="hrms-card" style={{ padding: '18px 20px' }}>
+            <h4 className="hrms-card-title" style={{ fontSize: '14px', marginBottom: '12px' }}>Standard Institute Timings</h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>SHIFT HOURS</span>
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', margin: '4px 0 0 0' }}>09:00 AM – 06:00 PM</p>
+                <small style={{ color: '#64748B', fontSize: '11px' }}>9 hours window (1h lunch/break)</small>
+              </div>
+              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>LATE GRACE THRESHOLD</span>
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#D97706', margin: '4px 0 0 0' }}>15 Minutes</p>
+                <small style={{ color: '#64748B', fontSize: '11px' }}>Arrival after 09:15 AM = Late Arrival</small>
+              </div>
+              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>FULL-DAY MINIMUM</span>
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#16A34A', margin: '4px 0 0 0' }}>8 Hours Required</p>
+                <small style={{ color: '#64748B', fontSize: '11px' }}>Under 8 hours = Short Hours</small>
+              </div>
+              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
+                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>HALF-DAY THRESHOLD</span>
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#2563EB', margin: '4px 0 0 0' }}>4 Hours Required</p>
+                <small style={{ color: '#64748B', fontSize: '11px' }}>Under 4 hours = Absent</small>
+              </div>
+            </div>
+          </div>
+
+          {/* Biometric Devices Health */}
+          <div>
+            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '10px', color: '#0F172A' }}>Biometric Terminals &amp; Hardware</h4>
+            <div className="org-locations-grid">
+              {initialBiometricDevices.map((dev) => {
+                const online = dev.status === 'Online';
+                return (
+                  <div key={dev.id} className={`hrms-card att-device-card ${!online ? 'att-device-offline' : ''}`}>
+                    <div className="org-location-head">
+                      <span className={`org-location-icon ${online ? '' : 'att-device-icon-off'}`}>
+                        <HrmsIcon name={online ? 'fingerPrint' : 'alertTriangle'} size={16} />
+                      </span>
+                      <div>
+                        <h4 className="hrms-card-title">{dev.name}</h4>
+                        <span className="org-location-type">{dev.model}</span>
+                      </div>
+                      <span className={`hrms-badge ${online ? 'badge-paid' : 'badge-danger'} att-device-badge`}>
+                        {dev.status}
+                      </span>
+                    </div>
+                    <p className="org-location-address">
+                      <HrmsIcon name="mapPin" size={12} /> {dev.location}
+                    </p>
+                    <div className="org-location-meta">
+                      <span>
+                        <HrmsIcon name="clock" size={12} /> Last sync:{' '}
+                        <strong>
+                          {new Date(dev.lastSync).toLocaleString('en-IN', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </strong>
+                      </span>
+                      <span>
+                        <HrmsIcon name="users" size={12} /> Punches today:{' '}
+                        <strong>{dev.punchesToday}</strong>
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Shift Roster Table */}
+          <div className="hrms-table-container">
+            <h4 style={{ fontSize: '14px', fontWeight: 700, padding: '14px 16px 0 16px', margin: 0, color: '#0F172A' }}>Configured Shifts</h4>
+            <table className="hrms-table">
+              <thead>
+                <tr>
+                  <th>Shift</th>
+                  <th>Start</th>
+                  <th>End</th>
+                  <th>Grace Period</th>
+                  <th>Working Hours</th>
+                  <th>Assigned Staff</th>
+                </tr>
+              </thead>
+              <tbody>
+                {initialShifts.map((s) => (
+                  <tr key={s.id}>
+                    <td><strong>{s.name}</strong></td>
+                    <td>{fmt12h(s.start)}</td>
+                    <td>{fmt12h(s.end)}</td>
+                    <td>{s.graceMinutes} minutes</td>
+                    <td>{s.workingHours} hours</td>
+                    <td>
+                      <span className="hrms-hrdash-chip">
+                        {allEmployees.filter((e) => (e.workSchedule?.shiftName || 'Morning Shift') === s.name).length} staff
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Corrections Queue (Read-Only) */}
+          <div className="hrms-table-container">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid #e2e8f0' }}>
+              <h4 style={{ fontSize: '14px', fontWeight: 700, margin: 0, color: '#0F172A' }}>Missed Punch &amp; Correction Requests</h4>
+              <span className="hrms-badge badge-draft">Read-Only Queue</span>
+            </div>
+            <table className="hrms-table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Reason</th>
+                  <th>Requested In / Out</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {corrections.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      <strong>{c.name}</strong>
+                      <br />
+                      <small className="org-sub-text">
+                        Submitted {new Date(c.submittedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                      </small>
+                    </td>
+                    <td><span className="hrms-dept-pill">{c.date}</span></td>
+                    <td>{c.type}</td>
+                    <td className="att-reason-cell">{c.detail}</td>
+                    <td>
+                      {fmt12h(c.requestedIn)} → {fmt12h(c.requestedOut)}
+                    </td>
+                    <td>
+                      <span
+                        className={`hrms-badge ${
+                          c.status === 'Approved'
+                            ? 'badge-paid'
+                            : c.status === 'Rejected'
+                              ? 'badge-danger'
+                              : 'badge-draft'
+                        }`}
+                      >
+                        {c.status}
+                      </span>
+                      {c.decidedBy && (
+                        <>
+                          <br />
+                          <small className="org-sub-text">by {c.decidedBy}</small>
+                        </>
+                      )}
+                    </td>
+                    <td>
                       <div className="hrms-btn-group">
                         <button
                           type="button"
                           className="hrms-btn-sm btn-pay"
-                          onClick={() => decideCorrection(c.id, 'Approved')}
+                          disabled
+                          style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                          title="Approval is locked in read-only testing mode."
                         >
-                          Approve
+                          Approve (Locked)
                         </button>
                         <button
                           type="button"
                           className="hrms-btn-sm btn-undo"
-                          onClick={() => decideCorrection(c.id, 'Rejected')}
+                          disabled
+                          style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                          title="Rejection is locked in read-only testing mode."
                         >
-                          Reject
+                          Reject (Locked)
                         </button>
                       </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="hrms-btn-sm btn-print"
-                        onClick={() => decideCorrection(c.id, 'Pending')}
-                      >
-                        Reopen
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {/* ── BIOMETRIC DEVICES ── */}
-      {section === 'devices' && (
-        <div className="org-locations-grid">
-          {initialBiometricDevices.map((dev) => {
-            const online = dev.status === 'Online';
-            return (
-              <div key={dev.id} className={`hrms-card att-device-card ${!online ? 'att-device-offline' : ''}`}>
-                <div className="org-location-head">
-                  <span className={`org-location-icon ${online ? '' : 'att-device-icon-off'}`}>
-                    <HrmsIcon name={online ? 'fingerPrint' : 'alertTriangle'} size={16} />
-                  </span>
-                  <div>
-                    <h4 className="hrms-card-title">{dev.name}</h4>
-                    <span className="org-location-type">{dev.model}</span>
-                  </div>
-                  <span className={`hrms-badge ${online ? 'badge-paid' : 'badge-danger'} att-device-badge`}>
-                    {dev.status}
-                  </span>
-                </div>
-                <p className="org-location-address">
-                  <HrmsIcon name="mapPin" size={12} /> {dev.location}
-                </p>
-                <div className="org-location-meta">
-                  <span>
-                    <HrmsIcon name="clock" size={12} /> Last sync:{' '}
-                    <strong>
-                      {new Date(dev.lastSync).toLocaleString('en-IN', {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </strong>
-                  </span>
-                  <span>
-                    <HrmsIcon name="users" size={12} /> Punches today:{' '}
-                    <strong>{dev.punchesToday}</strong>
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ── SHIFTS & RULES ── */}
-      {section === 'shifts' && (
-        <div className="hrms-table-container">
-          <table className="hrms-table">
-            <thead>
-              <tr>
-                <th>Shift</th>
-                <th>Start</th>
-                <th>End</th>
-                <th>Grace Period</th>
-                <th>Working Hours</th>
-                <th>Assigned Staff</th>
-              </tr>
-            </thead>
-            <tbody>
-              {initialShifts.map((s) => (
-                <tr key={s.id}>
-                  <td><strong>{s.name}</strong></td>
-                  <td>{fmt12h(s.start)}</td>
-                  <td>{fmt12h(s.end)}</td>
-                  <td>{s.graceMinutes} minutes</td>
-                  <td>{s.workingHours} hours</td>
-                  <td>
-                    <span className="hrms-hrdash-chip">
-                      {allEmployees.filter((e) => (e.workSchedule?.shiftName || 'Morning Shift') === s.name).length} staff
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="hrms-banner-info att-rules-banner">
-            <HrmsIcon name="lightbulb" size={18} className="hrms-banner-ic" />{' '}
-            <strong>Exception rules:</strong> a punch after <em>shift start + grace</em> marks{' '}
-            <strong>Late Arrival</strong>; before <em>shift end − grace</em> marks{' '}
-            <strong>Early Departure</strong>; a day with a single or no punch marks{' '}
-            <strong>Missing Punch</strong> and routes to the corrections queue.
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

@@ -203,14 +203,16 @@ export default function HrmsSettings() {
       <div style={{ marginTop: '24px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           onClick={handleSave}
-          disabled={saving}
+          disabled={true}
+          title="Read-Only Testing Safeguard: Policy mutations locked during testing"
           style={{
-            background: saving ? '#94a3b8' : '#2563eb', color: '#fff',
+            background: '#94a3b8', color: '#fff',
             border: 'none', padding: '10px 24px', borderRadius: '6px',
-            fontWeight: 700, fontSize: '14px', cursor: saving ? 'not-allowed' : 'pointer',
+            fontWeight: 700, fontSize: '14px', cursor: 'not-allowed',
+            opacity: 0.7, display: 'inline-flex', alignItems: 'center', gap: 6
           }}
         >
-          {saving ? 'Saving...' : 'Save Rules to Firestore'}
+          🔒 Save Rules to Firestore (Read-Only Testing)
         </button>
 
         {saved && <span style={{ color: '#16a34a', fontSize: '13px', fontWeight: 600 }}>Rules saved — payroll recalculates on next load.</span>}

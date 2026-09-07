@@ -190,22 +190,13 @@ function subscribeEmployees(callback) {
 }
 
 async function addEmployee(employeeData) {
-  // STRICT PROD SAFETY: Isolated to 'hrms_employees', never touches live 'users'
-  const docRef = await addDoc(collection(fs, C.employees), {
-    ...employeeData,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return { id: docRef.id, ...employeeData };
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] addEmployee blocked during testing.');
+  return { id: `mock-${Date.now()}`, ...employeeData };
 }
 
 async function updateEmployee(id, patch) {
-  // STRICT PROD SAFETY: Never mutate production 'users' table.
-  // Save HRMS overrides exclusively to 'hrms_employees'.
-  await setDoc(doc(fs, C.employees, id), {
-    ...patch,
-    updatedAt: serverTimestamp()
-  }, { merge: true });
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateEmployee blocked during testing for id:', id);
+  return Promise.resolve();
 }
 
 // ── Payroll (Real Biometric Punches & Zero Production Mutation) ────────────
@@ -332,16 +323,13 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 }
 
 async function addPayrollRecord(record) {
-  const docRef = await addDoc(collection(fs, C.payroll), {
-    ...record,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return { id: docRef.id, ...record };
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] addPayrollRecord blocked during testing.');
+  return { id: `pay-${Date.now()}`, ...record };
 }
 
 async function updatePayrollRecord(id, patch) {
-  await updateDoc(doc(fs, C.payroll, id), { ...patch, updatedAt: serverTimestamp() });
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] updatePayrollRecord blocked during testing for id:', id);
+  return Promise.resolve();
 }
 
 // ── Candidates ────────────────────────────────────────────────────────────
@@ -351,16 +339,13 @@ async function getCandidates() {
 }
 
 async function addCandidate(candidateData) {
-  const docRef = await addDoc(collection(fs, C.candidates), {
-    ...candidateData,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return { id: docRef.id, ...candidateData };
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] addCandidate blocked during testing.');
+  return { id: `cand-${Date.now()}`, ...candidateData };
 }
 
 async function updateCandidateStage(id, stage) {
-  await updateDoc(doc(fs, C.candidates, id), { status: stage, updatedAt: serverTimestamp() });
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateCandidateStage blocked during testing for id:', id);
+  return Promise.resolve();
 }
 
 // ── Assets ────────────────────────────────────────────────────────────────
@@ -370,16 +355,13 @@ async function getAssets() {
 }
 
 async function addAsset(assetData) {
-  const docRef = await addDoc(collection(fs, C.assets), {
-    ...assetData,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return { id: docRef.id, ...assetData };
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] addAsset blocked during testing.');
+  return { id: `asset-${Date.now()}`, ...assetData };
 }
 
 async function updateAsset(id, patch) {
-  await updateDoc(doc(fs, C.assets, id), { ...patch, updatedAt: serverTimestamp() });
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateAsset blocked during testing for id:', id);
+  return Promise.resolve();
 }
 
 // ── Dynamic Rules / Settings ───────────────────────────────────────────────
@@ -389,7 +371,8 @@ async function getSettings() {
 }
 
 async function saveSettings(rules) {
-  await setDoc(doc(fs, C.settings, 'rules'), { ...rules, updatedAt: serverTimestamp() }, { merge: true });
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] saveSettings blocked during testing.');
+  return Promise.resolve();
 }
 
 // ── STRICT READ-ONLY TAP: Real Biometric & Web Attendance ──────────────────

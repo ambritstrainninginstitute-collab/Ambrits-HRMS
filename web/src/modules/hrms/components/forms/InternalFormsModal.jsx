@@ -147,12 +147,15 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
             </button>
             <button
               type="submit"
+              disabled={true}
+              title="Read-Only Testing Safeguard: Ticket submission locked during testing"
               style={{
-                padding: '9px 20px', background: '#2563eb', border: 'none',
-                borderRadius: '6px', fontSize: '13px', fontWeight: 700, color: '#fff', cursor: 'pointer',
+                padding: '9px 20px', background: '#94a3b8', border: 'none',
+                borderRadius: '6px', fontSize: '13px', fontWeight: 700, color: '#fff', cursor: 'not-allowed',
+                opacity: 0.7, display: 'inline-flex', alignItems: 'center', gap: 6
               }}
             >
-              Submit Ticket →
+              🔒 Submit Ticket (Read-Only Testing)
             </button>
           </div>
         </form>

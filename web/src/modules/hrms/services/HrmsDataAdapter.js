@@ -23,6 +23,12 @@ export const getDataSourceMode = () => {
   return window.localStorage.getItem('HRMS_DATA_SOURCE') || 'firestore';
 };
 
+// ── STRICT READ-ONLY GUARD — All write methods blocked during testing ──
+const _blocked = (method) => {
+  console.warn(`[HRMS READ-ONLY] '${method}' is blocked. HRMS is in read-only mode — no writes to production data during testing.`);
+  return Promise.resolve(null);
+};
+
 export const db = {
   getEmployees: async () => {
     if (isFirestoreMode()) {
@@ -36,27 +42,16 @@ export const db = {
     return mockDb.getEmployees();
   },
 
-  addEmployee: async (emp) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.addEmployee(emp);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore write failed, using mock:', err);
-      }
-    }
-    return mockDb.addEmployee(emp);
-  },
-
-  updateEmployee: async (id, patch) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.updateEmployee(id, patch);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore update failed, using mock:', err);
-      }
-    }
-    return mockDb.updateEmployee(id, patch);
-  },
+  // ponytail: write methods are no-ops — one guard here covers all callers
+  addEmployee:         () => _blocked('addEmployee'),
+  updateEmployee:      () => _blocked('updateEmployee'),
+  addPayrollRecord:    () => _blocked('addPayrollRecord'),
+  updatePayrollRecord: () => _blocked('updatePayrollRecord'),
+  addCandidate:        () => _blocked('addCandidate'),
+  updateCandidateStage: () => _blocked('updateCandidateStage'),
+  addAsset:            () => _blocked('addAsset'),
+  updateAsset:         () => _blocked('updateAsset'),
+  saveSettings:        () => _blocked('saveSettings'),
 
   getPayrollRecords: async (cycle) => {
     if (isFirestoreMode()) {
@@ -68,28 +63,6 @@ export const db = {
       }
     }
     return mockDb.getPayrollRecords();
-  },
-
-  addPayrollRecord: async (rec) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.addPayrollRecord(rec);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore addPayrollRecord failed, using mock:', err);
-      }
-    }
-    return mockDb.addPayrollRecord(rec);
-  },
-
-  updatePayrollRecord: async (id, patch) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.updatePayrollRecord(id, patch);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore updatePayrollRecord failed, using mock:', err);
-      }
-    }
-    return mockDb.updatePayrollRecord(id, patch);
   },
 
   getCandidates: async () => {
@@ -104,28 +77,6 @@ export const db = {
     return mockDb.getCandidates();
   },
 
-  addCandidate: async (cand) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.addCandidate(cand);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore addCandidate failed, using mock:', err);
-      }
-    }
-    return mockDb.addCandidate(cand);
-  },
-
-  updateCandidateStage: async (id, stage) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.updateCandidateStage(id, stage);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore updateCandidateStage failed, using mock:', err);
-      }
-    }
-    return mockDb.updateCandidateStage(id, stage);
-  },
-
   getAssets: async () => {
     if (isFirestoreMode()) {
       try {
@@ -136,28 +87,6 @@ export const db = {
       }
     }
     return mockDb.getAssets();
-  },
-
-  addAsset: async (asset) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.addAsset(asset);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore addAsset failed, using mock:', err);
-      }
-    }
-    return mockDb.addAsset(asset);
-  },
-
-  updateAsset: async (id, patch) => {
-    if (isFirestoreMode()) {
-      try {
-        return await firestoreDb.updateAsset(id, patch);
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore updateAsset failed, using mock:', err);
-      }
-    }
-    return mockDb.updateAsset(id, patch);
   },
 
   getSettings: async () => {
@@ -171,11 +100,6 @@ export const db = {
     return null;
   },
 
-  saveSettings: async (rules) => {
-    return firestoreDb.saveSettings(rules);
-  },
-
-  // ── STRICT READ-ONLY TAP: Attendance, Leaves & Shifts from Legacy Database ──
   getLiveAttendance: async (dateKey) => {
     if (isFirestoreMode()) {
       try {
@@ -212,3 +136,4 @@ export const db = {
     return mockDb.getLiveShiftSettings();
   },
 };
+

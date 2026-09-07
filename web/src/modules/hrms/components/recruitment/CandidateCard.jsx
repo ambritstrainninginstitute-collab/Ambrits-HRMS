@@ -62,9 +62,9 @@ export default function CandidateCard({ candidate, onStageChange }) {
         <select
           className="hrms-stage-select"
           value={candidate.status}
-          onChange={(e) =>
-            onStageChange && onStageChange(candidate.id, e.target.value)
-          }
+          disabled
+          style={{ opacity: 0.7, cursor: 'not-allowed' }}
+          title="Candidate stage changes locked in read-only testing mode"
         >
           {STAGE_OPTIONS.map((stage) => (
             <option key={stage} value={stage}>

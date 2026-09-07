@@ -84,16 +84,16 @@ export default function AtsPipeline({ candidates, onStageChange }) {
                     <button
                       type="button"
                       className="hrms-btn-sm btn-undo"
-                      disabled={si === 0}
-                      onClick={() => move(c.id, -1)}
-                      title="Move back"
+                      disabled
+                      style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                      title="Stage movement locked in read-only testing mode"
                     >←</button>
                     <button
                       type="button"
                       className="hrms-btn-sm btn-pay"
-                      disabled={si === STAGES.length - 1}
-                      onClick={() => move(c.id, 1)}
-                      title="Advance stage"
+                      disabled
+                      style={{ opacity: 0.5, cursor: 'not-allowed' }}
+                      title="Stage movement locked in read-only testing mode"
                     >→</button>
                   </div>
                 </div>

@@ -522,10 +522,12 @@ export default function HrmsPortal() {
               </div>
 
               <button
-                onClick={handleToggleEmergencyPunch}
+                disabled
+                style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                title="Biometric toggle is locked in read-only testing mode"
                 className={`hrms-toggle-btn ${settings.allowManualWebPunch ? 'btn-danger' : 'btn-primary'}`}
               >
-                {settings.allowManualWebPunch ? 'Deactivate Emergency Web Mode' : 'Enable Emergency Web Clock-In'}
+                {settings.allowManualWebPunch ? 'Emergency Web Mode Active (Locked)' : 'Hardware Attendance Mode (Locked)'}
               </button>
             </div>
 
@@ -892,9 +894,11 @@ export default function HrmsPortal() {
                             </button>
                             <button
                               className={`hrms-btn-sm ${row.status === 'Paid' ? 'btn-undo' : 'btn-pay'}`}
-                              onClick={() => advancePayrollStatus(row.id)}
+                              disabled
+                              style={{ opacity: 0.6, cursor: 'not-allowed' }}
+                              title="Payroll status transitions locked in read-only testing mode"
                             >
-                              {row.status === 'Draft' ? 'Review' : row.status === 'In Review' ? 'Approve' : row.status === 'Approved' ? 'Mark Paid' : 'Undo'}
+                              {row.status === 'Draft' ? 'Review (Locked)' : row.status === 'In Review' ? 'Approve (Locked)' : row.status === 'Approved' ? 'Mark Paid (Locked)' : 'Paid'}
                             </button>
                           </div>
                         </td>

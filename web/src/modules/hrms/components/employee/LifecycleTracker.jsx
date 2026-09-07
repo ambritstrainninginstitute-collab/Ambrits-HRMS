@@ -86,12 +86,14 @@ export default function LifecycleTracker({ employee, onStageChange }) {
             <button
               key={stage}
               type="button"
+              disabled
+              style={{ cursor: 'default' }}
               className={`hrms-life-stage ${isDone ? 'done' : ''} ${
                 isCurrent ? 'current' : ''
               } ${isLast ? 'last' : ''}`}
-              onClick={() => handleSelect(stage)}
+              onClick={() => {}}
               aria-current={isCurrent ? 'step' : undefined}
-              title={`Move to ${stage}`}
+              title={`Stage: ${stage} (Read-only during testing)`}
             >
               <span className="hrms-life-rail" aria-hidden="true">
                 <span className="hrms-life-node">

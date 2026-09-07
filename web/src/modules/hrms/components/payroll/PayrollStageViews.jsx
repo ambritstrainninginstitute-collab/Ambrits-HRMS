@@ -43,10 +43,11 @@ export function PayrollReviewView({
           <button
             type="button"
             className="hrms-btn-sm btn-pay"
-            disabled={selCount === 0}
-            onClick={() => onSend(selection)}
+            disabled
+            style={{ opacity: 0.6, cursor: 'not-allowed' }}
+            title="Payroll workflow is locked in read-only testing mode"
           >
-            <HrmsIcon name="trendUp" size={13} /> Send for Approval ({selCount})
+            <HrmsIcon name="trendUp" size={13} /> Send for Approval (Locked)
           </button>
         </div>
         <div className="hrms-table-container">
@@ -160,8 +161,8 @@ export function PayrollApprovalView({ rows, netOf, grossOf, onApprove, onApprove
             <p className="hrms-card-desc" style={{ marginBottom: 0 }}>Reviewed payrolls waiting for the Principal&apos;s sign-off</p>
           </div>
           {pending.length > 0 && (
-            <button type="button" className="hrms-btn-sm btn-pay" onClick={onApproveAll}>
-              <HrmsIcon name="shieldCheck" size={13} /> Approve All ({pending.length})
+            <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Payroll approvals locked in read-only testing mode">
+              <HrmsIcon name="shieldCheck" size={13} /> Approve All (Locked)
             </button>
           )}
         </div>
@@ -184,8 +185,8 @@ export function PayrollApprovalView({ rows, netOf, grossOf, onApprove, onApprove
                   <td>{inr((grossOf || (() => 0))(row))}</td>
                   <td><strong>{inr(netOf(row))}</strong></td>
                   <td>
-                    <button type="button" className="hrms-btn-sm btn-pay" onClick={() => onApprove(row.id)}>
-                      <HrmsIcon name="shieldCheck" size={13} /> Approve
+                    <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Payroll approvals locked in read-only testing mode">
+                      <HrmsIcon name="shieldCheck" size={13} /> Approve (Locked)
                     </button>
                   </td>
                 </tr>
@@ -311,8 +312,8 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                     </td>
                     <td><strong>{inr(netOf(row))}</strong></td>
                     <td>
-                      <button type="button" className="hrms-btn-sm btn-pay" onClick={() => onMarkPaid(row.id)}>
-                        <HrmsIcon name="trendUp" size={13} /> Mark as Paid
+                      <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Salary transfers locked in read-only testing mode">
+                        <HrmsIcon name="trendUp" size={13} /> Mark as Paid (Locked)
                       </button>
                     </td>
                   </tr>

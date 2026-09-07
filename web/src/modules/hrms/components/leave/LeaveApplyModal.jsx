@@ -198,9 +198,21 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
             </button>
             <button
               type="submit"
-              style={{ padding: '9px 20px', background: '#2563eb', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 700, color: '#fff', cursor: 'pointer' }}
+              disabled={true}
+              title="Read-Only Testing Safeguard: Submissions locked during testing"
+              style={{
+                padding: '9px 20px',
+                background: '#94a3b8',
+                border: 'none',
+                borderRadius: '6px',
+                fontSize: '13px',
+                fontWeight: 700,
+                color: '#fff',
+                cursor: 'not-allowed',
+                opacity: 0.7,
+              }}
             >
-              Submit Application ({sandwichCheck.totalDeductionDays || 1} Days) →
+              🔒 Submit Application ({sandwichCheck.totalDeductionDays || 1} Days) [Testing Read-Only]
             </button>
           </div>
         </form>

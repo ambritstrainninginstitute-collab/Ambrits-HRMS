@@ -153,48 +153,9 @@ export async function pushHrmsSalaryToAims(payrollRecord, netPay, cycle = 'Augus
     lastSyncTimestamp: new Date().toISOString(),
   };
 
-  if (!isAimsConfigured) {
-    // Local mock circle update
-    const existingIndex = _localAimsExpenses.findIndex(
-      e => e.id === payrollRecord.aimsExpenseId || e.employeeId === payrollRecord.employeeId
-    );
-    if (existingIndex >= 0) {
-      _localAimsExpenses[existingIndex] = {
-        ..._localAimsExpenses[existingIndex],
-        ...payload,
-      };
-      return { success: true, aimsExpenseId: _localAimsExpenses[existingIndex].id, mode: 'mock_update' };
-    } else {
-      const newId = `aims-exp-${Date.now()}`;
-      _localAimsExpenses.unshift({ id: newId, ...payload });
-      return { success: true, aimsExpenseId: newId, mode: 'mock_create' };
-    }
-  }
-
-  try {
-    const db = getAimsDb();
-    if (payrollRecord.aimsExpenseId) {
-      // Circle back: Update existing AIMS expense document
-      const docRef = doc(db, 'expenses', payrollRecord.aimsExpenseId);
-      await updateDoc(docRef, {
-        ...payload,
-        updatedAt: serverTimestamp(),
-      });
-      return { success: true, aimsExpenseId: payrollRecord.aimsExpenseId, mode: 'live_update' };
-    } else {
-      // Create new expense entry in AIMS
-      const colRef = collection(db, 'expenses');
-      const docRef = await addDoc(colRef, {
-        ...payload,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      return { success: true, aimsExpenseId: docRef.id, mode: 'live_create' };
-    }
-  } catch (err) {
-    console.warn(`[AimsExpensesPipeline] Circular push failed for ${payrollRecord.name}:`, err?.message || err);
-    return { success: false, error: err?.message || err };
-  }
+  // STRICT READ-ONLY GUARD: No mutations during testing
+  console.warn(`[AimsExpensesPipeline READ-ONLY] Circular push blocked for ${payrollRecord.name}. HRMS in testing mode.`);
+  return { success: true, aimsExpenseId: payrollRecord.aimsExpenseId || 'aims-read-only', mode: 'read_only_blocked' };
 }
 
 /**

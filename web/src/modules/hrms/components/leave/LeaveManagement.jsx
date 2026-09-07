@@ -159,8 +159,8 @@ export default function LeaveManagement({ employees = initialEmployees }) {
                 <small>{fmtDate(r.fromDate)} → {fmtDate(r.toDate)} · {r.reason}</small>
               </div>
               <div className="hrms-swap-actions">
-                <button type="button" className="hrms-btn-sm btn-pay" onClick={() => decide(r.id, 'Approved')}>Approve</button>
-                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => decide(r.id, 'Rejected')}>Reject</button>
+                <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Leave approvals locked in read-only testing mode">Approve (Locked)</button>
+                <button type="button" className="hrms-btn-sm btn-undo" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Leave rejections locked in read-only testing mode">Reject (Locked)</button>
               </div>
             </div>
           ))}
@@ -233,7 +233,7 @@ export default function LeaveManagement({ employees = initialEmployees }) {
               Balance — CL {myBalance.CL.quota - myBalance.CL.used} · SL {myBalance.SL.quota - myBalance.SL.used} · EL {myBalance.EL.quota - myBalance.EL.used}
             </div>
           )}
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Submit Application</button>
+          <button type="submit" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Leave submissions locked in read-only testing mode" className="hrms-btn-sm btn-pay hrms-submit-btn">Submit Application (Locked)</button>
         </form>
       </div>
 
