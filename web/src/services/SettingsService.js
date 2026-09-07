@@ -1,5 +1,6 @@
 import { doc, onSnapshot } from 'firebase/firestore';
 import { firestore } from '../config/firebase';
+import { isDynamicHoliday, getDynamicHolidayDetails } from '../modules/hrms/services/HrmsHolidayService';
 
 const DEFAULTS = {
   startHour:       9,
@@ -28,7 +29,7 @@ class SettingsService {
         }
       },
       (err) => {
-        console.warn('[SettingsService] snapshot error:', err);
+        console.warn('Could not listen to officeSettings:', err.message);
       }
     );
   }
@@ -41,22 +42,30 @@ class SettingsService {
     this._settings = { ...DEFAULTS };
   }
 
-  getSettings() {
+  get settings() {
     return this._settings;
   }
 
   getSettingsForUser(userProfile, targetDate = new Date()) {
+    const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
+    const holidayInfo = getDynamicHolidayDetails(d);
+    if (holidayInfo) {
+      return {
+        ...this._settings,
+        isOff: true,
+        isHoliday: true,
+        holidayName: holidayInfo.name,
+      };
+    }
+
     const ws = userProfile?.workSchedule;
     if (!ws || !ws.useCustomSchedule) {
-      const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
       const isWeekend = d.getDay() === 0;
       return {
         ...this._settings,
         isOff: isWeekend,
       };
     }
-
-    const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
     
     // Resolve active schedule based on targetDate and effectiveFrom
     let activeSchedule = ws;
@@ -197,6 +206,14 @@ class SettingsService {
     const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
     const settings = this.getSettingsForUser(userProfile, d);
     return !settings.isOff;
+  }
+
+  isHoliday(targetDate = new Date()) {
+    return isDynamicHoliday(targetDate);
+  }
+
+  getHolidayDetails(targetDate = new Date()) {
+    return getDynamicHolidayDetails(targetDate);
   }
 }
 

@@ -18,6 +18,7 @@ import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
+import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
 import {
   initialShifts,
@@ -81,6 +82,7 @@ const STATUS_TONE = {
   'Half Day': 'att-st-half',
   'Off Day': 'badge-draft',
   Sunday: 'badge-draft',
+  Holiday: 'att-st-holiday',
 };
 
 const SECTION_TABS = [
@@ -143,6 +145,14 @@ export default function AttendanceManagement({
       setEndDate(cycle.end);
     }
   };
+
+  // ── Dynamic Holiday Sync ──
+  const [holidayRev, setHolidayRev] = useState(0);
+  useEffect(() => {
+    const onHolidays = () => setHolidayRev((r) => r + 1);
+    window.addEventListener('ambrits_holidays_updated', onHolidays);
+    return () => window.removeEventListener('ambrits_holidays_updated', onHolidays);
+  }, []);
 
   // ── Live Employees Source: deduplicated real employees ──
   const [internalEmps, setInternalEmps] = useState([]);
@@ -317,6 +327,7 @@ export default function AttendanceManagement({
 
           const isSunday = dayObj.getDay() === 0;
           const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(emp, dayObj);
+          const holidayDetails = getDynamicHolidayDetails(dk);
 
           if (hasLeave) {
             st.totalLeave++;
@@ -332,6 +343,21 @@ export default function AttendanceManagement({
             };
             st.records.push(leaveRec);
             st.dateMap[dk] = leaveRec;
+          } else if (holidayDetails) {
+            const holRec = {
+              dateKey: dk,
+              date: dk,
+              status: 'Holiday',
+              holidayName: holidayDetails.name,
+              workMins: 0,
+              breakMins: 0,
+              checkInTime: null,
+              checkOutTime: null,
+              isOffDay: true,
+              isHoliday: true,
+            };
+            st.records.push(holRec);
+            st.dateMap[dk] = holRec;
           } else if (!isWorkingDay) {
             const offRec = {
               dateKey: dk,
@@ -365,7 +391,7 @@ export default function AttendanceManagement({
     });
 
     return Object.values(stats);
-  }, [allEmployees, recordsMap, liveLeaves, startDate, endDate]);
+  }, [allEmployees, recordsMap, liveLeaves, startDate, endDate, holidayRev]);
 
   // ── Filters & Search ──
   const [searchQuery, setSearchQuery] = useState('');
@@ -1417,7 +1443,7 @@ export default function AttendanceManagement({
 
                         <td>
                           <span className={`hrms-badge ${STATUS_TONE[status] || 'badge-draft'}`}>
-                            {status}
+                            {status === 'Holiday' && rec.holidayName ? `🌴 ${rec.holidayName}` : status}
                           </span>
                         </td>
 

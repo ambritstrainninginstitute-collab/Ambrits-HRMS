@@ -4,9 +4,15 @@ import { db } from '../../services/HrmsDataAdapter';
 import {
   initialLeaveTypes,
   initialLeaveRequests,
-  initialHolidays,
   initialEmployees,
 } from '../../mockData';
+import {
+  getDynamicHolidays,
+  addDynamicHoliday,
+  deleteDynamicHoliday,
+  clearAllHolidays,
+  loadGazetteTemplates,
+} from '../../services/HrmsHolidayService';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -35,6 +41,63 @@ export default function LeaveManagement({ employees = initialEmployees }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [requests, setRequests] = useState(initialLeaveRequests);
   const [form, setForm] = useState({ employeeId: staff[0]?.employeeId || 'AMB-101', type: 'CL', fromDate: '', toDate: '', reason: '' });
+
+  // Dynamic Holidays State
+  const [holidays, setHolidays] = useState(() => getDynamicHolidays());
+  const [newHolidayDate, setNewHolidayDate] = useState('');
+  const [newHolidayName, setNewHolidayName] = useState('');
+  const [holidayMsg, setHolidayMsg] = useState(null);
+
+  React.useEffect(() => {
+    const handleUpdate = (e) => {
+      if (e?.detail && Array.isArray(e.detail)) {
+        setHolidays(e.detail);
+      } else {
+        setHolidays(getDynamicHolidays());
+      }
+    };
+    window.addEventListener('ambrits_holidays_updated', handleUpdate);
+    return () => window.removeEventListener('ambrits_holidays_updated', handleUpdate);
+  }, []);
+
+  const handleAddHoliday = (e) => {
+    if (e) e.preventDefault();
+    if (!newHolidayDate || !newHolidayName.trim()) {
+      alert('Please choose a date and enter the holiday occasion.');
+      return;
+    }
+    const created = addDynamicHoliday({ date: newHolidayDate, name: newHolidayName });
+    if (created) {
+      setHolidays(getDynamicHolidays());
+      setHolidayMsg({ type: 'success', text: `Holiday "${created.name}" marked on ${fmtDate(created.date)}!` });
+      setNewHolidayDate('');
+      setNewHolidayName('');
+      setTimeout(() => setHolidayMsg(null), 4000);
+    }
+  };
+
+  const handleDeleteHoliday = (id, name) => {
+    deleteDynamicHoliday(id);
+    setHolidays(getDynamicHolidays());
+    setHolidayMsg({ type: 'info', text: `Holiday "${name}" removed.` });
+    setTimeout(() => setHolidayMsg(null), 3000);
+  };
+
+  const handleClearAll = () => {
+    if (window.confirm('Clear all declared holidays?')) {
+      clearAllHolidays();
+      setHolidays([]);
+      setHolidayMsg({ type: 'info', text: 'All holidays cleared.' });
+      setTimeout(() => setHolidayMsg(null), 3000);
+    }
+  };
+
+  const handleLoadTemplate = () => {
+    const loaded = loadGazetteTemplates();
+    setHolidays(loaded);
+    setHolidayMsg({ type: 'success', text: 'Gazette holidays template loaded.' });
+    setTimeout(() => setHolidayMsg(null), 3000);
+  };
 
   // STRICT READ-ONLY TAP: Live Staff Leave Requests from Firestore
   React.useEffect(() => {
@@ -314,18 +377,160 @@ export default function LeaveManagement({ employees = initialEmployees }) {
       </div>
 
       {/* ── Holiday calendar ── */}
-      <div className="hrms-card">
-        <h3 className="hrms-card-title">
-          <HrmsIcon name="calendar" size={16} /> Holiday Calendar 2026
-        </h3>
-        <p className="hrms-card-desc">Weekly off: Sunday. Gazette holidays observed by the institute.</p>
-        <div className="hrms-holiday-list">
-          {initialHolidays.map((h) => (
-            <div key={h.id} className="hrms-holiday-row">
-              <span className="hrms-holiday-date">{fmtDate(h.date)}</span>
-              <span>{h.name}</span>
+      <div className="hrms-card" id="hrms-holiday-section">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h3 className="hrms-card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <HrmsIcon name="calendar" size={18} /> Institute Holiday Calendar
+            </h3>
+            <p className="hrms-card-desc" style={{ marginTop: 4, marginBottom: 0 }}>
+              No fixed holidays. Dynamically declare institute holidays below. Marked dates reflect across the calendar, ESS portal, and attendance registers.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {holidays.length > 0 ? (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="hrms-btn"
+                style={{ fontSize: 12, padding: '4px 10px', color: '#DC2626', borderColor: '#FCA5A5' }}
+                title="Clear all declared holidays"
+              >
+                Clear All
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLoadTemplate}
+                className="hrms-btn"
+                style={{ fontSize: 12, padding: '4px 10px', color: '#475569' }}
+                title="Pre-populate with standard gazetted holidays"
+              >
+                Load Gazette Template
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Dynamic Holiday Declaration Bar */}
+        <form
+          onSubmit={handleAddHoliday}
+          style={{
+            margin: '16px 0',
+            padding: '14px 16px',
+            background: '#F8FAFC',
+            borderRadius: 8,
+            border: '1px solid #E2E8F0',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Select Date</label>
+            <input
+              type="date"
+              className="hrms-input"
+              style={{ padding: '6px 10px', fontSize: 13, minWidth: 160 }}
+              value={newHolidayDate}
+              onChange={(e) => setNewHolidayDate(e.target.value)}
+              required
+            />
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 260px' }}>
+            <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Holiday Occasion / Reason</label>
+            <input
+              type="text"
+              className="hrms-input"
+              style={{ padding: '6px 12px', fontSize: 13 }}
+              placeholder="e.g. Eid Festival, Founder's Day, Annual Sports Day"
+              value={newHolidayName}
+              onChange={(e) => setNewHolidayName(e.target.value)}
+              required
+            />
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'flex-end', alignSelf: 'flex-end' }}>
+            <button
+              type="submit"
+              className="hrms-btn hrms-btn-primary"
+              style={{ padding: '8px 16px', fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}
+            >
+              <HrmsIcon name="plus" size={14} /> Mark as Holiday
+            </button>
+          </div>
+        </form>
+
+        {holidayMsg && (
+          <div
+            style={{
+              padding: '8px 12px',
+              marginBottom: 12,
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              background: holidayMsg.type === 'success' ? '#DCFCE7' : '#F1F5F9',
+              color: holidayMsg.type === 'success' ? '#166534' : '#334155',
+              border: `1px solid ${holidayMsg.type === 'success' ? '#86EFAC' : '#CBD5E1'}`,
+            }}
+          >
+            {holidayMsg.text}
+          </div>
+        )}
+
+        {/* Holiday list display */}
+        <div className="hrms-holiday-list" style={{ marginTop: 8 }}>
+          {holidays.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '24px 12px', color: '#64748B', fontSize: 13, background: '#F8FAFC', borderRadius: 6, border: '1px dashed #CBD5E1' }}>
+              🌴 No institute holidays declared. Pick a date and enter an occasion above to mark it as a holiday.
             </div>
-          ))}
+          ) : (
+            holidays.map((h) => {
+              const dayName = h.date ? new Date(h.date).toLocaleDateString('en-IN', { weekday: 'short' }) : '';
+              return (
+                <div
+                  key={h.id || h.date}
+                  className="hrms-holiday-row"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '8px 12px',
+                    borderRadius: 6,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                    <span className="hrms-holiday-date" style={{ fontWeight: 700, minWidth: 130 }}>
+                      {fmtDate(h.date)} {dayName && <span style={{ color: '#64748B', fontWeight: 500 }}>({dayName})</span>}
+                    </span>
+                    <span style={{ fontWeight: 600, color: '#1E293B' }}>{h.name}</span>
+                    <span className="hrms-badge badge-draft" style={{ fontSize: 10, padding: '2px 6px', background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
+                      Declared Holiday
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteHoliday(h.id || h.date, h.name)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#EF4444',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      padding: '4px 8px',
+                      borderRadius: 4,
+                      fontWeight: 600,
+                    }}
+                    title="Remove this holiday"
+                  >
+                    ✕ Remove
+                  </button>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
     </div>

@@ -11,12 +11,12 @@ import {
   initialLeaveRequests,
   initialLeaveTypes,
   initialAttendanceRegister,
-  initialHolidays,
   initialAnnouncements,
   initialEmployeeDocuments,
   initialHelpdeskTickets,
   HELPDESK_CATEGORIES,
 } from '../../mockData';
+import { getDynamicHolidays } from '../../services/HrmsHolidayService';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -56,6 +56,17 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
   const [docRows, setDocRows] = useState(() =>
     initialEmployeeDocuments.filter((d) => d.employeeId === (emp?.employeeId || ESS_EMPLOYEE_ID)),
   );
+
+  // Dynamic Holidays
+  const [holidays, setHolidays] = useState(() => getDynamicHolidays());
+  useEffect(() => {
+    const onUpdate = (e) => {
+      if (e?.detail && Array.isArray(e.detail)) setHolidays(e.detail);
+      else setHolidays(getDynamicHolidays());
+    };
+    window.addEventListener('ambrits_holidays_updated', onUpdate);
+    return () => window.removeEventListener('ambrits_holidays_updated', onUpdate);
+  }, []);
 
   useEffect(() => {
     if (emp) {
@@ -449,14 +460,28 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
 
       {/* ── Holidays ── */}
       <div className="hrms-card">
-        <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Holiday Calendar</h3>
+        <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Institute Holiday Calendar</h3>
         <div className="hrms-holiday-list">
-          {initialHolidays.map((h) => (
-            <div key={h.id} className="hrms-holiday-row">
-              <span className="hrms-holiday-date">{fmtDate(h.date)}</span>
-              <span>{h.name}</span>
+          {holidays.length === 0 ? (
+            <div style={{ color: '#64748B', fontSize: 13, padding: '12px 0' }}>
+              🌴 No holidays currently declared by the institute.
             </div>
-          ))}
+          ) : (
+            holidays.map((h) => {
+              const dayName = h.date ? new Date(h.date).toLocaleDateString('en-IN', { weekday: 'short' }) : '';
+              return (
+                <div key={h.id || h.date} className="hrms-holiday-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <span className="hrms-holiday-date">{fmtDate(h.date)} {dayName && `(${dayName})`}</span>
+                    <span style={{ fontWeight: 600 }}>{h.name}</span>
+                  </div>
+                  <span className="hrms-badge badge-draft" style={{ fontSize: 10, background: '#FEF3C7', color: '#92400E', border: '1px solid #FCD34D' }}>
+                    Holiday
+                  </span>
+                </div>
+              );
+            })
+          )}
         </div>
       </div>
 

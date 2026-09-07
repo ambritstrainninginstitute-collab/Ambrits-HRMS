@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 
 /**
  * HR Dashboard — quick overview of the workforce and important HR activities.
@@ -65,6 +66,16 @@ export default function HRDashboard({
   onNavigate,
 }) {
   const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
+
+  // ── Dynamic Holiday Sync ──
+  const [holidayRev, setHolidayRev] = useState(0);
+  useEffect(() => {
+    const onHolidays = () => setHolidayRev((r) => r + 1);
+    window.addEventListener('ambrits_holidays_updated', onHolidays);
+    return () => window.removeEventListener('ambrits_holidays_updated', onHolidays);
+  }, []);
+
+  const todayHoliday = useMemo(() => getDynamicHolidayDetails(TODAY), [holidayRev]);
 
   const active = useMemo(
     () => employees.filter((e) => e.status !== 'Relieved'),
@@ -158,6 +169,11 @@ export default function HRDashboard({
         return;
       }
 
+      if (todayHoliday) {
+        map.set(emp.id, { state: 'holiday', checkIn: null, label: `Holiday (${todayHoliday.name})` });
+        return;
+      }
+
       // 3. Fallback demo data mapping when attendance array contains mock status
       const fallbackAtt = (attendance || [])[index];
       if (fallbackAtt && fallbackAtt.state && !fallbackAtt.userId && !fallbackAtt.inTime) {
@@ -172,7 +188,7 @@ export default function HRDashboard({
     });
 
     return map;
-  }, [active, attendance, approvals]);
+  }, [active, attendance, approvals, todayHoliday]);
 
   const present = useMemo(
     () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'present'),
@@ -184,6 +200,10 @@ export default function HRDashboard({
   );
   const onLeave = useMemo(
     () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'on-leave'),
+    [active, empAttendanceMap]
+  );
+  const holidaysList = useMemo(
+    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'holiday'),
     [active, empAttendanceMap]
   );
   const absent = useMemo(
@@ -227,9 +247,16 @@ export default function HRDashboard({
 
   const kpis = [
     { label: 'Total Employees', value: active.length, icon: 'users', tone: 'blue', sub: `${employees.length} incl. relieved`, tab: 'employees' },
-    { label: 'Present Today', value: present.length, icon: 'shieldCheck', tone: 'green', sub: `of ${active.length} expected`, tab: 'dashboard' },
+    { label: 'Present Today', value: present.length, icon: 'shieldCheck', tone: 'green', sub: todayHoliday ? 'Holiday observed' : `of ${active.length} expected`, tab: 'dashboard' },
     { label: 'On Leave', value: onLeave.length, icon: 'calendar', tone: 'amber', sub: 'Approved time off', tab: 'dashboard' },
-    { label: 'Absent', value: absent.length, icon: 'alertTriangle', tone: 'red', sub: 'No punch & no leave', tab: 'dashboard' },
+    {
+      label: todayHoliday ? 'Today Status' : 'Absent',
+      value: todayHoliday ? 'Holiday' : absent.length,
+      icon: todayHoliday ? 'calendar' : 'alertTriangle',
+      tone: todayHoliday ? 'amber' : 'red',
+      sub: todayHoliday ? todayHoliday.name : 'No punch & no leave',
+      tab: todayHoliday ? 'leave' : 'dashboard',
+    },
     { label: 'Late Arrivals', value: late.length, icon: 'trendUp', tone: 'orange', sub: 'After 09:15 grace', tab: 'dashboard' },
     { label: 'Pending Approvals', value: approvals.length, icon: 'clipboard', tone: 'violet', sub: 'Leave • claims • reviews', tab: 'lifecycle' },
     { label: 'Open Positions', value: openPositionsCount, icon: 'briefcase', tone: 'cyan', sub: `${positions.length} requisitions`, tab: 'recruitment' },
@@ -291,10 +318,10 @@ export default function HRDashboard({
             <span className="hrms-hrdash-date">{TODAY.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
           </header>
           <ul className="hrms-hrdash-list">
-            {[...present, ...late, ...onLeave, ...absent].map((e) => {
+            {[...present, ...late, ...onLeave, ...holidaysList, ...absent].map((e) => {
               const attInfo = empAttendanceMap.get(e.id) || { state: 'absent', label: 'Absent' };
               const st = attInfo.state;
-              const cls = st === 'late' ? 'late' : st === 'on-leave' ? 'leave' : st === 'present' ? 'present' : 'absent';
+              const cls = st === 'late' ? 'late' : st === 'on-leave' || st === 'holiday' ? 'leave' : st === 'present' ? 'present' : 'absent';
               return (
                 <li key={e.id || e.employeeId} className="hrms-hrdash-row">
                   {e.avatar ? (

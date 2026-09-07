@@ -15,6 +15,7 @@ import {
 } from 'date-fns';
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
+import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import HrmsIcon from '../common/HrmsIcon';
 
 function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
@@ -41,6 +42,13 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   const [selectedDayRecord, setSelectedDayRecord] = useState(null);
   const [loading, setLoading] = useState(true);
   const [historyRecords, setHistoryRecords] = useState([]);
+  const [holidayRev, setHolidayRev] = useState(0);
+
+  useEffect(() => {
+    const onHolidays = () => setHolidayRev(r => r + 1);
+    window.addEventListener('ambrits_holidays_updated', onHolidays);
+    return () => window.removeEventListener('ambrits_holidays_updated', onHolidays);
+  }, []);
 
   // Fetch complete historical attendance records for this employee
   useEffect(() => {
@@ -608,8 +616,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   Leave
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#E2E8F0' }} />
-                  Holiday / Sunday
+                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#FEF3C7', border: '1px solid #FCD34D' }} />
+                  Holiday
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#F1F5F9' }} />
+                  Off Day / Sunday
                 </div>
               </div>
 
@@ -639,6 +651,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   const dk = format(day, 'yyyy-MM-dd');
                   const inMonth = isSameMonth(day, currentMonth);
                   const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, day);
+                  const holidayInfo = getDynamicHolidayDetails(day);
                   const rec = recordMap[dk];
                   const isFuture = day > new Date();
 
@@ -650,6 +663,11 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   if (isFuture) {
                     bg = '#FAFAFA';
                     textColor = '#CBD5E1';
+                  } else if (holidayInfo) {
+                    bg = '#FEF3C7';
+                    border = '#FCD34D';
+                    textColor = '#92400E';
+                    badge = 'Hol';
                   } else if (!isWorkingDay) {
                     bg = '#F1F5F9';
                     border = '#E2E8F0';
@@ -694,6 +712,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                           dateKey: dk,
                           date: day,
                           isWorkingDay,
+                          holidayName: holidayInfo?.name,
                           record: rec,
                         });
                       }}
@@ -812,7 +831,9 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                     </div>
                   ) : (
                     <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>
-                      {selectedDayRecord.isWorkingDay
+                      {selectedDayRecord.holidayName
+                        ? `🎉 Declared Institute Holiday: ${selectedDayRecord.holidayName}`
+                        : selectedDayRecord.isWorkingDay
                         ? '❌ No biometric punch or attendance recorded on this scheduled working day (Marked Absent).'
                         : '🌴 Scheduled Weekly Holiday / Non-Working Day.'}
                     </p>
