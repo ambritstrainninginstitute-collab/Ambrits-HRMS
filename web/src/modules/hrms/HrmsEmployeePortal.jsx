@@ -1,8 +1,9 @@
-﻿import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeSelfService from './components/ess/EmployeeSelfService';
 import HrmsIcon from './components/common/HrmsIcon';
 import { initialEmployees } from './mockData';
+import { db } from './services/HrmsDataAdapter';
 import './HrmsPortal.css';
 
 export default function HrmsEmployeePortal() {
@@ -13,14 +14,30 @@ export default function HrmsEmployeePortal() {
   const [navOpen, setNavOpen] = useState(false);
   const closeNav = () => setNavOpen(false);
 
-  // Selected faculty member (defaults to logged in user or Sameer Khan)
+  const [employees, setEmployees] = useState(initialEmployees);
+
+  useEffect(() => {
+    let active = true;
+    db.getEmployees().then(liveEmps => {
+      if (active && liveEmps && liveEmps.length > 0) {
+        setEmployees(liveEmps);
+      }
+    }).catch(e => console.warn('[HrmsEmployeePortal] Live employees read:', e));
+    return () => { active = false; };
+  }, []);
+
+  // Selected faculty member (defaults to logged in user or first active faculty)
   const currentFaculty = useMemo(() => {
     if (user?.email) {
-      const match = initialEmployees.find(e => e.email?.toLowerCase() === user.email.toLowerCase());
+      const match = employees.find(e => e.email?.toLowerCase() === user.email.toLowerCase());
       if (match) return match;
     }
-    return initialEmployees.find(e => e.employeeId === 'AMB-04') || initialEmployees[0];
-  }, [user]);
+    if (profile?.employeeId) {
+      const match = employees.find(e => e.employeeId === profile.employeeId);
+      if (match) return match;
+    }
+    return employees.find(e => e.status !== 'Relieved') || employees[0];
+  }, [user, profile, employees]);
 
   return (
     <div className="hrms-container">
@@ -111,7 +128,7 @@ export default function HrmsEmployeePortal() {
         </header>
 
         <div className="hrms-tab-content">
-          <EmployeeSelfService />
+          <EmployeeSelfService currentEmployee={currentFaculty} employees={employees} />
         </div>
       </main>
     </div>

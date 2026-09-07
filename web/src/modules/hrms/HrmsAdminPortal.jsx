@@ -576,14 +576,14 @@ export default function HrmsPortal() {
         {/* ── Module 5: Shift & Work Schedule ── */}
         {activeTab === 'shifts' && (
           <div className="hrms-tab-content">
-            <ShiftManagement />
+            <ShiftManagement employees={employees} />
           </div>
         )}
 
         {/* ── Module 6: Leave Management ── */}
         {activeTab === 'leave' && (
           <div className="hrms-tab-content">
-            <LeaveManagement />
+            <LeaveManagement employees={employees} />
           </div>
         )}
 
@@ -632,21 +632,25 @@ export default function HrmsPortal() {
         {/* ── Module 8: Employee Self-Service ── */}
         {activeTab === 'ess' && (
           <div className="hrms-tab-content">
-            <EmployeeSelfService />
+            <EmployeeSelfService employees={employees} />
           </div>
         )}
 
         {/* ── Module 9: Manager / Team Management ── */}
         {activeTab === 'team' && (
           <div className="hrms-tab-content">
-            <TeamManagement />
+            <TeamManagement
+              employees={employees}
+              attendanceRegister={attendanceRegister}
+              attendanceToday={attendance}
+            />
           </div>
         )}
 
         {/* ── Organization Management ── */}
         {activeTab === 'organization' && (
           <div className="hrms-tab-content">
-            <OrganizationManagement />
+            <OrganizationManagement employees={employees} />
           </div>
         )}
 
@@ -924,14 +928,14 @@ export default function HrmsPortal() {
         {/* ── Module 12: Employee Documents ── */}
         {activeTab === 'documents' && (
           <div className="hrms-tab-content">
-            <EmployeeDocuments />
+            <EmployeeDocuments employees={employees} />
           </div>
         )}
 
         {/* ── Module 13: HR Letters ── */}
         {activeTab === 'letters' && (
           <div className="hrms-tab-content">
-            <HRLetters />
+            <HRLetters employees={employees} />
           </div>
         )}
 

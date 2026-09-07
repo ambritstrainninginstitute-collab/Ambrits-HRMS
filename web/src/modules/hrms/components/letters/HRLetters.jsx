@@ -18,9 +18,10 @@ const COMPANY = 'Ambrits IELTS & PTE Training Institute';
  * Employee → Document Type → Generate → Download/Send.
  * Eight standard templates rendered onto a printable A4 letter sheet.
  */
-export default function HRLetters() {
+export default function HRLetters({ employees = initialEmployees }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [templateId, setTemplateId] = useState(LETTER_TEMPLATES[0].id);
-  const [subjectId, setSubjectId] = useState('AMB-101'); // employee or candidate
+  const [subjectId, setSubjectId] = useState(staff[0]?.employeeId || 'AMB-101'); // employee or candidate
   const [fields, setFields] = useState({});
   const [generated, setGenerated] = useState(initialGeneratedLetters);
   const [preview, setPreview] = useState(null);
@@ -28,10 +29,10 @@ export default function HRLetters() {
   const template = LETTER_TEMPLATES.find((t) => t.id === templateId);
   const people = useMemo(
     () => [
-      ...initialEmployees.map((e) => ({ id: e.employeeId, name: e.name, kind: 'Employee', emp: e })),
+      ...staff.map((e) => ({ id: e.employeeId, name: `${e.name} (${e.employeeId})`, kind: 'Employee', emp: e })),
       ...initialCandidates.map((c) => ({ id: c.id, name: `${c.name} (Candidate)`, kind: 'Candidate', emp: null })),
     ],
-    [],
+    [staff],
   );
   const person = people.find((p) => p.id === subjectId);
 

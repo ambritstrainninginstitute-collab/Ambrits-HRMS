@@ -20,7 +20,8 @@ const daysUntil = (d) => {
  * certificates and agreements — with categories, access permissions,
  * expiry tracking and download.
  */
-export default function EmployeeDocuments() {
+export default function EmployeeDocuments({ employees = initialEmployees }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [docs, setDocs] = useState(initialEmployeeDocuments);
   const [catFilter, setCatFilter] = useState('All');
   const [empFilter, setEmpFilter] = useState('All');
@@ -83,8 +84,8 @@ export default function EmployeeDocuments() {
           onChange={(e) => setEmpFilter(e.target.value)}
         >
           <option value="All">All employees</option>
-          {initialEmployees.map((e) => (
-            <option key={e.employeeId} value={e.employeeId}>{e.name}</option>
+          {staff.map((e) => (
+            <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
           ))}
         </select>
       </div>
@@ -118,7 +119,7 @@ export default function EmployeeDocuments() {
             </thead>
             <tbody>
               {filtered.map((d) => {
-                const emp = initialEmployees.find((x) => x.employeeId === d.employeeId);
+                const emp = staff.find((x) => x.employeeId === d.employeeId);
                 const days = daysUntil(d.expiryDate);
                 const expiringSoon = days != null && days <= 120;
                 return (
@@ -162,9 +163,9 @@ export default function EmployeeDocuments() {
       <div className="hrms-card">
         <h3 className="hrms-card-title"><HrmsIcon name="downloadIn" size={16} /> Upload Document</h3>
         <form className="hrms-apply-form hrms-form-wrap" onSubmit={upload}>
-          <select name="employeeId" className="hrms-stage-select" defaultValue="AMB-101">
-            {initialEmployees.map((e) => (
-              <option key={e.employeeId} value={e.employeeId}>{e.name}</option>
+          <select name="employeeId" className="hrms-stage-select" defaultValue={staff[0]?.employeeId || 'AMB-101'}>
+            {staff.map((e) => (
+              <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
             ))}
           </select>
           <input name="name" className="hrms-cell-input hrms-grow" placeholder="Document file name (e.g. Degree Certificate.pdf)" />

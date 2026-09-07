@@ -31,9 +31,10 @@ const ANNUAL_QUOTA = { CL: 12, SL: 8, EL: 15, AL: 15, ML: 84, PL: 7, COMP: 6 };
  * (Employee → Apply → Manager → Approve/Reject → Balance Updated)
  * and the institute holiday calendar.
  */
-export default function LeaveManagement() {
+export default function LeaveManagement({ employees = initialEmployees }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [requests, setRequests] = useState(initialLeaveRequests);
-  const [form, setForm] = useState({ employeeId: 'AMB-101', type: 'CL', fromDate: '', toDate: '', reason: '' });
+  const [form, setForm] = useState({ employeeId: staff[0]?.employeeId || 'AMB-101', type: 'CL', fromDate: '', toDate: '', reason: '' });
 
   // STRICT READ-ONLY TAP: Live Staff Leave Requests from Firestore
   React.useEffect(() => {
@@ -52,7 +53,7 @@ export default function LeaveManagement() {
   // Approved days per employee per type this cycle → leave balances.
   const balances = useMemo(() => {
     const map = {};
-    initialEmployees.forEach((e) => {
+    staff.forEach((e) => {
       map[e.employeeId] = {};
       Object.keys(ANNUAL_QUOTA).forEach((t) => {
         map[e.employeeId][t] = { quota: ANNUAL_QUOTA[t], used: 0 };
@@ -61,10 +62,10 @@ export default function LeaveManagement() {
     requests.forEach((r) => {
       if (r.status !== 'Approved') return;
       const b = map[r.employeeId] && map[r.employeeId][r.type];
-      if (b) b.used += r.days;
+      if (b) b.used += (Number(r.days) || 1);
     });
     return map;
-  }, [requests]);
+  }, [requests, staff]);
 
   const pending = requests.filter((r) => r.status === 'Pending');
 
@@ -84,7 +85,7 @@ export default function LeaveManagement() {
     const days =
       Math.round((new Date(form.toDate) - new Date(form.fromDate)) / 86400000) + 1;
     if (days <= 0) return;
-    const emp = initialEmployees.find((x) => x.employeeId === form.employeeId);
+    const emp = staff.find((x) => x.employeeId === form.employeeId);
     setRequests((prev) => [
       {
         id: `LVE-${prev.length + 1}`,
@@ -180,8 +181,8 @@ export default function LeaveManagement() {
               value={form.employeeId}
               onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
             >
-              {initialEmployees.filter((x) => x.status !== 'Relieved').map((x) => (
-                <option key={x.employeeId} value={x.employeeId}>{x.name}</option>
+              {staff.filter((x) => x.status !== 'Relieved').map((x) => (
+                <option key={x.employeeId} value={x.employeeId}>{x.name} ({x.employeeId})</option>
               ))}
             </select>
           </label>
@@ -242,7 +243,7 @@ export default function LeaveManagement() {
           <HrmsIcon name="wallet" size={16} /> Leave Balances (Active Staff)
         </h3>
         <div className="hrms-balance-grid">
-          {initialEmployees.filter((x) => x.status !== 'Relieved').map((x) => {
+          {staff.filter((x) => x.status !== 'Relieved').map((x) => {
             const b = balances[x.employeeId];
             if (!b) return null;
             return (

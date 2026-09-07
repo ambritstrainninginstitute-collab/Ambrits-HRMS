@@ -29,30 +29,51 @@ const LEAVE_NAMES = Object.fromEntries(
  * and performance information. Manager actions: approve leave, review
  * attendance, approve requests, set goals, provide feedback.
  */
-export default function TeamManagement() {
-  const manager = initialEmployees.find((e) => e.employeeId === MANAGER_ID);
+export default function TeamManagement({
+  employees = initialEmployees,
+  attendanceRegister = initialAttendanceRegister,
+  attendanceToday = initialAttendanceToday,
+}) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
+  const [selectedManagerId, setSelectedManagerId] = useState(() => {
+    const found = staff.find((e) => e.employeeId === MANAGER_ID);
+    if (found) return MANAGER_ID;
+    const lead = staff.find((e) => e.role === 'admin' || (e.designation && e.designation.toLowerCase().includes('lead')) || (e.department && e.department.includes('IELTS')));
+    return lead ? lead.employeeId : (staff[0]?.employeeId || MANAGER_ID);
+  });
 
-  // Team = direct reports (manager field contains the manager's name) + manager's own team membership.
-  const team = useMemo(
-    () =>
-      initialEmployees.filter(
-        (e) =>
-          e.status !== 'Relieved' &&
-          (e.manager === `${manager.name} (Senior IELTS Trainer)` ||
-            e.manager === `${manager.name} (${manager.designation})` ||
-            (manager && e.employeeId === manager.employeeId)),
-      ),
-    [manager],
-  );
+  const manager = useMemo(() => {
+    return staff.find((e) => e.employeeId === selectedManagerId) || staff[0] || { name: 'Manager', employeeId: 'AMB-MGR', designation: 'Lead Trainer' };
+  }, [staff, selectedManagerId]);
 
-  const teamIds = new Set(team.map((t) => t.employeeId));
-  const teamAttendanceToday = initialAttendanceToday.filter((a) => teamIds.has(a.employeeId));
+  // Team = direct reports or same department or manager's self
+  const team = useMemo(() => {
+    const mgrNameLower = (manager.name || '').toLowerCase();
+    const reports = staff.filter(
+      (e) =>
+        e.status !== 'Relieved' &&
+        ((e.manager && (e.manager.toLowerCase().includes(mgrNameLower) || e.manager === manager.employeeId)) ||
+         (e.department && manager.department && e.department === manager.department) ||
+         e.employeeId === manager.employeeId)
+    );
+    return reports.length > 0 ? reports : staff.slice(0, 8);
+  }, [staff, manager]);
+
+  const teamIds = useMemo(() => new Set(team.map((t) => t.employeeId)), [team]);
+  const teamAttendanceToday = useMemo(() => {
+    const todayList = (attendanceToday && attendanceToday.length > 0) ? attendanceToday : initialAttendanceToday;
+    return todayList.filter((a) => teamIds.has(a.employeeId));
+  }, [attendanceToday, teamIds]);
 
   // ── Manager-action state ──
   // Team leave requests (approve / reject updates state live)
-  const [teamLeave, setTeamLeave] = useState(
-    initialLeaveRequests.filter((r) => teamIds.has(r.employeeId)),
+  const [teamLeave, setTeamLeave] = useState(() =>
+    initialLeaveRequests.filter((r) => teamIds.has(r.employeeId))
   );
+
+  useEffect(() => {
+    setTeamLeave(initialLeaveRequests.filter((r) => teamIds.has(r.employeeId)));
+  }, [teamIds]);
 
   // General requests awaiting the manager (leave + regularization from the approvals queue)
   const [requests, setRequests] = useState(
@@ -67,10 +88,20 @@ export default function TeamManagement() {
     r.status === 'Late' ||
     r.correctionStatus === 'Pending Review' ||
     (r.status === 'Present' && !r.outTime);
+
   const [attendanceReview, setAttendanceReview] = useState(() => {
-    const rows = initialAttendanceRegister.filter((r) => teamIds.has(r.employeeId));
+    const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : initialAttendanceRegister;
+    const rows = regList.filter((r) => teamIds.has(r.employeeId));
     return rows.map((r) => ({ ...r, reviewed: !needsAttention(r) }));
   });
+
+  useEffect(() => {
+    const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : initialAttendanceRegister;
+    const rows = regList.filter((r) => teamIds.has(r.employeeId));
+    if (rows.length > 0) {
+      setAttendanceReview(rows.map((r) => ({ ...r, reviewed: !needsAttention(r) })));
+    }
+  }, [attendanceRegister, teamIds]);
 
   const teamGoals = initialTeamGoals.filter((g) => g.team === 'IELTS Instruction Pod');
   const [goals, setGoals] = useState(teamGoals);
@@ -127,7 +158,7 @@ export default function TeamManagement() {
         team: 'IELTS Instruction Pod',
         title,
         dueDate: fd.get('dueDate') || '2026-12-31',
-        owner: MANAGER_ID,
+        owner: selectedManagerId,
         progress: 0,
         status: 'On Track',
       },
@@ -139,7 +170,7 @@ export default function TeamManagement() {
   const addFeedback = (e) => {
     e.preventDefault();
     if (!fbForm.employeeId || !fbForm.note) return;
-    const emp = initialEmployees.find((x) => x.employeeId === fbForm.employeeId);
+    const emp = staff.find((x) => x.employeeId === fbForm.employeeId);
     setFeedback((prev) => [
       {
         id: `FBK-${prev.length + 10}`,
@@ -203,12 +234,38 @@ export default function TeamManagement() {
 
   return (
     <div className="hrms-mod-stack">
+      {/* ── Manager Switcher Header ── */}
+      <div className="hrms-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', gap: '16px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>
+            {manager.name?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() || 'MG'}
+          </div>
+          <div>
+            <h4 style={{ margin: 0, fontSize: '15px', color: '#0f172a' }}>{manager.name} — Manager / Lead</h4>
+            <span style={{ fontSize: '12px', color: '#64748b' }}><code>{manager.employeeId}</code> • {manager.designation} • {manager.department}</span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Inspect Manager Pod:</label>
+          <select
+            className="hrms-stage-select"
+            value={selectedManagerId}
+            onChange={(e) => setSelectedManagerId(e.target.value)}
+            style={{ minWidth: 220 }}
+          >
+            {staff.filter(e => e.status !== 'Relieved').map(e => (
+              <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.department || 'Staff'})</option>
+            ))}
+          </select>
+        </div>
+      </div>
+
       {/* ── Team summary ── */}
       <div className="hrms-mod-grid">
         <div className="hrms-kpi-card">
           <span className="hrms-kpi-label">Team Members</span>
           <span className="hrms-kpi-val">{team.length}</span>
-          <span className="hrms-kpi-sub">IELTS Instruction Pod</span>
+          <span className="hrms-kpi-sub">{manager.department || 'Pod'} Roster</span>
         </div>
         <div className="hrms-kpi-card">
           <span className="hrms-kpi-label">Team Attendance Today</span>

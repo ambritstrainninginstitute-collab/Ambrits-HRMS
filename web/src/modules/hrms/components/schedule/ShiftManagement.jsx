@@ -29,9 +29,46 @@ const typeAccent = {
  * General/morning/night/rotational/flexible shifts, shift assignment,
  * weekly offs and the shift-swap queue.
  */
-export default function ShiftManagement() {
+export default function ShiftManagement({ employees = [] }) {
   const [shifts, setShifts] = useState(initialShifts);
-  const [assignments, setAssignments] = useState(initialShiftAssignments);
+  const staff = useMemo(() => {
+    if (employees && employees.length > 0) return employees;
+    return Object.entries(EMP_NAMES).map(([id, name]) => ({ employeeId: id, name }));
+  }, [employees]);
+
+  const empMap = useMemo(() => {
+    const m = {};
+    staff.forEach((e) => {
+      m[e.employeeId] = e.name;
+    });
+    return m;
+  }, [staff]);
+
+  const [assignments, setAssignments] = useState(() => {
+    if (employees && employees.length > 0) {
+      return employees.filter(e => e.status !== 'Relieved').map((e, idx) => ({
+        id: `ASG-${e.employeeId || idx + 1}`,
+        employeeId: e.employeeId,
+        name: e.name,
+        shiftId: e.shiftId || 'SHF-01',
+        effectiveFrom: e.joiningDate || '2026-01-01',
+      }));
+    }
+    return initialShiftAssignments;
+  });
+
+  useEffect(() => {
+    if (employees && employees.length > 0) {
+      setAssignments(employees.filter(e => e.status !== 'Relieved').map((e, idx) => ({
+        id: `ASG-${e.employeeId || idx + 1}`,
+        employeeId: e.employeeId,
+        name: e.name,
+        shiftId: e.shiftId || 'SHF-01',
+        effectiveFrom: e.joiningDate || '2026-01-01',
+      })));
+    }
+  }, [employees]);
+
   const [swaps, setSwaps] = useState(initialShiftSwaps);
   const [pendingDecision, setPendingDecision] = useState(null); // { id, decision }
 
@@ -57,9 +94,9 @@ export default function ShiftManagement() {
   );
 
   const assignedEmployeeIds = new Set(assignments.map((a) => a.employeeId));
-  const unassigned = Object.entries(EMP_NAMES)
-    .map(([id, name]) => ({ id, name }))
-    .filter((e) => !assignedEmployeeIds.has(e.id));
+  const unassigned = staff
+    .filter((e) => e.status !== 'Relieved' && !assignedEmployeeIds.has(e.employeeId))
+    .map((e) => ({ id: e.employeeId, name: e.name }));
 
   const handleAssign = (employeeId, shiftId) => {
     if (!employeeId || !shiftId) return;
@@ -68,7 +105,7 @@ export default function ShiftManagement() {
       {
         id: `ASG-${prev.length + 1}`,
         employeeId,
-        name: EMP_NAMES[employeeId],
+        name: empMap[employeeId] || employeeId,
         shiftId,
         effectiveFrom: new Date().toISOString().slice(0, 10),
       },

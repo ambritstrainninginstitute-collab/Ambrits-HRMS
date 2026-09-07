@@ -30,12 +30,13 @@ const countBy = (list, key) =>
  * branches and the reporting hierarchy. The Organization Chart is the
  * featured screen (CEO → Department Head → Manager → Employees).
  */
-export default function OrganizationManagement() {
+export default function OrganizationManagement({ employees = initialEmployees }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [section, setSection] = useState('chart');
 
   const deptHeadcounts = useMemo(
-    () => countBy(initialEmployees.filter((emp) => emp.status !== 'Relieved'), 'department'),
-    [],
+    () => countBy(staff.filter((emp) => emp.status !== 'Relieved'), 'department'),
+    [staff],
   );
 
   const teamHeadcounts = useMemo(() => {
@@ -99,7 +100,7 @@ export default function OrganizationManagement() {
             CEO → Department Head → Manager → Employees. Click a node to select it; use the
             chevron to collapse or expand its branch.
           </p>
-          <OrgChart />
+          <OrgChart employees={staff} />
         </div>
       )}
 
@@ -119,7 +120,7 @@ export default function OrganizationManagement() {
             </thead>
             <tbody>
               {initialDepartments.map((dep) => {
-                const head = initialEmployees.find((emp) => emp.employeeId === dep.head);
+                const head = staff.find((emp) => emp.employeeId === dep.head);
                 return (
                   <tr key={dep.id}>
                     <td>
@@ -156,7 +157,7 @@ export default function OrganizationManagement() {
             </thead>
             <tbody>
               {initialTeams.map((team) => {
-                const lead = initialEmployees.find((emp) => emp.employeeId === team.lead);
+                const lead = staff.find((emp) => emp.employeeId === team.lead);
                 return (
                   <tr key={team.id}>
                     <td><strong>{team.name}</strong></td>

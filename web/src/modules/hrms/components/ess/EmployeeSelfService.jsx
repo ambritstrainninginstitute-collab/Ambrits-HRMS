@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
 import { db } from '../../services/HrmsDataAdapter';
+import AttendanceService from '../../../../services/AttendanceService';
 import {
   ESS_EMPLOYEE_ID,
   initialEmployees,
@@ -23,60 +24,142 @@ const fmtDate = (d) =>
 
 /**
  * MODULE 8 — Employee Self-Service (ESS)
- * The employee persona (Sameer Khan) can: view/edit permitted profile info,
- * check attendance, apply for leave, view balances, download payslips,
+ * Faculty members can: view/edit permitted profile info,
+ * check attendance history, apply for leave, view balances, download payslips,
  * upload documents, view holidays, raise HR requests and read announcements.
  */
-export default function EmployeeSelfService() {
-  const emp = initialEmployees.find((e) => e.employeeId === ESS_EMPLOYEE_ID);
+export default function EmployeeSelfService({ currentEmployee, employees = initialEmployees }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
+  const [selectedEmpId, setSelectedEmpId] = useState(currentEmployee?.employeeId || staff[0]?.employeeId || ESS_EMPLOYEE_ID);
+
+  useEffect(() => {
+    if (currentEmployee?.employeeId) {
+      setSelectedEmpId(currentEmployee.employeeId);
+    }
+  }, [currentEmployee]);
+
+  const emp = useMemo(() => {
+    return staff.find((e) => e.employeeId === selectedEmpId) || staff.find((e) => e.status !== 'Relieved') || staff[0];
+  }, [staff, selectedEmpId]);
+
   const [profile, setProfile] = useState({
     phone: emp ? emp.phone : '',
     address: emp ? emp.address : '',
-    emergencyContact: emp && emp.emergencyContact ? emp.emergencyContact.phone : '',
+    emergencyContact: emp && emp.emergencyContact ? (emp.emergencyContact.phone || emp.emergencyContact) : '',
   });
   const [editOpen, setEditOpen] = useState(false);
   const [payslipOpen, setPayslipOpen] = useState(false);
   const [ticketForm, setTicketForm] = useState({ category: HELPDESK_CATEGORIES[0], subject: '', detail: '' });
-  const [myTickets, setMyTickets] = useState(
-    initialHelpdeskTickets.filter((t) => t.employeeId === ESS_EMPLOYEE_ID),
+  const [myTickets, setMyTickets] = useState(() =>
+    initialHelpdeskTickets.filter((t) => t.employeeId === (emp?.employeeId || ESS_EMPLOYEE_ID)),
   );
-  const [docRows, setDocRows] = useState(
-    initialEmployeeDocuments.filter((d) => d.employeeId === ESS_EMPLOYEE_ID),
+  const [docRows, setDocRows] = useState(() =>
+    initialEmployeeDocuments.filter((d) => d.employeeId === (emp?.employeeId || ESS_EMPLOYEE_ID)),
   );
+
+  useEffect(() => {
+    if (emp) {
+      setProfile({
+        phone: emp.phone || '',
+        address: emp.address || '',
+        emergencyContact: emp.emergencyContact?.phone || (typeof emp.emergencyContact === 'string' ? emp.emergencyContact : ''),
+      });
+      setDocRows(initialEmployeeDocuments.filter((d) => d.employeeId === emp.employeeId));
+      setMyTickets(initialHelpdeskTickets.filter((t) => t.employeeId === emp.employeeId));
+    }
+  }, [emp]);
 
   // STRICT READ-ONLY TAP: Live attendance & leaves for current faculty member
   const [liveAttendance, setLiveAttendance] = useState([]);
   const [liveLeaves, setLiveLeaves] = useState([]);
+  const [livePayroll, setLivePayroll] = useState([]);
 
   useEffect(() => {
     let active = true;
-    const todayKey = new Date().toISOString().split('T')[0];
-    db.getLiveAttendance(todayKey).then(rows => {
-      if (active && rows && rows.length > 0) setLiveAttendance(rows);
-    }).catch(e => console.warn('[ESS] Live attendance read:', e));
-
-    db.getLiveLeaves().then(leaves => {
-      if (active && leaves && leaves.length > 0) setLiveLeaves(leaves);
-    }).catch(e => console.warn('[ESS] Live leaves read:', e));
+    db.getPayrollRecords().then((rows) => {
+      if (active && rows && rows.length > 0) setLivePayroll(rows);
+    }).catch(() => {});
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    if (!emp) return;
+
+    const endKey = new Date().toISOString().split('T')[0];
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - 30);
+    const startKey = startDate.toISOString().split('T')[0];
+
+    AttendanceService.getRecordsInRange(startKey, endKey).then((rangeRecords) => {
+      if (!active) return;
+      const myEmpId = emp.employeeId;
+      const myUid = emp.id;
+      const myNameLower = (emp.name || '').toLowerCase().trim();
+
+      const userRecords = [];
+      Object.entries(rangeRecords || {}).forEach(([dateStr, dayMap]) => {
+        if (!dayMap || typeof dayMap !== 'object') return;
+        let foundRec = null;
+        if (myUid && dayMap[myUid]) foundRec = dayMap[myUid];
+        else if (myEmpId && dayMap[myEmpId]) foundRec = dayMap[myEmpId];
+        else {
+          for (const key of Object.keys(dayMap)) {
+            const r = dayMap[key];
+            if (!r) continue;
+            if (r.employeeId === myEmpId || r.uid === myUid) { foundRec = r; break; }
+            if (r.name && r.name.toLowerCase().trim() === myNameLower) { foundRec = r; break; }
+          }
+        }
+        if (foundRec) {
+          const checkIn = foundRec.clockIn || foundRec.inTime || foundRec.checkIn || null;
+          const checkOut = foundRec.clockOut || foundRec.outTime || foundRec.checkOut || null;
+          const isPresent = foundRec.status === 'present' || !!checkIn;
+          const isLate = foundRec.isLate || foundRec.status === 'late';
+          userRecords.push({
+            id: `${dateStr}_${myEmpId}`,
+            date: dateStr,
+            inTime: checkIn,
+            outTime: checkOut,
+            status: isLate ? 'Late' : isPresent ? 'Present' : 'Absent',
+          });
+        }
+      });
+      userRecords.sort((a, b) => b.date.localeCompare(a.date));
+      if (userRecords.length > 0) {
+        setLiveAttendance(userRecords);
+      }
+    }).catch((e) => console.warn('[ESS] Live attendance range fetch error:', e));
+
+    db.getLiveLeaves().then((leaves) => {
+      if (active && leaves && leaves.length > 0) setLiveLeaves(leaves);
+    }).catch((e) => console.warn('[ESS] Live leaves read:', e));
+
+    return () => { active = false; };
+  }, [emp]);
+
   const myLeave = useMemo(() => {
-    const liveMatch = liveLeaves.filter(r => r.employeeId === ESS_EMPLOYEE_ID || r.name === emp?.name);
-    const mockMatch = initialLeaveRequests.filter((r) => r.employeeId === ESS_EMPLOYEE_ID);
-    return [...liveMatch, ...mockMatch];
+    if (!emp) return [];
+    const myEmpId = emp.employeeId;
+    const myNameLower = (emp.name || '').toLowerCase().trim();
+    const liveMatch = liveLeaves.filter((r) => r.employeeId === myEmpId || (r.name && r.name.toLowerCase().trim() === myNameLower));
+    const mockMatch = initialLeaveRequests.filter((r) => r.employeeId === myEmpId);
+    return liveMatch.length > 0 ? liveMatch : mockMatch;
   }, [liveLeaves, emp]);
 
   const myAttendance = useMemo(() => {
-    const liveMatch = liveAttendance.filter(r => r.employeeId === ESS_EMPLOYEE_ID || r.name === emp?.name);
-    const mockMatch = initialAttendanceRegister.filter((r) => r.employeeId === ESS_EMPLOYEE_ID);
-    return [...liveMatch, ...mockMatch];
+    if (liveAttendance.length > 0) return liveAttendance;
+    if (!emp) return [];
+    return initialAttendanceRegister.filter((r) => r.employeeId === emp.employeeId);
   }, [liveAttendance, emp]);
 
-  const myPayslip = useMemo(
-    () => initialPayrollRecords.find((r) => r.employeeId === ESS_EMPLOYEE_ID),
-    [],
-  );
+  const myPayslip = useMemo(() => {
+    if (!emp) return null;
+    const matchLive = livePayroll.find((r) => r.employeeId === emp.employeeId || r.name === emp.name);
+    if (matchLive) return matchLive;
+    return initialPayrollRecords.find((r) => r.employeeId === emp.employeeId) || initialPayrollRecords[0];
+  }, [livePayroll, emp]);
+
   const myBalance = emp ? emp.leaveBalance : { casual: 0, sick: 0, unpaid: 0 };
 
   // Full leave-balance ledger across all 8 leave types. Legacy small balances
@@ -89,18 +172,18 @@ export default function EmployeeSelfService() {
       return t && t.quota != null ? t.quota : 0;
     };
     const seedUsed = {
-      CL: Math.max(0, quotaOf('CL') - (legacy.casual || 0)),
-      SL: Math.max(0, quotaOf('SL') - (legacy.sick || 0)),
-      LOP: legacy.unpaid || 0,
+      CL: Math.max(0, quotaOf('CL') - (legacy?.casual || 0)),
+      SL: Math.max(0, quotaOf('SL') - (legacy?.sick || 0)),
+      LOP: legacy?.unpaid || 0,
     };
     const approved = myLeave.filter((l) => l.status === 'Approved');
     const pending = myLeave.filter((l) => l.status === 'Pending');
     return initialLeaveTypes.map((t) => {
       const used =
         (seedUsed[t.id] || 0) +
-        approved.filter((l) => l.type === t.id).reduce((s, l) => s + l.days, 0);
+        approved.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
       const pendingDays =
-        pending.filter((l) => l.type === t.id).reduce((s, l) => s + l.days, 0);
+        pending.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
       const remaining = t.quota != null ? Math.max(0, t.quota - used) : null;
       const pct = t.quota ? Math.min(100, Math.round((used / t.quota) * 100)) : 0;
       return { ...t, used, pendingDays, remaining, pct };
@@ -117,7 +200,7 @@ export default function EmployeeSelfService() {
     setMyTickets((prev) => [
       {
         id: `HRQ-${prev.length + 10}`,
-        employeeId: ESS_EMPLOYEE_ID,
+        employeeId: emp.employeeId,
         employeeName: emp.name,
         category: ticketForm.category,
         subject: ticketForm.subject,
@@ -138,7 +221,7 @@ export default function EmployeeSelfService() {
     setDocRows((prev) => [
       {
         id: `DOC-${prev.length + 20}`,
-        employeeId: ESS_EMPLOYEE_ID,
+        employeeId: emp.employeeId,
         name: `Upload_${new Date().toISOString().slice(0, 10)}.pdf`,
         category: 'Certificates',
         uploadedAt: new Date().toISOString().slice(0, 10),
@@ -152,9 +235,35 @@ export default function EmployeeSelfService() {
 
   return (
     <div className="hrms-mod-grid">
+      {/* ── Admin Switcher Strip if multi-staff ── */}
+      {staff.length > 1 && (
+        <div className="hrms-card hrms-span-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#475569' }}>
+            <HrmsIcon name="user" size={16} />
+            <span>Viewing Employee Self-Service as: <strong>{emp.name}</strong> (<code>{emp.employeeId}</code>)</span>
+          </div>
+          <select
+            className="hrms-stage-select"
+            value={selectedEmpId}
+            onChange={(e) => setSelectedEmpId(e.target.value)}
+            style={{ maxWidth: 280 }}
+          >
+            {staff.filter((e) => e.status !== 'Relieved').map((e) => (
+              <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* ── ESS header card: profile snapshot ── */}
       <div className="hrms-card hrms-ess-head">
-        <img className="hrms-ess-avatar" src={emp.avatar} alt={emp.name} />
+        {emp.avatar ? (
+          <img className="hrms-ess-avatar" src={emp.avatar} alt={emp.name} />
+        ) : (
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '20px', flexShrink: 0 }}>
+            {emp.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) || 'EM'}
+          </div>
+        )}
         <div className="hrms-ess-id">
           <h3 className="hrms-card-title">{emp.name}</h3>
           <div className="hrms-ess-meta">
