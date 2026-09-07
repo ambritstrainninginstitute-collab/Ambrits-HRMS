@@ -168,17 +168,7 @@ export default function HrmsPortal() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    if (employees && employees.length > 0) {
-      db.getPayrollRecords().then((livePayroll) => {
-        if (active && livePayroll && livePayroll.length > 0) {
-          setPayroll(livePayroll);
-        }
-      }).catch(() => {});
-    }
-    return () => { active = false; };
-  }, [employees]);
+  // ponytail: payroll already fetched in [] effect above — removed duplicate [employees] re-fetch
 
   // Mobile nav drawer (multi-platform UI)
   const [navOpen, setNavOpen] = useState(false);

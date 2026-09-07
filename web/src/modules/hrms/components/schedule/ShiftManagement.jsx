@@ -7,14 +7,6 @@ import {
   initialShiftSwaps,
 } from '../../mockData';
 
-const EMP_NAMES = {
-  'AMB-101': 'Sameer Khan',
-  'AMB-102': 'Habiba Tariq',
-  'AMB-103': 'Al Hannan',
-  'AMB-104': 'Zameer Ahmed',
-  'AMB-105': 'Nimra Yousaf',
-};
-
 const typeAccent = {
   General: 'grey',
   Morning: 'blue',
@@ -31,10 +23,7 @@ const typeAccent = {
  */
 export default function ShiftManagement({ employees = [] }) {
   const [shifts, setShifts] = useState(initialShifts);
-  const staff = useMemo(() => {
-    if (employees && employees.length > 0) return employees;
-    return Object.entries(EMP_NAMES).map(([id, name]) => ({ employeeId: id, name }));
-  }, [employees]);
+  const staff = useMemo(() => employees && employees.length > 0 ? employees : [], [employees]);
 
   const empMap = useMemo(() => {
     const m = {};
