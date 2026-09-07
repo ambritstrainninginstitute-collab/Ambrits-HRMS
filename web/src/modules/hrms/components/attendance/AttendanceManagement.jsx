@@ -26,6 +26,7 @@ import {
 } from '../../mockData';
 import HrmsIcon from '../common/HrmsIcon';
 import EmployeeAttendanceModal from './EmployeeAttendanceModal';
+import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
 
 /* ── helpers ─────────────────────────────────────────────────── */
 
@@ -105,6 +106,7 @@ export default function AttendanceManagement({
 }) {
   const [section, setSection] = useState('dashboard');
   const [selectedEmpForModal, setSelectedEmpForModal] = useState(null);
+  const [selectedEmpForSchedule, setSelectedEmpForSchedule] = useState(null);
   const [corrections, setCorrections] = useState(initialCorrections);
 
   // ── Date Range Controls (same as Report Section) ──
@@ -1033,29 +1035,75 @@ export default function AttendanceManagement({
                   </span>
                 </div>
 
-                <div style={{ fontSize: '12px', color: '#475569', background: '#F8FAFC', padding: '8px 10px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Shift: <strong>09:00 AM - 06:00 PM</strong></span>
-                  <span>Today: <strong>{item.inTime !== '—' ? `IN: ${item.inTime}` : 'No Punch'}</strong></span>
-                </div>
+                {(() => {
+                  const sched = item.emp.workSchedule || {};
+                  const isCustom = Boolean(sched.useCustomSchedule);
+                  let timingStr = '09:00 AM - 06:00 PM';
+                  if (isCustom && sched.startHour != null && sched.endHour != null) {
+                    timingStr = `${fmt12h(`${sched.startHour}:${sched.startMinute || 0}`)} – ${fmt12h(`${sched.endHour}:${sched.endMinute || 0}`)}`;
+                  }
+                  return (
+                    <>
+                      <div style={{ fontSize: '12px', color: '#475569', background: '#F8FAFC', padding: '10px 12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span>Shift: <strong>{timingStr}</strong></span>
+                          <span className={`hrms-badge ${isCustom ? 'badge-type-flexible' : 'badge-draft'}`} style={{ fontSize: '10px' }}>
+                            {isCustom ? 'Custom Schedule' : 'Standard Shift'}
+                          </span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#64748B' }}>
+                          <span>Grace: <strong>{sched.lateGraceMinutes ?? 15}m</strong> · Min: <strong>{sched.minWorkHours ?? 8}h</strong></span>
+                          <span>WFH: <strong style={{ color: item.emp.allowWFH ? '#16A34A' : '#64748B' }}>{item.emp.allowWFH ? 'Granted' : 'Revoked'}</strong></span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', borderTop: '1px solid #E2E8F0', paddingTop: '4px' }}>
+                          <span>Today: <strong>{item.inTime !== '—' ? `IN: ${item.inTime}` : 'No Punch'}</strong></span>
+                          <span>Hikvision ID: <code>{item.emp.hikvisionId || '—'}</code></span>
+                        </div>
+                      </div>
 
-                <button
-                  type="button"
-                  className="hrms-btn-primary"
-                  onClick={() => handleOpenHistory(item.emp)}
-                  style={{
-                    width: '100%',
-                    justifyContent: 'center',
-                    padding: '8px 12px',
-                    fontSize: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                  }}
-                >
-                  <HrmsIcon name="calendar" size={14} /> View Attendance History &amp; Calendar
-                </button>
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="hrms-btn-primary"
+                          onClick={() => handleOpenHistory(item.emp)}
+                          style={{
+                            justifyContent: 'center',
+                            padding: '8px 10px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <HrmsIcon name="calendar" size={13} /> History &amp; Cal
+                        </button>
+                        <button
+                          type="button"
+                          className="hrms-btn-secondary"
+                          onClick={() => setSelectedEmpForSchedule(item.emp)}
+                          style={{
+                            justifyContent: 'center',
+                            padding: '8px 10px',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            background: '#F1F5F9',
+                            color: '#004AAD',
+                            border: '1px solid #CBD5E1',
+                            borderRadius: '8px',
+                          }}
+                        >
+                          <HrmsIcon name="clock" size={13} /> Shift Rules
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             ))}
           </div>
@@ -1800,6 +1848,16 @@ export default function AttendanceManagement({
           employee={selectedEmpForModal}
           isOpen={Boolean(selectedEmpForModal)}
           onClose={() => setSelectedEmpForModal(null)}
+        />
+      )}
+
+      {/* ── Employee Shift Rules & Custom Schedule Modal ── */}
+      {selectedEmpForSchedule && (
+        <ScheduleEditor
+          employee={selectedEmpForSchedule}
+          isOpen={Boolean(selectedEmpForSchedule)}
+          onClose={() => setSelectedEmpForSchedule(null)}
+          readOnly={true}
         />
       )}
     </div>

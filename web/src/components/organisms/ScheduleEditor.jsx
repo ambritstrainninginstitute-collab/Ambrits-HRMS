@@ -109,7 +109,7 @@ function Time12Picker({ value, onChange, disabled, idPrefix }) {
   );
 }
 
-export default function ScheduleEditor({ employee, isOpen, onClose, onSave }) {
+export default function ScheduleEditor({ employee, isOpen, onClose, onSave, readOnly = false }) {
   const [useCustomSchedule, setUseCustomSchedule] = useState(true);
   const [weeklySchedule, setWeeklySchedule] = useState({});
   const [salaryDay, setSalaryDay] = useState(10);
@@ -193,6 +193,10 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave }) {
   };
 
   const handleSave = async () => {
+    if (readOnly) {
+      toast('Strict Read-Only Mode (Testing): Database modifications are locked to protect client data.');
+      return;
+    }
     try {
       setIsSaving(true);
 
@@ -281,6 +285,13 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave }) {
         <Card title={`Work Schedule — ${employee.name || 'Employee'}`}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '78vh', overflowY: 'auto', padding: '4px 8px' }}>
             
+            {readOnly && (
+              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: '8px', padding: '8px 12px', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#1E40AF' }}>
+                <span>🔒</span>
+                <span><strong>Strict Read-Only Test Mode:</strong> Live custom schedule inspected directly from Firestore. Modifications are disabled to protect client data.</span>
+              </div>
+            )}
+
             {/* Custom Schedule Master Toggle */}
             <div
               style={{
@@ -471,8 +482,15 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave }) {
               <Button variant="secondary" onClick={onClose} disabled={isSaving} data-testid="cancel-btn">
                 Cancel
               </Button>
-              <Button variant="primary" onClick={handleSave} disabled={isSaving} data-testid="save-btn">
-                {isSaving ? 'Saving...' : 'Save Schedule'}
+              <Button
+                variant="primary"
+                onClick={handleSave}
+                disabled={isSaving || readOnly}
+                title={readOnly ? 'Testing Mode: Modifications disabled' : undefined}
+                data-testid="save-btn"
+                style={readOnly ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
+              >
+                {readOnly ? 'Save (Locked in Test Mode)' : isSaving ? 'Saving...' : 'Save Schedule'}
               </Button>
             </div>
 

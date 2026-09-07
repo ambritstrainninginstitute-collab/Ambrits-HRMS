@@ -55,7 +55,7 @@ const NAV_SECTIONS = [
     label: 'People',
     items: [
       { key: 'employees',    icon: 'users',      label: 'Employee Management' },
-      { key: 'team',         icon: 'sitemap',    label: 'Manager / Team' },
+      { key: 'team',         icon: 'sitemap',    label: 'HR Manager / Team' },
       { key: 'organization', icon: 'building',   label: 'Organization' },
     ],
   },
@@ -88,7 +88,7 @@ const TAB_TITLES = {
   hrdashboard: 'HR Dashboard — Workforce Overview',
   employees:   'Central Employee Database & Lifecycle',
   ess:         'Employee Self-Service',
-  team:        'Manager / Team Management',
+  team:        'HR Manager / Team Management',
   organization:'Organization Management — Structure & Reporting Hierarchy',
   payroll:     'Payroll Management (Gross − Deductions = Net)',
   recruitment: 'Recruitment / ATS — Full Hiring Pipeline',
