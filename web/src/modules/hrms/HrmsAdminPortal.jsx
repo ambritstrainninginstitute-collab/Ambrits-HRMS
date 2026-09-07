@@ -31,6 +31,7 @@ import HRHelpdesk from './components/helpdesk/HRHelpdesk';
 import HRReports from './components/reports/HRReports';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
+import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import './HrmsPortal.css';
 
 // Sidebar navigation — modules 5–16 from the HRMS functional spec,
@@ -136,7 +137,14 @@ export default function HrmsPortal() {
   const [payroll, setPayroll] = useState(initialPayrollRecords);
   const [candidates, setCandidates] = useState(initialCandidates);
   const [assets, setAssets] = useState(initialAssets);
-  const [attendance] = useState(initialAttendanceToday);
+  const [attendance, setAttendance] = useState(() => {
+    try {
+      const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
+      const cached = AttendanceService.getCachedRecords ? AttendanceService.getCachedRecords(todayKey) : null;
+      if (Array.isArray(cached) && cached.length > 0) return cached;
+    } catch {}
+    return initialAttendanceToday;
+  });
   const [approvals] = useState(initialApprovals);
   const [openPositions] = useState(initialOpenPositions);
 
@@ -154,10 +162,34 @@ export default function HrmsPortal() {
           const others = prev.filter(r => r.date !== registerDate);
           return [...liveRows, ...others];
         });
+        const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
+        if (registerDate === todayKey) {
+          setAttendance(liveRows);
+        }
       }
     }).catch(e => console.warn('[HrmsAdminPortal] Live attendance read:', e));
     return () => { active = false; };
   }, [registerDate]);
+
+  // Live real-time subscription to today's biometric / web punches
+  useEffect(() => {
+    let active = true;
+    const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
+    const unsub = AttendanceService.subscribeToDate ? AttendanceService.subscribeToDate(
+      todayKey,
+      (liveRecords) => {
+        if (active && Array.isArray(liveRecords) && liveRecords.length > 0) {
+          setAttendance(liveRecords);
+        }
+      },
+      (err) => console.warn('[HrmsAdminPortal] Today attendance subscribe:', err)
+    ) : () => {};
+
+    return () => {
+      active = false;
+      if (typeof unsub === 'function') unsub();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;

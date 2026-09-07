@@ -397,11 +397,17 @@ export const initialAssets = [
 // Attendance rows live in a per-employee daily map so the dashboard can
 // present present/absent/on-leave/late without touching lifecycle status.
 export const initialAttendanceToday = [
-  { employeeId: 'AMB-101', state: 'present',  checkIn: '09:02' },
-  { employeeId: 'AMB-102', state: 'present',  checkIn: '08:56' },
-  { employeeId: 'AMB-103', state: 'late',     checkIn: '10:24' },
-  { employeeId: 'AMB-104', state: 'on-leave', checkIn: null },
-  // AMB-105 (Nimra Yousaf) has no record today → counted as Absent on the dashboard
+  { employeeName: 'Al Hannan', name: 'Al Hannan', employeeId: 'AMB-002', state: 'present', status: 'Present', checkIn: '09:02', inTime: '09:02' },
+  { employeeName: 'Habiba', name: 'Habiba', employeeId: 'AMB-001', state: 'present', status: 'Present', checkIn: '08:56', inTime: '08:56' },
+  { employeeName: 'Safa', name: 'Safa', employeeId: 'AMB-004', state: 'late', status: 'Late', checkIn: '10:24', inTime: '10:24' },
+  { employeeName: 'Sabita', name: 'Sabita', employeeId: 'AMB-003', state: 'on-leave', status: 'On Leave', checkIn: null, inTime: null },
+  { employeeName: 'Syid', name: 'Syid', employeeId: 'AMB-005', state: 'absent', status: 'Absent', checkIn: null, inTime: null },
+  // Backward compatibility with legacy mock IDs
+  { employeeId: 'AMB-101', employeeName: 'Sameer Khan', state: 'present', status: 'Present', checkIn: '09:02', inTime: '09:02' },
+  { employeeId: 'AMB-102', employeeName: 'Habiba Tariq', state: 'present', status: 'Present', checkIn: '08:56', inTime: '08:56' },
+  { employeeId: 'AMB-103', employeeName: 'Al Hannan', state: 'late', status: 'Late', checkIn: '10:24', inTime: '10:24' },
+  { employeeId: 'AMB-104', employeeName: 'Kashif Raza', state: 'on-leave', status: 'On Leave', checkIn: null, inTime: null },
+  { employeeId: 'AMB-105', employeeName: 'Nimra Yousaf', state: 'absent', status: 'Absent', checkIn: null, inTime: null },
 ];
 
 export const initialApprovals = [

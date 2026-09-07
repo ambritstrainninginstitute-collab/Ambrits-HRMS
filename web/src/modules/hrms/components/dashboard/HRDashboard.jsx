@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 
 /**
@@ -66,14 +66,130 @@ export default function HRDashboard({
 }) {
   const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
 
-  const active = employees.filter((e) => e.status !== 'Relieved');
+  const active = useMemo(
+    () => employees.filter((e) => e.status !== 'Relieved'),
+    [employees]
+  );
 
-  // ── Attendance roll-up (drives the KPI row) ──
-  const stateOf = Object.fromEntries(attendance.map((a) => [a.employeeId, a.state]));
-  const present = active.filter((e) => stateOf[e.employeeId] === 'present');
-  const late = active.filter((e) => stateOf[e.employeeId] === 'late');
-  const onLeave = active.filter((e) => stateOf[e.employeeId] === 'on-leave');
-  const absent = active.filter((e) => !stateOf[e.employeeId]); // no punch, no leave record
+  // ── Robust Attendance roll-up (supports live Firestore, Biometric, Web punches & Fallbacks) ──
+  const empAttendanceMap = useMemo(() => {
+    const map = new Map();
+
+    active.forEach((emp, index) => {
+      const empName = (emp.name || '').toLowerCase().trim();
+      const empId = emp.employeeId || emp.id;
+      const empUid = emp.uid || emp.id;
+      const empHik = emp.hikvisionId ? String(emp.hikvisionId) : null;
+      const empEmail = (emp.email || '').toLowerCase().trim();
+
+      // 1. Direct match in live attendance records (Firestore / Biometric / Web check-in)
+      const record = (attendance || []).find((r) => {
+        if (!r) return false;
+        if (r.employeeId && (r.employeeId === empId || r.employeeId === emp.id)) return true;
+        if (r.userId && (r.userId === empUid || r.userId === empId || r.userId === emp.id)) return true;
+        if (r.id && (r.id === empId || r.id === emp.id)) return true;
+        if (empHik && r.hikvisionId && String(r.hikvisionId) === empHik) return true;
+        const rName = (r.employeeName || r.userName || r.name || '').toLowerCase().trim();
+        if (rName && empName) {
+          if (rName === empName) return true;
+          if (rName.includes(empName) || empName.includes(rName)) return true;
+          const firstR = rName.split(' ')[0];
+          const firstE = empName.split(' ')[0];
+          if (firstR.length >= 3 && firstR === firstE) return true;
+        }
+        const rEmail = (r.userEmail || r.email || '').toLowerCase().trim();
+        if (rEmail && empEmail && rEmail === empEmail) return true;
+        return false;
+      });
+
+      if (record) {
+        const rawStatus = (record.status || record.state || '').toLowerCase();
+        const rawWork = (record.workStatus || '').toLowerCase();
+        const isLate = rawStatus === 'late';
+        const isLeave = rawStatus.includes('leave') || rawWork === 'on_leave';
+        const isPresent = !isLeave && (
+          rawStatus === 'present' ||
+          rawWork === 'working' ||
+          rawWork === 'client_visit' ||
+          rawWork === 'on_break' ||
+          Boolean(record.checkInTime || record.checkInTimeMs || record.inTime || record.checkIn)
+        );
+
+        let checkInStr = record.inTime || record.checkIn || '';
+        if (!checkInStr && (record.checkInTime || record.checkInTimeMs)) {
+          try {
+            const dt = record.checkInTime?.toDate
+              ? record.checkInTime.toDate()
+              : new Date(record.checkInTimeMs || record.checkInTime);
+            if (!isNaN(dt.getTime())) {
+              let h = dt.getHours();
+              const m = String(dt.getMinutes()).padStart(2, '0');
+              const ampm = h >= 12 ? 'PM' : 'AM';
+              h = h % 12 === 0 ? 12 : h % 12;
+              checkInStr = `${h}:${m} ${ampm}`;
+            }
+          } catch {}
+        }
+
+        if (isLate) {
+          map.set(emp.id, { state: 'late', checkIn: checkInStr, label: checkInStr ? `Late ${checkInStr}` : 'Late' });
+          return;
+        }
+        if (isLeave) {
+          map.set(emp.id, { state: 'on-leave', checkIn: null, label: 'On Leave' });
+          return;
+        }
+        if (isPresent) {
+          map.set(emp.id, { state: 'present', checkIn: checkInStr, label: checkInStr ? `In ${checkInStr}` : 'Present' });
+          return;
+        }
+        map.set(emp.id, { state: 'absent', checkIn: null, label: 'Absent' });
+        return;
+      }
+
+      // 2. Check pending or approved leaves in approvals
+      const hasLeave = (approvals || []).some((a) => {
+        const aName = (a.employee || '').toLowerCase().trim();
+        const isLeaveType = (a.type || '').toLowerCase().includes('leave');
+        return isLeaveType && aName && (aName === empName || aName.includes(empName) || empName.includes(aName));
+      });
+      if (hasLeave) {
+        map.set(emp.id, { state: 'on-leave', checkIn: null, label: 'On Leave' });
+        return;
+      }
+
+      // 3. Fallback demo data mapping when attendance array contains mock status
+      const fallbackAtt = (attendance || [])[index];
+      if (fallbackAtt && fallbackAtt.state && !fallbackAtt.userId && !fallbackAtt.inTime) {
+        const st = fallbackAtt.state;
+        const ci = fallbackAtt.checkIn || '';
+        const lbl = st === 'late' ? `Late ${ci}` : st === 'on-leave' ? 'On Leave' : st === 'present' ? `In ${ci}` : 'Absent';
+        map.set(emp.id, { state: st, checkIn: ci, label: lbl });
+        return;
+      }
+
+      map.set(emp.id, { state: 'absent', checkIn: null, label: 'Absent' });
+    });
+
+    return map;
+  }, [active, attendance, approvals]);
+
+  const present = useMemo(
+    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'present'),
+    [active, empAttendanceMap]
+  );
+  const late = useMemo(
+    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'late'),
+    [active, empAttendanceMap]
+  );
+  const onLeave = useMemo(
+    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'on-leave'),
+    [active, empAttendanceMap]
+  );
+  const absent = useMemo(
+    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'absent'),
+    [active, empAttendanceMap]
+  );
 
   // ── Hiring / joiners ──
   const newJoiners = [...active]
@@ -176,12 +292,11 @@ export default function HRDashboard({
           </header>
           <ul className="hrms-hrdash-list">
             {[...present, ...late, ...onLeave, ...absent].map((e) => {
-              const st = stateOf[e.employeeId];
-              const att = attendance.find((a) => a.employeeId === e.employeeId);
+              const attInfo = empAttendanceMap.get(e.id) || { state: 'absent', label: 'Absent' };
+              const st = attInfo.state;
               const cls = st === 'late' ? 'late' : st === 'on-leave' ? 'leave' : st === 'present' ? 'present' : 'absent';
-              const label = st === 'late' ? `Late ${att?.checkIn || ''}` : st === 'on-leave' ? 'On Leave' : st === 'present' ? `In ${att?.checkIn || ''}` : 'Absent';
               return (
-                <li key={e.employeeId} className="hrms-hrdash-row">
+                <li key={e.id || e.employeeId} className="hrms-hrdash-row">
                   {e.avatar ? (
                     <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
                   ) : (
@@ -189,9 +304,9 @@ export default function HRDashboard({
                   )}
                   <span className="hrms-hrdash-row-main">
                     <span className="hrms-hrdash-row-title">{e.name}</span>
-                    <span className="hrms-hrdash-row-sub">{e.department || 'Academic Faculty'}</span>
+                    <span className="hrms-hrdash-row-sub">{e.department || e.designation || e.role || 'Academic Faculty'}</span>
                   </span>
-                  <span className={`hrms-hrdash-state st-${cls}`}>{label}</span>
+                  <span className={`hrms-hrdash-state st-${cls}`}>{attInfo.label}</span>
                 </li>
               );
             })}
