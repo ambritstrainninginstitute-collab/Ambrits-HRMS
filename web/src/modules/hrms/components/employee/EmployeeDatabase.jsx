@@ -83,9 +83,42 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
   // Move an employee through the lifecycle (called from the profile modal)
   const handleStageChange = (id, updates) => {
     if (typeof setEmployees === 'function') {
-      setEmployees((prev) =>
-        prev.map((emp) => (emp.id === id ? { ...emp, ...updates } : emp)),
-      );
+      setEmployees((prev) => {
+        const next = prev.map((emp) =>
+          emp.id === id || emp.employeeId === id ? { ...emp, ...updates } : emp,
+        );
+        try {
+          const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+          const existing = raw ? JSON.parse(raw) : {};
+          existing[id] = { ...(existing[id] || {}), ...updates };
+          sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+        } catch (e) {
+          console.warn('Failed to cache lifecycle stage override', e);
+        }
+        return next;
+      });
+    }
+  };
+
+  // Update employee profile details in UI state (demo mode)
+  const handleUpdateEmployee = (updated) => {
+    if (!updated) return;
+    const targetId = updated.id || updated.employeeId;
+    if (typeof setEmployees === 'function') {
+      setEmployees((prev) => {
+        const next = prev.map((emp) =>
+          emp.id === targetId || emp.employeeId === targetId ? updated : emp,
+        );
+        try {
+          const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+          const existing = raw ? JSON.parse(raw) : {};
+          existing[targetId] = { ...(existing[targetId] || {}), ...updated };
+          sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+        } catch (e) {
+          console.warn('Failed to cache employee details override', e);
+        }
+        return next;
+      });
     }
   };
 
@@ -254,7 +287,7 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
                             setSelectedId(emp.id);
                           }}
                         >
-                          <HrmsIcon name="user" size={13} /> Profile
+                          <HrmsIcon name="edit" size={13} /> Edit / Profile
                         </button>
                       </div>
                     </td>
@@ -276,6 +309,7 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
           employee={selectedEmployee}
           onClose={() => setSelectedId(null)}
           onStageChange={handleStageChange}
+          onUpdateEmployee={handleUpdateEmployee}
         />
       )}
 

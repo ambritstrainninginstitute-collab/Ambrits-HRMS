@@ -101,6 +101,23 @@ const TAB_TITLES = {
   reports:     'HR Reports',
 };
 
+// Helper to merge local UI demo overrides (stored in sessionStorage)
+// without performing any backend writes
+const applyEmployeeOverrides = (list) => {
+  if (!Array.isArray(list)) return list;
+  try {
+    const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+    if (!raw) return list;
+    const overrides = JSON.parse(raw);
+    return list.map((emp) => {
+      const o = overrides[emp.id] || overrides[emp.employeeId];
+      return o ? { ...emp, ...o } : emp;
+    });
+  } catch {
+    return list;
+  }
+};
+
 export default function HrmsPortal() {
   const [activeTab, setActiveTab] = useState('dashboard');
 
@@ -111,10 +128,10 @@ export default function HrmsPortal() {
       const cached = sessionStorage.getItem('ambrits_employees_cache');
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return applyEmployeeOverrides(parsed);
       }
     } catch {}
-    return initialEmployees;
+    return applyEmployeeOverrides(initialEmployees);
   });
   const [payroll, setPayroll] = useState(initialPayrollRecords);
   const [candidates, setCandidates] = useState(initialCandidates);
@@ -146,13 +163,13 @@ export default function HrmsPortal() {
     let active = true;
     const unsub = db.subscribeEmployees ? db.subscribeEmployees((liveEmps) => {
       if (active && liveEmps && liveEmps.length > 0) {
-        setEmployees(liveEmps);
+        setEmployees(applyEmployeeOverrides(liveEmps));
       }
     }) : () => {};
 
     db.getEmployees().then((liveEmps) => {
       if (active && liveEmps && liveEmps.length > 0) {
-        setEmployees(liveEmps);
+        setEmployees(applyEmployeeOverrides(liveEmps));
       }
     }).catch(e => console.warn('[HrmsAdminPortal] Live employees read:', e));
 
@@ -213,7 +230,20 @@ export default function HrmsPortal() {
 
   // Move the featured employee through the lifecycle (page-level Employee Lifecycle card)
   const handleLifecycleChange = (id, updates) => {
-    setEmployees(prev => prev.map(emp => (emp.id === id ? { ...emp, ...updates } : emp)));
+    setEmployees((prev) => {
+      const next = prev.map((emp) =>
+        emp.id === id || emp.employeeId === id ? { ...emp, ...updates } : emp,
+      );
+      try {
+        const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+        const existing = raw ? JSON.parse(raw) : {};
+        existing[id] = { ...(existing[id] || {}), ...updates };
+        sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+      } catch (e) {
+        console.warn('Lifecycle override store error:', e);
+      }
+      return next;
+    });
   };
 
   // Representative employee shown by the page-level lifecycle tracker:

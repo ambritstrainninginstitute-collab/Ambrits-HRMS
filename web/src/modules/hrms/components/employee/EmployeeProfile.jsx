@@ -1,5 +1,5 @@
-import React from 'react';
-import LifecycleTracker from './LifecycleTracker';
+import React, { useState, useEffect } from 'react';
+import LifecycleTracker, { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
 
 const formatINR = (value) =>
@@ -8,13 +8,9 @@ const formatINR = (value) =>
     : `₹${Number(value).toLocaleString('en-IN')}`;
 
 const formatDate = (dateString) => {
-  if (!dateString) {
-    return '—';
-  }
+  if (!dateString) return '—';
   const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) {
-    return dateString;
-  }
+  if (Number.isNaN(date.getTime())) return dateString;
   return date.toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
@@ -27,19 +23,21 @@ const docBadge = (status = 'Pending') =>
 
 /**
  * File 11: EmployeeProfile
- * Full employee profile modal — the "master record" of the central database:
- * personal & contact, job & organization, salary & bank, documents, and the
- * lifecycle stepper (File 12).
+ * Master employee record profile modal with full UI demo editing support.
  *
  * Props:
- *   employee      = full employee object (see mockData.js)
- *   onClose       = function() — closes the modal
- *   onStageChange = function(employeeId, updates) — forwarded to LifecycleTracker
+ *   employee         = full employee object
+ *   onClose          = function() — closes modal
+ *   onStageChange    = function(id, updates) — lifecycle stage updates
+ *   onUpdateEmployee = function(updatedEmployee) — full employee details update (UI state)
  */
-export default function EmployeeProfile({ employee, onClose, onStageChange }) {
-  if (!employee) {
-    return null;
-  }
+export default function EmployeeProfile({
+  employee,
+  onClose,
+  onStageChange,
+  onUpdateEmployee,
+}) {
+  if (!employee) return null;
 
   const d = employee;
   const initials = (d.name || '?')
@@ -48,6 +46,134 @@ export default function EmployeeProfile({ employee, onClose, onStageChange }) {
     .slice(0, 2)
     .map((part) => part[0].toUpperCase())
     .join('');
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [flashMsg, setFlashMsg] = useState(null);
+
+  const [formData, setFormData] = useState(() => ({
+    name: d.name || '',
+    phone: d.phone || '',
+    email: d.email || '',
+    dateOfBirth: d.dateOfBirth || '',
+    address: d.address || '',
+    emergencyName: d.emergencyContact?.name || '',
+    emergencyPhone: d.emergencyContact?.phone || '',
+    emergencyRelation: d.emergencyContact?.relation || '',
+    employeeId: d.employeeId || d.id || '',
+    department: d.department || '',
+    designation: d.designation || d.role || '',
+    manager: d.manager || '',
+    joiningDate: d.joiningDate || '',
+    employmentType: d.employmentType || 'Full-Time',
+    workLocation: d.workLocation || 'Main Campus — Gulberg',
+    allowWFH: Boolean(d.allowWFH),
+    baseSalary: d.baseSalary ?? d.salary?.baseSalary ?? 0,
+    salaryStructure: d.salary?.structure || d.salary?.type || 'Monthly Fixed Base',
+    bankName: d.bank?.bankName || '',
+    accountHolder: d.bank?.accountHolder || d.name || '',
+    accountNumber: d.bank?.accountNumber || '',
+    ifsc: d.bank?.ifsc || '',
+    status: d.status || 'Active',
+  }));
+
+  useEffect(() => {
+    if (!isEditing && employee) {
+      setFormData({
+        name: employee.name || '',
+        phone: employee.phone || '',
+        email: employee.email || '',
+        dateOfBirth: employee.dateOfBirth || '',
+        address: employee.address || '',
+        emergencyName: employee.emergencyContact?.name || '',
+        emergencyPhone: employee.emergencyContact?.phone || '',
+        emergencyRelation: employee.emergencyContact?.relation || '',
+        employeeId: employee.employeeId || employee.id || '',
+        department: employee.department || '',
+        designation: employee.designation || employee.role || '',
+        manager: employee.manager || '',
+        joiningDate: employee.joiningDate || '',
+        employmentType: employee.employmentType || 'Full-Time',
+        workLocation: employee.workLocation || 'Main Campus — Gulberg',
+        allowWFH: Boolean(employee.allowWFH),
+        baseSalary: employee.baseSalary ?? employee.salary?.baseSalary ?? 0,
+        salaryStructure: employee.salary?.structure || employee.salary?.type || 'Monthly Fixed Base',
+        bankName: employee.bank?.bankName || '',
+        accountHolder: employee.bank?.accountHolder || employee.name || '',
+        accountNumber: employee.bank?.accountNumber || '',
+        ifsc: employee.bank?.ifsc || '',
+        status: employee.status || 'Active',
+      });
+    }
+  }, [employee, isEditing]);
+
+  const handleChange = (field, val) => {
+    setFormData((prev) => ({ ...prev, [field]: val }));
+  };
+
+  const handleStatusChange = (newStatus) => {
+    setFormData((prev) => ({ ...prev, status: newStatus }));
+    if (typeof onStageChange === 'function') {
+      onStageChange(d.id || d.employeeId, { status: newStatus });
+    }
+    if (typeof onUpdateEmployee === 'function') {
+      onUpdateEmployee({ ...d, status: newStatus });
+    }
+    setFlashMsg(`Status updated to ${newStatus} (UI Demo)`);
+    setTimeout(() => setFlashMsg(null), 3000);
+  };
+
+  const handleSave = (e) => {
+    e?.preventDefault?.();
+    const updated = {
+      ...d,
+      name: formData.name,
+      phone: formData.phone,
+      email: formData.email,
+      dateOfBirth: formData.dateOfBirth,
+      address: formData.address,
+      emergencyContact: {
+        ...(d.emergencyContact || {}),
+        name: formData.emergencyName,
+        phone: formData.emergencyPhone,
+        relation: formData.emergencyRelation,
+      },
+      designation: formData.designation,
+      role: formData.designation,
+      department: formData.department,
+      manager: formData.manager,
+      joiningDate: formData.joiningDate,
+      employmentType: formData.employmentType,
+      workLocation: formData.workLocation,
+      allowWFH: Boolean(formData.allowWFH),
+      baseSalary: Number(formData.baseSalary) || 0,
+      salary: {
+        ...(d.salary || {}),
+        baseSalary: Number(formData.baseSalary) || 0,
+        structure: formData.salaryStructure,
+      },
+      bank: {
+        ...(d.bank || {}),
+        bankName: formData.bankName,
+        accountHolder: formData.accountHolder,
+        accountNumber: formData.accountNumber,
+        ifsc: formData.ifsc,
+      },
+      status: formData.status,
+    };
+
+    if (typeof onUpdateEmployee === 'function') {
+      onUpdateEmployee(updated);
+    }
+    if (typeof onStageChange === 'function' && formData.status !== d.status) {
+      onStageChange(d.id || d.employeeId, { status: formData.status });
+    }
+
+    setIsEditing(false);
+    setFlashMsg('Employee details updated successfully (UI Demo State)');
+    setTimeout(() => setFlashMsg(null), 3000);
+  };
+
+  const currentStatus = formData.status || d.status || 'Active';
   const emergency = d.emergencyContact || {};
 
   return (
@@ -55,67 +181,154 @@ export default function EmployeeProfile({ employee, onClose, onStageChange }) {
       <div
         className="hrms-modal-content hrms-profile-modal"
         onClick={(e) => e.stopPropagation()}
+        style={{ maxWidth: '850px', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
       >
         {/* ── Profile header ── */}
-        <div className="hrms-profile-header">
-          {d.avatar ? (
-            <img className="hrms-avatar" src={d.avatar} alt={d.name} />
-          ) : (
-            <div className="hrms-avatar hrms-avatar-fallback">{initials}</div>
-          )}
-          <div>
-            <h3 className="hrms-profile-name">{d.name}</h3>
-            <p className="hrms-profile-role">
-              {d.designation || d.role}
-              <span className="hrms-profile-id"> • {d.employeeId}</span>
-            </p>
+        <div className="hrms-profile-header" style={{ padding: '16px 20px', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            {d.avatar ? (
+              <img className="hrms-avatar" src={d.avatar} alt={d.name} />
+            ) : (
+              <div className="hrms-avatar hrms-avatar-fallback">{initials}</div>
+            )}
+            <div>
+              <h3 className="hrms-profile-name" style={{ margin: 0, fontSize: '17px' }}>
+                {isEditing ? formData.name : d.name}
+              </h3>
+              <p className="hrms-profile-role" style={{ margin: '2px 0 0 0', fontSize: '13px' }}>
+                {isEditing ? formData.designation : (d.designation || d.role)}
+                <span className="hrms-profile-id"> • {d.employeeId}</span>
+              </p>
+            </div>
           </div>
-          <span
-            className={`hrms-badge ${
-              d.status === 'Notice Period'
-                ? 'badge-notice'
-                : d.status === 'Resigned' || d.status === 'Relieved'
-                  ? 'badge-relieved'
-                  : 'badge-paid'
-            }`}
-          >
-            {d.status}
-          </span>
-          <button
-            type="button"
-            className="hrms-profile-close"
-            onClick={onClose}
-            aria-label="Close profile"
-          >
-            ✕
-          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
+            {/* Status Dropdown Switcher (Active / Not Active / Stages) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: '#64748B' }}>Status:</span>
+              <select
+                className="hrms-stage-select"
+                value={currentStatus}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                style={{
+                  fontWeight: 800,
+                  fontSize: '12px',
+                  padding: '5px 10px',
+                  borderRadius: '6px',
+                  border: '1px solid #CBD5E1',
+                  background: currentStatus === 'Active' ? '#DCFCE7' : currentStatus === 'Probation' ? '#FEF3C7' : '#F1F5F9',
+                  color: currentStatus === 'Active' ? '#166534' : currentStatus === 'Probation' ? '#92400E' : '#334155',
+                  cursor: 'pointer',
+                }}
+                title="Change lifecycle status (Demo UI State)"
+              >
+                {LIFECYCLE_STAGES.map((st) => (
+                  <option key={st} value={st}>{st}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Edit / Save Actions */}
+            {!isEditing ? (
+              <button
+                type="button"
+                className="hrms-btn-sm btn-print"
+                onClick={() => setIsEditing(true)}
+                style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '6px 12px' }}
+              >
+                <HrmsIcon name="edit" size={13} /> Edit Details
+              </button>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  className="hrms-btn-sm btn-pay"
+                  onClick={handleSave}
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px' }}
+                >
+                  <HrmsIcon name="shieldCheck" size={13} /> Save (Demo)
+                </button>
+                <button
+                  type="button"
+                  className="hrms-btn-sm btn-undo"
+                  onClick={() => setIsEditing(false)}
+                  style={{ padding: '6px 10px' }}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              className="hrms-profile-close"
+              onClick={onClose}
+              aria-label="Close profile"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
-        <div className="hrms-profile-body">
+        {/* ── Demo Notice / Flash confirmation ── */}
+        {flashMsg && (
+          <div style={{ background: '#DCFCE7', color: '#166534', padding: '8px 20px', fontSize: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid #BBF7D0' }}>
+            <HrmsIcon name="shieldCheck" size={14} />
+            <span>{flashMsg}</span>
+          </div>
+        )}
+        {isEditing && !flashMsg && (
+          <div style={{ background: '#EFF6FF', color: '#1E40AF', padding: '8px 20px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid #BFDBFE' }}>
+            <HrmsIcon name="lightbulb" size={14} />
+            <span><strong>UI Demo Mode Active:</strong> Modifying details in local UI state. Live Firestore database is preserved without writes.</span>
+          </div>
+        )}
+
+        <div className="hrms-profile-body" style={{ overflowY: 'auto', flex: 1, padding: '20px' }}>
           {/* ── Lifecycle ── */}
           <div className="hrms-profile-lifecycle">
             <h4>Employee Lifecycle</h4>
-            <LifecycleTracker employee={d} onStageChange={onStageChange} />
+            <LifecycleTracker
+              employee={{ ...d, status: currentStatus }}
+              onStageChange={(id, updates) => {
+                if (updates.status) handleStatusChange(updates.status);
+              }}
+            />
           </div>
 
           {/* ── Personal & Contact ── */}
           <section className="hrms-profile-card">
             <h4><HrmsIcon name="user" size={15} /> Personal &amp; Contact</h4>
             <div className="hrms-profile-grid">
-              <Field icon="calendar" label="Date of Birth" value={formatDate(d.dateOfBirth)} />
-              <Field icon="phone" label="Phone" value={d.phone} />
-              <Field icon="mail" label="Email" value={d.email} />
-              <Field icon="mapPin" label="Address" value={d.address} full />
-              <Field
-                icon="phone"
-                label="Emergency Contact"
-                value={
-                  emergency.name
-                    ? `${emergency.name} (${emergency.relation || '—'}) — ${emergency.phone || '—'}`
-                    : '—'
-                }
-                full
-              />
+              {isEditing ? (
+                <>
+                  <EditableField icon="user" label="Full Name" value={formData.name} onChange={(v) => handleChange('name', v)} />
+                  <EditableField icon="calendar" label="Date of Birth" type="date" value={formData.dateOfBirth} onChange={(v) => handleChange('dateOfBirth', v)} />
+                  <EditableField icon="phone" label="Phone" value={formData.phone} onChange={(v) => handleChange('phone', v)} />
+                  <EditableField icon="mail" label="Email" type="email" value={formData.email} onChange={(v) => handleChange('email', v)} />
+                  <EditableField icon="mapPin" label="Address" value={formData.address} full onChange={(v) => handleChange('address', v)} />
+                  <EditableField icon="user" label="Emergency Contact Name" value={formData.emergencyName} onChange={(v) => handleChange('emergencyName', v)} />
+                  <EditableField icon="phone" label="Emergency Contact Phone" value={formData.emergencyPhone} onChange={(v) => handleChange('emergencyPhone', v)} />
+                  <EditableField icon="users" label="Emergency Relation" value={formData.emergencyRelation} onChange={(v) => handleChange('emergencyRelation', v)} />
+                </>
+              ) : (
+                <>
+                  <Field icon="calendar" label="Date of Birth" value={formatDate(d.dateOfBirth)} />
+                  <Field icon="phone" label="Phone" value={d.phone} />
+                  <Field icon="mail" label="Email" value={d.email} />
+                  <Field icon="mapPin" label="Address" value={d.address} full />
+                  <Field
+                    icon="phone"
+                    label="Emergency Contact"
+                    value={
+                      emergency.name
+                        ? `${emergency.name} (${emergency.relation || '—'}) — ${emergency.phone || '—'}`
+                        : '—'
+                    }
+                    full
+                  />
+                </>
+              )}
             </div>
           </section>
 
@@ -123,22 +336,40 @@ export default function EmployeeProfile({ employee, onClose, onStageChange }) {
           <section className="hrms-profile-card">
             <h4><HrmsIcon name="building" size={15} /> Job &amp; Organization</h4>
             <div className="hrms-profile-grid">
-              <Field icon="idCard" label="Employee ID" value={d.employeeId} />
-              <Field icon="building" label="Department" value={d.department} />
-              <Field icon="briefcase" label="Designation" value={d.designation || d.role} />
-              <Field icon="user" label="Manager" value={d.manager} />
-              <Field icon="calendar" label="Joining Date" value={formatDate(d.joiningDate)} />
-              <Field icon="fileText" label="Employment Type" value={d.employmentType} />
-              <Field icon="mapPin" label="Work Location" value={d.workLocation} />
-              {d.probationEndDate && (
-                <Field
-                  icon="calendar"
-                  label="Probation Ends"
-                  value={formatDate(d.probationEndDate)}
-                />
-              )}
-              {d.exitReason && (
-                <Field icon="logout" label="Exit Reason" value={d.exitReason} />
+              {isEditing ? (
+                <>
+                  <Field icon="idCard" label="Employee ID" value={d.employeeId} />
+                  <EditableField icon="building" label="Department" value={formData.department} onChange={(v) => handleChange('department', v)} />
+                  <EditableField icon="briefcase" label="Designation" value={formData.designation} onChange={(v) => handleChange('designation', v)} />
+                  <EditableField icon="user" label="Reporting Manager" value={formData.manager} onChange={(v) => handleChange('manager', v)} />
+                  <EditableField icon="calendar" label="Joining Date" type="date" value={formData.joiningDate} onChange={(v) => handleChange('joiningDate', v)} />
+                  <EditableField
+                    icon="fileText"
+                    label="Employment Type"
+                    value={formData.employmentType}
+                    options={['Full-Time', 'Part-Time', 'Contract', 'Visiting Faculty', 'Intern']}
+                    onChange={(v) => handleChange('employmentType', v)}
+                  />
+                  <EditableField icon="mapPin" label="Work Location" value={formData.workLocation} onChange={(v) => handleChange('workLocation', v)} />
+                  <EditableField
+                    icon="shieldCheck"
+                    label="WFH Permission"
+                    value={formData.allowWFH ? 'Granted' : 'Revoked'}
+                    options={[{ label: 'Granted', value: 'true' }, { label: 'Revoked', value: 'false' }]}
+                    onChange={(v) => handleChange('allowWFH', v === 'true')}
+                  />
+                </>
+              ) : (
+                <>
+                  <Field icon="idCard" label="Employee ID" value={d.employeeId} />
+                  <Field icon="building" label="Department" value={d.department} />
+                  <Field icon="briefcase" label="Designation" value={d.designation || d.role} />
+                  <Field icon="user" label="Manager" value={d.manager} />
+                  <Field icon="calendar" label="Joining Date" value={formatDate(d.joiningDate)} />
+                  <Field icon="fileText" label="Employment Type" value={d.employmentType} />
+                  <Field icon="mapPin" label="Work Location" value={d.workLocation} />
+                  <Field icon="shieldCheck" label="WFH Permission" value={d.allowWFH ? 'Granted' : 'Revoked'} />
+                </>
               )}
             </div>
           </section>
@@ -149,21 +380,30 @@ export default function EmployeeProfile({ employee, onClose, onStageChange }) {
             <div className="hrms-salary-box">
               <span>Monthly Base Salary</span>
               <strong>
-                {formatINR(d.baseSalary ?? d.salary?.baseSalary)}
+                {formatINR(isEditing ? formData.baseSalary : (d.baseSalary ?? d.salary?.baseSalary))}
               </strong>
             </div>
             <div className="hrms-profile-grid">
-              <Field
-                icon="wallet"
-                label="Pay Structure"
-                value={d.salary?.structure || d.salary?.type}
-              />
-              <Field icon="trendUp" label="Last Increment" value={d.salary?.lastIncrement} />
-              <Field icon="calendar" label="Salary Credit" value={d.salary?.payDay} />
-              <Field icon="building" label="Bank Name" value={d.bank?.bankName} />
-              <Field icon="user" label="Account Holder" value={d.bank?.accountHolder} />
-              <Field icon="creditCard" label="Account Number" value={d.bank?.accountNumber} />
-              <Field icon="fileText" label="IFSC / Branch Code" value={d.bank?.ifsc} />
+              {isEditing ? (
+                <>
+                  <EditableField icon="wallet" label="Monthly Base Salary (₹)" type="number" value={formData.baseSalary} onChange={(v) => handleChange('baseSalary', v)} />
+                  <EditableField icon="fileText" label="Pay Structure" value={formData.salaryStructure} onChange={(v) => handleChange('salaryStructure', v)} />
+                  <EditableField icon="building" label="Bank Name" value={formData.bankName} onChange={(v) => handleChange('bankName', v)} />
+                  <EditableField icon="user" label="Account Holder" value={formData.accountHolder} onChange={(v) => handleChange('accountHolder', v)} />
+                  <EditableField icon="creditCard" label="Account Number" value={formData.accountNumber} onChange={(v) => handleChange('accountNumber', v)} />
+                  <EditableField icon="fileText" label="IFSC / Branch Code" value={formData.ifsc} onChange={(v) => handleChange('ifsc', v)} />
+                </>
+              ) : (
+                <>
+                  <Field icon="wallet" label="Pay Structure" value={d.salary?.structure || d.salary?.type || 'Monthly Fixed Base'} />
+                  <Field icon="trendUp" label="Last Increment" value={d.salary?.lastIncrement} />
+                  <Field icon="calendar" label="Salary Credit Day" value={d.salary?.payDay || '10th of Month'} />
+                  <Field icon="building" label="Bank Name" value={d.bank?.bankName} />
+                  <Field icon="user" label="Account Holder" value={d.bank?.accountHolder} />
+                  <Field icon="creditCard" label="Account Number" value={d.bank?.accountNumber} />
+                  <Field icon="fileText" label="IFSC / Branch Code" value={d.bank?.ifsc} />
+                </>
+              )}
             </div>
           </section>
 
@@ -200,3 +440,45 @@ function Field({ icon, label, value, full }) {
     </div>
   );
 }
+
+function EditableField({ icon, label, value, onChange, type = 'text', full, options = null }) {
+  return (
+    <div className={`hrms-profile-field ${full ? 'full' : ''}`}>
+      <span className="hrms-profile-label">
+        {icon && <HrmsIcon name={icon} size={12} />}
+        {label}
+      </span>
+      {options ? (
+        <select
+          className="hrms-stage-select"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ width: '100%', marginTop: '4px', fontSize: '13px', padding: '6px 8px' }}
+        >
+          {options.map((opt) => {
+            const val = typeof opt === 'object' ? opt.value : opt;
+            const lbl = typeof opt === 'object' ? opt.label : opt;
+            return <option key={val} value={val}>{lbl}</option>;
+          })}
+        </select>
+      ) : (
+        <input
+          type={type}
+          className="hrms-cell-input"
+          value={value ?? ''}
+          onChange={(e) => onChange(e.target.value)}
+          style={{
+            width: '100%',
+            marginTop: '4px',
+            fontSize: '13px',
+            background: '#FFFFFF',
+            border: '1px solid #CBD5E1',
+            borderRadius: '6px',
+            padding: '6px 10px',
+            outline: 'none',
+          }}
+        />
+      )}
+    </div>
+  );
+}

@@ -68,10 +68,9 @@ export default function LifecycleTracker({ employee, onStageChange }) {
       extras.relievedDate = toISO(new Date());
     }
 
+    setInternalStatus(stage);
     if (typeof onStageChange === 'function') {
-      onStageChange(employee?.id, { status: stage, ...extras });
-    } else {
-      setInternalStatus(stage);
+      onStageChange(employee?.id || employee?.employeeId, { status: stage, ...extras });
     }
   };
 
@@ -86,14 +85,13 @@ export default function LifecycleTracker({ employee, onStageChange }) {
             <button
               key={stage}
               type="button"
-              disabled
-              style={{ cursor: 'default' }}
               className={`hrms-life-stage ${isDone ? 'done' : ''} ${
                 isCurrent ? 'current' : ''
               } ${isLast ? 'last' : ''}`}
-              onClick={() => {}}
+              onClick={() => handleSelect(stage)}
               aria-current={isCurrent ? 'step' : undefined}
-              title={`Stage: ${stage} (Read-only during testing)`}
+              title={`Click to update stage to ${stage} (Demo Mode)`}
+              style={{ cursor: 'pointer' }}
             >
               <span className="hrms-life-rail" aria-hidden="true">
                 <span className="hrms-life-node">
