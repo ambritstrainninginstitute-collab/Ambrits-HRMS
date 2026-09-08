@@ -454,7 +454,8 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       const customIncentive = activeIncentives.reduce((sum, i) => sum + (i.amount || 0), 0);
       const incentiveCount = activeIncentives.length;
       const cycleIncentiveCount = cycleItems.length;
-      const lopDeduction = baseSalary > 0 ? Math.round((baseSalary / workDays) * absentDays) : 0;
+      // Off-shift / LOP is dynamic, admin-controlled; default to 0 (no synthetic deductions)
+      const lopDeduction = 0;
 
       const fmtShort = (d) => d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
 

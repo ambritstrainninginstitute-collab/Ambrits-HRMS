@@ -33,6 +33,7 @@ import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
+import PayslipPrint from './components/payroll/PayslipPrint';
 import './HrmsPortal.css';
 
 // Sidebar navigation — modules 5–16 from the HRMS functional spec,
@@ -372,9 +373,8 @@ export default function HrmsPortal() {
         let updated = { ...row, [field]: numVal };
 
         if (field === 'baseSalary') {
-          const workDays = row.workingDays || 26;
-          const absentDays = row.absentDays ?? Math.max(0, workDays - (row.daysPresent || 0));
-          const lopDeduction = numVal > 0 ? Math.round((numVal / workDays) * absentDays) : 0;
+          // Off-shift / LOP is not auto-deducted unless explicitly entered by admin
+          const lopDeduction = row.lopDeduction || 0;
           updated = {
             ...updated,
             baseSalary: numVal,
@@ -1190,14 +1190,6 @@ export default function HrmsPortal() {
                               className="hrms-btn-sm btn-print"
                               onClick={() => setSelectedPayslip({
                                 ...row,
-                                hra: c.hra || 0,
-                                allowances: c.allowances || 0,
-                                overtimeHours: c.overtimeHours || 0,
-                                overtimeRate: c.overtimeRate || 0,
-                                tax: c.tax || 0,
-                                pf: c.pf || 0,
-                                loanEmi: c.loanEmi || 0,
-                                advanceRecovered: c.advanceRecovered || 0,
                                 netPay: net,
                               })}
                             >
@@ -1456,98 +1448,12 @@ export default function HrmsPortal() {
         );
       })()}
 
-      {/* ── PRINTABLE PAYSLIP MODAL (Module 7) ── */}
+      {/* ── PRINTABLE PAYSLIP MODAL (Form XIX Compliant) ── */}
       {selectedPayslip && (
-        <div className="hrms-modal-overlay" onClick={() => setSelectedPayslip(null)}>
-          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
-            <div className="payslip-a4-sheet">
-              <div className="payslip-header">
-                <div className="payslip-brand-logo">AMBRITS</div>
-                <div className="payslip-company-details">
-                  <h2>Ambrits IELTS & PTE Training Institute</h2>
-                  <p>Official Monthly Compensation Voucher • {PAYROLL_CYCLE}</p>
-                </div>
-              </div>
-
-              <div className="payslip-meta-grid">
-                <div><strong>Employee:</strong> {selectedPayslip.name}</div>
-                <div><strong>Employee ID:</strong> {selectedPayslip.employeeId}</div>
-                <div><strong>Department:</strong> {selectedPayslip.department}</div>
-                <div><strong>Working Days:</strong> {selectedPayslip.workingDays} Days</div>
-              </div>
-
-              <table className="payslip-table">
-                <thead>
-                  <tr>
-                    <th>Earnings</th>
-                    <th>Amount (₹)</th>
-                    <th>Deductions</th>
-                    <th>Amount (₹)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Basic Monthly Salary</td>
-                    <td>₹{selectedPayslip.baseSalary.toLocaleString('en-IN')}</td>
-                    <td>Loss of Pay (LOP)</td>
-                    <td>₹{selectedPayslip.lopDeduction.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>House Rent Allowance (HRA)</td>
-                    <td>₹{selectedPayslip.hra.toLocaleString('en-IN')}</td>
-                    <td>Income Tax (TDS)</td>
-                    <td>₹{selectedPayslip.tax.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>Other Allowances</td>
-                    <td>₹{selectedPayslip.allowances.toLocaleString('en-IN')}</td>
-                    <td>Provident Fund (PF)</td>
-                    <td>₹{selectedPayslip.pf.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>Attendance Bonus</td>
-                    <td>₹{selectedPayslip.customBonus.toLocaleString('en-IN')}</td>
-                    <td>Loan EMI</td>
-                    <td>₹{selectedPayslip.loanEmi.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>Performance Incentive</td>
-                    <td>₹{selectedPayslip.customIncentive.toLocaleString('en-IN')}</td>
-                    <td>Salary Advance Recovery</td>
-                    <td>₹{selectedPayslip.advanceRecovered.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr>
-                    <td>Overtime ({selectedPayslip.overtimeHours}h × ₹{selectedPayslip.overtimeRate.toLocaleString('en-IN')})</td>
-                    <td>₹{(selectedPayslip.overtimeHours * selectedPayslip.overtimeRate).toLocaleString('en-IN')}</td>
-                    <td>Asset / Other Deductions</td>
-                    <td>₹{selectedPayslip.otherDeduction.toLocaleString('en-IN')}</td>
-                  </tr>
-                  <tr className="payslip-total-row">
-                    <td><strong>Gross Earnings</strong></td>
-                    <td><strong>₹{[selectedPayslip.baseSalary, selectedPayslip.hra, selectedPayslip.allowances, selectedPayslip.customBonus, selectedPayslip.customIncentive, selectedPayslip.overtimeHours * selectedPayslip.overtimeRate].reduce((a, b) => a + b, 0).toLocaleString('en-IN')}</strong></td>
-                    <td><strong>Total Deductions</strong></td>
-                    <td><strong>₹{[selectedPayslip.lopDeduction, selectedPayslip.otherDeduction, selectedPayslip.tax, selectedPayslip.pf, selectedPayslip.loanEmi, selectedPayslip.advanceRecovered].reduce((a, b) => a + b, 0).toLocaleString('en-IN')}</strong></td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div className="payslip-net-box">
-                <span>NET SALARY PAYABLE:</span>
-                <span className="payslip-net-amount">₹{selectedPayslip.netPay.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="payslip-footer-signatures">
-                <div className="sign-line">Employee Signature</div>
-                <div className="sign-line">Authorized HR Signature</div>
-              </div>
-
-              <div className="payslip-actions no-print">
-                <button className="btn-print-action" onClick={() => window.print()}><HrmsIcon name="printer" size={16} /> Print Payslip (A4)</button>
-                <button className="btn-close-action" onClick={() => setSelectedPayslip(null)}>Close Window</button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <PayslipPrint
+          payslipData={selectedPayslip}
+          onClose={() => setSelectedPayslip(null)}
+        />
       )}
     </div>
   );
