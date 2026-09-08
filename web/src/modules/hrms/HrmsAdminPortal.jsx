@@ -31,6 +31,7 @@ import HRHelpdesk from './components/helpdesk/HRHelpdesk';
 import HRReports from './components/reports/HRReports';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
+import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import './HrmsPortal.css';
 
@@ -251,6 +252,7 @@ export default function HrmsPortal() {
 
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
+  const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
 
   // Toggle Emergency Attendance Web Clock-in
   const handleToggleEmergencyPunch = () => {
@@ -421,13 +423,25 @@ export default function HrmsPortal() {
       if (row.status === 'Draft') return { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME };
       if (row.status === 'In Review') return { ...row, status: 'Approved', approvedBy: APPROVER_NAME };
       if (row.status === 'Approved') {
-        return {
+        const net = calculateNetPay(row);
+        const paidDate = new Date().toISOString().split('T')[0];
+        const updatedRow = {
           ...row,
           status: 'Paid',
-          paidDate: new Date().toISOString().split('T')[0],
+          paidDate,
           payMethod: 'Bank Transfer',
           txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${row.employeeId.slice(-2)}`,
         };
+        // Circular sync: Push salary payout to AIMS expenses
+        pushHrmsSalaryToAims(updatedRow, net, PAYROLL_CYCLE).then(res => {
+          console.info('[AIMS Sync] Pushed approved salary to AIMS accounting:', res);
+        }).catch(err => {
+          console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
+        });
+        if (typeof db.updatePayrollRecord === 'function') {
+          db.updatePayrollRecord(row.id, { status: 'Paid', paidDate, netSalary: net });
+        }
+        return updatedRow;
       }
       return { ...row, status: 'Draft', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null };
     }));
@@ -889,9 +903,27 @@ export default function HrmsPortal() {
                               onChange={(e) => handlePayrollChange(row.id, 'customIncentive', e.target.value)}
                             />
                             {row.incentiveCount > 0 && (
-                              <small style={{ fontSize: 10, color: '#0284C7', background: '#E0F2FE', padding: '1px 4px', borderRadius: 3, fontWeight: 700 }}>
-                                🎁 {row.incentiveCount} in AIMS (₹{(row.customIncentive || 0).toLocaleString('en-IN')})
-                              </small>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedIncentiveStaff(row)}
+                                style={{
+                                  background: '#E0F2FE',
+                                  border: '1px solid #BAE6FD',
+                                  color: '#0369A1',
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  borderRadius: 4,
+                                  padding: '2px 6px',
+                                  cursor: 'pointer',
+                                  textAlign: 'left',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 4,
+                                }}
+                                title="Click to view itemized students & dates"
+                              >
+                                🎁 {row.incentiveCount} in AIMS (₹{(row.customIncentive || 0).toLocaleString('en-IN')}) 🔍
+                              </button>
                             )}
                           </div>
                         </td>
@@ -956,11 +988,10 @@ export default function HrmsPortal() {
                             </button>
                             <button
                               className={`hrms-btn-sm ${row.status === 'Paid' ? 'btn-undo' : 'btn-pay'}`}
-                              disabled
-                              style={{ opacity: 0.6, cursor: 'not-allowed' }}
-                              title="Payroll status transitions locked in read-only testing mode"
+                              onClick={() => advancePayrollStatus(row.id)}
+                              title={row.status === 'Paid' ? 'Click to reset status' : 'Click to advance status & sync payout to AIMS expenses'}
                             >
-                              {row.status === 'Draft' ? 'Review (Locked)' : row.status === 'In Review' ? 'Approve (Locked)' : row.status === 'Approved' ? 'Mark Paid (Locked)' : 'Paid'}
+                              {row.status === 'Draft' ? 'Review' : row.status === 'In Review' ? 'Approve' : row.status === 'Approved' ? 'Mark Paid' : 'Paid ✓'}
                             </button>
                           </div>
                         </td>
@@ -1064,6 +1095,85 @@ export default function HrmsPortal() {
           </div>
         )}
       </main>
+
+      {/* ── STUDENT INCENTIVES BREAKDOWN MODAL ── */}
+      {selectedIncentiveStaff && (
+        <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '700px', maxHeight: '88vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', padding: '16px 20px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Student Incentives Breakdown</h3>
+                <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
+                  {selectedIncentiveStaff.name} ({selectedIncentiveStaff.department}) • Cycle: {selectedIncentiveStaff.cycleStartDate || 'Month Start'} to {selectedIncentiveStaff.cycleEndDate || 'Month End'}
+                </p>
+              </div>
+              <button className="hrms-close-btn" onClick={() => setSelectedIncentiveStaff(null)}>✕</button>
+            </div>
+            <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
+                <div>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Eligible Students</span>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>{selectedIncentiveStaff.incentiveCount || 0}</div>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Total Cycle Incentives</span>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: '#059669' }}>₹{(selectedIncentiveStaff.customIncentive || 0).toLocaleString('en-IN')}</div>
+                </div>
+              </div>
+
+              <table className="hrms-table" style={{ width: '100%', fontSize: 12 }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left' }}>Student Name</th>
+                    <th style={{ textAlign: 'left' }}>Course & Track</th>
+                    <th style={{ textAlign: 'center' }}>Date Enrolled</th>
+                    <th style={{ textAlign: 'right' }}>Incentive</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(selectedIncentiveStaff.aimsIncentivesList || []).length > 0 ? (
+                    (selectedIncentiveStaff.aimsIncentivesList || []).map((st, idx) => (
+                      <tr key={st.id || idx}>
+                        <td>
+                          <strong>{st.studentName || 'Student'}</strong>
+                        </td>
+                        <td>
+                          <span style={{
+                            padding: '2px 6px',
+                            borderRadius: 4,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            background: st.track?.includes('Fast') ? '#FEF3C7' : '#EFF6FF',
+                            color: st.track?.includes('Fast') ? '#B45309' : '#1D4ED8',
+                          }}>
+                            {st.course} • {st.track}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'center', color: '#64748B' }}>
+                          {st.date || '—'}
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>
+                          +₹{st.amount || (st.track?.includes('Fast') ? 500 : 200)}
+                          {st.reviewBonus > 0 && <small style={{ display: 'block', fontSize: 9, color: '#D97706' }}>+₹25 Review</small>}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4} style={{ textAlign: 'center', color: '#94A3B8', padding: '24px 0' }}>
+                        No students enrolled within this salary cycle date window.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ padding: '12px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="hrms-btn-sm" onClick={() => setSelectedIncentiveStaff(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── PRINTABLE PAYSLIP MODAL (Module 7) ── */}
       {selectedPayslip && (

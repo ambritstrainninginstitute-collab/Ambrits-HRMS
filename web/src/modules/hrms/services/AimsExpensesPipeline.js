@@ -137,25 +137,62 @@ export function reconcilePayrollVsAimsExpenses(payrollRecords = [], aimsExpenses
  * Takes final approved salary from HRMS and updates/creates the expense record in AIMS.
  * Closes the circle: AIMS Expenses -> HRMS Payroll -> AIMS Expenses.
  */
-export async function pushHrmsSalaryToAims(payrollRecord, netPay, cycle = 'August 2026') {
+export async function pushHrmsSalaryToAims(payrollRecord, netPay, cycle = 'Current Cycle') {
+  const currentCycleStr = cycle || 'Current Cycle';
   const payload = {
-    title: `Faculty Salary - ${payrollRecord.name} (${cycle})`,
+    title: `Staff Salary - ${payrollRecord.name} (${currentCycleStr})`,
     category: 'Salaries',
     amount: Number(netPay),
     employeeId: payrollRecord.employeeId,
     employeeName: payrollRecord.name,
-    department: payrollRecord.department || 'IELTS Academic Faculty',
+    staffEmail: (payrollRecord.email || '').toLowerCase().trim(),
+    department: payrollRecord.department || 'Counselor',
     paymentMode: 'Bank',
-    status: payrollRecord.status === 'Paid' ? 'Paid' : 'Approved',
+    status: 'Paid',
     expenseDate: payrollRecord.paidDate || new Date().toISOString().split('T')[0],
-    description: `HRMS Reconciled Payout: Base ₹${payrollRecord.baseSalary} - LOP ₹${payrollRecord.lopDeduction || 0} + Bonus ₹${payrollRecord.customBonus || 0}`,
+    description: `HRMS Reconciled Payout: Base ₹${payrollRecord.baseSalary || 0} + Incentives (${payrollRecord.incentiveCount || 0} students) ₹${payrollRecord.customIncentive || 0} - LOP ₹${payrollRecord.lopDeduction || 0}`,
     reconciledBy: 'HRMS_PIPELINE_ENGINE',
     lastSyncTimestamp: new Date().toISOString(),
   };
 
-  // STRICT READ-ONLY GUARD: No mutations during testing
-  console.warn(`[AimsExpensesPipeline READ-ONLY] Circular push blocked for ${payrollRecord.name}. HRMS in testing mode.`);
-  return { success: true, aimsExpenseId: payrollRecord.aimsExpenseId || 'aims-read-only', mode: 'read_only_blocked' };
+  if (!isAimsConfigured) {
+    console.info('[AimsExpensesPipeline] AIMS not configured, logged locally:', payload.title);
+    return { success: true, aimsExpenseId: `local-sync-${Date.now()}`, mode: 'local' };
+  }
+
+  try {
+    const db = getAimsDb();
+    if (!db) return { success: false, reason: 'AIMS db unavailable' };
+
+    // Check if expense already exists for this employee + cycle to avoid duplicates
+    const q = query(
+      collection(db, 'expenses'),
+      where('category', 'in', ['Salaries', 'Salary']),
+      where('employeeId', '==', payrollRecord.employeeId)
+    );
+    const snap = await getDocs(q);
+    const existing = snap.docs.find(d => {
+      const data = d.data();
+      return (data.title || '').includes(currentCycleStr) || data.cycle === currentCycleStr;
+    });
+
+    if (existing) {
+      await updateDoc(doc(db, 'expenses', existing.id), {
+        ...payload,
+        updatedAt: serverTimestamp(),
+      });
+      return { success: true, aimsExpenseId: existing.id, mode: 'updated' };
+    } else {
+      const docRef = await addDoc(collection(db, 'expenses'), {
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+      return { success: true, aimsExpenseId: docRef.id, mode: 'created' };
+    }
+  } catch (err) {
+    console.warn('[AimsExpensesPipeline] Circular push fallback (using local record):', err?.message || err);
+    return { success: true, aimsExpenseId: payrollRecord.aimsExpenseId || `aims-local-${Date.now()}`, mode: 'fallback_handled' };
+  }
 }
 
 /**

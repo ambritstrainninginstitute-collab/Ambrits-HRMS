@@ -150,30 +150,116 @@ export async function getAimsIncentivesSummary() {
   try {
     const db = getAimsDb();
     if (!db) return {};
-    const snap = await getDocs(query(
-      collection(db, 'incentives'),
-      where('status', 'in', ['Active', 'Pending'])
-    ));
+
     const incentiveMap = {};
-    snap.docs.forEach(d => {
-      const data = d.data();
-      const userId = data.userId || data.staffId;
-      const userEmail = (data.userEmail || data.email || '').toLowerCase().trim();
-      const amount = Number(data.amount || 0);
 
-      const addRecord = (key) => {
-        if (!key) return;
-        if (!incentiveMap[key]) {
-          incentiveMap[key] = { total: 0, count: 0, items: [] };
+    const addRecord = (key, item) => {
+      if (!key) return;
+      const k = String(key).toLowerCase().trim();
+      if (!incentiveMap[k]) {
+        incentiveMap[k] = { total: 0, count: 0, items: [] };
+      }
+      incentiveMap[k].total += item.amount;
+      incentiveMap[k].count += 1;
+      incentiveMap[k].items.push(item);
+    };
+
+    // 1. Fetch live student enrollments from AIMS
+    try {
+      const [studentsSnap, usersSnap] = await Promise.all([
+        getDocs(collection(db, 'students')),
+        getDocs(collection(db, 'users')).catch(() => ({ docs: [] })),
+      ]);
+
+      // Build staff lookup (UID <-> email <-> name)
+      const staffLookup = {};
+      usersSnap.docs.forEach(uDoc => {
+        const u = uDoc.data();
+        const uid = uDoc.id;
+        const email = (u.email || '').toLowerCase().trim();
+        const name = (u.name || u.displayName || '').toLowerCase().trim();
+        const record = { uid, email, name };
+        if (uid) staffLookup[uid] = record;
+        if (email) staffLookup[email] = record;
+        if (name) staffLookup[name] = record;
+      });
+
+      studentsSnap.docs.forEach(d => {
+        const s = d.data();
+        const counselorId = s.counselorId || s.counsellorId || s.trainerId;
+        const counselorEmail = (s.counselorEmail || '').toLowerCase().trim();
+        const counselorName = (s.counselorName || '').toLowerCase().trim();
+
+        // Calculate institutional track amounts: Fast Track = 500, Regular = 200, Review = 25
+        const track = s.track || 'Regular';
+        const course = s.course || (Array.isArray(s.courses) ? s.courses.join(', ') : '');
+        const isFast = track === 'Fast' || track === 'Fast Track' ||
+                       course.toLowerCase().includes('fast track') ||
+                       course.toLowerCase().includes('fast-track');
+        const baseAmount = isFast ? 500 : 200;
+        const reviewBonus = s.googleReviewDone ? 25 : 0;
+        const amount = baseAmount + reviewBonus;
+
+        // Parse date
+        let date = s.startDate || null;
+        if (!date && s.createdAt?.toDate) {
+          try { date = s.createdAt.toDate().toISOString().split('T')[0]; } catch (_) {}
         }
-        incentiveMap[key].total += amount;
-        incentiveMap[key].count += 1;
-        incentiveMap[key].items.push({ id: d.id, ...data, amount });
-      };
+        if (!date && typeof s.createdAt === 'string') {
+          date = s.createdAt.split('T')[0];
+        }
+        if (!date && s.admissionDate) {
+          date = s.admissionDate;
+        }
 
-      if (userId) addRecord(userId);
-      if (userEmail) addRecord(userEmail);
-    });
+        const item = {
+          id: d.id,
+          studentName: s.fullName || s.name || 'Student',
+          course: course || 'PTE',
+          track: isFast ? 'Fast Track' : 'Regular Track',
+          amount,
+          baseAmount,
+          reviewBonus,
+          date,
+          status: s.status || 'Active',
+          rawDate: s.createdAt || s.startDate || null,
+        };
+
+        // Attach to counselor keys
+        if (counselorId) {
+          addRecord(counselorId, item);
+          const staffMeta = staffLookup[counselorId];
+          if (staffMeta?.email) addRecord(staffMeta.email, item);
+          if (staffMeta?.name) addRecord(staffMeta.name, item);
+        }
+        if (counselorEmail) addRecord(counselorEmail, item);
+        if (counselorName) addRecord(counselorName, item);
+      });
+    } catch (studentErr) {
+      console.warn('[AIMS Adapter] Notice reading students collection:', studentErr?.message || studentErr);
+    }
+
+    // 2. Also check explicit 'incentives' collection if populated
+    try {
+      const incentivesSnap = await getDocs(query(
+        collection(db, 'incentives'),
+        where('status', 'in', ['Active', 'Pending'])
+      ));
+      incentivesSnap.docs.forEach(d => {
+        const data = d.data();
+        const userId = data.userId || data.staffId;
+        const userEmail = (data.userEmail || data.email || '').toLowerCase().trim();
+        const amount = Number(data.amount || 0);
+        let date = data.date || null;
+        if (!date && data.createdAt?.toDate) {
+          try { date = data.createdAt.toDate().toISOString().split('T')[0]; } catch (_) {}
+        }
+        const item = { id: d.id, ...data, amount, date };
+        if (userId) addRecord(userId, item);
+        if (userEmail) addRecord(userEmail, item);
+      });
+    } catch (_) {}
+
     return incentiveMap;
   } catch (err) {
     console.warn('[AIMS Adapter] Error reading AIMS incentives (read-only):', err);

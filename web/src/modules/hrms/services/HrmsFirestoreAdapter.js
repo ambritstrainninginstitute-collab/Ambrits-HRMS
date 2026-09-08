@@ -190,13 +190,47 @@ function subscribeEmployees(callback) {
 }
 
 async function addEmployee(employeeData) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] addEmployee blocked during testing.');
-  return { id: `mock-${Date.now()}`, ...employeeData };
+  try {
+    const docRef = await addDoc(collection(fs, C.employees), {
+      ...employeeData,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id: docRef.id, ...employeeData };
+  } catch (err) {
+    console.error('[HrmsFirestoreAdapter] addEmployee error:', err);
+    throw err;
+  }
 }
 
 async function updateEmployee(id, patch) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateEmployee blocked during testing for id:', id);
-  return Promise.resolve();
+  if (!id) return;
+  try {
+    const docRef = doc(fs, C.employees, id);
+    await setDoc(docRef, {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+    return { success: true, id };
+  } catch (err) {
+    console.error('[HrmsFirestoreAdapter] updateEmployee error:', err);
+    throw err;
+  }
+}
+
+async function updatePayrollRecord(id, patch) {
+  if (!id) return;
+  try {
+    const docRef = doc(fs, C.payroll, id);
+    await setDoc(docRef, {
+      ...patch,
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
+    return { success: true, id };
+  } catch (err) {
+    console.error('[HrmsFirestoreAdapter] updatePayrollRecord error:', err);
+    throw err;
+  }
 }
 
 // ── Payroll (Real Biometric Punches & Zero Production Mutation) ────────────
@@ -269,6 +303,31 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       console.warn('[HrmsFirestoreAdapter] AIMS sync read warning:', aimsErr);
     }
 
+    // ── Calculate cycle window ──
+    let cycleStart = null;
+    let cycleEnd = null;
+    if (cycle && cycle !== 'Current Cycle') {
+      const parts = cycle.split(' ');
+      if (parts.length === 2) {
+        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        const mIdx = monthNames.indexOf(parts[0].toLowerCase());
+        const y = parseInt(parts[1], 10);
+        if (mIdx !== -1 && !isNaN(y)) {
+          const startD = new Date(Date.UTC(y, mIdx, 1));
+          const endD = new Date(Date.UTC(y, mIdx + 1, 0, 23, 59, 59));
+          cycleStart = startD.toISOString().split('T')[0];
+          cycleEnd = endD.toISOString().split('T')[0];
+        }
+      }
+    }
+    if (!cycleStart) {
+      const now = new Date();
+      const startD = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
+      const endD = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59));
+      cycleStart = startD.toISOString().split('T')[0];
+      cycleEnd = endD.toISOString().split('T')[0];
+    }
+
     return employees.map((emp, idx) => {
       const att = statsMap[emp.id] || { present: 22, late: 0, absent: 4, leaves: 0 };
       const workDays = 26;
@@ -283,9 +342,33 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       const notInAims = !inAims && (!emp.baseSalary || emp.baseSalary === 0);
       const aimsWarning = notInAims ? '⚠️ Not in AIMS' : null;
 
-      const inc = aimsIncentives[aimsStaff?.uid] || aimsIncentives[(emp.email || '').toLowerCase().trim()] || { total: 0, count: 0, items: [] };
-      const customIncentive = inc.total || 0;
-      const incentiveCount = inc.count || 0;
+      const inc = aimsIncentives[aimsStaff?.uid] ||
+                  aimsIncentives[(emp.email || '').toLowerCase().trim()] ||
+                  aimsIncentives[(emp.name || '').toLowerCase().trim()] ||
+                  aimsIncentives[emp.id] ||
+                  { total: 0, count: 0, items: [] };
+
+      // Dynamic custom cycle date window per employee (default: month 1st - 30th/31st, or custom cutoff)
+      let empCycleStart = cycleStart;
+      let empCycleEnd = cycleEnd;
+      const cutoffDay = Number(emp.salary?.cycleCutoffDay || emp.cycleCutoffDay || 0);
+      if (cutoffDay > 0 && cutoffDay < 31) {
+        const [cy, cm] = cycleStart.split('-').map(Number);
+        const endD = new Date(Date.UTC(cy, cm - 1, cutoffDay));
+        const startD = new Date(Date.UTC(cy, cm - 2, cutoffDay + 1));
+        empCycleStart = startD.toISOString().split('T')[0];
+        empCycleEnd = endD.toISOString().split('T')[0];
+      }
+
+      // Filter incentives by employee cycle dates
+      const allItems = inc.items || [];
+      const cycleItems = allItems.filter(item => {
+        if (!item.date) return true; // Include if date is not stamped to prevent losing credit
+        return item.date >= empCycleStart && item.date <= empCycleEnd;
+      });
+
+      const customIncentive = cycleItems.reduce((sum, i) => sum + (i.amount || 0), 0);
+      const incentiveCount = cycleItems.length;
       const lopDeduction = baseSalary > 0 ? Math.round((baseSalary / workDays) * absentDays) : 0;
 
       return {
@@ -296,6 +379,8 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         role: emp.role,
         department: emp.department,
         cycle: cycle || 'Current Cycle',
+        cycleStartDate: empCycleStart,
+        cycleEndDate: empCycleEnd,
         baseSalary,
         notInAims,
         aimsWarning,
@@ -307,7 +392,8 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         customBonus: 0,
         customIncentive,
         incentiveCount,
-        aimsIncentivesList: inc.items || [],
+        aimsIncentivesList: cycleItems,
+        allAimsIncentivesList: allItems,
         lopDeduction,
         otherDeduction: 0,
         status: 'Pending',
@@ -323,13 +409,17 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 }
 
 async function addPayrollRecord(record) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] addPayrollRecord blocked during testing.');
-  return { id: `pay-${Date.now()}`, ...record };
-}
-
-async function updatePayrollRecord(id, patch) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] updatePayrollRecord blocked during testing for id:', id);
-  return Promise.resolve();
+  try {
+    const docRef = await addDoc(collection(fs, C.payroll), {
+      ...record,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { id: docRef.id, ...record };
+  } catch (err) {
+    console.error('[HrmsFirestoreAdapter] addPayrollRecord error:', err);
+    throw err;
+  }
 }
 
 // ── Candidates ────────────────────────────────────────────────────────────

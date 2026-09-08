@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { initialEmployees } from '../../mockData';
+import { db } from '../../services/HrmsDataAdapter';
 import EmployeeProfile from './EmployeeProfile';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { LIFECYCLE_STAGES } from './LifecycleTracker';
@@ -100,10 +101,15 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
     }
   };
 
-  // Update employee profile details in UI state (demo mode)
+  // Update employee profile details in UI state and persist to Firestore
   const handleUpdateEmployee = (updated) => {
     if (!updated) return;
     const targetId = updated.id || updated.employeeId;
+    if (typeof db.updateEmployee === 'function' && targetId) {
+      db.updateEmployee(targetId, updated).catch(err => {
+        console.warn('Could not persist employee update to Firestore:', err?.message || err);
+      });
+    }
     if (typeof setEmployees === 'function') {
       setEmployees((prev) => {
         const next = prev.map((emp) =>

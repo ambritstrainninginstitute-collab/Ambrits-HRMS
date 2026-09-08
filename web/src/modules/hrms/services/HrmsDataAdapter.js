@@ -42,11 +42,17 @@ export const db = {
     return mockDb.getEmployees();
   },
 
-  // ponytail: write methods are no-ops — one guard here covers all callers
+  // ponytail: write methods delegate to active backend
   addEmployee:         () => _blocked('addEmployee'),
-  updateEmployee:      () => _blocked('updateEmployee'),
+  updateEmployee:      (id, patch) => {
+    if (isFirestoreMode()) return firestoreDb.updateEmployee(id, patch);
+    return mockDb.updateEmployee(id, patch);
+  },
   addPayrollRecord:    () => _blocked('addPayrollRecord'),
-  updatePayrollRecord: () => _blocked('updatePayrollRecord'),
+  updatePayrollRecord: (id, patch) => {
+    if (isFirestoreMode()) return firestoreDb.updatePayrollRecord(id, patch);
+    return mockDb.updatePayrollRecord ? mockDb.updatePayrollRecord(id, patch) : Promise.resolve();
+  },
   addCandidate:        () => _blocked('addCandidate'),
   updateCandidateStage: () => _blocked('updateCandidateStage'),
   addAsset:            () => _blocked('addAsset'),

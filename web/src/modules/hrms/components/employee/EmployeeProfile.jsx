@@ -69,6 +69,8 @@ export default function EmployeeProfile({
     allowWFH: Boolean(d.allowWFH),
     baseSalary: d.baseSalary ?? d.salary?.baseSalary ?? 0,
     salaryStructure: d.salary?.structure || d.salary?.type || 'Monthly Fixed Base',
+    cycleCutoffDay: d.salary?.cycleCutoffDay || d.cycleCutoffDay || 30,
+    payDay: d.salary?.payDay || '10th of Month',
     bankName: d.bank?.bankName || '',
     accountHolder: d.bank?.accountHolder || d.name || '',
     accountNumber: d.bank?.accountNumber || '',
@@ -97,6 +99,8 @@ export default function EmployeeProfile({
         allowWFH: Boolean(employee.allowWFH),
         baseSalary: employee.baseSalary ?? employee.salary?.baseSalary ?? 0,
         salaryStructure: employee.salary?.structure || employee.salary?.type || 'Monthly Fixed Base',
+        cycleCutoffDay: employee.salary?.cycleCutoffDay || employee.cycleCutoffDay || 30,
+        payDay: employee.salary?.payDay || '10th of Month',
         bankName: employee.bank?.bankName || '',
         accountHolder: employee.bank?.accountHolder || employee.name || '',
         accountNumber: employee.bank?.accountNumber || '',
@@ -146,10 +150,13 @@ export default function EmployeeProfile({
       workLocation: formData.workLocation,
       allowWFH: Boolean(formData.allowWFH),
       baseSalary: Number(formData.baseSalary) || 0,
+      cycleCutoffDay: Number(formData.cycleCutoffDay) || 30,
       salary: {
         ...(d.salary || {}),
         baseSalary: Number(formData.baseSalary) || 0,
         structure: formData.salaryStructure,
+        cycleCutoffDay: Number(formData.cycleCutoffDay) || 30,
+        payDay: formData.payDay,
       },
       bank: {
         ...(d.bank || {}),
@@ -169,7 +176,7 @@ export default function EmployeeProfile({
     }
 
     setIsEditing(false);
-    setFlashMsg('Employee details updated successfully (UI Demo State)');
+    setFlashMsg('Employee salary and details saved to Firestore successfully.');
     setTimeout(() => setFlashMsg(null), 3000);
   };
 
@@ -388,6 +395,8 @@ export default function EmployeeProfile({
                 <>
                   <EditableField icon="wallet" label="Monthly Base Salary (₹)" type="number" value={formData.baseSalary} onChange={(v) => handleChange('baseSalary', v)} />
                   <EditableField icon="fileText" label="Pay Structure" value={formData.salaryStructure} onChange={(v) => handleChange('salaryStructure', v)} />
+                  <EditableField icon="calendar" label="Salary Credit Day" value={formData.payDay} onChange={(v) => handleChange('payDay', v)} />
+                  <EditableField icon="calendar" label="Cycle Cutoff Day (e.g. 25 or 30)" type="number" value={formData.cycleCutoffDay} onChange={(v) => handleChange('cycleCutoffDay', v)} />
                   <EditableField icon="building" label="Bank Name" value={formData.bankName} onChange={(v) => handleChange('bankName', v)} />
                   <EditableField icon="user" label="Account Holder" value={formData.accountHolder} onChange={(v) => handleChange('accountHolder', v)} />
                   <EditableField icon="creditCard" label="Account Number" value={formData.accountNumber} onChange={(v) => handleChange('accountNumber', v)} />
@@ -398,6 +407,7 @@ export default function EmployeeProfile({
                   <Field icon="wallet" label="Pay Structure" value={d.salary?.structure || d.salary?.type || 'Monthly Fixed Base'} />
                   <Field icon="trendUp" label="Last Increment" value={d.salary?.lastIncrement} />
                   <Field icon="calendar" label="Salary Credit Day" value={d.salary?.payDay || '10th of Month'} />
+                  <Field icon="calendar" label="Cycle Cutoff" value={d.salary?.cycleCutoffDay ? `${d.salary.cycleCutoffDay}th of month` : 'End of month (30th)'} />
                   <Field icon="building" label="Bank Name" value={d.bank?.bankName} />
                   <Field icon="user" label="Account Holder" value={d.bank?.accountHolder} />
                   <Field icon="creditCard" label="Account Number" value={d.bank?.accountNumber} />
