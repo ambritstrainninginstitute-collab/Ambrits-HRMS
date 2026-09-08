@@ -40,7 +40,7 @@ const ANNUAL_QUOTA = { CL: 12, SL: 8, EL: 15, AL: 15, ML: 84, PL: 7, COMP: 6 };
 export default function LeaveManagement({ employees = initialEmployees }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [requests, setRequests] = useState(initialLeaveRequests);
-  const [form, setForm] = useState({ employeeId: staff[0]?.employeeId || 'AMB-101', type: 'CL', fromDate: '', toDate: '', reason: '' });
+  const [form, setForm] = useState({ employeeId: staff[0]?.employeeId || 'AMB-001', type: 'CL', fromDate: '', toDate: '', reason: '' });
 
   // Dynamic Holidays State
   const [holidays, setHolidays] = useState(() => getDynamicHolidays());
@@ -200,7 +200,7 @@ export default function LeaveManagement({ employees = initialEmployees }) {
               <div key={id} className="hrms-leavetype-card" style={{ borderLeftColor: meta.color }}>
                 <div className="hrms-leavetype-name">{meta.name}</div>
                 <div className="hrms-leavetype-quota">
-                  {policy && policy.quota != null ? `${policy.quota} days / year` : 'As earned'}
+                  {policy && (policy.totalPerYear ?? policy.quota) != null ? `${policy.totalPerYear ?? policy.quota} days / year` : 'As earned'}
                 </div>
                 <div className="hrms-leavetype-tags">
                   <span className={`hrms-badge ${policy && policy.paid ? 'badge-paid' : 'badge-danger'}`}>

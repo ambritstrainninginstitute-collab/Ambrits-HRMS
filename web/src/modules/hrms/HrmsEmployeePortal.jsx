@@ -71,23 +71,23 @@ export default function HrmsEmployeePortal() {
         <div style={{ padding: '16px 14px', margin: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '13px' }}>
-              {currentFaculty.name?.split(' ').map(n => n[0]).join('').slice(0, 2) || 'FA'}
+              {currentFaculty?.name?.split(' ').map(n => n[0]).join('').slice(0, 2) || 'FA'}
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={{ color: '#f8fafc', fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currentFaculty.name}
+                {currentFaculty?.name || 'Faculty Member'}
               </div>
               <div style={{ color: '#94a3b8', fontSize: '11px' }}>
-                <code>{currentFaculty.employeeId}</code> • {currentFaculty.role}
+                <code>{currentFaculty?.employeeId || 'AMB-001'}</code> • {currentFaculty?.role || currentFaculty?.designation || 'Academic Staff'}
               </div>
             </div>
           </div>
           <div style={{ marginTop: '10px', display: 'flex', gap: '6px', fontSize: '11px' }}>
             <span style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', padding: '2px 6px', borderRadius: '4px' }}>
-              {currentFaculty.status || 'Active'}
+              {currentFaculty?.status || 'Active'}
             </span>
             <span style={{ color: '#64748b' }}>•</span>
-            <span style={{ color: '#94a3b8' }}>{currentFaculty.department}</span>
+            <span style={{ color: '#94a3b8' }}>{currentFaculty?.department || 'Academic Faculty'}</span>
           </div>
         </div>
 

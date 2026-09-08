@@ -19,7 +19,7 @@ export function useEmployees() {
   const addEmployee = useCallback((empData) => {
     const newEmp = {
       id: `emp-${Date.now()}`,
-      employeeId: empData.employeeId || `AMB-${String(employees.length + 1).padStart(2, '0')}`,
+      employeeId: empData.employeeId || `AMB-${String(employees.length + 1).padStart(3, '0')}`,
       status: 'Active',
       leaveBalance: { casual: 6, sick: 6, unpaid: 0 },
       assignedAssets: [],

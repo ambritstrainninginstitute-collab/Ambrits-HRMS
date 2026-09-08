@@ -591,11 +591,11 @@ export const initialDepartments = [
 ];
 
 export const initialDesignations = [
-  { id: 'DES-01', title: 'Senior Counselor & Head Trainer', department: 'Academic Faculty & Counseling', grade: 'L4 — Lead', minSalary: 65000, maxSalary: 85000, headcount: 1 },
-  { id: 'DES-02', title: 'Lead Admissions Counselor', department: 'Student Counseling & Admissions', grade: 'L3 — Senior', minSalary: 40000, maxSalary: 55000, headcount: 1 },
-  { id: 'DES-03', title: 'Senior PTE Master Trainer', department: 'PTE Training Faculty', grade: 'L3 — Senior', minSalary: 45000, maxSalary: 60000, headcount: 1 },
-  { id: 'DES-04', title: 'Faculty Trainer', department: 'Academic Faculty & Counseling', grade: 'L2 — Faculty', minSalary: 38000, maxSalary: 50000, headcount: 2 },
-  { id: 'DES-05', title: 'Campus Facilities & Support', department: 'Campus Operations', grade: 'L1 — Staff', minSalary: 20000, maxSalary: 28000, headcount: 1 },
+  { id: 'DES-01', title: 'Senior Counselor & Head Trainer', department: 'Academic Faculty & Counseling', grade: 'L4 — Lead', level: 'L4', band: '₹65,000 – ₹85,000', minSalary: 65000, maxSalary: 85000, headcount: 1 },
+  { id: 'DES-02', title: 'Lead Admissions Counselor', department: 'Student Counseling & Admissions', grade: 'L3 — Senior', level: 'L3', band: '₹40,000 – ₹55,000', minSalary: 40000, maxSalary: 55000, headcount: 1 },
+  { id: 'DES-03', title: 'Senior PTE Master Trainer', department: 'PTE Training Faculty', grade: 'L3 — Senior', level: 'L3', band: '₹45,000 – ₹60,000', minSalary: 45000, maxSalary: 60000, headcount: 1 },
+  { id: 'DES-04', title: 'Faculty Trainer', department: 'Academic Faculty & Counseling', grade: 'L2 — Faculty', level: 'L2', band: '₹38,000 – ₹50,000', minSalary: 38000, maxSalary: 50000, headcount: 2 },
+  { id: 'DES-05', title: 'Campus Facilities & Support', department: 'Campus Operations', grade: 'L1 — Staff', level: 'L1', band: '₹20,000 – ₹28,000', minSalary: 20000, maxSalary: 28000, headcount: 1 },
 ];
 
 export const initialOrgHierarchy = {
@@ -661,9 +661,11 @@ export const initialOrgHierarchy = {
 // SHIFTS & WORK SCHEDULES
 // ═══════════════════════════════════════════════════════════
 export const initialShifts = [
-  { id: 'SHF-01', name: 'General Faculty Shift', startTime: '09:00', endTime: '18:00', start: '09:00', end: '18:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 45, isDefault: true },
-  { id: 'SHF-02', name: 'Morning Early Shift', startTime: '08:30', endTime: '17:30', start: '08:30', end: '17:30', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 60, isDefault: false },
-  { id: 'SHF-03', name: 'Evening Student Batch Shift', startTime: '10:00', endTime: '19:00', start: '10:00', end: '19:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 45, isDefault: false },
+  { id: 'SHF-01', name: 'General Faculty Shift', type: 'General', startTime: '09:00', endTime: '18:00', start: '09:00', end: '18:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 45, weeklyOff: 'Sunday', isDefault: true },
+  { id: 'SHF-02', name: 'Morning Early Shift', type: 'Morning', startTime: '08:30', endTime: '17:30', start: '08:30', end: '17:30', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 60, weeklyOff: 'Sunday', isDefault: false },
+  { id: 'SHF-03', name: 'Evening Student Batch Shift', type: 'Evening', startTime: '10:00', endTime: '19:00', start: '10:00', end: '19:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 45, weeklyOff: 'Sunday', isDefault: false },
+  { id: 'SHF-04', name: 'Weekend IELTS Intensive', type: 'Rotational', startTime: '09:00', endTime: '17:00', start: '09:00', end: '17:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 8, breakDurationMinutes: 60, weeklyOff: 'Monday', rotationPattern: 'Alternating Weekends', isDefault: false },
+  { id: 'SHF-05', name: 'Flexible Academic Hours', type: 'Flexible', startTime: '10:00', endTime: '16:00', start: '10:00', end: '16:00', gracePeriodMinutes: 30, graceMinutes: 30, workingHours: 6, breakDurationMinutes: 30, weeklyOff: 'Sunday', coreHours: '11:00 – 15:00', isDefault: false },
 ];
 
 export const initialAssignments = [
@@ -683,10 +685,14 @@ export const initialSwapRequests = [
 // LEAVE POLICIES & REQUESTS
 // ═══════════════════════════════════════════════════════════
 export const initialLeaveTypes = [
-  { code: 'CL', name: 'Casual Leave', totalPerYear: 12, paid: true, carryForward: false },
-  { code: 'SL', name: 'Sick Leave', totalPerYear: 8, paid: true, carryForward: false },
-  { code: 'EL', name: 'Earned Leave', totalPerYear: 10, paid: true, carryForward: true },
-  { code: 'LOP', name: 'Loss of Pay (Unpaid)', totalPerYear: 30, paid: false, carryForward: false },
+  { id: 'CL', code: 'CL', name: 'Casual Leave', totalPerYear: 12, quota: 12, paid: true, carryForward: false, color: '#3B82F6' },
+  { id: 'SL', code: 'SL', name: 'Sick Leave', totalPerYear: 8, quota: 8, paid: true, carryForward: false, color: '#EF4444' },
+  { id: 'EL', code: 'EL', name: 'Earned Leave', totalPerYear: 10, quota: 10, paid: true, carryForward: true, color: '#10B981' },
+  { id: 'AL', code: 'AL', name: 'Annual Leave', totalPerYear: 15, quota: 15, paid: true, carryForward: true, color: '#0D9488' },
+  { id: 'ML', code: 'ML', name: 'Maternity Leave', totalPerYear: 182, quota: 182, paid: true, carryForward: false, color: '#EC4899' },
+  { id: 'PL', code: 'PL', name: 'Paternity Leave', totalPerYear: 15, quota: 15, paid: true, carryForward: false, color: '#7C3AED' },
+  { id: 'LOP', code: 'LOP', name: 'Loss of Pay (Unpaid)', totalPerYear: 30, quota: 30, paid: false, carryForward: false, color: '#F59E0B' },
+  { id: 'COMP', code: 'COMP', name: 'Compensatory Off', totalPerYear: 4, quota: 4, paid: true, carryForward: false, color: '#8B5CF6' },
 ];
 
 export const initialLeaveRequests = [

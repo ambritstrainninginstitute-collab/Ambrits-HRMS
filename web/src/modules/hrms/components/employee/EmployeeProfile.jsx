@@ -23,7 +23,7 @@ const docBadge = (status = 'Pending') =>
 
 /**
  * File 11: EmployeeProfile
- * Master employee record profile modal with full UI demo editing support.
+ * Master employee record profile modal with full editing support.
  *
  * Props:
  *   employee         = full employee object
@@ -65,7 +65,7 @@ export default function EmployeeProfile({
     manager: d.manager || '',
     joiningDate: d.joiningDate || '',
     employmentType: d.employmentType || 'Full-Time',
-    workLocation: d.workLocation || 'Main Campus — Gulberg',
+    workLocation: d.workLocation || 'Main Campus — Hyderabad',
     allowWFH: Boolean(d.allowWFH),
     baseSalary: d.baseSalary ?? d.salary?.baseSalary ?? 0,
     salaryStructure: d.salary?.structure || d.salary?.type || 'Monthly Fixed Base',
@@ -95,7 +95,7 @@ export default function EmployeeProfile({
         manager: employee.manager || '',
         joiningDate: employee.joiningDate || '',
         employmentType: employee.employmentType || 'Full-Time',
-        workLocation: employee.workLocation || 'Main Campus — Gulberg',
+        workLocation: employee.workLocation || 'Main Campus — Hyderabad',
         allowWFH: Boolean(employee.allowWFH),
         baseSalary: employee.baseSalary ?? employee.salary?.baseSalary ?? 0,
         salaryStructure: employee.salary?.structure || employee.salary?.type || 'Monthly Fixed Base',
@@ -122,7 +122,7 @@ export default function EmployeeProfile({
     if (typeof onUpdateEmployee === 'function') {
       onUpdateEmployee({ ...d, status: newStatus });
     }
-    setFlashMsg(`Status updated to ${newStatus} (UI Demo)`);
+    setFlashMsg(`Status updated to ${newStatus}`);
     setTimeout(() => setFlashMsg(null), 3000);
   };
 
@@ -233,7 +233,7 @@ export default function EmployeeProfile({
                   color: currentStatus === 'Active' ? '#166534' : currentStatus === 'Probation' ? '#92400E' : '#334155',
                   cursor: 'pointer',
                 }}
-                title="Change lifecycle status (Demo UI State)"
+                title="Change lifecycle status"
               >
                 {LIFECYCLE_STAGES.map((st) => (
                   <option key={st} value={st}>{st}</option>
@@ -259,7 +259,7 @@ export default function EmployeeProfile({
                   onClick={handleSave}
                   style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px' }}
                 >
-                  <HrmsIcon name="shieldCheck" size={13} /> Save (Demo)
+                  <HrmsIcon name="shieldCheck" size={13} /> Save Changes
                 </button>
                 <button
                   type="button"
@@ -283,7 +283,7 @@ export default function EmployeeProfile({
           </div>
         </div>
 
-        {/* ── Demo Notice / Flash confirmation ── */}
+        {/* ── Edit Notice / Flash confirmation ── */}
         {flashMsg && (
           <div style={{ background: '#DCFCE7', color: '#166534', padding: '8px 20px', fontSize: '12px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid #BBF7D0' }}>
             <HrmsIcon name="shieldCheck" size={14} />
@@ -293,7 +293,7 @@ export default function EmployeeProfile({
         {isEditing && !flashMsg && (
           <div style={{ background: '#EFF6FF', color: '#1E40AF', padding: '8px 20px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid #BFDBFE' }}>
             <HrmsIcon name="lightbulb" size={14} />
-            <span><strong>UI Demo Mode Active:</strong> Modifying details in local UI state. Live Firestore database is preserved without writes.</span>
+            <span><strong>Edit Mode:</strong> Changes are saved to HRMS overlay. Original employee records remain protected.</span>
           </div>
         )}
 

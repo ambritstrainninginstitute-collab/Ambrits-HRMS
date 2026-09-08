@@ -21,7 +21,7 @@ const STATUS_CYCLE = ['Verified', 'Pending', 'Missing'];
  * Onboarding document verification checklist for new employees.
  *
  * Props:
- *   employeeName = string (e.g. 'Dr. Farooq Ahmed')
+ *   employeeName = string (e.g. 'Habiba Sultana')
  *
  * Rows toggle between Verified/Pending via the checkbox; clicking the status
  * badge cycles Verified → Pending → Missing. Checked rows render green with a

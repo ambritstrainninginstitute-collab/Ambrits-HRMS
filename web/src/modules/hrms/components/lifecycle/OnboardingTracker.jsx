@@ -73,7 +73,9 @@ export default function OnboardingTracker() {
       [...hires]
         .sort((a, b) => new Date(a.joiningDate) - new Date(b.joiningDate))
         .map((h) => {
-          const days = Math.ceil((new Date(h.joiningDate) - new Date('2026-09-06')) / 86400000);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const days = Math.ceil((new Date(h.joiningDate) - today) / 86400000);
           return { ...h, days };
         }),
     [hires],

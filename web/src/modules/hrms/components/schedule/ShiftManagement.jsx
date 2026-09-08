@@ -77,7 +77,7 @@ export default function ShiftManagement({ employees = [] }) {
     let active = true;
     db.getLiveShiftSettings().then((liveShift) => {
       if (active && liveShift) {
-        setShifts(prev => prev.map(s => s.name === 'General' ? {
+        setShifts(prev => prev.map(s => (s.name?.includes('General') || s.id === 'SHF-01') ? {
           ...s,
           start: liveShift.start,
           end: liveShift.end,

@@ -163,7 +163,7 @@ export default function EmployeeDocuments({ employees = initialEmployees }) {
       <div className="hrms-card">
         <h3 className="hrms-card-title"><HrmsIcon name="downloadIn" size={16} /> Upload Document</h3>
         <form className="hrms-apply-form hrms-form-wrap" onSubmit={upload}>
-          <select name="employeeId" className="hrms-stage-select" defaultValue={staff[0]?.employeeId || 'AMB-101'}>
+          <select name="employeeId" className="hrms-stage-select" defaultValue={staff[0]?.employeeId || 'AMB-001'}>
             {staff.map((e) => (
               <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
             ))}

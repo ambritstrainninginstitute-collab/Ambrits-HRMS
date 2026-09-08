@@ -503,7 +503,7 @@ export default function HrmsPortal() {
 
   const sendForApproval = (ids) => {
     setPayroll(prev => prev.map(row => (
-      ids.includes(row.id) && row.status === 'Draft'
+      ids.includes(row.id) && (row.status === 'Draft' || row.status === 'Pending')
         ? { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME }
         : row
     )));
@@ -542,9 +542,9 @@ export default function HrmsPortal() {
   const advancePayrollStatus = (id) => {
     setPayroll(prev => prev.map(row => {
       if (row.id !== id) return row;
-      if (row.status === 'Draft') return { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME };
+      if (row.status === 'Draft' || row.status === 'Pending') return { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME };
       if (row.status === 'In Review') return { ...row, status: 'Approved', approvedBy: APPROVER_NAME };
-      if (row.status === 'Approved' || row.status === 'Pending') {
+      if (row.status === 'Approved') {
         const net = calculateNetPay(row);
         const paidDate = new Date().toISOString().split('T')[0];
         const updatedRow = {
@@ -1251,11 +1251,11 @@ export default function HrmsPortal() {
                       <td><code>{ast.id}</code></td>
                       <td><strong>{ast.name}</strong></td>
                       <td><span className="hrms-dept-pill">{ast.category}</span></td>
-                      <td>{ast.assignedTo}</td>
-                      <td>₹{ast.cost.toLocaleString('en-IN')}</td>
+                      <td>{ast.assignedTo || 'Unassigned'}</td>
+                      <td>₹{Number(ast.cost || 0).toLocaleString('en-IN')}</td>
                       <td>
-                        <span className={`hrms-badge ${ast.condition.includes('Lost') ? 'badge-danger' : 'badge-paid'}`}>
-                          {ast.condition}
+                        <span className={`hrms-badge ${ast.condition?.includes('Lost') ? 'badge-danger' : 'badge-paid'}`}>
+                          {ast.condition || 'Good'}
                         </span>
                       </td>
                     </tr>

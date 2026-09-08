@@ -374,8 +374,8 @@ export default function TeamManagement({
                   <td>
                     {l.status === 'Pending' ? (
                       <div className="hrms-btn-group">
-                        <button type="button" className="hrms-btn-sm btn-pay" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>Approve</button>
-                        <button type="button" className="hrms-btn-sm btn-undo" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>Reject</button>
+                        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => decideLeave(l.id, 'Approved')}>Approve</button>
+                        <button type="button" className="hrms-btn-sm btn-undo" onClick={() => decideLeave(l.id, 'Rejected')}>Reject</button>
                       </div>
                     ) : (
                       <span className="hrms-cell-muted">{l.approver || '—'}</span>
@@ -436,7 +436,7 @@ export default function TeamManagement({
                       {r.reviewed ? (
                         <span className="hrms-badge badge-paid"><HrmsIcon name="shieldCheck" size={11} /> Reviewed</span>
                       ) : (
-                        <button type="button" className="hrms-btn-sm btn-pay" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
+                        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => markReviewed(r.id)}>
                           Mark Reviewed
                         </button>
                       )}
@@ -464,8 +464,8 @@ export default function TeamManagement({
                 <small>{a.detail} · {fmtDate(a.submittedAt)}</small>
               </div>
               <div className="hrms-swap-actions">
-                <button type="button" className="hrms-btn-sm btn-pay" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>Approve</button>
-                <button type="button" className="hrms-btn-sm btn-undo" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>Reject</button>
+                <button type="button" className="hrms-btn-sm btn-pay" onClick={() => decideRequest(a.id, 'Approve')}>Approve</button>
+                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => decideRequest(a.id, 'Reject')}>Reject</button>
               </div>
             </div>
           ))}
@@ -532,9 +532,9 @@ export default function TeamManagement({
           ))}
         </div>
         <form className="hrms-apply-form hrms-mt" onSubmit={addGoal}>
-          <input type="text" name="title" className="hrms-cell-input" placeholder="New goal title" disabled />
-          <input type="date" name="dueDate" className="hrms-cell-input" disabled />
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>Set Goal</button>
+          <input type="text" name="title" className="hrms-cell-input" placeholder="New goal title" />
+          <input type="date" name="dueDate" className="hrms-cell-input" />
+          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Set Goal</button>
         </form>
       </div>
 
@@ -554,17 +554,17 @@ export default function TeamManagement({
         </div>
         <form className="hrms-apply-form hrms-mt" onSubmit={addFeedback}>
           <select className="hrms-stage-select" value={fbForm.employeeId}
-            onChange={(e) => setFbForm({ ...fbForm, employeeId: e.target.value })} disabled>
+            onChange={(e) => setFbForm({ ...fbForm, employeeId: e.target.value })}>
             <option value="">Select team member…</option>
             {team.map((m) => <option key={m.employeeId} value={m.employeeId}>{m.name}</option>)}
           </select>
           <select className="hrms-stage-select" value={fbForm.rating}
-            onChange={(e) => setFbForm({ ...fbForm, rating: e.target.value })} disabled>
+            onChange={(e) => setFbForm({ ...fbForm, rating: e.target.value })}>
             {[5, 4.5, 4, 3.5, 3, 2.5, 2].map((r) => <option key={r} value={r}>{r} ★</option>)}
           </select>
           <input type="text" className="hrms-cell-input" placeholder="Feedback note" value={fbForm.note}
-            onChange={(e) => setFbForm({ ...fbForm, note: e.target.value })} disabled />
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn" disabled title="Read-only test mode: modifications disabled" style={{ opacity: 0.6, cursor: 'not-allowed' }}>Give Feedback</button>
+            onChange={(e) => setFbForm({ ...fbForm, note: e.target.value })} />
+          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Give Feedback</button>
         </form>
       </div>
     </div>

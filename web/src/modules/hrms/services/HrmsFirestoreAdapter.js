@@ -460,7 +460,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 
       return {
         id: `pay-${emp.id}`,
-        employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(2, '0')}`,
+        employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(3, '0')}`,
         empDocId: emp.id,
         name: emp.name,
         role: emp.role,
@@ -649,7 +649,7 @@ async function getLiveLeaves() {
       const typeCode = (data.leaveType || data.type || 'CL').toUpperCase();
       return {
         id: d.id,
-        employeeId: data.employeeId || data.userId || 'AMB-01',
+        employeeId: data.employeeId || data.userId || 'AMB-001',
         name: data.employeeName || data.userName || 'Faculty',
         type: ['CL', 'SL', 'EL', 'AL', 'LOP'].includes(typeCode) ? typeCode : 'CL',
         fromDate: data.startDate || data.date || new Date().toISOString().split('T')[0],

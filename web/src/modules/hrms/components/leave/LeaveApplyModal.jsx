@@ -35,7 +35,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
     if (dateList.length === 0) return;
 
     onApply({
-      employeeId: employee?.employeeId || 'AMB-01',
+      employeeId: employee?.employeeId || 'AMB-001',
       employeeName: employee?.name || 'Faculty Member',
       leaveType,
       startDate,

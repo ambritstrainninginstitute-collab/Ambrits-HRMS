@@ -6,7 +6,7 @@ import { useState } from 'react';
 const INITIAL_NEW_HIRES = [
   {
     id: 'onb-01',
-    name: 'Syed Sameer',
+    name: 'Nida Parveen',
     role: 'Admissions & Student Counselor',
     joiningDate: '2026-09-05',
     stepsTotal: 7,
@@ -16,7 +16,7 @@ const INITIAL_NEW_HIRES = [
   },
   {
     id: 'onb-02',
-    name: 'Raza Ali',
+    name: 'Arjun Reddy',
     role: 'Junior English Grammar Tutor',
     joiningDate: '2026-09-10',
     stepsTotal: 7,

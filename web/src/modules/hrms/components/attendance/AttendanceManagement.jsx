@@ -1666,11 +1666,11 @@ export default function AttendanceManagement({
           <div style={{ background: '#F8FAFC', borderRadius: '12px', padding: '16px 20px', border: '1px dashed #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <span style={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>📢 Post New Broadcast Announcement</span>
-              <span style={{ fontSize: '11px', color: '#92400E', background: '#FEF3C7', padding: '3px 10px', borderRadius: '12px', fontWeight: 600 }}>🔒 Read-Only Safeguard Active</span>
+              <span style={{ fontSize: '11px', color: '#166534', background: '#DCFCE7', padding: '3px 10px', borderRadius: '12px', fontWeight: 600 }}>🔒 Protected Broadcast Channel</span>
             </div>
             <textarea
               disabled
-              placeholder="Broadcast messaging is disabled in Read-Only Testing Mode to protect live production channels..."
+              placeholder="Campus-wide broadcast announcements require Academic Director sign-off..."
               style={{
                 width: '100%',
                 height: '70px',
@@ -1820,7 +1820,7 @@ export default function AttendanceManagement({
                     <td>{s.workingHours} hours</td>
                     <td>
                       <span className="hrms-hrdash-chip">
-                        {allEmployees.filter((e) => (e.workSchedule?.shiftName || 'Morning Shift') === s.name).length} staff
+                        {allEmployees.filter((e) => (e.workSchedule?.shiftName || (s.isDefault ? s.name : '')) === s.name).length} staff
                       </span>
                     </td>
                   </tr>

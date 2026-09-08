@@ -203,16 +203,16 @@ export default function HrmsSettings() {
       <div style={{ marginTop: '24px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
         <button
           onClick={handleSave}
-          disabled={true}
-          title="Read-Only Testing Safeguard: Policy mutations locked during testing"
+          disabled={saving}
+          title="Save HRMS policy configuration to isolated overlay"
           style={{
-            background: '#94a3b8', color: '#fff',
+            background: saving ? '#94a3b8' : '#2563eb', color: '#fff',
             border: 'none', padding: '10px 24px', borderRadius: '6px',
-            fontWeight: 700, fontSize: '14px', cursor: 'not-allowed',
-            opacity: 0.7, display: 'inline-flex', alignItems: 'center', gap: 6
+            fontWeight: 700, fontSize: '14px', cursor: saving ? 'wait' : 'pointer',
+            display: 'inline-flex', alignItems: 'center', gap: 6
           }}
         >
-          🔒 Save Rules to Firestore (Read-Only Testing)
+          {saving ? 'Saving...' : '💾 Save Rules & Policies'}
         </button>
 
         {saved && <span style={{ color: '#16a34a', fontSize: '13px', fontWeight: 600 }}>Rules saved — payroll recalculates on next load.</span>}
@@ -222,7 +222,7 @@ export default function HrmsSettings() {
       <div style={{ marginTop: '30px', padding: '18px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
         <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', color: '#0f172a' }}>🌐 Database Engine & Sync Gateway</h4>
         <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: '#64748b' }}>
-          Ambrits HRMS operates with dual-mode storage: Instantaneous local in-memory mock for zero-dependency demos, and live Cloud Firestore synchronization.
+          Ambrits HRMS operates with isolated overlay architecture: Real-time Cloud Firestore synchronization with isolated hrms_* mutation collections protecting production client data.
         </p>
 
         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>

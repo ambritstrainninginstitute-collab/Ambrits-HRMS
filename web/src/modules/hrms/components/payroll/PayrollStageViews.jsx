@@ -28,8 +28,8 @@ const EmployeeCell = ({ row }) => (
 export function PayrollReviewView({
   rows, netOf, grossOf, dedOf, selection, onToggle, onToggleAll, onSend,
 }) {
-  const pending = rows.filter((r) => r.status === 'Draft');
-  const reviewed = rows.filter((r) => r.status !== 'Draft');
+  const pending = rows.filter((r) => r.status === 'Draft' || r.status === 'Pending');
+  const reviewed = rows.filter((r) => r.status !== 'Draft' && r.status !== 'Pending');
   const selCount = selection.length;
 
   return (
@@ -161,8 +161,8 @@ export function PayrollApprovalView({ rows, netOf, grossOf, onApprove, onApprove
             <p className="hrms-card-desc" style={{ marginBottom: 0 }}>Reviewed payrolls waiting for the Principal&apos;s sign-off</p>
           </div>
           {pending.length > 0 && (
-            <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Payroll approvals locked in read-only testing mode">
-              <HrmsIcon name="shieldCheck" size={13} /> Approve All (Locked)
+            <button type="button" className="hrms-btn-sm btn-pay" onClick={onApproveAll} title="Approve all reviewed payrolls for payout">
+              <HrmsIcon name="shieldCheck" size={13} /> Approve All ({pending.length})
             </button>
           )}
         </div>
@@ -185,8 +185,8 @@ export function PayrollApprovalView({ rows, netOf, grossOf, onApprove, onApprove
                   <td>{inr((grossOf || (() => 0))(row))}</td>
                   <td><strong>{inr(netOf(row))}</strong></td>
                   <td>
-                    <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Payroll approvals locked in read-only testing mode">
-                      <HrmsIcon name="shieldCheck" size={13} /> Approve (Locked)
+                    <button type="button" className="hrms-btn-sm btn-pay" onClick={() => onApprove(row.id)} title="Sign off and approve payroll">
+                      <HrmsIcon name="shieldCheck" size={13} /> Approve
                     </button>
                   </td>
                 </tr>

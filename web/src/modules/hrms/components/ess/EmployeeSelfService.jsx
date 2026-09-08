@@ -180,7 +180,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
     const legacy = emp ? emp.leaveBalance : {};
     const quotaOf = (id) => {
       const t = initialLeaveTypes.find((x) => x.id === id);
-      return t && t.quota != null ? t.quota : 0;
+      return t && (t.totalPerYear ?? t.quota) != null ? (t.totalPerYear ?? t.quota) : 0;
     };
     const seedUsed = {
       CL: Math.max(0, quotaOf('CL') - (legacy?.casual || 0)),
@@ -190,14 +190,15 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
     const approved = myLeave.filter((l) => l.status === 'Approved');
     const pending = myLeave.filter((l) => l.status === 'Pending');
     return initialLeaveTypes.map((t) => {
+      const totalQuota = t.totalPerYear ?? t.quota;
       const used =
         (seedUsed[t.id] || 0) +
         approved.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
       const pendingDays =
         pending.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
-      const remaining = t.quota != null ? Math.max(0, t.quota - used) : null;
-      const pct = t.quota ? Math.min(100, Math.round((used / t.quota) * 100)) : 0;
-      return { ...t, used, pendingDays, remaining, pct };
+      const remaining = totalQuota != null ? Math.max(0, totalQuota - used) : null;
+      const pct = totalQuota ? Math.min(100, Math.round((used / totalQuota) * 100)) : 0;
+      return { ...t, quota: totalQuota, used, pendingDays, remaining, pct };
     });
   }, [emp, myLeave]);
 

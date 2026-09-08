@@ -150,7 +150,7 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
   const renderNode = (node) => {
     const hasChildren = node.children && node.children.length > 0;
     const isCollapsed = collapsed.has(node.id);
-    const employee = employees.find((emp) => emp.employeeId === node.employeeId);
+    const employee = employees.find((emp) => (emp.employeeId || emp.id) === (node.employeeId || node.id));
     const selected = selectedId === node.id;
 
     return (
@@ -179,10 +179,10 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
             <span className="org-node-toggle org-node-toggle-leaf" aria-hidden="true" />
           )}
 
-          {employee && employee.avatar ? (
-            <img className="org-node-avatar" src={employee.avatar} alt={node.name} />
+          {(employee && employee.avatar) || node.avatar ? (
+            <img className="org-node-avatar" src={(employee && employee.avatar) || node.avatar} alt={node.name} />
           ) : (
-            <span className="org-node-avatar org-node-avatar-fallback" style={initialsStyle(node.employeeId)}>
+            <span className="org-node-avatar org-node-avatar-fallback" style={initialsStyle(node.employeeId || node.id)}>
               {initialsOf(node.name)}
             </span>
           )}
@@ -190,9 +190,11 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
           <div className="org-node-main">
             <div className="org-node-name" title={node.name}>{node.name}</div>
             <div className="org-node-tagrow">
-              <span className={`org-tag ${tagTone(node.tag)}`}>{node.tag}</span>
+              <span className={`org-tag ${tagTone(node.tag || (node.id === 'ORG-ROOT' ? 'Board' : 'Employee'))}`}>
+                {node.tag || (node.id === 'ORG-ROOT' ? 'Leadership' : 'Faculty')}
+              </span>
             </div>
-            <div className="org-node-role" title={node.role}>{node.role}</div>
+            <div className="org-node-role" title={node.role || node.title}>{node.role || node.title}</div>
             <div className="org-node-meta">
               {node.department && <span className="org-node-dept">{node.department}</span>}
               {node.location && (

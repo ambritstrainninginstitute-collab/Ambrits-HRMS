@@ -21,7 +21,7 @@ const COMPANY = 'Ambrits IELTS & PTE Training Institute';
 export default function HRLetters({ employees = initialEmployees }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [templateId, setTemplateId] = useState(LETTER_TEMPLATES[0].id);
-  const [subjectId, setSubjectId] = useState(staff[0]?.employeeId || 'AMB-101'); // employee or candidate
+  const [subjectId, setSubjectId] = useState(staff[0]?.employeeId || 'AMB-001'); // employee or candidate
   const [fields, setFields] = useState({});
   const [generated, setGenerated] = useState(initialGeneratedLetters);
   const [preview, setPreview] = useState(null);
@@ -34,7 +34,7 @@ export default function HRLetters({ employees = initialEmployees }) {
     ],
     [staff],
   );
-  const person = people.find((p) => p.id === subjectId);
+  const person = people.find((p) => p.id === subjectId) || people[0];
 
   const prefill = (fieldName) => {
     const e = person && person.emp;
@@ -87,6 +87,8 @@ export default function HRLetters({ employees = initialEmployees }) {
 
   const letterBody = () => {
     if (!preview) return null;
+    const { person: p, values = {}, template: t } = preview;
+    if (!p || !t) return null;
     const pName = p.name || '';
     const salutation = p.kind === 'Employee'
       ? `Dear ${pName.split(' ')[0] || 'Team Member'},`
@@ -202,7 +204,7 @@ export default function HRLetters({ employees = initialEmployees }) {
           <div className="hrms-letter-sheet">
             <div className="hrms-letter-head">
               <div className="hrms-letter-brand">{COMPANY.toUpperCase()}</div>
-              <div className="hrms-letter-sub">Main Campus — Gulberg, Lahore • hr@ambrits.com • +92 42 111 000 000</div>
+              <div className="hrms-letter-sub">Himayatnagar, Hyderabad 500029 • ambritstraininghub@gmail.com • +91 93919 93919</div>
             </div>
             <div className="hrms-letter-date">{fmtDate(new Date().toISOString())}</div>
             <div className="hrms-letter-to">

@@ -117,9 +117,9 @@ export default function FnFStatementModal({
             <tbody>
               <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
                 <td style={{ padding: '8px 12px', fontWeight: 600, width: '25%', color: '#475569' }}>Employee Name:</td>
-                <td style={{ padding: '8px 12px', fontWeight: 700, width: '25%', color: '#0f172a' }}>{employee.name || 'Amina Khatoon'}</td>
+                <td style={{ padding: '8px 12px', fontWeight: 700, width: '25%', color: '#0f172a' }}>{employee.name || 'Faculty Member'}</td>
                 <td style={{ padding: '8px 12px', fontWeight: 600, width: '25%', color: '#475569' }}>Employee ID:</td>
-                <td style={{ padding: '8px 12px', fontWeight: 700, width: '25%', color: '#0f172a' }}>{employee.employeeId || 'AMB-05'}</td>
+                <td style={{ padding: '8px 12px', fontWeight: 700, width: '25%', color: '#0f172a' }}>{employee.employeeId || 'AMB-001'}</td>
               </tr>
               <tr style={{ borderBottom: '1px solid #e2e8f0' }}>
                 <td style={{ padding: '8px 12px', fontWeight: 600, color: '#475569' }}>Designation:</td>

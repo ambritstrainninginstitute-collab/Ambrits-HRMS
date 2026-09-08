@@ -16,7 +16,7 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
     if (!title.trim() || !description.trim()) return;
 
     onSubmit({
-      employeeId: employee?.employeeId || 'AMB-01',
+      employeeId: employee?.employeeId || 'AMB-001',
       employeeName: employee?.name || 'Faculty Member',
       type: formType,
       title: title.trim(),

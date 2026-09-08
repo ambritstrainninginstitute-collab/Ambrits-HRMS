@@ -196,9 +196,9 @@ export default function OrganizationManagement({ employees = initialEmployees })
                   <td><span className="hrms-dept-pill">{des.department}</span></td>
                   <td>{des.grade}</td>
                   <td>
-                    <span className="org-level-badge">{des.level}</span>
+                    <span className="org-level-badge">{des.level || des.grade?.split(' ')?.[0] || des.grade}</span>
                   </td>
-                  <td>{des.band}</td>
+                  <td>{des.band || (des.minSalary ? `₹${Number(des.minSalary).toLocaleString('en-IN')} – ₹${Number(des.maxSalary).toLocaleString('en-IN')}` : '—')}</td>
                 </tr>
               ))}
             </tbody>

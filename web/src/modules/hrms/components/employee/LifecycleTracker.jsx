@@ -90,7 +90,7 @@ export default function LifecycleTracker({ employee, onStageChange }) {
               } ${isLast ? 'last' : ''}`}
               onClick={() => handleSelect(stage)}
               aria-current={isCurrent ? 'step' : undefined}
-              title={`Click to update stage to ${stage} (Demo Mode)`}
+              title={`Click to update stage to ${stage}`}
               style={{ cursor: 'pointer' }}
             >
               <span className="hrms-life-rail" aria-hidden="true">
