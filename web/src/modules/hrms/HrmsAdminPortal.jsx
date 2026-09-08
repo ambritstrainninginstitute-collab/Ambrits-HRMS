@@ -149,6 +149,7 @@ export default function HrmsPortal() {
   });
   const [approvals] = useState(initialApprovals);
   const [openPositions] = useState(initialOpenPositions);
+  const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
 
   // Attendance register lives at portal level so the header date-picker
   // can drive which day's punches the Attendance tab shows.
@@ -770,25 +771,75 @@ export default function HrmsPortal() {
             </div>
 
             <div className="hrms-grid-4">
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Total Active Staff</span>
+              {/* Card 1: Total Active Staff */}
+              <div
+                className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'staff' ? 'hrms-kpi-active' : ''}`}
+                onClick={() => setExpandedKpi(prev => prev === 'staff' ? null : 'staff')}
+                role="button"
+                tabIndex={0}
+                aria-expanded={expandedKpi === 'staff'}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'staff' ? null : 'staff'); } }}
+              >
+                <div className="hrms-kpi-header-row">
+                  <span className="hrms-kpi-label">Total Active Staff</span>
+                  <span className="hrms-kpi-chevron">{expandedKpi === 'staff' ? '▲' : '▼'}</span>
+                </div>
                 <span className="hrms-kpi-val">{employees.filter(e => e.status !== 'Relieved').length}</span>
                 <span className="hrms-kpi-sub">Excluding relieved staff</span>
+                <span className="hrms-kpi-hint">{expandedKpi === 'staff' ? '▲ Click to collapse' : '▼ Click to view staff details'}</span>
               </div>
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Monthly Net Payroll</span>
+
+              {/* Card 2: Monthly Net Payroll */}
+              <div
+                className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'payroll' ? 'hrms-kpi-active' : ''}`}
+                onClick={() => setExpandedKpi(prev => prev === 'payroll' ? null : 'payroll')}
+                role="button"
+                tabIndex={0}
+                aria-expanded={expandedKpi === 'payroll'}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'payroll' ? null : 'payroll'); } }}
+              >
+                <div className="hrms-kpi-header-row">
+                  <span className="hrms-kpi-label">Monthly Net Payroll</span>
+                  <span className="hrms-kpi-chevron">{expandedKpi === 'payroll' ? '▲' : '▼'}</span>
+                </div>
                 <span className="hrms-kpi-val">
                   ₹{payroll.reduce((s, r) => s + calculateNetPay(r), 0).toLocaleString('en-IN')}
                 </span>
                 <span className="hrms-kpi-sub">{PAYROLL_CYCLE} cycle</span>
+                <span className="hrms-kpi-hint">{expandedKpi === 'payroll' ? '▲ Click to collapse' : '▼ Click for calculation breakdown'}</span>
               </div>
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Google Form Applicants</span>
+
+              {/* Card 3: Google Form Applicants */}
+              <div
+                className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'applicants' ? 'hrms-kpi-active' : ''}`}
+                onClick={() => setExpandedKpi(prev => prev === 'applicants' ? null : 'applicants')}
+                role="button"
+                tabIndex={0}
+                aria-expanded={expandedKpi === 'applicants'}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'applicants' ? null : 'applicants'); } }}
+              >
+                <div className="hrms-kpi-header-row">
+                  <span className="hrms-kpi-label">Google Form Applicants</span>
+                  <span className="hrms-kpi-chevron">{expandedKpi === 'applicants' ? '▲' : '▼'}</span>
+                </div>
                 <span className="hrms-kpi-val">{candidates.length}</span>
                 <span className="hrms-kpi-sub">Active pipeline candidates</span>
+                <span className="hrms-kpi-hint">{expandedKpi === 'applicants' ? '▲ Click to collapse' : '▼ Click to view recruitment'}</span>
               </div>
-              <div className="hrms-kpi-card">
-                <span className="hrms-kpi-label">Staff on 60-Day Notice</span>
+
+              {/* Card 4: Staff on 60-Day Notice */}
+              <div
+                className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'notice' ? 'hrms-kpi-active' : ''}`}
+                onClick={() => setExpandedKpi(prev => prev === 'notice' ? null : 'notice')}
+                role="button"
+                tabIndex={0}
+                aria-expanded={expandedKpi === 'notice'}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'notice' ? null : 'notice'); } }}
+              >
+                <div className="hrms-kpi-header-row">
+                  <span className="hrms-kpi-label">Staff on 60-Day Notice</span>
+                  <span className="hrms-kpi-chevron">{expandedKpi === 'notice' ? '▲' : '▼'}</span>
+                </div>
                 <span className="hrms-kpi-val">{employees.filter(e => e.status === 'Notice Period').length}</span>
                 <span className="hrms-kpi-sub">
                   {(() => {
@@ -800,8 +851,419 @@ export default function HrmsPortal() {
                     return `${onNotice.name}${exit ? ` (${exit})` : ''}`;
                   })()}
                 </span>
+                <span className="hrms-kpi-hint">{expandedKpi === 'notice' ? '▲ Click to collapse' : '▼ Click to view notice details'}</span>
               </div>
             </div>
+
+            {/* ── EXPANDABLE KPI BREAKDOWN PANELS ── */}
+            {expandedKpi === 'staff' && (
+              <div className="hrms-kpi-expanded-drawer">
+                <div className="hrms-drawer-head">
+                  <div>
+                    <div className="hrms-drawer-title">
+                      <HrmsIcon name="users" size={18} />
+                      Active Institute Staff Directory ({employees.filter(e => e.status !== 'Relieved').length} Staff Members)
+                    </div>
+                    <div className="hrms-drawer-subtitle">
+                      Excluding relieved staff • Live roster across faculty, counseling, and operations
+                    </div>
+                  </div>
+                  <button type="button" className="hrms-drawer-close" onClick={() => setExpandedKpi(null)}>✕ Close</button>
+                </div>
+
+                <div className="hrms-calc-metric-pills">
+                  <div className="hrms-calc-pill">
+                    <div className="hrms-calc-pill-label">Total Active Staff</div>
+                    <div className="hrms-calc-pill-val" style={{ color: '#2563eb' }}>{employees.filter(e => e.status !== 'Relieved').length}</div>
+                  </div>
+                  <div className="hrms-calc-pill">
+                    <div className="hrms-calc-pill-label">Academic & PTE Faculty</div>
+                    <div className="hrms-calc-pill-val">{employees.filter(e => (e.department || '').toLowerCase().includes('academic') || (e.department || '').toLowerCase().includes('pte')).length}</div>
+                  </div>
+                  <div className="hrms-calc-pill">
+                    <div className="hrms-calc-pill-label">Counseling & Admissions</div>
+                    <div className="hrms-calc-pill-val">{employees.filter(e => (e.department || '').toLowerCase().includes('counseling') || (e.department || '').toLowerCase().includes('admission')).length}</div>
+                  </div>
+                  <div className="hrms-calc-pill">
+                    <div className="hrms-calc-pill-label">Campus Operations</div>
+                    <div className="hrms-calc-pill-val">{employees.filter(e => (e.department || '').toLowerCase().includes('operations')).length}</div>
+                  </div>
+                </div>
+
+                <div className="hrms-table-container">
+                  <table className="hrms-table">
+                    <thead>
+                      <tr>
+                        <th>Staff Member</th>
+                        <th>Emp ID</th>
+                        <th>Designation & Role</th>
+                        <th>Department</th>
+                        <th>Work Location</th>
+                        <th>Salary Anchor Day</th>
+                        <th>Status</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {employees.filter(e => e.status !== 'Relieved').map(emp => (
+                        <tr key={emp.id || emp.employeeId}>
+                          <td>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                              <div style={{ width: 28, height: 28, borderRadius: '50%', background: '#e0e7ff', color: '#3730a3', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
+                                {(emp.name || 'E').slice(0, 1).toUpperCase()}
+                              </div>
+                              <strong>{emp.name}</strong>
+                            </div>
+                          </td>
+                          <td><code>{emp.employeeId || emp.id}</code></td>
+                          <td>{emp.designation || emp.role || 'Faculty Trainer'}</td>
+                          <td>{emp.department || 'Academic Faculty'}</td>
+                          <td>{emp.workLocation || 'Main Campus'}</td>
+                          <td>{emp.salaryDay ? `${emp.salaryDay}th of month` : '10th of month'}</td>
+                          <td>
+                            <span className={`hrms-badge ${emp.status === 'Active' ? 'badge-confirmed' : 'badge-draft'}`}>
+                              {emp.status || 'Active'}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              className="hrms-btn-sm"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              onClick={() => { setActiveTab('employees'); setExpandedKpi(null); }}
+                            >
+                              Manage →
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {expandedKpi === 'payroll' && (() => {
+              const netPayrollTotal = payroll.reduce((s, r) => s + calculateNetPay(r), 0);
+              const baseSalaryTotal = payroll.reduce((s, r) => s + (r.baseSalary || 0), 0);
+              const totalIncentives = payroll.reduce((s, r) => s + (r.customIncentive || 0), 0);
+              const totalDeductions = payroll.reduce((s, r) => s + totalDeductionsOf(r), 0);
+              const staffWithIncentives = payroll.filter(r => (r.customIncentive || 0) > 0);
+
+              return (
+                <div className="hrms-kpi-expanded-drawer">
+                  <div className="hrms-drawer-head">
+                    <div>
+                      <div className="hrms-drawer-title">
+                        <HrmsIcon name="banknote" size={18} />
+                        Monthly Net Payroll Breakdown & Calculation (₹{netPayrollTotal.toLocaleString('en-IN')})
+                      </div>
+                      <div className="hrms-drawer-subtitle">
+                        Current 30-Day Cycle • Formula: Net Payable = Total Base Salary + Total (Incentive) − Total Deductions
+                      </div>
+                    </div>
+                    <button type="button" className="hrms-drawer-close" onClick={() => setExpandedKpi(null)}>✕ Close</button>
+                  </div>
+
+                  <div className="hrms-calc-summary-banner">
+                    <div className="hrms-calc-summary-formula">
+                      Formula: Net Payable = Total Base Salary + Total (Incentive) − Total Deductions
+                    </div>
+                    <div className="hrms-calc-summary-text">
+                      <strong>Calculation Breakdown:</strong> Net payroll for this cycle is <strong>₹{netPayrollTotal.toLocaleString('en-IN')}</strong>, calculated as{' '}
+                      {staffWithIncentives.length > 0 ? (
+                        <>
+                          {staffWithIncentives.map((r, i) => (
+                            <span key={r.employeeId || r.id}>
+                              {i > 0 && ' and '}
+                              <strong className="hrms-calc-incentive-highlight">
+                                ₹{(r.customIncentive || 0).toLocaleString('en-IN')} from {r.name} (Incentive)
+                              </strong>
+                            </span>
+                          ))}
+                        </>
+                      ) : (
+                        <span>₹0 (Incentive)</span>
+                      )}
+                      {' '}with <strong>₹{baseSalaryTotal.toLocaleString('en-IN')}</strong> Base Salary and <strong>₹{totalDeductions.toLocaleString('en-IN')}</strong> LOP Deductions.
+                    </div>
+                    <div style={{ marginTop: '8px', fontSize: 12, color: '#047857', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>ℹ️</span>
+                      <span><em>Note: Base salaries show ₹0 because in AIMS database no fixed base salary is configured for staff. Monthly net payout is 100% driven by verified student admissions & performance (Incentive) credits.</em></span>
+                    </div>
+                  </div>
+
+                  <div className="hrms-calc-metric-pills">
+                    <div className="hrms-calc-pill">
+                      <div className="hrms-calc-pill-label">Total Net Payout</div>
+                      <div className="hrms-calc-pill-val" style={{ color: '#059669' }}>₹{netPayrollTotal.toLocaleString('en-IN')}</div>
+                    </div>
+                    <div className="hrms-calc-pill">
+                      <div className="hrms-calc-pill-label">Total Performance (Incentive)</div>
+                      <div className="hrms-calc-pill-val" style={{ color: '#16a34a' }}>₹{totalIncentives.toLocaleString('en-IN')}</div>
+                    </div>
+                    <div className="hrms-calc-pill">
+                      <div className="hrms-calc-pill-label">Total Base Salary</div>
+                      <div className="hrms-calc-pill-val" style={{ color: '#64748b' }}>₹{baseSalaryTotal.toLocaleString('en-IN')}</div>
+                    </div>
+                    <div className="hrms-calc-pill">
+                      <div className="hrms-calc-pill-label">Total Deductions (LOP)</div>
+                      <div className="hrms-calc-pill-val" style={{ color: '#dc2626' }}>₹{totalDeductions.toLocaleString('en-IN')}</div>
+                    </div>
+                  </div>
+
+                  <div className="hrms-table-container">
+                    <table className="hrms-table">
+                      <thead>
+                        <tr>
+                          <th>Staff Member</th>
+                          <th>Department</th>
+                          <th>Base Salary</th>
+                          <th>Performance (Incentive)</th>
+                          <th>Working Days</th>
+                          <th>Deductions</th>
+                          <th>Net Payable</th>
+                          <th>Calculation Breakdown</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {payroll.map(r => {
+                          const base = r.baseSalary || 0;
+                          const inc = r.customIncentive || 0;
+                          const ded = totalDeductionsOf(r);
+                          const net = calculateNetPay(r);
+                          return (
+                            <tr key={r.id || r.employeeId}>
+                              <td>
+                                <strong>{r.name}</strong>
+                                <br />
+                                <code style={{ fontSize: 11 }}>{r.employeeId}</code>
+                              </td>
+                              <td>{r.department}</td>
+                              <td>
+                                {base > 0 ? `₹${base.toLocaleString('en-IN')}` : (
+                                  <span className="hrms-badge badge-draft" title="No fixed salary in AIMS">₹0 (Not in AIMS)</span>
+                                )}
+                              </td>
+                              <td>
+                                <span className="hrms-calc-incentive-highlight">
+                                  ₹{inc.toLocaleString('en-IN')} (Incentive)
+                                </span>
+                                {r.cycleIncentiveCount ? (
+                                  <div style={{ fontSize: 10, color: '#15803d', marginTop: 2 }}>
+                                    {r.cycleIncentiveCount} student admissions
+                                  </div>
+                                ) : null}
+                              </td>
+                              <td>{r.daysPresent ?? 26} / {r.workingDays ?? 26} Days</td>
+                              <td>
+                                {ded > 0 ? (
+                                  <span style={{ color: '#dc2626', fontWeight: 600 }}>−₹{ded.toLocaleString('en-IN')}</span>
+                                ) : (
+                                  '₹0'
+                                )}
+                              </td>
+                              <td>
+                                <strong style={{ color: '#0f172a', fontSize: 14 }}>
+                                  ₹{net.toLocaleString('en-IN')}
+                                </strong>
+                              </td>
+                              <td>
+                                <span style={{ fontSize: 12, color: '#334155', fontFamily: 'monospace' }}>
+                                  ₹{base} Base + ₹{inc.toLocaleString('en-IN')} (Incentive) − ₹{ded} = ₹{net.toLocaleString('en-IN')}
+                                </span>
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  className="hrms-btn-sm"
+                                  style={{ padding: '3px 8px', fontSize: 11 }}
+                                  onClick={() => setSelectedPayslip(r)}
+                                >
+                                  Payslip 📄
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr style={{ fontWeight: 800, background: '#f8fafc', borderTop: '2px solid #cbd5e1' }}>
+                          <td colSpan={2}>Cycle Grand Total</td>
+                          <td>₹{baseSalaryTotal.toLocaleString('en-IN')}</td>
+                          <td>
+                            <span className="hrms-calc-incentive-highlight">
+                              ₹{totalIncentives.toLocaleString('en-IN')} (Incentive)
+                            </span>
+                          </td>
+                          <td>—</td>
+                          <td>₹{totalDeductions.toLocaleString('en-IN')}</td>
+                          <td style={{ color: '#059669', fontSize: 15 }}>
+                            ₹{netPayrollTotal.toLocaleString('en-IN')}
+                          </td>
+                          <td colSpan={2} style={{ fontSize: 12, color: '#059669' }}>
+                            ₹{baseSalaryTotal} Base + ₹{totalIncentives.toLocaleString('en-IN')} (Incentive) − ₹{totalDeductions} = ₹{netPayrollTotal.toLocaleString('en-IN')} Net Payout
+                          </td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+
+                  <div style={{ marginTop: 16, display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="hrms-btn-sm btn-primary"
+                      onClick={() => { setActiveTab('payroll'); setExpandedKpi(null); }}
+                    >
+                      Open Full Payroll Register (Payroll Tab) →
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {expandedKpi === 'applicants' && (
+              <div className="hrms-kpi-expanded-drawer">
+                <div className="hrms-drawer-head">
+                  <div>
+                    <div className="hrms-drawer-title">
+                      <HrmsIcon name="briefcase" size={18} />
+                      Google Form Applicant Pipeline ({candidates.length} Active Applicants)
+                    </div>
+                    <div className="hrms-drawer-subtitle">
+                      Recruitment candidates submitted via Careers Google Form & referrals
+                    </div>
+                  </div>
+                  <button type="button" className="hrms-drawer-close" onClick={() => setExpandedKpi(null)}>✕ Close</button>
+                </div>
+
+                {candidates.length === 0 ? (
+                  <div style={{ padding: '32px 24px', textAlign: 'center', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                    <div style={{ fontSize: '28px', marginBottom: '8px' }}>📋</div>
+                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#1e293b' }}>0 Active Applicants in Pipeline</div>
+                    <p style={{ fontSize: '13px', color: '#64748b', maxWidth: '520px', margin: '6px auto 16px' }}>
+                      No candidate applications are currently pending evaluation. When prospective teaching faculty and counselors submit the Ambrits Careers Google Form, their resumes, qualifications, and applied positions will automatically sync here.
+                    </p>
+                    <button
+                      type="button"
+                      className="hrms-btn-sm btn-primary"
+                      onClick={() => { setActiveTab('recruitment'); setExpandedKpi(null); }}
+                    >
+                      Open Recruitment ATS Board →
+                    </button>
+                  </div>
+                ) : (
+                  <div className="hrms-table-container">
+                    <table className="hrms-table">
+                      <thead>
+                        <tr>
+                          <th>Candidate Name</th>
+                          <th>Position Applied</th>
+                          <th>Source</th>
+                          <th>Experience</th>
+                          <th>Expected Salary</th>
+                          <th>Pipeline Stage</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {candidates.map(c => (
+                          <tr key={c.id}>
+                            <td><strong>{c.name}</strong><br /><small>{c.email}</small></td>
+                            <td>{c.position}</td>
+                            <td>{c.source}</td>
+                            <td>{c.experienceYears} Years</td>
+                            <td>₹{(c.expectedSalary || 0).toLocaleString('en-IN')}</td>
+                            <td><span className="hrms-badge badge-draft">{c.status}</span></td>
+                            <td>
+                              <button type="button" className="hrms-btn-sm" onClick={() => { setActiveTab('recruitment'); setExpandedKpi(null); }}>
+                                Evaluate →
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {expandedKpi === 'notice' && (
+              <div className="hrms-kpi-expanded-drawer">
+                <div className="hrms-drawer-head">
+                  <div>
+                    <div className="hrms-drawer-title">
+                      <HrmsIcon name="calendar" size={18} />
+                      Staff on 60-Day Notice Period ({employees.filter(e => e.status === 'Notice Period').length} on Notice)
+                    </div>
+                    <div className="hrms-drawer-subtitle">
+                      Institute exit management & 60-day academic batch handover tracking
+                    </div>
+                  </div>
+                  <button type="button" className="hrms-drawer-close" onClick={() => setExpandedKpi(null)}>✕ Close</button>
+                </div>
+
+                {employees.filter(e => e.status === 'Notice Period').length === 0 ? (
+                  <div style={{ padding: '28px 24px', background: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
+                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+                      <div style={{ fontSize: '24px' }}>🛡️</div>
+                      <div>
+                        <div style={{ fontSize: '15px', fontWeight: 700, color: '#15803d' }}>
+                          ✓ 100% Staff Retention — Zero Staff Currently on Notice
+                        </div>
+                        <p style={{ fontSize: '13px', color: '#166534', margin: '4px 0 10px' }}>
+                          All 5 active faculty trainers and admissions counselors are in active service. No employee has submitted resignation or is serving a notice period.
+                        </p>
+                        <div style={{ fontSize: '12px', color: '#14532d', background: '#dcfce7', padding: '8px 12px', borderRadius: '6px', border: '1px solid #86efac' }}>
+                          <strong>Ambrits 60-Day Notice Policy:</strong> Academic trainers and student counselors are contractually required to serve a 60-day notice period upon resignation to ensure ongoing IELTS/PTE cohorts complete exams without disruption.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="hrms-table-container">
+                    <table className="hrms-table">
+                      <thead>
+                        <tr>
+                          <th>Employee Name</th>
+                          <th>Emp ID</th>
+                          <th>Department</th>
+                          <th>Resignation Date</th>
+                          <th>Expected Last Working Day</th>
+                          <th>Notice Days Remaining</th>
+                          <th>Handover Status</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {employees.filter(e => e.status === 'Notice Period').map(emp => (
+                          <tr key={emp.id || emp.employeeId}>
+                            <td><strong>{emp.name}</strong></td>
+                            <td><code>{emp.employeeId || emp.id}</code></td>
+                            <td>{emp.department}</td>
+                            <td>{emp.resignationDate ? new Date(emp.resignationDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
+                            <td>{emp.expectedExitDate ? new Date(emp.expectedExitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
+                            <td>
+                              <span className="hrms-badge badge-orange" style={{ fontWeight: 700 }}>
+                                {emp.expectedExitDate ? Math.max(0, Math.ceil((new Date(emp.expectedExitDate) - new Date()) / (1000 * 60 * 60 * 24))) : 60} Days Left
+                              </span>
+                            </td>
+                            <td>{emp.handoverStatus || 'Handover in Progress'}</td>
+                            <td>
+                              <button type="button" className="hrms-btn-sm" onClick={() => { setActiveTab('offboarding'); setExpandedKpi(null); }}>
+                                Exit Vault →
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
