@@ -1,5 +1,6 @@
-// Ambrits HRMS — Master Mock Data Store (INR / ₹ Standard)
-// Safe for local development & intern sandbox without touching live Firebase.
+// web/src/modules/hrms/mockData.js
+// Ambrits HRMS — Master Production & Fallback Data Store (INR / ₹ Standard)
+// Real Active Faculty & Staff + Dynamic 30-Day Salary Cycles + Mock ATS Recruitment Pipeline
 
 export const initialOfficeSettings = {
   allowManualWebPunch: false, // Emergency fallback toggle controlled by Admin
@@ -11,1045 +12,1034 @@ export const initialOfficeSettings = {
   standardWorkingHours: 9,
 };
 
-// Lifecycle stages (Probation → Confirmed → Active → Notice Period → Resigned → Relieved)
-// are defined once in components/employee/LifecycleTracker.jsx (exported LIFECYCLE_STAGES).
+export const PAYROLL_CYCLE = 'Current 30-Day Cycle';
 
+// ═══════════════════════════════════════════════════════════
+// REAL ACTIVE AMBRITS EMPLOYEES & FACULTY
+// ═══════════════════════════════════════════════════════════
 export const initialEmployees = [
   {
-    id: 'EMP-001',
-    employeeId: 'AMB-101',
-    name: 'Sameer Khan',
-    role: 'Senior IELTS Trainer',
-    designation: 'Senior IELTS Trainer',
-    department: 'IELTS Faculty',
-    email: 'sameer.khan@ambrits.com',
-    phone: '9876543210',
-    dateOfBirth: '1992-08-14',
-    address: 'House #12, Street 4, Model Town, Lahore',
-    emergencyContact: { name: 'Ayesha Khan', relation: 'Spouse', phone: '9876000011' },
-    manager: 'Dr. Farooq Ahmed (Principal)',
-    joiningDate: '2024-03-15',
-    employmentType: 'Full-Time',
-    workLocation: 'Main Campus — Gulberg',
-    baseSalary: 65000,
-    salary: {
-      baseSalary: 65000,
-      structure: 'Fixed + Performance Incentive',
-      lastIncrement: 'Apr 2026 (₹58,000 → ₹65,000)',
-      payDay: 'Last working day of month',
-    },
-    bank: {
-      accountHolder: 'Sameer Khan',
-      bankName: 'HBL — Gulberg Branch',
-      accountNumber: '•••• 4821',
-      ifsc: 'HBLPKKA0012',
-    },
-    documents: [
-      { name: 'National ID (CNIC) Copy', status: 'Verified' },
-      { name: 'Degree & Transcripts', status: 'Verified' },
-      { name: 'Offer Letter (Counter-Signed)', status: 'Verified' },
-      { name: 'NDA & Code of Conduct', status: 'Verified' },
-      { name: 'Bank Passbook Copy', status: 'Verified' },
-    ],
-    status: 'Active',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Cambridge IELTS Book 18 (Unit 12)', 'Dell Latitude 5540'],
-    leaveBalance: { casual: 8, sick: 4, unpaid: 0 },
-  },
-  {
-    id: 'EMP-002',
-    employeeId: 'AMB-102',
-    name: 'Habiba Tariq',
-    role: 'PTE Master Trainer',
-    designation: 'PTE Master Trainer',
-    department: 'PTE Faculty',
-    email: 'habiba.tariq@ambrits.com',
-    phone: '9876543211',
+    id: 'emp-001',
+    employeeId: 'AMB-001',
+    name: 'Habiba Sultana',
+    role: 'Senior Counselor & Head Trainer',
+    designation: 'Senior Counselor & Head Trainer',
+    department: 'Academic Faculty & Counseling',
+    email: 'habiba@ambrits.com',
+    phone: '9848012345',
     dateOfBirth: '1995-02-27',
-    address: 'Flat 3B, Moonlight Residency, DHA Phase 5, Lahore',
-    emergencyContact: { name: 'Imran Tariq', relation: 'Brother', phone: '9876000022' },
-    manager: 'Dr. Farooq Ahmed (Principal)',
-    joiningDate: '2024-06-01',
+    address: 'Road No. 12, Banjara Hills, Hyderabad, Telangana 500034',
+    emergencyContact: { name: 'Tariq Sultana', relation: 'Father', phone: '9848099001' },
+    manager: 'Ambrits Academic Director',
+    joiningDate: '2023-04-10',
     employmentType: 'Full-Time',
-    workLocation: 'Main Campus — Gulberg',
-    baseSalary: 58000,
+    workLocation: 'Main Campus — Hyderabad',
+    baseSalary: 72000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    workSchedule: { salaryDay: 10 },
     salary: {
-      baseSalary: 58000,
-      structure: 'Fixed + Student Pass-Rate Bonus',
-      lastIncrement: 'Jul 2025 (₹52,000 → ₹58,000)',
-      payDay: 'Last working day of month',
+      baseSalary: 72000,
+      structure: 'Fixed + Student Enrollment Incentives',
+      lastIncrement: 'Apr 2026 (₹65,000 → ₹72,000)',
+      payDay: '10th of every month (30-day cycle)',
     },
     bank: {
-      accountHolder: 'Habiba Tariq',
-      bankName: 'Meezan Bank — DHA Branch',
+      accountHolder: 'Habiba Sultana',
+      bankName: 'HDFC Bank — Banjara Hills Branch',
       accountNumber: '•••• 9034',
-      ifsc: 'MEZN0001105',
+      ifsc: 'HDFC0001245',
     },
     documents: [
-      { name: 'National ID (CNIC) Copy', status: 'Verified' },
-      { name: 'Degree & Transcripts', status: 'Verified' },
+      { name: 'Aadhaar Card Copy', status: 'Verified' },
+      { name: 'PAN Card Copy', status: 'Verified' },
+      { name: 'Master in English & TESOL Transcripts', status: 'Verified' },
       { name: 'Offer Letter (Counter-Signed)', status: 'Verified' },
       { name: 'NDA & Code of Conduct', status: 'Verified' },
       { name: 'Bank Passbook Copy', status: 'Verified' },
     ],
     status: 'Active',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Pearson PTE Official Guide (Unit 04)', 'Ambrits Faculty T-Shirt (M)'],
-    leaveBalance: { casual: 6, sick: 5, unpaid: 1 },
+    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Dell Latitude 5420', 'Cambridge IELTS 18 & 19 Master Kits'],
+    leaveBalance: { casual: 6, sick: 4, unpaid: 0 },
+    performanceScore: 96,
   },
   {
-    id: 'EMP-003',
-    employeeId: 'AMB-103',
+    id: 'emp-002',
+    employeeId: 'AMB-002',
     name: 'Al Hannan',
-    role: 'Academic Counselor',
-    designation: 'Academic Counselor',
-    department: 'Admissions & Front Office',
-    email: 'hannan@ambrits.com',
-    phone: '9876543212',
-    dateOfBirth: '1998-11-03',
-    address: 'Street 7, Faisal Town, Lahore',
-    emergencyContact: { name: 'Sadia Hannan', relation: 'Mother', phone: '9876000034' },
-    manager: 'Mariam Ansari (Head of Admissions)',
-    joiningDate: '2025-01-10',
+    role: 'Lead Admissions Counselor',
+    designation: 'Lead Admissions Counselor',
+    department: 'Student Counseling & Admissions',
+    email: 'alhannan@ambrits.com',
+    phone: '9848012346',
+    dateOfBirth: '1996-11-14',
+    address: 'Pillar 142, Mehdipatnam, Hyderabad, Telangana 500028',
+    emergencyContact: { name: 'S. A. Hannan', relation: 'Brother', phone: '9848099002' },
+    manager: 'Ambrits Academic Director',
+    joiningDate: '2023-09-01',
     employmentType: 'Full-Time',
-    workLocation: 'Branch Campus — Johar Town',
-    baseSalary: 42000,
+    workLocation: 'Main Campus — Hyderabad',
+    baseSalary: 45000,
+    salaryDay: 18,
+    cycleCutoffDay: 18,
+    workSchedule: { salaryDay: 18 },
     salary: {
-      baseSalary: 42000,
-      structure: 'Fixed + Admission-Link Bonus',
-      lastIncrement: 'Jan 2026 (₹38,000 → ₹42,000)',
-      payDay: 'Last working day of month',
+      baseSalary: 45000,
+      structure: 'Fixed + Admission Incentives (Regular ₹200 / Fast Track ₹500)',
+      lastIncrement: 'Jan 2026 (₹40,000 → ₹45,000)',
+      payDay: '18th of every month (30-day cycle)',
     },
     bank: {
       accountHolder: 'Al Hannan',
-      bankName: 'UBL — Johar Town Branch',
+      bankName: 'State Bank of India — Mehdipatnam Branch',
       accountNumber: '•••• 7741',
-      ifsc: 'UNILPKKA077',
+      ifsc: 'SBIN0004128',
     },
     documents: [
-      { name: 'National ID (CNIC) Copy', status: 'Verified' },
-      { name: 'Degree & Transcripts', status: 'Verified' },
+      { name: 'Aadhaar Card Copy', status: 'Verified' },
+      { name: 'PAN Card Copy', status: 'Verified' },
+      { name: 'Degree Certificate', status: 'Verified' },
       { name: 'Offer Letter (Counter-Signed)', status: 'Verified' },
-      { name: 'NDA & Code of Conduct', status: 'Pending' },
-      { name: 'Bank Passbook Copy', status: 'Verified' },
+      { name: 'NDA & Code of Conduct', status: 'Verified' },
+    ],
+    status: 'Active',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Samsung Galaxy Tab S9 (Counseling Desk)'],
+    leaveBalance: { casual: 8, sick: 5, unpaid: 0 },
+    performanceScore: 94,
+  },
+  {
+    id: 'emp-003',
+    employeeId: 'AMB-003',
+    name: 'Safa',
+    role: 'Faculty Trainer',
+    designation: 'Faculty Trainer',
+    department: 'Academic Faculty',
+    email: 'safa@ambrits.com',
+    phone: '9848012347',
+    dateOfBirth: '1997-07-22',
+    address: 'Tolichowki Main Road, Hyderabad, Telangana 500008',
+    emergencyContact: { name: 'M. Safa', relation: 'Parent', phone: '9848099003' },
+    manager: 'Habiba Sultana',
+    joiningDate: '2024-01-15',
+    employmentType: 'Full-Time',
+    workLocation: 'Main Campus — Hyderabad',
+    baseSalary: 48000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    workSchedule: { salaryDay: 10 },
+    salary: {
+      baseSalary: 48000,
+      structure: 'Fixed + Mock Test Review Bonus',
+      lastIncrement: 'Apr 2026',
+      payDay: '10th of every month (30-day cycle)',
+    },
+    bank: {
+      accountHolder: 'Safa',
+      bankName: 'ICICI Bank — Jubilee Hills Branch',
+      accountNumber: '•••• 5521',
+      ifsc: 'ICIC0000180',
+    },
+    documents: [
+      { name: 'Aadhaar Card Copy', status: 'Verified' },
+      { name: 'PAN Card Copy', status: 'Verified' },
+      { name: 'Post-Graduation Certificate', status: 'Verified' },
+      { name: 'Offer Letter (Signed)', status: 'Verified' },
+    ],
+    status: 'Active',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Audio Technica Speaking Test Microphone'],
+    leaveBalance: { casual: 7, sick: 4, unpaid: 0 },
+    performanceScore: 91,
+  },
+  {
+    id: 'emp-004',
+    employeeId: 'AMB-004',
+    name: 'Zainab Fatima',
+    role: 'Senior PTE Master Trainer',
+    designation: 'Senior PTE Master Trainer',
+    department: 'PTE Training Faculty',
+    email: 'zainab@ambrits.com',
+    phone: '9848012348',
+    dateOfBirth: '1994-05-19',
+    address: 'Somajiguda, Hyderabad, Telangana 500082',
+    emergencyContact: { name: 'Syed Fatima', relation: 'Spouse', phone: '9848099004' },
+    manager: 'Habiba Sultana',
+    joiningDate: '2023-08-15',
+    employmentType: 'Full-Time',
+    workLocation: 'Main Campus — Hyderabad',
+    baseSalary: 55000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    workSchedule: { salaryDay: 10 },
+    salary: {
+      baseSalary: 55000,
+      structure: 'Fixed + Score Achievement Bonus',
+      lastIncrement: 'Jan 2026',
+      payDay: '10th of every month (30-day cycle)',
+    },
+    bank: {
+      accountHolder: 'Zainab Fatima',
+      bankName: 'HDFC Bank — Somajiguda Branch',
+      accountNumber: '•••• 3319',
+      ifsc: 'HDFC0000021',
+    },
+    documents: [
+      { name: 'Aadhaar Card Copy', status: 'Verified' },
+      { name: 'PAN Card Copy', status: 'Verified' },
+      { name: 'PTE Pearson Certified Trainer Credential', status: 'Verified' },
+      { name: 'Offer Letter (Signed)', status: 'Verified' },
     ],
     status: 'Confirmed',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Institute Smartphone (Samsung A15)'],
-    leaveBalance: { casual: 10, sick: 6, unpaid: 0 },
+    avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Pearson PTE Official Question Bank USB', 'Noise-Cancelling Headset'],
+    leaveBalance: { casual: 5, sick: 5, unpaid: 0 },
+    performanceScore: 93,
   },
   {
-    id: 'EMP-004',
-    employeeId: 'AMB-104',
-    name: 'Zameer Ahmed',
-    role: 'Junior Trainer & Lab Coordinator',
-    designation: 'Junior Trainer & Lab Coordinator',
-    department: 'IT & Lab',
-    email: 'zameer@ambrits.com',
-    phone: '9876543213',
-    dateOfBirth: '1999-06-19',
-    address: 'House 89, Green Town, Lahore',
-    emergencyContact: { name: 'Shahid Ahmed', relation: 'Father', phone: '9876000045' },
-    manager: 'Kashif Raza (IT Head)',
-    joiningDate: '2025-04-12',
+    id: 'emp-005',
+    employeeId: 'AMB-005',
+    name: 'Sabita',
+    role: 'Campus Facilities & Support',
+    designation: 'Campus Facilities & Support',
+    department: 'Campus Operations',
+    email: 'sabita@ambrits.com',
+    phone: '9848012349',
+    dateOfBirth: '1991-03-12',
+    address: 'Asif Nagar, Hyderabad, Telangana 500028',
+    emergencyContact: { name: 'Raju', relation: 'Spouse', phone: '9848099005' },
+    manager: 'Ambrits Academic Director',
+    joiningDate: '2023-01-10',
     employmentType: 'Full-Time',
-    workLocation: 'IT Lab — Main Campus',
-    baseSalary: 35000,
+    workLocation: 'Main Campus — Hyderabad',
+    baseSalary: 22000,
+    salaryDay: 6,
+    cycleCutoffDay: 6,
+    workSchedule: { salaryDay: 6 },
     salary: {
-      baseSalary: 35000,
-      structure: 'Fixed (Entry Level)',
-      lastIncrement: 'None (joined Apr 2025)',
-      payDay: 'Last working day of month',
+      baseSalary: 22000,
+      structure: 'Fixed',
+      lastIncrement: 'Jan 2026 (₹19,000 → ₹22,000)',
+      payDay: '6th of every month (30-day cycle)',
     },
     bank: {
-      accountHolder: 'Zameer Ahmed',
-      bankName: 'Allied Bank — Green Town Branch',
-      accountNumber: '•••• 2210',
-      ifsc: 'ABPKKARB08',
+      accountHolder: 'Sabita',
+      bankName: 'State Bank of India — Asif Nagar Branch',
+      accountNumber: '•••• 1284',
+      ifsc: 'SBIN0003502',
     },
     documents: [
-      { name: 'National ID (CNIC) Copy', status: 'Verified' },
-      { name: 'Degree & Transcripts', status: 'Verified' },
-      { name: 'Offer Letter (Counter-Signed)', status: 'Verified' },
-      { name: 'NDA & Code of Conduct', status: 'Verified' },
+      { name: 'Aadhaar Card Copy', status: 'Verified' },
       { name: 'Bank Passbook Copy', status: 'Verified' },
     ],
-    status: 'Notice Period', // Testing 60-day notice period
-    noticeStartDate: '2026-08-15',
-    expectedExitDate: '2026-10-15',
-    resignedDate: '2026-08-15',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: ['Lab Key Card #03', 'Headphones Set #14'],
-    leaveBalance: { casual: 2, sick: 2, unpaid: 2 },
+    status: 'Active',
+    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Campus Master Key Ring #02'],
+    leaveBalance: { casual: 6, sick: 6, unpaid: 0 },
+    performanceScore: 95,
   },
   {
-    id: 'EMP-005',
-    employeeId: 'AMB-105',
-    name: 'Nimra Yousaf',
-    role: 'IELTS Speaking Coach',
-    designation: 'IELTS Speaking Coach',
-    department: 'IELTS Faculty',
-    email: 'nimra.yousaf@ambrits.com',
-    phone: '9876543214',
-    dateOfBirth: '2000-04-09',
-    address: 'Flat 2A, Liberty Apartments, Gulberg III, Lahore',
-    emergencyContact: { name: 'Yousaf Ahmed', relation: 'Father', phone: '9876000056' },
-    manager: 'Sameer Khan (Senior IELTS Trainer)',
-    joiningDate: '2026-08-01',
-    employmentType: 'Probation (3 Months)',
-    workLocation: 'Main Campus — Gulberg',
-    baseSalary: 32000,
+    id: 'emp-006',
+    employeeId: 'AMB-006',
+    name: 'Mohammed Irfan',
+    role: 'Academic Trainer',
+    designation: 'Academic Trainer',
+    department: 'Academic Faculty',
+    email: 'irfan@ambrits.com',
+    phone: '9848012350',
+    dateOfBirth: '1996-08-30',
+    address: 'Humayun Nagar, Hyderabad, Telangana 500028',
+    emergencyContact: { name: 'M. Irfan Sr.', relation: 'Father', phone: '9848099006' },
+    manager: 'Habiba Sultana',
+    joiningDate: '2024-02-01',
+    employmentType: 'Full-Time',
+    workLocation: 'Main Campus — Hyderabad',
+    baseSalary: 42000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    workSchedule: { salaryDay: 10 },
     salary: {
-      baseSalary: 32000,
-      structure: 'Fixed — Probationary',
-      lastIncrement: 'Review at probation end (Oct 2026)',
-      payDay: 'Last working day of month',
+      baseSalary: 42000,
+      structure: 'Fixed + Batch Completion Bonus',
+      lastIncrement: 'Feb 2026',
+      payDay: '10th of every month (30-day cycle)',
     },
     bank: {
-      accountHolder: 'Nimra Yousaf',
-      bankName: 'HBL — Liberty Market Branch',
-      accountNumber: '•••• 6608',
-      ifsc: 'HBLPKKA0045',
+      accountHolder: 'Mohammed Irfan',
+      bankName: 'HDFC Bank — Mehdipatnam Branch',
+      accountNumber: '•••• 4920',
+      ifsc: 'HDFC0000452',
     },
     documents: [
-      { name: 'National ID (CNIC) Copy', status: 'Verified' },
-      { name: 'Degree & Transcripts', status: 'Pending' },
-      { name: 'Offer Letter (Counter-Signed)', status: 'Pending' },
-      { name: 'NDA & Code of Conduct', status: 'Pending' },
-      { name: 'Bank Passbook Copy', status: 'Missing' },
+      { name: 'Aadhaar Card Copy', status: 'Verified' },
+      { name: 'PAN Card Copy', status: 'Verified' },
+      { name: 'Degree & CELTA Transcripts', status: 'Verified' },
+      { name: 'Offer Letter (Signed)', status: 'Verified' },
     ],
-    status: 'Probation',
-    probationEndDate: '2026-10-31',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: [],
-    leaveBalance: { casual: 3, sick: 2, unpaid: 0 },
-  },
-  {
-    id: 'EMP-006',
-    employeeId: 'AMB-106',
-    name: 'Rania Malik',
-    role: 'Front Desk Executive',
-    designation: 'Front Desk Executive',
-    department: 'Admissions & Front Office',
-    email: 'rania.malik@ambrits.com',
-    phone: '9876543215',
-    dateOfBirth: '1997-12-05',
-    address: 'House 3, Iqbal Avenue, Lahore',
-    emergencyContact: { name: 'Zafar Malik', relation: 'Father', phone: '9876000067' },
-    manager: 'Mariam Ansari (Head of Admissions)',
-    joiningDate: '2024-01-15',
-    employmentType: 'Full-Time (Ex-Staff)',
-    workLocation: 'Main Campus — Gulberg',
-    baseSalary: 30000,
-    salary: {
-      baseSalary: 30000,
-      structure: 'Fixed',
-      lastIncrement: 'Jan 2025 (₹27,000 → ₹30,000)',
-      payDay: 'FnF settled 30 Jun 2026',
-    },
-    bank: {
-      accountHolder: 'Rania Malik',
-      bankName: 'Bank Alfalah — Iqbal Avenue',
-      accountNumber: '•••• 1195',
-      ifsc: 'ALFHPKKA11',
-    },
-    documents: [
-      { name: 'National ID (CNIC) Copy', status: 'Verified' },
-      { name: 'Degree & Transcripts', status: 'Verified' },
-      { name: 'Offer Letter (Counter-Signed)', status: 'Verified' },
-      { name: 'NDA & Code of Conduct', status: 'Verified' },
-      { name: 'Exit Clearance Certificate', status: 'Verified' },
-    ],
-    status: 'Relieved',
-    relievedDate: '2026-06-30',
-    exitReason: 'Career move — joined a multinational',
-    fnfSettled: true,
-    avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&auto=format&fit=crop&q=80',
-    assignedAssets: [],
-    leaveBalance: { casual: 0, sick: 0, unpaid: 0 },
+    status: 'Active',
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
+    assignedAssets: ['Cambridge General IELTS Master Set'],
+    leaveBalance: { casual: 6, sick: 4, unpaid: 0 },
+    performanceScore: 90,
   },
 ];
 
-// Balanced Payroll Sheet Data with pre-calculated drafts & editable fields
+// Backward-compatible alias for existing mock imports
+export const initialPayrollComponents = {
+  'AMB-001': { hra: 12000, allowances: 4000, overtimeHours: 0, overtimeRate: 0, tax: 2500, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-002': { hra: 8000, allowances: 2500, overtimeHours: 0, overtimeRate: 0, tax: 1500, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-003': { hra: 8000, allowances: 2000, overtimeHours: 2, overtimeRate: 350, tax: 1200, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-004': { hra: 9000, allowances: 3000, overtimeHours: 0, overtimeRate: 0, tax: 1800, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-005': { hra: 3000, allowances: 1500, overtimeHours: 0, overtimeRate: 0, tax: 0, pf: 1200, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-006': { hra: 7000, allowances: 2000, overtimeHours: 0, overtimeRate: 0, tax: 1000, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  // Legacy aliases
+  'AMB-101': { hra: 12000, allowances: 4000, overtimeHours: 0, overtimeRate: 0, tax: 2500, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-102': { hra: 9000, allowances: 3000, overtimeHours: 0, overtimeRate: 0, tax: 1800, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-103': { hra: 8000, allowances: 2500, overtimeHours: 0, overtimeRate: 0, tax: 1500, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-104': { hra: 8000, allowances: 2000, overtimeHours: 0, overtimeRate: 0, tax: 1200, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
+  'AMB-105': { hra: 3000, allowances: 1500, overtimeHours: 0, overtimeRate: 0, tax: 0, pf: 1200, loanEmi: 0, advanceRecovered: 0 },
+};
+
+// Balanced Baseline Payroll Records with dynamic anchor day mapping
 export const initialPayrollRecords = [
   {
-    id: 'PAY-2026-08-01',
-    employeeId: 'AMB-101',
-    name: 'Sameer Khan',
-    department: 'IELTS Faculty',
-    baseSalary: 65000,
+    id: 'pay-emp-001',
+    employeeId: 'AMB-001',
+    empDocId: 'emp-001',
+    name: 'Habiba Sultana',
+    department: 'Academic Faculty & Counseling',
+    baseSalary: 72000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    cycleDays: 30,
+    cycleStartDate: '2026-08-10',
+    cycleEndDate: '2026-09-09',
+    cycleWindowLabel: '10 Aug – 09 Sep',
     workingDays: 26,
     daysPresent: 26,
     absentDays: 0,
-    lopDeduction: 0,       // Editable by HR
-    customBonus: 3000,     // Editable by HR (e.g. 0-Leave Perfect Attendance Bonus)
-    customIncentive: 2500, // Editable by HR (Student pass rate bonus)
-    otherDeduction: 0,     // Editable by HR (Asset penalty, etc.)
-    status: 'Draft',       // Draft | Approved | Paid
-    paidDate: null,
-  },
-  {
-    id: 'PAY-2026-08-02',
-    employeeId: 'AMB-102',
-    name: 'Habiba Tariq',
-    department: 'PTE Faculty',
-    baseSalary: 58000,
-    workingDays: 26,
-    daysPresent: 24,
-    absentDays: 2,
-    lopDeduction: 4462,    // Pre-calculated: (58000/26)*2. Editable by HR.
-    customBonus: 0,
-    customIncentive: 1500,
+    lopDeduction: 0,
+    customBonus: 2000, // 0-Leave Perfect Attendance Bonus
+    customIncentive: 4500, // Student pass rate & enrollment incentives
+    incentiveCount: 9,
+    cycleIncentiveCount: 9,
     otherDeduction: 0,
-    status: 'Draft',
+    status: 'Pending',
     paidDate: null,
   },
   {
-    id: 'PAY-2026-08-03',
-    employeeId: 'AMB-103',
+    id: 'pay-emp-002',
+    employeeId: 'AMB-002',
+    empDocId: 'emp-002',
     name: 'Al Hannan',
-    department: 'Admissions & Front Office',
-    baseSalary: 42000,
+    department: 'Student Counseling & Admissions',
+    baseSalary: 45000,
+    salaryDay: 18,
+    cycleCutoffDay: 18,
+    cycleDays: 30,
+    cycleStartDate: '2026-08-18',
+    cycleEndDate: '2026-09-17',
+    cycleWindowLabel: '18 Aug – 17 Sep',
     workingDays: 26,
     daysPresent: 25,
     absentDays: 1,
-    lopDeduction: 1615,    // Pre-calculated: (42000/26)*1
+    lopDeduction: 1731,
     customBonus: 1000,
-    customIncentive: 0,
-    otherDeduction: 500,   // Late deduction or loan EMI
-    status: 'Draft',
+    customIncentive: 1400, // Student enrollment incentives (Regular + Fast Track)
+    incentiveCount: 4,
+    cycleIncentiveCount: 4,
+    otherDeduction: 0,
+    status: 'Pending',
     paidDate: null,
   },
   {
-    id: 'PAY-2026-08-04',
-    employeeId: 'AMB-104',
-    name: 'Zameer Ahmed',
-    department: 'IT & Lab',
-    baseSalary: 35000,
+    id: 'pay-emp-003',
+    employeeId: 'AMB-003',
+    empDocId: 'emp-003',
+    name: 'Safa',
+    department: 'Academic Faculty',
+    baseSalary: 48000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    cycleDays: 30,
+    cycleStartDate: '2026-08-10',
+    cycleEndDate: '2026-09-09',
+    cycleWindowLabel: '10 Aug – 09 Sep',
     workingDays: 26,
-    daysPresent: 23,
-    absentDays: 3,
-    lopDeduction: 4038,
+    daysPresent: 24,
+    absentDays: 2,
+    lopDeduction: 3692,
     customBonus: 0,
+    customIncentive: 800,
+    incentiveCount: 2,
+    cycleIncentiveCount: 2,
+    otherDeduction: 0,
+    status: 'Pending',
+    paidDate: null,
+  },
+  {
+    id: 'pay-emp-004',
+    employeeId: 'AMB-004',
+    empDocId: 'emp-004',
+    name: 'Zainab Fatima',
+    department: 'PTE Training Faculty',
+    baseSalary: 55000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    cycleDays: 30,
+    cycleStartDate: '2026-08-10',
+    cycleEndDate: '2026-09-09',
+    cycleWindowLabel: '10 Aug – 09 Sep',
+    workingDays: 26,
+    daysPresent: 26,
+    absentDays: 0,
+    lopDeduction: 0,
+    customBonus: 2000,
+    customIncentive: 1200,
+    incentiveCount: 3,
+    cycleIncentiveCount: 3,
+    otherDeduction: 0,
+    status: 'Pending',
+    paidDate: null,
+  },
+  {
+    id: 'pay-emp-005',
+    employeeId: 'AMB-005',
+    empDocId: 'emp-005',
+    name: 'Sabita',
+    department: 'Campus Operations',
+    baseSalary: 22000,
+    salaryDay: 6,
+    cycleCutoffDay: 6,
+    cycleDays: 30,
+    cycleStartDate: '2026-08-06',
+    cycleEndDate: '2026-09-05',
+    cycleWindowLabel: '06 Aug – 05 Sep',
+    workingDays: 26,
+    daysPresent: 25,
+    absentDays: 1,
+    lopDeduction: 846,
+    customBonus: 500,
     customIncentive: 0,
-    otherDeduction: 1500,  // Lost headphone penalty
-    status: 'Draft',
+    incentiveCount: 0,
+    cycleIncentiveCount: 0,
+    otherDeduction: 0,
+    status: 'Pending',
+    paidDate: null,
+  },
+  {
+    id: 'pay-emp-006',
+    employeeId: 'AMB-006',
+    empDocId: 'emp-006',
+    name: 'Mohammed Irfan',
+    department: 'Academic Faculty',
+    baseSalary: 42000,
+    salaryDay: 10,
+    cycleCutoffDay: 10,
+    cycleDays: 30,
+    cycleStartDate: '2026-08-10',
+    cycleEndDate: '2026-09-09',
+    cycleWindowLabel: '10 Aug – 09 Sep',
+    workingDays: 26,
+    daysPresent: 24,
+    absentDays: 2,
+    lopDeduction: 3231,
+    customBonus: 0,
+    customIncentive: 600,
+    incentiveCount: 1,
+    cycleIncentiveCount: 1,
+    otherDeduction: 0,
+    status: 'Pending',
     paidDate: null,
   },
 ];
 
-// Candidates from Google Form Ingestion (ATS Pipeline)
+// ═══════════════════════════════════════════════════════════
+// RECRUITMENT / ATS PIPELINE (MOCK APPLICANTS FOR HIRING)
+// ═══════════════════════════════════════════════════════════
 export const initialCandidates = [
   {
     id: 'CAN-101',
-    name: 'Farhan Zaidi',
+    name: 'Priya Sharma',
     position: 'IELTS Speaking Evaluator',
-    email: 'farhan.zaidi@gmail.com',
-    phone: '923001234567',
+    email: 'priya.sharma92@gmail.com',
+    phone: '9849123451',
     source: 'Google Form (Ambrits Careers Form)',
     submittedAt: '2026-09-02T11:30:00',
     status: 'Shortlisted', // Applied | Shortlisted | Interview | Offered | Hired | Rejected
     experienceYears: 4,
-    expectedSalary: 55000,
+    expectedSalary: 50000,
     resumeUrl: '#',
     rating: 4.5,
   },
   {
     id: 'CAN-102',
-    name: 'Sana Bilal',
+    name: 'Rahul Verma',
     position: 'PTE Speaking Trainer',
-    email: 'sana.b@outlook.com',
-    phone: '923219876543',
+    email: 'rahul.verma.pte@gmail.com',
+    phone: '9849123452',
     source: 'Google Form (Ambrits Careers Form)',
     submittedAt: '2026-09-03T14:15:00',
     status: 'Interview Scheduled',
-    experienceYears: 2,
+    experienceYears: 3,
     expectedSalary: 45000,
     resumeUrl: '#',
-    rating: 4.0,
+    rating: 4.2,
   },
   {
     id: 'CAN-103',
-    name: 'Kashif Mehmood',
+    name: 'Ananya Deshmukh',
     position: 'Academic Counselor',
-    email: 'kashif.m@gmail.com',
-    phone: '923334567890',
+    email: 'ananya.deshmukh@gmail.com',
+    phone: '9849123453',
     source: 'Google Form (Ambrits Careers Form)',
     submittedAt: '2026-09-04T09:45:00',
     status: 'Applied',
-    experienceYears: 1,
-    expectedSalary: 35000,
+    experienceYears: 2,
+    expectedSalary: 38000,
     resumeUrl: '#',
-    rating: 3.5,
+    rating: 3.8,
+  },
+  {
+    id: 'CAN-104',
+    name: 'Syed Farhan',
+    position: 'Overseas Admissions Advisor',
+    email: 'farhan.admissions@gmail.com',
+    phone: '9849123454',
+    source: 'Referral by Al Hannan',
+    submittedAt: '2026-09-05T16:00:00',
+    status: 'Shortlisted',
+    experienceYears: 3,
+    expectedSalary: 42000,
+    resumeUrl: '#',
+    rating: 4.6,
   },
 ];
 
-// Institute Assets
-export const initialAssets = [
-  { id: 'AST-01', name: 'Cambridge IELTS Book 18 (Batch Copy #12)', category: 'Books', assignedTo: 'AMB-101', cost: 1800, condition: 'Good' },
-  { id: 'AST-02', name: 'Dell Latitude 5540 (Service Tag #89F2)', category: 'Hardware', assignedTo: 'AMB-101', cost: 75000, condition: 'Excellent' },
-  { id: 'AST-03', name: 'Pearson PTE Official Guide (Unit 04)', category: 'Books', assignedTo: 'AMB-102', cost: 2200, condition: 'Good' },
-  { id: 'AST-04', name: 'Lab Key Card #03', category: 'Security', assignedTo: 'AMB-104', cost: 500, condition: 'Active' },
-  { id: 'AST-05', name: 'Sony Studio Headphones Set #14', category: 'Audio', assignedTo: 'AMB-104', cost: 1500, condition: 'Lost (Billed)' },
+export const initialOpenPositions = [
+  { id: 'JOB-01', title: 'IELTS Speaking Evaluator', department: 'Academic Faculty', openings: 1, applicants: 1 },
+  { id: 'JOB-02', title: 'PTE Speaking Trainer', department: 'PTE Training Faculty', openings: 2, applicants: 1 },
+  { id: 'JOB-03', title: 'Academic Counselor', department: 'Student Counseling & Admissions', openings: 1, applicants: 2 },
+  { id: 'JOB-04', title: 'Front Desk & Student Support', department: 'Campus Operations', openings: 1, applicants: 0 },
 ];
 
-// ── HR Dashboard: today's attendance, approvals & celebrations ──
-// Attendance rows live in a per-employee daily map so the dashboard can
-// present present/absent/on-leave/late without touching lifecycle status.
+export const initialInterviews = [
+  { id: 'INT-01', candidateId: 'CAN-102', candidateName: 'Rahul Verma', position: 'PTE Speaking Trainer', round: 'Round 1 — Teaching Demo', date: '2026-09-10', time: '11:00', mode: 'On-site', interviewer: 'Habiba Sultana', status: 'Scheduled', feedback: null, score: null },
+  { id: 'INT-02', candidateId: 'CAN-101', candidateName: 'Priya Sharma', position: 'IELTS Speaking Evaluator', round: 'Round 2 — Director Panel', date: '2026-09-11', time: '15:30', mode: 'On-site', interviewer: 'Ambrits Academic Director', status: 'Scheduled', feedback: null, score: null },
+  { id: 'INT-03', candidateId: 'CAN-104', candidateName: 'Syed Farhan', position: 'Overseas Admissions Advisor', round: 'Round 1 — Counseling Roleplay', date: '2026-09-12', time: '10:30', mode: 'On-site', interviewer: 'Al Hannan', status: 'Scheduled', feedback: null, score: null },
+];
+
+// ═══════════════════════════════════════════════════════════
+// INSTITUTE ASSETS & HARDWARE
+// ═══════════════════════════════════════════════════════════
+export const initialAssets = [
+  { id: 'AST-01', name: 'Dell Latitude 5420 (Core i7, 16GB)', category: 'Hardware', assignedTo: 'Habiba Sultana (AMB-001)', cost: 78000, condition: 'Excellent' },
+  { id: 'AST-02', name: 'Samsung Galaxy Tab S9 (Admissions Desk)', category: 'Hardware', assignedTo: 'Al Hannan (AMB-002)', cost: 42000, condition: 'Excellent' },
+  { id: 'AST-03', name: 'Audio Technica Speaking Test Microphone & Interface', category: 'Audio', assignedTo: 'Safa (AMB-003)', cost: 18000, condition: 'Good' },
+  { id: 'AST-04', name: 'Pearson PTE Official Question Bank USB Key', category: 'Software', assignedTo: 'Zainab Fatima (AMB-004)', cost: 12000, condition: 'Active' },
+  { id: 'AST-05', name: 'Cambridge IELTS 18 & 19 Master Kits', category: 'Books', assignedTo: 'Habiba Sultana (AMB-001)', cost: 6500, condition: 'Good' },
+  { id: 'AST-06', name: 'Smart Classroom Projector & Wireless Pointer', category: 'Classroom', assignedTo: 'Mohammed Irfan (AMB-006)', cost: 35000, condition: 'Good' },
+  { id: 'AST-07', name: 'Campus Facilities Master Key Ring', category: 'Security', assignedTo: 'Sabita (AMB-005)', cost: 1200, condition: 'Active' },
+];
+
+// ═══════════════════════════════════════════════════════════
+// REAL FACULTY ATTENDANCE & PUNCHES
+// ═══════════════════════════════════════════════════════════
 export const initialAttendanceToday = [
-  { employeeName: 'Al Hannan', name: 'Al Hannan', employeeId: 'AMB-002', state: 'present', status: 'Present', checkIn: '09:02', inTime: '09:02' },
-  { employeeName: 'Habiba', name: 'Habiba', employeeId: 'AMB-001', state: 'present', status: 'Present', checkIn: '08:56', inTime: '08:56' },
-  { employeeName: 'Safa', name: 'Safa', employeeId: 'AMB-004', state: 'late', status: 'Late', checkIn: '10:24', inTime: '10:24' },
-  { employeeName: 'Sabita', name: 'Sabita', employeeId: 'AMB-003', state: 'on-leave', status: 'On Leave', checkIn: null, inTime: null },
-  { employeeName: 'Syid', name: 'Syid', employeeId: 'AMB-005', state: 'absent', status: 'Absent', checkIn: null, inTime: null },
-  // Backward compatibility with legacy mock IDs
-  { employeeId: 'AMB-101', employeeName: 'Sameer Khan', state: 'present', status: 'Present', checkIn: '09:02', inTime: '09:02' },
-  { employeeId: 'AMB-102', employeeName: 'Habiba Tariq', state: 'present', status: 'Present', checkIn: '08:56', inTime: '08:56' },
-  { employeeId: 'AMB-103', employeeName: 'Al Hannan', state: 'late', status: 'Late', checkIn: '10:24', inTime: '10:24' },
-  { employeeId: 'AMB-104', employeeName: 'Kashif Raza', state: 'on-leave', status: 'On Leave', checkIn: null, inTime: null },
-  { employeeId: 'AMB-105', employeeName: 'Nimra Yousaf', state: 'absent', status: 'Absent', checkIn: null, inTime: null },
+  { employeeName: 'Habiba Sultana', name: 'Habiba Sultana', employeeId: 'AMB-001', state: 'present', status: 'Present', checkIn: '08:56', inTime: '08:56', punchSource: 'Biometric Device' },
+  { employeeName: 'Al Hannan', name: 'Al Hannan', employeeId: 'AMB-002', state: 'present', status: 'Present', checkIn: '09:05', inTime: '09:05', punchSource: 'Biometric Device' },
+  { employeeName: 'Safa', name: 'Safa', employeeId: 'AMB-003', state: 'present', status: 'Present', checkIn: '09:12', inTime: '09:12', punchSource: 'Biometric Device' },
+  { employeeName: 'Zainab Fatima', name: 'Zainab Fatima', employeeId: 'AMB-004', state: 'present', status: 'Present', checkIn: '08:58', inTime: '08:58', punchSource: 'Biometric Device' },
+  { employeeName: 'Sabita', name: 'Sabita', employeeId: 'AMB-005', state: 'present', status: 'Present', checkIn: '08:30', inTime: '08:30', punchSource: 'Biometric Device' },
+  { employeeName: 'Mohammed Irfan', name: 'Mohammed Irfan', employeeId: 'AMB-006', state: 'present', status: 'Present', checkIn: '09:15', inTime: '09:15', punchSource: 'Biometric Device' },
+  // Backward compatibility aliases
+  { employeeId: 'AMB-101', employeeName: 'Habiba Sultana', state: 'present', status: 'Present', checkIn: '08:56', inTime: '08:56' },
+  { employeeId: 'AMB-102', employeeName: 'Al Hannan', state: 'present', status: 'Present', checkIn: '09:05', inTime: '09:05' },
+  { employeeId: 'AMB-103', employeeName: 'Safa', state: 'present', status: 'Present', checkIn: '09:12', inTime: '09:12' },
+];
+
+export const initialAttendanceRegister = [
+  { id: 'ATT-01', employeeId: 'AMB-001', name: 'Habiba Sultana', department: 'Academic Faculty & Counseling', shift: 'Morning Shift', date: '2026-09-08', inTime: '08:56', outTime: '18:00', breakMinutes: 45, status: 'Present', punchSource: 'Biometric Device', overtimeMinutes: 0 },
+  { id: 'ATT-02', employeeId: 'AMB-002', name: 'Al Hannan', department: 'Student Counseling & Admissions', shift: 'General Shift', date: '2026-09-08', inTime: '09:05', outTime: '18:15', breakMinutes: 45, status: 'Present', punchSource: 'Biometric Device', overtimeMinutes: 15 },
+  { id: 'ATT-03', employeeId: 'AMB-003', name: 'Safa', department: 'Academic Faculty', shift: 'General Shift', date: '2026-09-08', inTime: '09:12', outTime: '18:10', breakMinutes: 45, status: 'Present', punchSource: 'Biometric Device', overtimeMinutes: 0 },
+  { id: 'ATT-04', employeeId: 'AMB-004', name: 'Zainab Fatima', department: 'PTE Training Faculty', shift: 'Morning Shift', date: '2026-09-08', inTime: '08:58', outTime: '18:00', breakMinutes: 45, status: 'Present', punchSource: 'Biometric Device', overtimeMinutes: 0 },
+  { id: 'ATT-05', employeeId: 'AMB-005', name: 'Sabita', department: 'Campus Operations', shift: 'Early Shift', date: '2026-09-08', inTime: '08:30', outTime: '17:30', breakMinutes: 60, status: 'Present', punchSource: 'Biometric Device', overtimeMinutes: 0 },
+  { id: 'ATT-06', employeeId: 'AMB-006', name: 'Mohammed Irfan', department: 'Academic Faculty', shift: 'General Shift', date: '2026-09-08', inTime: '09:15', outTime: '18:15', breakMinutes: 45, status: 'Present', punchSource: 'Biometric Device', overtimeMinutes: 0 },
 ];
 
 export const initialApprovals = [
-  { id: 'APR-01', type: 'Leave Request', employee: 'Zameer Ahmed', detail: 'Casual leave — 1 day', submittedAt: '2026-09-05' },
-  { id: 'APR-02', type: 'Regularization', employee: 'Al Hannan', detail: 'Missed biometric punch', submittedAt: '2026-09-05' },
-  { id: 'APR-03', type: 'Leave Request', employee: 'Nimra Yousaf', detail: 'Sick leave — 2 days', submittedAt: '2026-09-04' },
-  { id: 'APR-04', type: 'Probation Review', employee: 'Nimra Yousaf', detail: 'Due 31 Oct 2026', submittedAt: '2026-09-01' },
-  { id: 'APR-05', type: 'Exit Clearance', employee: 'Zameer Ahmed', detail: 'Asset return pending', submittedAt: '2026-08-30' },
-  { id: 'APR-06', type: 'Expense Claim', employee: 'Habiba Tariq', detail: '₹1,200 — class materials', submittedAt: '2026-08-29' },
-  { id: 'APR-07', type: 'Expense Claim', employee: 'Sameer Khan', detail: '₹3,400 — mock-test papers', submittedAt: '2026-08-28' },
-  { id: 'APR-08', type: 'Leave Request', employee: 'Al Hannan', detail: 'Unpaid leave — half day', submittedAt: '2026-08-27' },
+  { id: 'APR-01', type: 'Student Incentive Settlement', employee: 'Al Hannan', detail: '₹1,400 for 4 students (2 Regular, 2 Fast Track)', submittedAt: '2026-09-08' },
+  { id: 'APR-02', type: 'Leave Request', employee: 'Safa', detail: 'Casual leave — 1 day (Family function)', submittedAt: '2026-09-07' },
+  { id: 'APR-03', type: 'Expense Claim', employee: 'Habiba Sultana', detail: '₹2,400 — Cambridge Practice Test Booklets', submittedAt: '2026-09-06' },
+  { id: 'APR-04', type: 'Classroom Asset Requisition', employee: 'Mohammed Irfan', detail: 'Extra HDMI adapter for presentation screen', submittedAt: '2026-09-05' },
 ];
 
-// Open job positions for the dashboard's "Open Positions" panel.
-export const initialOpenPositions = [
-  { id: 'JOB-01', title: 'IELTS Speaking Evaluator', department: 'IELTS Faculty', openings: 1, applicants: 1 },
-  { id: 'JOB-02', title: 'PTE Speaking Trainer', department: 'PTE Faculty', openings: 2, applicants: 1 },
-  { id: 'JOB-03', title: 'Academic Counselor', department: 'Admissions & Front Office', openings: 1, applicants: 1 },
-  { id: 'JOB-04', title: 'Front Desk Executive (Evening)', department: 'Admissions & Front Office', openings: 1, applicants: 0 },
-];
-
-// ═══════════════════════════════════════════════════════════════
-// ORGANIZATION MANAGEMENT — structure of the institute
-// Departments, teams, designations, job titles, managers,
-// locations/branches & the reporting hierarchy (org chart).
-// ═══════════════════════════════════════════════════════════════
-
-// Branch & campus locations (workLocation values on employees map to these).
+// ═══════════════════════════════════════════════════════════
+// ORGANIZATION & CAMPUS STRUCTURE
+// ═══════════════════════════════════════════════════════════
 export const initialLocations = [
-  { id: 'LOC-01', name: 'Main Campus — Gulberg',    type: 'Head Office', address: '12-C Main Boulevard, Gulberg III, Lahore', city: 'Lahore', manager: 'Dr. Farooq Ahmed', headcount: 4 },
-  { id: 'LOC-02', name: 'Branch Campus — Johar Town', type: 'Branch',    address: 'Plot 22, Khayaban-e-Johar, Johar Town, Lahore', city: 'Lahore', manager: 'Mariam Ansari', headcount: 1 },
-  { id: 'LOC-03', name: 'IT Lab — Main Campus',     type: 'Facility',    address: 'Block B, Main Campus, Gulberg III, Lahore', city: 'Lahore', manager: 'Kashif Raza', headcount: 1 },
+  { id: 'LOC-01', name: 'Main Campus — Hyderabad', type: 'Head Office', address: 'Plot 45, Road No. 2, Banjara Hills, Hyderabad, Telangana 500034', city: 'Hyderabad', manager: 'Ambrits Academic Director', headcount: 6 },
+  { id: 'LOC-02', name: 'Ambrits Tech Center — Mehdipatnam', type: 'Training Center', address: '3rd Floor, Ambrits Complex, Mehdipatnam, Hyderabad 500028', city: 'Hyderabad', manager: 'Habiba Sultana', headcount: 4 },
 ];
 
-// Departments. `head` is the employeeId of the department head;
-// `parent` builds the example tree Company → HR → Finance → ….
 export const initialDepartments = [
-  { id: 'DEP-01', name: 'IELTS Faculty',            parent: null,      head: 'AMB-101', costCenter: 'CC-IELTS', headcount: 2, budget: '₹12,00,000', established: '2019-04-01' },
-  { id: 'DEP-02', name: 'PTE Faculty',              parent: null,      head: 'AMB-102', costCenter: 'CC-PTE',   headcount: 1, budget: '₹9,00,000',  established: '2021-02-15' },
-  { id: 'DEP-03', name: 'Admissions & Front Office', parent: null,     head: 'AMB-103', costCenter: 'CC-ADM',   headcount: 1, budget: '₹6,50,000',  established: '2019-04-01' },
-  { id: 'DEP-04', name: 'IT & Lab',                 parent: null,      head: 'AMB-104', costCenter: 'CC-IT',    headcount: 1, budget: '₹4,20,000',  established: '2020-08-10' },
+  { id: 'DEP-01', name: 'Academic Faculty & Counseling', parent: null, head: 'AMB-001', costCenter: 'CC-ACAD', headcount: 3, budget: '₹18,00,000', established: '2022-01-01' },
+  { id: 'DEP-02', name: 'Student Counseling & Admissions', parent: null, head: 'AMB-002', costCenter: 'CC-ADM', headcount: 1, budget: '₹10,00,000', established: '2022-01-01' },
+  { id: 'DEP-03', name: 'PTE Training Faculty', parent: null, head: 'AMB-004', costCenter: 'CC-PTE', headcount: 1, budget: '₹8,00,000', established: '2023-01-01' },
+  { id: 'DEP-04', name: 'Campus Operations', parent: null, head: 'AMB-005', costCenter: 'CC-OPS', headcount: 1, budget: '₹4,50,000', established: '2022-01-01' },
 ];
 
-// Teams inside departments (department → team → members).
-export const initialTeams = [
-  { id: 'TEAM-01', name: 'IELTS Instruction Pod',   department: 'IELTS Faculty',             lead: 'AMB-101', members: ['AMB-101', 'AMB-105'] },
-  { id: 'TEAM-02', name: 'Speaking Lab Squad',      department: 'IELTS Faculty',             lead: 'AMB-105', members: ['AMB-105'] },
-  { id: 'TEAM-03', name: 'Admissions Desk',         department: 'Admissions & Front Office', lead: 'AMB-103', members: ['AMB-103'] },
-  { id: 'TEAM-04', name: 'Campus IT Support',       department: 'IT & Lab',                  lead: 'AMB-104', members: ['AMB-104'] },
-];
-
-// Designations & job titles with grade bands (salary figures in ₹).
 export const initialDesignations = [
-  { id: 'DES-01', title: 'Senior IELTS Trainer',        department: 'IELTS Faculty',             grade: 'G5 — Senior',      level: 'Senior',  band: '₹60,000 – ₹75,000' },
-  { id: 'DES-02', title: 'PTE Master Trainer',          department: 'PTE Faculty',               grade: 'G5 — Senior',      level: 'Senior',  band: '₹55,000 – ₹70,000' },
-  { id: 'DES-03', title: 'IELTS Speaking Coach',        department: 'IELTS Faculty',             grade: 'G3 — Associate',   level: 'Associate', band: '₹28,000 – ₹40,000' },
-  { id: 'DES-04', title: 'Academic Counselor',          department: 'Admissions & Front Office', grade: 'G4 — Specialist',  level: 'Specialist', band: '₹38,000 – ₹50,000' },
-  { id: 'DES-05', title: 'Front Desk Executive',        department: 'Admissions & Front Office', grade: 'G2 — Executive',   level: 'Executive', band: '₹25,000 – ₹34,000' },
-  { id: 'DES-06', title: 'Junior Trainer & Lab Coordinator', department: 'IT & Lab',             grade: 'G3 — Associate',   level: 'Associate', band: '₹30,000 – ₹42,000' },
+  { id: 'DES-01', title: 'Senior Counselor & Head Trainer', department: 'Academic Faculty & Counseling', grade: 'L4 — Lead', minSalary: 65000, maxSalary: 85000, headcount: 1 },
+  { id: 'DES-02', title: 'Lead Admissions Counselor', department: 'Student Counseling & Admissions', grade: 'L3 — Senior', minSalary: 40000, maxSalary: 55000, headcount: 1 },
+  { id: 'DES-03', title: 'Senior PTE Master Trainer', department: 'PTE Training Faculty', grade: 'L3 — Senior', minSalary: 45000, maxSalary: 60000, headcount: 1 },
+  { id: 'DES-04', title: 'Faculty Trainer', department: 'Academic Faculty & Counseling', grade: 'L2 — Faculty', minSalary: 38000, maxSalary: 50000, headcount: 2 },
+  { id: 'DES-05', title: 'Campus Facilities & Support', department: 'Campus Operations', grade: 'L1 — Staff', minSalary: 20000, maxSalary: 28000, headcount: 1 },
 ];
 
-// Reporting hierarchy for the Organization Chart (CEO → Head → Manager → Employees).
-// `employeeId` cross-references initialEmployees; `children` nests reports.
 export const initialOrgHierarchy = {
-  id: 'ORG-CEO',
-  employeeId: null,
-  name: 'Ambrits IELTS & PTE Training Institute',
-  role: 'Company',
-  tag: 'CEO / Governing Body',
-  location: 'Main Campus — Gulberg',
+  id: 'ORG-ROOT',
+  name: 'Ambrits Academic Director',
+  title: 'Director & Academic Head',
+  department: 'Executive Board',
+  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
   children: [
     {
-      id: 'ORG-HR',
-      employeeId: 'AMB-102',
-      name: 'Habiba Tariq',
-      role: 'Head of PTE Faculty',
-      tag: 'Department Head',
-      department: 'PTE Faculty',
-      location: 'Main Campus — Gulberg',
+      id: 'AMB-001',
+      name: 'Habiba Sultana',
+      title: 'Senior Counselor & Head Trainer',
+      department: 'Academic Faculty & Counseling',
+      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=80',
       children: [
         {
-          id: 'ORG-MGR-PTE',
-          employeeId: 'AMB-103',
-          name: 'Al Hannan',
-          role: 'PTE Lab Manager',
-          tag: 'Manager',
-          department: 'PTE Faculty',
-          location: 'Main Campus — Gulberg',
+          id: 'AMB-003',
+          name: 'Safa',
+          title: 'Faculty Trainer',
+          department: 'Academic Faculty',
+          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80',
+          children: [],
+        },
+        {
+          id: 'AMB-004',
+          name: 'Zainab Fatima',
+          title: 'Senior PTE Master Trainer',
+          department: 'PTE Training Faculty',
+          avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=100&auto=format&fit=crop&q=80',
+          children: [],
+        },
+        {
+          id: 'AMB-006',
+          name: 'Mohammed Irfan',
+          title: 'Academic Trainer',
+          department: 'Academic Faculty',
+          avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=80',
           children: [],
         },
       ],
     },
     {
-      id: 'ORG-IELTS',
-      employeeId: 'AMB-101',
-      name: 'Sameer Khan',
-      role: 'Head of IELTS Faculty',
-      tag: 'Department Head',
-      department: 'IELTS Faculty',
-      location: 'Main Campus — Gulberg',
-      children: [
-        {
-          id: 'ORG-MGR-IELTS',
-          employeeId: 'AMB-105',
-          name: 'Nimra Yousaf',
-          role: 'Speaking Lab Coordinator',
-          tag: 'Manager',
-          department: 'IELTS Faculty',
-          location: 'Main Campus — Gulberg',
-          children: [],
-        },
-      ],
-    },
-    {
-      id: 'ORG-ADM',
-      employeeId: 'AMB-103',
+      id: 'AMB-002',
       name: 'Al Hannan',
-      role: 'Head of Admissions',
-      tag: 'Department Head',
-      department: 'Admissions & Front Office',
-      location: 'Branch Campus — Johar Town',
+      title: 'Lead Admissions Counselor',
+      department: 'Student Counseling & Admissions',
+      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80',
       children: [],
     },
     {
-      id: 'ORG-IT',
-      employeeId: 'AMB-104',
-      name: 'Zameer Ahmed',
-      role: 'IT & Lab Head',
-      tag: 'Department Head',
-      department: 'IT & Lab',
-      location: 'IT Lab — Main Campus',
+      id: 'AMB-005',
+      name: 'Sabita',
+      title: 'Campus Facilities & Support',
+      department: 'Campus Operations',
+      avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=80',
       children: [],
     },
   ],
 };
 
-// ═══════════════════════════════════════════════════════════════
-// ATTENDANCE & TIME MANAGEMENT — daily punch register, shifts,
-// biometric device fleet & the correction (regularization) queue.
-// ═══════════════════════════════════════════════════════════════
-
 // ═══════════════════════════════════════════════════════════
-// MODULE 5 — SHIFT & WORK SCHEDULE
-// General / Morning / Night / Rotational / Flexible shifts,
-// per-employee assignment, weekly offs & the swap queue.
+// SHIFTS & WORK SCHEDULES
 // ═══════════════════════════════════════════════════════════
 export const initialShifts = [
-  { id: 'SHF-01', name: 'General Shift',   start: '09:00', end: '18:00', graceMinutes: 15, workingHours: 9, weeklyOff: 'Sunday', type: 'General' },
-  { id: 'SHF-04', name: 'Late Morning',    start: '10:00', end: '19:00', graceMinutes: 15, workingHours: 9, weeklyOff: 'Sunday', type: 'Morning' },
-  { id: 'SHF-03', name: 'Night Shift',     start: '18:00', end: '03:00', graceMinutes: 10, workingHours: 9, weeklyOff: 'Sunday', type: 'Night', nightAllowance: 500 },
-  { id: 'SHF-05', name: 'Rotational Shift', start: null,   end: null,    graceMinutes: 15, workingHours: 8, weeklyOff: 'Rotational', type: 'Rotational', rotationPattern: 'Weekly rotation: Morning → Evening → Night' },
-  { id: 'SHF-06', name: 'Flexible Hours',  start: null,    end: null,    graceMinutes: 0,  workingHours: 8, weeklyOff: 'Sunday', type: 'Flexible', coreHours: '11:00 – 16:00 (core), flex around it' },
-  { id: 'SHF-02', name: 'Evening Shift',   start: '14:00', end: '22:00', graceMinutes: 15, workingHours: 8, weeklyOff: 'Sunday', type: 'Evening' },
+  { id: 'SHF-01', name: 'General Faculty Shift', startTime: '09:00', endTime: '18:00', start: '09:00', end: '18:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 45, isDefault: true },
+  { id: 'SHF-02', name: 'Morning Early Shift', startTime: '08:30', endTime: '17:30', start: '08:30', end: '17:30', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 60, isDefault: false },
+  { id: 'SHF-03', name: 'Evening Student Batch Shift', startTime: '10:00', endTime: '19:00', start: '10:00', end: '19:00', gracePeriodMinutes: 15, graceMinutes: 15, workingHours: 9, breakDurationMinutes: 45, isDefault: false },
 ];
 
-// Employee → shift assignment (MODULE 5)
-export const initialShiftAssignments = [
-  { id: 'ASG-01', employeeId: 'AMB-101', name: 'Sameer Khan',   shiftId: 'SHF-01', effectiveFrom: '2024-03-15' },
-  { id: 'ASG-02', employeeId: 'AMB-102', name: 'Habiba Tariq',  shiftId: 'SHF-04', effectiveFrom: '2024-06-01' },
-  { id: 'ASG-03', employeeId: 'AMB-103', name: 'Al Hannan',     shiftId: 'SHF-01', effectiveFrom: '2025-01-10' },
-  { id: 'ASG-04', employeeId: 'AMB-104', name: 'Zameer Ahmed',  shiftId: 'SHF-03', effectiveFrom: '2026-06-01' },
-  { id: 'ASG-05', employeeId: 'AMB-105', name: 'Nimra Yousaf',  shiftId: 'SHF-06', effectiveFrom: '2026-08-01' },
+export const initialAssignments = [
+  { id: 'ASG-01', employeeId: 'AMB-001', name: 'Habiba Sultana', shiftId: 'SHF-01', effectiveFrom: '2023-04-10' },
+  { id: 'ASG-02', employeeId: 'AMB-002', name: 'Al Hannan', shiftId: 'SHF-01', effectiveFrom: '2023-09-01' },
+  { id: 'ASG-03', employeeId: 'AMB-003', name: 'Safa', shiftId: 'SHF-01', effectiveFrom: '2024-01-15' },
+  { id: 'ASG-04', employeeId: 'AMB-004', name: 'Zainab Fatima', shiftId: 'SHF-01', effectiveFrom: '2023-08-15' },
+  { id: 'ASG-05', employeeId: 'AMB-005', name: 'Sabita', shiftId: 'SHF-02', effectiveFrom: '2023-01-10' },
+  { id: 'ASG-06', employeeId: 'AMB-006', name: 'Mohammed Irfan', shiftId: 'SHF-01', effectiveFrom: '2024-02-01' },
 ];
 
-// Shift-swap requests (MODULE 5)
-export const initialShiftSwaps = [
-  { id: 'SWP-01', requesterId: 'AMB-105', requesterName: 'Nimra Yousaf',  targetId: 'AMB-101', targetName: 'Sameer Khan',  date: '2026-09-12', reason: 'Family wedding — Saturday cover',      status: 'Pending', decidedBy: null },
-  { id: 'SWP-02', requesterId: 'AMB-103', requesterName: 'Al Hannan',     targetId: 'AMB-102', targetName: 'Habiba Tariq', date: '2026-09-09', reason: 'Bank visit — morning handover',        status: 'Approved', decidedBy: 'Dr. Farooq Ahmed' },
-  { id: 'SWP-03', requesterId: 'AMB-104', requesterName: 'Zameer Ahmed',  targetId: 'AMB-101', targetName: 'Sameer Khan',  date: '2026-08-29', reason: 'Medical appointment',                  status: 'Rejected', decidedBy: 'Dr. Farooq Ahmed' },
+export const initialSwapRequests = [
+  { id: 'SWP-01', requesterId: 'AMB-003', requesterName: 'Safa', targetId: 'AMB-006', targetName: 'Mohammed Irfan', date: '2026-09-15', reason: 'Cover weekend IELTS practice workshop', status: 'Pending', decidedBy: null },
 ];
 
 // ═══════════════════════════════════════════════════════════
-// MODULE 6 — LEAVE MANAGEMENT
-// 8 leave types, applications with approval workflow,
-// balances & the institute holiday calendar.
+// LEAVE POLICIES & REQUESTS
 // ═══════════════════════════════════════════════════════════
 export const initialLeaveTypes = [
-  { id: 'CL',   name: 'Casual Leave',    quota: 12,      carryForward: false, paid: true,  color: '#2563eb' },
-  { id: 'SL',   name: 'Sick Leave',      quota: 8,       carryForward: false, paid: true,  color: '#dc2626' },
-  { id: 'EL',   name: 'Earned Leave',    quota: 15,      carryForward: true,  paid: true,  color: '#16a34a' },
-  { id: 'AL',   name: 'Annual Leave',    quota: 15,      carryForward: true,  paid: true,  color: '#0d9488' },
-  { id: 'ML',   name: 'Maternity Leave', quota: 84,      carryForward: false, paid: true,  color: '#c026d3' },
-  { id: 'PL',   name: 'Paternity Leave', quota: 7,       carryForward: false, paid: true,  color: '#7c3aed' },
-  { id: 'LOP',  name: 'Loss of Pay',     quota: null,    carryForward: false, paid: false, color: '#64748b' },
-  { id: 'COMP', name: 'Compensatory Off', quota: null,   carryForward: false, paid: true,  color: '#ea580c' },
+  { code: 'CL', name: 'Casual Leave', totalPerYear: 12, paid: true, carryForward: false },
+  { code: 'SL', name: 'Sick Leave', totalPerYear: 8, paid: true, carryForward: false },
+  { code: 'EL', name: 'Earned Leave', totalPerYear: 10, paid: true, carryForward: true },
+  { code: 'LOP', name: 'Loss of Pay (Unpaid)', totalPerYear: 30, paid: false, carryForward: false },
 ];
 
-// Leave applications — workflow: Employee → Apply → Manager → Approve/Reject → Balance Updated
 export const initialLeaveRequests = [
-  { id: 'LVE-01', employeeId: 'AMB-104', name: 'Zameer Ahmed', type: 'CL',   fromDate: '2026-09-07', toDate: '2026-09-07', days: 1,   reason: 'Family errand at home',              status: 'Pending',  appliedAt: '2026-09-05', approver: null },
-  { id: 'LVE-02', employeeId: 'AMB-105', name: 'Nimra Yousaf', type: 'SL',   fromDate: '2026-09-04', toDate: '2026-09-05', days: 2,   reason: 'Fever & throat infection',           status: 'Pending',  appliedAt: '2026-09-04', approver: null },
-  { id: 'LVE-03', employeeId: 'AMB-102', name: 'Habiba Tariq', type: 'COMP', fromDate: '2026-09-11', toDate: '2026-09-11', days: 1,   reason: 'Comp off — Aug 30 weekend camp duty', status: 'Approved', appliedAt: '2026-09-01', approver: 'Dr. Farooq Ahmed' },
-  { id: 'LVE-04', employeeId: 'AMB-103', name: 'Al Hannan',    type: 'LOP',  fromDate: '2026-08-27', toDate: '2026-08-27', days: 0.5, reason: 'Half day — personal',                status: 'Approved', appliedAt: '2026-08-27', approver: 'Mariam Ansari' },
-  { id: 'LVE-05', employeeId: 'AMB-101', name: 'Sameer Khan',  type: 'EL',   fromDate: '2026-10-12', toDate: '2026-10-14', days: 3,   reason: 'Planned family trip',                status: 'Pending',  appliedAt: '2026-09-03', approver: null },
-  { id: 'LVE-06', employeeId: 'AMB-104', name: 'Zameer Ahmed', type: 'SL',   fromDate: '2026-08-03', toDate: '2026-08-04', days: 2,   reason: 'Food poisoning',                     status: 'Approved', appliedAt: '2026-08-03', approver: 'Kashif Raza' },
-  { id: 'LVE-07', employeeId: 'AMB-106', name: 'Rania Malik',  type: 'ML',   fromDate: '2025-11-01', toDate: '2026-01-23', days: 84,  reason: 'Maternity leave — full term',        status: 'Approved', appliedAt: '2025-10-10', approver: 'Dr. Farooq Ahmed' },
-];
-
-// Institute holiday calendar (weekly off: Sunday)
-export const initialHolidays = [
-  { id: 'HOL-01', date: '2026-02-05', name: 'Kashmir Day' },
-  { id: 'HOL-02', date: '2026-03-21', name: 'Eid ul-Fitr (Day 1)' },
-  { id: 'HOL-03', date: '2026-03-22', name: 'Eid ul-Fitr (Day 2)' },
-  { id: 'HOL-04', date: '2026-05-01', name: 'Labour Day' },
-  { id: 'HOL-05', date: '2026-08-14', name: 'Independence Day' },
-  { id: 'HOL-06', date: '2026-11-09', name: 'Iqbal Day' },
-  { id: 'HOL-07', date: '2026-12-25', name: 'Quaid-e-Azam Day' },
-];
-
-// Biometric device fleet — hardware health for the dashboard.
-export const initialBiometricDevices = [
-  { id: 'DEV-01', name: 'Main Campus — Reception', model: 'ZKTeco K40', location: 'Main Campus — Gulberg', status: 'Online', lastSync: '2026-09-06T08:58:00', punchesToday: 9 },
-  { id: 'DEV-02', name: 'IT Lab — Entrance', model: 'ZKTeco LX50', location: 'IT Lab — Main Campus', status: 'Online', lastSync: '2026-09-06T09:05:00', punchesToday: 3 },
-  { id: 'DEV-03', name: 'Branch Campus — Front Desk', model: 'Hikvision DS-K1T341', location: 'Branch Campus — Johar Town', status: 'Offline', lastSync: '2026-09-05T18:41:00', punchesToday: 0 },
-];
-
-// Today's punch register. Times are 24h "HH:MM" or null for missing punches.
-// punchSource: Biometric | Web Punch | Mobile GPS | —
-// Late arrival / early departure / missing punch are derived in the UI
-// by comparing against the employee's shift window.
-export const initialAttendanceRegister = [
-  { id: 'ATT-01', employeeId: 'AMB-101', name: 'Sameer Khan', department: 'IELTS Faculty', shift: 'Morning Shift', date: '2026-09-06', inTime: '09:02', outTime: '18:10', breakMinutes: 45, status: 'Present', punchSource: 'Biometric', overtimeMinutes: 10, correctionStatus: null },
-  { id: 'ATT-02', employeeId: 'AMB-102', name: 'Habiba Tariq', department: 'PTE Faculty', shift: 'Morning Shift', date: '2026-09-06', inTime: '08:56', outTime: '18:00', breakMinutes: 45, status: 'Present', punchSource: 'Biometric', overtimeMinutes: 0, correctionStatus: null },
-  { id: 'ATT-03', employeeId: 'AMB-103', name: 'Al Hannan', department: 'Admissions & Front Office', shift: 'Morning Shift', date: '2026-09-06', inTime: '10:24', outTime: '18:32', breakMinutes: 30, status: 'Late', punchSource: 'Web Punch', overtimeMinutes: 32, correctionStatus: 'Pending Review', correctionReason: 'Missed biometric punch — web fallback used' },
-  { id: 'ATT-04', employeeId: 'AMB-104', name: 'Zameer Ahmed', department: 'IT & Lab', shift: 'Morning Shift', date: '2026-09-06', inTime: null, outTime: null, breakMinutes: 0, status: 'On Leave', punchSource: '—', overtimeMinutes: 0, correctionStatus: null },
-  { id: 'ATT-05', employeeId: 'AMB-105', name: 'Nimra Yousaf', department: 'IELTS Faculty', shift: 'Morning Shift', date: '2026-09-06', inTime: '09:14', outTime: null, breakMinutes: 0, status: 'Present', punchSource: 'Mobile GPS', overtimeMinutes: 0, correctionStatus: null },
-  // ── Previous day (2026-09-05) so the header calendar can filter between dates ──
-  { id: 'ATT-06', employeeId: 'AMB-101', name: 'Sameer Khan', department: 'IELTS Faculty', shift: 'Morning Shift', date: '2026-09-05', inTime: '08:58', outTime: '18:05', breakMinutes: 45, status: 'Present', punchSource: 'Biometric', overtimeMinutes: 5, correctionStatus: null },
-  { id: 'ATT-07', employeeId: 'AMB-102', name: 'Habiba Tariq', department: 'PTE Faculty', shift: 'Morning Shift', date: '2026-09-05', inTime: '09:21', outTime: '18:00', breakMinutes: 45, status: 'Late', punchSource: 'Biometric', overtimeMinutes: 0, correctionStatus: null },
-  { id: 'ATT-08', employeeId: 'AMB-103', name: 'Al Hannan', department: 'Admissions & Front Office', shift: 'Morning Shift', date: '2026-09-05', inTime: '09:05', outTime: '16:10', breakMinutes: 30, status: 'Present', punchSource: 'Biometric', overtimeMinutes: 0, correctionStatus: null },
-  { id: 'ATT-09', employeeId: 'AMB-105', name: 'Nimra Yousaf', department: 'IELTS Faculty', shift: 'Morning Shift', date: '2026-09-05', inTime: null, outTime: null, breakMinutes: 0, status: 'Absent', punchSource: '—', overtimeMinutes: 0, correctionStatus: null },
-];
-
-// Historical correction (attendance regularization) requests.
-export const initialCorrections = [
-  { id: 'COR-01', employeeId: 'AMB-103', name: 'Al Hannan', date: '2026-09-05', type: 'Missing Punch', detail: 'Evening punch missed — left for family emergency', requestedIn: '09:05', requestedOut: '18:30', status: 'Pending', submittedAt: '2026-09-05T20:10:00', decidedBy: null },
-  { id: 'COR-02', employeeId: 'AMB-102', name: 'Habiba Tariq', date: '2026-09-03', type: 'Late Arrival', detail: 'Metro bus strike — 40 min delay', requestedIn: '09:40', requestedOut: '18:00', status: 'Approved', submittedAt: '2026-09-03T10:02:00', decidedBy: 'Dr. Farooq Ahmed' },
-  { id: 'COR-03', employeeId: 'AMB-105', name: 'Nimra Yousaf', date: '2026-09-02', type: 'Missing Punch', detail: 'Forgot to punch out after speaking-lab session', requestedIn: '09:10', requestedOut: '17:45', status: 'Pending', submittedAt: '2026-09-02T18:22:00', decidedBy: null },
-  { id: 'COR-04', employeeId: 'AMB-101', name: 'Sameer Khan', date: '2026-08-28', type: 'Early Departure', detail: 'Medical appointment', requestedIn: '09:00', requestedOut: '16:30', status: 'Rejected', submittedAt: '2026-08-28T09:15:00', decidedBy: 'Dr. Farooq Ahmed' },
+  { id: 'LVE-01', employeeId: 'AMB-002', name: 'Al Hannan', type: 'CL', fromDate: '2026-09-20', toDate: '2026-09-20', days: 1, reason: 'Personal work', status: 'Pending', appliedAt: '2026-09-07', approver: null },
+  { id: 'LVE-02', employeeId: 'AMB-003', name: 'Safa', type: 'SL', fromDate: '2026-09-04', toDate: '2026-09-04', days: 1, reason: 'Fever & recovery', status: 'Approved', appliedAt: '2026-09-03', approver: 'Ambrits Academic Director' },
 ];
 
 // ═══════════════════════════════════════════════════════════
-// MODULE 7 — PAYROLL (salary components per the HRMS spec)
-// Gross Salary − Deductions = Net Salary.
-// Workflow: Attendance → Calculation → Review → Approval → Payslip → Payment
-// ═══════════════════════════════════════════════════════════
-export const PAYROLL_CYCLE = 'August 2026';
-
-// Per-employee structured earnings/deductions layered on top of the
-// balanced payroll sheet (baseSalary, LOP, bonus, incentive, deduction).
-export const initialPayrollComponents = {
-  'AMB-101': { hra: 12000, allowances: 4000, overtimeHours: 2, overtimeRate: 350, tax: 6200, pf: 1800, loanEmi: 0, advanceRecovered: 0 },
-  'AMB-102': { hra: 10500, allowances: 3500, overtimeHours: 0, overtimeRate: 320, tax: 5400, pf: 1800, loanEmi: 2500, advanceRecovered: 0 },
-  'AMB-103': { hra: 7600,  allowances: 2500, overtimeHours: 4, overtimeRate: 220, tax: 3100, pf: 1260, loanEmi: 1500, advanceRecovered: 3000 },
-  'AMB-104': { hra: 6200,  allowances: 2000, overtimeHours: 0, overtimeRate: 200, tax: 2200, pf: 1050, loanEmi: 0, advanceRecovered: 0 },
-  'AMB-105': { hra: 5600,  allowances: 1800, overtimeHours: 0, overtimeRate: 200, tax: 1600, pf: 960,  loanEmi: 0, advanceRecovered: 0 },
-};
-
-// ═══════════════════════════════════════════════════════════
-// MODULE 8 — EMPLOYEE SELF-SERVICE (ESS)
-// The signed-in employee persona for the portal demo.
-// ═══════════════════════════════════════════════════════════
-export const ESS_EMPLOYEE_ID = 'AMB-101'; // Sameer Khan is the logged-in persona
-
-export const initialAnnouncements = [
-  { id: 'ANN-01', title: 'September Mock-Test Series Schedule', body: 'The weekend mock-test series for IELTS batches moves to the IT Lab. Faculty please update room allocations on the shared sheet.', date: '2026-09-05', author: 'Dr. Farooq Ahmed', pinned: true },
-  { id: 'ANN-02', title: 'Independence Day Holiday Confirmation', body: 'The institute remains closed on 14 August. Makeup sessions for Friday batches are scheduled for 15 August evening.', date: '2026-08-12', author: 'Admin Office', pinned: false },
-  { id: 'ANN-03', title: 'Biometric Device Maintenance — IT Lab', body: 'The IT Lab entrance device will be offline on Sunday 09:00–12:00 for firmware upgrade. Use web punch fallback if needed.', date: '2026-08-28', author: 'Kashif Raza', pinned: false },
-];
-
-// ═══════════════════════════════════════════════════════════
-// MODULE 9 — MANAGER / TEAM MANAGEMENT
-// Team view (members, attendance, leave, approvals) + goals & feedback.
-// ═══════════════════════════════════════════════════════════
-export const MANAGER_ID = 'AMB-101'; // Sameer Khan manages the IELTS pod
-
-export const initialTeamGoals = [
-  { id: 'GOAL-01', team: 'IELTS Instruction Pod', title: 'Maintain ≥ 85% student pass rate',        dueDate: '2026-12-15', owner: 'AMB-101', progress: 78, status: 'On Track' },
-  { id: 'GOAL-02', team: 'IELTS Instruction Pod', title: 'Publish updated speaking rubric pack',    dueDate: '2026-09-30', owner: 'AMB-105', progress: 40, status: 'On Track' },
-  { id: 'GOAL-03', team: 'IELTS Instruction Pod', title: 'Zero pending speaking-lab corrections',   dueDate: '2026-09-15', owner: 'AMB-105', progress: 25, status: 'At Risk' },
-  { id: 'GOAL-04', team: 'IELTS Instruction Pod', title: 'Train 2 substitute trainers for peak batch', dueDate: '2026-11-01', owner: 'AMB-101', progress: 60, status: 'On Track' },
-];
-
-export const initialFeedback = [
-  { id: 'FBK-01', employeeId: 'AMB-105', employeeName: 'Nimra Yousaf', from: 'Sameer Khan', date: '2026-09-01', rating: 4.5, note: 'Excellent rapport with speaking-lab students; keep pushing rubric consistency.' },
-  { id: 'FBK-02', employeeId: 'AMB-105', employeeName: 'Nimra Yousaf', from: 'Dr. Farooq Ahmed', date: '2026-08-15', rating: 4.0, note: 'Strong probation start. Documentation pending — close KYC items this month.' },
-];
-
-// ═══════════════════════════════════════════════════════════
-// MODULE 10 — RECRUITMENT / ATS (extended pipeline)
-// Requirement → Job Opening → Applications → Screening → Interview →
-// Selection → Offer → Joining; interview scheduling & feedback.
-// ═══════════════════════════════════════════════════════════
-// 7-stage pipeline (document's candidate pipeline). The portal's candidate
-// status values map onto these:
-//   Applied → Screening → Shortlisted → Interview → Selected → Offer → Joined
-export const ATS_STAGES = ['Applied', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offer', 'Joined'];export const initialJobDescriptions = {
-  'IELTS Speaking Evaluator': {
-    department: 'IELTS Faculty',
-    employmentType: 'Full-Time',
-    location: 'Main Campus — Gulberg',
-    experience: '3–5 years',
-    salaryBand: '₹45,000 – ₹60,000',
-    openings: 1,
-    postedDate: '2026-08-18',
-    hiringManager: 'Dr. Farooq Ahmed',
-    priority: 'High Priority',
-    description: 'Evaluate speaking modules against Cambridge band descriptors, maintain evaluation-quality audits, and coordinate with trainers on student speaking remediation.',
-    responsibilities: [
-      'Evaluate live and recorded speaking tests using Cambridge band descriptors',
-      'Run weekly evaluation-quality audits and calibration sessions',
-      'Coordinate with trainers on student speaking remediation plans',
-      'Maintain band-score records and feedback reports in the LMS',
-      'Support mock-test days and speaking-lab scheduling',
-    ],
-    requirements: [
-      'Cambridge examiner certification preferred',
-      'CEFR-level assessment experience',
-      'Excellent band-descriptor command',
-      '3–5 years of IELTS speaking evaluation',
-      'Strong written feedback skills',
-    ],
-    benefits: [
-      'Competitive salary with pass-rate bonuses',
-      'Paid Cambridge training & certification',
-      'Health insurance after probation',
-      'Annual increment & promotion track',
-      'Institute holiday calendar + comp-offs',
-    ],
-  },
-  'PTE Speaking Trainer': {
-    department: 'PTE Faculty',
-    employmentType: 'Full-Time',
-    location: 'Main Campus — Gulberg',
-    experience: '2–4 years',
-    salaryBand: '₹38,000 – ₹52,000',
-    openings: 2,
-    postedDate: '2026-08-25',
-    hiringManager: 'Habiba Tariq',
-    priority: 'Active',
-    description: 'Deliver Pearson PTE speaking coaching with scoring-software drills; own batch-wise pass-rate targets and weekly mock analysis.',
-    responsibilities: [
-      'Deliver PTE speaking classes with scoring-software drills',
-      'Own batch-wise pass-rate targets (79+ bands)',
-      'Run weekly mock analyses and score-improvement reports',
-      'Maintain the speaking question bank and templates',
-      'Give one-to-one remediation to struggling students',
-    ],
-    requirements: [
-      'Pearson-certified trainer (preferred)',
-      'PTE Academic score 79+',
-      'Batch-management experience',
-      'Comfortable with scoring software & LMS tools',
-      'Evening-shift availability',
-    ],
-    benefits: [
-      'Performance bonuses per passing batch',
-      'Pearson certification sponsorship',
-      'Health insurance after probation',
-      'Flexible scheduling around batches',
-      'Learning & development budget',
-    ],
-  },
-  'Academic Counselor': {
-    department: 'Admissions & Front Office',
-    employmentType: 'Full-Time',
-    location: 'Branch Campus — Johar Town',
-    experience: '1–3 years',
-    salaryBand: '₹30,000 – ₹42,000',
-    openings: 1,
-    postedDate: '2026-09-01',
-    hiringManager: 'Mariam Ansari',
-    priority: 'Active',
-    description: 'Convert walk-in and digital leads into enrollments, counsel students on IELTS/PTE pathways, and maintain CRM follow-ups.',
-    responsibilities: [
-      'Counsel walk-in and digital leads on IELTS/PTE pathways',
-      'Convert inquiries into enrollments against monthly targets',
-      'Maintain CRM follow-ups and lead pipelines',
-      'Handle fee structuring conversations and batch placement',
-      'Coordinate with faculty on student progress updates',
-    ],
-    requirements: [
-      'Strong communication in EN/UR',
-      'CRM familiarity',
-      'Target-oriented mindset',
-      '1–3 years of counseling or ed-sales experience',
-      'Weekend availability (peak walk-in days)',
-    ],
-    benefits: [
-      'Base salary + enrollment incentives',
-      'Mobile & transport allowance',
-      'Health insurance after probation',
-      'Quarterly best-counselor award',
-      'Growth path to Senior Counselor',
-    ],
-  },
-};
-
-export const initialInterviews = [
-  { id: 'INT-01', candidateId: 'CAN-102', candidateName: 'Sana Bilal',    position: 'PTE Speaking Trainer',      round: 'Round 1 — Teaching Demo',   date: '2026-09-08', time: '11:00', mode: 'On-site', interviewer: 'Habiba Tariq',  status: 'Scheduled', feedback: null, score: null },
-  { id: 'INT-02', candidateId: 'CAN-101', candidateName: 'Farhan Zaidi',  position: 'IELTS Speaking Evaluator', round: 'Round 2 — Panel',           date: '2026-09-06', time: '15:30', mode: 'Video Call', interviewer: 'Dr. Farooq Ahmed', status: 'Completed', feedback: 'Outstanding descriptor command; panel recommends offer.', score: 4.6 },
-  { id: 'INT-03', candidateId: 'CAN-103', candidateName: 'Kashif Mehmood', position: 'Academic Counselor',      round: 'Round 1 — Screening Call', date: '2026-09-07', time: '10:00', mode: 'Phone',  interviewer: 'Mariam Ansari', status: 'Scheduled', feedback: null, score: null },
-];
-
-// ═══════════════════════════════════════════════════════════
-// MODULE 11 — ONBOARDING (rich new-hire model per reference UI)
-// Dashboard KPIs, Onboarding Progress bars, upcoming joining dates
-// and expandable new-hire cards with Checklist / Documents /
-// IT Setup / Training sub-tabs.
+// ONBOARDING (NEW HIRES FROM ATS)
 // ═══════════════════════════════════════════════════════════
 export const ONBOARDING_STEPS = [
-  { id: 'OB-1',  label: 'Offer / Appointment Letter',    category: 'Documents', key: 'offerLetter' },
-  { id: 'OB-2',  label: 'CV / Resume',                   category: 'Documents', key: 'cv' },
-  { id: 'OB-3',  label: 'CNIC / ID Verification',        category: 'Documents', key: 'cnic' },
-  { id: 'OB-4',  label: 'Educational Certificates',      category: 'Documents', key: 'degrees' },
-  { id: 'OB-5',  label: 'Passport Size Photos',          category: 'Documents', key: 'photos' },
-  { id: 'OB-6',  label: 'Experience Letter',             category: 'Documents', key: 'experienceLetter' },
-  { id: 'OB-7',  label: 'Bank Account Details',          category: 'Financial', key: 'bankDetails' },
-  { id: 'OB-8',  label: 'Tax Information (NTN)',         category: 'Financial', key: 'taxInfo' },
-  { id: 'OB-9',  label: 'Email Account Created',         category: 'IT Setup',  key: 'email' },
-  { id: 'OB-10', label: 'Laptop / Equipment Allocated',  category: 'IT Setup',  key: 'laptop' },
-  { id: 'OB-11', label: 'Manager Assigned',              category: 'HR',        key: 'manager' },
-  { id: 'OB-12', label: 'Orientation Completed',         category: 'HR',        key: 'orientation' },
-  { id: 'OB-13', label: 'Training Assigned',             category: 'Training',  key: 'training' },
-  { id: 'OB-14', label: 'Ready to Start Work',           category: 'Final',     key: 'ready' },
+  { id: 'OB-1', label: 'Offer / Appointment Letter', category: 'Documents', key: 'offerLetter' },
+  { id: 'OB-2', label: 'CV / Resume', category: 'Documents', key: 'cv' },
+  { id: 'OB-3', label: 'Aadhaar / ID Verification', category: 'Documents', key: 'aadhaar' },
+  { id: 'OB-4', label: 'Educational Certificates', category: 'Documents', key: 'degrees' },
+  { id: 'OB-5', label: 'Passport Size Photos', category: 'Documents', key: 'photos' },
+  { id: 'OB-6', label: 'Experience Letter', category: 'Documents', key: 'experienceLetter' },
+  { id: 'OB-7', label: 'Bank Account Details', category: 'Financial', key: 'bankDetails' },
+  { id: 'OB-8', label: 'PAN Card Information', category: 'Financial', key: 'taxInfo' },
+  { id: 'OB-9', label: 'Institute Email Created', category: 'IT Setup', key: 'email' },
+  { id: 'OB-10', label: 'Laptop / Equipment Allocated', category: 'IT Setup', key: 'laptop' },
+  { id: 'OB-11', label: 'Manager Assigned', category: 'HR', key: 'manager' },
+  { id: 'OB-12', label: 'Orientation Completed', category: 'HR', key: 'orientation' },
+  { id: 'OB-13', label: 'Teaching Demo & Training Assigned', category: 'Training', key: 'training' },
+  { id: 'OB-14', label: 'Ready to Start Batches', category: 'Final', key: 'ready' },
 ];
 
-// New-hire onboarding records (independent of initialEmployees so any
-// joining candidate can be tracked before their employee record exists).
 export const initialNewHires = [
   {
-    id: 'NEW-001', name: 'Nimra Yousaf', email: 'nimra.yousaf@ambrits.com', phone: '9876543214',
-    department: 'IELTS Faculty', designation: 'IELTS Speaking Coach', joiningDate: '2026-08-01',
-    manager: 'Sameer Khan', location: 'Main Campus — Gulberg', employmentType: 'Full-Time', salary: 32000,
-    status: 'In Progress', progress: 10,
+    id: 'NEW-001',
+    name: 'Priya Sharma',
+    email: 'priya.sharma@ambrits.com',
+    phone: '9849123451',
+    department: 'Academic Faculty',
+    designation: 'IELTS Speaking Evaluator',
+    joiningDate: '2026-09-20',
+    manager: 'Habiba Sultana',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    salary: 50000,
+    status: 'In Progress',
+    progress: 8,
     documents: {
-      offerLetter: { name: 'Offer_Nimra_Yousaf.pdf', sent: true, signed: true },
+      offerLetter: { name: 'Offer_Priya_Sharma.pdf', sent: true, signed: true },
       appointmentLetter: { name: null, sent: false, signed: false },
-      cv: { name: 'Nimra_Yousaf_CV.pdf', uploaded: true, verified: true },
-      cnic: { name: 'Nimra_Yousaf_CNIC.pdf', uploaded: true, verified: true },
+      cv: { name: 'Priya_Sharma_Resume.pdf', uploaded: true, verified: true },
+      aadhaar: { name: 'Aadhaar_Priya_Sharma.pdf', uploaded: true, verified: true },
+      cnic: { name: 'Aadhaar_Priya_Sharma.pdf', uploaded: true, verified: true },
       degrees: { name: 'MA_English_Linguistics.pdf', uploaded: true, verified: true },
-      photos: { name: 'Passport_Photos.zip', uploaded: true, verified: true },
-      experienceLetter: { name: 'Prev_Academy_Letter.pdf', uploaded: true, verified: false },
-      bankDetails: { bank: 'HBL — Liberty Market', accountNumber: '****6608', uploaded: true, verified: true },
-      taxInfo: { NTN: null, filer: false, uploaded: false, verified: false },
+      photos: { name: 'Passport_Photos.jpg', uploaded: true, verified: true },
+      experienceLetter: { name: 'Prior_Institute_Relieving.pdf', uploaded: true, verified: true },
+      bankDetails: { bank: 'HDFC Bank — Somajiguda', accountNumber: '•••• 8821', uploaded: true, verified: true },
+      taxInfo: { PAN: 'ABCDE1234F', verified: true, uploaded: true },
     },
     itSetup: {
-      email: { account: 'nimra.yousaf@ambrits.com', created: true },
-      laptop: { model: null, serial: null, allocated: false, date: null },
-      software: ['Zoom', 'Google Classroom', 'MS Teams'],
+      email: { account: 'priya.sharma@ambrits.com', created: true },
+      laptop: { model: 'Dell Latitude 5420', serial: 'DEL-2026-88', allocated: true, date: '2026-09-18' },
+      software: ['Zoom', 'PTE Practice Portal', 'Cambridge Classroom'],
       access: { lms: true, drive: true, attendancePortal: true, financePortal: false },
     },
     training: [
-      { id: 1, title: 'Company Orientation',        status: 'Completed', date: '2026-08-03', duration: '4 hours', trainer: 'Dr. Farooq Ahmed' },
-      { id: 2, title: 'IELTS Faculty Onboarding',   status: 'Completed', date: '2026-08-04', duration: '8 hours', trainer: 'Sameer Khan' },
-      { id: 3, title: 'Speaking Lab Equipment',     status: 'Scheduled', date: '2026-09-08', duration: '2 hours', trainer: 'Kashif Raza' },
-      { id: 4, title: 'Cambridge Rubric Workshop',  status: 'Pending',   date: null,         duration: '3 hours', trainer: 'Sameer Khan' },
+      { id: 1, title: 'Ambrits Faculty Orientation', status: 'Scheduled', date: '2026-09-20', duration: '4 hours', trainer: 'Habiba Sultana' },
+      { id: 2, title: 'Cambridge IELTS Rubrics Training', status: 'Pending', date: null, duration: '6 hours', trainer: 'Habiba Sultana' },
     ],
-    orientation: { scheduled: true, date: '2026-08-03', time: '09:00', venue: 'Conference Room A', completed: true },
-    notes: 'Strong probation start. Laptop procurement pending — chase IT this week.',
+    orientation: { scheduled: true, date: '2026-09-20', time: '10:00', venue: 'Main Campus Faculty Lounge', completed: false },
+    notes: 'Offer accepted. Hardware and email ready.',
   },
-  {
-    id: 'NEW-002', name: 'Farhan Zaidi', email: null, phone: '923001234567',
-    department: 'IELTS Faculty', designation: 'IELTS Speaking Evaluator', joiningDate: '2026-09-14',
-    manager: 'Dr. Farooq Ahmed', location: 'Main Campus — Gulberg', employmentType: 'Full-Time', salary: 55000,
-    status: 'Not Started', progress: 3,
-    documents: {
-      offerLetter: { name: 'Offer_Farhan_Zaidi.pdf', sent: true, signed: true },
-      appointmentLetter: { name: null, sent: false, signed: false },
-      cv: { name: 'Farhan_Zaidi_CV.pdf', uploaded: true, verified: true },
-      cnic: { name: 'Farhan_Zaidi_CNIC.pdf', uploaded: true, verified: false },
-      degrees: { name: 'MA_TESOL.pdf', uploaded: true, verified: true },
-      photos: { name: null, uploaded: false, verified: false },
-      experienceLetter: { name: null, uploaded: false, verified: false },
-      bankDetails: { bank: null, accountNumber: null, uploaded: false, verified: false },
-      taxInfo: { NTN: null, filer: false, uploaded: false, verified: false },
-    },
-    itSetup: {
-      email: { account: null, created: false },
-      laptop: { model: null, serial: null, allocated: false, date: null },
-      software: [],
-      access: { lms: false, drive: false, attendancePortal: false, financePortal: false },
-    },
-    training: [
-      { id: 1, title: 'Company Orientation',       status: 'Scheduled', date: '2026-09-14', duration: '4 hours', trainer: 'Dr. Farooq Ahmed' },
-      { id: 2, title: 'Band Descriptor Workshop',  status: 'Pending',   date: null,         duration: '6 hours', trainer: 'Sameer Khan' },
-      { id: 3, title: 'Evaluation Quality Audit',  status: 'Pending',   date: null,         duration: '2 hours', trainer: 'Habiba Tariq' },
-    ],
-    orientation: { scheduled: true, date: '2026-09-14', time: '09:30', venue: 'Conference Room A', completed: false },
-    notes: 'Joins after offer acceptance from ATS pipeline (CAN-101). Pending CNIC verification and bank details.',
-  },
-  {
-    id: 'NEW-003', name: 'Sana Bilal', email: null, phone: '923219876543',
-    department: 'PTE Faculty', designation: 'PTE Speaking Trainer', joiningDate: '2026-09-21',
-    manager: 'Habiba Tariq', location: 'Main Campus — Gulberg', employmentType: 'Full-Time', salary: 45000,
-    status: 'Not Started', progress: 2,
-    documents: {
-      offerLetter: { name: 'Offer_Sana_Bilal.pdf', sent: true, signed: false },
-      appointmentLetter: { name: null, sent: false, signed: false },
-      cv: { name: 'Sana_Bilal_CV.pdf', uploaded: true, verified: true },
-      cnic: { name: 'Sana_Bilal_CNIC.pdf', uploaded: true, verified: true },
-      degrees: { name: 'BS_English.pdf', uploaded: true, verified: false },
-      photos: { name: null, uploaded: false, verified: false },
-      experienceLetter: { name: null, uploaded: false, verified: false },
-      bankDetails: { bank: null, accountNumber: null, uploaded: false, verified: false },
-      taxInfo: { NTN: null, filer: false, uploaded: false, verified: false },
-    },
-    itSetup: {
-      email: { account: null, created: false },
-      laptop: { model: null, serial: null, allocated: false, date: null },
-      software: [],
-      access: { lms: false, drive: false, attendancePortal: false, financePortal: false },
-    },
-    training: [
-      { id: 1, title: 'Company Orientation',          status: 'Pending', date: null, duration: '4 hours', trainer: 'Dr. Farooq Ahmed' },
-      { id: 2, title: 'PTE Software & Scoring Tools', status: 'Pending', date: null, duration: '6 hours', trainer: 'Habiba Tariq' },
-      { id: 3, title: 'Mock Analysis Process',        status: 'Pending', date: null, duration: '2 hours', trainer: 'Habiba Tariq' },
-    ],
-    orientation: { scheduled: false, date: null, time: null, venue: null, completed: false },
-    notes: 'Offer letter sent, awaiting signature. Interview round 2 passed with 4.6★.',
-  },
-];
-
-// Legacy per-step onboarding rows kept for the initialEmployees-based view.
-export const initialOnboarding = [
-  { employeeId: 'AMB-105', stepId: 'OB-1', done: true,  completedAt: '2026-07-28', note: 'Signed offer scanned; bank form pending passbook copy' },
-  { employeeId: 'AMB-105', stepId: 'OB-2', done: true,  completedAt: '2026-07-30', note: 'ID & degree verified' },
-  { employeeId: 'AMB-105', stepId: 'OB-3', done: true,  completedAt: '2026-08-01', note: 'nimra.yousaf@ambrits.com created' },
-  { employeeId: 'AMB-105', stepId: 'OB-4', done: false, completedAt: null,         note: 'Laptop procurement in progress' },
-  { employeeId: 'AMB-105', stepId: 'OB-5', done: true,  completedAt: '2026-08-01', note: 'Reports to Sameer Khan' },
-  { employeeId: 'AMB-105', stepId: 'OB-6', done: true,  completedAt: '2026-08-03', note: 'Orientation done; speaking-lab batches assigned' },
-  { employeeId: 'AMB-105', stepId: 'OB-7', done: false, completedAt: null,         note: 'Start-work sign-off pending laptop handover' },
-  // Recently completed onboarding: Al Hannan (all steps done)
-  { employeeId: 'AMB-103', stepId: 'OB-1', done: true, completedAt: '2025-01-06', note: 'Documents collected' },
-  { employeeId: 'AMB-103', stepId: 'OB-2', done: true, completedAt: '2025-01-07', note: 'Verified' },
-  { employeeId: 'AMB-103', stepId: 'OB-3', done: true, completedAt: '2025-01-08', note: 'hannan@ambrits.com created' },
-  { employeeId: 'AMB-103', stepId: 'OB-4', done: true, completedAt: '2025-01-08', note: 'Institute smartphone issued' },
-  { employeeId: 'AMB-103', stepId: 'OB-5', done: true, completedAt: '2025-01-09', note: 'Reports to Mariam Ansari' },
-  { employeeId: 'AMB-103', stepId: 'OB-6', done: true, completedAt: '2025-01-10', note: 'Orientation complete' },
-  { employeeId: 'AMB-103', stepId: 'OB-7', done: true, completedAt: '2025-01-10', note: 'Started at Johar Town branch' },
 ];
 
 // ═══════════════════════════════════════════════════════════
-// MODULE 12 — EMPLOYEE DOCUMENTS (digital document store)
+// EMPLOYEE DOCUMENTS & VAULT
 // ═══════════════════════════════════════════════════════════
 export const DOCUMENT_CATEGORIES = ['Resume', 'Identity', 'Offer Letter', 'Appointment Letter', 'Experience Letter', 'Relieving Letter', 'Salary Documents', 'Certificates', 'Agreements'];
 
-export const initialEmployeeDocuments = [
-  { id: 'DOC-01', employeeId: 'AMB-101', name: 'Resume — Sameer Khan 2026.pdf',        category: 'Resume',             uploadedAt: '2024-03-10', expiryDate: null,      access: 'HR Only',        sizeKb: 240 },
-  { id: 'DOC-02', employeeId: 'AMB-101', name: 'CNIC Front & Back.pdf',               category: 'Identity',           uploadedAt: '2024-03-10', expiryDate: '2031-08-14', access: 'HR Only',     sizeKb: 512 },
-  { id: 'DOC-03', employeeId: 'AMB-101', name: 'Offer Letter (Signed).pdf',           category: 'Offer Letter',       uploadedAt: '2024-03-12', expiryDate: null,      access: 'HR + Employee',  sizeKb: 180 },
-  { id: 'DOC-04', employeeId: 'AMB-101', name: 'IELTS Examiner Certificate.pdf',      category: 'Certificates',       uploadedAt: '2024-03-11', expiryDate: '2027-03-11', access: 'HR + Employee', sizeKb: 640 },
-  { id: 'DOC-05', employeeId: 'AMB-102', name: 'Pearson Trainer Certification.pdf',   category: 'Certificates',       uploadedAt: '2024-05-28', expiryDate: '2026-12-31', access: 'HR + Employee', sizeKb: 430 },
-  { id: 'DOC-06', employeeId: 'AMB-102', name: 'Employment Agreement 2024.pdf',       category: 'Agreements',         uploadedAt: '2024-06-01', expiryDate: null,      access: 'HR Only',        sizeKb: 210 },
-  { id: 'DOC-07', employeeId: 'AMB-103', name: 'Experience Letter — Prev Employer.pdf', category: 'Experience Letter', uploadedAt: '2025-01-05', expiryDate: null,      access: 'HR Only',        sizeKb: 150 },
-  { id: 'DOC-08', employeeId: 'AMB-103', name: 'Appointment Letter.pdf',              category: 'Appointment Letter', uploadedAt: '2025-01-08', expiryDate: null,      access: 'HR + Employee',  sizeKb: 165 },
-  { id: 'DOC-09', employeeId: 'AMB-104', name: 'CNIC Copy.pdf',                       category: 'Identity',           uploadedAt: '2025-04-08', expiryDate: '2029-06-19', access: 'HR Only',     sizeKb: 498 },
-  { id: 'DOC-10', employeeId: 'AMB-104', name: 'Relieving Letter — Internship.pdf',   category: 'Relieving Letter',   uploadedAt: '2025-04-08', expiryDate: null,      access: 'HR Only',        sizeKb: 120 },
-  { id: 'DOC-11', employeeId: 'AMB-105', name: 'Offer Letter — Probation.pdf',        category: 'Offer Letter',       uploadedAt: '2026-07-28', expiryDate: null,      access: 'HR + Employee',  sizeKb: 172 },
-  { id: 'DOC-12', employeeId: 'AMB-106', name: 'Relieving Letter — Ambrits.pdf',      category: 'Relieving Letter',   uploadedAt: '2026-06-30', expiryDate: null,      access: 'HR + Employee',  sizeKb: 130 },
+export const initialDocuments = [
+  { id: 'DOC-01', employeeId: 'AMB-001', name: 'Habiba Sultana — Verified Credentials.pdf', category: 'Certificates', uploadedAt: '2023-04-10', expiryDate: null, access: 'HR Only', sizeKb: 380 },
+  { id: 'DOC-02', employeeId: 'AMB-001', name: 'Aadhaar & PAN Verification.pdf', category: 'Identity', uploadedAt: '2023-04-10', expiryDate: null, access: 'HR Only', sizeKb: 450 },
+  { id: 'DOC-03', employeeId: 'AMB-002', name: 'Al Hannan — Degree & Experience Certificate.pdf', category: 'Certificates', uploadedAt: '2023-09-01', expiryDate: null, access: 'HR Only', sizeKb: 320 },
+  { id: 'DOC-04', employeeId: 'AMB-003', name: 'Safa — Post Graduation Transcripts.pdf', category: 'Certificates', uploadedAt: '2024-01-15', expiryDate: null, access: 'HR Only', sizeKb: 290 },
+  { id: 'DOC-05', employeeId: 'AMB-004', name: 'Zainab Fatima — Pearson Certified Trainer.pdf', category: 'Certificates', uploadedAt: '2023-08-15', expiryDate: '2027-08-15', access: 'HR + Employee', sizeKb: 512 },
 ];
 
 // ═══════════════════════════════════════════════════════════
-// MODULE 13 — HR LETTERS & DOCUMENT GENERATION
-// Employee → Document Type → Generate → Download/Send
+// HR LETTERS
 // ═══════════════════════════════════════════════════════════
 export const LETTER_TEMPLATES = [
-  { id: 'LT-OFF',  name: 'Offer Letter',           icon: 'fileText',   fields: ['position', 'salary', 'joiningDate', 'location'] },
-  { id: 'LT-APT',  name: 'Appointment Letter',     icon: 'idCard',     fields: ['position', 'salary', 'joiningDate', 'probationMonths'] },
-  { id: 'LT-PRO',  name: 'Promotion Letter',       icon: 'trendUp',    fields: ['newPosition', 'newSalary', 'effectiveDate'] },
-  { id: 'LT-INC',  name: 'Increment Letter',       icon: 'banknote',   fields: ['oldSalary', 'newSalary', 'effectiveDate'] },
-  { id: 'LT-EXP',  name: 'Experience Letter',      icon: 'fileText',   fields: ['lastWorkingDate', 'position'] },
-  { id: 'LT-REL',  name: 'Relieving Letter',       icon: 'logout',     fields: ['lastWorkingDate', 'position'] },
-  { id: 'LT-SAL',  name: 'Salary Certificate',     icon: 'wallet',     fields: ['salary', 'purpose'] },
-  { id: 'LT-EMP',  name: 'Employment Certificate', icon: 'shieldCheck', fields: ['position', 'purpose'] },
+  { id: 'LT-OFF', name: 'Offer Letter', icon: 'fileText', fields: ['position', 'salary', 'joiningDate', 'location'] },
+  { id: 'LT-APT', name: 'Appointment Letter', icon: 'idCard', fields: ['position', 'salary', 'joiningDate', 'probationMonths'] },
+  { id: 'LT-INC', name: 'Increment Letter', icon: 'banknote', fields: ['oldSalary', 'newSalary', 'effectiveDate'] },
+  { id: 'LT-EXP', name: 'Experience Letter', icon: 'fileText', fields: ['lastWorkingDate', 'position'] },
+  { id: 'LT-REL', name: 'Relieving Letter', icon: 'logout', fields: ['lastWorkingDate', 'position'] },
+  { id: 'LT-SAL', name: 'Salary Certificate', icon: 'wallet', fields: ['salary', 'purpose'] },
 ];
 
-export const initialGeneratedLetters = [
-  { id: 'LTR-01', templateId: 'LT-REL', templateName: 'Relieving Letter',   employeeId: 'AMB-106', employeeName: 'Rania Malik', generatedAt: '2026-06-30', generatedBy: 'Dr. Farooq Ahmed', status: 'Sent' },
-  { id: 'LTR-02', templateId: 'LT-OFF', templateName: 'Offer Letter',       employeeId: 'AMB-105', employeeName: 'Nimra Yousaf', generatedAt: '2026-07-25', generatedBy: 'Dr. Farooq Ahmed', status: 'Sent' },
-  { id: 'LTR-03', templateId: 'LT-EXP', templateName: 'Experience Letter',  employeeId: null,      employeeName: 'Farhan Zaidi (Candidate)', generatedAt: '2026-09-04', generatedBy: 'HR Desk', status: 'Downloaded' },
+export const initialLetters = [
+  { id: 'LTR-01', templateId: 'LT-INC', templateName: 'Increment Letter', employeeId: 'AMB-001', employeeName: 'Habiba Sultana', generatedAt: '2026-04-01', generatedBy: 'Ambrits Academic Director', status: 'Sent' },
+  { id: 'LTR-02', templateId: 'LT-OFF', templateName: 'Offer Letter', employeeId: 'CAN-101', employeeName: 'Priya Sharma', generatedAt: '2026-09-05', generatedBy: 'Ambrits Academic Director', status: 'Sent' },
 ];
 
 // ═══════════════════════════════════════════════════════════
-// MODULE 14 — EMPLOYEE REQUESTS / HR HELPDESK
-// Employee → Request → HR → Process → Completed
+// HELPDESK TICKETS
 // ═══════════════════════════════════════════════════════════
-export const HELPDESK_CATEGORIES = ['Salary Certificate', 'Experience Letter', 'ID Card', 'Attendance Correction', 'Payroll Issue', 'Profile Correction', 'Leave Issue', 'Document Request'];
+export const HELPDESK_CATEGORIES = ['Salary Certificate', 'Student Incentive Verification', 'Attendance Regularization', 'Profile Update', 'Resource Request'];
 
 export const initialHelpdeskTickets = [
-  { id: 'HRQ-01', employeeId: 'AMB-102', employeeName: 'Habiba Tariq',  category: 'Salary Certificate',   subject: 'Salary certificate for visa application',   detail: 'Embassy needs a salary certificate on letterhead for August.', priority: 'High',   status: 'In Progress', openedAt: '2026-09-04', assignedTo: 'HR Desk', resolvedAt: null, resolution: null },
-  { id: 'HRQ-02', employeeId: 'AMB-103', employeeName: 'Al Hannan',     category: 'Attendance Correction', subject: 'Missing evening punch on Sep 5',            detail: 'Correction request COR-01 filed; needs HR processing.',     priority: 'Medium', status: 'Open',        openedAt: '2026-09-05', assignedTo: null, resolvedAt: null, resolution: null },
-  { id: 'HRQ-03', employeeId: 'AMB-104', employeeName: 'Zameer Ahmed',  category: 'ID Card',              subject: 'Replacement ID card (lost)',                detail: 'Lab key card also blocked; new card photo attached.',       priority: 'Low',    status: 'Resolved',    openedAt: '2026-08-26', assignedTo: 'Admin Office', resolvedAt: '2026-08-29', resolution: 'New ID card issued (ID-2214).' },
-  { id: 'HRQ-04', employeeId: 'AMB-105', employeeName: 'Nimra Yousaf',  category: 'Profile Correction',   subject: 'Update emergency contact number',           detail: 'Father\u2019s number changed; profile still shows old one.', priority: 'Medium', status: 'Resolved',    openedAt: '2026-08-30', assignedTo: 'HR Desk', resolvedAt: '2026-08-31', resolution: 'Emergency contact updated.' },
-  { id: 'HRQ-05', employeeId: 'AMB-101', employeeName: 'Sameer Khan',   category: 'Document Request',     subject: 'Copy of employment agreement',              detail: 'Need a signed copy for personal records.',                  priority: 'Low',    status: 'Open',        openedAt: '2026-09-06', assignedTo: null, resolvedAt: null, resolution: null },
+  { id: 'HRQ-01', employeeId: 'AMB-002', employeeName: 'Al Hannan', category: 'Student Incentive Verification', subject: 'Verify Fast Track PTE incentive credit', detail: 'Student Afsha Jabeen completed admission on Sep 2nd. Kindly verify ₹500 credit in cycle.', priority: 'Medium', status: 'In Progress', openedAt: '2026-09-05', assignedTo: 'Accounts Team', resolvedAt: null, resolution: null },
+  { id: 'HRQ-02', employeeId: 'AMB-001', employeeName: 'Habiba Sultana', category: 'Resource Request', subject: 'New Cambridge IELTS 19 Mock Test papers', detail: 'Need 50 fresh copies of practice listening test booklet for weekend batch.', priority: 'High', status: 'Open', openedAt: '2026-09-08', assignedTo: 'Operations Desk', resolvedAt: null, resolution: null },
+  { id: 'HRQ-03', employeeId: 'AMB-003', employeeName: 'Safa', category: 'Salary Certificate', subject: 'Salary certificate for bank documentation', detail: 'Requesting verified salary certificate for home loan processing.', priority: 'Low', status: 'Resolved', openedAt: '2026-08-28', assignedTo: 'HR Desk', resolvedAt: '2026-08-30', resolution: 'Signed certificate handed over to faculty member.' },
 ];
 
 // ═══════════════════════════════════════════════════════════
-// MODULE 15 — EMPLOYEE EXIT / OFFBOARDING
-// Resignation → Notice Period → Handover → Clearance → Asset
-// Return → F&F → Relieving Letter.
+// OFFBOARDING
 // ═══════════════════════════════════════════════════════════
-export const OFFBOARDING_STAGES = ['Resignation', 'Notice Period', 'Handover', 'Clearance', 'Asset Return', 'F&F Settlement', 'Relieving Letter'];export const initialExitCases = [
-  { id: 'EXT-01', employeeId: 'AMB-104', employeeName: 'Zameer Ahmed', department: 'IT & Lab', resignationDate: '2026-08-15', noticeDays: 60, lastWorkingDate: '2026-10-15', currentStage: 'Notice Period', reason: 'Higher studies abroad', exitInterviewDone: false, assetReturnDone: false, hrClearance: false, financeClearance: false, fnfAmount: 41362, fnfStatus: 'Pending', relievingLetterIssued: false, handoverTo: 'Kashif Raza (IT Head)',
-    assets: [
-      { item: 'Dell Latitude 5540 (IT Lab)', serial: 'LT-2025-088', status: 'Pending', returnedDate: null },
-      { item: 'Lab Key Card #03', serial: 'KC-AMB-003', status: 'Pending', returnedDate: null },
-      { item: 'Sony Studio Headphones Set #14', serial: 'HP-014', status: 'Lost (Billed)', returnedDate: null },
-      { item: 'Institute ID Card', serial: 'ID-AMB104', status: 'Pending', returnedDate: null },
-    ],
-    notes: 'Headphones lost — ₹1,500 recovery applied in final payroll. Laptop and key card due on or before the last working day.',
+export const OFFBOARDING_STAGES = ['Resignation', 'Notice Period', 'Handover', 'Clearance', 'Asset Return', 'F&F Settlement', 'Relieving Letter'];
+
+export const initialExitCases = [];
+
+export const initialHolidays = [
+  { date: '2026-01-26', name: 'Republic Day', type: 'Gazetted' },
+  { date: '2026-08-15', name: 'Independence Day', type: 'Gazetted' },
+  { date: '2026-10-02', name: 'Gandhi Jayanti', type: 'Gazetted' },
+  { date: '2026-11-08', name: 'Diwali', type: 'Festival' },
+];
+
+export const ESS_EMPLOYEE_ID = 'AMB-001'; // Default logged-in persona: Habiba Sultana
+export const MANAGER_ID = 'AMB-001';      // Habiba Sultana leads faculty
+
+// ═══════════════════════════════════════════════════════════
+// COMPATIBILITY ALIASES & COMPONENT DATASETS
+// ═══════════════════════════════════════════════════════════
+export const initialShiftAssignments = initialAssignments;
+export const initialShiftSwaps = initialSwapRequests;
+export const initialEmployeeDocuments = initialDocuments;
+export const initialGeneratedLetters = initialLetters;
+
+// Biometric Terminals
+export const initialBiometricDevices = [
+  {
+    id: 'DEV-01',
+    name: 'Main Entrance Terminal (Banjara Hills)',
+    model: 'Hikvision DS-K1T341AMF Face & Fingerprint',
+    status: 'Online',
+    location: 'Banjara Hills Main Reception',
+    lastSync: '2026-09-08T09:15:00',
+    punchesToday: 6,
   },
-  { id: 'EXT-02', employeeId: 'AMB-106', employeeName: 'Rania Malik', department: 'Admissions & Front Office', resignationDate: '2026-05-01', noticeDays: 60, lastWorkingDate: '2026-06-30', currentStage: 'Relieving Letter', reason: 'Career move — joined a multinational', exitInterviewDone: true, assetReturnDone: true, hrClearance: true, financeClearance: true, fnfAmount: 45800, fnfStatus: 'Settled', relievingLetterIssued: true, handoverTo: 'Mariam Ansari (Head of Admissions)',
-    assets: [
-      { item: 'Institute Smartphone (Samsung A15)', serial: 'SM-2024-117', status: 'Returned', returnedDate: '2026-06-27' },
-      { item: 'Front Desk Access Card', serial: 'KC-AMB-011', status: 'Returned', returnedDate: '2026-06-27' },
-      { item: 'Institute ID Card', serial: 'ID-AMB106', status: 'Returned', returnedDate: '2026-06-27' },
-    ],
-    notes: 'Smooth handover to Admissions desk. FnF settled 30 Jun 2026; relieving letter issued same day.',
+  {
+    id: 'DEV-02',
+    name: 'Mehdipatnam Training Center Terminal',
+    model: 'Hikvision DS-K1T341AMF Face & Fingerprint',
+    status: 'Online',
+    location: 'Mehdipatnam Campus Entrance',
+    lastSync: '2026-09-08T09:12:00',
+    punchesToday: 4,
   },
 ];
 
-// ═══════════════════════════════════════════════════════════
-// MODULE 16 — HR REPORTS
-// Headcount, department-wise, attendance, leave, payroll, joiners,
-// resignations, turnover, recruitment & employee status.
-// ═══════════════════════════════════════════════════════════
+// Attendance Regularization & Corrections
+export const initialCorrections = [
+  {
+    id: 'COR-01',
+    name: 'Safa',
+    employeeId: 'AMB-003',
+    date: '2026-09-03',
+    submittedAt: '2026-09-04T10:00:00',
+    type: 'Punches Missed',
+    detail: 'Biometric device sensor maintenance during morning arrival. Registered manual punch at reception.',
+    requestedIn: '09:00',
+    requestedOut: '18:00',
+    status: 'Approved',
+    decidedBy: 'Ambrits Academic Director',
+  },
+  {
+    id: 'COR-02',
+    name: 'Mohammed Irfan',
+    employeeId: 'AMB-006',
+    date: '2026-09-05',
+    submittedAt: '2026-09-06T09:30:00',
+    type: 'Wrong In-Time',
+    detail: 'Arrived at 09:10 for IELTS mock evaluation batch. Recorded as 09:35 due to device queue.',
+    requestedIn: '09:10',
+    requestedOut: '18:15',
+    status: 'Pending',
+    decidedBy: null,
+  },
+];
+
+// Organization Squads & Teams
+export const initialTeams = [
+  { id: 'TM-01', name: 'IELTS Academic Squad', department: 'Academic Faculty & Counseling', lead: 'AMB-001', members: ['AMB-001', 'AMB-003', 'AMB-006'] },
+  { id: 'TM-02', name: 'PTE Master Squad', department: 'PTE Training Faculty', lead: 'AMB-004', members: ['AMB-004'] },
+  { id: 'TM-03', name: 'Student Admissions & Counseling', department: 'Student Counseling & Admissions', lead: 'AMB-002', members: ['AMB-002'] },
+  { id: 'TM-04', name: 'Campus Facilities & Support', department: 'Campus Operations', lead: 'AMB-005', members: ['AMB-005'] },
+];
+
+// Team Performance Goals
+export const initialTeamGoals = [
+  { id: 'GOAL-01', team: 'IELTS Instruction Pod', title: 'Target 95% Band 7+ student success rate in Sep-Oct batches', dueDate: '2026-10-31', owner: 'Habiba Sultana', progress: 75, status: 'On Track' },
+  { id: 'GOAL-02', team: 'IELTS Instruction Pod', title: 'Complete Cambridge 19 curriculum rollout and teacher notes', dueDate: '2026-09-30', owner: 'Habiba Sultana', progress: 90, status: 'On Track' },
+  { id: 'GOAL-03', team: 'IELTS Instruction Pod', title: 'Conduct 2 weekend masterclasses on Writing Task 2', dueDate: '2026-10-15', owner: 'Safa', progress: 50, status: 'On Track' },
+];
+
+// Team Performance Feedback
+export const initialFeedback = [
+  { id: 'FB-01', employeeId: 'AMB-003', employeeName: 'Safa', rating: 4.5, note: 'Excellent student engagement and mock test analysis for the evening IELTS cohort.', from: 'Habiba Sultana', date: '2026-09-06' },
+  { id: 'FB-02', employeeId: 'AMB-004', employeeName: 'Zainab Fatima', rating: 5, note: 'Outstanding student pass rate in Pearson PTE Academic exam this week.', from: 'Habiba Sultana', date: '2026-09-07' },
+];
+
+// Institute Announcements
+export const initialAnnouncements = [
+  { id: 'ANN-01', title: 'IELTS & PTE Monthly Academic Faculty Meeting', body: 'Monthly coordination and student score review scheduled for Saturday at 4 PM in Banjara Hills Faculty Lounge.', author: 'Ambrits Academic Director', date: '2026-09-08', pinned: true },
+  { id: 'ANN-02', title: 'Cambridge IELTS 19 Materials Distributed', body: 'New physical practice test booklets and audio kits are now available at the faculty desks.', author: 'Habiba Sultana', date: '2026-09-05', pinned: false },
+];
+
+// Recruitment Job Descriptions
+export const initialJobDescriptions = {
+  'IELTS Speaking Evaluator': {
+    priority: 'High Priority',
+    department: 'Academic Faculty & Counseling',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    salaryBand: '₹45,000 – ₹55,000 / month',
+    postedDate: '2026-09-01',
+    description: 'Lead individual speaking evaluations, provide Band 7–9 diagnostic feedback, and prepare candidates for IELTS Academic tests.',
+    hiringManager: 'Habiba Sultana',
+    openings: 1,
+    responsibilities: [
+      'Conduct daily one-on-one IELTS speaking mock tests with candidates',
+      'Provide granular rubric assessment across Fluency, Lexical Resource, Grammar, and Pronunciation',
+      'Maintain candidate progress records and host weekly doubt-clearing sessions',
+    ],
+    requirements: [
+      'Master’s in English Literature, Linguistics, or TESOL certification',
+      'Minimum IELTS Speaking Band 8.0 or Cambridge CELTA certified',
+      'At least 2 years experience in IELTS test preparation coaching',
+    ],
+    benefits: [
+      'Performance incentives per student qualifying with Band 7.5+',
+      'Full access to Cambridge University Press certified training repository',
+      'Annual salary increments and health insurance coverage',
+    ],
+  },
+  'PTE Speaking Trainer': {
+    priority: 'High Priority',
+    department: 'PTE Training Faculty',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    salaryBand: '₹40,000 – ₹50,000 / month',
+    postedDate: '2026-09-01',
+    description: 'Deliver structured PTE Academic coaching with emphasis on Read Aloud, Repeat Sentence, and Describe Image scoring algorithms.',
+    hiringManager: 'Zainab Fatima',
+    openings: 2,
+    responsibilities: [
+      'Train student batches on Pearson PTE algorithm nuances and speech recognition criteria',
+      'Monitor AI portal test scores and prescribe corrective speaking drills',
+      'Deliver weekly weekend fast-track batches for study-abroad aspirants',
+    ],
+    requirements: [
+      'PTE Academic overall score of 80+ or Pearson Certified Trainer badge',
+      'Demonstrated teaching background in international standardized exams',
+      'Excellent verbal clarity and accent neutralization guidance',
+    ],
+    benefits: [
+      'Incentives for fast-track batch conversions and student score achievements',
+      'Paid access to official Pearson mock test platform vouchers',
+    ],
+  },
+  'Academic Counselor': {
+    priority: 'Active',
+    department: 'Student Counseling & Admissions',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    salaryBand: '₹35,000 – ₹45,000 / month',
+    postedDate: '2026-09-02',
+    description: 'Counsel prospective students and parents on IELTS/PTE course selections, exam timelines, and country visa score prerequisites.',
+    hiringManager: 'Al Hannan',
+    openings: 1,
+    responsibilities: [
+      'Engage with walk-ins and phone inquiries regarding course offerings',
+      'Analyze student initial diagnostic test score to recommend IELTS vs PTE',
+      'Facilitate course enrollments and batch timing allocations',
+    ],
+    requirements: [
+      'Bachelor’s degree with strong interpersonal and consultative communication skills',
+      'Understanding of university admissions requirements for UK, Australia, Canada, USA',
+      'Proficiency in Telugu, Hindi, and English',
+    ],
+    benefits: [
+      'Tiered enrollment incentives (₹200 Regular / ₹500 Fast Track per admission)',
+      'Quarterly performance bonuses',
+    ],
+  },
+  'Front Desk & Student Support': {
+    priority: 'Active',
+    department: 'Campus Operations',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    salaryBand: '₹20,000 – ₹28,000 / month',
+    postedDate: '2026-09-03',
+    description: 'Manage campus reception, biometric visitor tracking, classroom readiness, and administrative logistics.',
+    hiringManager: 'Sabita',
+    openings: 1,
+    responsibilities: [
+      'Greet students, manage reception desk, and record visitor entries',
+      'Assist students with biometric punching and attendance portal logins',
+      'Coordinate classroom materials, audio equipment, and facility support',
+    ],
+    requirements: [
+      'Graduate with good organizational ability and polite demeanor',
+      'Basic MS Office, Google Sheets, and computer literacy',
+    ],
+    benefits: [
+      'Clean corporate environment in prime Banjara Hills location',
+      'Paid overtime for scheduled weekend exam mock drives',
+    ],
+  },
+};
+
+// Headcount History & Workforce Movement (for HR Reports)
 export const initialHeadcountHistory = [
-  { month: 'Mar 2026', headcount: 7 },
-  { month: 'Apr 2026', headcount: 7 },
-  { month: 'May 2026', headcount: 8 },
-  { month: 'Jun 2026', headcount: 7 }, // Rania relieved
+  { month: 'Apr 2026', headcount: 5 },
+  { month: 'May 2026', headcount: 5 },
+  { month: 'Jun 2026', headcount: 6 },
   { month: 'Jul 2026', headcount: 6 },
-  { month: 'Aug 2026', headcount: 6 }, // Nimra joined, net flat
+  { month: 'Aug 2026', headcount: 6 },
   { month: 'Sep 2026', headcount: 6 },
 ];
 
 export const initialJoinersExitLog = [
-  { id: 'MOV-01', name: 'Nimra Yousaf',  department: 'IELTS Faculty',             type: 'Joiner',     date: '2026-08-01', note: 'IELTS Speaking Coach — probation' },
-  { id: 'MOV-02', name: 'Rania Malik',   department: 'Admissions & Front Office', type: 'Exit',       date: '2026-06-30', note: 'Career move; FnF settled' },
-  { id: 'MOV-03', name: 'Hira Shahid',   department: 'PTE Faculty',               type: 'Exit',       date: '2026-07-18', note: 'Relocated to Islamabad' },
-  { id: 'MOV-04', name: 'Bilal Chaudhry', department: 'Admissions & Front Office', type: 'Joiner',    date: '2026-05-12', note: 'Counselor — exited within probation' },
-  { id: 'MOV-05', name: 'Zameer Ahmed',  department: 'IT & Lab',                  type: 'Resignation', date: '2026-08-15', note: '60-day notice, LWD 15 Oct 2026' },
+  { name: 'Mohammed Irfan', department: 'Academic Faculty', type: 'Joiner', date: '2024-02-01', note: 'Joined as Academic Trainer for IELTS instruction' },
+  { name: 'Safa', department: 'Academic Faculty', type: 'Joiner', date: '2024-01-15', note: 'Joined as Faculty Trainer' },
+  { name: 'Al Hannan', department: 'Student Counseling & Admissions', type: 'Joiner', date: '2023-09-01', note: 'Joined as Lead Admissions Counselor' },
+  { name: 'Zainab Fatima', department: 'PTE Training Faculty', type: 'Joiner', date: '2023-08-15', note: 'Joined as Senior PTE Master Trainer' },
+  { name: 'Habiba Sultana', department: 'Academic Faculty & Counseling', type: 'Joiner', date: '2023-04-10', note: 'Joined as Senior Counselor & Head Trainer' },
+  { name: 'Sabita', department: 'Campus Operations', type: 'Joiner', date: '2023-01-10', note: 'Joined Campus Operations' },
 ];
+
+// Executive Dashboard Metrics
+export const initialDashboardMetrics = {
+  presentToday: 6,
+  onLeave: 0,
+  absent: 0,
+  openPositions: 4,
+  recentActivities: [
+    { id: 'ACT-01', type: 'attendance', text: 'Biometric punches synchronized for Banjara Hills & Mehdipatnam terminals', time: '10 mins ago' },
+    { id: 'ACT-02', type: 'payroll', text: 'Dynamic 30-day salary cycle initialized for active faculty', time: '1 hour ago' },
+    { id: 'ACT-03', type: 'recruitment', text: '4 prospective candidates in ATS recruitment evaluation stage', time: '3 hours ago' },
+    { id: 'ACT-04', type: 'hardware', text: 'All 7 institute assets accounted for with active faculty', time: '1 day ago' },
+  ],
+  upcomingEvents: [
+    { id: 'EV-01', title: 'Monthly Academic Review', date: '2026-09-13', type: 'meeting' },
+    { id: 'EV-02', title: 'IELTS Speaking Evaluator Demo Interview', date: '2026-09-10', type: 'interview' },
+    { id: 'EV-03', title: 'Al Hannan Custom Salary Day (18th)', date: '2026-09-18', type: 'payroll' },
+  ],
+};
 

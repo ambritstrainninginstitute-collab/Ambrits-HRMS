@@ -116,7 +116,7 @@ export default function ShiftManagement({ employees = [] }) {
     setSwaps((prev) =>
       prev.map((s) =>
         s.id === id
-          ? { ...s, status: decision, decidedBy: 'Dr. Farooq Ahmed' }
+          ? { ...s, status: decision, decidedBy: 'Ambrits Academic Director' }
           : s,
       ),
     );

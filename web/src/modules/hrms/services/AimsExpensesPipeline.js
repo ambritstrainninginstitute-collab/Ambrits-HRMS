@@ -13,41 +13,41 @@ import { getAimsDb, isAimsConfigured, ensureAimsAuth } from './AimsAdapter';
 const MOCK_AIMS_SALARY_EXPENSES = [
   {
     id: 'aims-exp-01',
-    title: 'Faculty Salary - Habiba Sultana (August 2026)',
+    title: 'Faculty Salary - Habiba Sultana (Current 30-Day Cycle)',
     category: 'Salaries',
-    amount: 52000,
-    employeeId: 'AMB-01',
+    amount: 72000,
+    employeeId: 'AMB-001',
     employeeName: 'Habiba Sultana',
-    department: 'IELTS Academic Faculty',
+    department: 'Academic Faculty & Counseling',
     paymentMode: 'Bank',
     status: 'Pending_HRMS_Verification',
-    expenseDate: '2026-08-01',
+    expenseDate: '2026-08-10',
     description: 'AIMS Base Budgeted Faculty Payout',
   },
   {
     id: 'aims-exp-02',
-    title: 'Faculty Salary - Mohammed Sameer (August 2026)',
+    title: 'Faculty Salary - Al Hannan (Current 30-Day Cycle)',
     category: 'Salaries',
     amount: 45000,
-    employeeId: 'AMB-02',
-    employeeName: 'Mohammed Sameer',
-    department: 'PTE Training Faculty',
+    employeeId: 'AMB-002',
+    employeeName: 'Al Hannan',
+    department: 'Student Counseling & Admissions',
     paymentMode: 'Bank',
     status: 'Pending_HRMS_Verification',
-    expenseDate: '2026-08-01',
+    expenseDate: '2026-08-18',
     description: 'AIMS Base Budgeted Faculty Payout',
   },
   {
     id: 'aims-exp-03',
-    title: 'Faculty Salary - Zameer Farooqui (August 2026)',
+    title: 'Faculty Salary - Safa (Current 30-Day Cycle)',
     category: 'Salaries',
     amount: 48000,
-    employeeId: 'AMB-03',
-    employeeName: 'Zameer Farooqui',
-    department: 'IELTS General Faculty',
+    employeeId: 'AMB-003',
+    employeeName: 'Safa',
+    department: 'Academic Faculty',
     paymentMode: 'Bank',
     status: 'Pending_HRMS_Verification',
-    expenseDate: '2026-08-01',
+    expenseDate: '2026-08-10',
     description: 'AIMS Base Budgeted Faculty Payout',
   },
 ];
@@ -156,16 +156,24 @@ export async function pushHrmsSalaryToAims(payrollRecord, netPay, cycle = 'Curre
     lastSyncTimestamp: new Date().toISOString(),
   };
 
-  // STRICT READ-ONLY GUARD: All database writes strictly prevented as per production protocol
-  const IS_READ_ONLY_MODE = true;
-  if (IS_READ_ONLY_MODE) {
-    console.warn(`[AimsExpensesPipeline READ-ONLY] Push to AIMS expenses simulated for: ${payrollRecord.name} (${payload.title}). Zero database mutation.`);
-    return { success: true, aimsExpenseId: `aims-simulated-${payrollRecord.employeeId}-${Date.now()}`, mode: 'read_only_simulated', payload };
+  // Stage payout into isolated hrms_expenses_outbox (Zero risk to live AIMS expenses)
+  try {
+    const { db: hrmsDb } = await import('./HrmsDataAdapter');
+    if (hrmsDb && typeof hrmsDb.queueAimsExpense === 'function') {
+      await hrmsDb.queueAimsExpense({
+        ...payload,
+        payoutId: `aims-payout-${payrollRecord.employeeId}-${(currentCycleStr || '').replace(/\s+/g, '_')}`,
+      });
+    }
+  } catch (e) {
+    console.warn('[AimsExpensesPipeline] Outbox queue notice:', e);
   }
 
-  if (!isAimsConfigured) {
-    console.info('[AimsExpensesPipeline] AIMS not configured, logged locally:', payload.title);
-    return { success: true, aimsExpenseId: `local-sync-${Date.now()}`, mode: 'local' };
+  // Safe Staging Mode: All records preserved in hrms_expenses_outbox without mutating live AIMS database directly
+  const IS_STAGING_MODE = true;
+  if (IS_STAGING_MODE) {
+    console.info(`[AimsExpensesPipeline] Staged payout in hrms_expenses_outbox for: ${payrollRecord.name} (${payload.title}). Ready for batch reconciliation.`);
+    return { success: true, aimsExpenseId: `hrms-outbox-${payrollRecord.employeeId}`, mode: 'outbox_staged', payload };
   }
 
   try {

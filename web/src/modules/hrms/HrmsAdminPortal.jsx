@@ -429,7 +429,7 @@ export default function HrmsPortal() {
       })
     );
 
-    // 2. Persist to local session overrides (strict read-only, zero database writes)
+    // 2. Persist to isolated hrms_employees collection and local session overrides
     try {
       const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
       const existing = raw ? JSON.parse(raw) : {};
@@ -441,7 +441,14 @@ export default function HrmsPortal() {
       };
       sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
     } catch (e) {
-      console.warn('Salary day override store error:', e);
+      console.warn('Salary day override store notice:', e);
+    }
+    if (typeof db.updateEmployee === 'function') {
+      db.updateEmployee(empId, {
+        salaryDay: numDay,
+        cycleCutoffDay: numDay,
+        'workSchedule.salaryDay': numDay,
+      }).catch(err => console.warn('[HRMS] Salary day db persist notice:', err?.message || err));
     }
 
     // 3. Dynamically recompute that employee's 30-day window, incentives & LOP in payroll
@@ -492,7 +499,7 @@ export default function HrmsPortal() {
   // Payroll status chain: Draft → In Review → Approved → Paid
   // (Review by HR Manager, Approval by the Principal, Payment via bank transfer).
   const REVIEWER_NAME = 'HR Manager';
-  const APPROVER_NAME = 'Dr. Farooq Ahmed (Principal)';
+  const APPROVER_NAME = 'Ambrits Academic Director';
 
   const sendForApproval = (ids) => {
     setPayroll(prev => prev.map(row => (
@@ -565,6 +572,11 @@ export default function HrmsPortal() {
   // Move candidate through ATS stages (legacy statuses power the pipeline board)
   const handleCandidateStageChange = (id, newStage) => {
     setCandidates(prev => prev.map(can => can.id === id ? { ...can, status: newStage } : can));
+    if (typeof db.updateCandidateStage === 'function') {
+      db.updateCandidateStage(id, newStage).catch(err => {
+        console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
+      });
+    }
   };
 
   return (

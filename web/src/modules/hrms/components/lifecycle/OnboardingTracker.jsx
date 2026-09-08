@@ -18,7 +18,8 @@ const stepDone = (hire, key) => {
     case 'offerLetter': return !!hire.documents.offerLetter.signed;
     case 'appointmentLetter': return !!hire.documents.appointmentLetter.signed;
     case 'cv': return !!hire.documents.cv.verified;
-    case 'cnic': return !!hire.documents.cnic.verified;
+    case 'aadhaar':
+    case 'cnic': return !!(hire.documents.aadhaar?.verified || hire.documents.cnic?.verified);
     case 'degrees': return !!hire.documents.degrees.verified;
     case 'photos': return !!hire.documents.photos.uploaded;
     case 'experienceLetter': return !!hire.documents.experienceLetter.uploaded;
@@ -49,10 +50,10 @@ export default function OnboardingTracker() {
   // ── Dashboard KPIs ──
   const kpis = useMemo(() => {
     const docItems = hires.flatMap((h) => [
-      h.documents.cv, h.documents.cnic, h.documents.degrees, h.documents.photos,
+      h.documents.cv, h.documents.aadhaar || h.documents.cnic, h.documents.degrees, h.documents.photos,
       h.documents.experienceLetter, h.documents.bankDetails, h.documents.taxInfo,
       h.documents.offerLetter, h.documents.appointmentLetter,
-    ]);
+    ].filter(Boolean));
     const uploaded = docItems.filter((d) => d.uploaded || d.sent).length;
     const verified = docItems.filter((d) => d.verified || d.signed).length;
     return {
@@ -102,8 +103,8 @@ export default function OnboardingTracker() {
         if (stepKey === 'orientation') {
           return { ...h, orientation: { ...h.orientation, scheduled: true, completed: !done } };
         }
-        // document-verification steps (cv, cnic, degrees, bankDetails, taxInfo handled above)
-        const docKey = ['cv', 'cnic', 'degrees', 'bankDetails', 'taxInfo'].includes(stepKey) ? stepKey : null;
+        // document-verification steps (cv, aadhaar, cnic, degrees, bankDetails, taxInfo handled above)
+        const docKey = ['cv', 'aadhaar', 'cnic', 'degrees', 'bankDetails', 'taxInfo'].includes(stepKey) ? stepKey : null;
         if (docKey) {
           return { ...h, documents: { ...h.documents, [docKey]: { ...h.documents[docKey], uploaded: true, verified: !done } } };
         }
@@ -339,10 +340,10 @@ export default function OnboardingTracker() {
                       <div className="hrms-ob-docs">
                         {[
                           ['offerLetter', 'Offer Letter'], ['appointmentLetter', 'Appointment Letter'],
-                          ['cv', 'CV / Resume'], ['cnic', 'CNIC / ID'], ['degrees', 'Degrees'],
+                          ['cv', 'CV / Resume'], ['aadhaar', 'Aadhaar / Govt ID'], ['degrees', 'Degrees'],
                           ['photos', 'Photos'], ['experienceLetter', 'Experience Letter'],
                         ].map(([key, label]) => {
-                          const d = h.documents[key];
+                          const d = h.documents[key] || (key === 'aadhaar' ? h.documents.cnic : null) || {};
                           return (
                             <div key={key} className="hrms-ob-doc-row">
                               <HrmsIcon name="fileText" size={14} />

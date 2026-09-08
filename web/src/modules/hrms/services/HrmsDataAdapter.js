@@ -23,12 +23,6 @@ export const getDataSourceMode = () => {
   return window.localStorage.getItem('HRMS_DATA_SOURCE') || 'firestore';
 };
 
-// ── STRICT READ-ONLY GUARD — All write methods blocked during testing ──
-const _blocked = (method) => {
-  console.warn(`[HRMS READ-ONLY] '${method}' is blocked. HRMS is in read-only mode — no writes to production data during testing.`);
-  return Promise.resolve(null);
-};
-
 export const db = {
   getEmployees: async () => {
     if (isFirestoreMode()) {
@@ -42,22 +36,86 @@ export const db = {
     return mockDb.getEmployees();
   },
 
-  // ponytail: strict read-only guard — all write operations intercepted with safe simulated success
-  addEmployee:         () => _blocked('addEmployee'),
-  updateEmployee:      (id, patch) => {
-    console.warn(`[HRMS READ-ONLY] updateEmployee intercepted for ${id}. Stored in UI state only.`);
-    return Promise.resolve({ success: true, id, readOnly: true, patch });
+  subscribeEmployees: (callback) => {
+    if (isFirestoreMode() && typeof firestoreDb.subscribeEmployees === 'function') {
+      return firestoreDb.subscribeEmployees(callback);
+    }
+    if (typeof mockDb.subscribeEmployees === 'function') {
+      return mockDb.subscribeEmployees(callback);
+    }
+    return () => {};
   },
-  addPayrollRecord:    () => _blocked('addPayrollRecord'),
-  updatePayrollRecord: (id, patch) => {
-    console.warn(`[HRMS READ-ONLY] updatePayrollRecord intercepted for ${id}. Stored in UI state only.`);
-    return Promise.resolve({ success: true, id, readOnly: true, patch });
+
+  // ── Safe isolated writes: targets hrms_* collections or mock memory ────────
+  addEmployee: async (employeeData) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.addEmployee(employeeData);
+    }
+    return mockDb.addEmployee(employeeData);
   },
-  addCandidate:        () => _blocked('addCandidate'),
-  updateCandidateStage: () => _blocked('updateCandidateStage'),
-  addAsset:            () => _blocked('addAsset'),
-  updateAsset:         () => _blocked('updateAsset'),
-  saveSettings:        () => _blocked('saveSettings'),
+
+  updateEmployee: async (id, patch) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.updateEmployee(id, patch);
+    }
+    return mockDb.updateEmployee(id, patch);
+  },
+
+  addPayrollRecord: async (record) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.addPayrollRecord(record);
+    }
+    return mockDb.addPayrollRecord(record);
+  },
+
+  updatePayrollRecord: async (id, patch) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.updatePayrollRecord(id, patch);
+    }
+    return mockDb.updatePayrollRecord(id, patch);
+  },
+
+  addCandidate: async (candidateData) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.addCandidate(candidateData);
+    }
+    return mockDb.addCandidate(candidateData);
+  },
+
+  updateCandidateStage: async (id, stage) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.updateCandidateStage(id, stage);
+    }
+    return mockDb.updateCandidateStage(id, stage);
+  },
+
+  addAsset: async (assetData) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.addAsset(assetData);
+    }
+    return mockDb.addAsset(assetData);
+  },
+
+  updateAsset: async (id, patch) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.updateAsset(id, patch);
+    }
+    return mockDb.updateAsset(id, patch);
+  },
+
+  saveSettings: async (rules) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.saveSettings(rules);
+    }
+    return mockDb.saveSettings ? mockDb.saveSettings(rules) : Promise.resolve();
+  },
+
+  queueAimsExpense: async (payout) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.queueAimsExpense(payout);
+    }
+    return Promise.resolve({ success: true, mode: 'mock' });
+  },
 
   getPayrollRecords: async (cycle) => {
     if (isFirestoreMode()) {

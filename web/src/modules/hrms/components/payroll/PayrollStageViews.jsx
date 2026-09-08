@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const REVIEWER = 'HR Manager';
-const APPROVER = 'Dr. Farooq Ahmed (Principal)';
+const APPROVER = 'Ambrits Academic Director';
 
 const initials = (name = '') =>
   (name || '').split(' ').filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || 'EM';

@@ -147,7 +147,7 @@ export default function LeaveManagement({ employees = initialEmployees }) {
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
-          ? { ...r, status, approver: status === 'Approved' ? 'Dr. Farooq Ahmed' : r.approver }
+          ? { ...r, status, approver: status === 'Approved' ? 'Ambrits Academic Director' : r.approver }
           : r,
       ),
     );

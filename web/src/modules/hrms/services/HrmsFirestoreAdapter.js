@@ -10,8 +10,19 @@ import {
 import AttendanceService from '../../../services/AttendanceService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary } from './AimsAdapter';
+import { initialEmployees as fallbackEmployees } from '../mockData';
 
 const fs = firestore;
+
+// ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
+export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses'];
+
+export function assertSafeWriteTarget(collectionName) {
+  const normalized = (collectionName || '').toLowerCase().trim();
+  if (FORBIDDEN_WRITE_COLLECTIONS.includes(normalized) || normalized.startsWith('attendance/')) {
+    throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is strictly protected. Client production data cannot be written directly. Direct all writes to 'hrms_*' namespaces.`);
+  }
+}
 
 // ── Isolated HRMS Collection paths ─────────────────────────────────────────
 const C = {
@@ -20,7 +31,24 @@ const C = {
   candidates: 'hrms_candidates',
   assets:     'hrms_assets',
   settings:   'hrms_settings',
+  auditLogs:  'hrms_audit_logs',
+  outbox:     'hrms_expenses_outbox',
 };
+
+async function logAudit(action, actor = 'admin', entity, entityId, diff = {}) {
+  try {
+    await addDoc(collection(fs, C.auditLogs), {
+      action,
+      actor,
+      entity,
+      entityId,
+      diff,
+      timestamp: serverTimestamp(),
+    });
+  } catch (e) {
+    console.warn('[HrmsFirestoreAdapter] Audit log notice:', e?.message || e);
+  }
+}
 
 // ── Employees (Live Read-Only Tap from 'users' + Isolated Overrides) ─────────
 async function getEmployees() {
@@ -124,6 +152,9 @@ async function getEmployees() {
   });
 
   formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  if (formatted.length === 0 && Array.isArray(fallbackEmployees) && fallbackEmployees.length > 0) {
+    return fallbackEmployees;
+  }
   try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
   return formatted;
 }
@@ -206,6 +237,10 @@ function subscribeEmployees(callback) {
       });
 
       formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      if (formatted.length === 0 && Array.isArray(fallbackEmployees) && fallbackEmployees.length > 0) {
+        callback(fallbackEmployees);
+        return;
+      }
       try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
       callback(formatted);
     });
@@ -215,20 +250,43 @@ function subscribeEmployees(callback) {
   }
 }
 
-// ── STRICT READ-ONLY GUARDS: Zero mutations to production Firestore ────────
+// ── MAANG-GRADE ISOLATED WRITES: Strict writes ONLY to hrms_* collections ────
 async function addEmployee(employeeData) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] addEmployee blocked during testing.');
-  return { id: `emp-${Date.now()}`, ...employeeData, readOnly: true };
+  assertSafeWriteTarget(C.employees);
+  const empId = employeeData.employeeId || `emp-${Date.now()}`;
+  const docRef = doc(fs, C.employees, empId);
+  const payload = {
+    ...employeeData,
+    employeeId: empId,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(docRef, payload, { merge: true });
+  await logAudit('CREATE_EMPLOYEE', 'admin', C.employees, empId, payload);
+  return { id: empId, ...payload };
 }
 
 async function updateEmployee(id, patch) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateEmployee blocked during testing for id:', id);
-  return { success: true, id, readOnly: true, patch };
+  assertSafeWriteTarget(C.employees);
+  const docRef = doc(fs, C.employees, id);
+  const payload = {
+    ...patch,
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(docRef, payload, { merge: true });
+  await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, id, patch);
+  return { success: true, id, patch };
 }
 
 async function updatePayrollRecord(id, patch) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] updatePayrollRecord blocked during testing for id:', id);
-  return { success: true, id, readOnly: true, patch };
+  assertSafeWriteTarget(C.payroll);
+  const docRef = doc(fs, C.payroll, id);
+  const payload = {
+    ...patch,
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(docRef, payload, { merge: true });
+  return { success: true, id, patch };
 }
 
 // ── Payroll (Real Biometric Punches & Zero Production Mutation) ────────────
@@ -442,51 +500,111 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 }
 
 async function addPayrollRecord(record) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] addPayrollRecord blocked during testing.');
-  return { id: `pay-${Date.now()}`, ...record, readOnly: true };
+  assertSafeWriteTarget(C.payroll);
+  const recId = record.id || `pay-${Date.now()}`;
+  const docRef = doc(fs, C.payroll, recId);
+  const payload = {
+    ...record,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  await setDoc(docRef, payload, { merge: true });
+  return { id: recId, ...payload };
 }
 
-// ── Candidates ────────────────────────────────────────────────────────────
+// ── Candidates (Isolated in hrms_candidates) ───────────────────────────────
 async function getCandidates() {
-  const snap = await getDocs(collection(fs, C.candidates));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  try {
+    const snap = await getDocs(collection(fs, C.candidates));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getCandidates query notice:', err?.message || err);
+  }
+  return [];
 }
 
 async function addCandidate(candidateData) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] addCandidate blocked during testing.');
-  return { id: `cand-${Date.now()}`, ...candidateData };
+  assertSafeWriteTarget(C.candidates);
+  const docRef = await addDoc(collection(fs, C.candidates), {
+    ...candidateData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_CANDIDATE', 'admin', C.candidates, docRef.id, candidateData);
+  return { id: docRef.id, ...candidateData };
 }
 
 async function updateCandidateStage(id, stage) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateCandidateStage blocked during testing for id:', id);
-  return Promise.resolve();
+  assertSafeWriteTarget(C.candidates);
+  const docRef = doc(fs, C.candidates, id);
+  await setDoc(docRef, { status: stage, stage, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_CANDIDATE_STAGE', 'admin', C.candidates, id, { stage });
+  return { success: true, id, stage };
 }
 
-// ── Assets ────────────────────────────────────────────────────────────────
+// ── Assets (Isolated in hrms_assets) ───────────────────────────────────────
 async function getAssets() {
-  const snap = await getDocs(collection(fs, C.assets));
-  return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  try {
+    const snap = await getDocs(collection(fs, C.assets));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getAssets query notice:', err?.message || err);
+  }
+  return [];
 }
 
 async function addAsset(assetData) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] addAsset blocked during testing.');
-  return { id: `asset-${Date.now()}`, ...assetData };
+  assertSafeWriteTarget(C.assets);
+  const docRef = await addDoc(collection(fs, C.assets), {
+    ...assetData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_ASSET', 'admin', C.assets, docRef.id, assetData);
+  return { id: docRef.id, ...assetData };
 }
 
 async function updateAsset(id, patch) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateAsset blocked during testing for id:', id);
-  return Promise.resolve();
+  assertSafeWriteTarget(C.assets);
+  const docRef = doc(fs, C.assets, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_ASSET', 'admin', C.assets, id, patch);
+  return { success: true, id, patch };
 }
 
-// ── Dynamic Rules / Settings ───────────────────────────────────────────────
+// ── Dynamic Rules / Settings (hrms_settings) ───────────────────────────────
 async function getSettings() {
-  const snap = await getDoc(doc(fs, C.settings, 'rules'));
-  return snap.exists() ? snap.data() : null;
+  try {
+    const snap = await getDoc(doc(fs, C.settings, 'rules'));
+    return snap.exists() ? snap.data() : null;
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getSettings notice:', err?.message || err);
+    return null;
+  }
 }
 
 async function saveSettings(rules) {
-  console.warn('[HrmsFirestoreAdapter READ-ONLY] saveSettings blocked during testing.');
-  return Promise.resolve();
+  assertSafeWriteTarget(C.settings);
+  await setDoc(doc(fs, C.settings, 'rules'), { ...rules, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('SAVE_SETTINGS', 'admin', C.settings, 'rules', rules);
+  return { success: true, rules };
+}
+
+// ── AIMS Payout Outbox Staging Queue (Zero mutation to live AIMS) ──────────
+async function queueAimsExpense(payout) {
+  assertSafeWriteTarget(C.outbox);
+  const outboxId = payout.payoutId || `payout-${Date.now()}`;
+  await setDoc(doc(fs, C.outbox, outboxId), {
+    ...payout,
+    synced: false,
+    createdAt: serverTimestamp(),
+  }, { merge: true });
+  await logAudit('QUEUE_AIMS_EXPENSE', 'admin', C.outbox, outboxId, payout);
+  return { success: true, outboxId };
 }
 
 // ── STRICT READ-ONLY TAP: Real Biometric & Web Attendance ──────────────────
@@ -593,4 +711,5 @@ export const db = {
   getLiveAttendance,
   getLiveLeaves,
   getLiveShiftSettings,
+  queueAimsExpense,
 };

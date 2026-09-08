@@ -21,7 +21,7 @@ export default function RecruitmentModule({ onStageChange }) {
   const [activeJd, setActiveJd] = useState(null);
   const [interviews, setInterviews] = useState(initialInterviews);
   const [scheduleForm, setScheduleForm] = useState({
-    candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: 'Dr. Farooq Ahmed',
+    candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: 'Habiba Sultana',
   });
 
   const scheduled = useMemo(() => {

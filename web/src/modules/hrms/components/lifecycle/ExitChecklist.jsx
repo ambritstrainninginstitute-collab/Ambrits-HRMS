@@ -11,9 +11,9 @@ const CLEARANCE_ITEMS = [
   'Accounts: Full & Final Salary Settlement (₹)',
 ];
 
-// Standalone fallback (mirrors mockData Zameer Ahmed) when no employee prop is passed.
+// Standalone fallback when no employee prop is passed.
 const DEFAULT_EMPLOYEE = {
-  name: 'Zameer Ahmed',
+  name: 'Ambrits Staff Member',
   noticeStartDate: '2026-08-15',
   expectedExitDate: '2026-10-15',
 };

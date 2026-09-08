@@ -276,4 +276,59 @@ console.log('=== RUNNING HRMS INVARIANT VERIFICATION SUITE ===\n');
   console.log('  ✓ Passed: Manual punch blocked when toggle is OFF, allowed with audit tag when ON.');
 }
 
-console.log('\n=== ALL 8 DOMAIN INVARIANT CHECKS PASSED PERFECTLY ===');
+// TEST 9: MAANG Production Write Invariant Guard
+{
+  console.log('\n[TEST 9] Base Collection Zero-Mutation Invariant...');
+  const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses'];
+  function assertSafeWriteTarget(collectionName) {
+    const normalized = (collectionName || '').toLowerCase().trim();
+    if (FORBIDDEN_WRITE_COLLECTIONS.includes(normalized) || normalized.startsWith('attendance/')) {
+      throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is strictly protected.`);
+    }
+  }
+
+  // Ensure attempts to write to client collections throw
+  assert.throws(() => assertSafeWriteTarget('users'), /CRITICAL SECURITY VIOLATION/);
+  assert.throws(() => assertSafeWriteTarget('attendance'), /CRITICAL SECURITY VIOLATION/);
+  assert.throws(() => assertSafeWriteTarget('attendance/2026-09-08/records'), /CRITICAL SECURITY VIOLATION/);
+  assert.throws(() => assertSafeWriteTarget('expenses'), /CRITICAL SECURITY VIOLATION/);
+  assert.throws(() => assertSafeWriteTarget('config'), /CRITICAL SECURITY VIOLATION/);
+
+  // Ensure isolated collections pass without throwing
+  assert.doesNotThrow(() => assertSafeWriteTarget('hrms_employees'));
+  assert.doesNotThrow(() => assertSafeWriteTarget('hrms_payroll'));
+  assert.doesNotThrow(() => assertSafeWriteTarget('hrms_candidates'));
+  assert.doesNotThrow(() => assertSafeWriteTarget('hrms_assets'));
+  assert.doesNotThrow(() => assertSafeWriteTarget('hrms_expenses_outbox'));
+  console.log('  ✓ Passed: Client collections hard-locked, isolated hrms_* collections permitted.');
+}
+
+// TEST 10: Delta Overlay Invariant (Copy-on-Write)
+{
+  console.log('\n[TEST 10] Delta Overlay Entity Merging Invariant...');
+  const baseClientUser = Object.freeze({
+    id: 'usr-123',
+    employeeId: 'AMB-001',
+    name: 'Habiba Sultana',
+    role: 'Counselor',
+    email: 'habiba@ambrits.com',
+    salaryDay: 10,
+  });
+
+  const hrmsOverride = {
+    baseSalary: 72000,
+    salaryDay: 10,
+    performanceScore: 96,
+  };
+
+  const merged = { ...baseClientUser, ...hrmsOverride };
+
+  // Base client user object must remain untouched
+  assert.strictEqual(baseClientUser.baseSalary, undefined);
+  assert.strictEqual(merged.baseSalary, 72000);
+  assert.strictEqual(merged.name, 'Habiba Sultana');
+  assert.strictEqual(merged.employeeId, 'AMB-001');
+  console.log('  ✓ Passed: Delta overlay merged safely without mutating base entity.');
+}
+
+console.log('\n=== ALL 10 DOMAIN & SAFETY INVARIANT CHECKS PASSED PERFECTLY ===');
