@@ -571,7 +571,43 @@ export default function HrmsPortal() {
 
   // Move candidate through ATS stages (legacy statuses power the pipeline board)
   const handleCandidateStageChange = (id, newStage) => {
-    setCandidates(prev => prev.map(can => can.id === id ? { ...can, status: newStage } : can));
+    setCandidates(prev => {
+      const candidate = prev.find(c => c.id === id);
+      if (candidate && (newStage === 'Hired' || newStage === 'Joined')) {
+        // Business rule: Auto-convert hired candidate to employee in Probation
+        setEmployees(existing => {
+          const alreadyExists = existing.some(e => e.name?.toLowerCase().trim() === candidate.name?.toLowerCase().trim());
+          if (alreadyExists) return existing;
+          const existingNumbers = existing
+            .map(e => parseInt((e.employeeId || '').replace(/\D/g, ''), 10))
+            .filter(n => !isNaN(n));
+          const nextNum = existingNumbers.length > 0 ? Math.max(...existingNumbers) + 1 : 1;
+          const employeeId = `AMB-${String(nextNum).padStart(3, '0')}`;
+          const newEmp = {
+            id: `emp-${Date.now()}`,
+            employeeId,
+            name: candidate.name,
+            role: candidate.position || 'Faculty Trainer',
+            department: candidate.department || 'Academic Faculty & Counseling',
+            email: candidate.email || `${candidate.name.toLowerCase().replace(/\s+/g, '')}@ambrits.com`,
+            phone: candidate.phone || '+91 93919 93919',
+            joiningDate: new Date().toISOString().split('T')[0],
+            baseSalary: Number(candidate.expectedSalary) || 40000,
+            status: 'Probation',
+            leaveBalance: { casual: 6, sick: 6, unpaid: 0 },
+            assignedAssets: [],
+            performanceScore: 100,
+            workLocation: 'Main Campus — Hyderabad',
+          };
+          if (typeof db.addEmployee === 'function') {
+            db.addEmployee(newEmp).catch(err => console.warn('[HRMS] Add employee from candidate error:', err));
+          }
+          return [newEmp, ...existing];
+        });
+      }
+      return prev.map(can => can.id === id ? { ...can, status: newStage } : can);
+    });
+
     if (typeof db.updateCandidateStage === 'function') {
       db.updateCandidateStage(id, newStage).catch(err => {
         console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
@@ -725,12 +761,11 @@ export default function HrmsPortal() {
               </div>
 
               <button
-                disabled
-                style={{ opacity: 0.6, cursor: 'not-allowed' }}
-                title="Biometric toggle is locked in read-only testing mode"
+                onClick={handleToggleEmergencyPunch}
                 className={`hrms-toggle-btn ${settings.allowManualWebPunch ? 'btn-danger' : 'btn-primary'}`}
+                title="Toggle manual web clock-in during biometric device outages"
               >
-                {settings.allowManualWebPunch ? 'Emergency Web Mode Active (Locked)' : 'Hardware Attendance Mode (Locked)'}
+                {settings.allowManualWebPunch ? 'Switch to Hardware Attendance' : 'Enable Emergency Web Mode'}
               </button>
             </div>
 

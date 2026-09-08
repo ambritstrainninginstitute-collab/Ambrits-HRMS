@@ -284,8 +284,8 @@ export default function ShiftManagement({ employees = [] }) {
               </div>
               {s.status === 'Pending' ? (
                 <div className="hrms-swap-actions">
-                  <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Approvals locked in read-only testing mode">Approve (Locked)</button>
-                  <button type="button" className="hrms-btn-sm btn-undo" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Rejections locked in read-only testing mode">Reject (Locked)</button>
+                  <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleSwapDecision(s.id, 'Approved')}>Approve</button>
+                  <button type="button" className="hrms-btn-sm btn-undo" onClick={() => handleSwapDecision(s.id, 'Rejected')}>Reject</button>
                 </div>
               ) : (
                 <span className={`hrms-badge ${s.status === 'Approved' ? 'badge-paid' : 'badge-danger'}`}>

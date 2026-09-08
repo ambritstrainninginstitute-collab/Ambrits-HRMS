@@ -215,11 +215,21 @@ export default function RecruitmentModule({ onStageChange }) {
                   <td>
                     {i.status === 'Scheduled' ? (
                       <div className="hrms-btn-group">
-                        <button type="button" className="hrms-btn-sm btn-pay" disabled={true} title="Read-Only Testing Safeguard: Interview actions locked during testing" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                          🔒 Pass
+                        <button
+                          type="button"
+                          className="hrms-btn-sm btn-pay"
+                          onClick={() => recordFeedback(i.id, 5, 'Passed round — Recommended')}
+                          title="Record interview pass"
+                        >
+                          ✓ Pass
                         </button>
-                        <button type="button" className="hrms-btn-sm btn-undo" disabled={true} title="Read-Only Testing Safeguard: Interview actions locked during testing" style={{ opacity: 0.6, cursor: 'not-allowed' }}>
-                          🔒 Fail
+                        <button
+                          type="button"
+                          className="hrms-btn-sm btn-undo"
+                          onClick={() => recordFeedback(i.id, 2, 'Failed round')}
+                          title="Record interview fail"
+                        >
+                          ✕ Fail
                         </button>
                       </div>
                     ) : (
@@ -231,25 +241,25 @@ export default function RecruitmentModule({ onStageChange }) {
             </tbody>
           </table>
         </div>
-        <form className="hrms-apply-form hrms-mt" onSubmit={(e) => e.preventDefault()}>
-          <select className="hrms-stage-select" value={scheduleForm.candidateId} disabled={true}
+        <form className="hrms-apply-form hrms-mt" onSubmit={addInterview}>
+          <select className="hrms-stage-select" value={scheduleForm.candidateId}
             onChange={(e) => setScheduleForm({ ...scheduleForm, candidateId: e.target.value })}>
             <option value="">Candidate…</option>
             {initialCandidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-          <select className="hrms-stage-select" value={scheduleForm.round} disabled={true}
+          <select className="hrms-stage-select" value={scheduleForm.round}
             onChange={(e) => setScheduleForm({ ...scheduleForm, round: e.target.value })}>
             {['Round 1 — Screening Call', 'Round 1 — Teaching Demo', 'Round 2 — Panel', 'Final — Director'].map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
-          <input type="date" className="hrms-cell-input" value={scheduleForm.date} disabled={true}
+          <input type="date" className="hrms-cell-input" value={scheduleForm.date}
             onChange={(e) => setScheduleForm({ ...scheduleForm, date: e.target.value })} />
-          <input type="time" className="hrms-cell-input" value={scheduleForm.time} disabled={true}
+          <input type="time" className="hrms-cell-input" value={scheduleForm.time}
             onChange={(e) => setScheduleForm({ ...scheduleForm, time: e.target.value })} />
-          <select className="hrms-stage-select" value={scheduleForm.mode} disabled={true}
+          <select className="hrms-stage-select" value={scheduleForm.mode}
             onChange={(e) => setScheduleForm({ ...scheduleForm, mode: e.target.value })}>
             {['On-site', 'Video Call', 'Phone'].map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <button type="button" disabled={true} title="Read-Only Testing Safeguard" className="hrms-btn-sm btn-pay hrms-submit-btn" style={{ opacity: 0.6, cursor: 'not-allowed' }}>🔒 Schedule (Read-Only)</button>
+          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Schedule Interview</button>
         </form>
       </div>
 

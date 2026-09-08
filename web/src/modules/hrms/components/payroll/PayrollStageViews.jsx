@@ -43,11 +43,11 @@ export function PayrollReviewView({
           <button
             type="button"
             className="hrms-btn-sm btn-pay"
-            disabled
-            style={{ opacity: 0.6, cursor: 'not-allowed' }}
-            title="Payroll workflow is locked in read-only testing mode"
+            disabled={selCount === 0}
+            onClick={() => onSend(selection)}
+            title={selCount === 0 ? 'Select employees to send for approval' : 'Send selected for approval'}
           >
-            <HrmsIcon name="trendUp" size={13} /> Send for Approval (Locked)
+            <HrmsIcon name="trendUp" size={13} /> Send for Approval ({selCount})
           </button>
         </div>
         <div className="hrms-table-container">
@@ -312,8 +312,13 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                     </td>
                     <td><strong>{inr(netOf(row))}</strong></td>
                     <td>
-                      <button type="button" className="hrms-btn-sm btn-pay" disabled style={{ opacity: 0.6, cursor: 'not-allowed' }} title="Salary transfers locked in read-only testing mode">
-                        <HrmsIcon name="trendUp" size={13} /> Mark as Paid (Locked)
+                      <button
+                        type="button"
+                        className="hrms-btn-sm btn-pay"
+                        onClick={() => onMarkPaid(row.id)}
+                        title="Mark salary transfer as paid and log transaction ID"
+                      >
+                        <HrmsIcon name="trendUp" size={13} /> Mark as Paid
                       </button>
                     </td>
                   </tr>

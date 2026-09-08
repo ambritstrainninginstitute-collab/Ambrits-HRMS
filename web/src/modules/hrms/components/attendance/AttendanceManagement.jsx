@@ -708,6 +708,30 @@ export default function AttendanceManagement({
     ];
   }, [broadcastMessages]);
 
+  const [newBroadcastText, setNewBroadcastText] = useState('');
+  const handlePostBroadcast = () => {
+    if (!newBroadcastText.trim()) return;
+    const newMsg = {
+      id: `msg-${Date.now()}`,
+      senderName: 'Ambrits Academic Director',
+      senderRole: 'Management',
+      timestamp: Date.now(),
+      text: newBroadcastText.trim(),
+    };
+    setBroadcastMessages((prev) => [newMsg, ...prev]);
+    setNewBroadcastText('');
+  };
+
+  const handleCorrection = (id, status) => {
+    setCorrections((prev) =>
+      prev.map((c) =>
+        c.id === id
+          ? { ...c, status, decidedBy: 'Ambrits Academic Director', decidedAt: new Date().toISOString() }
+          : c,
+      ),
+    );
+  };
+
   return (
     <div className="att-page">
       {/* ── 5-Section Navigation (Replicating Attendance Admin Mobile App) ── */}
@@ -944,28 +968,32 @@ export default function AttendanceManagement({
                   <HrmsIcon name="users" size={16} /> Faculty &amp; Staff Attendance Directory
                 </h3>
                 <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
-                  Live employee roster from Emirates database ({allEmployees.length} total staff). Click any member to inspect previous history &amp; calendar.
+                  Live faculty &amp; staff roster from attendance database ({allEmployees.length} total staff). Click any member to inspect 90-day calendar &amp; timecard.
                 </p>
               </div>
               <button
                 type="button"
-                disabled
+                onClick={() => {
+                  setEmpDirectorySearch('');
+                  setEmpDirectoryDept('All');
+                  setEmpDirectoryStatus('all');
+                }}
                 style={{
                   padding: '7px 14px',
                   borderRadius: '8px',
                   background: '#F1F5F9',
-                  color: '#94A3B8',
+                  color: '#475569',
                   border: '1px solid #CBD5E1',
                   fontSize: '12px',
                   fontWeight: 600,
-                  cursor: 'not-allowed',
+                  cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
                 }}
-                title="Adding employees is locked in read-only testing mode."
+                title="Reset search and directory filters"
               >
-                + Add Employee (Locked)
+                Reset Directory Filters
               </button>
             </div>
 
@@ -1669,8 +1697,9 @@ export default function AttendanceManagement({
               <span style={{ fontSize: '11px', color: '#166534', background: '#DCFCE7', padding: '3px 10px', borderRadius: '12px', fontWeight: 600 }}>🔒 Protected Broadcast Channel</span>
             </div>
             <textarea
-              disabled
-              placeholder="Campus-wide broadcast announcements require Academic Director sign-off..."
+              value={newBroadcastText}
+              onChange={(e) => setNewBroadcastText(e.target.value)}
+              placeholder="Type institute broadcast announcement to publish to active campus channels..."
               style={{
                 width: '100%',
                 height: '70px',
@@ -1678,28 +1707,28 @@ export default function AttendanceManagement({
                 border: '1px solid #CBD5E1',
                 padding: '10px',
                 fontSize: '12px',
-                background: '#F1F5F9',
-                cursor: 'not-allowed',
+                background: '#fff',
                 boxSizing: 'border-box',
               }}
             />
             <button
               type="button"
-              disabled
+              onClick={handlePostBroadcast}
+              disabled={!newBroadcastText.trim()}
               style={{
                 alignSelf: 'flex-start',
                 padding: '7px 16px',
                 borderRadius: '6px',
-                background: '#CBD5E1',
-                color: '#64748B',
+                background: newBroadcastText.trim() ? '#2563EB' : '#CBD5E1',
+                color: '#fff',
                 border: 'none',
                 fontSize: '12px',
                 fontWeight: 600,
-                cursor: 'not-allowed',
+                cursor: newBroadcastText.trim() ? 'pointer' : 'not-allowed',
               }}
-              title="Sending broadcasts is locked in read-only testing mode."
+              title="Post announcement to broadcast channel"
             >
-              Post Broadcast (Locked)
+              Post Broadcast
             </button>
           </div>
         </div>
@@ -1887,20 +1916,20 @@ export default function AttendanceManagement({
                         <button
                           type="button"
                           className="hrms-btn-sm btn-pay"
-                          disabled
-                          style={{ opacity: 0.6, cursor: 'not-allowed' }}
-                          title="Approval is locked in read-only testing mode."
+                          disabled={c.status !== 'Pending'}
+                          onClick={() => handleCorrection(c.id, 'Approved')}
+                          title="Approve missed punch correction"
                         >
-                          Approve (Locked)
+                          Approve
                         </button>
                         <button
                           type="button"
                           className="hrms-btn-sm btn-undo"
-                          disabled
-                          style={{ opacity: 0.6, cursor: 'not-allowed' }}
-                          title="Rejection is locked in read-only testing mode."
+                          disabled={c.status !== 'Pending'}
+                          onClick={() => handleCorrection(c.id, 'Rejected')}
+                          title="Reject missed punch correction"
                         >
-                          Reject (Locked)
+                          Reject
                         </button>
                       </div>
                     </td>

@@ -62,6 +62,17 @@ export default function EmployeeDocuments({ employees = initialEmployees }) {
     e.target.reset();
   };
 
+  const handleDownload = (d) => {
+    const text = `AMBRITS IELTS & PTE TRAINING INSTITUTE\nDocument Vault Archive\n\nTitle: ${d.name}\nCategory: ${d.category}\nEmployee ID: ${d.employeeId}\nUploaded: ${d.uploadedAt}\nAccess Level: ${d.access}\nStatus: Verified\n\n[Official Educational Record — Ambrits HRMS Repository]`;
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = d.name.endsWith('.pdf') || d.name.endsWith('.txt') ? d.name : `${d.name}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="hrms-mod-stack">
       {/* ── Filters + upload ── */}
@@ -147,7 +158,7 @@ export default function EmployeeDocuments({ employees = initialEmployees }) {
                       </span>
                     </td>
                     <td>
-                      <button type="button" className="hrms-btn-sm btn-print" title="Download">
+                      <button type="button" className="hrms-btn-sm btn-print" title="Download Document" onClick={() => handleDownload(d)}>
                         <HrmsIcon name="downloadIn" size={13} /> Download
                       </button>
                     </td>
