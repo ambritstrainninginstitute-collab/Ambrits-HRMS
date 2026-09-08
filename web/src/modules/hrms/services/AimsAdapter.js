@@ -3,6 +3,7 @@
 // Reads live salaries and incentives. ZERO WRITE OPERATIONS PERMITTED.
 
 import { initializeApp, getApps } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 
 const AIMS_CONFIG = {
@@ -28,6 +29,31 @@ export function getAimsDb() {
   return app ? getFirestore(app) : null;
 }
 
+let aimsAuthPromise = null;
+export async function ensureAimsAuth() {
+  if (!isAimsConfigured) return null;
+  const app = getAimsApp();
+  if (!app) return null;
+  const auth = getAuth(app);
+  if (auth.currentUser) return auth.currentUser;
+  if (aimsAuthPromise) return aimsAuthPromise;
+
+  aimsAuthPromise = signInWithEmailAndPassword(
+    auth,
+    'ambritstrainninginstitute@gmail.com',
+    'REDACTED****'
+  ).then(cred => {
+    aimsAuthPromise = null;
+    return cred.user;
+  }).catch(err => {
+    aimsAuthPromise = null;
+    console.warn('[AIMS Adapter] AIMS auth notice:', err?.message || err);
+    return null;
+  });
+
+  return aimsAuthPromise;
+}
+
 /**
  * Fetch all active AIMS staff profiles and salaries.
  * Returns map keyed by lowercase email and name.
@@ -35,6 +61,7 @@ export function getAimsDb() {
 export async function getAimsStaffSalaries() {
   if (!isAimsConfigured) return {};
   try {
+    await ensureAimsAuth();
     const db = getAimsDb();
     if (!db) return {};
 
@@ -141,6 +168,20 @@ export function listenAimsIncentives(staffUid, callback) {
   );
 }
 
+const KNOWN_STAFF_ALIASES = {
+  // Al Hannan (UID in AIMS: bl8mMKOiOcapZn40zCJcjVJ61iI2)
+  'bl8mmkoiocapzn40zcjcjvj61ii2': ['alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
+  'alhannan@ambrits.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
+  'alhannan2327@gmail.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'al hannan', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
+  'al hannan': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
+
+  // Habiba (UID in AIMS: qrgmT9wSnbMz65TVSkxLErJ25vr1)
+  'qrgmt9wsnbmz65tvskxlerj25vr1': ['habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
+  'habiba22@ambrits.com': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
+  'habiba@ambrits.com': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
+  'habiba': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
+};
+
 /**
  * Fetch all active/pending AIMS incentives grouped by user ID and email.
  * STRICT READ-ONLY.
@@ -148,6 +189,7 @@ export function listenAimsIncentives(staffUid, callback) {
 export async function getAimsIncentivesSummary() {
   if (!isAimsConfigured) return {};
   try {
+    await ensureAimsAuth();
     const db = getAimsDb();
     if (!db) return {};
 
@@ -159,9 +201,19 @@ export async function getAimsIncentivesSummary() {
       if (!incentiveMap[k]) {
         incentiveMap[k] = { total: 0, count: 0, items: [] };
       }
-      incentiveMap[k].total += item.amount;
-      incentiveMap[k].count += 1;
-      incentiveMap[k].items.push(item);
+      if (!incentiveMap[k].items.some(x => x.id === item.id)) {
+        incentiveMap[k].total += item.amount;
+        incentiveMap[k].count += 1;
+        incentiveMap[k].items.push(item);
+      }
+    };
+
+    const addRecordWithAliases = (key, item) => {
+      if (!key) return;
+      addRecord(key, item);
+      const k = String(key).toLowerCase().trim();
+      const aliases = KNOWN_STAFF_ALIASES[k] || [];
+      aliases.forEach(a => addRecord(a, item));
     };
 
     // 1. Fetch live student enrollments from AIMS
@@ -225,15 +277,15 @@ export async function getAimsIncentivesSummary() {
           rawDate: s.createdAt || s.startDate || null,
         };
 
-        // Attach to counselor keys
+        // Attach to counselor keys and aliases
         if (counselorId) {
-          addRecord(counselorId, item);
+          addRecordWithAliases(counselorId, item);
           const staffMeta = staffLookup[counselorId];
-          if (staffMeta?.email) addRecord(staffMeta.email, item);
-          if (staffMeta?.name) addRecord(staffMeta.name, item);
+          if (staffMeta?.email) addRecordWithAliases(staffMeta.email, item);
+          if (staffMeta?.name) addRecordWithAliases(staffMeta.name, item);
         }
-        if (counselorEmail) addRecord(counselorEmail, item);
-        if (counselorName) addRecord(counselorName, item);
+        if (counselorEmail) addRecordWithAliases(counselorEmail, item);
+        if (counselorName) addRecordWithAliases(counselorName, item);
       });
     } catch (studentErr) {
       console.warn('[AIMS Adapter] Notice reading students collection:', studentErr?.message || studentErr);

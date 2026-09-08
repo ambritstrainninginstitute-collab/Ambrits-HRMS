@@ -5,7 +5,7 @@
 import {
   collection, query, where, getDocs, doc, updateDoc, addDoc, serverTimestamp
 } from 'firebase/firestore';
-import { getAimsDb, isAimsConfigured } from './AimsAdapter';
+import { getAimsDb, isAimsConfigured, ensureAimsAuth } from './AimsAdapter';
 
 /**
  * Mock baseline AIMS expense entries for offline/isolated demo
@@ -64,6 +64,7 @@ export async function fetchAimsSalaryExpenses(cycle = 'August 2026') {
   }
 
   try {
+    await ensureAimsAuth();
     const db = getAimsDb();
     const q = query(
       collection(db, 'expenses'),
@@ -161,6 +162,7 @@ export async function pushHrmsSalaryToAims(payrollRecord, netPay, cycle = 'Curre
   }
 
   try {
+    await ensureAimsAuth();
     const db = getAimsDb();
     if (!db) return { success: false, reason: 'AIMS db unavailable' };
 

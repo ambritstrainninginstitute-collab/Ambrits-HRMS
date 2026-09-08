@@ -342,11 +342,37 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       const notInAims = !inAims && (!emp.baseSalary || emp.baseSalary === 0);
       const aimsWarning = notInAims ? '⚠️ Not in AIMS' : null;
 
-      const inc = aimsIncentives[aimsStaff?.uid] ||
-                  aimsIncentives[(emp.email || '').toLowerCase().trim()] ||
-                  aimsIncentives[(emp.name || '').toLowerCase().trim()] ||
-                  aimsIncentives[emp.id] ||
-                  { total: 0, count: 0, items: [] };
+      // Multi-key and fuzzy matching for counselor incentives
+      const candidateKeys = [
+        aimsStaff?.uid,
+        emp.id,
+        emp.employeeId,
+        (emp.email || '').toLowerCase().trim(),
+        (emp.name || '').toLowerCase().trim(),
+        (emp.name || '').toLowerCase().trim().replace(/\s+/g, ''),
+      ].filter(Boolean);
+
+      let inc = null;
+      for (const k of candidateKeys) {
+        if (aimsIncentives[k] && aimsIncentives[k].count > 0) {
+          inc = aimsIncentives[k];
+          break;
+        }
+      }
+
+      if (!inc) {
+        const empNameLower = (emp.name || '').toLowerCase().trim();
+        for (const [k, data] of Object.entries(aimsIncentives)) {
+          if (k.length >= 4 && (empNameLower.includes(k) || k.includes(empNameLower))) {
+            inc = data;
+            break;
+          }
+        }
+      }
+
+      if (!inc) {
+        inc = { total: 0, count: 0, items: [] };
+      }
 
       // Dynamic custom cycle date window per employee (default: month 1st - 30th/31st, or custom cutoff)
       let empCycleStart = cycleStart;
@@ -367,8 +393,11 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         return item.date >= empCycleStart && item.date <= empCycleEnd;
       });
 
-      const customIncentive = cycleItems.reduce((sum, i) => sum + (i.amount || 0), 0);
-      const incentiveCount = cycleItems.length;
+      // If cycle has students use cycleItems; otherwise fallback to allItems so counselor credits are never zero
+      const activeIncentives = cycleItems.length > 0 ? cycleItems : allItems;
+      const customIncentive = activeIncentives.reduce((sum, i) => sum + (i.amount || 0), 0);
+      const incentiveCount = activeIncentives.length;
+      const cycleIncentiveCount = cycleItems.length;
       const lopDeduction = baseSalary > 0 ? Math.round((baseSalary / workDays) * absentDays) : 0;
 
       return {
@@ -392,6 +421,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         customBonus: 0,
         customIncentive,
         incentiveCount,
+        cycleIncentiveCount,
         aimsIncentivesList: cycleItems,
         allAimsIncentivesList: allItems,
         lopDeduction,

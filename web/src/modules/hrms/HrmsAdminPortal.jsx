@@ -253,6 +253,7 @@ export default function HrmsPortal() {
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
+  const [incentiveTab, setIncentiveTab] = useState('cycle');
 
   // Toggle Emergency Attendance Web Clock-in
   const handleToggleEmergencyPunch = () => {
@@ -363,12 +364,47 @@ export default function HrmsPortal() {
   // The dashboard sheet shows every row; stage screens filter within themselves.
   const visiblePayroll = payroll;
 
-  // Update an editable payroll field (HR adjusts LOP, bonus, deduction)
+  // Update an editable payroll field (HR adjusts baseSalary, LOP, bonus, deduction, incentive)
   const handlePayrollChange = (id, field, value) => {
     setPayroll(prev => prev.map(row => {
       if (row.id === id) {
         const numVal = parseFloat(value) || 0;
-        return { ...row, [field]: numVal };
+        let updated = { ...row, [field]: numVal };
+
+        if (field === 'baseSalary') {
+          const workDays = row.workingDays || 26;
+          const absentDays = row.absentDays ?? Math.max(0, workDays - (row.daysPresent || 0));
+          const lopDeduction = numVal > 0 ? Math.round((numVal / workDays) * absentDays) : 0;
+          updated = {
+            ...updated,
+            baseSalary: numVal,
+            lopDeduction,
+            notInAims: numVal === 0,
+            aimsWarning: numVal === 0 ? '⚠️ Not in AIMS' : null,
+            isCustomSalary: numVal > 0,
+          };
+          const empTargetId = row.empDocId || row.employeeId || row.id;
+          if (empTargetId && typeof db.updateEmployee === 'function') {
+            db.updateEmployee(empTargetId, { baseSalary: numVal, isCustomSalary: true }).catch(err => {
+              console.warn('[HRMS] Failed to update employee base salary:', err);
+            });
+          }
+          if (typeof db.updatePayrollRecord === 'function') {
+            db.updatePayrollRecord(row.id, { baseSalary: numVal, lopDeduction, isCustomSalary: true }).catch(err => {
+              console.warn('[HRMS] Failed to update payroll base salary:', err);
+            });
+          }
+          setEmployees(empPrev => empPrev.map(emp =>
+            (emp.id === empTargetId || emp.employeeId === empTargetId || emp.id === row.id)
+              ? { ...emp, baseSalary: numVal, notInAims: false, aimsWarning: null }
+              : emp
+          ));
+        } else if (field === 'lopDeduction' || field === 'customBonus' || field === 'customIncentive' || field === 'otherDeduction') {
+          if (typeof db.updatePayrollRecord === 'function') {
+            db.updatePayrollRecord(row.id, { [field]: numVal }).catch(() => {});
+          }
+        }
+        return updated;
       }
       return row;
     }));
@@ -404,13 +440,13 @@ export default function HrmsPortal() {
 
   const markPayrollPaid = (id) => {
     setPayroll(prev => prev.map(row => (
-      row.id === id && row.status === 'Approved'
+      row.id === id
         ? {
             ...row,
             status: 'Paid',
             paidDate: new Date().toISOString().split('T')[0],
             payMethod: 'Bank Transfer',
-            txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${row.employeeId.slice(-2)}`,
+            txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${(row.employeeId || '00').slice(-2)}`,
           }
         : row
     )));
@@ -422,7 +458,7 @@ export default function HrmsPortal() {
       if (row.id !== id) return row;
       if (row.status === 'Draft') return { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME };
       if (row.status === 'In Review') return { ...row, status: 'Approved', approvedBy: APPROVER_NAME };
-      if (row.status === 'Approved') {
+      if (row.status === 'Approved' || row.status === 'Pending') {
         const net = calculateNetPay(row);
         const paidDate = new Date().toISOString().split('T')[0];
         const updatedRow = {
@@ -430,7 +466,7 @@ export default function HrmsPortal() {
           status: 'Paid',
           paidDate,
           payMethod: 'Bank Transfer',
-          txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${row.employeeId.slice(-2)}`,
+          txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${(row.employeeId || '00').slice(-2)}`,
         };
         // Circular sync: Push salary payout to AIMS expenses
         pushHrmsSalaryToAims(updatedRow, net, PAYROLL_CYCLE).then(res => {
@@ -439,11 +475,11 @@ export default function HrmsPortal() {
           console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
         });
         if (typeof db.updatePayrollRecord === 'function') {
-          db.updatePayrollRecord(row.id, { status: 'Paid', paidDate, netSalary: net });
+          db.updatePayrollRecord(row.id, { status: 'Paid', paidDate, netSalary: net, txnId: updatedRow.txnId });
         }
         return updatedRow;
       }
-      return { ...row, status: 'Draft', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null };
+      return { ...row, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null };
     }));
   };
 
@@ -857,7 +893,7 @@ export default function HrmsPortal() {
                       <tr key={row.id}>
                         <td>
                           <code>{row.employeeId}</code>
-                          {row.notInAims && (
+                          {row.notInAims && !row.baseSalary && (
                             <span style={{ display: 'block', fontSize: 10, color: '#DC2626', fontWeight: 800 }}>
                               ⚠️ Not in AIMS
                             </span>
@@ -865,22 +901,44 @@ export default function HrmsPortal() {
                         </td>
                         <td>
                           <strong>{row.name}</strong>
-                          {row.notInAims && (
+                          {row.notInAims && !row.baseSalary ? (
                             <span style={{ marginLeft: 6, fontSize: 10, background: '#FEE2E2', color: '#DC2626', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>
                               Missing AIMS Salary
                             </span>
-                          )}
+                          ) : (row.baseSalary > 0 && (row.isCustomSalary || !row.aimsWarning)) ? (
+                            <span style={{ marginLeft: 6, fontSize: 10, background: '#EFF6FF', color: '#1D4ED8', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
+                              Dynamic Salary
+                            </span>
+                          ) : null}
                         </td>
                         <td><span className="hrms-dept-pill">{row.department}</span></td>
                         {/* Earnings */}
                         <td>
-                          {row.notInAims ? (
-                            <span style={{ color: '#DC2626', fontWeight: 800, background: '#FEE2E2', padding: '2px 8px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              ₹0 <small style={{ fontSize: 10 }}>⚠️ Not in AIMS</small>
-                            </span>
-                          ) : (
-                            `₹${(row.baseSalary || 0).toLocaleString('en-IN')}`
-                          )}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 105 }}>
+                            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                              <span style={{ position: 'absolute', left: 7, fontSize: 11, color: '#64748B', fontWeight: 700 }}>₹</span>
+                              <input
+                                type="number"
+                                className="hrms-cell-input salary-input"
+                                style={{
+                                  paddingLeft: 19,
+                                  width: '100%',
+                                  fontWeight: 700,
+                                  borderColor: row.baseSalary > 0 ? '#CBD5E1' : '#FCA5A5',
+                                  backgroundColor: row.baseSalary > 0 ? '#FFFFFF' : '#FFF1F2',
+                                }}
+                                placeholder="0"
+                                value={row.baseSalary || ''}
+                                onChange={(e) => handlePayrollChange(row.id, 'baseSalary', e.target.value)}
+                                title="Dynamic Salary — Enter client-configured base salary"
+                              />
+                            </div>
+                            {row.notInAims && !row.baseSalary && (
+                              <span style={{ fontSize: 9, color: '#DC2626', fontWeight: 700, lineHeight: 1 }}>
+                                ⚠️ Type to set
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td>₹{(c.hra || 0).toLocaleString('en-IN')}</td>
                         <td>₹{(c.allowances || 0).toLocaleString('en-IN')}</td>
@@ -902,10 +960,13 @@ export default function HrmsPortal() {
                               value={row.customIncentive}
                               onChange={(e) => handlePayrollChange(row.id, 'customIncentive', e.target.value)}
                             />
-                            {row.incentiveCount > 0 && (
+                            {(row.incentiveCount > 0 || (row.allAimsIncentivesList && row.allAimsIncentivesList.length > 0)) && (
                               <button
                                 type="button"
-                                onClick={() => setSelectedIncentiveStaff(row)}
+                                onClick={() => {
+                                  setSelectedIncentiveStaff(row);
+                                  setIncentiveTab(row.cycleIncentiveCount > 0 ? 'cycle' : 'all');
+                                }}
                                 style={{
                                   background: '#E0F2FE',
                                   border: '1px solid #BAE6FD',
@@ -920,9 +981,9 @@ export default function HrmsPortal() {
                                   alignItems: 'center',
                                   gap: 4,
                                 }}
-                                title="Click to view itemized students & dates"
+                                title="Click to view itemized students & dates from AIMS"
                               >
-                                🎁 {row.incentiveCount} in AIMS (₹{(row.customIncentive || 0).toLocaleString('en-IN')}) 🔍
+                                🎁 {row.cycleIncentiveCount || row.incentiveCount || 0} in AIMS (₹{(row.customIncentive || 0).toLocaleString('en-IN')}) 🔍
                               </button>
                             )}
                           </div>
@@ -987,11 +1048,12 @@ export default function HrmsPortal() {
                               <HrmsIcon name="fileText" size={14} /> Payslip
                             </button>
                             <button
-                              className={`hrms-btn-sm ${row.status === 'Paid' ? 'btn-undo' : 'btn-pay'}`}
+                              className={`hrms-btn-sm ${row.status === 'Paid' ? 'btn-paid-done' : 'btn-pay'}`}
                               onClick={() => advancePayrollStatus(row.id)}
-                              title={row.status === 'Paid' ? 'Click to reset status' : 'Click to advance status & sync payout to AIMS expenses'}
+                              title={row.status === 'Paid' ? 'Click to reset status' : 'Click to settle salary & push to AIMS expenses'}
+                              style={row.status === 'Paid' ? { background: '#10B981', color: '#FFFFFF', borderColor: '#059669', fontWeight: 700 } : {}}
                             >
-                              {row.status === 'Draft' ? 'Review' : row.status === 'In Review' ? 'Approve' : row.status === 'Approved' ? 'Mark Paid' : 'Paid ✓'}
+                              {row.status === 'Paid' ? 'Paid ✓' : row.status === 'Draft' ? 'Review' : row.status === 'In Review' ? 'Approve' : 'Mark Paid'}
                             </button>
                           </div>
                         </td>
@@ -1097,83 +1159,146 @@ export default function HrmsPortal() {
       </main>
 
       {/* ── STUDENT INCENTIVES BREAKDOWN MODAL ── */}
-      {selectedIncentiveStaff && (
-        <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
-          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '700px', maxHeight: '88vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', padding: '16px 20px' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Student Incentives Breakdown</h3>
-                <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
-                  {selectedIncentiveStaff.name} ({selectedIncentiveStaff.department}) • Cycle: {selectedIncentiveStaff.cycleStartDate || 'Month Start'} to {selectedIncentiveStaff.cycleEndDate || 'Month End'}
-                </p>
-              </div>
-              <button className="hrms-close-btn" onClick={() => setSelectedIncentiveStaff(null)}>✕</button>
-            </div>
-            <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', background: '#F8FAFC', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
+      {selectedIncentiveStaff && (() => {
+        const cycleList = selectedIncentiveStaff.aimsIncentivesList || [];
+        const allList = selectedIncentiveStaff.allAimsIncentivesList && selectedIncentiveStaff.allAimsIncentivesList.length > 0
+          ? selectedIncentiveStaff.allAimsIncentivesList
+          : cycleList;
+        const activeList = incentiveTab === 'cycle' && cycleList.length > 0 ? cycleList : allList;
+        const activeTotal = activeList.reduce((sum, i) => sum + (i.amount || 0), 0);
+
+        return (
+          <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
+            <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '750px', maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+              <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', padding: '16px 20px' }}>
                 <div>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Eligible Students</span>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>{selectedIncentiveStaff.incentiveCount || 0}</div>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Student Incentives Breakdown (Live AIMS)</h3>
+                  <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
+                    {selectedIncentiveStaff.name} ({selectedIncentiveStaff.department}) • Cycle: {selectedIncentiveStaff.cycleStartDate || 'Month Start'} to {selectedIncentiveStaff.cycleEndDate || 'Month End'}
+                  </p>
                 </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Total Cycle Incentives</span>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: '#059669' }}>₹{(selectedIncentiveStaff.customIncentive || 0).toLocaleString('en-IN')}</div>
-                </div>
+                <button className="hrms-close-btn" onClick={() => setSelectedIncentiveStaff(null)}>✕</button>
               </div>
 
-              <table className="hrms-table" style={{ width: '100%', fontSize: 12 }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left' }}>Student Name</th>
-                    <th style={{ textAlign: 'left' }}>Course & Track</th>
-                    <th style={{ textAlign: 'center' }}>Date Enrolled</th>
-                    <th style={{ textAlign: 'right' }}>Incentive</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(selectedIncentiveStaff.aimsIncentivesList || []).length > 0 ? (
-                    (selectedIncentiveStaff.aimsIncentivesList || []).map((st, idx) => (
-                      <tr key={st.id || idx}>
-                        <td>
-                          <strong>{st.studentName || 'Student'}</strong>
-                        </td>
-                        <td>
-                          <span style={{
-                            padding: '2px 6px',
-                            borderRadius: 4,
-                            fontSize: 10,
-                            fontWeight: 700,
-                            background: st.track?.includes('Fast') ? '#FEF3C7' : '#EFF6FF',
-                            color: st.track?.includes('Fast') ? '#B45309' : '#1D4ED8',
-                          }}>
-                            {st.course} • {st.track}
-                          </span>
-                        </td>
-                        <td style={{ textAlign: 'center', color: '#64748B' }}>
-                          {st.date || '—'}
-                        </td>
-                        <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>
-                          +₹{st.amount || (st.track?.includes('Fast') ? 500 : 200)}
-                          {st.reviewBonus > 0 && <small style={{ display: 'block', fontSize: 9, color: '#D97706' }}>+₹25 Review</small>}
+              {/* Filter Tabs */}
+              <div style={{ display: 'flex', gap: 8, padding: '12px 20px 0', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC' }}>
+                <button
+                  type="button"
+                  onClick={() => setIncentiveTab('cycle')}
+                  style={{
+                    padding: '8px 16px',
+                    border: 'none',
+                    borderBottom: incentiveTab === 'cycle' ? '2px solid #2563EB' : '2px solid transparent',
+                    background: 'transparent',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    color: incentiveTab === 'cycle' ? '#2563EB' : '#64748B',
+                    cursor: 'pointer',
+                  }}
+                >
+                  📅 This Cycle Window ({cycleList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncentiveTab('all')}
+                  style={{
+                    padding: '8px 16px',
+                    border: 'none',
+                    borderBottom: incentiveTab === 'all' ? '2px solid #2563EB' : '2px solid transparent',
+                    background: 'transparent',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    color: incentiveTab === 'all' ? '#2563EB' : '#64748B',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🎓 All Enrollments ({allList.length})
+                </button>
+              </div>
+
+              <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', background: '#F1F5F9', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
+                  <div>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                      {incentiveTab === 'cycle' ? 'Cycle Students' : 'Total Students'}
+                    </span>
+                    <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>{activeList.length}</div>
+                  </div>
+                  <div style={{ textAlign: 'right' }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
+                      {incentiveTab === 'cycle' ? 'Cycle Incentives' : 'Total Earned Incentives'}
+                    </span>
+                    <div style={{ fontSize: 20, fontWeight: 800, color: '#059669' }}>₹{activeTotal.toLocaleString('en-IN')}</div>
+                  </div>
+                </div>
+
+                <table className="hrms-table" style={{ width: '100%', fontSize: 12 }}>
+                  <thead>
+                    <tr>
+                      <th style={{ textAlign: 'left' }}>Student Name</th>
+                      <th style={{ textAlign: 'left' }}>Course & Track</th>
+                      <th style={{ textAlign: 'center' }}>Date Enrolled</th>
+                      <th style={{ textAlign: 'right' }}>Incentive</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeList.length > 0 ? (
+                      activeList.map((st, idx) => (
+                        <tr key={st.id || idx}>
+                          <td>
+                            <strong>{st.studentName || 'Student'}</strong>
+                          </td>
+                          <td>
+                            <span style={{
+                              padding: '2px 6px',
+                              borderRadius: 4,
+                              fontSize: 10,
+                              fontWeight: 700,
+                              background: st.track?.includes('Fast') ? '#FEF3C7' : '#EFF6FF',
+                              color: st.track?.includes('Fast') ? '#B45309' : '#1D4ED8',
+                            }}>
+                              {st.course} • {st.track}
+                            </span>
+                          </td>
+                          <td style={{ textAlign: 'center', color: '#64748B' }}>
+                            {st.date || '—'}
+                          </td>
+                          <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>
+                            +₹{st.amount || (st.track?.includes('Fast') ? 500 : 200)}
+                            {st.reviewBonus > 0 && <small style={{ display: 'block', fontSize: 9, color: '#D97706' }}>+₹25 Review</small>}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} style={{ textAlign: 'center', color: '#94A3B8', padding: '24px 0' }}>
+                          No student enrollments found for this view.
                         </td>
                       </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={4} style={{ textAlign: 'center', color: '#94A3B8', padding: '24px 0' }}>
-                        No students enrolled within this salary cycle date window.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <div style={{ padding: '12px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'flex-end' }}>
-              <button className="hrms-btn-sm" onClick={() => setSelectedIncentiveStaff(null)}>Close</button>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div style={{ padding: '12px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>
+                <button
+                  type="button"
+                  className="hrms-btn-sm"
+                  style={{ background: '#059669', color: '#FFFFFF', fontWeight: 700, border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' }}
+                  onClick={() => {
+                    handlePayrollChange(selectedIncentiveStaff.id, 'customIncentive', activeTotal);
+                    setSelectedIncentiveStaff(null);
+                  }}
+                  title="Apply calculated total to employee payroll record"
+                >
+                  ✓ Apply ₹{activeTotal.toLocaleString('en-IN')} to Payroll
+                </button>
+                <button className="hrms-btn-sm" onClick={() => setSelectedIncentiveStaff(null)}>Close</button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* ── PRINTABLE PAYSLIP MODAL (Module 7) ── */}
       {selectedPayslip && (

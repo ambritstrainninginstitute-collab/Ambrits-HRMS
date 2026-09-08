@@ -166,13 +166,18 @@ export default function PayrollTable({
                     <span className="hrms-dept-pill">{row.department}</span>
                   </td>
                   <td>
-                    {row.notInAims ? (
-                      <span style={{ color: '#DC2626', fontWeight: 700, background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                        ₹0 <small style={{ fontSize: 10 }}>⚠️ Not in AIMS</small>
-                      </span>
-                    ) : (
-                      formatINR(row.baseSalary)
-                    )}
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center', minWidth: 90 }}>
+                      <span style={{ position: 'absolute', left: 6, fontSize: 11, color: '#64748B', fontWeight: 600 }}>₹</span>
+                      <input
+                        type="number"
+                        className="hrms-cell-input salary-input"
+                        style={{ paddingLeft: 18, width: '100%', fontWeight: 700 }}
+                        placeholder="0"
+                        value={row.baseSalary || ''}
+                        onChange={(e) => handleFieldChange(row, 'baseSalary', e.target.value)}
+                        title="Dynamic Salary — Enter client-configured base salary"
+                      />
+                    </div>
                   </td>
                   <td>{formatINR((Number(c.hra) || 0) + (Number(c.allowances) || 0))}</td>
                   <td>
