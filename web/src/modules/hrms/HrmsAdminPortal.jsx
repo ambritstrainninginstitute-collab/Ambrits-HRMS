@@ -410,6 +410,85 @@ export default function HrmsPortal() {
     }));
   };
 
+  // Dynamic 30-day custom salary cycle anchor editor (Client-configured, 100% reactive, zero backend writes)
+  const handleSalaryDayChange = (empId, newDay) => {
+    const numDay = Math.max(1, Math.min(28, Number(newDay) || 10));
+
+    // 1. Update in-memory employees state
+    setEmployees((prev) =>
+      prev.map((emp) => {
+        if (emp.id === empId || emp.employeeId === empId) {
+          return {
+            ...emp,
+            salaryDay: numDay,
+            cycleCutoffDay: numDay,
+            workSchedule: { ...(emp.workSchedule || {}), salaryDay: numDay },
+          };
+        }
+        return emp;
+      })
+    );
+
+    // 2. Persist to local session overrides (strict read-only, zero database writes)
+    try {
+      const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+      const existing = raw ? JSON.parse(raw) : {};
+      existing[empId] = {
+        ...(existing[empId] || {}),
+        salaryDay: numDay,
+        cycleCutoffDay: numDay,
+        'workSchedule.salaryDay': numDay,
+      };
+      sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+    } catch (e) {
+      console.warn('Salary day override store error:', e);
+    }
+
+    // 3. Dynamically recompute that employee's 30-day window, incentives & LOP in payroll
+    setPayroll((prev) =>
+      prev.map((row) => {
+        if (
+          row.empDocId === empId ||
+          row.employeeId === empId ||
+          row.id === empId ||
+          row.id === `pay-${empId}`
+        ) {
+          const now = new Date();
+          const start = new Date(now.getFullYear(), now.getMonth() - 1, numDay);
+          const end = new Date(now.getFullYear(), now.getMonth(), numDay - 1);
+          end.setHours(23, 59, 59, 999);
+          const startKey = start.toISOString().split('T')[0];
+          const endKey = end.toISOString().split('T')[0];
+          const fmtShort = (d) =>
+            d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+
+          // Filter student incentives for this exact 30-day window
+          const allInc =
+            row.allAimsIncentivesList && row.allAimsIncentivesList.length > 0
+              ? row.allAimsIncentivesList
+              : row.aimsIncentivesList || [];
+          const cycleInc = allInc.filter((i) => !i.date || (i.date >= startKey && i.date <= endKey));
+          const activeInc = cycleInc.length > 0 ? cycleInc : allInc;
+          const totalInc = activeInc.reduce((s, i) => s + (i.amount || 0), 0);
+
+          return {
+            ...row,
+            salaryDay: numDay,
+            cycleStartDate: startKey,
+            cycleEndDate: endKey,
+            cycleWindowLabel: `${fmtShort(start)} – ${fmtShort(end)}`,
+            cycleDays: 30,
+            aimsIncentivesList: cycleInc,
+            customIncentive: totalInc,
+            incentiveCount: activeInc.length,
+            cycleIncentiveCount: cycleInc.length,
+          };
+        }
+        return row;
+      })
+    );
+  };
+
   // Payroll status chain: Draft → In Review → Approved → Paid
   // (Review by HR Manager, Approval by the Principal, Payment via bank transfer).
   const REVIEWER_NAME = 'HR Manager';
@@ -900,16 +979,46 @@ export default function HrmsPortal() {
                           )}
                         </td>
                         <td>
-                          <strong>{row.name}</strong>
-                          {row.notInAims && !row.baseSalary ? (
-                            <span style={{ marginLeft: 6, fontSize: 10, background: '#FEE2E2', color: '#DC2626', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>
-                              Missing AIMS Salary
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <strong>{row.name}</strong>
+                            {row.notInAims && !row.baseSalary ? (
+                              <span style={{ fontSize: 10, background: '#FEE2E2', color: '#DC2626', padding: '1px 5px', borderRadius: 4, fontWeight: 700 }}>
+                                Missing AIMS Salary
+                              </span>
+                            ) : (row.baseSalary > 0 && (row.isCustomSalary || !row.aimsWarning)) ? (
+                              <span style={{ fontSize: 10, background: '#EFF6FF', color: '#1D4ED8', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
+                                Dynamic Salary
+                              </span>
+                            ) : null}
+                          </div>
+                          {/* Dynamic 30-Day Custom Salary Cycle Window */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 10, color: '#475569', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                              📅 {row.cycleWindowLabel || (row.cycleStartDate && row.cycleEndDate ? `${row.cycleStartDate.slice(5)} – ${row.cycleEndDate.slice(5)}` : '30-Day Cycle')}
                             </span>
-                          ) : (row.baseSalary > 0 && (row.isCustomSalary || !row.aimsWarning)) ? (
-                            <span style={{ marginLeft: 6, fontSize: 10, background: '#EFF6FF', color: '#1D4ED8', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
-                              Dynamic Salary
+                            <span style={{ fontSize: 9, color: '#0369A1', background: '#E0F2FE', padding: '1px 5px', borderRadius: 3, fontWeight: 800 }}>
+                              Day {row.salaryDay || 10}
                             </span>
-                          ) : null}
+                            <select
+                              value={row.salaryDay || 10}
+                              onChange={(e) => handleSalaryDayChange(row.empDocId || row.employeeId || row.id, e.target.value)}
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: '#0369A1',
+                                background: '#F0F9FF',
+                                border: '1px solid #BAE6FD',
+                                borderRadius: 4,
+                                padding: '1px 3px',
+                                cursor: 'pointer',
+                              }}
+                              title="Dynamic 30-day salary anchor day. Select day to adjust."
+                            >
+                              {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
+                                <option key={d} value={d}>Anchor: {d}th</option>
+                              ))}
+                            </select>
+                          </div>
                         </td>
                         <td><span className="hrms-dept-pill">{row.department}</span></td>
                         {/* Earnings */}

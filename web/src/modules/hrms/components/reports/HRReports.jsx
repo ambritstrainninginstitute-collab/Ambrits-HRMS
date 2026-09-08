@@ -440,6 +440,11 @@ export default function HRReports({
                         <br />
                         <small className="org-sub-text">
                           <code>{st.emp.employeeId || st.emp.id}</code>
+                          {rangeType === 'salary_cycle' && (
+                            <span style={{ marginLeft: 6, fontSize: 10, color: '#0369A1', background: '#E0F2FE', padding: '1px 5px', borderRadius: 3, fontWeight: 700 }}>
+                              Day {Number(st.emp.salaryDay || st.emp.workSchedule?.salaryDay || 10)}
+                            </span>
+                          )}
                         </small>
                       </td>
                       <td>

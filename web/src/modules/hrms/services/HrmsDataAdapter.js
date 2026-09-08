@@ -42,16 +42,16 @@ export const db = {
     return mockDb.getEmployees();
   },
 
-  // ponytail: write methods delegate to active backend
+  // ponytail: strict read-only guard — all write operations intercepted with safe simulated success
   addEmployee:         () => _blocked('addEmployee'),
   updateEmployee:      (id, patch) => {
-    if (isFirestoreMode()) return firestoreDb.updateEmployee(id, patch);
-    return mockDb.updateEmployee(id, patch);
+    console.warn(`[HRMS READ-ONLY] updateEmployee intercepted for ${id}. Stored in UI state only.`);
+    return Promise.resolve({ success: true, id, readOnly: true, patch });
   },
   addPayrollRecord:    () => _blocked('addPayrollRecord'),
   updatePayrollRecord: (id, patch) => {
-    if (isFirestoreMode()) return firestoreDb.updatePayrollRecord(id, patch);
-    return mockDb.updatePayrollRecord ? mockDb.updatePayrollRecord(id, patch) : Promise.resolve();
+    console.warn(`[HRMS READ-ONLY] updatePayrollRecord intercepted for ${id}. Stored in UI state only.`);
+    return Promise.resolve({ success: true, id, readOnly: true, patch });
   },
   addCandidate:        () => _blocked('addCandidate'),
   updateCandidateStage: () => _blocked('updateCandidateStage'),

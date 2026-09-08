@@ -84,7 +84,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   const { rangeStart, rangeEnd } = useMemo(() => {
     const now = new Date();
     if (dateRangeType === 'salary_cycle') {
-      const sDay = employee.workSchedule?.salaryDay || 10;
+      const sDay = Number(employee.salaryDay || employee.workSchedule?.salaryDay || employee.cycleCutoffDay || 10);
       const cycle = getSalaryCycle(sDay, now);
       return { rangeStart: cycle.start, rangeEnd: cycle.end };
     }

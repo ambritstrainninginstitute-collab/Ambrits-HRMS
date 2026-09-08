@@ -60,6 +60,17 @@ export default function LeaveManagement({ employees = initialEmployees }) {
     return () => window.removeEventListener('ambrits_holidays_updated', handleUpdate);
   }, []);
 
+  // Live real-time leaves from Firestore leaveRequests (strict read-only)
+  React.useEffect(() => {
+    let active = true;
+    db.getLiveLeaves().then((liveLeaves) => {
+      if (active && Array.isArray(liveLeaves) && liveLeaves.length > 0) {
+        setRequests(liveLeaves);
+      }
+    }).catch((e) => console.warn('[LeaveManagement] Live leaves fetch:', e));
+    return () => { active = false; };
+  }, []);
+
   const handleAddHoliday = (e) => {
     if (e) e.preventDefault();
     if (!newHolidayDate || !newHolidayName.trim()) {

@@ -1250,6 +1250,50 @@ export default function AttendanceManagement({
                 📅 Showing: {format(startDate, 'dd-MM-yyyy')} to {format(endDate, 'dd-MM-yyyy')}
               </span>
             </div>
+
+            {/* Dynamic Employee 30-Day Salary Cycle Quick Selector */}
+            {dateRangeType === 'salary_cycle' && (
+              <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #E2E8F0', display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+                <span style={{ fontSize: '11px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                  👥 30-Day Cycles:
+                </span>
+                {allEmployees.map((emp) => {
+                  const sDay = Number(emp.salaryDay || emp.workSchedule?.salaryDay || 10);
+                  const cyc = getSalaryCycle(sDay, new Date());
+                  const isSelected = format(startDate, 'yyyy-MM-dd') === format(cyc.start, 'yyyy-MM-dd') && format(endDate, 'yyyy-MM-dd') === format(cyc.end, 'yyyy-MM-dd');
+                  return (
+                    <button
+                      key={emp.id}
+                      type="button"
+                      onClick={() => {
+                        setStartDate(cyc.start);
+                        setEndDate(cyc.end);
+                      }}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: '16px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        border: isSelected ? '1.5px solid #004AAD' : '1px solid #CBD5E1',
+                        background: isSelected ? '#EFF6FF' : '#FFF',
+                        color: isSelected ? '#004AAD' : '#334155',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      <span>👤 {emp.name}</span>
+                      <span style={{ fontSize: '9px', background: isSelected ? '#004AAD' : '#F1F5F9', color: isSelected ? '#FFF' : '#64748B', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
+                        Day {sDay} ({format(cyc.start, 'dd MMM')} – {format(cyc.end, 'dd MMM')})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* ── Search, Department and Status Filter Bar ── */}

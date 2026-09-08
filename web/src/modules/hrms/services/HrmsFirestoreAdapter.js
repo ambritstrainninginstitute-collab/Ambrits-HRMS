@@ -86,6 +86,16 @@ async function getEmployees() {
     const baseSalary = inAims ? Number(aimsRecord.salary) : Number(override.baseSalary || 0);
     const notInAims = !inAims && !override.baseSalary;
 
+    // Real client custom salary date from workSchedule.salaryDay
+    const salaryDay = Number(
+      override.salaryDay ||
+      override.workSchedule?.salaryDay ||
+      emp.workSchedule?.salaryDay ||
+      emp.salaryDay ||
+      emp.cycleCutoffDay ||
+      10
+    );
+
     return {
       id: emp.id,
       employeeId: emp.employeeId || emp.id,
@@ -106,6 +116,9 @@ async function getEmployees() {
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
       leaveBalance: override.leaveBalance || emp.leaveBalance || { casual: 6, sick: 6, unpaid: 0 },
       performanceScore: override.performanceScore || emp.performanceScore || 92,
+      workSchedule: emp.workSchedule || { salaryDay },
+      salaryDay,
+      cycleCutoffDay: salaryDay,
       ...override,
     };
   });
@@ -155,6 +168,16 @@ function subscribeEmployees(callback) {
         const baseSalary = inAims ? Number(aimsRecord.salary) : Number(override.baseSalary || 0);
         const notInAims = !inAims && !override.baseSalary;
 
+        // Real client custom salary date from workSchedule.salaryDay
+        const salaryDay = Number(
+          override.salaryDay ||
+          override.workSchedule?.salaryDay ||
+          emp.workSchedule?.salaryDay ||
+          emp.salaryDay ||
+          emp.cycleCutoffDay ||
+          10
+        );
+
         return {
           id: emp.id,
           employeeId: emp.employeeId || emp.id,
@@ -175,6 +198,9 @@ function subscribeEmployees(callback) {
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
           leaveBalance: override.leaveBalance || emp.leaveBalance || { casual: 6, sick: 6, unpaid: 0 },
           performanceScore: override.performanceScore || emp.performanceScore || 92,
+          workSchedule: emp.workSchedule || { salaryDay },
+          salaryDay,
+          cycleCutoffDay: salaryDay,
           ...override,
         };
       });
@@ -189,48 +215,20 @@ function subscribeEmployees(callback) {
   }
 }
 
+// ── STRICT READ-ONLY GUARDS: Zero mutations to production Firestore ────────
 async function addEmployee(employeeData) {
-  try {
-    const docRef = await addDoc(collection(fs, C.employees), {
-      ...employeeData,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return { id: docRef.id, ...employeeData };
-  } catch (err) {
-    console.error('[HrmsFirestoreAdapter] addEmployee error:', err);
-    throw err;
-  }
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] addEmployee blocked during testing.');
+  return { id: `emp-${Date.now()}`, ...employeeData, readOnly: true };
 }
 
 async function updateEmployee(id, patch) {
-  if (!id) return;
-  try {
-    const docRef = doc(fs, C.employees, id);
-    await setDoc(docRef, {
-      ...patch,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-    return { success: true, id };
-  } catch (err) {
-    console.error('[HrmsFirestoreAdapter] updateEmployee error:', err);
-    throw err;
-  }
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] updateEmployee blocked during testing for id:', id);
+  return { success: true, id, readOnly: true, patch };
 }
 
 async function updatePayrollRecord(id, patch) {
-  if (!id) return;
-  try {
-    const docRef = doc(fs, C.payroll, id);
-    await setDoc(docRef, {
-      ...patch,
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-    return { success: true, id };
-  } catch (err) {
-    console.error('[HrmsFirestoreAdapter] updatePayrollRecord error:', err);
-    throw err;
-  }
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] updatePayrollRecord blocked during testing for id:', id);
+  return { success: true, id, readOnly: true, patch };
 }
 
 // ── Payroll (Real Biometric Punches & Zero Production Mutation) ────────────
@@ -252,14 +250,25 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
     const employees = await getEmployees();
     if (!employees || employees.length === 0) return [];
 
-    // Cycle B date range: 11th of previous month to 10th of current month
-    const now = new Date();
-    const currentDay = now.getDate();
-    const refMonth = currentDay < 11 ? now.getMonth() - 1 : now.getMonth();
-    const startDate = new Date(now.getFullYear(), refMonth, 11);
-    const endDate = new Date(now.getFullYear(), refMonth + 1, 10);
-    const startKey = startDate.toISOString().split('T')[0];
-    const endKey = endDate.toISOString().split('T')[0];
+    // Parse reference date for cycle
+    let refDate = new Date();
+    if (cycle && cycle !== 'Current Cycle') {
+      const parts = cycle.split(' ');
+      if (parts.length === 2) {
+        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+        const mIdx = monthNames.indexOf(parts[0].toLowerCase());
+        const y = parseInt(parts[1], 10);
+        if (mIdx !== -1 && !isNaN(y)) {
+          refDate = new Date(y, mIdx + 1, 1);
+        }
+      }
+    }
+
+    // Wide query window covering all custom anchor dates (45 days window)
+    const queryStartDate = new Date(refDate.getFullYear(), refDate.getMonth() - 2, 1);
+    const queryEndDate = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 5);
+    const startKey = queryStartDate.toISOString().split('T')[0];
+    const endKey = queryEndDate.toISOString().split('T')[0];
 
     let attendanceMap = {};
     try {
@@ -267,30 +276,6 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
     } catch (attErr) {
       console.warn('[HrmsFirestoreAdapter] getRecordsInRange error:', attErr);
     }
-
-    const statsMap = {};
-    employees.forEach(emp => {
-      const stats = { present: 0, late: 0, absent: 0, leaves: 0 };
-      statsMap[emp.id] = stats;
-      if (emp.employeeId) statsMap[emp.employeeId] = stats;
-      if (emp.hikvisionId) statsMap[String(emp.hikvisionId)] = stats;
-      if (emp.email) statsMap[emp.email.toLowerCase()] = stats;
-    });
-
-    Object.values(attendanceMap || {}).forEach(dayRecords => {
-      if (Array.isArray(dayRecords)) {
-        dayRecords.forEach(rec => {
-          const target = statsMap[rec.employeeId] || statsMap[rec.userId] || statsMap[rec.id] || (rec.hikvisionId && statsMap[String(rec.hikvisionId)]);
-          if (target) {
-            const st = (rec.status || '').toLowerCase();
-            if (st === 'present') target.present++;
-            else if (st === 'late') { target.present++; target.late++; }
-            else if (st === 'absent') target.absent++;
-            else if (st === 'on_leave' || (rec.workStatus || '').toLowerCase() === 'on_leave') target.leaves++;
-          }
-        });
-      }
-    });
 
     let aimsSalaries = {};
     let aimsIncentives = {};
@@ -303,35 +288,60 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       console.warn('[HrmsFirestoreAdapter] AIMS sync read warning:', aimsErr);
     }
 
-    // ── Calculate cycle window ──
-    let cycleStart = null;
-    let cycleEnd = null;
-    if (cycle && cycle !== 'Current Cycle') {
-      const parts = cycle.split(' ');
-      if (parts.length === 2) {
-        const monthNames = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-        const mIdx = monthNames.indexOf(parts[0].toLowerCase());
-        const y = parseInt(parts[1], 10);
-        if (mIdx !== -1 && !isNaN(y)) {
-          const startD = new Date(Date.UTC(y, mIdx, 1));
-          const endD = new Date(Date.UTC(y, mIdx + 1, 0, 23, 59, 59));
-          cycleStart = startD.toISOString().split('T')[0];
-          cycleEnd = endD.toISOString().split('T')[0];
-        }
-      }
-    }
-    if (!cycleStart) {
-      const now = new Date();
-      const startD = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
-      const endD = new Date(Date.UTC(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59));
-      cycleStart = startD.toISOString().split('T')[0];
-      cycleEnd = endD.toISOString().split('T')[0];
-    }
+    // Standard 30-day salary cycle calculator matching Attendance App
+    const calcEmpCycle = (salaryDay = 10, rDate = new Date()) => {
+      const day = Number(salaryDay) || 10;
+      const ref = rDate instanceof Date ? rDate : new Date();
+      const start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
+      const end = new Date(ref.getFullYear(), ref.getMonth(), day - 1);
+      end.setHours(23, 59, 59, 999);
+      return { start, end };
+    };
 
     return employees.map((emp, idx) => {
-      const att = statsMap[emp.id] || { present: 22, late: 0, absent: 4, leaves: 0 };
+      // Dynamic custom 30-day salary date anchor per employee
+      const empSalaryDay = Number(
+        emp.salaryDay ||
+        emp.workSchedule?.salaryDay ||
+        emp.salary?.cycleCutoffDay ||
+        emp.cycleCutoffDay ||
+        10
+      );
+
+      const { start: cStart, end: cEnd } = calcEmpCycle(empSalaryDay, refDate);
+      const empCycleStart = cStart.toISOString().split('T')[0];
+      const empCycleEnd = cEnd.toISOString().split('T')[0];
+
+      // Dynamic attendance aggregation strictly within this employee's custom 30-day window
+      let empPresent = 0;
+      let empLate = 0;
+      let empAbsent = 0;
+      let empLeaves = 0;
+      let matchCount = 0;
+
+      Object.entries(attendanceMap || {}).forEach(([dk, dayRecords]) => {
+        if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
+          const rec = dayRecords.find(r =>
+            (r.employeeId && (r.employeeId === emp.employeeId || r.employeeId === emp.id)) ||
+            (r.userId && (r.userId === emp.id || r.userId === emp.employeeId)) ||
+            (r.id && (r.id === emp.id || r.id === emp.employeeId)) ||
+            (r.hikvisionId && emp.hikvisionId && String(r.hikvisionId) === String(emp.hikvisionId)) ||
+            (r.userEmail && emp.email && r.userEmail.toLowerCase() === emp.email.toLowerCase()) ||
+            (r.employeeName && emp.name && r.employeeName.trim().toLowerCase() === emp.name.trim().toLowerCase())
+          );
+          if (rec) {
+            matchCount++;
+            const st = (rec.status || '').toLowerCase();
+            if (st === 'present') empPresent++;
+            else if (st === 'late') { empPresent++; empLate++; }
+            else if (st === 'absent') empAbsent++;
+            else if (st === 'on_leave' || (rec.workStatus || '').toLowerCase() === 'on_leave') empLeaves++;
+          }
+        }
+      });
+
       const workDays = 26;
-      const daysPresent = Math.min(workDays, att.present || 22);
+      const daysPresent = matchCount > 0 ? Math.min(workDays, empPresent) : 22;
       const absentDays = Math.max(0, workDays - daysPresent);
 
       const aimsStaff = aimsSalaries[(emp.email || '').toLowerCase().trim()] ||
@@ -374,19 +384,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         inc = { total: 0, count: 0, items: [] };
       }
 
-      // Dynamic custom cycle date window per employee (default: month 1st - 30th/31st, or custom cutoff)
-      let empCycleStart = cycleStart;
-      let empCycleEnd = cycleEnd;
-      const cutoffDay = Number(emp.salary?.cycleCutoffDay || emp.cycleCutoffDay || 0);
-      if (cutoffDay > 0 && cutoffDay < 31) {
-        const [cy, cm] = cycleStart.split('-').map(Number);
-        const endD = new Date(Date.UTC(cy, cm - 1, cutoffDay));
-        const startD = new Date(Date.UTC(cy, cm - 2, cutoffDay + 1));
-        empCycleStart = startD.toISOString().split('T')[0];
-        empCycleEnd = endD.toISOString().split('T')[0];
-      }
-
-      // Filter incentives by employee cycle dates
+      // Filter incentives by employee 30-day cycle dates
       const allItems = inc.items || [];
       const cycleItems = allItems.filter(item => {
         if (!item.date) return true; // Include if date is not stamped to prevent losing credit
@@ -400,6 +398,8 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       const cycleIncentiveCount = cycleItems.length;
       const lopDeduction = baseSalary > 0 ? Math.round((baseSalary / workDays) * absentDays) : 0;
 
+      const fmtShort = (d) => d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+
       return {
         id: `pay-${emp.id}`,
         employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(2, '0')}`,
@@ -408,16 +408,19 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         role: emp.role,
         department: emp.department,
         cycle: cycle || 'Current Cycle',
+        salaryDay: empSalaryDay,
         cycleStartDate: empCycleStart,
         cycleEndDate: empCycleEnd,
+        cycleWindowLabel: `${fmtShort(cStart)} – ${fmtShort(cEnd)}`,
+        cycleDays: 30,
         baseSalary,
         notInAims,
         aimsWarning,
         workingDays: workDays,
         daysPresent,
         absentDays,
-        lateArrivals: att.late || 0,
-        leavesTaken: att.leaves || 0,
+        lateArrivals: empLate,
+        leavesTaken: empLeaves,
         customBonus: 0,
         customIncentive,
         incentiveCount,
@@ -439,17 +442,8 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 }
 
 async function addPayrollRecord(record) {
-  try {
-    const docRef = await addDoc(collection(fs, C.payroll), {
-      ...record,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    return { id: docRef.id, ...record };
-  } catch (err) {
-    console.error('[HrmsFirestoreAdapter] addPayrollRecord error:', err);
-    throw err;
-  }
+  console.warn('[HrmsFirestoreAdapter READ-ONLY] addPayrollRecord blocked during testing.');
+  return { id: `pay-${Date.now()}`, ...record, readOnly: true };
 }
 
 // ── Candidates ────────────────────────────────────────────────────────────

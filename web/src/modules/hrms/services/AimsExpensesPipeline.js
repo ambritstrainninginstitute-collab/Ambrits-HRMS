@@ -156,6 +156,13 @@ export async function pushHrmsSalaryToAims(payrollRecord, netPay, cycle = 'Curre
     lastSyncTimestamp: new Date().toISOString(),
   };
 
+  // STRICT READ-ONLY GUARD: All database writes strictly prevented as per production protocol
+  const IS_READ_ONLY_MODE = true;
+  if (IS_READ_ONLY_MODE) {
+    console.warn(`[AimsExpensesPipeline READ-ONLY] Push to AIMS expenses simulated for: ${payrollRecord.name} (${payload.title}). Zero database mutation.`);
+    return { success: true, aimsExpenseId: `aims-simulated-${payrollRecord.employeeId}-${Date.now()}`, mode: 'read_only_simulated', payload };
+  }
+
   if (!isAimsConfigured) {
     console.info('[AimsExpensesPipeline] AIMS not configured, logged locally:', payload.title);
     return { success: true, aimsExpenseId: `local-sync-${Date.now()}`, mode: 'local' };
