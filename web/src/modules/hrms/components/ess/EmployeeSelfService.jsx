@@ -6,14 +6,8 @@ import AttendanceService from '../../../../services/AttendanceService';
 import {
   ESS_EMPLOYEE_ID,
   initialEmployees,
-  initialPayrollRecords,
-  initialPayrollComponents,
-  initialLeaveRequests,
   initialLeaveTypes,
-  initialAttendanceRegister,
   initialAnnouncements,
-  initialEmployeeDocuments,
-  initialHelpdeskTickets,
   HELPDESK_CATEGORIES,
 } from '../../mockData';
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
@@ -50,12 +44,8 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
   const [editOpen, setEditOpen] = useState(false);
   const [payslipOpen, setPayslipOpen] = useState(false);
   const [ticketForm, setTicketForm] = useState({ category: HELPDESK_CATEGORIES[0], subject: '', detail: '' });
-  const [myTickets, setMyTickets] = useState(() =>
-    initialHelpdeskTickets.filter((t) => t.employeeId === (emp?.employeeId || ESS_EMPLOYEE_ID)),
-  );
-  const [docRows, setDocRows] = useState(() =>
-    initialEmployeeDocuments.filter((d) => d.employeeId === (emp?.employeeId || ESS_EMPLOYEE_ID)),
-  );
+  const [myTickets, setMyTickets] = useState([]);
+  const [docRows, setDocRows] = useState([]);
 
   // Dynamic Holidays
   const [holidays, setHolidays] = useState(() => getDynamicHolidays());
@@ -75,8 +65,12 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
         address: emp.address || '',
         emergencyContact: emp.emergencyContact?.phone || (typeof emp.emergencyContact === 'string' ? emp.emergencyContact : ''),
       });
-      setDocRows(initialEmployeeDocuments.filter((d) => d.employeeId === emp.employeeId));
-      setMyTickets(initialHelpdeskTickets.filter((t) => t.employeeId === emp.employeeId));
+      setDocRows([]);
+      if (db.getHelpdeskTickets) {
+        db.getHelpdeskTickets().then(tickets => {
+          setMyTickets(tickets.filter(t => t.employeeId === emp.employeeId));
+        }).catch(() => {});
+      }
     }
   }, [emp]);
 
@@ -154,21 +148,19 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
     const myEmpId = emp.employeeId;
     const myNameLower = (emp.name || '').toLowerCase().trim();
     const liveMatch = liveLeaves.filter((r) => r.employeeId === myEmpId || (r.name && r.name.toLowerCase().trim() === myNameLower));
-    const mockMatch = initialLeaveRequests.filter((r) => r.employeeId === myEmpId);
-    return liveMatch.length > 0 ? liveMatch : mockMatch;
+    return liveMatch;
   }, [liveLeaves, emp]);
 
   const myAttendance = useMemo(() => {
     if (liveAttendance.length > 0) return liveAttendance;
-    if (!emp) return [];
-    return initialAttendanceRegister.filter((r) => r.employeeId === emp.employeeId);
+    return [];
   }, [liveAttendance, emp]);
 
   const myPayslip = useMemo(() => {
     if (!emp) return null;
     const matchLive = livePayroll.find((r) => r.employeeId === emp.employeeId || r.name === emp.name);
     if (matchLive) return matchLive;
-    return initialPayrollRecords.find((r) => r.employeeId === emp.employeeId) || initialPayrollRecords[0];
+    return null;
   }, [livePayroll, emp]);
 
   const myBalance = emp ? emp.leaveBalance : { casual: 0, sick: 0, unpaid: 0 };
@@ -206,27 +198,33 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
     return <div className="hrms-banner-info">ESS persona not configured.</div>;
   }
 
-  const submitTicket = (e) => {
+  const submitTicket = async (e) => {
     e.preventDefault();
     if (!ticketForm.subject) return;
-    setMyTickets((prev) => [
-      {
-        id: `HRQ-${prev.length + 10}`,
-        employeeId: emp.employeeId,
-        employeeName: emp.name,
-        category: ticketForm.category,
-        subject: ticketForm.subject,
-        detail: ticketForm.detail,
-        priority: 'Medium',
-        status: 'Open',
-        openedAt: new Date().toISOString().slice(0, 10),
-        assignedTo: null,
-        resolvedAt: null,
-        resolution: null,
-      },
-      ...prev,
-    ]);
-    setTicketForm({ category: ticketForm.category, subject: '', detail: '' });
+    const newTicket = {
+      employeeId: emp.employeeId,
+      employeeName: emp.name,
+      category: ticketForm.category,
+      subject: ticketForm.subject,
+      detail: ticketForm.detail,
+      priority: 'Medium',
+      status: 'Open',
+      openedAt: new Date().toISOString().slice(0, 10),
+      assignedTo: null,
+      resolvedAt: null,
+      resolution: null,
+    };
+    try {
+      if (db.createHelpdeskTicket) {
+        const created = await db.createHelpdeskTicket(newTicket);
+        setMyTickets((prev) => [created, ...prev]);
+      } else {
+        setMyTickets((prev) => [{ id: `HRQ-${prev.length + 10}`, ...newTicket }, ...prev]);
+      }
+      setTicketForm({ category: ticketForm.category, subject: '', detail: '' });
+    } catch (err) {
+      console.warn('Failed to submit ticket:', err);
+    }
   };
 
   const simulateUpload = () => {

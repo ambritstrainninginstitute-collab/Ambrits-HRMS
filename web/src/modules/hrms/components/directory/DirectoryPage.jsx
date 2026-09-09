@@ -8,11 +8,13 @@ import DirectoryFilters from './DirectoryFilters';
  * Main page showing all employees in a grid layout with a search bar on top.
  *
  * Props:
- *   employees = array of employee objects (falls back to mockData.initialEmployees)
+ *   employees = array of employee objects (falls back to [])
  */
-export default function DirectoryPage({ employees }) {
-  const allEmployees =
-    employees && employees.length ? employees : initialEmployees;
+export default function DirectoryPage({ employees = [] }) {
+  const allEmployees = useMemo(
+    () => (employees && employees.length ? employees : []),
+    [employees]
+  );
 
   const [search, setSearch] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');

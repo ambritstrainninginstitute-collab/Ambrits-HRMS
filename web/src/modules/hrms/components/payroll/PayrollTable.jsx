@@ -68,7 +68,7 @@ export default function PayrollTable({
 }) {
   const isControlled = typeof onFieldChange === 'function';
   const [localRows, setLocalRows] = useState(
-    payrollData && payrollData.length ? payrollData : initialPayrollRecords
+    payrollData && payrollData.length ? payrollData : []
   );
   const [localPayslip, setLocalPayslip] = useState(null);
 

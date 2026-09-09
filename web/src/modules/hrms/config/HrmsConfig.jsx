@@ -48,7 +48,11 @@ export function HrmsConfigProvider({ children }) {
         window.localStorage.setItem('HRMS_CONFIG_CACHE', JSON.stringify(next));
       } catch (_) {}
     }
-    console.warn('[HrmsConfig READ-ONLY] Firestore setDoc blocked during testing mode.');
+    try {
+      await setDoc(doc(firestore, 'hrms_settings', 'config'), next, { merge: true });
+    } catch (e) {
+      console.warn('[HrmsConfig] Firestore save error:', e);
+    }
   };
 
   return (

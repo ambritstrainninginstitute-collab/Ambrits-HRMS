@@ -17,9 +17,9 @@ const fmtDate = (d) =>
  * Selection → Offer → Joining. Combines job openings + descriptions,
  * interview scheduling/feedback and the 7-stage candidate pipeline.
  */
-export default function RecruitmentModule({ onStageChange }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange }) {
   const [activeJd, setActiveJd] = useState(null);
-  const [interviews, setInterviews] = useState(initialInterviews);
+  const [interviews, setInterviews] = useState([]);
   const [scheduleForm, setScheduleForm] = useState({
     candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: 'Habiba Sultana',
   });
@@ -27,7 +27,7 @@ export default function RecruitmentModule({ onStageChange }) {
   const scheduled = useMemo(() => {
     const pending = interviews.filter((i) => i.status === 'Scheduled');
     if (!scheduleForm.candidateId || !scheduleForm.date) return pending;
-    const cand = initialCandidates.find((c) => c.id === scheduleForm.candidateId);
+    const cand = candidates.find((c) => c.id === scheduleForm.candidateId);
     return [
       ...pending,
       {
@@ -45,12 +45,12 @@ export default function RecruitmentModule({ onStageChange }) {
         score: null,
       },
     ];
-  }, [interviews, scheduleForm]);
+  }, [interviews, scheduleForm, candidates]);
 
   const addInterview = (e) => {
     e.preventDefault();
     if (!scheduleForm.candidateId || !scheduleForm.date) return;
-    const cand = initialCandidates.find((c) => c.id === scheduleForm.candidateId);
+    const cand = candidates.find((c) => c.id === scheduleForm.candidateId);
     setInterviews((prev) => [
       ...prev,
       {
@@ -84,10 +84,15 @@ export default function RecruitmentModule({ onStageChange }) {
         <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Job Openings</h3>
         <p className="hrms-card-desc">Requirement → Job Opening. Click a role to view Responsibilities, Requirements &amp; Benefits.</p>
         <div className="hrms-job-list">
-          {initialOpenPositions.map((job) => {
+          {openPositions.length === 0 && (
+            <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
+              No open positions.
+            </div>
+          )}
+          {openPositions.map((job) => {
             const jd = initialJobDescriptions[job.title];
             const expanded = activeJd === job.title;
-            const applicants = initialCandidates.filter((c) => c.position === job.title);
+            const applicants = candidates.filter((c) => c.position === job.title);
             if (!jd) {
               return (
                 <div key={job.id} className="hrms-job-item">
@@ -245,7 +250,7 @@ export default function RecruitmentModule({ onStageChange }) {
           <select className="hrms-stage-select" value={scheduleForm.candidateId}
             onChange={(e) => setScheduleForm({ ...scheduleForm, candidateId: e.target.value })}>
             <option value="">Candidate…</option>
-            {initialCandidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <select className="hrms-stage-select" value={scheduleForm.round}
             onChange={(e) => setScheduleForm({ ...scheduleForm, round: e.target.value })}>
@@ -271,7 +276,7 @@ export default function RecruitmentModule({ onStageChange }) {
           stages. Offered/Hired legacy states are shown as Offer/Joined.
         </p>
         <div className="hrms-ats-scroll">
-          <AtsPipeline onStageChange={onStageChange} />
+          <AtsPipeline candidates={candidates} onStageChange={onStageChange} />
         </div>
       </div>
     </div>

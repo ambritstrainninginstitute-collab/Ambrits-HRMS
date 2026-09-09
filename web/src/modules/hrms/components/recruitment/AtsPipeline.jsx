@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
-import { initialCandidates } from '../../mockData';
 
 const STAGES = [
   { key: 'Applied',    accent: 'grey' },
@@ -29,7 +28,7 @@ const MAP_LEGACY = {
  * A horizontally scrollable 7-column board driven from mockData candidates.
  */
 export default function AtsPipeline({ candidates, onStageChange }) {
-  const rows = candidates && candidates.length ? candidates : initialCandidates;
+  const rows = candidates && candidates.length ? candidates : [];
 
   const [board, setBoard] = useState(() =>
     rows.map((c) => ({ ...c, pipelineStage: MAP_LEGACY[c.status] ?? 'Applied' })),
@@ -62,6 +61,11 @@ export default function AtsPipeline({ candidates, onStageChange }) {
 
   return (
     <div className="hrms-ats-board">
+      {board.length === 0 && (
+        <div className="hrms-kanban-empty" style={{ width: '100%', textAlign: 'center', padding: '40px' }}>
+          No candidates in pipeline
+        </div>
+      )}
       {STAGES.map((stage, si) => {
         const cards = board.filter((c) => c.pipelineStage === stage.key);
         return (

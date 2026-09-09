@@ -30,8 +30,8 @@ const countBy = (list, key) =>
  * branches and the reporting hierarchy. The Organization Chart is the
  * featured screen (CEO → Department Head → Manager → Employees).
  */
-export default function OrganizationManagement({ employees = initialEmployees }) {
-  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
+export default function OrganizationManagement({ employees = [] }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : []), [employees]);
   const [section, setSection] = useState('chart');
 
   const deptHeadcounts = useMemo(

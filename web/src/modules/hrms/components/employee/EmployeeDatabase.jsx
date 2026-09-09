@@ -48,7 +48,7 @@ const stageKey = (stage) => stage.toLowerCase().replace(/[\s&]/g, '');
  */
 export default function EmployeeDatabase({ employees, setEmployees }) {
   const allEmployees =
-    employees && employees.length ? employees : initialEmployees;
+    employees && employees.length ? employees : [];
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');

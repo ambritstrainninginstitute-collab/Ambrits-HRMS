@@ -39,7 +39,7 @@ const ANNUAL_QUOTA = { CL: 12, SL: 8, EL: 15, AL: 15, ML: 84, PL: 7, COMP: 6 };
  */
 export default function LeaveManagement({ employees = initialEmployees }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
-  const [requests, setRequests] = useState(initialLeaveRequests);
+  const [requests, setRequests] = useState([]);
   const [form, setForm] = useState({ employeeId: staff[0]?.employeeId || 'AMB-001', type: 'CL', fromDate: '', toDate: '', reason: '' });
 
   // Dynamic Holidays State
@@ -144,40 +144,49 @@ export default function LeaveManagement({ employees = initialEmployees }) {
 
   const pending = requests.filter((r) => r.status === 'Pending');
 
-  const decide = (id, status) => {
-    setRequests((prev) =>
-      prev.map((r) =>
-        r.id === id
-          ? { ...r, status, approver: status === 'Approved' ? 'Ambrits Academic Director' : r.approver }
-          : r,
-      ),
-    );
+  const decide = async (id, status) => {
+    try {
+      await db.updateLeaveRequestStatus(id, status);
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === id
+            ? { ...r, status, approver: status === 'Approved' ? 'Ambrits Academic Director' : r.approver }
+            : r,
+        ),
+      );
+    } catch (err) {
+      console.warn('Failed to update leave status:', err);
+    }
   };
 
-  const submitApplication = (e) => {
+  const submitApplication = async (e) => {
     e.preventDefault();
     if (!form.fromDate || !form.toDate) return;
     const days =
       Math.round((new Date(form.toDate) - new Date(form.fromDate)) / 86400000) + 1;
     if (days <= 0) return;
     const emp = staff.find((x) => x.employeeId === form.employeeId);
-    setRequests((prev) => [
-      {
-        id: `LVE-${prev.length + 1}`,
-        employeeId: form.employeeId,
-        name: emp ? emp.name : form.employeeId,
-        type: form.type,
-        fromDate: form.fromDate,
-        toDate: form.toDate,
-        days,
-        reason: form.reason || '—',
-        status: 'Pending',
-        appliedAt: new Date().toISOString().slice(0, 10),
-        approver: null,
-      },
-      ...prev,
-    ]);
-    setForm({ employeeId: form.employeeId, type: form.type, fromDate: '', toDate: '', reason: '' });
+    
+    const newLeave = {
+      employeeId: form.employeeId,
+      name: emp ? emp.name : form.employeeId,
+      type: form.type,
+      fromDate: form.fromDate,
+      toDate: form.toDate,
+      days,
+      reason: form.reason || '—',
+      status: 'Pending',
+      appliedAt: new Date().toISOString().slice(0, 10),
+      approver: null,
+    };
+
+    try {
+      const created = await db.addLeaveRequest(newLeave);
+      setRequests((prev) => [created, ...prev]);
+      setForm({ employeeId: form.employeeId, type: form.type, fromDate: '', toDate: '', reason: '' });
+    } catch (err) {
+      console.warn('Failed to submit leave:', err);
+    }
   };
 
   const myBalance = balances[form.employeeId];
@@ -364,6 +373,13 @@ export default function LeaveManagement({ employees = initialEmployees }) {
               </tr>
             </thead>
             <tbody>
+              {requests.length === 0 && (
+                <tr>
+                  <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
+                    No leave requests found.
+                  </td>
+                </tr>
+              )}
               {requests.map((r) => (
                 <tr key={r.id}>
                   <td><strong>{r.name}</strong></td>

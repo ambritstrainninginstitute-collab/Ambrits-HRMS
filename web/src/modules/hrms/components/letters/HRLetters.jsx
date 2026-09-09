@@ -3,7 +3,6 @@ import HrmsIcon from '../common/HrmsIcon';
 import {
   initialEmployees,
   initialCandidates,
-  initialGeneratedLetters,
   LETTER_TEMPLATES,
 } from '../../mockData';
 
@@ -18,12 +17,12 @@ const COMPANY = 'Ambrits IELTS & PTE Training Institute';
  * Employee → Document Type → Generate → Download/Send.
  * Eight standard templates rendered onto a printable A4 letter sheet.
  */
-export default function HRLetters({ employees = initialEmployees }) {
-  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
+export default function HRLetters({ employees = [] }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : []), [employees]);
   const [templateId, setTemplateId] = useState(LETTER_TEMPLATES[0].id);
   const [subjectId, setSubjectId] = useState(staff[0]?.employeeId || 'AMB-001'); // employee or candidate
   const [fields, setFields] = useState({});
-  const [generated, setGenerated] = useState(initialGeneratedLetters);
+  const [generated, setGenerated] = useState([]);
   const [preview, setPreview] = useState(null);
 
   const template = LETTER_TEMPLATES.find((t) => t.id === templateId);
@@ -231,6 +230,13 @@ export default function HRLetters({ employees = initialEmployees }) {
               <tr><th>Letter</th><th>For</th><th>Generated</th><th>By</th><th>Status</th></tr>
             </thead>
             <tbody>
+              {generated.length === 0 && (
+                <tr>
+                  <td colSpan="5" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
+                    No letters generated yet.
+                  </td>
+                </tr>
+              )}
               {generated.map((l) => (
                 <tr key={l.id}>
                   <td><strong>{l.templateName}</strong></td>

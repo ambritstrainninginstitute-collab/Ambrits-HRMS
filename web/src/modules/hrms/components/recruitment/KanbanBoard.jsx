@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { initialCandidates } from '../../mockData';
 import CandidateCard from './CandidateCard';
 
 // The 4 hiring stages rendered as Kanban columns (grey / blue / orange / green).
@@ -20,7 +19,7 @@ const STAGES = [
  */
 export default function KanbanBoard({ candidates, onStageChange }) {
   const allCandidates =
-    candidates && candidates.length ? candidates : initialCandidates;
+    candidates && candidates.length ? candidates : [];
 
   const candidatesByStage = useMemo(() => {
     const grouped = {};

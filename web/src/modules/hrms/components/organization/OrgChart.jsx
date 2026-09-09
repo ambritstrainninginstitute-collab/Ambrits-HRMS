@@ -45,7 +45,7 @@ const nodeCount = (node) =>
  * Each level is a horizontal row centered beneath its parent, joined by
  * connector lines. Nodes with reports collapse/expand via the chevron.
  */
-export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = initialEmployees }) {
+export default function OrgChart({ hierarchy = null, employees = [] }) {
   // `null` → everything expanded; otherwise a Set of collapsed node ids.
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [selectedId, setSelectedId] = useState(null);
@@ -57,6 +57,10 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
   const treeRef = useRef(null);
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1); // live value for stable callbacks
+
+  if (!hierarchy) {
+    return <div className="hrms-kanban-empty">No organization hierarchy defined</div>;
+  }
 
   useEffect(() => {
     zoomRef.current = zoom;

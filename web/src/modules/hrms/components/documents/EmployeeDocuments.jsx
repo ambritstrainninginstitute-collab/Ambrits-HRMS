@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import {
   initialEmployees,
-  initialEmployeeDocuments,
   DOCUMENT_CATEGORIES,
 } from '../../mockData';
 
@@ -20,9 +19,9 @@ const daysUntil = (d) => {
  * certificates and agreements — with categories, access permissions,
  * expiry tracking and download.
  */
-export default function EmployeeDocuments({ employees = initialEmployees }) {
-  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
-  const [docs, setDocs] = useState(initialEmployeeDocuments);
+export default function EmployeeDocuments({ employees = [] }) {
+  const staff = useMemo(() => (employees && employees.length > 0 ? employees : []), [employees]);
+  const [docs, setDocs] = useState([]);
   const [catFilter, setCatFilter] = useState('All');
   const [empFilter, setEmpFilter] = useState('All');
 
@@ -129,6 +128,13 @@ export default function EmployeeDocuments({ employees = initialEmployees }) {
               </tr>
             </thead>
             <tbody>
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
+                    No employee documents found.
+                  </td>
+                </tr>
+              )}
               {filtered.map((d) => {
                 const emp = staff.find((x) => x.employeeId === d.employeeId);
                 const days = daysUntil(d.expiryDate);

@@ -16,11 +16,25 @@ const FLOW = ['Open', 'In Progress', 'Resolved'];
  * Tickets by category with priority, assignment and resolution.
  */
 export default function HRHelpdesk() {
-  const [tickets, setTickets] = useState(initialHelpdeskTickets);
+  const [tickets, setTickets] = useState([]);
   const [catFilter, setCatFilter] = useState('All');
   const [statusFilter, setStatusFilter] = useState('All');
   const [resolutionFor, setResolutionFor] = useState(null); // ticket id
   const [resolutionText, setResolutionText] = useState('');
+
+  React.useEffect(() => {
+    let active = true;
+    import('../../services/HrmsFirestoreAdapter').then(({ db }) => {
+      if (db.getHelpdeskTickets) {
+        db.getHelpdeskTickets().then((liveTickets) => {
+          if (active && liveTickets && liveTickets.length > 0) {
+            setTickets(liveTickets);
+          }
+        }).catch(e => console.warn('Failed to load tickets:', e));
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   const filtered = useMemo(
     () =>
@@ -32,8 +46,14 @@ export default function HRHelpdesk() {
     [tickets, catFilter, statusFilter],
   );
 
-  const setField = (id, patch) =>
+  const setField = (id, patch) => {
     setTickets((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+    import('../../services/HrmsFirestoreAdapter').then(({ db }) => {
+      if (db.updateHelpdeskTicket) {
+        db.updateHelpdeskTicket(id, patch).catch(e => console.warn('Failed to update ticket:', e));
+      }
+    });
+  };
 
   const advance = (t) => {
     const idx = FLOW.indexOf(t.status);

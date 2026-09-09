@@ -137,8 +137,8 @@ export default function HrmsPortal() {
     return applyEmployeeOverrides(initialEmployees);
   });
   const [payroll, setPayroll] = useState(initialPayrollRecords);
-  const [candidates, setCandidates] = useState(initialCandidates);
-  const [assets, setAssets] = useState(initialAssets);
+  const [candidates, setCandidates] = useState([]);
+  const [assets, setAssets] = useState([]);
   const [attendance, setAttendance] = useState(() => {
     try {
       const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
@@ -147,8 +147,8 @@ export default function HrmsPortal() {
     } catch {}
     return initialAttendanceToday;
   });
-  const [approvals] = useState(initialApprovals);
-  const [openPositions] = useState(initialOpenPositions);
+  const [approvals] = useState([]);
+  const [openPositions] = useState([]);
   const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
 
   // Attendance register lives at portal level so the header date-picker
@@ -1680,7 +1680,7 @@ export default function HrmsPortal() {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule onStageChange={handleCandidateStageChange} />
+            <RecruitmentModule candidates={candidates} onStageChange={handleCandidateStageChange} />
           </div>
         )}
 
@@ -1735,6 +1735,13 @@ export default function HrmsPortal() {
                   </tr>
                 </thead>
                 <tbody>
+                  {assets.length === 0 && (
+                    <tr>
+                      <td colSpan="6" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
+                        No institute assets registered.
+                      </td>
+                    </tr>
+                  )}
                   {assets.map(ast => (
                     <tr key={ast.id}>
                       <td><code>{ast.id}</code></td>

@@ -692,6 +692,60 @@ async function getLiveShiftSettings() {
   return { start: '09:00', end: '18:00', graceMinutes: 15, minWorkHours: 8, maxBreakMinutes: 60 };
 }
 
+// ── Helpdesk (Isolated in hrms_helpdesk) ───────────────────────────────────────
+async function getHelpdeskTickets() {
+  try {
+    const snap = await getDocs(collection(fs, 'hrms_helpdesk'));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getHelpdeskTickets notice:', err);
+  }
+  return [];
+}
+
+async function createHelpdeskTicket(ticketData) {
+  assertSafeWriteTarget('hrms_helpdesk');
+  const docRef = await addDoc(collection(fs, 'hrms_helpdesk'), {
+    ...ticketData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_HELPDESK_TICKET', 'admin', 'hrms_helpdesk', docRef.id, ticketData);
+  return { id: docRef.id, ...ticketData };
+}
+
+async function updateHelpdeskTicket(id, patch) {
+  assertSafeWriteTarget('hrms_helpdesk');
+  const docRef = doc(fs, 'hrms_helpdesk', id);
+  const payload = { ...patch, updatedAt: serverTimestamp() };
+  await updateDoc(docRef, payload);
+  await logAudit('UPDATE_HELPDESK_TICKET', 'admin', 'hrms_helpdesk', id, patch);
+  return { success: true, id, patch };
+}
+
+// ── Leave Requests Writes ──────────────────────────────────────────────
+async function addLeaveRequest(leaveData) {
+  assertSafeWriteTarget('leaveRequests');
+  const docRef = await addDoc(collection(fs, 'leaveRequests'), {
+    ...leaveData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_LEAVE_REQUEST', 'admin', 'leaveRequests', docRef.id, leaveData);
+  return { id: docRef.id, ...leaveData };
+}
+
+async function updateLeaveRequestStatus(id, status) {
+  assertSafeWriteTarget('leaveRequests');
+  const docRef = doc(fs, 'leaveRequests', id);
+  const patch = { status, updatedAt: serverTimestamp() };
+  await updateDoc(docRef, patch);
+  await logAudit('UPDATE_LEAVE_REQUEST', 'admin', 'leaveRequests', id, patch);
+  return { success: true, id, status };
+}
+
 // ── Identical interface to HrmsMockAdapter.db ──────────────────────────────
 export const db = {
   getEmployees,
@@ -711,6 +765,11 @@ export const db = {
   saveSettings,
   getLiveAttendance,
   getLiveLeaves,
+  addLeaveRequest,
+  updateLeaveRequestStatus,
+  getHelpdeskTickets,
+  createHelpdeskTicket,
+  updateHelpdeskTicket,
   getLiveShiftSettings,
   queueAimsExpense,
 };
