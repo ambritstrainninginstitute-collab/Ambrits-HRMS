@@ -13,14 +13,11 @@ import HrmsIcon from '../common/HrmsIcon';
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
+import { db } from '../../services/HrmsDataAdapter';
 import {
   initialEmployees,
   initialDepartments,
-  initialAttendanceRegister,
-  initialLeaveRequests,
   initialPayrollRecords,
-  initialPayrollComponents,
-  initialCandidates,
   initialOpenPositions,
   initialJoinersExitLog,
   initialHeadcountHistory,
@@ -55,14 +52,25 @@ function getSalaryCycleRange(salaryDay = 10, refDate = new Date()) {
  */
 export default function HRReports({
   employees = initialEmployees,
-  attendanceRegister = initialAttendanceRegister,
+  attendanceRegister = [],
   payroll = initialPayrollRecords,
-  candidates = initialCandidates,
+  candidates = [],
 }) {
   const activeEmployees = useMemo(
     () => (employees && employees.length > 0 ? employees : initialEmployees).filter((e) => e.status !== 'Relieved'),
     [employees],
   );
+
+  const [leaves, setLeaves] = useState([]);
+  useEffect(() => {
+    let active = true;
+    if (db.getLiveLeaves) {
+      db.getLiveLeaves().then((l) => {
+        if (active && Array.isArray(l)) setLeaves(l);
+      }).catch((e) => console.warn('[HRReports] Live leaves error:', e));
+    }
+    return () => { active = false; };
+  }, []);
 
   const [rangeType, setRangeType] = useState('this_month'); // 'today' | 'this_week' | 'this_month' | 'salary_cycle'
   const [recordsMap, setRecordsMap] = useState({});
@@ -569,7 +577,7 @@ export default function HRReports({
               type="button"
               className="hrms-btn-sm btn-print"
               onClick={() =>
-                downloadCsv('leave-report.csv', 'Employee,Type,Days,Status', initialLeaveRequests.map((l) => [l.name, l.type, l.days, l.status]))
+                downloadCsv('leave-report.csv', 'Employee,Type,Days,Status', leaves.map((l) => [l.name, l.type, l.days, l.status]))
               }
             >
               CSV
@@ -577,8 +585,8 @@ export default function HRReports({
           </h3>
           <div className="hrms-att-report">
             {['CL', 'SL', 'EL', 'LOP', 'COMP', 'ML'].map((t) => {
-              const rows = initialLeaveRequests.filter((l) => l.type === t);
-              const days = rows.reduce((s, l) => s + l.days, 0);
+              const rows = leaves.filter((l) => l.type === t);
+              const days = rows.reduce((s, l) => s + (Number(l.days) || 0), 0);
               return (
                 <div key={t} className="hrms-att-row">
                   <span className="hrms-badge badge-draft">{t}</span>
@@ -603,10 +611,9 @@ export default function HRReports({
                   'payroll-summary.csv',
                   'Employee,Gross,Deductions,Net',
                   payroll.map((r) => {
-                    const c = initialPayrollComponents[r.employeeId] || {};
-                    const gross = (r.baseSalary || 0) + (r.customBonus || 0) + (r.customIncentive || 0) + (c.hra || 0) + (c.allowances || 0);
-                    const ded = (r.lopDeduction || 0) + (r.otherDeduction || 0) + (c.tax || 0) + (c.pf || 0) + (c.loanEmi || 0);
-                    return [r.name, gross, ded, gross - ded];
+                    const gross = (r.baseSalary || 0) + (r.customBonus || 0) + (r.customIncentive || 0);
+                    const ded = (r.lopDeduction || 0) + (r.otherDeduction || 0);
+                    return [r.name, gross, ded, Math.max(0, gross - ded)];
                   }),
                 )
               }

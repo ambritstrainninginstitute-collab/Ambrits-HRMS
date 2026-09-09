@@ -45,7 +45,7 @@ const nodeCount = (node) =>
  * Each level is a horizontal row centered beneath its parent, joined by
  * connector lines. Nodes with reports collapse/expand via the chevron.
  */
-export default function OrgChart({ hierarchy = null, employees = [] }) {
+export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = [] }) {
   // `null` → everything expanded; otherwise a Set of collapsed node ids.
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [selectedId, setSelectedId] = useState(null);

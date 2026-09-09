@@ -576,7 +576,7 @@ export const initialShifts = [
   { id: 'SHF-05', name: 'Flexible Academic Hours', type: 'Flexible', startTime: '10:00', endTime: '16:00', start: '10:00', end: '16:00', gracePeriodMinutes: 30, graceMinutes: 30, workingHours: 6, breakDurationMinutes: 30, weeklyOff: 'Sunday', coreHours: '11:00 – 15:00', isDefault: false },
 ];
 
-export const initialAssignments = [
+export const initialShiftAssignments = [
   { id: 'ASG-01', employeeId: 'AMB-001', name: 'Habiba Sultana', shiftId: 'SHF-01', effectiveFrom: '2023-04-10' },
   { id: 'ASG-02', employeeId: 'AMB-002', name: 'Al Hannan', shiftId: 'SHF-01', effectiveFrom: '2023-09-01' },
   { id: 'ASG-03', employeeId: 'AMB-003', name: 'Safa', shiftId: 'SHF-01', effectiveFrom: '2024-01-15' },
@@ -585,7 +585,7 @@ export const initialAssignments = [
   { id: 'ASG-06', employeeId: 'AMB-006', name: 'Mohammed Irfan', shiftId: 'SHF-01', effectiveFrom: '2024-02-01' },
 ];
 
-export const initialSwapRequests = [];
+export const initialShiftSwaps = [];
 
 // ═══════════════════════════════════════════════════════════
 // LEAVE POLICIES & REQUESTS
@@ -630,8 +630,6 @@ export const initialNewHires = [];
 // ═══════════════════════════════════════════════════════════
 export const DOCUMENT_CATEGORIES = ['Resume', 'Identity', 'Offer Letter', 'Appointment Letter', 'Experience Letter', 'Relieving Letter', 'Salary Documents', 'Certificates', 'Agreements'];
 
-export const initialDocuments = [];
-
 // ═══════════════════════════════════════════════════════════
 // HR LETTERS
 // ═══════════════════════════════════════════════════════════
@@ -643,8 +641,6 @@ export const LETTER_TEMPLATES = [
   { id: 'LT-REL', name: 'Relieving Letter', icon: 'logout', fields: ['lastWorkingDate', 'position'] },
   { id: 'LT-SAL', name: 'Salary Certificate', icon: 'wallet', fields: ['salary', 'purpose'] },
 ];
-
-export const initialLetters = [];
 
 // ═══════════════════════════════════════════════════════════
 // HELPDESK TICKETS
@@ -670,13 +666,6 @@ export const initialHolidays = [
 export const ESS_EMPLOYEE_ID = 'AMB-001'; // Default logged-in persona: Habiba Sultana
 export const MANAGER_ID = 'AMB-001';      // Habiba Sultana leads faculty
 
-// ═══════════════════════════════════════════════════════════
-// COMPATIBILITY ALIASES & COMPONENT DATASETS
-// ═══════════════════════════════════════════════════════════
-export const initialShiftAssignments = initialAssignments;
-export const initialShiftSwaps = initialSwapRequests;
-export const initialEmployeeDocuments = initialDocuments;
-export const initialGeneratedLetters = initialLetters;
 
 // Biometric Terminals
 export const initialBiometricDevices = [

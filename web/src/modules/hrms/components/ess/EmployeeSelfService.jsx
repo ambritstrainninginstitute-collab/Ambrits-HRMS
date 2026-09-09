@@ -22,7 +22,7 @@ const fmtDate = (d) =>
  * check attendance history, apply for leave, view balances, download payslips,
  * upload documents, view holidays, raise HR requests and read announcements.
  */
-export default function EmployeeSelfService({ currentEmployee, employees = initialEmployees }) {
+export default function EmployeeSelfService({ currentEmployee, employees = initialEmployees, onUpdateProfile }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [selectedEmpId, setSelectedEmpId] = useState(currentEmployee?.employeeId || staff[0]?.employeeId || ESS_EMPLOYEE_ID);
 
@@ -43,6 +43,25 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
   });
   const [editOpen, setEditOpen] = useState(false);
   const [payslipOpen, setPayslipOpen] = useState(false);
+
+  const handleSaveProfile = async () => {
+    const patch = {
+      phone: profile.phone,
+      address: profile.address,
+      emergencyContact: profile.emergencyContact,
+    };
+    try {
+      if (emp && db.updateEmployee) {
+        await db.updateEmployee(emp.id || emp.employeeId, patch);
+      }
+      if (typeof onUpdateProfile === 'function' && emp) {
+        onUpdateProfile(emp.id || emp.employeeId, patch);
+      }
+    } catch (err) {
+      console.warn('[EmployeeSelfService] Failed to save profile updates:', err);
+    }
+    setEditOpen(false);
+  };
   const [ticketForm, setTicketForm] = useState({ category: HELPDESK_CATEGORIES[0], subject: '', detail: '' });
   const [myTickets, setMyTickets] = useState([]);
   const [docRows, setDocRows] = useState([]);
@@ -312,7 +331,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
             <input type="text" className="hrms-cell-input" value={profile.address}
               onChange={(e) => setProfile({ ...profile, address: e.target.value })} />
           </label>
-          <button type="button" className="hrms-btn-sm btn-pay hrms-submit-btn" onClick={() => setEditOpen(false)}>Save Changes</button>
+          <button type="button" className="hrms-btn-sm btn-pay hrms-submit-btn" onClick={handleSaveProfile}>Save Changes</button>
         </div>
       )}
 

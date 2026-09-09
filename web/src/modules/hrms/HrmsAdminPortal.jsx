@@ -228,6 +228,15 @@ export default function HrmsPortal() {
       }
     }).catch(e => console.warn('[HrmsAdminPortal] Live assets read:', e));
 
+    // Live settings from hrms_settings
+    if (typeof db.getSettings === 'function') {
+      db.getSettings().then((liveSettings) => {
+        if (active && liveSettings && typeof liveSettings.allowManualWebPunch === 'boolean') {
+          setSettings(prev => ({ ...prev, ...liveSettings }));
+        }
+      }).catch(e => console.warn('[HrmsAdminPortal] Live settings read:', e));
+    }
+
     return () => {
       active = false;
       if (typeof unsub === 'function') unsub();
@@ -259,10 +268,16 @@ export default function HrmsPortal() {
 
   // Toggle Emergency Attendance Web Clock-in
   const handleToggleEmergencyPunch = () => {
-    setSettings(prev => ({
-      ...prev,
-      allowManualWebPunch: !prev.allowManualWebPunch
-    }));
+    setSettings(prev => {
+      const nextSettings = {
+        ...prev,
+        allowManualWebPunch: !prev.allowManualWebPunch,
+      };
+      if (typeof db.saveSettings === 'function') {
+        db.saveSettings(nextSettings).catch(e => console.warn('[HrmsAdminPortal] saveSettings error:', e));
+      }
+      return nextSettings;
+    });
   };
 
   // Move the featured employee through the lifecycle (page-level Employee Lifecycle card)
@@ -1338,7 +1353,12 @@ export default function HrmsPortal() {
         {/* ── Module 8: Employee Self-Service ── */}
         {activeTab === 'ess' && (
           <div className="hrms-tab-content">
-            <EmployeeSelfService employees={employees} />
+            <EmployeeSelfService
+              employees={employees}
+              onUpdateProfile={(id, patch) => {
+                setEmployees(prev => prev.map(e => (e.id === id || e.employeeId === id) ? { ...e, ...patch } : e));
+              }}
+            />
           </div>
         )}
 
@@ -1708,7 +1728,7 @@ export default function HrmsPortal() {
         {/* ── Module 13: HR Letters ── */}
         {activeTab === 'letters' && (
           <div className="hrms-tab-content">
-            <HRLetters employees={employees} />
+            <HRLetters employees={employees} candidates={candidates} />
           </div>
         )}
 

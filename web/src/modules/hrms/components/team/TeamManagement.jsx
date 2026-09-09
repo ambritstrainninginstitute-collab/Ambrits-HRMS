@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { db } from '../../services/HrmsDataAdapter';
 import {
   MANAGER_ID,
   initialEmployees,
-  initialApprovals,
-  initialAttendanceToday,
-  initialAttendanceRegister,
-  initialLeaveRequests,
   initialLeaveTypes,
   initialTeamGoals,
   initialFeedback,
@@ -42,8 +39,8 @@ const getInitialsSafe = (name) => {
  */
 export default function TeamManagement({
   employees = initialEmployees,
-  attendanceRegister = initialAttendanceRegister,
-  attendanceToday = initialAttendanceToday,
+  attendanceRegister = [],
+  attendanceToday = [],
 }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
   const [selectedManagerId, setSelectedManagerId] = useState(() => {
@@ -74,26 +71,28 @@ export default function TeamManagement({
 
   const teamIds = useMemo(() => new Set(team.map((t) => t.employeeId || t.id).filter(Boolean)), [team]);
   const teamAttendanceToday = useMemo(() => {
-    const todayList = (attendanceToday && attendanceToday.length > 0) ? attendanceToday : initialAttendanceToday;
-    return (todayList || []).filter((a) => a && (teamIds.has(a.employeeId) || teamIds.has(a.userId) || teamIds.has(a.id)));
+    const todayList = (attendanceToday && attendanceToday.length > 0) ? attendanceToday : [];
+    return todayList.filter((a) => a && (teamIds.has(a.employeeId) || teamIds.has(a.userId) || teamIds.has(a.id)));
   }, [attendanceToday, teamIds]);
 
   // ── Manager-action state ──
-  // Team leave requests (approve / reject updates state live)
-  const [teamLeave, setTeamLeave] = useState(() =>
-    initialLeaveRequests.filter((r) => teamIds.has(r.employeeId))
-  );
+  // Team leave requests (approve / reject updates state live & persists to Firestore)
+  const [teamLeave, setTeamLeave] = useState([]);
 
   useEffect(() => {
-    setTeamLeave(initialLeaveRequests.filter((r) => teamIds.has(r.employeeId)));
+    let active = true;
+    if (db.getLiveLeaves) {
+      db.getLiveLeaves().then((liveLeaves) => {
+        if (active && Array.isArray(liveLeaves)) {
+          setTeamLeave(liveLeaves.filter((r) => teamIds.has(r.employeeId)));
+        }
+      }).catch((e) => console.warn('[TeamManagement] Live leaves fetch:', e));
+    }
+    return () => { active = false; };
   }, [teamIds]);
 
-  // General requests awaiting the manager (leave + regularization from the approvals queue)
-  const [requests, setRequests] = useState(
-    initialApprovals.filter(
-      (a) => (a.type === 'Leave Request' || a.type === 'Regularization') && a.status !== 'Done',
-    ),
-  );
+  // General requests awaiting the manager
+  const [requests, setRequests] = useState([]);
 
   // Attendance review: late arrivals, missing punches (in OR out on a worked
   // day) and pending corrections need the manager's review.
@@ -103,17 +102,15 @@ export default function TeamManagement({
     (r.status === 'Present' && !r.outTime);
 
   const [attendanceReview, setAttendanceReview] = useState(() => {
-    const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : initialAttendanceRegister;
+    const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : [];
     const rows = regList.filter((r) => teamIds.has(r.employeeId));
     return rows.map((r) => ({ ...r, reviewed: !needsAttention(r) }));
   });
 
   useEffect(() => {
-    const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : initialAttendanceRegister;
+    const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : [];
     const rows = regList.filter((r) => teamIds.has(r.employeeId));
-    if (rows.length > 0) {
-      setAttendanceReview(rows.map((r) => ({ ...r, reviewed: !needsAttention(r) })));
-    }
+    setAttendanceReview(rows.map((r) => ({ ...r, reviewed: !needsAttention(r) })));
   }, [attendanceRegister, teamIds]);
 
   const teamGoals = initialTeamGoals.filter((g) => g.team === 'IELTS Instruction Pod');
@@ -136,7 +133,14 @@ export default function TeamManagement({
     setTimeout(() => setFlash(null), 2500);
   };
 
-  const decideLeave = (id, status) => {
+  const decideLeave = async (id, status) => {
+    try {
+      if (db.updateLeaveRequestStatus) {
+        await db.updateLeaveRequestStatus(id, status);
+      }
+    } catch (err) {
+      console.warn('Failed to update leave in Firestore:', err);
+    }
     setTeamLeave((prev) =>
       prev.map((l) =>
         l.id === id

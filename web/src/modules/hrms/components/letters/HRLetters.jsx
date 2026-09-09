@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import {
   initialEmployees,
-  initialCandidates,
   LETTER_TEMPLATES,
 } from '../../mockData';
 
@@ -13,11 +12,11 @@ const fmtDate = (d) =>
 const COMPANY = 'Ambrits IELTS & PTE Training Institute';
 
 /**
- * MODULE 13 — HR Letters & Document Generation
- * Employee → Document Type → Generate → Download/Send.
- * Eight standard templates rendered onto a printable A4 letter sheet.
+ * MODULE 13 — HR Letters
+ * Formal institute letters generator: Offer, Appointment, Increment,
+ * Experience, Relieving, Salary Certificate. Print / download as styled PDF.
  */
-export default function HRLetters({ employees = [] }) {
+export default function HRLetters({ employees = [], candidates = [] }) {
   const staff = useMemo(() => (employees && employees.length > 0 ? employees : []), [employees]);
   const [templateId, setTemplateId] = useState(LETTER_TEMPLATES[0].id);
   const [subjectId, setSubjectId] = useState(staff[0]?.employeeId || 'AMB-001'); // employee or candidate
@@ -29,16 +28,16 @@ export default function HRLetters({ employees = [] }) {
   const people = useMemo(
     () => [
       ...staff.map((e) => ({ id: e.employeeId, name: `${e.name} (${e.employeeId})`, kind: 'Employee', emp: e })),
-      ...initialCandidates.map((c) => ({ id: c.id, name: `${c.name} (Candidate)`, kind: 'Candidate', emp: null })),
+      ...(candidates || []).map((c) => ({ id: c.id, name: `${c.name} (Candidate)`, kind: 'Candidate', emp: null, cand: c })),
     ],
-    [staff],
+    [staff, candidates],
   );
   const person = people.find((p) => p.id === subjectId) || people[0];
 
   const prefill = (fieldName) => {
     const e = person && person.emp;
     if (!e) {
-      const cand = initialCandidates.find((c) => c.id === subjectId);
+      const cand = (candidates || []).find((c) => c.id === subjectId) || (person && person.cand);
       if (fieldName === 'position') return cand ? cand.position : '—';
       if (fieldName === 'salary') return cand && cand.expectedSalary ? inr(cand.expectedSalary) : '—';
       if (fieldName === 'joiningDate') return 'a mutually agreed date';
