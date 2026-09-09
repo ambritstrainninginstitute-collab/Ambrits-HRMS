@@ -230,5 +230,30 @@ service cloud.firestore {
       allow create: if isAuthenticated();
       allow update, delete: if isAttendanceAdmin();
     }
+
+    match /hrms_helpdesk/{id} {
+      allow read: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        (resource != null && resource.data.employeeId == request.auth.uid)
+      );
+      allow create: if isAuthenticated();
+      allow update, delete: if isAttendanceAdmin();
+    }
+
+    match /leaveRequests/{id} {
+      allow read:   if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAttendanceAdmin();
+    }
+
+    match /hrms_audit_logs/{id} {
+      allow read:   if isAttendanceAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false; // Immutable audit log
+    }
+
+    match /hrms_expenses_outbox/{id} {
+      allow read, write: if isAttendanceAdmin();
+    }
   }
 }

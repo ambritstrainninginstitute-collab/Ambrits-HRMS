@@ -58,7 +58,7 @@ export default function HrmsPortal() {
   if (path.startsWith('/hrms/portal')) {
     content = <HrmsEmployeePortal />;
   } else if (path.startsWith('/hrms/admin')) {
-    content = <HrmsAdminPortal />;
+    content = isAdmin ? <HrmsAdminPortal /> : <HrmsEmployeePortal />;
   } else if (isAdmin) {
     content = <HrmsAdminPortal />;
   } else {
