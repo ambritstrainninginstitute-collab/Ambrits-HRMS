@@ -3,12 +3,16 @@
 
 import React, { useState, useMemo } from 'react';
 import { calculateLeaveDaysWithSandwich } from '../../services/HrmsEngine';
+import { leaveApplicationSchema } from '../../schemas/hrmsSchemas';
+import { toast } from '../../../../components/Toast';
 
 export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) {
   const [leaveType, setLeaveType] = useState('casual');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errors, setErrors] = useState({});
 
   // Expand date range to individual YYYY-MM-DD dates
   const dateList = useMemo(() => {
@@ -30,23 +34,55 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (dateList.length === 0) return;
 
-    onApply({
+    // ── Real Zod Validation ──
+    const validationPayload = {
       employeeId: employee?.employeeId || 'AMB-001',
-      employeeName: employee?.name || 'Faculty Member',
       leaveType,
       startDate,
       endDate: endDate || startDate,
-      requestedDays: dateList.length,
-      totalDeductionDays: sandwichCheck.totalDeductionDays,
-      isSandwich: sandwichCheck.sandwichPenaltyApplied,
-      reason,
-    });
+      reason: reason.trim(),
+    };
 
-    onClose();
+    const result = leaveApplicationSchema.safeParse(validationPayload);
+    if (!result.success) {
+      const fieldErrors = {};
+      result.error.issues.forEach((issue) => {
+        const path = issue.path[0] || 'general';
+        if (!fieldErrors[path]) {
+          fieldErrors[path] = issue.message;
+        }
+      });
+      setErrors(fieldErrors);
+      toast.error('Validation Error', result.error.issues[0]?.message || 'Please check the highlighted fields.');
+      return;
+    }
+    setErrors({});
+
+    setIsSubmitting(true);
+    try {
+      if (typeof onApply === 'function') {
+        await onApply({
+          employeeId: employee?.employeeId || 'AMB-001',
+          employeeName: employee?.name || 'Faculty Member',
+          leaveType,
+          startDate,
+          endDate: endDate || startDate,
+          requestedDays: dateList.length,
+          totalDeductionDays: sandwichCheck.totalDeductionDays,
+          isSandwich: sandwichCheck.sandwichPenaltyApplied,
+          reason: reason.trim(),
+        });
+      }
+      onClose();
+    } catch (err) {
+      console.warn('Failed to apply leave:', err);
+      toast.error('Leave Request Failed', err?.message || 'Could not submit leave application');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const casualBal = employee?.leaveBalance?.casual || 0;
@@ -129,9 +165,22 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
                 onChange={e => {
                   setStartDate(e.target.value);
                   if (!endDate) setEndDate(e.target.value);
+                  if (errors.startDate) setErrors(prev => ({ ...prev, startDate: null }));
                 }}
-                style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', boxSizing: 'border-box' }}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  border: errors.startDate ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  fontSize: '13px',
+                  boxSizing: 'border-box'
+                }}
               />
+              {errors.startDate && (
+                <span style={{ display: 'block', color: '#dc2626', fontSize: '11px', marginTop: '4px', fontWeight: 500 }}>
+                  {errors.startDate}
+                </span>
+              )}
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
@@ -142,9 +191,24 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
                 required
                 min={startDate}
                 value={endDate}
-                onChange={e => setEndDate(e.target.value)}
-                style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', boxSizing: 'border-box' }}
+                onChange={e => {
+                  setEndDate(e.target.value);
+                  if (errors.endDate) setErrors(prev => ({ ...prev, endDate: null }));
+                }}
+                style={{
+                  width: '100%',
+                  padding: '8px',
+                  border: errors.endDate ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                  borderRadius: '6px',
+                  fontSize: '13px',
+                  boxSizing: 'border-box'
+                }}
               />
+              {errors.endDate && (
+                <span style={{ display: 'block', color: '#dc2626', fontSize: '11px', marginTop: '4px', fontWeight: 500 }}>
+                  {errors.endDate}
+                </span>
+              )}
             </div>
           </div>
 
@@ -183,9 +247,24 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               rows={3}
               placeholder="e.g., Medical appointment, family event..."
               value={reason}
-              onChange={e => setReason(e.target.value)}
-              style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '13px', boxSizing: 'border-box' }}
+              onChange={e => {
+                setReason(e.target.value);
+                if (errors.reason) setErrors(prev => ({ ...prev, reason: null }));
+              }}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                border: errors.reason ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                borderRadius: '6px',
+                fontSize: '13px',
+                boxSizing: 'border-box'
+              }}
             />
+            {errors.reason && (
+              <span style={{ display: 'block', color: '#dc2626', fontSize: '11px', marginTop: '4px', fontWeight: 500 }}>
+                {errors.reason}
+              </span>
+            )}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
@@ -198,19 +277,19 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
             </button>
             <button
               type="submit"
-              disabled={dateList.length === 0}
+              disabled={dateList.length === 0 || isSubmitting}
               style={{
                 padding: '9px 20px',
-                background: dateList.length === 0 ? '#94a3b8' : '#2563eb',
+                background: (dateList.length === 0 || isSubmitting) ? '#94a3b8' : '#2563eb',
                 border: 'none',
                 borderRadius: '6px',
                 fontSize: '13px',
                 fontWeight: 700,
                 color: '#fff',
-                cursor: dateList.length === 0 ? 'not-allowed' : 'pointer',
+                cursor: (dateList.length === 0 || isSubmitting) ? 'not-allowed' : 'pointer',
               }}
             >
-              Submit Application ({sandwichCheck.totalDeductionDays || 1} Days)
+              {isSubmitting ? 'Submitting...' : `Submit Application (${sandwichCheck.totalDeductionDays || 1} Days)`}
             </button>
           </div>
         </form>

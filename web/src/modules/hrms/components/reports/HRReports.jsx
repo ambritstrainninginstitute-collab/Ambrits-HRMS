@@ -15,12 +15,11 @@ import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { db } from '../../services/HrmsDataAdapter';
 import {
-  initialEmployees,
   initialDepartments,
-  initialPayrollRecords,
   initialOpenPositions,
   initialJoinersExitLog,
   initialHeadcountHistory,
+  initialPayrollComponents,
 } from '../../mockData';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -38,10 +37,10 @@ const downloadCsv = (name, header, rows) => {
 };
 
 function getSalaryCycleRange(salaryDay = 10, refDate = new Date()) {
-  const day = Number(salaryDay) || 10;
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, day);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), day - 1);
-  end.setHours(23, 59, 59, 999);
+  const cutoff = Number(salaryDay) || 10;
+  // 11th of previous month to 10th of this month
+  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
+  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
   return { start, end };
 }
 
@@ -51,25 +50,21 @@ function getSalaryCycleRange(salaryDay = 10, refDate = new Date()) {
  * Drill-Down Calendar, Headcount, Department Breakdown, Real Payroll & CSV Export.
  */
 export default function HRReports({
-  employees = initialEmployees,
+  employees = [],
   attendanceRegister = [],
-  payroll = initialPayrollRecords,
+  payroll = [],
   candidates = [],
 }) {
   const activeEmployees = useMemo(
-    () => (employees && employees.length > 0 ? employees : initialEmployees).filter((e) => e.status !== 'Relieved'),
+    () => (employees || []).filter((e) => e.status !== 'Relieved'),
     [employees],
   );
 
   const [leaves, setLeaves] = useState([]);
   useEffect(() => {
-    let active = true;
-    if (db.getLiveLeaves) {
-      db.getLiveLeaves().then((l) => {
-        if (active && Array.isArray(l)) setLeaves(l);
-      }).catch((e) => console.warn('[HRReports] Live leaves error:', e));
-    }
-    return () => { active = false; };
+    if (!db.subscribeToLiveLeaves) return;
+    const unsubscribe = db.subscribeToLiveLeaves((l) => setLeaves(l || []));
+    return () => unsubscribe && unsubscribe();
   }, []);
 
   const [rangeType, setRangeType] = useState('this_month'); // 'today' | 'this_week' | 'this_month' | 'salary_cycle'
@@ -232,7 +227,7 @@ export default function HRReports({
 
   // Department headcount
   const deptRows = useMemo(() => {
-    const list = employees && employees.length ? employees : initialEmployees;
+    const list = employees || [];
     const depts = new Set(list.map((e) => e.department).filter(Boolean));
     if (depts.size === 0) {
       return initialDepartments.map((d) => ({
@@ -253,26 +248,37 @@ export default function HRReports({
 
   // Live Payroll Summary
   const payrollSummary = useMemo(() => {
-    const records = payroll && payroll.length ? payroll : initialPayrollRecords;
+    const records = payroll || [];
     const gross = records.reduce((s, r) => {
-      const c = initialPayrollComponents[r.employeeId] || {};
-      return s + (r.baseSalary || 0) + (r.customBonus || 0) + (r.customIncentive || 0) + (c.hra || 0) + (c.allowances || 0);
+      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
+      const base = Number(r.baseSalary || r.basicSalary || 0);
+      const bonus = Number(r.customBonus || r.bonus || 0);
+      const incentive = Number(r.customIncentive || r.incentive || 0);
+      const hra = Number(r.hra || c.hra || 0);
+      const allowances = Number(r.allowances || c.allowances || 0);
+      return s + base + bonus + incentive + hra + allowances;
     }, 0);
     const deductions = records.reduce((s, r) => {
-      const c = initialPayrollComponents[r.employeeId] || {};
-      return s + (r.lopDeduction || 0) + (r.otherDeduction || 0) + (c.tax || 0) + (c.pf || 0) + (c.loanEmi || 0);
+      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
+      const lop = Number(r.lopDeduction || 0);
+      const other = Number(r.otherDeduction || 0);
+      const tax = Number(r.tax || r.tds || c.tax || 0);
+      const pf = Number(r.pf || c.pf || 0);
+      const loanEmi = Number(r.loanEmi || r.loansEmi || c.loanEmi || 0);
+      return s + lop + other + tax + pf + loanEmi;
     }, 0);
     return { gross, deductions, net: Math.max(0, gross - deductions), headcount: records.length };
   }, [payroll]);
 
   const joiners = initialJoinersExitLog.filter((m) => m.type === 'Joiner');
   const exits = initialJoinersExitLog.filter((m) => m.type === 'Exit' || m.type === 'Resignation');
-  const turnoverPct = ((exits.length / (activeEmployees.length + exits.length)) * 100).toFixed(1);
+  const turnoverDenominator = activeEmployees.length + exits.length;
+  const turnoverPct = turnoverDenominator > 0 ? ((exits.length / turnoverDenominator) * 100).toFixed(1) : '0.0';
   const hired = candidates.filter((c) => c.status === 'Hired').length;
 
   const statusRows = ['Active', 'Probation', 'Confirmed', 'Notice Period', 'Relieved'].map((s) => ({
     status: s,
-    count: (employees && employees.length ? employees : initialEmployees).filter((e) => e.status === s).length,
+    count: (employees || []).filter((e) => e.status === s).length,
   }));
 
   const handleExportAttendanceReport = () => {
@@ -663,6 +669,13 @@ export default function HRReports({
                 </tr>
               </thead>
               <tbody>
+                {initialJoinersExitLog.length === 0 && (
+                  <tr>
+                    <td colSpan="5" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                      No joiners or exit movements recorded for this cycle.
+                    </td>
+                  </tr>
+                )}
                 {initialJoinersExitLog.map((m) => (
                   <tr key={m.id}>
                     <td>

@@ -5,6 +5,7 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import { isExcludedAccount, normalizeEmployeeData } from './hrmsAccountUtils';
 
 const AIMS_CONFIG = {
   apiKey: import.meta.env.VITE_AIMS_FIREBASE_API_KEY,
@@ -38,10 +39,18 @@ export async function ensureAimsAuth() {
   if (auth.currentUser) return auth.currentUser;
   if (aimsAuthPromise) return aimsAuthPromise;
 
+  const aimsEmail = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_AIMS_AUTH_EMAIL : undefined;
+  const aimsPass = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_AIMS_AUTH_PASSWORD : undefined;
+
+  if (!aimsEmail || !aimsPass) {
+    console.warn('[AIMS Adapter] VITE_AIMS_AUTH_EMAIL / VITE_AIMS_AUTH_PASSWORD not configured — AIMS sync disabled.');
+    return null;
+  }
+
   aimsAuthPromise = signInWithEmailAndPassword(
     auth,
-    'ambritstrainninginstitute@gmail.com',
-    'REDACTED****'
+    aimsEmail,
+    aimsPass
   ).then(cred => {
     aimsAuthPromise = null;
     return cred.user;
@@ -138,6 +147,111 @@ export async function getAimsStaffSalaries() {
 }
 
 /**
+ * Fetch real active faculty & staff directly from live AIMS (ambrits-training-hub) users collection.
+ * Strict read-only. Zero mock data.
+ */
+export async function getAimsStaffUsers() {
+  if (!isAimsConfigured) return [];
+  try {
+    await ensureAimsAuth();
+    const db = getAimsDb();
+    if (!db) return [];
+    const usersSnap = await getDocs(collection(db, 'users'));
+    const staff = [];
+    usersSnap.docs.forEach(d => {
+      const data = d.data();
+      if (isExcludedAccount(data)) return;
+      const role = (data.role || '').toLowerCase();
+      if (role === 'super_admin' || role === 'admin') return;
+      const email = (data.email || '').toLowerCase().trim();
+      if (email.endsWith('.con') || email.includes('seed_admin') || !email) return;
+
+      const norm = normalizeEmployeeData({
+        name: data.name || data.displayName,
+        email: data.email,
+        employeeId: data.employeeId,
+        department: data.department,
+        role: data.role,
+        designation: data.designation,
+      });
+
+      staff.push({
+        id: d.id,
+        uid: d.id,
+        employeeId: norm.employeeId || data.employeeId || `AMB-${d.id.slice(0, 4).toUpperCase()}`,
+        name: norm.name || data.name || data.displayName || 'Staff Member',
+        email: data.email || '',
+        phone: data.phone || data.phoneNumber || '',
+        role: norm.role || data.role || 'Staff',
+        designation: norm.designation || data.designation || data.role || 'Faculty Trainer',
+        department: norm.department || data.department || 'Academic Faculty',
+        joiningDate: data.joiningDate || '2023-04-10',
+        status: data.status || 'Active',
+        baseSalary: Number(data.salary || data.baseSalary || 0),
+        salaryDay: data.salaryDay || 10,
+        cycleCutoffDay: data.salaryDay || 10,
+      });
+    });
+    return staff.filter(s => !isExcludedAccount(s));
+  } catch (err) {
+    console.warn('[AIMS Adapter] getAimsStaffUsers notice:', err?.message || err);
+    return [];
+  }
+}
+
+/**
+ * Returns map of lowercase email / name / employeeId → AMS user record.
+ * Phase-1 bridge: HRMS resolves AMS uid by matching employee email.
+ * Strict read-only. Single Firestore read shared with getAimsStaffUsers.
+ */
+export async function getAimsStaffByEmail() {
+  const staff = await getAimsStaffUsers();
+  const map = {};
+  staff.forEach(s => {
+    const email = (s.email || '').toLowerCase().trim();
+    if (email) map[email] = s;
+    const name = (s.name || '').toLowerCase().trim();
+    if (name) map[name] = s;
+    const empId = (s.employeeId || '').toLowerCase().trim();
+    if (empId) map[empId] = s;
+  });
+  return map;
+}
+
+/**
+ * Returns map of hikvisionId (string) → AMS user record.
+ * Phase-2 bridge: works once admin sets hikvisionId on each AMS AppUser doc.
+ * Falls back to {} gracefully if field not yet populated.
+ * Strict read-only.
+ */
+export async function getAimsHikvisionMap() {
+  if (!isAimsConfigured) return {};
+  try {
+    await ensureAimsAuth();
+    const db = getAimsDb();
+    if (!db) return {};
+    const usersSnap = await getDocs(collection(db, 'users'));
+    const map = {};
+    usersSnap.docs.forEach(d => {
+      const data = d.data();
+      const hikId = String(data.hikvisionId || '').trim();
+      if (!hikId || hikId === '0') return;
+      map[hikId] = {
+        uid: d.id,
+        name: data.name || data.displayName || '',
+        email: (data.email || '').toLowerCase().trim(),
+        role: data.role || 'Staff',
+        hikvisionId: hikId,
+      };
+    });
+    return map;
+  } catch (err) {
+    console.warn('[AIMS Adapter] getAimsHikvisionMap notice:', err?.message || err);
+    return {};
+  }
+}
+
+/**
  * Real-time listener for a staff member's active AIMS incentives.
  * Calls callback({ totalIncentive, items }) on every update.
  * Returns unsubscribe function — call on cleanup.
@@ -170,16 +284,37 @@ export function listenAimsIncentives(staffUid, callback) {
 
 const KNOWN_STAFF_ALIASES = {
   // Al Hannan (UID in AIMS: bl8mMKOiOcapZn40zCJcjVJ61iI2)
-  'bl8mmkoiocapzn40zcjcjvj61ii2': ['alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
-  'alhannan@ambrits.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
-  'alhannan2327@gmail.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'al hannan', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
-  'al hannan': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'hannan', 'amb-002', 'amb-103', 'amb-02'],
+  'bl8mmkoiocapzn40zcjcjvj61ii2': ['alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
+  'alhannan@ambrits.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
+  'alhannan2327@gmail.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'al hannan', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
+  'al hannan': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
+  'amb-002': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-02'],
+  'amb-02': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002'],
 
   // Habiba (UID in AIMS: qrgmT9wSnbMz65TVSkxLErJ25vr1)
-  'qrgmt9wsnbmz65tvskxlerj25vr1': ['habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
-  'habiba22@ambrits.com': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
-  'habiba@ambrits.com': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
-  'habiba': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba sultana', 'habiba tariq', 'amb-001', 'amb-102', 'amb-01'],
+  'qrgmt9wsnbmz65tvskxlerj25vr1': ['habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-qrgm', 'amb-001'],
+  'habiba22@ambrits.com': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-qrgm', 'amb-001'],
+  'habiba@ambrits.com': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-qrgm', 'amb-001'],
+  'habiba': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba sultana', 'habiba tariq', 'amb-qrgm', 'amb-001'],
+  'amb-qrgm': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba sultana', 'habiba tariq', 'amb-001'],
+  'amb-001': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba sultana', 'habiba tariq', 'amb-qrgm'],
+
+  // Safa Mahveen
+  'safa@ambrits.com': ['safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03'],
+  'safa': ['safa@ambrits.com', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03'],
+  'safa mahveen': ['safa@ambrits.com', 'safa', 'amb-m4qr', 'amb-003', 'amb-03'],
+  'amb-m4qr': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-003'],
+  'amb-003': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr'],
+
+  // Sabita
+  'sabita@ambrits.com': ['sabita', 'amb-005', 'amb-05'],
+  'sabita': ['sabita@ambrits.com', 'amb-005', 'amb-05'],
+  'amb-005': ['sabita@ambrits.com', 'sabita'],
+
+  // SYID
+  'syid@ambrits.com': ['syid', 'syed', 'amb-004', 'amb-04'],
+  'syid': ['syid@ambrits.com', 'amb-004', 'amb-04'],
+  'amb-004': ['syid@ambrits.com', 'syid'],
 };
 
 /**
@@ -311,6 +446,21 @@ export async function getAimsIncentivesSummary() {
         if (userEmail) addRecord(userEmail, item);
       });
     } catch (_) {}
+
+    // Ensure items are sorted descending by date (newest first)
+    Object.values(incentiveMap).forEach(record => {
+      if (Array.isArray(record.items)) {
+        record.items.sort((a, b) => {
+          const da = a.date || a.rawDate || '';
+          const db = b.date || b.rawDate || '';
+          return String(db).localeCompare(String(da));
+        });
+        // Count tracks
+        record.regularCount = record.items.filter(i => !i.track?.includes('Fast')).length;
+        record.fastTrackCount = record.items.filter(i => i.track?.includes('Fast')).length;
+        record.reviewCount = record.items.filter(i => i.reviewBonus > 0).length;
+      }
+    });
 
     return incentiveMap;
   } catch (err) {

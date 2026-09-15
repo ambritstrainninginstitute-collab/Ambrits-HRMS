@@ -4,11 +4,19 @@ import { computeWorkBreak, buildTimeline, fmtMins } from '../services/Attendance
 
 function statusColor(s) { return { present: '#059669', late: '#D97706', absent: '#DC2626', sunday: '#475569', holiday: '#475569' }[s] ?? '#94A3B8'; }
 function statusBg(s)    { return { present: '#ECFDF5', late: '#FFFBEB', absent: '#FEF2F2', sunday: '#F1F5F9', holiday: '#F1F5F9' }[s] ?? '#F1F5F9'; }
-function statusLabel(s, lateMinutes) { 
+function statusLabel(s, lateMinutes, record) { 
   if (s === 'sunday') return 'OFF DAY (Sunday)';
   if (s === 'holiday') return 'Holiday';
-  if (s === 'late') {
-    return lateMinutes && lateMinutes > 0 ? `Late (+${fmtMins(lateMinutes)})` : 'Late';
+  let mins = lateMinutes;
+  if ((!mins || mins <= 0) && record && (s === 'late' || (record.status || '').toLowerCase() === 'late')) {
+    const cit = getTs(record.checkInTimeMs ?? record.checkInTime);
+    if (cit && !isNaN(cit.getTime())) {
+      const punchMins = cit.getHours() * 60 + cit.getMinutes();
+      mins = Math.max(0, punchMins - 9 * 60); // standard 9 AM fallback
+    }
+  }
+  if (s === 'late' || (mins && mins > 0)) {
+    return mins && mins > 0 ? `Late (+${fmtMins(mins)})` : 'Late';
   }
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Unknown'; 
 }
@@ -41,7 +49,7 @@ export default function DayCard({ record, expanded, onToggle, onVerify, onCorrec
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
             <span style={{ fontWeight: 700, fontSize: 14 }}>{dateLabel}</span>
             <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: statusBg(record.status), color: statusColor(record.status) }}>
-              {statusLabel(record.status, record.lateMinutes)}
+              {statusLabel(record.status, record.lateMinutes, record)}
             </span>
             {(record.isWFH || record.workStatus === 'wfh' || record.locationType === 'wfh') && (
               <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, background: '#EFF6FF', color: '#2563EB' }}>🏠 WFH</span>

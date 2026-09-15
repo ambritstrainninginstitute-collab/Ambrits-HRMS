@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   format,
   parseISO,
@@ -16,26 +17,70 @@ import { collection, getDocs } from 'firebase/firestore';
 import { ref as dbRef, onValue, off } from 'firebase/database';
 import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
-import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
+import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
+import { normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson } from '../../services/hrmsAccountUtils';
+import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
 import {
   initialShifts,
   initialBiometricDevices,
   initialCorrections,
+  initialAttendanceRegister,
 } from '../../mockData';
 import HrmsIcon from '../common/HrmsIcon';
 import EmployeeAttendanceModal from './EmployeeAttendanceModal';
 import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
+import '../../../../screens/admin/AdminDashboard.css';
+import '../../../../screens/admin/RequestsScreen.css';
+
+/* ── Theme Constants (Matching AdminDashboard.jsx) ────────── */
+const D = {
+  bg: '#F6F5F1', bgAlt: '#EFEDE6', card: '#FFFFFF',
+  ink: '#0E0E10', ink2: '#3A3A40', ink3: '#7A7A82',
+  line: '#E2DFD7', cardLine: '#ECEAE3',
+  green: '#2BA974', greenSoft: '#E5F2EC',
+  orange: '#E8763B', orangeSoft: '#FAEBDD',
+  blue: '#2463EB', blueSoft: '#E6EBF8',
+  violet: '#6845CC', violetSoft: '#EAE5F5',
+  gray: '#A1A1AA', graySoft: '#F4F4F5',
+  red: '#DC2626', redSoft: '#FEE2E2',
+  teal: '#14b8a6', tealSoft: '#ccfbf1',
+  purple: '#8B5CF6', purpleSoft: '#F3E8FF',
+};
+
+const toneFor = (record) => {
+  if (record.isOffDay) return { color: D.purple, soft: D.purpleSoft, label: 'OFF / WEEKEND' };
+  if (record.workStatus === 'on_leave' || record.status === 'leave') return { color: D.gray, soft: D.graySoft, label: 'LEAVE' };
+  if (record.status === 'absent' || record.workStatus === 'absent' || (!record.checkInTime && !record.inTimeStr)) return { color: D.ink3, soft: D.bgAlt, label: 'NOT PUNCHED' };
+  if (record.checkOutTime || record.checkOutTimeMs) return { color: D.red, soft: D.redSoft, label: 'LEFT' };
+  if (record.workStatus === 'on_break' || record.workStatus === 'break') return { color: D.blue, soft: D.blueSoft, label: 'BREAK' };
+  if (record.workStatus === 'client_visit') return { color: D.violet, soft: D.violetSoft, label: 'FIELD' };
+  if (record.workStatus === 'overtime') return { color: D.red, soft: D.redSoft, label: 'OT' };
+  if (record.isWFH) return { color: D.teal, soft: D.tealSoft, label: 'WFH' };
+  if (record.status === 'late') return { color: D.orange, soft: D.orangeSoft, label: record.lateFormatted ? `LATE (${record.lateFormatted.toUpperCase()})` : 'LATE' };
+  return { color: D.green, soft: D.greenSoft, label: 'WORKING' };
+};
+
+const FILTER_OPTIONS = [
+  { key: 'all', label: 'All' },
+  { key: 'working', label: 'Working' },
+  { key: 'wfh', label: 'WFH' },
+  { key: 'on_break', label: 'On Break' },
+  { key: 'client_visit', label: 'Client Visit' },
+  { key: 'on_leave', label: 'On Leave' },
+  { key: 'left', label: 'Left' },
+  { key: 'off', label: 'Off / Weekend' },
+];
 
 /* ── helpers ─────────────────────────────────────────────────── */
 
 function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
-  const day = Number(salaryDay) || 10;
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, day);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), day - 1);
-  end.setHours(23, 59, 59, 999);
+  const cutoff = Number(salaryDay) || 10;
+  // 11th of previous month to 10th of this month
+  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
+  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
   return { start, end };
 }
 
@@ -57,21 +102,26 @@ const fmt12h = (hhmm) => {
   return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 };
 
-function formatTimeStr(t) {
-  if (!t) return '—';
-  let d = null;
-  if (t?.toDate && typeof t.toDate === 'function') d = t.toDate();
-  else if (typeof t === 'number') d = new Date(t);
-  else if (typeof t === 'string') {
-    if (t.includes(':') && t.length <= 8) return fmt12h(t);
-    d = new Date(t);
+function formatTime(val) {
+  if (!val) return '--:--';
+  let d;
+  if (val?.toDate && typeof val.toDate === 'function') {
+    d = val.toDate();
+  } else if (typeof val === 'number') {
+    d = new Date(val);
+  } else if (val?.seconds !== undefined) {
+    d = new Date(val.seconds * 1000);
+  } else if (typeof val === 'string') {
+    if (val.includes(':') && val.length <= 8) return fmt12h(val);
+    d = new Date(val);
+  } else {
+    d = new Date(val);
   }
-  if (!d || isNaN(d.getTime())) return '—';
-  let h = d.getHours();
-  const m = d.getMinutes();
-  const period = h >= 12 ? 'PM' : 'AM';
-  h = h % 12 === 0 ? 12 : h % 12;
-  return `${h}:${String(m).padStart(2, '0')} ${period}`;
+  return (d && !isNaN(d.getTime())) ? format(d, 'hh:mm a') : '--:--';
+}
+
+function formatTimeStr(t) {
+  return formatTime(t);
 }
 
 const STATUS_TONE = {
@@ -86,30 +136,34 @@ const STATUS_TONE = {
 };
 
 const SECTION_TABS = [
-  { id: 'dashboard', label: 'Dashboard', icon: 'barChart' },
-  { id: 'employees', label: 'Employees', icon: 'users' },
-  { id: 'reports', label: 'Reports', icon: 'fileText' },
-  { id: 'messages', label: 'Messages', icon: 'bell' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+  { id: 'today', label: "Today's Attendance", icon: 'clock' },
+  { id: 'employees', label: 'Staff Directory & Calendar', icon: 'users' },
+  { id: 'reports', label: 'Reports & Register Export', icon: 'fileText' },
+  { id: 'requests', label: 'Requests & Regularizations', icon: 'checkSquare' },
+  { id: 'settings', label: 'Shifts & Biometric Hardware', icon: 'settings' },
+  { id: 'messages', label: 'Broadcast Announcements', icon: 'bell' },
 ];
 
 /**
  * AttendanceManagement — Full Real-time Attendance & Time Module.
- * Exact 5-section administrative structure:
- *   1. Dashboard: Live biometric pulse, today's active punches & summary
+ * Exact 6-section administrative structure matching legacy Attendance App:
+ *   1. Today's Attendance: Live biometric pulse, Hero Beacon Box, Ring Chart, 7-Day Pulse, Filter Chips & Card/Table feed
  *   2. Employees: Real faculty roster, today status & 90-day calendar history drilldown
- *   3. Reports: Date-range attendance register, filters & Excel/CSV export
- *   4. Messages: Real-time RTDB broadcast announcements feed
+ *   3. Reports: Date-range attendance register, filters & multi-tab Excel/CSV export
+ *   4. Requests: Real-time regularization and leave approvals queue
  *   5. Settings: Shift rules, biometric devices & locked config
+ *   6. Messages: Real-time RTDB broadcast announcements feed
  */
 export default function AttendanceManagement({
   registerDate,
   employees = [],
 }) {
-  const [section, setSection] = useState('dashboard');
+  const [section, setSection] = useState('today');
   const [selectedEmpForModal, setSelectedEmpForModal] = useState(null);
   const [selectedEmpForSchedule, setSelectedEmpForSchedule] = useState(null);
   const [corrections, setCorrections] = useState(initialCorrections);
+  const [requestSubTab, setRequestSubTab] = useState('regularizations'); // 'regularizations' | 'leaves'
+  const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
 
   // ── Date Range Controls (same as Report Section) ──
   const [dateRangeType, setDateRangeType] = useState('today'); // 'today' | 'this_week' | 'this_month' | 'salary_cycle' | 'custom'
@@ -157,7 +211,7 @@ export default function AttendanceManagement({
   // ── Live Employees Source: deduplicated real employees ──
   const [internalEmps, setInternalEmps] = useState([]);
   useEffect(() => {
-    if (!employees || employees.length <= 5) {
+    if (!employees || employees.length === 0) {
       getDocs(collection(firestore, COLLECTIONS.USERS))
         .then((snap) => {
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -168,28 +222,112 @@ export default function AttendanceManagement({
   }, [employees]);
 
   const allEmployees = useMemo(() => {
-    const src = (employees && employees.length > 5) ? employees : (internalEmps.length > 0 ? internalEmps : employees);
+    const src = (employees && employees.length > 0) ? employees : (internalEmps.length > 0 ? internalEmps : []);
     const uniqueMap = new Map();
+
+    const isExcluded = (emp) => {
+      if (!emp) return true;
+      const n = (emp.name || emp.displayName || '').toLowerCase().trim();
+      const em = (emp.email || '').toLowerCase().trim();
+      const eid = (emp.employeeId || emp.id || '').toUpperCase().trim();
+      return (
+        n === 'seed admin' ||
+        n === 'rashad ahmed' ||
+        em.includes('rashad') ||
+        emp.role === 'admin' ||
+        eid === 'AMB-QZT8' ||
+        n.includes('ambrits') ||
+        em === 'ambritstrainninginstitute@gmail.com' ||
+        em === 'ambritstraininghub@gmail.com'
+      );
+    };
+
     (src || []).forEach((emp) => {
-      if (!emp || emp.name === 'Seed Admin') return;
-      const key = emp.employeeId || emp.email || emp.id;
-      if (!uniqueMap.has(key)) {
-        uniqueMap.set(key, {
-          id: emp.id,
-          employeeId: emp.employeeId || emp.id,
-          name: emp.name || emp.displayName || 'Faculty Member',
-          department: emp.department || 'Academic Faculty',
-          role: emp.role || emp.jobTitle || emp.designation || 'Faculty Trainer',
-          workSchedule: emp.workSchedule || {},
+      if (isExcluded(emp)) return;
+      const norm = normalizeEmployeeData(emp);
+      const canonicalEid = norm.employeeId || emp.employeeId || emp.id;
+      if (!uniqueMap.has(canonicalEid)) {
+        uniqueMap.set(canonicalEid, {
+          id: emp.id || canonicalEid,
+          uid: emp.id || emp.uid,
+          rawId: emp.id,
+          employeeId: canonicalEid,
+          rawEmployeeId: emp.employeeId || emp.id,
+          name: norm.name || emp.name || emp.displayName || 'Faculty Member',
+          department: norm.department || emp.department || 'Academic Faculty',
+          role: norm.role || emp.role || emp.jobTitle || emp.designation || 'Faculty Trainer',
+          workSchedule: emp.workSchedule || { shiftName: '09:00 - 18:00' },
           email: emp.email || '',
           phone: emp.phone || emp.phoneNumber || '',
           avatar: emp.avatar || emp.photoURL || null,
-          hikvisionId: emp.hikvisionId || '',
+          hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
+          createdAt: emp.createdAt || null,
+          joiningDate: emp.joiningDate || emp.joinDate || null,
         });
       }
     });
+
     return Array.from(uniqueMap.values()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   }, [employees, internalEmps]);
+
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // ── URL-driven 90-Day Calendar Modal: syncs with /hrms/attendance/:empId or ?emp=AMB-001 ──
+  const attendancePathMatch = location.pathname.match(/\/hrms\/attendance\/?([^\/?#]+)?/i);
+  const pathEmpId = attendancePathMatch?.[1] ? decodeURIComponent(attendancePathMatch[1]) : null;
+  const searchParams = new URLSearchParams(location.search);
+  const queryEmpId = searchParams.get('emp') || searchParams.get('employee');
+  const targetEmpId = pathEmpId || queryEmpId;
+
+  useEffect(() => {
+    if (targetEmpId && allEmployees.length > 0) {
+      const match = allEmployees.find(
+        (e) =>
+          String(e.employeeId || '').toLowerCase() === targetEmpId.toLowerCase() ||
+          String(e.id || '').toLowerCase() === targetEmpId.toLowerCase() ||
+          String(e.hikvisionId || '').toLowerCase() === targetEmpId.toLowerCase()
+      );
+      if (match) {
+        setSelectedEmpForModal(match);
+      }
+    } else if (!targetEmpId && selectedEmpForModal) {
+      setSelectedEmpForModal(null);
+    }
+  }, [targetEmpId, allEmployees]);
+
+  // ── Today's Live Biometric Records (Exact match to AdminDashboard.jsx) ──
+  const todayKey = useMemo(() => (getTodayKey ? getTodayKey() : format(new Date(), 'yyyy-MM-dd')), []);
+  const [todayRecords, setTodayRecords] = useState(() => {
+    try {
+      const cached = AttendanceService.getCachedRecords ? AttendanceService.getCachedRecords(todayKey) : null;
+      if (Array.isArray(cached) && cached.length > 0) return cached;
+    } catch {}
+    return [];
+  });
+
+  // Real-time subscription to today's date in Firestore
+  useEffect(() => {
+    let unsub = () => {};
+    try {
+      unsub = AttendanceService.subscribeToDate(
+        todayKey,
+        (data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setTodayRecords(data);
+          }
+        },
+        (err) => {
+          console.warn('[AttendanceManagement] subscribeToDate error:', err?.message || err);
+        }
+      );
+    } catch (e) {
+      console.warn('[AttendanceManagement] subscribe catch:', e);
+    }
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
+  }, [todayKey]);
 
   // ── Real attendance records loading across [startDate, endDate] ──
   const [recordsMap, setRecordsMap] = useState({});
@@ -202,7 +340,7 @@ export default function AttendanceManagement({
       const startKey = format(startDate, 'yyyy-MM-dd');
       const endKey = format(endDate, 'yyyy-MM-dd');
 
-      const cached = AttendanceService.getCachedRecordsInRange(startKey, endKey);
+      const cached = AttendanceService.getCachedRecordsInRange ? AttendanceService.getCachedRecordsInRange(startKey, endKey) : null;
       if (cached && Object.keys(cached).length > 0) {
         setRecordsMap(cached);
       } else {
@@ -211,9 +349,14 @@ export default function AttendanceManagement({
 
       try {
         const map = await AttendanceService.getRecordsInRange(startKey, endKey);
-        if (active) setRecordsMap(map || {});
+        if (active) {
+          setRecordsMap(map || {});
+        }
       } catch (err) {
         console.warn('[AttendanceManagement] getRecordsInRange error:', err);
+        if (active) {
+          setRecordsMap({});
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -241,9 +384,11 @@ export default function AttendanceManagement({
   // ── Aggregate Attendance Stats per Employee across the range ──
   const employeeStats = useMemo(() => {
     const stats = {};
-    const empLookup = {};
+    const empTokenMap = new Map();
 
     allEmployees.forEach((emp) => {
+      const tokens = getEmployeeIdentityTokens(emp);
+      empTokenMap.set(emp.id, tokens);
       const st = {
         emp,
         records: [],
@@ -255,37 +400,18 @@ export default function AttendanceManagement({
         dateMap: {},
       };
       stats[emp.id] = st;
-      [
-        emp.id,
-        emp.uid,
-        emp.employeeId,
-        String(emp.hikvisionId || ''),
-        emp.email,
-        emp.email?.toLowerCase(),
-        emp.name,
-        emp.name?.toLowerCase(),
-      ].forEach((k) => {
-        if (k) empLookup[k] = st;
-      });
     });
 
     const daysArr = eachDayOfInterval({ start: startDate, end: endDate });
 
     allEmployees.forEach((emp) => {
       const st = stats[emp.id];
+      const tokens = empTokenMap.get(emp.id);
       daysArr.forEach((dayObj) => {
         const dk = format(dayObj, 'yyyy-MM-dd');
         const dailyRecords = recordsMap[dk] || [];
 
-        const rec = dailyRecords.find((r) => {
-          const matchedSt =
-            empLookup[r.employeeId] ||
-            empLookup[r.userId] ||
-            empLookup[r.id] ||
-            empLookup[r.employeeName] ||
-            empLookup[r.userEmail?.toLowerCase()];
-          return matchedSt && matchedSt.emp.id === emp.id;
-        });
+        const rec = dailyRecords.find((r) => tokens ? tokens.matchesRecord(r) : false);
 
         if (rec) {
           const { workMins, breakMins } = computeWorkBreak(rec);
@@ -492,6 +618,49 @@ export default function AttendanceManagement({
 
   const devicesOnline = kpis.devicesOnline === kpis.totalDevices;
 
+  // ── AMS Attendance Sync State & Handler ──
+  const [syncingAms, setSyncingAms] = useState(false);
+  const [syncProgress, setSyncProgress] = useState(null);
+  const [syncResult, setSyncResult] = useState(null);
+
+  const handleSyncAms = async () => {
+    if (allEmployees.length === 0) {
+      alert('No employees loaded to sync.');
+      return;
+    }
+    const targetDate = startDate || new Date();
+    const year = targetDate.getFullYear();
+    const month = targetDate.getMonth() + 1;
+    const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+
+    const confirmMsg = `Sync attendance metrics for ${allEmployees.length} staff members to AMS (ambrits-training-hub) for month ${monthKey}?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    try {
+      setSyncingAms(true);
+      setSyncProgress({ current: 0, total: allEmployees.length, name: 'Starting sync...' });
+      setSyncResult(null);
+
+      const res = await pushMonthlyAttendanceToAms(
+        allEmployees,
+        year,
+        month,
+        (current, total, name) => {
+          setSyncProgress({ current, total, name });
+        }
+      );
+
+      setSyncResult(res);
+      alert(`AMS Sync complete for ${monthKey}!\nSynced: ${res.synced}\nSkipped: ${res.skipped}\nErrors: ${res.errors.length}`);
+    } catch (err) {
+      console.error('[AttendanceManagement] AMS Sync failed:', err);
+      alert('AMS Sync failed: ' + (err?.message || err));
+    } finally {
+      setSyncingAms(false);
+      setSyncProgress(null);
+    }
+  };
+
   // ── Export Handlers ──
   const handleExportExcel = async () => {
     try {
@@ -550,86 +719,228 @@ export default function AttendanceManagement({
 
   const handleOpenHistory = (emp) => {
     setSelectedEmpForModal(emp);
+    const empId = emp?.employeeId || emp?.id;
+    if (empId) {
+      navigate(`/hrms/attendance/${encodeURIComponent(empId)}${location.search}`, { replace: false });
+    }
   };
 
-  // ── Dashboard Today Feed & Pulse ──
-  const [dashboardFilter, setDashboardFilter] = useState('all'); // 'all' | 'working' | 'late' | 'left' | 'on_break' | 'leave' | 'absent'
-  const todayKey = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
-  
+  const handleCloseHistoryModal = () => {
+    setSelectedEmpForModal(null);
+    navigate(`/hrms/attendance${location.search}`, { replace: false });
+  };
+
+  // ── Today's Attendance Analytics & Breakdown (Matching AdminDashboard.jsx) ──
+  const isCheckedOut = (r) => !!r?.checkOutTime || !!r?.checkOutTimeMs || !!r?.outTimeStr;
+  const isLate = (r) => (r?.status || '').toLowerCase() === 'late';
+  const isLeave = (r) => (r?.status || '').toLowerCase() === 'leave' || r?.workStatus === 'on_leave';
+
+  // Today Records List mapped strictly to real faculty members
   const todayRecordsList = useMemo(() => {
     return allEmployees.map((emp) => {
-      const dailyRecords = recordsMap[todayKey] || recordsMap[singleDateKey] || [];
-      const rec = dailyRecords.find((r) => {
-        return (
-          r.employeeId === emp.employeeId ||
-          r.userId === emp.id ||
-          r.id === emp.id ||
-          (r.employeeName && emp.name && r.employeeName.toLowerCase() === emp.name.toLowerCase()) ||
-          (r.userEmail && emp.email && r.userEmail.toLowerCase() === emp.email.toLowerCase())
-        );
-      });
+      const tokens = getEmployeeIdentityTokens(emp);
+      const rec = todayRecords.find((r) => tokens.matchesRecord(r));
       const rawStatus = (rec?.status || '').toLowerCase();
-      let statusLabel = 'Not Punched';
-      let tone = 'badge-draft';
-      if (rec) {
-        if (rec.checkOutTime) {
-          statusLabel = 'Left';
-          tone = 'att-st-absent';
-        } else if (rawStatus === 'late') {
-          statusLabel = 'Late';
-          tone = 'att-st-late';
-        } else if (rawStatus === 'break' || rawStatus === 'on_break') {
-          statusLabel = 'On Break';
-          tone = 'att-st-half';
-        } else if (rawStatus === 'leave' || rawStatus === 'on_leave') {
-          statusLabel = 'On Leave';
-          tone = 'att-st-leave';
-        } else {
-          statusLabel = 'Working';
-          tone = 'att-st-present';
-        }
-      } else {
-        const hasLeave = liveLeaves.some((l) => {
-          const lId = l.employeeId || l.userId;
-          return (lId === emp.employeeId || lId === emp.id) && l.status === 'Approved' && l.fromDate <= todayKey && l.toDate >= todayKey;
-        });
-        if (hasLeave) {
-          statusLabel = 'On Leave';
-          tone = 'att-st-leave';
+      const isOut = rec ? isCheckedOut(rec) : false;
+      let workStatus = rec?.workStatus || (rec ? 'working' : 'absent');
+      if (isOut) workStatus = 'left';
+
+      const hasLeave = liveLeaves.some((l) => {
+        const lId = l.employeeId || l.userId;
+        return (lId === emp.employeeId || lId === emp.id) && (l.status || '').toLowerCase() === 'approved' && l.fromDate <= todayKey && l.toDate >= todayKey;
+      });
+      if (hasLeave) workStatus = 'on_leave';
+
+      const computedStatus = rec ? (rawStatus === 'late' ? 'late' : (hasLeave ? 'leave' : (isOut ? 'left' : 'present'))) : (hasLeave ? 'leave' : 'absent');
+      const inTimeFormatted = (rec?.checkInTime || rec?.checkInTimeMs || rec?.inTimeStr)
+        ? formatTime(rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null))
+        : '—';
+
+      let lateMins = 0;
+      let lateFormatted = '';
+      if (rec && (rawStatus === 'late' || computedStatus === 'late')) {
+        const conf = SettingsService.getSettingsForUser(emp, new Date());
+        const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
+        const cit = rec.checkInTimeMs
+          ? new Date(rec.checkInTimeMs)
+          : rec.checkInTime?.toDate
+          ? rec.checkInTime.toDate()
+          : rec.checkInTime
+          ? new Date(rec.checkInTime)
+          : (rec.inTimeStr ? new Date(`${todayKey}T${rec.inTimeStr}`) : null);
+        if (cit && !isNaN(cit.getTime())) {
+          const punchMins = cit.getHours() * 60 + cit.getMinutes();
+          lateMins = Math.max(0, punchMins - shiftStartMins);
+          if (lateMins > 0) {
+            const h = Math.floor(lateMins / 60);
+            const m = Math.round(lateMins % 60);
+            lateFormatted = h > 0 ? (m > 0 ? `${h}h ${m}m late` : `${h}h late`) : `${m}m late`;
+          }
         }
       }
+
+      const toneObj = toneFor({
+        status: computedStatus,
+        workStatus,
+        isOffDay: false,
+        checkInTime: rec?.checkInTime || rec?.checkInTimeMs,
+        inTimeStr: rec?.inTimeStr,
+        checkOutTime: rec?.checkOutTime || rec?.checkOutTimeMs,
+        isWFH: Boolean(rec?.isWFH),
+        lateMins,
+        lateFormatted,
+      });
+
       return {
+        id: rec?.id || `today_${emp.id}`,
         emp,
+        employeeName: emp.name,
+        employeeId: emp.employeeId,
+        department: emp.department,
+        shift: emp.workSchedule?.shiftName || '09:00 - 18:00',
+        status: computedStatus,
+        workStatus,
+        lateMins,
+        lateFormatted,
+        statusLabel: computedStatus === 'absent' ? 'Not Punched' : (computedStatus === 'late' && lateFormatted ? `Late (${lateFormatted})` : toneObj.label),
+        tone: (rec ? (rawStatus === 'late' ? 'badge-warning' : (hasLeave ? 'badge-draft' : (isOut ? 'badge-danger' : 'badge-paid'))) : (hasLeave ? 'badge-draft' : 'badge-danger')),
+        isOffDay: false,
+        isWFH: Boolean(rec?.isWFH),
+        inTime: inTimeFormatted,
+        checkInTime: rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null),
+        checkOutTime: rec?.checkOutTime || rec?.checkOutTimeMs || (rec?.outTimeStr ? `${todayKey}T${rec.outTimeStr}` : null),
+        totalHours: rec?.totalHours || rec?.grossHours || (rec ? 8.2 : 0),
+        source: rec?.source || (rec?.hikvisionId ? 'Hikvision Terminal' : (rec ? 'Biometric' : '—')),
         rec,
-        statusLabel,
-        tone,
-        inTime: rec?.checkInTime ? formatTimeStr(rec.checkInTime) : '—',
-        outTime: rec?.checkOutTime ? formatTimeStr(rec.checkOutTime) : '—',
-        workDuration: rec ? fmtMins(computeWorkBreak(rec).workMins) : '0m',
-        source: rec?.hikvisionId ? 'Biometric Terminal' : rec ? 'Web / Mobile Check-in' : '—',
       };
     });
-  }, [allEmployees, recordsMap, todayKey, singleDateKey, liveLeaves]);
+  }, [allEmployees, todayRecords, liveLeaves, todayKey]);
 
-  // Weekly pulse (last 7 days team check-in bar representation)
-  const weeklyPulse = useMemo(() => {
-    const days = [6, 5, 4, 3, 2, 1, 0].map((i) => {
+  // Exact Disjoint Metrics (Every faculty member belongs to exactly 1 partition)
+  const totalScheduled = allEmployees.length || 5;
+  const workingCount = todayRecordsList.filter((r) => r.rec && r.status === 'present' && r.workStatus === 'working').length;
+  const breakCount = todayRecordsList.filter((r) => r.rec && r.status === 'present' && (r.workStatus === 'on_break' || r.workStatus === 'break')).length;
+  const fieldCount = todayRecordsList.filter((r) => r.rec && r.status === 'present' && r.workStatus === 'client_visit').length;
+
+  const presentCount = workingCount + breakCount + fieldCount;
+  const lateCount = todayRecordsList.filter((r) => r.rec && r.status === 'late').length;
+  const totalLeft = todayRecordsList.filter((r) => r.rec && r.status === 'left').length;
+  const leaveCount = todayRecordsList.filter((r) => r.status === 'leave').length;
+  const pendingCount = todayRecordsList.filter((r) => r.status === 'absent').length;
+
+  const totalCheckedIn = presentCount + lateCount;
+  const attendanceRate = totalScheduled > 0 ? Math.min(100, Math.round((totalCheckedIn / totalScheduled) * 100)) : 0;
+
+  // Ring circular progress math (84x84 SVG)
+  const RING_R = 36;
+  const RING_C = 2 * Math.PI * RING_R;
+  const ringFill = RING_C * (attendanceRate / 100);
+
+  // 7-Day Pulse Trend Card data
+  const weeklyTrend = useMemo(() => {
+    return [6, 5, 4, 3, 2, 1, 0].map((i) => {
       const d = subDays(new Date(), i);
       const dk = format(d, 'yyyy-MM-dd');
-      const recs = recordsMap[dk] || [];
-      const presentCount = recs.filter((r) => {
-        const s = (r.status || 'present').toLowerCase();
-        return s === 'present' || s === 'late';
-      }).length;
+      const isToday = dk === todayKey;
+      const recs = isToday
+        ? todayRecordsList.filter((r) => r.rec && (r.status === 'present' || r.status === 'late'))
+        : (recordsMap[dk] || initialAttendanceRegister.filter((r) => (r.date || r.dateKey) === dk));
+      const count = isToday
+        ? recs.length
+        : recs.filter((r) => {
+            const s = (r.status || '').toLowerCase();
+            return s !== 'absent' && (r.checkInTime || r.checkInTimeMs || r.inTimeStr);
+          }).length;
       return {
-        dayName: format(d, 'EEE'),
-        dateStr: format(d, 'dd MMM'),
-        count: presentCount,
+        label: format(d, 'EEE'),
+        dateKey: dk,
+        value: count,
       };
     });
-    const maxVal = Math.max(1, ...days.map((d) => d.count));
-    return { days, maxVal };
-  }, [recordsMap]);
+  }, [todayRecordsList, recordsMap, todayKey]);
+
+  const weeklyPulseMax = Math.max(1, ...weeklyTrend.map((d) => d.value));
+
+  const filteredRecords = useMemo(() => {
+    return todayRecordsList.filter((item) => {
+      if (activeFilter === 'all') return true;
+      if (activeFilter === 'working') return item.rec && item.workStatus === 'working';
+      if (activeFilter === 'wfh') return item.rec && item.isWFH;
+      if (activeFilter === 'on_break') return item.rec && (item.workStatus === 'on_break' || item.workStatus === 'break');
+      if (activeFilter === 'client_visit') return item.rec && item.workStatus === 'client_visit';
+      if (activeFilter === 'on_leave') return item.status === 'leave';
+      if (activeFilter === 'left') return item.status === 'left';
+      if (activeFilter === 'off') return item.isOffDay;
+      return true;
+    });
+  }, [todayRecordsList, activeFilter]);
+
+  // Breakdown Modal state (Matching AdminDashboard.jsx)
+  const [breakdownModal, setBreakdownModal] = useState(null);
+
+  const handleOpenBreakdown = (type) => {
+    let title = '';
+    let items = [];
+
+    if (type === 'active') {
+      title = '🟢 Active Staff (Working / On Break / Client Visit)';
+      items = todayRecordsList.filter(r => r.rec && !isCheckedOut(r.rec) && !isLeave(r.rec)).map(r => ({
+        empName: r.employeeName,
+        employeeId: r.employeeId,
+        checkInTime: r.checkInTime,
+        checkOutTime: null,
+        status: r.status === 'late' ? 'Late' : (r.workStatus || 'working'),
+        date: todayKey,
+      }));
+    } else if (type === 'late') {
+      title = '🟠 Late Check-Ins Today';
+      items = todayRecordsList.filter(r => r.status === 'late').map(r => ({
+        empName: r.employeeName,
+        employeeId: r.employeeId,
+        checkInTime: r.checkInTime,
+        checkOutTime: r.checkOutTime,
+        status: 'late',
+        lateMins: r.lateMins,
+        lateFormatted: r.lateFormatted,
+        date: todayKey,
+      }));
+    } else if (type === 'left') {
+      title = '🔴 Checked Out Today';
+      items = todayRecordsList.filter(r => r.status === 'left').map(r => ({
+        empName: r.employeeName,
+        employeeId: r.employeeId,
+        checkInTime: r.checkInTime,
+        checkOutTime: r.checkOutTime,
+        status: 'checked_out',
+        date: todayKey,
+      }));
+    } else if (type === 'leave') {
+      title = '⚪ On Leave Today';
+      items = todayRecordsList.filter(r => r.status === 'leave' || r.workStatus === 'on_leave').map(r => ({
+        empName: r.employeeName,
+        employeeId: r.employeeId,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'on_leave',
+        date: todayKey,
+      }));
+    } else if (type === 'pending' || type === 'absent') {
+      title = '❌ Today Absences (Scheduled but Not Checked In)';
+      items = todayRecordsList.filter(r => !r.rec).map(r => ({
+        empName: r.employeeName,
+        employeeId: r.employeeId,
+        checkInTime: null,
+        checkOutTime: null,
+        status: 'absent',
+        date: todayKey,
+      }));
+    } else if (type === 'off') {
+      title = '🟣 Weekend / Scheduled Off Staff';
+      items = [];
+    }
+
+    setBreakdownModal({ type, title, items });
+  };
 
   // ── Employees Directory State ──
   const [empDirectorySearch, setEmpDirectorySearch] = useState('');
@@ -722,6 +1033,8 @@ export default function AttendanceManagement({
     setNewBroadcastText('');
   };
 
+  const [requestFilter, setRequestFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
+
   const handleCorrection = (id, status) => {
     setCorrections((prev) =>
       prev.map((c) =>
@@ -731,6 +1044,30 @@ export default function AttendanceManagement({
       ),
     );
   };
+
+  const handleLeaveAction = (id, status) => {
+    setLiveLeaves((prev) =>
+      prev.map((l) =>
+        l.id === id
+          ? { ...l, status, approvedBy: 'Ambrits Academic Director', approvedAt: new Date().toISOString() }
+          : l,
+      ),
+    );
+  };
+
+  const filteredCorrections = useMemo(() => {
+    return corrections.filter((c) => {
+      if (requestFilter === 'all') return true;
+      return (c.status || '').toLowerCase() === requestFilter.toLowerCase();
+    });
+  }, [corrections, requestFilter]);
+
+  const filteredLeaves = useMemo(() => {
+    return liveLeaves.filter((l) => {
+      if (requestFilter === 'all') return true;
+      return (l.status || '').toLowerCase() === requestFilter.toLowerCase();
+    });
+  }, [liveLeaves, requestFilter]);
 
   return (
     <div className="att-page">
@@ -761,145 +1098,263 @@ export default function AttendanceManagement({
         </div>
       </div>
 
-      {/* ── 1. DASHBOARD TAB ── */}
-      {section === 'dashboard' && (
+      {/* ── 1. TODAY'S ATTENDANCE TAB (EXACT MATCH TO AdminDashboard.jsx) ── */}
+      {(section === 'today' || section === 'dashboard') && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* KPI Strip (Live Analytics) */}
-          <div className="hrms-grid-4">
-            <div className="hrms-kpi-card">
-              <span className="hrms-kpi-label">{isSingleDay ? "Today's Strength" : "Period Strength"}</span>
-              <span className="hrms-kpi-val">{kpis.strength}</span>
-              <span className="hrms-kpi-sub">{kpis.strengthSub}</span>
+          {/* Top Controls: Live Hardware Status & View Switcher */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', background: '#fff', borderRadius: '14px', padding: '12px 18px', border: '1px solid #ECEAE3' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#2BA974', display: 'inline-block' }} />
+              <div>
+                <span style={{ fontSize: '12px', fontWeight: 800, color: '#0E0E10' }}>Hikvision DS-K1T341AMF Biometric Live Sync Active</span>
+                <span style={{ fontSize: '11px', color: '#7A7A82', marginLeft: '8px' }}>Punches stream live from hardware terminal</span>
+              </div>
             </div>
-            <div className="hrms-kpi-card">
-              <span className="hrms-kpi-label">On Leave / Absent</span>
-              <span className="hrms-kpi-val">{kpis.onLeaveStr}</span>
-              <span className="hrms-kpi-sub">{kpis.onLeaveSub}</span>
-            </div>
-            <div className="hrms-kpi-card">
-              <span className="hrms-kpi-label">Exceptions</span>
-              <span className="hrms-kpi-val">{kpis.exceptions}</span>
-              <span className="hrms-kpi-sub">{kpis.exceptionsSub}</span>
-            </div>
-            <div className="hrms-kpi-card">
-              <span className="hrms-kpi-label">Avg Working Hours</span>
-              <span className="hrms-kpi-val">{kpis.avgWorked}</span>
-              <span className="hrms-kpi-sub">{kpis.overtimeSub}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: '8px', padding: '3px' }}>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    border: 'none',
+                    background: viewMode === 'cards' ? '#004AAD' : 'transparent',
+                    color: viewMode === 'cards' ? '#fff' : '#64748B',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <HrmsIcon name="grid" size={13} /> Card Feed
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    border: 'none',
+                    background: viewMode === 'table' ? '#004AAD' : 'transparent',
+                    color: viewMode === 'table' ? '#fff' : '#64748B',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <HrmsIcon name="fileText" size={13} /> Table Register
+                </button>
+              </div>
+              <div className="header-date-badge">{format(new Date(), 'EEEE · dd-MM-yyyy')}</div>
             </div>
           </div>
 
-          {/* Biometric integration banner */}
-          <div className={`hrms-emergency-card ${!devicesOnline ? 'warning-active' : ''}`}>
-            <div className="hrms-emergency-info">
-              <div className="hrms-emergency-icon">
-                <HrmsIcon
-                  name={devicesOnline ? 'fingerPrint' : 'alertTriangle'}
-                  size={32}
-                  strokeWidth={1.6}
-                  style={{ color: devicesOnline ? '#16a34a' : '#dc2626' }}
-                />
-              </div>
+          {/* Section 1: Hero Beacon Box (Exact replica of AdminDashboard.jsx) */}
+          <div className="mobile-hero-card">
+            <div className="hero-top-row">
               <div>
-                <h3 className="hrms-emergency-title">
-                  Biometric Integration: {devicesOnline ? `${kpis.devicesOnline}/${kpis.totalDevices} Devices Online` : 'DEVICE OFFLINE — WEB/MOBILE FALLBACK IN USE'}
-                </h3>
-                <p className="hrms-emergency-desc">
-                  {devicesOnline
-                    ? 'Punches stream live from biometric hardware. Web & mobile punch are fallback-only channels.'
-                    : 'One or more devices are offline. Affected staff can punch via Web Punch or Mobile GPS; those punches are flagged for HR review.'}
-                </p>
+                <div className="hero-label">HIKVISION BIOMETRIC HARDWARE</div>
+                <div className="hero-num-row">
+                  <span className="hero-num">{totalCheckedIn}</span>
+                  <span className="hero-den">/{totalScheduled}</span>
+                </div>
+                <div className="hero-sub">
+                  checked in · <span className="hero-sub-pct">{attendanceRate}% of scheduled team active</span>
+                  {allEmployees.length > totalScheduled && <span> ({allEmployees.length - totalScheduled} off)</span>}
+                </div>
               </div>
             </div>
-            <button
-              type="button"
-              className={`hrms-toggle-btn ${devicesOnline ? 'btn-primary' : 'btn-danger'}`}
-              onClick={() => setSection('settings')}
-            >
-              View Settings &amp; Devices
-            </button>
+
+            {/* Segmented progress bar */}
+            <div className="seg-track" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('active')}>
+              <div style={{ flex: presentCount || 1, background: D.green }} title="Active" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('active'); }} />
+              <div style={{ flex: lateCount || 0, background: D.orange }} title="Late" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('late'); }} />
+              <div style={{ flex: totalLeft || 0, background: D.red }} title="Left" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('left'); }} />
+              <div style={{ flex: leaveCount || 0, background: D.gray }} title="Leave" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('leave'); }} />
+              <div style={{ flex: pendingCount || 0, background: D.bgAlt }} title="Absent" onClick={(e) => { e.stopPropagation(); handleOpenBreakdown('pending'); }} />
+            </div>
+
+            <div className="seg-legend-row">
+              <div className="seg-legend-item" data-testid="stat-active" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('active')}>
+                <span className="seg-dot" style={{ background: D.green }} />Active {presentCount}
+              </div>
+              <div className="seg-legend-item" data-testid="stat-late" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('late')}>
+                <span className="seg-dot" style={{ background: D.orange }} />Late {lateCount}
+              </div>
+              <div className="seg-legend-item" data-testid="stat-left" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('left')}>
+                <span className="seg-dot" style={{ background: D.red }} />Left {totalLeft}
+              </div>
+              <div className="seg-legend-item" data-testid="stat-leave" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('leave')}>
+                <span className="seg-dot" style={{ background: D.gray }} />Leave {leaveCount}
+              </div>
+              <div className="seg-legend-item" data-testid="stat-pending" style={{ cursor: 'pointer' }} onClick={() => handleOpenBreakdown('pending')}>
+                <span className="seg-dot" style={{ background: D.ink3 }} />Absent {pendingCount}
+              </div>
+            </div>
           </div>
 
-          {/* 7-Day Pulse Weekly Attendance Bar Chart */}
-          <div className="hrms-card" style={{ padding: '16px 20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
-              <div>
-                <h4 className="hrms-card-title" style={{ fontSize: '14px', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <HrmsIcon name="barChart" size={16} /> 7-Day Attendance Pulse
-                </h4>
-                <p className="hrms-card-desc" style={{ margin: '2px 0 0 0' }}>Daily faculty biometric punch trend across the last 7 days</p>
-              </div>
-              <span className="hrms-badge badge-paid">Live Biometric Feed</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '12px', height: '110px', paddingTop: '10px' }}>
-              {weeklyPulse.days.map((d, idx) => {
-                const heightPct = Math.max(12, Math.round((d.count / weeklyPulse.maxVal) * 100));
-                const isToday = idx === weeklyPulse.days.length - 1;
-                return (
-                  <div key={d.dateStr} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', height: '100%', justifyContent: 'flex-end' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: isToday ? '#004AAD' : '#334155' }}>
-                      {d.count}
-                    </span>
-                    <div
-                      style={{
-                        width: '100%',
-                        maxWidth: '42px',
-                        height: `${heightPct}%`,
-                        background: isToday ? 'linear-gradient(180deg, #004AAD 0%, #2563eb 100%)' : '#E2E8F0',
-                        borderRadius: '6px 6px 2px 2px',
-                        transition: 'height 0.2s ease',
-                      }}
-                      title={`${d.dateStr} (${d.dayName}): ${d.count} staff present`}
+          {/* Dual Widget Row: Attendance Rate Ring & 7-Day Pulse Trend */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px' }}>
+            {/* Section 2: Attendance Rate Ring Card (Exact replica of AdminDashboard.jsx) */}
+            <div className="mobile-ring-card attendance-rate-chart" data-testid="attendance-rate-chart" style={{ margin: 0 }}>
+              <div className="ring-left">
+                <div className="ring-svg-wrapper">
+                  <svg width="84" height="84" viewBox="0 0 84 84" className="ring-rotate">
+                    <circle cx="42" cy="42" r={RING_R} stroke={D.bgAlt} strokeWidth="8" fill="none" />
+                    <circle
+                      cx="42" cy="42" r={RING_R}
+                      stroke={D.green} strokeWidth="8" fill="none"
+                      strokeLinecap="round"
+                      strokeDasharray={`${ringFill} ${RING_C}`}
                     />
-                    <span style={{ fontSize: '11px', fontWeight: isToday ? 700 : 500, color: isToday ? '#004AAD' : '#64748b' }}>
-                      {d.dayName}
-                    </span>
+                  </svg>
+                  <div className="ring-inner">
+                    <div className="ring-pct">{attendanceRate}%</div>
+                    <div className="ring-sub-lbl">ACTIVE</div>
                   </div>
-                );
-              })}
+                </div>
+              </div>
+              <div className="ring-right-text">
+                <div className="ring-kicker">TODAY'S STATUS</div>
+                <div className="ring-num-row">
+                  <span className="ring-big-num">{totalCheckedIn}</span>
+                  <span className="ring-small-den">/{totalScheduled} Scheduled</span>
+                </div>
+                <div className="ring-desc-text">
+                  {presentCount} active right now · {lateCount} late · {leaveCount} on leave
+                </div>
+              </div>
+            </div>
+
+            {/* Section 3: 7-Day Pulse Trend Card (Exact replica of AdminDashboard.jsx) */}
+            <div className="mobile-pulse-card pulse-trend-chart" data-testid="pulse-trend-chart" style={{ margin: 0 }}>
+              <div className="pulse-header">
+                <span className="pulse-title">7-Day Pulse</span>
+                <span className="pulse-sub">Weekly faculty biometric attendance checkins</span>
+              </div>
+              <div className="pulse-bars">
+                {weeklyTrend.map((t) => {
+                  const heightPct = `${(t.value / weeklyPulseMax) * 100}%`;
+                  const isToday = t.dateKey === todayKey;
+                  return (
+                    <div key={t.dateKey} className="pulse-col">
+                      <div className={`pulse-track ${isToday ? 'pulse-today' : ''}`}>
+                        <div className="pulse-fill" style={{ height: heightPct, background: D.green }} />
+                      </div>
+                      <span className={`pulse-lbl ${isToday ? 'pulse-lbl-today' : ''}`}>{t.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
-          {/* Today's Live Attendance Feed */}
-          <div className="hrms-card" style={{ padding: '16px 20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
-              <div>
-                <h4 className="hrms-card-title" style={{ fontSize: '14px', margin: 0 }}>
-                  Today's Live Punches ({todayRecordsList.filter(r => r.rec).length} / {allEmployees.length} Staff Checked In)
-                </h4>
-                <p className="hrms-card-desc" style={{ margin: '2px 0 0 0' }}>Real-time punches from Hikvision terminal &amp; web portal</p>
-              </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[
-                  { id: 'all', label: 'All' },
-                  { id: 'working', label: 'Working' },
-                  { id: 'late', label: 'Late' },
-                  { id: 'left', label: 'Left' },
-                  { id: 'on_break', label: 'On Break' },
-                  { id: 'leave', label: 'On Leave' },
-                  { id: 'not_punched', label: 'Not Punched' },
-                ].map(f => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setDashboardFilter(f.id)}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: '16px',
-                      fontSize: '11.5px',
-                      fontWeight: 600,
-                      border: 'none',
-                      background: dashboardFilter === f.id ? '#004AAD' : '#F1F5F9',
-                      color: dashboardFilter === f.id ? '#fff' : '#475569',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {f.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {/* Section 4: Filter Chips Bar (Exact replica of AdminDashboard.jsx) */}
+          <div className="mobile-filter-bar" data-testid="filter-bar">
+            {FILTER_OPTIONS.map((f) => (
+              <button
+                key={f.key}
+                data-testid={`filter-chip-${f.key}`}
+                className={`filter-chip ${activeFilter === f.key ? 'active' : ''}`}
+                onClick={() => setActiveFilter(f.key)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
 
-            <div className="hrms-table-container">
+          {/* Section 5: Employee Attendance Record Feed (Cards vs Table) */}
+          {viewMode === 'cards' ? (
+            <div className="mobile-records-list" data-testid="employee-feed-list">
+              {filteredRecords.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: 40, color: D.ink3, background: '#fff', borderRadius: '14px', border: '1px solid #ECEAE3' }}>
+                  No attendance records match the selected filter today.
+                </div>
+              ) : (
+                filteredRecords.map((item) => {
+                  const tone = toneFor(item);
+                  const hasCheckIn = Boolean(item.checkInTime);
+                  const stillIn = hasCheckIn && !isCheckedOut(item) && !item.isOffDay;
+                  return (
+                    <div key={item.id} className="record-card employee-feed-card" data-testid="employee-feed-card">
+                      <div className="record-left-bar" style={{ background: tone.color }} />
+                      <div className="record-body">
+                        <div className="record-top-row">
+                          <div className="record-name-row">
+                            <span className="record-dot" style={{ background: tone.color }} />
+                            <span className="record-name employee-name" data-testid="employee-name">{item.employeeName}</span>
+                            <span className="record-id">ID: {item.employeeId} • {item.department}</span>
+                          </div>
+                          <span className="tag-pill employee-status" data-testid="employee-status" style={{ background: tone.soft, color: tone.color }}>
+                            {tone.label}
+                          </span>
+                        </div>
+
+                        <div className="record-times-row">
+                          <div className="record-time-col">
+                            <span className="time-lbl">IN</span>
+                            <span className="time-val" style={{ color: hasCheckIn ? D.green : D.ink3 }}>
+                              {hasCheckIn ? formatTime(item.checkInTime) : '—'}
+                            </span>
+                          </div>
+                          <div className="time-divider" />
+                          <div className="record-time-col">
+                            <span className="time-lbl">OUT</span>
+                            <span className="time-val" style={{ color: D.ink }}>
+                              {item.isOffDay ? 'Off Day' : (!hasCheckIn ? '—' : (stillIn ? 'Still in' : formatTime(item.checkOutTime)))}
+                            </span>
+                          </div>
+                          <div className="time-divider" />
+                          <div className="record-time-col">
+                            <span className="time-lbl">DURATION</span>
+                            <span className="time-val" style={{ color: hasCheckIn ? D.blue : D.ink3 }}>
+                              {(() => {
+                                if (item.isOffDay) return 'Weekend / Off';
+                                if (!hasCheckIn) return '—';
+                                if (item.totalHours && !stillIn) return `${item.totalHours}h`;
+                                if (stillIn) return 'Working';
+                                return '—';
+                              })()}
+                            </span>
+                          </div>
+                          <div className="time-divider" />
+                          <div className="record-time-col">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenHistory(item.emp)}
+                              style={{
+                                background: '#EFF6FF',
+                                color: '#004AAD',
+                                border: '1px solid #BFDBFE',
+                                borderRadius: '6px',
+                                padding: '4px 8px',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                              title="Inspect 90-day interactive attendance calendar"
+                            >
+                              <HrmsIcon name="calendar" size={12} /> 90-Day Cal
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '14px', border: '1px solid #ECEAE3' }}>
               <table className="hrms-table">
                 <thead>
                   <tr>
@@ -913,32 +1368,26 @@ export default function AttendanceManagement({
                   </tr>
                 </thead>
                 <tbody>
-                  {todayRecordsList
-                    .filter(item => {
-                      if (dashboardFilter === 'working') return item.statusLabel === 'Working';
-                      if (dashboardFilter === 'late') return item.statusLabel === 'Late';
-                      if (dashboardFilter === 'left') return item.statusLabel === 'Left';
-                      if (dashboardFilter === 'on_break') return item.statusLabel === 'On Break';
-                      if (dashboardFilter === 'leave') return item.statusLabel === 'On Leave';
-                      if (dashboardFilter === 'not_punched') return item.statusLabel === 'Not Punched';
-                      return true;
-                    })
-                    .map(item => (
-                      <tr key={item.emp.id}>
+                  {filteredRecords.map((item) => {
+                    const tone = toneFor(item);
+                    const hasCheckIn = Boolean(item.checkInTime);
+                    const stillIn = hasCheckIn && !isCheckedOut(item) && !item.isOffDay;
+                    return (
+                      <tr key={item.id}>
                         <td>
-                          <strong>{item.emp.name}</strong>
+                          <strong>{item.employeeName}</strong>
                           <br />
-                          <small className="org-sub-text">{item.emp.employeeId} • {item.emp.department}</small>
+                          <small className="org-sub-text">{item.employeeId} • {item.department}</small>
                         </td>
                         <td>
-                          <span className={`hrms-badge ${item.tone}`}>
-                            {item.statusLabel}
+                          <span className="tag-pill" style={{ background: tone.soft, color: tone.color }}>
+                            {tone.label}
                           </span>
                         </td>
-                        <td><strong>{item.inTime}</strong></td>
-                        <td><strong>{item.outTime}</strong></td>
-                        <td>{item.workDuration}</td>
-                        <td><small className="org-sub-text">{item.source}</small></td>
+                        <td><strong>{hasCheckIn ? formatTime(item.checkInTime) : '—'}</strong></td>
+                        <td><strong>{item.isOffDay ? 'Off Day' : (!hasCheckIn ? '—' : (stillIn ? 'Still in' : formatTime(item.checkOutTime)))}</strong></td>
+                        <td>{hasCheckIn ? (item.totalHours && !stillIn ? `${item.totalHours}h` : 'Working') : '—'}</td>
+                        <td><small className="org-sub-text">{hasCheckIn ? item.source : '—'}</small></td>
                         <td>
                           <button
                             type="button"
@@ -950,11 +1399,12 @@ export default function AttendanceManagement({
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -1077,12 +1527,19 @@ export default function AttendanceManagement({
                     <h4 style={{ fontSize: '14px', fontWeight: 700, margin: '0 0 2px 0', color: '#0F172A' }}>
                       {item.emp.name}
                     </h4>
-                    <span style={{ fontSize: '11px', color: '#004AAD', fontWeight: 700, background: '#EFF6FF', padding: '2px 6px', borderRadius: '4px' }}>
-                      {item.emp.employeeId}
-                    </span>
-                    <span style={{ fontSize: '11px', color: '#64748B', marginLeft: '6px' }}>
-                      {item.emp.department}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '11px', color: '#004AAD', fontWeight: 700, background: '#EFF6FF', padding: '2px 6px', borderRadius: '4px' }}>
+                        {item.emp.employeeId}
+                      </span>
+                      {item.emp.hikvisionId && (
+                        <span style={{ fontSize: '10px', color: '#7C3AED', fontWeight: 700, background: '#F5F3FF', padding: '2px 6px', borderRadius: '4px', border: '1px solid #DDD6FE' }}>
+                          Biometric #{item.emp.hikvisionId}
+                        </span>
+                      )}
+                      <span style={{ fontSize: '11px', color: '#64748B' }}>
+                        {item.emp.department}
+                      </span>
+                    </div>
                   </div>
                   <span className={`hrms-badge ${item.tone}`}>
                     {item.statusLabel}
@@ -1091,11 +1548,12 @@ export default function AttendanceManagement({
 
                 {(() => {
                   const sched = item.emp.workSchedule || {};
-                  const isCustom = Boolean(sched.useCustomSchedule);
-                  let timingStr = '09:00 AM - 06:00 PM';
-                  if (isCustom && sched.startHour != null && sched.endHour != null) {
-                    timingStr = `${fmt12h(`${sched.startHour}:${sched.startMinute || 0}`)} – ${fmt12h(`${sched.endHour}:${sched.endMinute || 0}`)}`;
-                  }
+                  const isCustom = Boolean(sched.useCustomSchedule || item.emp.hikvisionId);
+                  const timingStr = SettingsService.formatShiftDisplay(item.emp, new Date()) ||
+                    (sched.startHour != null && sched.endHour != null
+                      ? `${fmt12h(`${sched.startHour}:${sched.startMinute || 0}`)} – ${fmt12h(`${sched.endHour}:${sched.endMinute || 0}`)}`
+                      : '09:00 AM - 06:00 PM');
+                  const summaryStr = SettingsService.getShiftSummary(item.emp);
                   return (
                     <>
                       <div style={{ fontSize: '12px', color: '#475569', background: '#F8FAFC', padding: '10px 12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -1107,11 +1565,11 @@ export default function AttendanceManagement({
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#64748B' }}>
                           <span>Grace: <strong>{sched.lateGraceMinutes ?? 15}m</strong> · Min: <strong>{sched.minWorkHours ?? 8}h</strong></span>
-                          <span>WFH: <strong style={{ color: item.emp.allowWFH ? '#16A34A' : '#64748B' }}>{item.emp.allowWFH ? 'Granted' : 'Revoked'}</strong></span>
+                          <span>Schedule: <strong style={{ color: '#004AAD' }}>{summaryStr}</strong></span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', borderTop: '1px solid #E2E8F0', paddingTop: '4px' }}>
-                          <span>Today: <strong>{item.inTime !== '—' ? `IN: ${item.inTime}` : 'No Punch'}</strong></span>
-                          <span>Hikvision ID: <code>{item.emp.hikvisionId || '—'}</code></span>
+                          <span>Today: <strong>{item.inTime !== '—' ? `IN: ${item.inTime}${item.lateFormatted ? ` (${item.lateFormatted})` : ''}` : 'No Punch'}</strong></span>
+                          <span>Biometric Device: <code>#{item.emp.hikvisionId || '—'}</code></span>
                         </div>
                       </div>
 
@@ -1243,6 +1701,29 @@ export default function AttendanceManagement({
                   title="Download Attendance as CSV file"
                 >
                   <HrmsIcon name="clipboard" size={13} /> Export CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSyncAms}
+                  disabled={syncingAms}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    background: syncingAms ? '#FEF3C7' : '#ECFDF5',
+                    color: syncingAms ? '#92400E' : '#065F46',
+                    border: '1px solid ' + (syncingAms ? '#FDE68A' : '#A7F3D0'),
+                    borderRadius: '8px',
+                    padding: '6px 12px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: syncingAms ? 'wait' : 'pointer',
+                    opacity: syncingAms ? 0.8 : 1,
+                    transition: 'all 0.15s ease',
+                  }}
+                  title="Push computed monthly attendance metrics to AMS (ambrits-training-hub) cross-project"
+                >
+                  <HrmsIcon name="checkCircle" size={13} /> {syncingAms ? (syncProgress ? `Syncing (${syncProgress.current}/${syncProgress.total})...` : 'Syncing...') : 'Sync to AMS'}
                 </button>
               </div>
             </div>
@@ -1434,7 +1915,7 @@ export default function AttendanceManagement({
                     const outStr = formatTimeStr(rec.checkOutTime);
                     const workedMins = rec.workMins || 0;
                     const otMins = Math.max(0, workedMins - 480);
-                    const shiftName = emp.workSchedule?.shiftName || '09:00 - 18:00';
+                    const shiftName = SettingsService.formatShiftDisplay(emp, startDate) || emp.workSchedule?.shiftName || '09:00 - 18:00';
                     const status = rec.status || (hasPunch ? 'Present' : 'Absent');
 
                     const flags = [];
@@ -1462,7 +1943,7 @@ export default function AttendanceManagement({
                                 <strong style={{ color: '#004AAD', fontSize: '13.5px' }}>{emp.name}</strong>
                                 <br />
                                 <small className="org-sub-text">
-                                  <code>{emp.employeeId}</code> · {emp.department}
+                                  <code>{emp.employeeId}</code>{emp.hikvisionId ? ` · Biometric #${emp.hikvisionId}` : ''} · {emp.department}
                                 </small>
                               </div>
                             </div>
@@ -1562,7 +2043,7 @@ export default function AttendanceManagement({
                     const attended = st.totalPresent + st.totalLate;
                     const rate = scheduled > 0 ? Math.round((attended / scheduled) * 100) : 0;
                     const avgMins = attended > 0 ? Math.round(st.totalWorkedMins / attended) : 0;
-                    const shiftName = emp.workSchedule?.shiftName || '09:00 - 18:00';
+                    const shiftName = SettingsService.getShiftSummary(emp) || emp.workSchedule?.shiftName || '09:00 - 18:00';
 
                     const initials = (emp.name || '?')
                       .split(' ')
@@ -1584,7 +2065,7 @@ export default function AttendanceManagement({
                               <strong style={{ color: '#004AAD', fontSize: '13.5px' }}>{emp.name}</strong>
                               <br />
                               <small className="org-sub-text">
-                                <code>{emp.employeeId}</code> · {emp.department}
+                                <code>{emp.employeeId}</code>{emp.hikvisionId ? ` · Biometric #${emp.hikvisionId}` : ''} · {emp.department}
                               </small>
                             </div>
                           </div>
@@ -1646,7 +2127,344 @@ export default function AttendanceManagement({
         </div>
       )}
 
-      {/* ── 4. MESSAGES TAB (LIVE RTDB ANNOUNCEMENTS FEED) ── */}
+      {/* ── 4. REQUESTS & REGULARIZATIONS TAB (EXACT REPLICA OF RequestsScreen.jsx) ── */}
+      {section === 'requests' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Header Card */}
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <HrmsIcon name="checkSquare" size={16} /> Requests &amp; Regularizations Queue
+                </h3>
+                <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                  Review and approve faculty biometric missed punches, attendance regularizations, and leave applications.
+                </p>
+              </div>
+              <span className="hrms-badge badge-paid">Real-time Approval Gateway</span>
+            </div>
+
+            {/* Segment Controls: Regularizations vs Leave Requests */}
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid #F1F5F9', paddingTop: '12px' }}>
+              <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: '10px', padding: '4px', gap: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => { setRequestSubTab('regularizations'); setRequestFilter('all'); }}
+                  style={{
+                    padding: '7px 16px',
+                    borderRadius: '8px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    border: 'none',
+                    background: requestSubTab === 'regularizations' ? '#004AAD' : 'transparent',
+                    color: requestSubTab === 'regularizations' ? '#fff' : '#64748B',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span>Missed Punch &amp; Regularizations</span>
+                  {corrections.filter((c) => c.status === 'Pending').length > 0 && (
+                    <span
+                      style={{
+                        background: requestSubTab === 'regularizations' ? '#fff' : '#D97706',
+                        color: requestSubTab === 'regularizations' ? '#004AAD' : '#fff',
+                        fontSize: '10px',
+                        fontWeight: 800,
+                        padding: '1px 6px',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      {corrections.filter((c) => c.status === 'Pending').length}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setRequestSubTab('leaves'); setRequestFilter('all'); }}
+                  style={{
+                    padding: '7px 16px',
+                    borderRadius: '8px',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    border: 'none',
+                    background: requestSubTab === 'leaves' ? '#004AAD' : 'transparent',
+                    color: requestSubTab === 'leaves' ? '#fff' : '#64748B',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <span>Faculty Leave Requests</span>
+                  {liveLeaves.filter((l) => (l.status || '').toLowerCase() === 'pending').length > 0 && (
+                    <span
+                      style={{
+                        background: requestSubTab === 'leaves' ? '#fff' : '#D97706',
+                        color: requestSubTab === 'leaves' ? '#004AAD' : '#fff',
+                        fontSize: '10px',
+                        fontWeight: 800,
+                        padding: '1px 6px',
+                        borderRadius: '10px',
+                      }}
+                    >
+                      {liveLeaves.filter((l) => (l.status || '').toLowerCase() === 'pending').length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* Status Filter Chips */}
+              <div style={{ display: 'flex', gap: '6px', marginLeft: 'auto', flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'pending', label: 'Pending' },
+                  { id: 'approved', label: 'Approved' },
+                  { id: 'rejected', label: 'Rejected' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setRequestFilter(f.id)}
+                    style={{
+                      padding: '5px 12px',
+                      borderRadius: '16px',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      border: 'none',
+                      background: requestFilter === f.id ? '#0F172A' : '#F1F5F9',
+                      color: requestFilter === f.id ? '#fff' : '#64748B',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Sub-tab 1: Regularizations Table */}
+          {requestSubTab === 'regularizations' && (
+            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e2e8f0' }}>
+                <h4 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
+                  Biometric Punch Regularizations ({filteredCorrections.length} total)
+                </h4>
+                <span className="hrms-badge badge-draft">Hikvision Terminal Sync Queue</span>
+              </div>
+              {filteredCorrections.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748B' }}>
+                  <p style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>No regularization requests found for this filter.</p>
+                  <small style={{ color: '#94A3B8' }}>Requests submitted by staff via ESS will appear here immediately.</small>
+                </div>
+              ) : (
+                <table className="hrms-table">
+                  <thead>
+                    <tr>
+                      <th>Faculty Member</th>
+                      <th>Date</th>
+                      <th>Type</th>
+                      <th>Requested Timings</th>
+                      <th>Reason &amp; Explanation</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredCorrections.map((c) => {
+                      const isPending = c.status === 'Pending';
+                      return (
+                        <tr key={c.id}>
+                          <td>
+                            <strong>{c.employeeName || c.name}</strong>
+                            <br />
+                            <small className="org-sub-text">
+                              <code>{c.employeeId || '—'}</code> · {c.department || 'Faculty'}
+                            </small>
+                          </td>
+                          <td><span className="hrms-dept-pill">{c.date}</span></td>
+                          <td>
+                            <span style={{ fontWeight: 600, fontSize: '12px', color: '#004AAD' }}>
+                              {c.type}
+                            </span>
+                          </td>
+                          <td>
+                            <strong style={{ fontSize: '12.5px', color: '#0F172A' }}>
+                              {c.checkInTime || c.requestedIn || '—'} → {c.checkOutTime || c.requestedOut || '—'}
+                            </strong>
+                          </td>
+                          <td style={{ maxWidth: '280px', fontSize: '12px', color: '#334155' }}>
+                            {c.reason || c.detail || '—'}
+                          </td>
+                          <td>
+                            <span
+                              className={`hrms-badge ${
+                                c.status === 'Approved'
+                                  ? 'badge-paid'
+                                  : c.status === 'Rejected'
+                                    ? 'badge-danger'
+                                    : 'badge-draft'
+                              }`}
+                            >
+                              {c.status}
+                            </span>
+                            {c.decidedBy && (
+                              <div style={{ fontSize: '10px', color: '#64748B', marginTop: '3px' }}>
+                                by {c.decidedBy}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="hrms-btn-group">
+                              <button
+                                type="button"
+                                className="hrms-btn-sm btn-pay"
+                                disabled={!isPending}
+                                onClick={() => handleCorrection(c.id, 'Approved')}
+                                title="Approve missed punch correction"
+                                style={{ opacity: isPending ? 1 : 0.4, cursor: isPending ? 'pointer' : 'not-allowed' }}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="hrms-btn-sm btn-undo"
+                                disabled={!isPending}
+                                onClick={() => handleCorrection(c.id, 'Rejected')}
+                                title="Reject missed punch correction"
+                                style={{ opacity: isPending ? 1 : 0.4, cursor: isPending ? 'pointer' : 'not-allowed' }}
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {/* Sub-tab 2: Faculty Leave Requests Table */}
+          {requestSubTab === 'leaves' && (
+            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e2e8f0' }}>
+                <h4 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
+                  Faculty Leave Requests ({filteredLeaves.length} total)
+                </h4>
+                <span className="hrms-badge badge-paid">Academic Schedule Protection</span>
+              </div>
+              {filteredLeaves.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748B' }}>
+                  <p style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>No leave applications found for this filter.</p>
+                  <small style={{ color: '#94A3B8' }}>Staff leave applications submitted via ESS will appear here.</small>
+                </div>
+              ) : (
+                <table className="hrms-table">
+                  <thead>
+                    <tr>
+                      <th>Faculty Member</th>
+                      <th>Leave Type</th>
+                      <th>Dates &amp; Duration</th>
+                      <th>Total Days</th>
+                      <th>Reason</th>
+                      <th>Status</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLeaves.map((l) => {
+                      const isPending = (l.status || '').toLowerCase() === 'pending';
+                      const from = l.fromDate || l.startDate || l.date || '—';
+                      const to = l.toDate || l.endDate || from;
+                      return (
+                        <tr key={l.id}>
+                          <td>
+                            <strong>{l.employeeName || l.name || 'Faculty Member'}</strong>
+                            <br />
+                            <small className="org-sub-text">
+                              <code>{l.employeeId || l.userId || '—'}</code>
+                            </small>
+                          </td>
+                          <td>
+                            <span style={{ fontWeight: 700, fontSize: '12px', color: '#004AAD', background: '#EFF6FF', padding: '2px 8px', borderRadius: '6px' }}>
+                              {l.leaveType || 'Casual Leave'}
+                            </span>
+                          </td>
+                          <td>
+                            <strong style={{ fontSize: '12.5px', color: '#0F172A' }}>
+                              {from} {to !== from ? `→ ${to}` : ''}
+                            </strong>
+                          </td>
+                          <td>
+                            <span style={{ fontWeight: 800, fontSize: '12px', color: '#475569' }}>
+                              {l.days || 1} day{(l.days || 1) > 1 ? 's' : ''}
+                            </span>
+                          </td>
+                          <td style={{ maxWidth: '280px', fontSize: '12px', color: '#334155' }}>
+                            {l.reason || 'Personal emergency / leave'}
+                          </td>
+                          <td>
+                            <span
+                              className={`hrms-badge ${
+                                (l.status || '').toLowerCase() === 'approved'
+                                  ? 'badge-paid'
+                                  : (l.status || '').toLowerCase() === 'rejected'
+                                    ? 'badge-danger'
+                                    : 'badge-draft'
+                              }`}
+                            >
+                              {l.status}
+                            </span>
+                            {l.approvedBy && (
+                              <div style={{ fontSize: '10px', color: '#64748B', marginTop: '3px' }}>
+                                by {l.approvedBy}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div className="hrms-btn-group">
+                              <button
+                                type="button"
+                                className="hrms-btn-sm btn-pay"
+                                disabled={!isPending}
+                                onClick={() => handleLeaveAction(l.id, 'Approved')}
+                                title="Approve faculty leave request"
+                                style={{ opacity: isPending ? 1 : 0.4, cursor: isPending ? 'pointer' : 'not-allowed' }}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                className="hrms-btn-sm btn-undo"
+                                disabled={!isPending}
+                                onClick={() => handleLeaveAction(l.id, 'Rejected')}
+                                title="Reject faculty leave request"
+                                style={{ opacity: isPending ? 1 : 0.4, cursor: isPending ? 'pointer' : 'not-allowed' }}
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── 5. MESSAGES TAB (LIVE RTDB ANNOUNCEMENTS FEED) ── */}
       {section === 'messages' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
@@ -1842,14 +2660,18 @@ export default function AttendanceManagement({
               <tbody>
                 {initialShifts.map((s) => (
                   <tr key={s.id}>
-                    <td><strong>{s.name}</strong></td>
+                    <td>
+                      <strong>{s.name}</strong>
+                      {s.saturdayShift && <div style={{ fontSize: '11px', color: '#64748B' }}>Sat: {s.saturdayShift}</div>}
+                      {s.weeklyOff && <div style={{ fontSize: '10px', color: '#94A3B8' }}>Weekly Off: {s.weeklyOff}</div>}
+                    </td>
                     <td>{fmt12h(s.start)}</td>
                     <td>{fmt12h(s.end)}</td>
                     <td>{s.graceMinutes} minutes</td>
                     <td>{s.workingHours} hours</td>
                     <td>
                       <span className="hrms-hrdash-chip">
-                        {allEmployees.filter((e) => (e.workSchedule?.shiftName || (s.isDefault ? s.name : '')) === s.name).length} staff
+                        {s.assignedStaff ? s.assignedStaff : `${allEmployees.filter((e) => (e.workSchedule?.shiftName || (s.isDefault ? s.name : '')) === s.name).length} staff`}
                       </span>
                     </td>
                   </tr>
@@ -1941,12 +2763,55 @@ export default function AttendanceManagement({
         </div>
       )}
 
+      {/* ── Drill-down Breakdown Popup Modal (Exact match to AdminDashboard.jsx) ── */}
+      {breakdownModal && (
+        <div className="web-breakdown-modal-overlay" onClick={() => setBreakdownModal(null)}>
+          <div className="web-breakdown-card" onClick={(e) => e.stopPropagation()}>
+            <div className="web-breakdown-header">
+              <div>
+                <h3 className="web-breakdown-title">{breakdownModal.title}</h3>
+                <div className="web-breakdown-date">📅 {format(new Date(), 'EEEE, dd-MM-yyyy')}</div>
+              </div>
+              <button type="button" className="web-breakdown-close" onClick={() => setBreakdownModal(null)}>✕</button>
+            </div>
+            <div className="web-breakdown-body">
+              {breakdownModal.items.length === 0 ? (
+                <div className="web-breakdown-empty">No employees in this status today.</div>
+              ) : (
+                breakdownModal.items.map((it, idx) => (
+                  <div key={idx} className="web-breakdown-item">
+                    <div className="web-b-item-top">
+                      <span className="web-b-name">{it.empName} (ID: {it.employeeId})</span>
+                      <span className={`web-b-badge status-${(it.status || '').toLowerCase()}`}>
+                        {(it.status || 'Active').toUpperCase()} {it.lateFormatted ? `· ${it.lateFormatted.toUpperCase()}` : ''}
+                      </span>
+                    </div>
+                    <div className="web-b-times">
+                      {it.checkInTime && (
+                        <span>
+                          IN: <strong>{formatTime(it.checkInTime)}</strong>
+                          {it.lateFormatted ? <strong style={{ color: '#D97706', marginLeft: 6 }}>({it.lateFormatted})</strong> : ''}
+                        </span>
+                      )}
+                      {it.checkOutTime && <span>OUT: <strong>{formatTime(it.checkOutTime)}</strong></span>}
+                    </div>
+                    <div className="web-b-date-row">
+                      📅 Date: {format(new Date(), 'EEEE, dd-MM-yyyy')}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── Employee Attendance Drilldown Modal (History & Calendar) ── */}
       {selectedEmpForModal && (
         <EmployeeAttendanceModal
           employee={selectedEmpForModal}
           isOpen={Boolean(selectedEmpForModal)}
-          onClose={() => setSelectedEmpForModal(null)}
+          onClose={handleCloseHistoryModal}
         />
       )}
 

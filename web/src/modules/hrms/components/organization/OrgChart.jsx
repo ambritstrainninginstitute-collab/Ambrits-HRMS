@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { initialOrgHierarchy, initialEmployees } from '../../mockData';
+import { initialOrgHierarchy } from '../../mockData';
 import HrmsIcon from '../common/HrmsIcon';
+import { isExcludedAccount } from '../../services/hrmsAccountUtils';
 
 const AVATAR_FALLBACK_COLORS = ['#dbeafe', '#dcfce7', '#fef3c7', '#ede9fe', '#cffafe', '#ffedd5'];
 
@@ -45,7 +46,157 @@ const nodeCount = (node) =>
  * Each level is a horizontal row centered beneath its parent, joined by
  * connector lines. Nodes with reports collapse/expand via the chevron.
  */
-export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = [] }) {
+export default function OrgChart({ hierarchy, employees = [] }) {
+  const dynamicHierarchy = useMemo(() => {
+    if (hierarchy && hierarchy !== initialOrgHierarchy) return hierarchy;
+    if (!employees || employees.length === 0) return initialOrgHierarchy;
+
+    // Filter out Rashad Ahmed & system accounts from staff list (they belong in root only)
+    const validStaff = employees.filter((e) => !isExcludedAccount(e));
+
+    // Construct dynamic tree with Rashad Ahmed as Institute Owner & Director at the root
+    const rootNode = {
+      id: 'ORG-ROOT',
+      employeeId: 'AMB-KEAR',
+      name: 'Rashad Ahmed',
+      title: 'Institute Owner & Director',
+      tag: 'CEO / Governing Body',
+      department: 'Executive Leadership',
+      avatar: null,
+      children: [],
+    };
+
+    // Identify canonical department heads
+    const findLead = (pred) => validStaff.find(pred);
+    const habiba = findLead(
+      (e) => (e.name && e.name.toLowerCase().includes('habiba')) || e.employeeId === 'AMB-001' || e.employeeId === 'AMB-QRGM'
+    );
+    const hannan = findLead(
+      (e) => (e.name && (e.name.toLowerCase().includes('hannan') || e.name.toLowerCase().includes('al hannan'))) || e.employeeId === 'AMB-002' || e.employeeId === 'AMB-02'
+    );
+    const syid = findLead(
+      (e) => (e.name && (e.name.toLowerCase().includes('syid') || e.name.toLowerCase().includes('syed'))) || e.employeeId === 'AMB-004' || e.employeeId === 'AMB-04'
+    );
+    const sabita = findLead(
+      (e) => (e.name && e.name.toLowerCase().includes('sabita')) || e.employeeId === 'AMB-005' || e.employeeId === 'AMB-05'
+    );
+
+    const deptHeads = [habiba, hannan, syid, sabita].filter(Boolean);
+    const deptHeadIds = new Set(deptHeads.map((d) => d.employeeId || d.id));
+
+    // Index staff by ID and by Name for fast lookup
+    const staffById = new Map();
+    const staffByName = new Map();
+    validStaff.forEach((e) => {
+      const idKey = (e.employeeId || e.id || '').toLowerCase();
+      const nameKey = (e.name || '').toLowerCase().trim();
+      if (idKey) staffById.set(idKey, e);
+      if (nameKey) staffByName.set(nameKey, e);
+    });
+
+    // Resolve an employee's direct manager
+    const getManagerEmp = (emp) => {
+      if (!emp.manager) return null;
+      const mgrStr = String(emp.manager).toLowerCase().trim();
+      if (mgrStr.includes('rashad') || mgrStr === 'amb-kear') return null; // reports directly to root
+      if (staffById.has(mgrStr)) return staffById.get(mgrStr);
+      if (staffByName.has(mgrStr)) return staffByName.get(mgrStr);
+      for (const [name, s] of staffByName.entries()) {
+        if (mgrStr.includes(name) || name.includes(mgrStr)) return s;
+      }
+      return null;
+    };
+
+    // Build children grouping: parentId -> array of child employees
+    const childrenMap = new Map();
+    const rootChildren = [];
+    const assignedIds = new Set();
+
+    validStaff.forEach((emp) => {
+      const empId = emp.employeeId || emp.id;
+      const mgr = getManagerEmp(emp);
+      if (!mgr) {
+        if (deptHeadIds.has(empId)) {
+          rootChildren.push(emp);
+        } else {
+          // Fallback: match by department head
+          let matchedHead = null;
+          const dept = (emp.department || '').toLowerCase();
+          if (dept.includes('admissions') || dept.includes('counseling')) matchedHead = hannan || habiba;
+          else if (dept.includes('overseas') || dept.includes('pte')) matchedHead = syid;
+          else if (dept.includes('operations') || dept.includes('facilities')) matchedHead = sabita;
+          else if (dept.includes('faculty') || dept.includes('academic')) matchedHead = habiba;
+
+          if (matchedHead && (matchedHead.employeeId || matchedHead.id) !== empId) {
+            const pId = matchedHead.employeeId || matchedHead.id;
+            if (!childrenMap.has(pId)) childrenMap.set(pId, []);
+            childrenMap.get(pId).push(emp);
+          } else {
+            rootChildren.push(emp);
+          }
+        }
+      } else {
+        const mgrId = mgr.employeeId || mgr.id;
+        if (!childrenMap.has(mgrId)) childrenMap.set(mgrId, []);
+        childrenMap.get(mgrId).push(emp);
+      }
+    });
+
+    // Recursive node creation with ancestor tracking to prevent circular loops
+    function createNode(emp, ancestors = new Set()) {
+      const empId = emp.employeeId || emp.id;
+      assignedIds.add(empId);
+      const isHead = deptHeadIds.has(empId);
+      const hasSubordinates = (childrenMap.get(empId) || []).length > 0;
+      const tag = isHead ? 'Department Head' : hasSubordinates ? 'Manager' : 'Employee';
+
+      const node = {
+        id: `ORG-NODE-${empId}`,
+        employeeId: empId,
+        name: emp.name,
+        title: emp.designation || emp.role || (isHead ? 'Department Lead' : 'Staff Member'),
+        tag,
+        department: emp.department || 'Academic Faculty',
+        avatar: emp.avatar || null,
+        children: [],
+      };
+
+      const nextAncestors = new Set(ancestors);
+      nextAncestors.add(empId);
+
+      const directReports = childrenMap.get(empId) || [];
+      directReports.forEach((sub) => {
+        const subId = sub.employeeId || sub.id;
+        if (nextAncestors.has(subId)) {
+          console.warn('[OrgChart] Circular reporting cycle broken between', empId, 'and', subId);
+          return;
+        }
+        if (assignedIds.has(subId)) return;
+        node.children.push(createNode(sub, nextAncestors));
+      });
+
+      return node;
+    }
+
+    // First, attach all root children (Department heads and direct root reports)
+    rootChildren.forEach((lead) => {
+      const leadId = lead.employeeId || lead.id;
+      if (!assignedIds.has(leadId)) {
+        rootNode.children.push(createNode(lead));
+      }
+    });
+
+    // Any remaining unassigned staff (safety sweep)
+    validStaff.forEach((emp) => {
+      const empId = emp.employeeId || emp.id;
+      if (!assignedIds.has(empId)) {
+        rootNode.children.push(createNode(emp));
+      }
+    });
+
+    return rootNode;
+  }, [hierarchy, employees]);
+
   // `null` → everything expanded; otherwise a Set of collapsed node ids.
   const [collapsed, setCollapsed] = useState(() => new Set());
   const [selectedId, setSelectedId] = useState(null);
@@ -58,7 +209,7 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1); // live value for stable callbacks
 
-  if (!hierarchy) {
+  if (!dynamicHierarchy) {
     return <div className="hrms-kanban-empty">No organization hierarchy defined</div>;
   }
 
@@ -118,7 +269,7 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
     });
   };
 
-  const totalPeople = useMemo(() => nodeCount(hierarchy) - 1, [hierarchy]);
+  const totalPeople = useMemo(() => nodeCount(dynamicHierarchy) - 1, [dynamicHierarchy]);
 
   const toggleNode = (id) => {
     setCollapsed((prev) => {
@@ -135,14 +286,29 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
   const collapseAll = () => {
     const ids = new Set();
     const walk = (node) => {
+      if (!node) return;
       if (node.children && node.children.length) {
         ids.add(node.id);
         node.children.forEach(walk);
       }
     };
-    walk(hierarchy);
+    walk(dynamicHierarchy);
     setCollapsed(ids);
   };
+
+  const findNode = (node, id) => {
+    if (!node || !id) return null;
+    if (node.id === id || node.employeeId === id) return node;
+    if (node.children) {
+      for (const child of node.children) {
+        const found = findNode(child, id);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+
+  const selectedNode = useMemo(() => findNode(dynamicHierarchy, selectedId), [dynamicHierarchy, selectedId]);
 
   const handleKeyDown = (event, node) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -287,11 +453,50 @@ export default function OrgChart({ hierarchy = initialOrgHierarchy, employees = 
             CSS `zoom` scales the whole tree (cards + connectors) so scroll
             bounds stay correct at every zoom level. */}
         <div className="org-chart-scroll">
-          <ul className="org-tree-root" ref={treeRef} style={{ zoom }}>{renderNode(hierarchy)}</ul>
+          <ul className="org-tree-root" ref={treeRef} style={{ zoom }}>{renderNode(dynamicHierarchy)}</ul>
         </div>
       </div>
 
-      {selectedId != null && (
+      {selectedNode && (
+        <div className="hrms-card" style={{ marginTop: 14, padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="org-node-avatar" style={{ width: 40, height: 40, fontSize: 15, ...initialsStyle(selectedNode.employeeId || selectedNode.id) }}>
+              {initialsOf(selectedNode.name)}
+            </span>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: 15, color: '#0f172a' }}>{selectedNode.name}</strong>
+                <code>{selectedNode.employeeId || selectedNode.id}</code>
+                <span className={`org-tag ${tagTone(selectedNode.tag)}`}>{selectedNode.tag || 'Staff'}</span>
+              </div>
+              <p style={{ margin: '3px 0 0', fontSize: 12, color: '#475569' }}>
+                {selectedNode.title || selectedNode.role} • <strong>{selectedNode.department}</strong>
+                {selectedNode.children?.length > 0 && ` • ${selectedNode.children.length} direct report(s)`}
+              </p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {selectedNode.children?.length > 0 && (
+              <button
+                type="button"
+                className="hrms-btn-sm btn-print"
+                onClick={() => toggleNode(selectedNode.id)}
+              >
+                {collapsed.has(selectedNode.id) ? 'Expand Branch' : 'Collapse Branch'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="hrms-btn-sm btn-undo"
+              onClick={() => setSelectedId(null)}
+            >
+              Clear Selection ✕
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectedId != null && !selectedNode && (
         <p className="org-chart-hint">
           Tip: use the chevron on a node to collapse or expand its branch.
         </p>

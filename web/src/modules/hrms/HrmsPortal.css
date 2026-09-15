@@ -101,6 +101,22 @@
   font-weight: 600;
 }
 
+.hrms-nav-badge {
+  margin-left: auto;
+  background: #ef4444;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  line-height: 1;
+}
+
 .hrms-nav-icon {
   font-size: 16px;
 }
@@ -2766,6 +2782,9 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .hrms-letter-sign { margin-top: 36px; display: flex; flex-direction: column; gap: 2px; }
 .hrms-letter-sign-line { font-size: 12.5px; }
 .hrms-letter-sign-line:first-child { border-top: 1px solid #1e293b; padding-top: 6px; width: 240px; }
+.hrms-letter-table { width: 100%; border-collapse: collapse; margin: 0 0 14px; font-size: 13px; }
+.hrms-letter-table td { border: 1px solid #cbd5e1; padding: 6px 10px; }
+.hrms-letter-table td:first-child { width: 55%; color: #475569; }
 
 /* ═══════════════════════════════════════════════════
    MODULE 16 — HR Reports
@@ -2909,3 +2928,284 @@ button.hrms-flow-step.active svg { color: #fff; }
   .hrms-ess-head { grid-column: span 1; flex-direction: column; align-items: flex-start; }
   .hrms-form-2col { grid-template-columns: 1fr; }
 }
+
+/* ── Executive Dashboard Hardware & Auto-Provisioning Modern Styles ── */
+.hrms-hardware-alert-banner {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1.5px solid #f59e0b;
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.12);
+  margin-bottom: 20px;
+}
+
+.hrms-hardware-alert-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #f59e0b;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.hrms-hardware-alert-body {
+  flex: 1;
+}
+
+.hrms-hardware-alert-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #92400e;
+  margin-bottom: 4px;
+}
+
+.hrms-hardware-alert-desc {
+  font-size: 12.5px;
+  color: #b45309;
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+.hrms-hardware-joiners-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hrms-hardware-joiner-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #fcd34d;
+  padding: 4px 10px 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  color: #1e293b;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+.hrms-hardware-joiner-chip code {
+  background: #f1f5f9;
+  padding: 2px 5px;
+  border-radius: 4px;
+  color: #2563eb;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+/* Hikvision Hardware Operations Widget */
+.hrms-hikvision-widget {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.hrms-hikvision-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-bottom: 1px solid #f1f5f9;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.hrms-hikvision-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hrms-hikvision-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.hrms-hikvision-badge.online {
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+}
+
+.hrms-hikvision-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.hrms-hikvision-stat-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.hrms-hikvision-stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.hrms-hikvision-stat-val {
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Today's Live Attendance Pulse */
+.hrms-live-pulse-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+}
+
+.hrms-live-pulse-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.hrms-live-pulse-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hrms-live-pulse-pills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.hrms-pulse-pill {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+}
+
+.hrms-pulse-pill.present { border-color: #bbf7d0; background: #f0fdf4; }
+.hrms-pulse-pill.late { border-color: #fde68a; background: #fffbeb; }
+.hrms-pulse-pill.absent { border-color: #fecaca; background: #fef2f2; }
+.hrms-pulse-pill.leave { border-color: #bfdbfe; background: #eff6ff; }
+
+.hrms-pulse-pill-lbl { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #64748b; }
+.hrms-pulse-pill-val { font-size: 20px; font-weight: 800; margin-top: 4px; color: #0f172a; }
+
+.hrms-pulse-bar-wrapper {
+  background: #e2e8f0;
+  border-radius: 999px;
+  height: 8px;
+  overflow: hidden;
+  display: flex;
+  margin-bottom: 8px;
+}
+
+.hrms-pulse-bar-fill {
+  height: 100%;
+  transition: width 0.4s ease;
+}
+
+.hrms-pulse-bar-fill.present { background: #16a34a; }
+.hrms-pulse-bar-fill.late { background: #eab308; }
+
+/* Quick Operations Hub */
+.hrms-quick-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.hrms-quick-tile {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 16px;
+  text-decoration: none;
+  color: inherit;
+  transition: all 0.2s;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+
+.hrms-quick-tile:hover {
+  transform: translateY(-2px);
+  border-color: #2563eb;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.1);
+}
+
+.hrms-quick-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.hrms-quick-tile-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.hrms-quick-tile-sub {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
+/* Emergency Confirmation Safeguard Modal */
+.hrms-emergency-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.6);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.hrms-emergency-modal-card {
+  background: #ffffff;
+  border-radius: 12px;
+  max-width: 480px;
+  width: 100%;
+  padding: 24px;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+  border: 1px solid #e2e8f0;
+}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -11,6 +11,10 @@ import { httpsCallable } from 'firebase/functions';
 import { auth, firestore, functions } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
+
+// ── Session Timeout: 30 minutes of idle → auto sign-out ──
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const ACTIVITY_EVENTS = ['mousedown', 'keydown', 'touchstart', 'scroll'];
 
 const AuthContext = createContext(null);
 
@@ -110,6 +114,32 @@ export const AuthProvider = ({ children }) => {
       if (timeoutRef.current)      clearTimeout(timeoutRef.current);
     };
   }, []);
+
+  // ── Session Timeout: Auto sign-out after 30 min idle ──────────────────
+  const sessionTimerRef = useRef(null);
+
+  const resetSessionTimer = useCallback(() => {
+    if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+    if (!auth.currentUser) return;
+    sessionTimerRef.current = setTimeout(() => {
+      console.warn('[AuthContext] Session timeout — 30 min idle, signing out');
+      signOut(auth).catch(() => {});
+      window.location.replace('/login');
+    }, SESSION_TIMEOUT_MS);
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+      return;
+    }
+    resetSessionTimer();
+    ACTIVITY_EVENTS.forEach(evt => window.addEventListener(evt, resetSessionTimer, { passive: true }));
+    return () => {
+      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
+      ACTIVITY_EVENTS.forEach(evt => window.removeEventListener(evt, resetSessionTimer));
+    };
+  }, [user, resetSessionTimer]);
 
   const resolveIdentifierToEmail = async (identifier) => {
     const raw = (identifier || '').trim().toLowerCase();

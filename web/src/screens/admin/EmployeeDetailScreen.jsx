@@ -222,20 +222,16 @@ export default function EmployeeDetailScreen({ employee: propsEmployee, onBack: 
 
   // live workStatus listener for today
   useEffect(() => {
-    if (!employee?.id) return;
-    const todayKey = format(new Date(), 'yyyy-MM-dd');
-    const targetId = employee.employeeId || employee.id;
-    const unsub = onSnapshot(
-      doc(firestore, 'attendance', todayKey, 'records', targetId),
-      snap => {
-        if (!snap.exists()) { setLiveStatus('offline'); return; }
-        const rec = snap.data();
-        setLiveStatus(rec.workStatus || 'offline');
-      },
-      err => console.warn('Today status listener error:', err)
+    if (!employee) return;
+    const target = empProfile || employee;
+    const unsub = AttendanceService.subscribeToTodayRecord(
+      target,
+      (rec) => {
+        setLiveStatus(rec?.workStatus || 'offline');
+      }
     );
-    return unsub;
-  }, [employee?.id]);
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, [employee?.id, empProfile?.id]);
 
   // Deduplicate records by date
   const dedupedRecords = useMemo(() => {
@@ -1368,11 +1364,15 @@ export default function EmployeeDetailScreen({ employee: propsEmployee, onBack: 
                             border: `1px solid ${isItemLate ? '#FCD34D' : '#6EE7B7'}`, 
                             padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 800 
                           }}>
-                            {isItemLate ? `Present (Late ${item.lateMins > 0 ? `+${item.lateMins}m` : ''})` : 'Present (On Time)'}
+                            {isItemLate ? (item.lateMins > 0 ? (Math.floor(item.lateMins / 60) > 0 ? `Present (${Math.floor(item.lateMins / 60)}h ${item.lateMins % 60}m late)` : `Present (${item.lateMins}m late)`) : 'Present (Late)') : 'Present (On Time)'}
                           </div>
                         ) : breakdownModal.type === 'late' ? (
                           <div style={{ background: '#FFFBEB', color: '#D97706', border: '1px solid #FCD34D', padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 800 }}>
-                            {item.lateMins > 0 ? `${item.lateMins} mins late` : 'Late'}
+                            {item.lateMins > 0 ? (
+                              Math.floor(item.lateMins / 60) > 0
+                                ? `${Math.floor(item.lateMins / 60)}h ${item.lateMins % 60}m late`
+                                : `${item.lateMins}m late`
+                            ) : 'Late'}
                           </div>
                         ) : breakdownModal.type === 'leave' ? (
                           <div style={{ background: '#EFF6FF', color: '#004AAD', border: '1px solid #93C5FD', padding: '3px 10px', borderRadius: 12, fontSize: 12, fontWeight: 800 }}>

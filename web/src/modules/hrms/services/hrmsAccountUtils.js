@@ -1,0 +1,565 @@
+// web/src/modules/hrms/services/hrmsAccountUtils.js
+// Classification and normalization engine for Ambrits HRMS accounts.
+// Strictly enforces active employees roster vs Institute Owner and System accounts.
+
+/**
+ * Identify if an account represents Rashad Ahmed (Owner/Director) or ambrits (system account).
+ * Both must be excluded from employee list, active staff roster, and payroll.
+ */
+export function isExcludedAccount(emp) {
+  if (!emp) return true;
+  const name = (emp.name || emp.displayName || emp.employeeName || emp.userName || '').toLowerCase().trim();
+  const email = (emp.email || emp.userEmail || '').toLowerCase().trim();
+  const empId = (emp.employeeId || emp.userId || emp.id || '').toUpperCase().trim();
+  const role = (emp.role || '').toLowerCase().trim();
+
+  // 1. Rashad Ahmed - Main Owner / Director (Represented in ORG-ROOT, excluded from staff list)
+  if (
+    email === 'rashad123@gmail.com' ||
+    email === 'ambritstraininghub@gmail.com' ||
+    email === 'ambritstraininginstitute@gmail.com' ||
+    empId === 'AMB-KEAR' ||
+    empId === 'EMP001' ||
+    name === 'rashad ahmed' ||
+    name === 'rasshad ahmed' ||
+    name === 'rashad' ||
+    name === 'rasshad' ||
+    role === 'owner' ||
+    role === 'director'
+  ) {
+    return true;
+  }
+
+  // 2. ambrits - Normal system / admin account (AMB-QZT8, aim12@gmail.com)
+  if (
+    email === 'aim12@gmail.com' ||
+    empId === 'AMB-QZT8' ||
+    empId === 'AMB-SYSTEM' ||
+    name === 'ambrits' ||
+    name === 'ambrits qzt8' ||
+    name === 'ambrits amb-qzt8' ||
+    name.includes('ambrits training')
+  ) {
+    return true;
+  }
+
+  // 3. Generic system/admin seeds
+  if (
+    name === 'seed admin' ||
+    name === 'admin system' ||
+    name === 'system admin' ||
+    name === 'admin' ||
+    name === 'administrator' ||
+    name.startsWith('admin ') ||
+    name.includes('system') ||
+    email.includes('seed_admin') ||
+    email.includes('admin@') ||
+    email.endsWith('@system.internal') ||
+    role === 'super_admin' ||
+    role === 'admin'
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * TRANSITIONAL identity seed for the five staff who pre-date canonical
+ * identity fields being stored on their hrms_employees docs.
+ *
+ * This exists ONLY to bridge records that have not yet been backfilled by
+ * scripts/backfill_employee_identity.cjs. Stored values always win over a
+ * seed entry, so once every employee doc carries its own canonical
+ * employeeId/hikvisionId/department this table can be deleted outright.
+ *
+ * Do NOT add new hires here — provisioning assigns their identity fields at
+ * creation time, which is what makes the system work without code changes.
+ */
+export const LEGACY_IDENTITY_SEED = [
+  {
+    employeeId: 'AMB-01', name: 'AL Hannan', email: 'alhannan@ambrits.com', salaryDay: 19,
+    department: 'Student Counseling & Admissions', designation: 'Counselor / Admissions',
+    hikvisionId: '3',
+    match: { names: ['hannan'], emails: ['alhannan'], ids: ['AMB-01', 'AMB-002', 'AMB-02', 'AMB-2'] },
+  },
+  {
+    employeeId: 'AMB-001', name: 'Habiba', email: 'habiba@ambrits.com',
+    department: 'Academic Faculty & Counseling', designation: 'Senior Counselor & Faculty Lead',
+    hikvisionId: '2',
+    match: { names: ['habiba'], emails: ['habiba'], ids: ['AMB-001', 'AMB-QRGM'] },
+  },
+  {
+    employeeId: 'AMB-003', name: 'Safa Mahveen', email: 'safa@ambrits.com',
+    department: 'Academic Faculty', designation: 'Faculty Trainer',
+    hikvisionId: '4',
+    match: { names: ['safa'], emails: ['safa'], ids: ['AMB-M4QR', 'AMB-003', 'AMB-03'] },
+  },
+  {
+    employeeId: 'AMB-005', name: 'Sabita', email: 'sabita@ambrits.com', salaryDay: 6,
+    department: 'Campus Operations', designation: 'Campus Facilities & Support',
+    hikvisionId: '6',
+    match: { names: ['sabita'], emails: ['sabita'], ids: ['AMB-005', 'AMB-05'] },
+  },
+  {
+    employeeId: 'AMB-004', name: 'SYID', email: 'syid@ambrits.com', salaryDay: 15,
+    department: 'Overseas & PTE Faculty', designation: 'Overseas Specialist',
+    hikvisionId: '5',
+    match: { names: ['syid', 'syed'], emails: ['syid'], ids: ['AMB-004', 'AMB-04'] },
+  },
+];
+
+function findLegacySeed(nameLower, emailLower, empIdUpper) {
+  return LEGACY_IDENTITY_SEED.find(({ match }) =>
+    match.ids.includes(empIdUpper) ||
+    match.emails.some((e) => emailLower.includes(e)) ||
+    match.names.some((n) => nameLower.includes(n))
+  ) || null;
+}
+
+/**
+ * Resolve any record (attendance punch, AIMS user, HRMS employee) to a single
+ * canonical employeeId so two records for the same person compare equal.
+ *
+ * Exact identity keys first; the legacy seed only covers staff whose records
+ * pre-date canonical ids being stored. Returns '' when identity is unknown,
+ * which callers must treat as "no match" rather than guessing.
+ */
+export function resolveCanonicalEmployeeId(record) {
+  if (!record) return '';
+  if (record.identityBackfilled && record.employeeId) {
+    return String(record.employeeId).toUpperCase().trim();
+  }
+
+  const candidateIds = [record.employeeId, record.rawEmployeeId, record.userId, record.id]
+    .map((v) => String(v || '').toUpperCase().trim())
+    .filter(Boolean);
+  const email = String(record.email || record.userEmail || '').toLowerCase().trim();
+  const name = String(record.name || record.employeeName || record.displayName || '').toLowerCase().trim();
+  const hikvisionId = String(record.hikvisionId || '').trim();
+
+  const seed = LEGACY_IDENTITY_SEED.find(({ match, hikvisionId: seedHik }) =>
+    candidateIds.some((id) => match.ids.includes(id)) ||
+    (hikvisionId && hikvisionId === seedHik) ||
+    (email && match.emails.some((e) => email.includes(e))) ||
+    (name && match.names.some((n) => name === n || name.startsWith(`${n} `) || name.endsWith(` ${n}`)))
+  );
+  if (seed) return seed.employeeId.toUpperCase();
+
+  return candidateIds[0] || '';
+}
+
+export const DEFAULT_SALARY_DAY = 10;
+
+/**
+ * Salary cycle cutoff day for an employee whose own record doesn't specify one.
+ * Falls back to the legacy seed for not-yet-backfilled staff, else the default.
+ */
+export function resolveLegacySalaryDay(employeeId) {
+  const seed = LEGACY_IDENTITY_SEED.find(
+    ({ employeeId: id, match }) =>
+      id === employeeId || match.ids.includes(String(employeeId || '').toUpperCase())
+  );
+  return seed?.salaryDay || DEFAULT_SALARY_DAY;
+}
+
+function normalizeDepartmentName(department) {
+  if (!department) return department;
+  const d = department.toLowerCase();
+  if (d.includes('counsel') || d.includes('admiss')) return 'Student Counseling & Admissions';
+  if (d.includes('pte') || d.includes('overseas')) return 'Overseas & PTE Faculty';
+  if (d.includes('maid') || d.includes('facility') || d.includes('operations')) return 'Campus Operations';
+  if (d.includes('trainer') || d.includes('academic') || d.includes('faculty')) return 'Academic Faculty';
+  return department;
+}
+
+/**
+ * Standardize employee details, employeeId, and department.
+ * Works for any employee: stored canonical fields are used as-is, and the
+ * legacy seed only fills gaps for not-yet-backfilled records.
+ */
+export function normalizeEmployeeData(emp) {
+  if (!emp) return {};
+  const nameLower = (emp.name || emp.displayName || emp.employeeName || '').toLowerCase().trim();
+  const emailLower = (emp.email || emp.userEmail || '').toLowerCase().trim();
+  const empIdUpper = (emp.employeeId || emp.userId || emp.id || '').toUpperCase().trim();
+
+  // A record that already carries its own canonical identity needs no seed.
+  const seed = emp.identityBackfilled ? null : findLegacySeed(nameLower, emailLower, empIdUpper);
+
+  const name = emp.name || emp.displayName || seed?.name || 'Faculty Member';
+  const employeeId = emp.employeeId || seed?.employeeId || emp.id;
+  const email = (emp.email || emp.userEmail || seed?.email || '').trim().toLowerCase();
+  const department = normalizeDepartmentName(emp.department || seed?.department);
+  const designation = emp.designation || emp.jobTitle || emp.role || seed?.designation || 'Faculty Trainer';
+  const role = emp.jobTitle || emp.role || emp.designation || seed?.designation || 'Faculty Trainer';
+
+  let hikvisionId = (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : '';
+  if (!hikvisionId && seed?.hikvisionId) {
+    hikvisionId = seed.hikvisionId;
+    emp.hikvisionId = seed.hikvisionId;
+  }
+
+  return { name, employeeId, department, role, designation, email, hikvisionId };
+}
+
+/**
+ * Universal multi-signal employee matcher for existing and future staff.
+ * Matches records across Attendance Firestore, AIMS Firestore, and HRMS Overrides.
+ * MAANG standard: Multi-pass deterministic identity resolution.
+ */
+export function areEmployeesSamePerson(empA, empB, overridesMap = {}) {
+  if (!empA || !empB) return false;
+  if (empA === empB) return true;
+
+  // Direct Firestore UID match
+  if (empA.id && empB.id && empA.id === empB.id) return true;
+  if (empA.uid && empB.uid && empA.uid === empB.uid) return true;
+
+  // Check explicit XRef bindings in overrides (hrms_employees)
+  const ovA = overridesMap[empA.id] || overridesMap[empA.employeeId] || {};
+  const ovB = overridesMap[empB.id] || overridesMap[empB.employeeId] || {};
+  if (ovA.aimsUid && (ovA.aimsUid === empB.id || ovA.aimsUid === empB.uid)) return true;
+  if (ovB.aimsUid && (ovB.aimsUid === empA.id || ovB.aimsUid === empA.uid)) return true;
+  if (ovA.attendanceUid && (ovA.attendanceUid === empB.id || ovA.attendanceUid === empB.uid)) return true;
+  if (ovB.attendanceUid && (ovB.attendanceUid === empA.id || ovB.attendanceUid === empA.uid)) return true;
+
+  // Normalize fields
+  const normA = normalizeEmployeeData(empA);
+  const normB = normalizeEmployeeData(empB);
+
+  // 1. Matched by canonical or raw employeeId
+  const idA = (normA.employeeId || empA.employeeId || empA.rawEmployeeId || '').toUpperCase().trim();
+  const idB = (normB.employeeId || empB.employeeId || empB.rawEmployeeId || '').toUpperCase().trim();
+  if (idA && idB && !idA.startsWith('EMP_') && !idB.startsWith('EMP_')) {
+    if (idA === idB) return true;
+    // Canonical format: AMB-01 == AMB-001 == AMB-1 ONLY if name doesn't conflict
+    const cleanNumA = idA.replace(/^AMB-?0*/i, '');
+    const cleanNumB = idB.replace(/^AMB-?0*/i, '');
+    if (cleanNumA && cleanNumB && cleanNumA === cleanNumB) {
+      const nameA = (normA.name || empA.name || '').toLowerCase().trim();
+      const nameB = (normB.name || empB.name || '').toLowerCase().trim();
+      if (!nameA || !nameB || nameA === nameB || nameA.includes(nameB) || nameB.includes(nameA)) {
+        return true;
+      }
+    }
+  }
+
+  // 2. Exact email match (case-insensitive)
+  const emailA = (empA.email || normA.email || '').toLowerCase().trim();
+  const emailB = (empB.email || normB.email || '').toLowerCase().trim();
+  if (emailA && emailB && emailA === emailB) return true;
+
+  // 3. User prefix email match on ambrits domain (e.g. habiba22@ambrits.com <-> habiba@ambrits.com)
+  if (emailA && emailB) {
+    const [userA, domA] = emailA.split('@');
+    const [userB, domB] = emailB.split('@');
+    if (domA === 'ambrits.com' && domB === 'ambrits.com') {
+      const cleanUserA = userA.replace(/\d+/g, '');
+      const cleanUserB = userB.replace(/\d+/g, '');
+      if (cleanUserA && cleanUserB && cleanUserA === cleanUserB) return true;
+    }
+  }
+
+  // 4. Normalized Full Name Match
+  const nameA = (normA.name || empA.name || empA.displayName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const nameB = (normB.name || empB.name || empB.displayName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (nameA && nameB && nameA.length >= 3 && nameB.length >= 3) {
+    if (nameA === nameB) return true;
+    if (nameA.includes(nameB) || nameB.includes(nameA)) {
+      // Confirmed if department or email username shares roots
+      if (
+        (normA.department && normB.department && normA.department === normB.department) ||
+        (emailA && emailB && emailA.slice(0, 3) === emailB.slice(0, 3))
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+// Pre-computed canonical alias dictionary for active Ambrits faculty
+const KNOWN_FACULTY_ALIASES = [
+  {
+    key: 'alhannan',
+    ids: ['AMB-01', 'AMB-002', 'AMB-02', 'AMB-2', 'emp-hannan', 'emp_3', 'BDHWmaB6bKhtQJLRyMid4DJiwgn2', 'bl8mMKOiOcapZn40zCJcjVJ61iI2', '101'],
+    hikvisionIds: ['3'],
+    names: ['al hannan', 'alhannan', 'hannan'],
+    emails: ['alhannan@ambrits.com', 'alhannan2327@gmail.com']
+  },
+  {
+    key: 'habiba',
+    ids: ['AMB-001', 'AMB-QRGM', 'emp-habiba', 'emp_2', 'juuJlyDdd2RFh18q8mfNBnCk8H63', 'qrgmT9wSnbMz65TVSkxLErJ25vr1', '102'],
+    hikvisionIds: ['2'],
+    names: ['habiba', 'habiba sultana', 'habiba tariq'],
+    emails: ['habiba@ambrits.com', 'habiba22@ambrits.com']
+  },
+  {
+    key: 'safa',
+    ids: ['AMB-003', 'AMB-03', 'AMB-3', 'AMB-M4QR', 'emp-safa', 'emp_4', 'pSdrBo4NowNiBlhgMoGLSw2DFHm1', 'M4QrPPPRGbcm4Amxi2HIICtHL5n2', '103'],
+    hikvisionIds: ['4'],
+    names: ['safa', 'safa mahveen', 'safamahveen'],
+    emails: ['safa@ambrits.com']
+  },
+  {
+    key: 'syid',
+    ids: ['AMB-004', 'AMB-04', 'AMB-4', 'emp-syid', 'emp_5', 'bDLyxizJcienCUwhQ4w6DwfvgsY2', '104'],
+    hikvisionIds: ['5'],
+    names: ['syid', 'syed'],
+    emails: ['syid@ambrits.com']
+  },
+  {
+    key: 'sabita',
+    ids: ['AMB-005', 'AMB-05', 'AMB-5', 'emp-sabita', 'emp_6', 'qZDutFIlk8dGs7s6hERU7F5X6hd2', '105'],
+    hikvisionIds: ['6'],
+    names: ['sabita'],
+    emails: ['sabita@ambrits.com']
+  }
+];
+
+/**
+ * Universal token extractor for any employee (active faculty or dynamic future hire).
+ * Produces an idSet and nameTokens set for O(1) attendance record matching.
+ */
+export function getEmployeeIdentityTokens(empOrId) {
+  const idSet = new Set();
+  const nameTokens = new Set();
+  const emailSet = new Set();
+
+  if (!empOrId) return { idSet, nameTokens, emailSet, matchesRecord: () => false };
+
+  const isObj = typeof empOrId === 'object' && empOrId !== null;
+  const rawId = isObj ? (empOrId.id || empOrId.uid || empOrId.rawId || empOrId.attendanceUid || empOrId.aimsUid) : String(empOrId);
+  const rawEmpId = isObj ? (empOrId.employeeId || empOrId.rawEmployeeId) : String(empOrId);
+  const rawName = isObj ? (empOrId.name || empOrId.displayName || empOrId.employeeName || '') : '';
+  const rawEmail = isObj ? (empOrId.email || empOrId.aimsEmail || empOrId.userEmail || '') : '';
+  const rawHik = isObj ? String(empOrId.hikvisionId || '') : '';
+
+  const isTargetHannan = rawName.toLowerCase().includes('hannan') || rawEmail.toLowerCase().includes('alhannan') || rawEmpId === 'AMB-01' || rawEmpId === 'AMB-002' || rawEmpId === 'AMB-02' || rawId === 'BDHWmaB6bKhtQJLRyMid4DJiwgn2';
+  const isTargetHabiba = rawName.toLowerCase().includes('habiba') || rawEmail.toLowerCase().includes('habiba') || rawEmpId === 'AMB-001' || rawEmpId === 'AMB-QRGM' || rawId === 'juuJlyDdd2RFh18q8mfNBnCk8H63';
+
+  [rawId, rawEmpId, rawHik].forEach(val => {
+    if (val && typeof val === 'string' && val.trim()) {
+      // Guard: Hannan canonical EID from AIMS is 'AMB-01'. Never expand to Habiba's AMB-001!
+      if (isTargetHannan && (val.toUpperCase() === 'AMB-01' || val.toUpperCase() === 'AMB-1' || val.toUpperCase() === 'AMB-002')) {
+        idSet.add('AMB-01');
+        idSet.add('AMB-002');
+        idSet.add('AMB-02');
+        idSet.add('AMB-2');
+        return;
+      }
+      idSet.add(val.trim());
+      idSet.add(val.trim().toUpperCase());
+      idSet.add(val.trim().toLowerCase());
+    }
+  });
+
+  if (rawEmail && typeof rawEmail === 'string' && rawEmail.trim()) {
+    const em = rawEmail.trim().toLowerCase();
+    emailSet.add(em);
+    idSet.add(em);
+  }
+
+  if (rawName && typeof rawName === 'string' && rawName.trim()) {
+    const n = rawName.trim().toLowerCase();
+    nameTokens.add(n);
+    nameTokens.add(n.replace(/[^a-z0-9]/g, ''));
+    const firstWord = n.split(/\s+/)[0];
+    if (firstWord && firstWord.length >= 2) nameTokens.add(firstWord);
+  }
+
+  // Canonical AMB-XXX numeric expansion: AMB-003 -> AMB-03, AMB-3 (DO NOT add bare numbers to avoid Hikvision ID collision)
+  [rawId, rawEmpId].forEach(val => {
+    if (!val) return;
+    const match = String(val).match(/^AMB-?0*(\d+)/i);
+    if (match && match[1]) {
+      const num = match[1];
+      // CRITICAL GUARD: If employee is Al Hannan, 'AMB-01' is his AIMS EID.
+      // NEVER expand 'AMB-01' into 'AMB-001' (which belongs to Habiba!)
+      if (num === '1' && isTargetHannan) {
+        idSet.add('AMB-01');
+        idSet.add('AMB-002');
+        idSet.add('AMB-02');
+        idSet.add('AMB-2');
+        return;
+      }
+      idSet.add(`AMB-00${num}`);
+      idSet.add(`AMB-0${num}`);
+      idSet.add(`AMB-${num}`);
+    }
+  });
+
+  // Check known faculty aliases to add complete cross-system bindings
+  let matchedAlias = null;
+
+  // PRIORITY 1: Match by Email or Name first (deterministic identity)
+  for (const alias of KNOWN_FACULTY_ALIASES) {
+    if (rawEmail && alias.emails.some(em => rawEmail.toLowerCase().includes(em.toLowerCase()) || em.toLowerCase().includes(rawEmail.toLowerCase()))) {
+      matchedAlias = alias;
+      break;
+    }
+    if (rawName) {
+      const cleanRaw = rawName.toLowerCase().replace(/[^a-z]/g, '');
+      if (alias.names.some(aname => {
+        const cleanA = aname.replace(/[^a-z]/g, '');
+        return cleanRaw.includes(cleanA) || cleanA.includes(cleanRaw);
+      })) {
+        matchedAlias = alias;
+        break;
+      }
+    }
+  }
+
+  // PRIORITY 2: Match by exact specific ID/UID if no name/email match
+  if (!matchedAlias) {
+    for (const alias of KNOWN_FACULTY_ALIASES) {
+      for (const aid of alias.ids) {
+        if (idSet.has(aid) || idSet.has(aid.toUpperCase()) || idSet.has(aid.toLowerCase())) {
+          matchedAlias = alias;
+          break;
+        }
+      }
+      if (matchedAlias) break;
+    }
+  }
+
+  // PRIORITY 3: Match by Hikvision ID if provided
+  if (!matchedAlias && rawHik) {
+    matchedAlias = KNOWN_FACULTY_ALIASES.find(a => a.hikvisionIds && a.hikvisionIds.includes(String(rawHik)));
+  }
+
+  if (matchedAlias) {
+    matchedAlias.ids.forEach(aid => {
+      idSet.add(aid);
+      idSet.add(aid.toUpperCase());
+      idSet.add(aid.toLowerCase());
+    });
+    if (matchedAlias.hikvisionIds) {
+      matchedAlias.hikvisionIds.forEach(hid => idSet.add(hid));
+    }
+    matchedAlias.names.forEach(aname => {
+      nameTokens.add(aname);
+      nameTokens.add(aname.replace(/[^a-z0-9]/g, ''));
+    });
+    matchedAlias.emails.forEach(aemail => {
+      emailSet.add(aemail);
+      idSet.add(aemail);
+    });
+  }
+
+  const matchesRecord = (record) => {
+    if (!record) return false;
+    const recId = record.id;
+    const recDocId = record.docId;
+    const recEmpId = record.employeeId;
+    const recUserId = record.userId;
+    const recHik = record.hikvisionId !== undefined && record.hikvisionId !== null ? String(record.hikvisionId) : '';
+    const recEmail = (record.userEmail || record.email || '').trim().toLowerCase();
+    const recName = (record.employeeName || record.userName || record.name || '').trim().toLowerCase();
+
+    // STRICT IDENTITY PARTITION: Prevent Hannan <-> Habiba crossover
+    if (isTargetHannan) {
+      if (
+        recName.includes('habiba') ||
+        recEmail.includes('habiba') ||
+        recEmpId === 'AMB-001' ||
+        recEmpId === 'AMB-QRGM' ||
+        recUserId === 'juuJlyDdd2RFh18q8mfNBnCk8H63' ||
+        recId === 'juuJlyDdd2RFh18q8mfNBnCk8H63' ||
+        recHik === '2'
+      ) {
+        return false;
+      }
+    }
+
+    if (isTargetHabiba) {
+      if (
+        recName.includes('hannan') ||
+        recEmail.includes('alhannan') ||
+        recEmpId === 'AMB-01' ||
+        recEmpId === 'AMB-002' ||
+        recEmpId === 'AMB-02' ||
+        recUserId === 'BDHWmaB6bKhtQJLRyMid4DJiwgn2' ||
+        recId === 'BDHWmaB6bKhtQJLRyMid4DJiwgn2' ||
+        recHik === '3'
+      ) {
+        return false;
+      }
+    }
+
+    // 1. Direct ID / UID / Hikvision ID check
+    if (
+      (recId && idSet.has(recId)) ||
+      (recDocId && idSet.has(recDocId)) ||
+      (recEmpId && (idSet.has(recEmpId) || idSet.has(recEmpId.toUpperCase()) || idSet.has(recEmpId.toLowerCase()))) ||
+      (recUserId && idSet.has(recUserId)) ||
+      (recHik && idSet.has(recHik)) ||
+      (recEmail && idSet.has(recEmail))
+    ) {
+      return true;
+    }
+
+    // 2. Name token matching
+    if (recName) {
+      const cleanRec = recName.replace(/[^a-z0-9]/g, '');
+      const recFirst = recName.split(/\s+/)[0];
+      if (nameTokens.has(recName) || (cleanRec && nameTokens.has(cleanRec))) return true;
+      if (recFirst && recFirst.length >= 3 && nameTokens.has(recFirst)) return true;
+
+      for (const t of nameTokens) {
+        if (t.length >= 3 && (recName.includes(t) || t.includes(recName))) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  };
+
+  return { idSet, nameTokens, emailSet, matchesRecord };
+}
+
+// ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
+export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
+
+export const ALLOWED_WRITE_COLLECTIONS = new Set([
+  'hrms_employees',
+  'hrms_payroll',
+  'hrms_candidates',
+  'hrms_assets',
+  'hrms_settings',
+  'hrms_audit_logs',
+  'hrms_audit_log',
+  'hrms_expenses_outbox',
+  'hrms_onboarding',
+  'hrms_offboarding',
+  'hrms_documents',
+  'hrms_interviews',
+  'hrms_expenses',
+  'hrms_performance_goals',
+  'hrms_appraisals',
+  'hrms_helpdesk',
+  'leaveRequests',
+  'hrms_leave_requests',
+]);
+
+export function assertSafeWriteTarget(collectionName) {
+  const normalized = (collectionName || '').toLowerCase().trim();
+  if (
+    FORBIDDEN_WRITE_COLLECTIONS.includes(normalized) ||
+    normalized.startsWith('attendance/') ||
+    normalized.startsWith('users/') ||
+    normalized.startsWith('config/') ||
+    normalized.startsWith('expenses/')
+  ) {
+    throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is strictly protected. Client production data cannot be written directly. Direct all writes to 'hrms_*' namespaces.`);
+  }
+
+  const baseCol = normalized.split('/')[0];
+  if (!ALLOWED_WRITE_COLLECTIONS.has(baseCol) && !baseCol.startsWith('hrms_')) {
+    throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is not in approved HRMS write allowlist.`);
+  }
+}
+

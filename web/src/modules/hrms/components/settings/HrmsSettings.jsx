@@ -1,5 +1,5 @@
 // web/src/modules/hrms/components/settings/HrmsSettings.jsx
-// Dynamic Rules UI — Hakim Sir edits all institute policies live.
+// Dynamic Rules UI — Rashad Ahmed (Institute Owner & Director) edits all institute policies live.
 // Writes to Firestore hrms_settings/rules. Zero redeploy required.
 
 import React, { useState } from 'react';

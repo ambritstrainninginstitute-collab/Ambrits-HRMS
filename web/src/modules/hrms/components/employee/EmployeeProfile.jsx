@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import LifecycleTracker, { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
+import { employeeProfileSchema } from '../../schemas/hrmsSchemas';
+import { toast } from '../../../../components/Toast';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -47,18 +49,23 @@ export default function EmployeeProfile({
     .map((part) => part[0].toUpperCase())
     .join('');
 
-  const [isEditing, setIsEditing] = useState(false);
+  const [isEditing, setIsEditing] = useState(() => Boolean(d.isHardwareDiscovered && !d.profileComplete));
+  const [isSaving, setIsSaving] = useState(false);
   const [flashMsg, setFlashMsg] = useState(null);
+  const [formErrors, setFormErrors] = useState({});
+
+  const cleanField = (val) => (!val || val === '—' || val === '-' ? '' : String(val));
 
   const [formData, setFormData] = useState(() => ({
     name: d.name || '',
-    phone: d.phone || '',
+    phone: cleanField(d.phone),
     email: d.email || '',
     dateOfBirth: d.dateOfBirth || '',
-    address: d.address || '',
-    emergencyName: d.emergencyContact?.name || '',
-    emergencyPhone: d.emergencyContact?.phone || '',
-    emergencyRelation: d.emergencyContact?.relation || '',
+    panNumber: d.panNumber || '',
+    address: cleanField(d.address),
+    emergencyName: cleanField(d.emergencyContact?.name),
+    emergencyPhone: cleanField(d.emergencyContact?.phone),
+    emergencyRelation: cleanField(d.emergencyContact?.relation),
     employeeId: d.employeeId || d.id || '',
     department: d.department || '',
     designation: d.designation || d.role || '',
@@ -82,13 +89,14 @@ export default function EmployeeProfile({
     if (!isEditing && employee) {
       setFormData({
         name: employee.name || '',
-        phone: employee.phone || '',
+        phone: cleanField(employee.phone),
         email: employee.email || '',
         dateOfBirth: employee.dateOfBirth || '',
-        address: employee.address || '',
-        emergencyName: employee.emergencyContact?.name || '',
-        emergencyPhone: employee.emergencyContact?.phone || '',
-        emergencyRelation: employee.emergencyContact?.relation || '',
+        panNumber: employee.panNumber || '',
+        address: cleanField(employee.address),
+        emergencyName: cleanField(employee.emergencyContact?.name),
+        emergencyPhone: cleanField(employee.emergencyContact?.phone),
+        emergencyRelation: cleanField(employee.emergencyContact?.relation),
         employeeId: employee.employeeId || employee.id || '',
         department: employee.department || '',
         designation: employee.designation || employee.role || '',
@@ -128,12 +136,30 @@ export default function EmployeeProfile({
 
   const handleSave = (e) => {
     e?.preventDefault?.();
+    
+    // Zod validation check
+    const validationResult = employeeProfileSchema.safeParse(formData);
+    if (!validationResult.success) {
+      const fieldErrors = {};
+      validationResult.error.issues.forEach((issue) => {
+        const path = issue.path[0];
+        if (!fieldErrors[path]) {
+          fieldErrors[path] = issue.message;
+        }
+      });
+      setFormErrors(fieldErrors);
+      toast.error('Validation Error', validationResult.error.issues[0]?.message || 'Please check the highlighted fields.');
+      return;
+    }
+    setFormErrors({});
+
     const updated = {
       ...d,
       name: formData.name,
       phone: formData.phone,
       email: formData.email,
       dateOfBirth: formData.dateOfBirth,
+      panNumber: formData.panNumber ? formData.panNumber.trim().toUpperCase() : '',
       address: formData.address,
       emergencyContact: {
         ...(d.emergencyContact || {}),
@@ -172,18 +198,24 @@ export default function EmployeeProfile({
         ifsc: formData.ifsc,
       },
       status: formData.status,
+      isHardwareDiscovered: Boolean(d.isHardwareDiscovered),
+      profileComplete: true,
     };
 
-    if (typeof onUpdateEmployee === 'function') {
-      onUpdateEmployee(updated);
+    setIsSaving(true);
+    try {
+      if (typeof onUpdateEmployee === 'function') {
+        onUpdateEmployee(updated);
+      }
+      if (typeof onStageChange === 'function' && formData.status !== d.status) {
+        onStageChange(d.id || d.employeeId, { status: formData.status });
+      }
+      setIsEditing(false);
+      setFlashMsg('Employee salary and details saved to Firestore successfully.');
+      setTimeout(() => setFlashMsg(null), 3000);
+    } finally {
+      setIsSaving(false);
     }
-    if (typeof onStageChange === 'function' && formData.status !== d.status) {
-      onStageChange(d.id || d.employeeId, { status: formData.status });
-    }
-
-    setIsEditing(false);
-    setFlashMsg('Employee salary and details saved to Firestore successfully.');
-    setTimeout(() => setFlashMsg(null), 3000);
   };
 
   const currentStatus = formData.status || d.status || 'Active';
@@ -257,9 +289,10 @@ export default function EmployeeProfile({
                   type="button"
                   className="hrms-btn-sm btn-pay"
                   onClick={handleSave}
-                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px' }}
+                  disabled={isSaving}
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '6px 12px', opacity: isSaving ? 0.7 : 1, cursor: isSaving ? 'not-allowed' : 'pointer' }}
                 >
-                  <HrmsIcon name="shieldCheck" size={13} /> Save Changes
+                  <HrmsIcon name="shieldCheck" size={13} /> {isSaving ? 'Saving...' : 'Save Changes'}
                 </button>
                 <button
                   type="button"
@@ -296,6 +329,12 @@ export default function EmployeeProfile({
             <span><strong>Edit Mode:</strong> Changes are saved to HRMS overlay. Original employee records remain protected.</span>
           </div>
         )}
+        {d.isHardwareDiscovered && !d.profileComplete && (
+          <div style={{ background: '#FEF3C7', color: '#92400E', padding: '10px 20px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '8px', borderBottom: '1px solid #FDE68A' }}>
+            <span style={{ fontSize: '16px' }}>⚡</span>
+            <span><strong>Hikvision Hardware Biometric Enrolled:</strong> Name was automatically captured from biometric terminal. Please review and complete contact, department, designation, and salary details, then click <strong>Save Changes</strong>.</span>
+          </div>
+        )}
 
         <div className="hrms-profile-body" style={{ overflowY: 'auto', flex: 1, padding: '20px' }}>
           {/* ── Lifecycle ── */}
@@ -315,18 +354,20 @@ export default function EmployeeProfile({
             <div className="hrms-profile-grid">
               {isEditing ? (
                 <>
-                  <EditableField icon="user" label="Full Name" value={formData.name} onChange={(v) => handleChange('name', v)} />
-                  <EditableField icon="calendar" label="Date of Birth" type="date" value={formData.dateOfBirth} onChange={(v) => handleChange('dateOfBirth', v)} />
-                  <EditableField icon="phone" label="Phone" value={formData.phone} onChange={(v) => handleChange('phone', v)} />
-                  <EditableField icon="mail" label="Email" type="email" value={formData.email} onChange={(v) => handleChange('email', v)} />
-                  <EditableField icon="mapPin" label="Address" value={formData.address} full onChange={(v) => handleChange('address', v)} />
-                  <EditableField icon="user" label="Emergency Contact Name" value={formData.emergencyName} onChange={(v) => handleChange('emergencyName', v)} />
-                  <EditableField icon="phone" label="Emergency Contact Phone" value={formData.emergencyPhone} onChange={(v) => handleChange('emergencyPhone', v)} />
-                  <EditableField icon="users" label="Emergency Relation" value={formData.emergencyRelation} onChange={(v) => handleChange('emergencyRelation', v)} />
+                  <EditableField icon="user" label="Full Name" value={formData.name} error={formErrors.name} onChange={(v) => handleChange('name', v)} />
+                  <EditableField icon="calendar" label="Date of Birth" type="date" value={formData.dateOfBirth} error={formErrors.dateOfBirth} onChange={(v) => handleChange('dateOfBirth', v)} />
+                  <EditableField icon="idCard" label="PAN Number" value={formData.panNumber} error={formErrors.panNumber} onChange={(v) => handleChange('panNumber', v.toUpperCase())} />
+                  <EditableField icon="phone" label="Phone" value={formData.phone} error={formErrors.phone} onChange={(v) => handleChange('phone', v)} />
+                  <EditableField icon="mail" label="Email" type="email" value={formData.email} error={formErrors.email} onChange={(v) => handleChange('email', v)} />
+                  <EditableField icon="mapPin" label="Address" value={formData.address} full error={formErrors.address} onChange={(v) => handleChange('address', v)} />
+                  <EditableField icon="user" label="Emergency Contact Name" value={formData.emergencyName} error={formErrors.emergencyName} onChange={(v) => handleChange('emergencyName', v)} />
+                  <EditableField icon="phone" label="Emergency Contact Phone" value={formData.emergencyPhone} error={formErrors.emergencyPhone} onChange={(v) => handleChange('emergencyPhone', v)} />
+                  <EditableField icon="users" label="Emergency Relation" value={formData.emergencyRelation} error={formErrors.emergencyRelation} onChange={(v) => handleChange('emergencyRelation', v)} />
                 </>
               ) : (
                 <>
                   <Field icon="calendar" label="Date of Birth" value={formatDate(d.dateOfBirth)} />
+                  <Field icon="idCard" label="PAN Number" value={d.panNumber || '—'} />
                   <Field icon="phone" label="Phone" value={d.phone} />
                   <Field icon="mail" label="Email" value={d.email} />
                   <Field icon="mapPin" label="Address" value={d.address} full />
@@ -352,23 +393,25 @@ export default function EmployeeProfile({
               {isEditing ? (
                 <>
                   <Field icon="idCard" label="Employee ID" value={d.employeeId} />
-                  <EditableField icon="building" label="Department" value={formData.department} onChange={(v) => handleChange('department', v)} />
-                  <EditableField icon="briefcase" label="Designation" value={formData.designation} onChange={(v) => handleChange('designation', v)} />
-                  <EditableField icon="user" label="Reporting Manager" value={formData.manager} onChange={(v) => handleChange('manager', v)} />
-                  <EditableField icon="calendar" label="Joining Date" type="date" value={formData.joiningDate} onChange={(v) => handleChange('joiningDate', v)} />
+                  <EditableField icon="building" label="Department" value={formData.department} error={formErrors.department} onChange={(v) => handleChange('department', v)} />
+                  <EditableField icon="briefcase" label="Designation" value={formData.designation} error={formErrors.designation} onChange={(v) => handleChange('designation', v)} />
+                  <EditableField icon="user" label="Reporting Manager" value={formData.manager} error={formErrors.manager} onChange={(v) => handleChange('manager', v)} />
+                  <EditableField icon="calendar" label="Joining Date" type="date" value={formData.joiningDate} error={formErrors.joiningDate} onChange={(v) => handleChange('joiningDate', v)} />
                   <EditableField
                     icon="fileText"
                     label="Employment Type"
                     value={formData.employmentType}
                     options={['Full-Time', 'Part-Time', 'Contract', 'Visiting Faculty', 'Intern']}
+                    error={formErrors.employmentType}
                     onChange={(v) => handleChange('employmentType', v)}
                   />
-                  <EditableField icon="mapPin" label="Work Location" value={formData.workLocation} onChange={(v) => handleChange('workLocation', v)} />
+                  <EditableField icon="mapPin" label="Work Location" value={formData.workLocation} error={formErrors.workLocation} onChange={(v) => handleChange('workLocation', v)} />
                   <EditableField
                     icon="shieldCheck"
                     label="WFH Permission"
                     value={formData.allowWFH ? 'Granted' : 'Revoked'}
                     options={[{ label: 'Granted', value: 'true' }, { label: 'Revoked', value: 'false' }]}
+                    error={formErrors.allowWFH}
                     onChange={(v) => handleChange('allowWFH', v === 'true')}
                   />
                 </>
@@ -399,14 +442,14 @@ export default function EmployeeProfile({
             <div className="hrms-profile-grid">
               {isEditing ? (
                 <>
-                  <EditableField icon="wallet" label="Monthly Base Salary (₹)" type="number" value={formData.baseSalary} onChange={(v) => handleChange('baseSalary', v)} />
-                  <EditableField icon="fileText" label="Pay Structure" value={formData.salaryStructure} onChange={(v) => handleChange('salaryStructure', v)} />
-                  <EditableField icon="calendar" label="Salary Credit Day" value={formData.payDay} onChange={(v) => handleChange('payDay', v)} />
-                  <EditableField icon="calendar" label="Salary Cycle Anchor Day (1–28, 30-Day Window)" type="number" value={formData.cycleCutoffDay} onChange={(v) => handleChange('cycleCutoffDay', v)} />
-                  <EditableField icon="building" label="Bank Name" value={formData.bankName} onChange={(v) => handleChange('bankName', v)} />
-                  <EditableField icon="user" label="Account Holder" value={formData.accountHolder} onChange={(v) => handleChange('accountHolder', v)} />
-                  <EditableField icon="creditCard" label="Account Number" value={formData.accountNumber} onChange={(v) => handleChange('accountNumber', v)} />
-                  <EditableField icon="fileText" label="IFSC / Branch Code" value={formData.ifsc} onChange={(v) => handleChange('ifsc', v)} />
+                  <EditableField icon="wallet" label="Monthly Base Salary (₹)" type="number" value={formData.baseSalary} error={formErrors.baseSalary} onChange={(v) => handleChange('baseSalary', v)} />
+                  <EditableField icon="fileText" label="Pay Structure" value={formData.salaryStructure} error={formErrors.salaryStructure} onChange={(v) => handleChange('salaryStructure', v)} />
+                  <EditableField icon="calendar" label="Salary Credit Day" value={formData.payDay} error={formErrors.payDay} onChange={(v) => handleChange('payDay', v)} />
+                  <EditableField icon="calendar" label="Salary Cycle Anchor Day (1–28, 30-Day Window)" type="number" value={formData.cycleCutoffDay} error={formErrors.cycleCutoffDay} onChange={(v) => handleChange('cycleCutoffDay', v)} />
+                  <EditableField icon="building" label="Bank Name" value={formData.bankName} error={formErrors.bankName} onChange={(v) => handleChange('bankName', v)} />
+                  <EditableField icon="user" label="Account Holder" value={formData.accountHolder} error={formErrors.accountHolder} onChange={(v) => handleChange('accountHolder', v)} />
+                  <EditableField icon="creditCard" label="Account Number" value={formData.accountNumber} error={formErrors.accountNumber} onChange={(v) => handleChange('accountNumber', v)} />
+                  <EditableField icon="fileText" label="IFSC / Branch Code" value={formData.ifsc} error={formErrors.ifsc} onChange={(v) => handleChange('ifsc', v)} />
                 </>
               ) : (
                 <>
@@ -465,7 +508,7 @@ function Field({ icon, label, value, full }) {
   );
 }
 
-function EditableField({ icon, label, value, onChange, type = 'text', full, options = null }) {
+function EditableField({ icon, label, value, onChange, type = 'text', full, options = null, error = null }) {
   return (
     <div className={`hrms-profile-field ${full ? 'full' : ''}`}>
       <span className="hrms-profile-label">
@@ -477,7 +520,13 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
           className="hrms-stage-select"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          style={{ width: '100%', marginTop: '4px', fontSize: '13px', padding: '6px 8px' }}
+          style={{
+            width: '100%',
+            marginTop: '4px',
+            fontSize: '13px',
+            padding: '6px 8px',
+            border: error ? '1px solid #dc2626' : '1px solid #cbd5e1',
+          }}
         >
           {options.map((opt) => {
             const val = typeof opt === 'object' ? opt.value : opt;
@@ -496,12 +545,17 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
             marginTop: '4px',
             fontSize: '13px',
             background: '#FFFFFF',
-            border: '1px solid #CBD5E1',
+            border: error ? '1px solid #dc2626' : '1px solid #CBD5E1',
             borderRadius: '6px',
             padding: '6px 10px',
             outline: 'none',
           }}
         />
+      )}
+      {error && (
+        <span style={{ display: 'block', color: '#dc2626', fontSize: '11px', marginTop: '3px', fontWeight: 600 }}>
+          ⚠️ {error}
+        </span>
       )}
     </div>
   );

@@ -15,14 +15,15 @@ import {
 } from 'date-fns';
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
+import AttendanceCalendar from '../../../../components/AttendanceCalendar';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import HrmsIcon from '../common/HrmsIcon';
 
 function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
-  const day = Number(salaryDay) || 10;
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, day);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), day - 1);
-  end.setHours(23, 59, 59, 999);
+  const cutoff = Number(salaryDay) || 10;
+  // 11th of previous month to 10th of this month
+  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
+  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
   return { start, end };
 }
 
@@ -33,13 +34,59 @@ function to12hTime(ts) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
+export function formatLateDuration(mins) {
+  if (!mins || mins <= 0) return '0m';
+  const h = Math.floor(mins / 60);
+  const m = Math.round(mins % 60);
+  if (h > 0 && m > 0) return `${h}h ${m}m late`;
+  if (h > 0) return `${h}h late`;
+  return `${m}m late`;
+}
+
+export function formatLateCompact(mins) {
+  if (!mins || mins <= 0) return '0m';
+  const h = Math.floor(mins / 60);
+  const m = Math.round(mins % 60);
+  if (h > 0 && m > 0) return `${h}h ${m}m`;
+  if (h > 0) return `${h}h`;
+  return `${m}m`;
+}
+
+function SummaryCard({ value, label, color, onClick }) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        background: '#fff',
+        borderRadius: 10,
+        padding: '12px 6px 10px',
+        textAlign: 'center',
+        border: '1px solid #E2E8F0',
+        borderTopWidth: 3,
+        borderTopColor: color,
+        boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'transform 0.15s ease',
+      }}
+    >
+      <div style={{ fontSize: 20, fontWeight: 800, color, lineHeight: 1.1, marginBottom: 4 }}>
+        {value}
+      </div>
+      <div style={{ fontSize: 10, color: '#94A3B8', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase' }}>
+        {label}
+      </div>
+    </div>
+  );
+}
+
 export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   if (!isOpen || !employee) return null;
 
-  const [dateRangeType, setDateRangeType] = useState('salary_cycle'); // 'salary_cycle' | 'this_month' | 'last_30' | 'all'
+  const [dateRangeType, setDateRangeType] = useState('last_30'); // 'last_30' | 'salary_cycle' | 'this_month' | 'all'
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [activeView, setActiveView] = useState('calendar'); // 'calendar' | 'table'
   const [selectedDayRecord, setSelectedDayRecord] = useState(null);
+  const [kpiModal, setKpiModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [historyRecords, setHistoryRecords] = useState([]);
   const [holidayRev, setHolidayRev] = useState(0);
@@ -74,28 +121,36 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   const recordMap = useMemo(() => {
     const map = {};
     historyRecords.forEach((r) => {
-      const dk = r.dateKey || r.date;
+      const dk = r.dateKey || (typeof r.date === 'string' ? r.date.slice(0, 10) : r.date ? format(r.date?.toDate ? r.date.toDate() : new Date(r.date), 'yyyy-MM-dd') : '');
       if (dk) map[dk] = r;
     });
     return map;
   }, [historyRecords]);
 
-  // Date range interval
-  const { rangeStart, rangeEnd } = useMemo(() => {
+  // Date range interval & active calendar month
+  const { rangeStart, rangeEnd, activeMonth } = useMemo(() => {
     const now = new Date();
     if (dateRangeType === 'salary_cycle') {
       const sDay = Number(employee.salaryDay || employee.workSchedule?.salaryDay || employee.cycleCutoffDay || 10);
       const cycle = getSalaryCycle(sDay, now);
-      return { rangeStart: cycle.start, rangeEnd: cycle.end };
+      return { rangeStart: cycle.start, rangeEnd: cycle.end, activeMonth: now };
     }
     if (dateRangeType === 'this_month') {
-      return { rangeStart: startOfMonth(now), rangeEnd: endOfMonth(now) };
+      // Current calendar month (September 2026)
+      return {
+        rangeStart: startOfMonth(now),
+        rangeEnd: endOfMonth(now),
+        activeMonth: now,
+      };
     }
     if (dateRangeType === 'last_30') {
-      return { rangeStart: subDays(now, 30), rangeEnd: now };
+      // 14th of previous month to 14th of this month
+      const start = new Date(now.getFullYear(), now.getMonth() - 1, 14, 0, 0, 0, 0);
+      const end = new Date(now.getFullYear(), now.getMonth(), 14, 23, 59, 59, 999);
+      return { rangeStart: start, rangeEnd: end, activeMonth: now };
     }
-    // all
-    return { rangeStart: subDays(now, 60), rangeEnd: now };
+    // all (Last 60 Days)
+    return { rangeStart: subDays(now, 60), rangeEnd: now, activeMonth: now };
   }, [dateRangeType, employee]);
 
   // Filtered days within selected range
@@ -109,6 +164,141 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     }
   }, [rangeStart, rangeEnd]);
 
+  // Deduplicate records by date (100% identical to EmployeeDetailScreen.jsx)
+  const dedupedRecords = useMemo(() => {
+    const map = new Map();
+    (historyRecords || []).forEach(r => {
+      if (r.date) {
+        if (!map.has(r.date)) map.set(r.date, r);
+      } else if (r.id) {
+        if (!map.has(r.id)) map.set(r.id, r);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  }, [historyRecords]);
+
+  // Last 30 Days Summary (100% identical to EmployeeDetailScreen.jsx)
+  const stats30 = useMemo(() => {
+    const sorted30 = dedupedRecords.slice(0, 30);
+
+    const presentDays   = sorted30.filter(r => r.status === 'present').length;
+    const lateDays      = sorted30.filter(r => r.status === 'late').length;
+    const leaveDays     = sorted30.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave').length;
+    const absentDays    = sorted30.filter(r => r.status === 'absent').length;
+    const attendedDays  = presentDays + lateDays;   // total days physically attended
+    const totalWorkingDays = attendedDays + absentDays;
+    
+    // Attendance % = (attended days) / (attended + absent) * 100
+    const attendancePct = totalWorkingDays > 0
+      ? Math.round((attendedDays / totalWorkingDays) * 100)
+      : 0;
+
+    // avg late time: minutes after scheduled start time for each late record
+    const lateRecs = sorted30.filter(r => r.status === 'late');
+    let totalLateMin = 0;
+    let countedLateRecs = 0;
+    const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    
+    lateRecs.forEach(r => {
+      const cit = r.checkInTimeMs ? new Date(r.checkInTimeMs) : (r.checkInTime?.toDate ? r.checkInTime.toDate() : (r.checkInTime ? new Date(r.checkInTime) : null));
+      if (!cit || isNaN(cit.getTime())) return;
+      const dayName = DAY_NAMES[cit.getDay()];
+      const empSched = employee?.workSchedule || {};
+      const daySched = empSched.weeklySchedule?.[dayName];
+      let sh = 9, sm = 0;
+      if (empSched.useCustomSchedule && daySched && !daySched.isOff) {
+        sh = daySched.startHour ?? sh;
+        sm = daySched.startMinute ?? sm;
+      } else if (empSched.useCustomSchedule && empSched.startHour !== undefined) {
+        sh = empSched.startHour;
+        sm = empSched.startMinute ?? 0;
+      }
+      const shiftStart = new Date(cit);
+      shiftStart.setHours(sh, sm, 0, 0);
+      const diffMin = Math.round((cit.getTime() - shiftStart.getTime()) / (1000 * 60));
+      if (diffMin > 0) {
+        totalLateMin += diffMin;
+        countedLateRecs++;
+      }
+    });
+    const avgLateMin = countedLateRecs > 0 ? Math.round(totalLateMin / countedLateRecs) : 0;
+
+    return {
+      presentDays: attendedDays,
+      onTimeDays: presentDays,
+      lateDays,
+      leaveDays,
+      absentDays,
+      attendancePct,
+      avgLateMin,
+      lateCount: lateRecs.length,
+      totalTracked: attendedDays + absentDays + leaveDays
+    };
+  }, [dedupedRecords, employee]);
+
+  // Summary KPIs dynamically computed for the active date range (Last 30, Salary Cycle, This Month, Last 60)
+  const activeRangeStats = useMemo(() => {
+    const sKey = format(rangeStart, 'yyyy-MM-dd');
+    const eKey = format(rangeEnd, 'yyyy-MM-dd');
+
+    const rangeRecords = dedupedRecords.filter((r) => {
+      const dk = r.date || r.dateKey || '';
+      return dk >= sKey && dk <= eKey;
+    });
+
+    const presentDays   = rangeRecords.filter(r => r.status === 'present').length;
+    const lateDays      = rangeRecords.filter(r => r.status === 'late').length;
+    const leaveDays     = rangeRecords.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave' || r.status === 'leave').length;
+    const absentDays    = rangeRecords.filter(r => r.status === 'absent').length;
+    const attendedDays  = presentDays + lateDays;
+    const totalWorkingDays = attendedDays + absentDays;
+
+    const attendancePct = totalWorkingDays > 0
+      ? Math.round((attendedDays / totalWorkingDays) * 100)
+      : 0;
+
+    const lateRecs = rangeRecords.filter(r => r.status === 'late');
+    let totalLateMin = 0;
+    let countedLateRecs = 0;
+    const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+    lateRecs.forEach(r => {
+      const cit = r.checkInTimeMs ? new Date(r.checkInTimeMs) : (r.checkInTime?.toDate ? r.checkInTime.toDate() : (r.checkInTime ? new Date(r.checkInTime) : null));
+      if (!cit || isNaN(cit.getTime())) return;
+      const dayName = DAY_NAMES[cit.getDay()];
+      const empSched = employee?.workSchedule || {};
+      const daySched = empSched.weeklySchedule?.[dayName];
+      let sh = 9, sm = 0;
+      if (empSched.useCustomSchedule && daySched && !daySched.isOff) {
+        sh = daySched.startHour ?? sh;
+        sm = daySched.startMinute ?? sm;
+      } else if (empSched.useCustomSchedule && empSched.startHour !== undefined) {
+        sh = empSched.startHour;
+        sm = empSched.startMinute ?? 0;
+      }
+      const shiftStart = new Date(cit);
+      shiftStart.setHours(sh, sm, 0, 0);
+      const diffMin = Math.round((cit.getTime() - shiftStart.getTime()) / (1000 * 60));
+      if (diffMin > 0) {
+        totalLateMin += diffMin;
+        countedLateRecs++;
+      }
+    });
+    const avgLateMin = countedLateRecs > 0 ? Math.round(totalLateMin / countedLateRecs) : 0;
+
+    return {
+      presentDays: attendedDays,
+      onTimeDays: presentDays,
+      lateDays,
+      leaveDays,
+      absentDays,
+      attendancePct,
+      avgLateMin,
+      lateCount: lateRecs.length,
+      totalTracked: attendedDays + absentDays + leaveDays
+    };
+  }, [dedupedRecords, rangeStart, rangeEnd, employee]);
+
   // Compute Metrics: Present, Absent, Leaves, Late, Avg Late Time, Percentage
   const stats = useMemo(() => {
     let presentCount = 0;
@@ -118,13 +308,21 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     let totalLateMins = 0;
     let totalWorkedMins = 0;
     let workingDaysCount = 0;
+    const baseCutoff = new Date('2026-07-27T00:00:00');
+    const empJoinDate = employee.createdAt?.toDate ? employee.createdAt.toDate()
+      : employee.createdAt ? new Date(employee.createdAt)
+      : employee.joiningDate ? new Date(employee.joiningDate)
+      : employee.joinDate ? new Date(employee.joinDate)
+      : baseCutoff;
+    const effectiveCutoff = (!isNaN(empJoinDate.getTime()) && empJoinDate > baseCutoff) ? empJoinDate : baseCutoff;
 
     filteredDayKeys.forEach((dk) => {
       const d = parseISO(dk);
       const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, d);
       const rec = recordMap[dk];
+      const isWithinTracking = d >= effectiveCutoff;
 
-      if (isWorkingDay) {
+      if (isWorkingDay && isWithinTracking) {
         workingDaysCount++;
       }
 
@@ -153,10 +351,10 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           }
         } else if (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave') {
           leaveCount++;
-        } else if (st === 'absent' && isWorkingDay) {
+        } else if (st === 'absent' && isWorkingDay && isWithinTracking) {
           absentCount++;
         }
-      } else if (isWorkingDay && d <= new Date()) {
+      } else if (isWorkingDay && d <= new Date() && isWithinTracking) {
         absentCount++;
       }
     });
@@ -237,6 +435,200 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     URL.revokeObjectURL(url);
   };
 
+  const handleOpenKpiBreakdown = (type) => {
+    const baseCutoff = new Date('2026-07-27T00:00:00');
+    const empJoinDate = employee.createdAt?.toDate ? employee.createdAt.toDate()
+      : employee.createdAt ? new Date(employee.createdAt)
+      : employee.joiningDate ? new Date(employee.joiningDate)
+      : employee.joinDate ? new Date(employee.joinDate)
+      : baseCutoff;
+    const effectiveCutoff = (!isNaN(empJoinDate.getTime()) && empJoinDate > baseCutoff) ? empJoinDate : baseCutoff;
+
+    let title = '';
+    let description = '';
+    let badgeColor = '#16A34A';
+    let badgeBg = '#DCFCE7';
+    let items = [];
+
+    filteredDayKeys.forEach((dk) => {
+      const d = parseISO(dk);
+      const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, d);
+      const holidayInfo = getDynamicHolidayDetails(d);
+      const rec = recordMap[dk];
+      const isWithinTracking = d >= effectiveCutoff;
+      const isPastOrToday = d <= new Date();
+
+      const conf = SettingsService.getSettingsForUser(employee, d);
+      const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
+      const shiftStartStr = `${String(conf.startHour ?? 9).padStart(2, '0')}:${String(conf.startMinute ?? 0).padStart(2, '0')}`;
+      const shiftEndStr = `${String(conf.endHour ?? 18).padStart(2, '0')}:${String(conf.endMinute ?? 0).padStart(2, '0')}`;
+      const shiftTiming = `${to12hTime(`${dk}T${shiftStartStr}:00`)} – ${to12hTime(`${dk}T${shiftEndStr}:00`)}`;
+
+      let cit = null;
+      let cot = null;
+      let lateMins = 0;
+      let workMins = 0;
+      let st = '';
+
+      if (rec) {
+        st = (rec.status || '').toLowerCase();
+        cit = rec.checkInTimeMs
+          ? new Date(rec.checkInTimeMs)
+          : rec.checkInTime?.toDate
+          ? rec.checkInTime.toDate()
+          : rec.checkInTime
+          ? new Date(rec.checkInTime)
+          : null;
+        cot = rec.checkOutTimeMs
+          ? new Date(rec.checkOutTimeMs)
+          : rec.checkOutTime?.toDate
+          ? rec.checkOutTime.toDate()
+          : rec.checkOutTime
+          ? new Date(rec.checkOutTime)
+          : null;
+
+        const workBreak = computeWorkBreak(rec);
+        workMins = workBreak.workMins;
+
+        if (cit && !isNaN(cit.getTime())) {
+          const punchMins = cit.getHours() * 60 + cit.getMinutes();
+          if (st === 'late' || punchMins > shiftStartMins + (conf.lateGraceMinutes ?? 15)) {
+            lateMins = Math.max(0, punchMins - shiftStartMins);
+          }
+        }
+      }
+
+      const dayItem = {
+        dateKey: dk,
+        date: d,
+        formattedDate: format(d, 'EEEE, dd MMM yyyy'),
+        dayName: format(d, 'EEEE'),
+        checkIn: cit && !isNaN(cit.getTime()) ? format(cit, 'hh:mm a') : '—',
+        checkOut: cot && !isNaN(cot.getTime()) ? format(cot, 'hh:mm a') : (cit ? 'Active / Open' : '—'),
+        workedFormatted: fmtMins(workMins),
+        lateMins,
+        lateFormatted: formatLateDuration(lateMins),
+        isLate: st === 'late' || lateMins > 0,
+        shiftTiming,
+        shiftStartStr: to12hTime(`${dk}T${shiftStartStr}:00`),
+        source: rec?.source || (rec?.hikvisionId ? 'Hikvision Biometric Terminal' : (rec ? 'Biometric / Web' : '—')),
+        rec,
+        isWorkingDay,
+        holidayName: holidayInfo?.name,
+      };
+
+      if (type === 'present') {
+        if (rec && (st === 'present' || st === 'late')) {
+          items.push({
+            ...dayItem,
+            statusLabel: dayItem.isLate ? `Present (${dayItem.lateFormatted})` : 'Present (On Time)',
+            statusTone: dayItem.isLate ? 'late' : 'present',
+          });
+        }
+      } else if (type === 'absent') {
+        if (
+          (rec && st === 'absent' && isWorkingDay && isWithinTracking) ||
+          (!rec && isWorkingDay && isPastOrToday && isWithinTracking && !holidayInfo)
+        ) {
+          items.push({
+            ...dayItem,
+            statusLabel: 'Absent · LOP Deduction',
+            statusTone: 'absent',
+            reason: 'No biometric punch recorded on scheduled working day. Loss of pay deduction applied.',
+          });
+        }
+      } else if (type === 'leave') {
+        if (rec && (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave')) {
+          items.push({
+            ...dayItem,
+            statusLabel: 'Approved Leave',
+            statusTone: 'leave',
+            reason: rec.notes || rec.leaveReason || 'Approved institute leave (CL / SL / Comp-Off)',
+          });
+        }
+      } else if (type === 'late') {
+        if (rec && (st === 'late' || lateMins > 0)) {
+          items.push({
+            ...dayItem,
+            statusLabel: `Late Arrival (${dayItem.lateFormatted})`,
+            statusTone: 'late',
+          });
+        }
+      } else if (type === 'rate') {
+        if (isWorkingDay && isWithinTracking && isPastOrToday) {
+          let cat = 'Absent';
+          let tone = 'absent';
+          if (rec) {
+            if (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave') {
+              cat = 'Approved Leave';
+              tone = 'leave';
+            } else if (dayItem.isLate) {
+              cat = `Late (${dayItem.lateFormatted})`;
+              tone = 'late';
+            } else if (st === 'present') {
+              cat = 'Present';
+              tone = 'present';
+            }
+          }
+          items.push({
+            ...dayItem,
+            statusLabel: cat,
+            statusTone: tone,
+          });
+        }
+      }
+    });
+
+    if (type === 'present') {
+      title = 'Present Days Breakdown';
+      description = `Showing all ${items.length} days ${employee.name} attended work (including ${stats.lateCount} late arrivals).`;
+      badgeColor = '#16A34A';
+      badgeBg = '#DCFCE7';
+    } else if (type === 'absent') {
+      title = 'Absent Days (LOP Deduction)';
+      description = `Showing all ${items.length} days marked Absent without attendance punches on scheduled working days.`;
+      badgeColor = '#DC2626';
+      badgeBg = '#FEE2E2';
+    } else if (type === 'leave') {
+      title = 'Approved Leaves Breakdown';
+      description = `Showing all ${items.length} days with approved leave status (CL / SL / Comp-Off).`;
+      badgeColor = '#2563EB';
+      badgeBg = '#DBEAFE';
+    } else if (type === 'late') {
+      title = 'Late Arrivals Breakdown';
+      description = `Showing all ${items.length} days ${employee.name} arrived after scheduled shift start time.`;
+      badgeColor = '#D97706';
+      badgeBg = '#FEF3C7';
+    } else if (type === 'rate') {
+      title = 'Attendance Rate Analysis';
+      description = `${stats.attendancePct}% overall rate across ${stats.workingDaysCount} scheduled working days (${stats.presentCount} present, ${stats.absentCount} absent, ${stats.leaveCount} leave).`;
+      badgeColor = stats.attendancePct >= 85 ? '#16A34A' : stats.attendancePct >= 70 ? '#D97706' : '#DC2626';
+      badgeBg = stats.attendancePct >= 85 ? '#DCFCE7' : stats.attendancePct >= 70 ? '#FEF3C7' : '#FEE2E2';
+    }
+
+    setKpiModal({
+      type,
+      title,
+      description,
+      badgeColor,
+      badgeBg,
+      items,
+    });
+  };
+
+  const handleJumpToCalendarDay = (item) => {
+    setKpiModal(null);
+    setActiveView('calendar');
+    setCurrentMonth(startOfMonth(item.date));
+    setSelectedDayRecord({
+      dateKey: item.dateKey,
+      date: item.date,
+      isWorkingDay: item.isWorkingDay,
+      holidayName: item.holidayName,
+      record: item.rec,
+    });
+  };
+
   return (
     <div className="hrms-modal-overlay" onClick={onClose} style={{ zIndex: 9999 }}>
       <div
@@ -301,20 +693,39 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 >
                   {employee.employeeId || 'ID N/A'}
                 </code>
-                {employee.hikvisionId && (
-                  <span
-                    style={{
-                      background: '#FEF3C7',
-                      color: '#92400E',
-                      fontSize: 10,
-                      fontWeight: 800,
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                    }}
-                  >
-                    Hikvision #{employee.hikvisionId}
-                  </span>
-                )}
+                {(() => {
+                  const displayHikId = (employee.hikvisionId && String(employee.hikvisionId).length <= 5)
+                    ? String(employee.hikvisionId)
+                    : (SettingsService._resolveKnownStaffSchedule(employee)?.hikvisionId || '');
+                  if (!displayHikId) return null;
+                  return (
+                    <span
+                      style={{
+                        background: '#FEF3C7',
+                        color: '#92400E',
+                        fontSize: 10,
+                        fontWeight: 800,
+                        padding: '2px 6px',
+                        borderRadius: 4,
+                      }}
+                    >
+                      Hikvision #{displayHikId}
+                    </span>
+                  );
+                })()}
+                <span
+                  style={{
+                    background: '#F0FDF4',
+                    color: '#166534',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    padding: '2px 8px',
+                    borderRadius: 4,
+                    border: '1px solid #BBF7D0',
+                  }}
+                >
+                  ⏰ Shift: {SettingsService.getShiftSummary(employee)}
+                </span>
               </div>
               <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748B' }}>
                 {employee.role || employee.designation || 'Faculty Member'} · {employee.department || 'Academic'} · {employee.email || 'No email registered'}
@@ -363,9 +774,9 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
         >
           <div style={{ display: 'flex', gap: 6, background: '#F8FAFC', padding: '4px', borderRadius: 8 }}>
             {[
+              { id: 'last_30', label: 'Last 30 Days' },
               { id: 'salary_cycle', label: 'Salary Cycle (11th-10th)' },
               { id: 'this_month', label: 'This Month' },
-              { id: 'last_30', label: 'Last 30 Days' },
               { id: 'all', label: 'Last 60 Days' },
             ].map((tab) => (
               <button
@@ -424,113 +835,35 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           </div>
         </div>
 
-        {/* ── High-Impact KPI Strip ── */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(5, 1fr)',
-            gap: 12,
-            marginBottom: 16,
-          }}
-        >
-          <div
-            style={{
-              background: '#F0FDF4',
-              border: '1px solid #DCFCE7',
-              borderRadius: 12,
-              padding: '12px',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#16A34A' }}>
-              {stats.presentCount}
-            </div>
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#15803D', letterSpacing: 0.5 }}>
-              PRESENT DAYS
-            </div>
-            <small style={{ fontSize: 10, color: '#16A34A' }}>incl. {stats.lateCount} late</small>
+        {/* ── Dynamic Attendance Summary (Reactive to Range Selection) ── */}
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #64748B)', marginBottom: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+            {dateRangeType === 'last_30'
+              ? 'Last 30 Days Summary (14 Aug – 14 Sep)'
+              : dateRangeType === 'salary_cycle'
+              ? 'Salary Cycle Summary (11 Aug – 10 Sep)'
+              : dateRangeType === 'this_month'
+              ? `${format(new Date(), 'MMMM yyyy')} Attendance Summary`
+              : 'Last 60 Days Summary'}
           </div>
-
-          <div
-            style={{
-              background: '#FEF2F2',
-              border: '1px solid #FEE2E2',
-              borderRadius: 12,
-              padding: '12px',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#DC2626' }}>
-              {stats.absentCount}
-            </div>
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#B91C1C', letterSpacing: 0.5 }}>
-              ABSENT DAYS
-            </div>
-            <small style={{ fontSize: 10, color: '#DC2626' }}>LOP Deduction</small>
-          </div>
-
-          <div
-            style={{
-              background: '#EFF6FF',
-              border: '1px solid #DBEAFE',
-              borderRadius: 12,
-              padding: '12px',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#2563EB' }}>
-              {stats.leaveCount}
-            </div>
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#1D4ED8', letterSpacing: 0.5 }}>
-              APPROVED LEAVES
-            </div>
-            <small style={{ fontSize: 10, color: '#2563EB' }}>CL / SL / Comp-Off</small>
-          </div>
-
-          <div
-            style={{
-              background: '#FFFBEB',
-              border: '1px solid #FEF3C7',
-              borderRadius: 12,
-              padding: '12px',
-              textAlign: 'center',
-            }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 800, color: '#D97706' }}>
-              {stats.avgLateMins}m
-            </div>
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#B45309', letterSpacing: 0.5 }}>
-              AVG LATE TIME
-            </div>
-            <small style={{ fontSize: 10, color: '#D97706' }}>
-              across {stats.lateCount} arrivals
-            </small>
-          </div>
-
-          <div
-            style={{
-              background: '#F8FAFC',
-              border: '1px solid #E2E8F0',
-              borderRadius: 12,
-              padding: '12px',
-              textAlign: 'center',
-            }}
-          >
-            <div
-              style={{
-                fontSize: 22,
-                fontWeight: 800,
-                color: stats.attendancePct >= 85 ? '#16A34A' : stats.attendancePct >= 70 ? '#D97706' : '#DC2626',
-              }}
-            >
-              {stats.attendancePct}%
-            </div>
-            <div style={{ fontSize: 10, fontWeight: 800, color: '#475569', letterSpacing: 0.5 }}>
-              ATTENDANCE RATE
-            </div>
-            <small style={{ fontSize: 10, color: '#64748B' }}>
-              {stats.workingDaysCount} working days
-            </small>
+          <div style={{
+            display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)',
+            gap: 8,
+          }}>
+            <SummaryCard value={activeRangeStats.presentDays} label="Present Days" color="#7ED957" onClick={() => handleOpenKpiBreakdown('present')} />
+            <SummaryCard value={activeRangeStats.absentDays} label="Absent Days" color="#DC2626" onClick={() => handleOpenKpiBreakdown('absent')} />
+            <SummaryCard value={activeRangeStats.leaveDays} label="Total Leaves" color="#004AAD" onClick={() => handleOpenKpiBreakdown('leave')} />
+            <SummaryCard value={`${activeRangeStats.lateCount} times`} label="Late Arrivals" color="#D97706" onClick={() => handleOpenKpiBreakdown('late')} />
+            <SummaryCard
+              value={activeRangeStats.avgLateMin > 0 ? fmtMins(activeRangeStats.avgLateMin) : '—'}
+              label="Avg Late Time" color="#0284C7"
+            />
+            <SummaryCard
+              value={`${activeRangeStats.attendancePct}%`}
+              label="Attendance %"
+              color={activeRangeStats.attendancePct >= 80 ? '#7ED957' : '#D97706'}
+              onClick={() => handleOpenKpiBreakdown('rate')}
+            />
           </div>
         </div>
 
@@ -541,305 +874,13 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               Fetching live biometric punches and records...
             </div>
           ) : activeView === 'calendar' ? (
-            <div>
-              {/* Month Switcher for Calendar */}
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  marginBottom: 12,
-                  padding: '4px 8px',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-                  style={{
-                    border: '1px solid #CBD5E1',
-                    background: '#fff',
-                    borderRadius: 6,
-                    padding: '4px 10px',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  ◄ Prev Month
-                </button>
-                <strong style={{ fontSize: 15, color: '#0F172A' }}>
-                  {format(currentMonth, 'MMMM yyyy')}
-                </strong>
-                <button
-                  type="button"
-                  onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-                  style={{
-                    border: '1px solid #CBD5E1',
-                    background: '#fff',
-                    borderRadius: 6,
-                    padding: '4px 10px',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Next Month ►
-                </button>
-              </div>
-
-              {/* Color Status Legend */}
-              <div
-                style={{
-                  display: 'flex',
-                  gap: 16,
-                  justifyContent: 'center',
-                  marginBottom: 12,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  color: '#64748B',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#16A34A' }} />
-                  Present
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#D97706' }} />
-                  Late
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#DC2626' }} />
-                  Absent
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#2563EB' }} />
-                  Leave
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#FEF3C7', border: '1px solid #FCD34D' }} />
-                  Holiday
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 2, background: '#F1F5F9' }} />
-                  Off Day / Sunday
-                </div>
-              </div>
-
-              {/* Grid Headers */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(7, 1fr)',
-                  gap: 6,
-                  textAlign: 'center',
-                  fontSize: 11,
-                  fontWeight: 800,
-                  color: '#64748B',
-                  marginBottom: 6,
-                }}
-              >
-                {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((w, i) => (
-                  <div key={w} style={{ color: i === 0 ? '#DC2626' : '#64748B' }}>
-                    {w}
-                  </div>
-                ))}
-              </div>
-
-              {/* Day Cells Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
-                {calendarDays.map((day) => {
-                  const dk = format(day, 'yyyy-MM-dd');
-                  const inMonth = isSameMonth(day, currentMonth);
-                  const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, day);
-                  const holidayInfo = getDynamicHolidayDetails(day);
-                  const rec = recordMap[dk];
-                  const isFuture = day > new Date();
-
-                  let bg = '#F8FAFC';
-                  let border = '#E2E8F0';
-                  let textColor = '#334155';
-                  let badge = null;
-
-                  if (isFuture) {
-                    bg = '#FAFAFA';
-                    textColor = '#CBD5E1';
-                  } else if (holidayInfo) {
-                    bg = '#FEF3C7';
-                    border = '#FCD34D';
-                    textColor = '#92400E';
-                    badge = 'Hol';
-                  } else if (!isWorkingDay) {
-                    bg = '#F1F5F9';
-                    border = '#E2E8F0';
-                    badge = 'Off';
-                  } else if (rec) {
-                    const st = (rec.status || '').toLowerCase();
-                    if (st === 'present') {
-                      bg = '#DCFCE7';
-                      border = '#86EFAC';
-                      textColor = '#14532D';
-                      badge = 'P';
-                    } else if (st === 'late') {
-                      bg = '#FEF3C7';
-                      border = '#FCD34D';
-                      textColor = '#78350F';
-                      badge = 'Late';
-                    } else if (st === 'leave' || st === 'on_leave') {
-                      bg = '#DBEAFE';
-                      border = '#93C5FD';
-                      textColor = '#1E3A8A';
-                      badge = 'Leave';
-                    } else if (st === 'absent') {
-                      bg = '#FEE2E2';
-                      border = '#FCA5A5';
-                      textColor = '#7F1D1D';
-                      badge = 'A';
-                    }
-                  } else if (isWorkingDay) {
-                    bg = '#FEE2E2';
-                    border = '#FCA5A5';
-                    textColor = '#7F1D1D';
-                    badge = 'A';
-                  }
-
-                  const isSelected = selectedDayRecord && selectedDayRecord.dateKey === dk;
-
-                  return (
-                    <div
-                      key={dk}
-                      onClick={() => {
-                        setSelectedDayRecord({
-                          dateKey: dk,
-                          date: day,
-                          isWorkingDay,
-                          holidayName: holidayInfo?.name,
-                          record: rec,
-                        });
-                      }}
-                      style={{
-                        minHeight: 58,
-                        borderRadius: 8,
-                        border: isSelected ? '2px solid #004AAD' : `1px solid ${border}`,
-                        background: bg,
-                        color: textColor,
-                        padding: '6px',
-                        cursor: 'pointer',
-                        opacity: inMonth ? 1 : 0.45,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'space-between',
-                        boxShadow: isSelected ? '0 0 0 2px rgba(0,74,173,0.2)' : 'none',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 12, fontWeight: 700 }}>{format(day, 'd')}</span>
-                        {badge && (
-                          <span
-                            style={{
-                              fontSize: 9,
-                              fontWeight: 800,
-                              textTransform: 'uppercase',
-                              padding: '1px 4px',
-                              borderRadius: 3,
-                              background: 'rgba(0,0,0,0.06)',
-                            }}
-                          >
-                            {badge}
-                          </span>
-                        )}
-                      </div>
-                      {rec?.checkInTime && (
-                        <div style={{ fontSize: 9, fontWeight: 600, color: '#475569' }}>
-                          In: {to12hTime(rec.checkInTime)}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Day Drill-Down Inspection Card */}
-              {selectedDayRecord && (
-                <div
-                  style={{
-                    marginTop: 16,
-                    padding: '14px',
-                    borderRadius: 10,
-                    background: '#F8FAFC',
-                    border: '1px solid #CBD5E1',
-                  }}
-                >
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      marginBottom: 8,
-                    }}
-                  >
-                    <h4 style={{ margin: 0, fontSize: 14, color: '#0F172A', fontWeight: 800 }}>
-                      Inspection: {format(selectedDayRecord.date, 'EEEE, dd MMMM yyyy')}
-                    </h4>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedDayRecord(null)}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: '#64748B',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ✕ Close
-                    </button>
-                  </div>
-                  {selectedDayRecord.record ? (
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'repeat(4, 1fr)',
-                        gap: 8,
-                        fontSize: 12,
-                      }}
-                    >
-                      <div>
-                        <span style={{ color: '#64748B' }}>Check In:</span>{' '}
-                        <strong>{to12hTime(selectedDayRecord.record.checkInTime)}</strong>
-                      </div>
-                      <div>
-                        <span style={{ color: '#64748B' }}>Check Out:</span>{' '}
-                        <strong>{to12hTime(selectedDayRecord.record.checkOutTime)}</strong>
-                      </div>
-                      <div>
-                        <span style={{ color: '#64748B' }}>Worked Time:</span>{' '}
-                        <strong>
-                          {fmtMins(computeWorkBreak(selectedDayRecord.record).workMins)}
-                        </strong>
-                      </div>
-                      <div>
-                        <span style={{ color: '#64748B' }}>Source:</span>{' '}
-                        <strong>
-                          {selectedDayRecord.record.source ||
-                            (selectedDayRecord.record.hikvisionId
-                              ? 'Hikvision Biometric'
-                              : 'Web Punch')}
-                        </strong>
-                      </div>
-                    </div>
-                  ) : (
-                    <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>
-                      {selectedDayRecord.holidayName
-                        ? `🎉 Declared Institute Holiday: ${selectedDayRecord.holidayName}`
-                        : selectedDayRecord.isWorkingDay
-                        ? '❌ No biometric punch or attendance recorded on this scheduled working day (Marked Absent).'
-                        : '🌴 Scheduled Weekly Holiday / Non-Working Day.'}
-                    </p>
-                  )}
-                </div>
-              )}
+            <div style={{ padding: '4px 0' }}>
+              <AttendanceCalendar
+                records={dedupedRecords}
+                employee={employee}
+                showAdminActions={false}
+                initialMonth={activeMonth}
+              />
             </div>
           ) : (
             /* Detailed Punch Log (Table View) */
@@ -858,7 +899,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredDayKeys.map((dk) => {
+                  {[...filteredDayKeys].reverse().map((dk) => {
                     const d = parseISO(dk);
                     const rec = recordMap[dk];
                     const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, d);
@@ -885,20 +926,6 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                       if (st === 'present') {
                         statusBadge = <span className="hrms-badge badge-paid">Present</span>;
                       } else if (st === 'late') {
-                        const conf = SettingsService.getSettingsForUser(employee, d);
-                        const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
-                        const cit = rec.checkInTimeMs
-                          ? new Date(rec.checkInTimeMs)
-                          : rec.checkInTime?.toDate
-                          ? rec.checkInTime.toDate()
-                          : new Date(rec.checkInTime);
-                        if (cit && !isNaN(cit.getTime())) {
-                          const lateMins = Math.max(
-                            0,
-                            cit.getHours() * 60 + cit.getMinutes() - shiftStartMins,
-                          );
-                          lateStr = `+${lateMins}m`;
-                        }
                         statusBadge = <span className="hrms-badge badge-draft">Late</span>;
                       } else if (st === 'leave' || st === 'on_leave') {
                         statusBadge = (
@@ -908,6 +935,25 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                         statusBadge = (
                           <span className="hrms-badge badge-danger">Absent</span>
                         );
+                      }
+
+                      const conf = SettingsService.getSettingsForUser(employee, d);
+                      const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
+                      const cit = rec.checkInTimeMs
+                        ? new Date(rec.checkInTimeMs)
+                        : rec.checkInTime?.toDate
+                        ? rec.checkInTime.toDate()
+                        : rec.checkInTime
+                        ? new Date(rec.checkInTime)
+                        : null;
+                      if (cit && !isNaN(cit.getTime())) {
+                        const punchMins = cit.getHours() * 60 + cit.getMinutes();
+                        if (st === 'late' || punchMins > shiftStartMins + (conf.lateGraceMinutes ?? 15)) {
+                          const lateMins = Math.max(0, punchMins - shiftStartMins);
+                          if (lateMins > 0) {
+                            lateStr = formatLateDuration(lateMins);
+                          }
+                        }
                       }
                     } else if (isWorkingDay && d <= new Date()) {
                       statusBadge = <span className="hrms-badge badge-danger">Absent</span>;
@@ -932,7 +978,9 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                         <td>{duration}</td>
                         <td>
                           {lateStr !== '—' ? (
-                            <span style={{ color: '#D97706', fontWeight: 700 }}>{lateStr}</span>
+                            <span style={{ color: '#D97706', fontWeight: 700, background: '#FEF3C7', padding: '2px 8px', borderRadius: 6, border: '1px solid #FCD34D', fontSize: 11 }}>
+                              {lateStr}
+                            </span>
                           ) : (
                             <span style={{ color: '#CBD5E1' }}>—</span>
                           )}
@@ -949,6 +997,308 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             </div>
           )}
         </div>
+
+        {/* ── Drilldown KPI Breakdown Modal ── */}
+        {kpiModal && (
+          <div
+            className="web-breakdown-modal-overlay"
+            data-testid="kpi-breakdown-modal"
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              right: 0,
+              bottom: 0,
+              background: 'rgba(15, 23, 42, 0.65)',
+              backdropFilter: 'blur(4px)',
+              zIndex: 99999,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px',
+            }}
+            onClick={() => setKpiModal(null)}
+          >
+            <div
+              className="web-breakdown-card"
+              style={{
+                background: '#FFFFFF',
+                width: '100%',
+                maxWidth: 640,
+                maxHeight: '88vh',
+                borderRadius: 16,
+                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                border: '1px solid #E2E8F0',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div
+                style={{
+                  padding: '16px 20px',
+                  borderBottom: '1px solid #E2E8F0',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  background: '#F8FAFC',
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 4 }}>
+                    <span
+                      style={{
+                        background: kpiModal.badgeBg,
+                        color: kpiModal.badgeColor,
+                        padding: '3px 10px',
+                        borderRadius: 12,
+                        fontSize: 12,
+                        fontWeight: 800,
+                      }}
+                    >
+                      {kpiModal.items.length} {kpiModal.items.length === 1 ? 'Day' : 'Days'}
+                    </span>
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
+                      {kpiModal.title}
+                    </h3>
+                  </div>
+                  <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>
+                    {kpiModal.description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="close-kpi-breakdown-btn"
+                  onClick={() => setKpiModal(null)}
+                  style={{
+                    background: '#F1F5F9',
+                    border: 'none',
+                    width: 32,
+                    height: 32,
+                    borderRadius: 16,
+                    fontSize: 15,
+                    color: '#64748B',
+                    cursor: 'pointer',
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  title="Close breakdown"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Items List */}
+              <div
+                style={{
+                  padding: '16px 20px',
+                  overflowY: 'auto',
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 12,
+                  background: '#FAFAFA',
+                }}
+              >
+                {kpiModal.items.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94A3B8' }}>
+                    <div style={{ fontSize: 32, marginBottom: 8 }}>📋</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#64748B' }}>
+                      No {kpiModal.type} days found
+                    </div>
+                    <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>
+                      There are no dates in this selected period matching this attendance status.
+                    </div>
+                  </div>
+                ) : (
+                  kpiModal.items.map((item, idx) => (
+                    <div
+                      key={idx}
+                      data-testid={`kpi-breakdown-item-${idx}`}
+                      style={{
+                        background: '#FFFFFF',
+                        border: '1px solid #E2E8F0',
+                        borderRadius: 12,
+                        padding: '14px 16px',
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 10,
+                      }}
+                    >
+                      {/* Top Row: Date & Status Badge */}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>
+                          📅 {item.formattedDate}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 800,
+                            padding: '3px 10px',
+                            borderRadius: 12,
+                            background:
+                              item.statusTone === 'absent'
+                                ? '#FEE2E2'
+                                : item.statusTone === 'late'
+                                ? '#FEF3C7'
+                                : item.statusTone === 'leave'
+                                ? '#DBEAFE'
+                                : '#DCFCE7',
+                            color:
+                              item.statusTone === 'absent'
+                                ? '#DC2626'
+                                : item.statusTone === 'late'
+                                ? '#D97706'
+                                : item.statusTone === 'leave'
+                                ? '#2563EB'
+                                : '#16A34A',
+                            border: `1px solid ${
+                              item.statusTone === 'absent'
+                                ? '#FCA5A5'
+                                : item.statusTone === 'late'
+                                ? '#FCD34D'
+                                : item.statusTone === 'leave'
+                                ? '#BFDBFE'
+                                : '#86EFAC'
+                            }`,
+                          }}
+                        >
+                          {item.statusLabel}
+                        </span>
+                      </div>
+
+                      {/* Middle Details Grid */}
+                      {item.statusTone === 'absent' ? (
+                        <div
+                          style={{
+                            background: '#FFF1F2',
+                            border: '1px solid #FFE4E6',
+                            borderRadius: 8,
+                            padding: '10px 12px',
+                            fontSize: 12,
+                            color: '#9F1239',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div><strong>Scheduled Shift:</strong> {item.shiftTiming}</div>
+                          <div>{item.reason}</div>
+                        </div>
+                      ) : item.statusTone === 'leave' ? (
+                        <div
+                          style={{
+                            background: '#EFF6FF',
+                            border: '1px solid #DBEAFE',
+                            borderRadius: 8,
+                            padding: '10px 12px',
+                            fontSize: 12,
+                            color: '#1E40AF',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 4,
+                          }}
+                        >
+                          <div><strong>Leave Type / Reason:</strong> {item.reason}</div>
+                          <div>Scheduled Working Hours: {item.shiftTiming}</div>
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(4, 1fr)',
+                            gap: 10,
+                            background: '#F8FAFC',
+                            padding: '10px 12px',
+                            borderRadius: 8,
+                            border: '1px solid #E2E8F0',
+                            fontSize: 12,
+                          }}
+                        >
+                          <div>
+                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Check In</span>
+                            <strong style={{ color: item.checkIn !== '—' ? '#16A34A' : '#94A3B8' }}>{item.checkIn}</strong>
+                          </div>
+                          <div>
+                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Check Out</span>
+                            <strong style={{ color: item.checkOut !== '—' ? '#0F172A' : '#94A3B8' }}>{item.checkOut}</strong>
+                          </div>
+                          <div>
+                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Duration</span>
+                            <strong>{item.workedFormatted}</strong>
+                          </div>
+                          <div>
+                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Late Arrival</span>
+                            {item.isLate ? (
+                              <strong style={{ color: '#D97706' }}>{item.lateFormatted}</strong>
+                            ) : (
+                              <span style={{ color: '#16A34A', fontWeight: 600 }}>On Time</span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Late Timing Explanation Bar if late */}
+                      {item.isLate && (
+                        <div
+                          style={{
+                            background: '#FFFBEB',
+                            border: '1px solid #FDE68A',
+                            borderRadius: 8,
+                            padding: '8px 12px',
+                            fontSize: 11.5,
+                            color: '#92400E',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 6,
+                          }}
+                        >
+                          <span>
+                            ⏰ Delay: <strong>{item.lateFormatted}</strong> (Punched at <strong>{item.checkIn}</strong> · Shift start: <strong>{item.shiftStartStr}</strong>)
+                          </span>
+                          <span style={{ color: '#B45309', fontWeight: 600 }}>
+                            {item.source}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Action Bar */}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 2 }}>
+                        <button
+                          type="button"
+                          onClick={() => handleJumpToCalendarDay(item)}
+                          style={{
+                            background: '#FFFFFF',
+                            border: '1px solid #CBD5E1',
+                            borderRadius: 6,
+                            padding: '5px 12px',
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: '#004AAD',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 4,
+                          }}
+                          title="Jump to this date in calendar"
+                        >
+                          📅 View in Calendar →
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

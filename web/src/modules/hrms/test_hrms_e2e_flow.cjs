@@ -171,14 +171,14 @@ console.log('[SCENARIO 2] Cross-Module Candidate Hire & Auto-Payroll Injection..
 const candidateToHire = {
   name: 'Farooq Abdullah',
   position: 'PTE Master Faculty',
-  department: 'PTE Training Faculty',
+  department: 'Overseas & PTE Faculty',
   expectedSalary: 55000,
 };
-const nextEmployeeId = 'AMB-04';
+const nextEmployeeId = 'AMB-06';
 const initialPayrollRows = [
-  { employeeId: 'AMB-01', name: 'Habiba Sultana' },
-  { employeeId: 'AMB-02', name: 'Mohammed Sameer' },
-  { employeeId: 'AMB-03', name: 'Zameer Farooqui' },
+  { employeeId: 'AMB-QRGM', name: 'Habiba' },
+  { employeeId: 'AMB-01', name: 'AL Hannan' },
+  { employeeId: 'AMB-M4QR', name: 'Safa Mahveen' },
 ];
 // Emulate state bridge:
 const newPayrollRow = {
@@ -197,7 +197,7 @@ const newPayrollRow = {
 };
 const updatedPayrollRows = [newPayrollRow, ...initialPayrollRows];
 assert.strictEqual(updatedPayrollRows.length, 4, 'Payroll rows should expand from 3 to 4');
-assert.strictEqual(updatedPayrollRows[0].employeeId, 'AMB-04', 'New payroll row must match AMB-04');
+assert.strictEqual(updatedPayrollRows[0].employeeId, 'AMB-06', 'New payroll row must match AMB-06');
 assert.strictEqual(updatedPayrollRows[0].baseSalary, 55000, 'Provisioned salary must match candidate expectation');
 console.log('  ✓ Passed: 1-click hire synchronously seeds active cycle payroll ledger.\n');
 

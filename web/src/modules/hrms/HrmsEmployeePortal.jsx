@@ -1,9 +1,13 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeSelfService from './components/ess/EmployeeSelfService';
+import TeamManagement from './components/team/TeamManagement';
+import ExpenseModule from './components/expenses/ExpenseModule';
+import PerformanceModule from './components/performance/PerformanceModule';
+import DirectoryPage from './components/directory/DirectoryPage';
 import HrmsIcon from './components/common/HrmsIcon';
-import { initialEmployees } from './mockData';
-import { db } from './services/HrmsDataAdapter';
+import { useEmployees } from './context/EmployeeContext';
 import './HrmsPortal.css';
 
 export default function HrmsEmployeePortal() {
@@ -12,22 +16,33 @@ export default function HrmsEmployeePortal() {
 
   // State for mobile navigation drawer
   const [navOpen, setNavOpen] = useState(false);
+  const navigateEmp = useNavigate();
+  const locationEmp = useLocation();
+
+  // ── URL-driven tab: derive activeTab from /hrms/portal/{tab} or /hrms/ess/{tab} ──
+  const EMP_VALID_TABS = new Set([
+    'ess',
+    'my_expenses',
+    'my_performance',
+    'directory',
+    'team',
+    'team_expenses',
+    'team_performance',
+  ]);
+  const empPathSegments = locationEmp.pathname.replace(/^\/hrms\/(portal|employee|ess)\/?/, '').split('/');
+  const empUrlTab = empPathSegments[0] || '';
+  const rawActiveTab = EMP_VALID_TABS.has(empUrlTab) ? empUrlTab : 'ess';
   const closeNav = () => setNavOpen(false);
 
-  const [employees, setEmployees] = useState(initialEmployees);
+  const { employees } = useEmployees();
+  const [selectedPersonaId, setSelectedPersonaId] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    db.getEmployees().then(liveEmps => {
-      if (active && liveEmps && liveEmps.length > 0) {
-        setEmployees(liveEmps);
-      }
-    }).catch(e => console.warn('[HrmsEmployeePortal] Live employees read:', e));
-    return () => { active = false; };
-  }, []);
-
-  // Selected faculty member (defaults to logged in user or first active faculty)
+  // Selected faculty member (locked to logged in user for non-admins)
   const currentFaculty = useMemo(() => {
+    if (isAdmin && selectedPersonaId) {
+      const match = employees.find(e => (e.employeeId === selectedPersonaId || e.id === selectedPersonaId));
+      if (match) return match;
+    }
     if (user?.email) {
       const match = employees.find(e => e.email?.toLowerCase() === user.email.toLowerCase());
       if (match) return match;
@@ -36,8 +51,36 @@ export default function HrmsEmployeePortal() {
       const match = employees.find(e => e.employeeId === profile.employeeId);
       if (match) return match;
     }
+    if (user?.uid) {
+      const match = employees.find(e => e.id === user.uid || e.userId === user.uid || e.uid === user.uid);
+      if (match) return match;
+    }
     return employees.find(e => e.status !== 'Relieved') || employees[0];
-  }, [user, profile, employees]);
+  }, [user, profile, employees, selectedPersonaId, isAdmin]);
+
+  // Strict manager validation: counselors are staff, NOT managers.
+  const isManager = useMemo(() => {
+    if (isAdmin) return true;
+    if (profile?.role === 'manager' || profile?.role === 'lead') return true;
+    const roleStr = String(currentFaculty?.role || currentFaculty?.designation || '').toLowerCase();
+    if (roleStr.includes('lead') || roleStr.includes('manager') || roleStr.includes('director') || roleStr.includes('head')) {
+      return true;
+    }
+    const myName = String(currentFaculty?.name || '').trim().toLowerCase();
+    const myId = String(currentFaculty?.employeeId || currentFaculty?.id || '').trim().toLowerCase();
+    if (!myName && !myId) return false;
+    return employees.some(e => {
+      if (e.id === currentFaculty?.id || e.employeeId === currentFaculty?.employeeId) return false;
+      const mgrName = String(e.manager || e.manager?.name || '').trim().toLowerCase();
+      const mgrId = String(e.managerId || e.reportingTo || '').trim().toLowerCase();
+      return (mgrName && (mgrName === myName || mgrName.includes(myName))) || (mgrId && mgrId === myId);
+    });
+  }, [isAdmin, profile, currentFaculty, employees]);
+
+  // If a non-manager tries to access manager-only tabs, lock back to 'ess'
+  const isManagerTab = rawActiveTab === 'team' || rawActiveTab === 'team_expenses' || rawActiveTab === 'team_performance';
+  const activeTab = (!isManager && isManagerTab) ? 'ess' : rawActiveTab;
+  const setActiveTab = (key) => navigateEmp(`/hrms/portal/${key}`, { replace: false });
 
   return (
     <div className="hrms-container">
@@ -63,7 +106,9 @@ export default function HrmsEmployeePortal() {
           <div className="hrms-logo-box">AM</div>
           <div>
             <h2 className="hrms-brand-title">Faculty Portal</h2>
-            <span className="hrms-brand-badge" style={{ background: '#10b981', color: '#fff' }}>Employee Self-Service</span>
+            <span className="hrms-brand-badge" style={{ background: '#10b981', color: '#fff' }}>
+              {isManager ? 'Manager & Faculty' : 'Employee Self-Service'}
+            </span>
           </div>
         </div>
 
@@ -94,16 +139,67 @@ export default function HrmsEmployeePortal() {
         <nav className="hrms-nav">
           <div className="hrms-nav-section">
             <div className="hrms-nav-label">My Workspace</div>
-            <button className="hrms-nav-item active" onClick={closeNav}>
+            <button
+              className={`hrms-nav-item ${activeTab === 'ess' ? 'active' : ''}`}
+              onClick={() => { setActiveTab('ess'); closeNav(); }}
+            >
               <HrmsIcon name="user" size={16} />
               <span>Self-Service Dashboard</span>
             </button>
+            <button
+              className={`hrms-nav-item ${activeTab === 'my_expenses' ? 'active' : ''}`}
+              onClick={() => { setActiveTab('my_expenses'); closeNav(); }}
+            >
+              <HrmsIcon name="creditCard" size={16} />
+              <span>My Expense Claims</span>
+            </button>
+            <button
+              className={`hrms-nav-item ${activeTab === 'my_performance' ? 'active' : ''}`}
+              onClick={() => { setActiveTab('my_performance'); closeNav(); }}
+            >
+              <HrmsIcon name="trendUp" size={16} />
+              <span>My Goals & Appraisals</span>
+            </button>
+            <button
+              className={`hrms-nav-item ${activeTab === 'directory' ? 'active' : ''}`}
+              onClick={() => { setActiveTab('directory'); closeNav(); }}
+            >
+              <HrmsIcon name="users" size={16} />
+              <span>Institute Directory</span>
+            </button>
           </div>
+
+          {isManager && (
+            <div className="hrms-nav-section">
+              <div className="hrms-nav-label">Manager & Team Controls</div>
+              <button
+                className={`hrms-nav-item ${activeTab === 'team' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('team'); closeNav(); }}
+              >
+                <HrmsIcon name="sitemap" size={16} />
+                <span>Team & Attendance</span>
+              </button>
+              <button
+                className={`hrms-nav-item ${activeTab === 'team_expenses' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('team_expenses'); closeNav(); }}
+              >
+                <HrmsIcon name="banknote" size={16} />
+                <span>Expense Approvals</span>
+              </button>
+              <button
+                className={`hrms-nav-item ${activeTab === 'team_performance' ? 'active' : ''}`}
+                onClick={() => { setActiveTab('team_performance'); closeNav(); }}
+              >
+                <HrmsIcon name="star" size={16} />
+                <span>Team Performance & OKRs</span>
+              </button>
+            </div>
+          )}
         </nav>
 
         <div className="hrms-sidebar-footer">
           <div className="hrms-status-dot" style={{ background: '#10b981' }}></div>
-          <span>Isolated Firestore: <strong>Connected</strong></span>
+          <span>Role: <strong>{isManager ? 'Manager / Lead' : 'Employee'}</strong></span>
         </div>
       </aside>
 
@@ -114,21 +210,71 @@ export default function HrmsEmployeePortal() {
       <main className="hrms-main">
         <header className="hrms-header">
           <div>
-            <h1 className="hrms-page-title">Employee Self-Service (ESS)</h1>
+            <h1 className="hrms-page-title">
+              {activeTab === 'ess' && 'Employee Self-Service (ESS)'}
+              {activeTab === 'my_expenses' && 'My Expense Claims'}
+              {activeTab === 'my_performance' && 'My Goals & Performance'}
+              {activeTab === 'directory' && 'Institute Staff Directory'}
+              {activeTab === 'team' && 'Manager Team View & Attendance'}
+              {activeTab === 'team_expenses' && 'Team Expense Claims Review'}
+              {activeTab === 'team_performance' && 'Team Performance & Appraisals'}
+            </h1>
             <p className="hrms-page-subtitle">Ambrits IELTS & PTE Training Institute • Personal Faculty Portal</p>
           </div>
 
           <div className="hrms-header-actions">
-            {/* Switch to Admin link (available for admin accounts or demo mode) */}
-            <a href="/hrms/admin" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
-              <HrmsIcon name="shieldCheck" size={14} /> Switch to Admin Portal
-            </a>
-            <a href="/admin" className="hrms-back-btn">← Back to App</a>
+            {isAdmin && employees.length > 0 && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b' }}>
+                <span style={{ fontWeight: 600 }}>Viewing Persona:</span>
+                <select
+                  value={currentFaculty?.employeeId || ''}
+                  onChange={(e) => setSelectedPersonaId(e.target.value)}
+                  style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontWeight: 600 }}
+                >
+                  {employees.map((emp) => (
+                    <option key={emp.employeeId || emp.id} value={emp.employeeId || emp.id}>
+                      {emp.name} ({emp.employeeId}) — {emp.department}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {/* Switch to Admin link (ONLY available for admin accounts) */}
+            {isAdmin && (
+              <Link to="/hrms/admin" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
+                <HrmsIcon name="shieldCheck" size={14} /> Switch to Admin Portal
+              </Link>
+            )}
+            <Link to={isAdmin ? '/admin' : '/dashboard'} className="hrms-back-btn">← Back to App</Link>
           </div>
         </header>
 
         <div className="hrms-tab-content">
-          <EmployeeSelfService currentEmployee={currentFaculty} employees={employees} />
+          {activeTab === 'ess' && (
+            <EmployeeSelfService currentEmployee={currentFaculty} employees={employees} isAdmin={isAdmin} />
+          )}
+          {activeTab === 'my_expenses' && (
+            <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
+          )}
+          {activeTab === 'my_performance' && (
+            <PerformanceModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
+          )}
+          {activeTab === 'directory' && (
+            <DirectoryPage employees={employees} />
+          )}
+          {activeTab === 'team' && isManager && (
+            <TeamManagement
+              employees={employees}
+              currentEmployee={currentFaculty}
+              userRole={isAdmin ? 'admin' : 'manager'}
+            />
+          )}
+          {activeTab === 'team_expenses' && isManager && (
+            <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="manager" />
+          )}
+          {activeTab === 'team_performance' && isManager && (
+            <PerformanceModule employees={employees} currentEmployee={currentFaculty} userRole="manager" />
+          )}
         </div>
       </main>
     </div>

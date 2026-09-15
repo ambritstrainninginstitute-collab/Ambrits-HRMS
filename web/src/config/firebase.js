@@ -46,7 +46,7 @@ const firebaseConfig = {
   storageBucket:     requiredEnv('VITE_FIREBASE_STORAGE_BUCKET'),
   messagingSenderId: requiredEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
   appId:             requiredEnv('VITE_FIREBASE_APP_ID'),
-  databaseURL:       requiredEnv('VITE_FIREBASE_DATABASE_URL'),
+  databaseURL:       import.meta.env.VITE_FIREBASE_DATABASE_URL || 'https://ambrits-attendance-default-rtdb.firebaseio.com',
 };
 
 export const VAPID_KEY = import.meta.env.VITE_VAPID_KEY || '';

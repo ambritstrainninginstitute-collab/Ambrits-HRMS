@@ -138,7 +138,7 @@ export function convertCandidateToEmployee(candidate, existingEmployees = []) {
     status: 'Probation',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
     assignedAssets: [],
-    leaveBalance: { casual: 6, sick: 6, unpaid: 0 },
+    leaveBalance: { casual: 6, sick: 6, earned: 0, unpaid: 0 },
     performanceScore: 100,
   };
 }

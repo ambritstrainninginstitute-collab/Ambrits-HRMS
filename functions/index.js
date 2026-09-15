@@ -5,10 +5,29 @@ const {
 } = require('firebase-functions/v2/firestore');
 const { onValueCreated } = require('firebase-functions/v2/database');
 const { onCall, HttpsError, onRequest } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');
+const crypto = require('crypto');
 const { verifyAdmin } = require('./src/authHelpers');
-const { enforceRateLimit } = require('./src/rateLimit');
+const { enforceRateLimit, checkAndRecordRateLimit } = require('./src/rateLimit');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const xml2js = require('xml2js');
+
+const hikvisionWebhookSecret = defineSecret('HIKVISION_WEBHOOK_SECRET');
+
+/**
+ * Constant-time secret comparison to avoid leaking match length/timing.
+ */
+function secretsMatch(provided, expected) {
+  const a = Buffer.from(String(provided || ''), 'utf8');
+  const b = Buffer.from(String(expected || ''), 'utf8');
+  if (a.length !== b.length) {
+    // Still run a comparison of equal-length buffers so the failure path
+    // takes comparable time regardless of length mismatch.
+    crypto.timingSafeEqual(Buffer.alloc(b.length), Buffer.alloc(b.length));
+    return false;
+  }
+  return crypto.timingSafeEqual(a, b);
+}
 
 // Set global options (e.g. region)
 setGlobalOptions({ region: 'us-central1' });
@@ -929,15 +948,19 @@ exports.onAttendanceRecordUpdated = onDocumentUpdated(
 // DS-K1T343 sends multipart/form-data with boundary=MIME_boundary
 // Part 1: AccessControllerEvent (JSON) — attendance event data
 // Part 2: (optional) captured face image
-exports.hikvisionWebhook = onRequest(async (req, res) => {
-  // SECURITY: Validate shared secret from Hikvision device config
-  const webhookSecret = process.env.HIKVISION_WEBHOOK_SECRET || '';
-  if (webhookSecret) {
-    const providedSecret = req.headers['x-webhook-secret'] || req.query.secret || '';
-    if (providedSecret !== webhookSecret) {
-      console.warn('[Hikvision] Rejected: invalid webhook secret');
-      return res.status(403).send('Forbidden: Invalid webhook secret');
-    }
+exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, async (req, res) => {
+  // SECURITY: Validate shared secret from Hikvision device/poller config.
+  // Fail CLOSED: a missing/misconfigured secret must never fall back to
+  // accepting unauthenticated requests.
+  const webhookSecret = hikvisionWebhookSecret.value() || '';
+  if (!webhookSecret) {
+    console.error('[Hikvision] HIKVISION_WEBHOOK_SECRET is not configured — rejecting all requests.');
+    return res.status(401).send('Unauthorized');
+  }
+  const providedSecret = req.headers['x-webhook-secret'] || '';
+  if (!secretsMatch(providedSecret, webhookSecret)) {
+    console.warn('[Hikvision] Rejected: invalid or missing webhook secret');
+    return res.status(401).send('Unauthorized');
   }
   // Rate limit: max 60 requests per minute per IP
   const clientIp = req.headers['x-forwarded-for'] || req.ip;
@@ -1008,16 +1031,60 @@ exports.hikvisionWebhook = onRequest(async (req, res) => {
 
     console.log(`[Hikvision] Punch: emp=${employeeNo}, name=${empName}, time=${dateTime}, mode=${verifyMode}`);
 
+    // ── Resolve branchId from device serial (Phase D) ──
+    let branchId = 'main'; // default until devices collection is populated
+    if (deviceSerial && deviceSerial !== 'unknown') {
+      const deviceSnap = await db.collection('devices').where('deviceSerial', '==', deviceSerial).limit(1).get();
+      if (!deviceSnap.empty) branchId = deviceSnap.docs[0].data().branchId || 'main';
+    }
+
     // ── Resolve employee by hikvisionId or Auto-Provision if unknown ──
     const userSnap = await db.collection('users').where('hikvisionId', '==', String(employeeNo)).limit(1).get();
     let userId;
     let userData;
 
     if (userSnap.empty) {
+      // Guard against a flood of forged/novel employeeNo values creating
+      // real Firebase Auth accounts. Legitimate onboarding bursts are a
+      // handful of new hires, not dozens per hour.
+      const provisioningAllowed = await checkAndRecordRateLimit(
+        'hikvision_autoprovision',
+        5,
+        60 * 60 * 1000,
+      );
+      if (!provisioningAllowed) {
+        console.warn(`[Hikvision] Auto-provision throttled for employeeNo=${employeeNo} (${empName})`);
+        await db.collection('hikvisionLogs').add({
+          employeeNo: String(employeeNo),
+          employeeName: empName,
+          dateTime,
+          deviceSerial,
+          verifyMode,
+          mapped: false,
+          autoProvisioned: false,
+          throttled: true,
+          timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
+        });
+        return res.status(200).send('Auto-provisioning throttled.');
+      }
+
       console.log(`[Hikvision] Unknown employeeNo: ${employeeNo} (${empName}). Auto-provisioning employee profile...`);
       const cleanName = (empName || `Employee ${employeeNo}`).trim();
-      const formattedEmpId = `AMB-${String(employeeNo).padStart(3, '0')}`;
-      const defaultEmail = `emp${employeeNo}@ambrits.local`;
+      const emailPrefix = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || `emp${employeeNo}`;
+      const defaultEmail = `${emailPrefix}@ambrits.local`;
+
+      // Allocate canonical ID via transactional counter (same counter used by AuthContext/admin flows).
+      // Do NOT derive the ID from employeeNo — the hardware number is an opaque device identifier
+      // and has no guaranteed relationship to our canonical AMB-XXX numbering.
+      let formattedEmpId;
+      const counterRef = db.collection('config').doc('employeeCounter');
+      await db.runTransaction(async (tx) => {
+        const counterDoc = await tx.get(counterRef);
+        const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
+        const next = current + 1;
+        tx.set(counterRef, { count: next }, { merge: true });
+        formattedEmpId = `AMB-${String(next).padStart(3, '0')}`;
+      });
 
       // 1. Provision Firebase Auth account
       let authUser;
@@ -1039,6 +1106,7 @@ exports.hikvisionWebhook = onRequest(async (req, res) => {
         email: defaultEmail,
         role: 'employee',
         status: 'active',
+        branchId,
         allowWFH: true,
         autoProvisionedFromHikvision: true,
         createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
@@ -1127,7 +1195,7 @@ exports.hikvisionWebhook = onRequest(async (req, res) => {
         checkOutTime: null, checkOutTimeMs: null,
         status: isLate ? 'late' : 'present', workStatus: 'working',
         platform: 'biometric', isVirtual: false, devicePunch: true,
-        deviceSerial, verifyMode,
+        deviceSerial, verifyMode, branchId,
       });
       if (isLate) {
         const lateThreshold = daySchedule.startHour * 60 + daySchedule.startMinute + daySchedule.grace;
@@ -1666,6 +1734,48 @@ exports.scheduledMidnightAutoCheckout = onSchedule({
   } catch (err) {
     console.error('[Scheduled Auto-Checkout Error]', err);
   }
+});
+
+/**
+ * ── Allocate Employee ID (callable) ─────────────────────────────────────────
+ * Single authoritative path for assigning canonical AMB-XXX IDs.
+ * Uses a Firestore transaction on config/employeeCounter to guarantee no
+ * two concurrent calls get the same number regardless of concurrency.
+ *
+ * Called by: HikvisionAutoProvisioningService.js (frontend), and any other
+ * flow that needs a new employee ID. The webhook's auto-provisioning uses it
+ * too (server-side, via direct db.runTransaction to avoid the callable overhead).
+ *
+ * Requires authenticated caller. Admin check is skipped so that the frontend
+ * Hikvision provisioning flow (which runs in a background listener, not as
+ * an admin action) can still allocate an ID — the rate limit on auto-
+ * provisioning is enforced by the caller.
+ */
+exports.allocateEmployeeId = onCall({ cors: true }, async (request) => {
+  if (!request.auth) {
+    throw new HttpsError('unauthenticated', 'Must be signed in to allocate an employee ID.');
+  }
+  const db = getDb();
+  const admin = getAdmin();
+  const counterRef = db.collection('config').doc('employeeCounter');
+
+  let employeeId;
+  await db.runTransaction(async (tx) => {
+    const counterDoc = await tx.get(counterRef);
+    const current = counterDoc.exists ? (counterDoc.data().count ?? 0) : 0;
+    const next = current + 1;
+    tx.set(counterRef, { count: next }, { merge: true });
+    employeeId = `AMB-${String(next).padStart(3, '0')}`;
+  });
+
+  await db.collection('adminAuditLogs').add({
+    action: 'allocate_employee_id',
+    allocatedId: employeeId,
+    callerUid: request.auth.uid,
+    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+  });
+
+  return { employeeId };
 });
 
 // ── Cost Optimization: Disabled 5-minute polling schedulers ─────────────────

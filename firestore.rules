@@ -17,6 +17,14 @@ service cloud.firestore {
       );
     }
 
+    function isManager() {
+      return isAuthenticated() && (
+        isAttendanceAdmin() ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'manager' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'lead'
+      );
+    }
+
     // ── Config ─────────────────────────────────────────────────────────────
     match /config/adminCode {
       // Require authentication — stops unauthenticated harvesting of admin reg code.
@@ -166,10 +174,14 @@ service cloud.firestore {
 
     // ── Leave requests ─────────────────────────────────────────────────────
     match /leaveRequests/{id} {
-      allow read: if isAuthenticated() &&
-        (resource.data.employeeId == request.auth.uid || isAttendanceAdmin());
+      allow read: if isAuthenticated() && (
+        resource.data.employeeId == request.auth.uid ||
+        resource.data.employeeEmail == request.auth.token.email ||
+        isAttendanceAdmin() ||
+        isManager()
+      );
       allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && isAttendanceAdmin();
+      allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager());
       allow delete: if isAttendanceAdmin();
     }
 
@@ -199,7 +211,12 @@ service cloud.firestore {
     }
 
     match /hrms_employees/{id} {
-      allow read:  if isAuthenticated();
+      // Employees may read only their own doc; admins read all
+      allow read: if isAttendanceAdmin() ||
+        (isAuthenticated() && (
+          resource.data.uid == request.auth.uid ||
+          id == request.auth.uid
+        ));
       allow write: if isAttendanceAdmin();
     }
 
@@ -234,16 +251,60 @@ service cloud.firestore {
     match /hrms_helpdesk/{id} {
       allow read: if isAuthenticated() && (
         isAttendanceAdmin() ||
-        (resource != null && resource.data.employeeId == request.auth.uid)
+        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email))
       );
       allow create: if isAuthenticated();
       allow update, delete: if isAttendanceAdmin();
     }
 
-    match /leaveRequests/{id} {
-      allow read:   if isAuthenticated();
+    match /hrms_letters/{id} {
+      // Admin-generated letter history (offer, appointment, increment, etc.)
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAttendanceAdmin();
+    }
+
+    match /hrms_expenses/{id} {
+      allow read: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        isManager() ||
+        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email))
+      );
       allow create: if isAuthenticated();
-      allow update, delete: if isAttendanceAdmin();
+      allow update: if isAuthenticated() && (
+        isAttendanceAdmin() ||
+        isManager() ||
+        (resource != null && resource.data.employeeId == request.auth.uid)
+      );
+      allow delete: if isAttendanceAdmin();
+    }
+
+    match /hrms_performance_goals/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin() || isManager();
+    }
+
+    match /hrms_appraisals/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin() || isManager();
+    }
+
+    match /hrms_onboarding/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_offboarding/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_documents/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_interviews/{id} {
+      allow read, write: if isAttendanceAdmin();
     }
 
     match /hrms_audit_logs/{id} {
@@ -252,7 +313,38 @@ service cloud.firestore {
       allow update, delete: if false; // Immutable audit log
     }
 
+    match /hrms_audit_log/{id} {
+      allow read:   if isAttendanceAdmin();
+      allow create: if isAuthenticated();
+      allow update, delete: if false; // Immutable audit log
+    }
+
     match /hrms_expenses_outbox/{id} {
+      allow read, write: if isAttendanceAdmin();
+    }
+
+    // ── AMS Attendance Sync — written by HRMS push service, read by AMS cross-project adapter ──
+    match /hrms_ams_attendance_sync/{monthKey} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+
+      match /employees/{hrmsUid} {
+        allow read:  if isAuthenticated();
+        allow write: if isAttendanceAdmin();
+      }
+    }
+
+    // ── Phase D: Branch & Device Registry ──────────────────────────────────
+    // branches: any authenticated user can read (needed for branch switcher UI);
+    // only global admin can create/edit/deactivate branches.
+    match /branches/{branchId} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    // devices: maps Hikvision device serials to branches.
+    // Only admin can manage; no employee read needed.
+    match /devices/{deviceId} {
       allow read, write: if isAttendanceAdmin();
     }
   }

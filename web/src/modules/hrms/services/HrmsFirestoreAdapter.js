@@ -2,25 +2,69 @@
 // Production Firestore adapter — connects HRMS directly to live attendance & staff data.
 // STRICT PROD SAFETY: Zero mutations to production 'users' and '/attendance/{date}/records'.
 
-import { firestore } from '../../../config/firebase';
+import { firestore, auth as fbAuth, storage } from '../../../config/firebase';
 import {
   collection, doc, getDocs, updateDoc, query, where, orderBy,
-  serverTimestamp, setDoc, getDoc, addDoc, onSnapshot
+  serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit
 } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import AttendanceService from '../../../services/AttendanceService';
+import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
-import { getAimsStaffSalaries, getAimsIncentivesSummary } from './AimsAdapter';
-import { initialEmployees as fallbackEmployees } from '../mockData';
+import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers } from './AimsAdapter';
+import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId } from './hrmsAccountUtils';
+import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
+
+export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
 
 const fs = firestore;
 
 // ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
-export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses'];
+export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
+
+export const ALLOWED_WRITE_COLLECTIONS = new Set([
+  'hrms_employees',
+  'hrms_payroll',
+  'hrms_candidates',
+  'hrms_assets',
+  'hrms_settings',
+  'hrms_audit_logs',
+  'hrms_audit_log',
+  'hrms_expenses_outbox',
+  'hrms_onboarding',
+  'hrms_offboarding',
+  'hrms_documents',
+  'hrms_interviews',
+  'hrms_expenses',
+  'hrms_performance_goals',
+  'hrms_appraisals',
+  'hrms_helpdesk',
+  'leaverequests',
+  'leaveRequests',
+  'hrms_leave_requests',
+]);
 
 export function assertSafeWriteTarget(collectionName) {
   const normalized = (collectionName || '').toLowerCase().trim();
-  if (FORBIDDEN_WRITE_COLLECTIONS.includes(normalized) || normalized.startsWith('attendance/')) {
+  if (
+    FORBIDDEN_WRITE_COLLECTIONS.includes(normalized) ||
+    normalized.startsWith('attendance/') ||
+    normalized.startsWith('users/') ||
+    normalized.startsWith('config/') ||
+    normalized.startsWith('expenses/')
+  ) {
     throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is strictly protected. Client production data cannot be written directly. Direct all writes to 'hrms_*' namespaces.`);
+  }
+
+  const baseCol = normalized.split('/')[0];
+  const isAllowed =
+    ALLOWED_WRITE_COLLECTIONS.has(baseCol) ||
+    ALLOWED_WRITE_COLLECTIONS.has(collectionName) ||
+    baseCol.startsWith('hrms_') ||
+    baseCol === 'leaverequests';
+
+  if (!isAllowed) {
+    throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is not in approved HRMS write allowlist.`);
   }
 }
 
@@ -33,18 +77,97 @@ const C = {
   settings:   'hrms_settings',
   auditLogs:  'hrms_audit_logs',
   outbox:     'hrms_expenses_outbox',
+  onboarding: 'hrms_onboarding',
+  offboarding:'hrms_offboarding',
+  documents:  'hrms_documents',
+  interviews: 'hrms_interviews',
+  expenses:   'hrms_expenses',
+  goals:      'hrms_performance_goals',
+  appraisals: 'hrms_appraisals',
 };
 
-async function logAudit(action, actor = 'admin', entity, entityId, diff = {}) {
-  try {
-    await addDoc(collection(fs, C.auditLogs), {
-      action,
-      actor,
-      entity,
-      entityId,
-      diff,
-      timestamp: serverTimestamp(),
+// ── Leave balance accounting ───────────────────────────────────────────────
+// Leave type codes are inconsistent across entry points: the admin "Record
+// Staff Leave" modal writes 'CL'/'SL', while the employee apply modal writes
+// 'casual'/'sick'. Both must resolve to the same balance bucket.
+const LEAVE_TYPE_TO_BALANCE_FIELD = {
+  cl: 'casual', casual: 'casual',
+  sl: 'sick', sick: 'sick',
+  el: 'earned', earned: 'earned',
+  al: 'unpaid', unpaid: 'unpaid', lop: 'unpaid',
+};
+
+export const DEFAULT_LEAVE_BALANCE = { casual: 6, sick: 6, earned: 0, unpaid: 0 };
+
+export function resolveBalanceField(leaveType) {
+  const key = String(leaveType || '').trim().toLowerCase();
+  // Unmapped/unknown types fall to 'unpaid' so an approval never silently
+  // deducts from a real entitlement bucket it wasn't meant to touch.
+  return LEAVE_TYPE_TO_BALANCE_FIELD[key] || 'unpaid';
+}
+
+function isApprovedStatus(status) {
+  return String(status || '').trim().toLowerCase() === 'approved';
+}
+
+/**
+ * Locate the hrms_employees doc ref for a leave request's employeeId.
+ * Docs are keyed by canonical employeeId (e.g. AMB-001), but legacy records
+ * may be keyed by UID — fall back to a field query in that case.
+ * Returns null when no employee record exists (balance is then not tracked).
+ */
+async function resolveEmployeeDocRef(employeeId) {
+  if (!employeeId) return null;
+  const directRef = doc(fs, C.employees, String(employeeId));
+  const directSnap = await getDoc(directRef);
+  if (directSnap.exists()) return directRef;
+
+  const q = query(
+    collection(fs, C.employees),
+    where('employeeId', '==', String(employeeId)),
+    fsLimit(1),
+  );
+  const snap = await getDocs(q);
+  if (!snap.empty) return doc(fs, C.employees, snap.docs[0].id);
+  return null;
+}
+
+/**
+ * Atomically apply a leave-balance delta alongside a leave-request write.
+ * `deltaDays` is negative to consume balance, positive to restore it.
+ */
+async function applyLeaveBalanceDelta(employeeRef, leaveType, deltaDays) {
+  if (!employeeRef || !deltaDays) return;
+  const field = resolveBalanceField(leaveType);
+  await runTransaction(fs, async (tx) => {
+    const empSnap = await tx.get(employeeRef);
+    if (!empSnap.exists()) return;
+    const current = { ...DEFAULT_LEAVE_BALANCE, ...(empSnap.data().leaveBalance || {}) };
+    const next = Number(current[field] || 0) + Number(deltaDays);
+    tx.update(employeeRef, {
+      leaveBalance: { ...current, [field]: next },
+      updatedAt: serverTimestamp(),
     });
+  });
+}
+
+async function logAudit(action, actor = null, entity, entityId, diff = {}) {
+  // Auto-resolve actor from Firebase Auth if not explicitly provided
+  const resolvedActor = actor || fbAuth.currentUser?.email || 'unknown';
+  const payload = {
+    action,
+    actor: resolvedActor,
+    entity,
+    entityId,
+    diff,
+    timestamp: serverTimestamp(),
+  };
+  try {
+    // Write to both collections — hrms_audit_logs (legacy) + hrms_audit_log (canonical)
+    await Promise.all([
+      addDoc(collection(fs, C.auditLogs), payload),
+      addDoc(collection(fs, 'hrms_audit_log'), payload),
+    ]);
   } catch (e) {
     console.warn('[HrmsFirestoreAdapter] Audit log notice:', e?.message || e);
   }
@@ -59,7 +182,7 @@ async function getEmployees() {
     const snap = await getDocs(collection(fs, COLLECTIONS.USERS));
     rawList = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
-      .filter(emp => (emp.role || 'employee').toLowerCase() !== 'admin');
+      .filter(emp => !isExcludedAccount(emp));
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] Error fetching users collection, checking session cache:', err);
     try {
@@ -72,28 +195,96 @@ async function getEmployees() {
     } catch (_) {}
   }
 
-  // 2. Read isolated HRMS overrides from 'hrms_employees'
+  // 2. Read isolated HRMS overrides and standalone employees from 'hrms_employees'
   const overridesMap = {};
+  const standaloneHrmsEmployees = [];
   try {
     const hrmsSnap = await getDocs(collection(fs, C.employees));
     hrmsSnap.forEach(d => {
-      overridesMap[d.id] = d.data();
+      const data = d.data();
+      overridesMap[d.id] = data;
+      standaloneHrmsEmployees.push({ id: d.id, ...data });
     });
   } catch (e) {
     console.warn('[HrmsFirestoreAdapter] Read hrms_employees warning:', e);
   }
 
-  // 3. Deduplicate by employeeId / email / id (matches EmployeeManagementScreen logic)
-  const uniqueMap = new Map();
-  rawList.forEach(emp => {
-    if (!emp || emp.name === 'Seed Admin' || !emp.employeeId || emp.employeeId === 'Unknown') return;
-    const key = emp.employeeId || emp.email || emp.id;
-    if (!uniqueMap.has(key)) {
-      uniqueMap.set(key, emp);
+  // 1b. Live read from AIMS Firestore (ambrits-training-hub) 'users' collection
+  try {
+    const aimsStaff = await getAimsStaffUsers();
+    if (aimsStaff && aimsStaff.length > 0) {
+      aimsStaff.forEach(aimsEmp => {
+        if (!aimsEmp || isExcludedAccount(aimsEmp)) return;
+        const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, aimsEmp, overridesMap));
+        if (matchIdx >= 0) {
+          const attEmp = rawList[matchIdx];
+          rawList[matchIdx] = {
+            ...attEmp,
+            // AIMS authoritative profile data:
+            name: aimsEmp.name || attEmp.name,
+            email: aimsEmp.email || attEmp.email,
+            employeeId: aimsEmp.employeeId || attEmp.employeeId,
+            role: aimsEmp.role || attEmp.role,
+            designation: aimsEmp.designation || attEmp.designation,
+            department: aimsEmp.department || attEmp.department,
+            baseSalary: aimsEmp.baseSalary || attEmp.baseSalary,
+            // Biometric and attendance DB authority:
+            hikvisionId: attEmp.hikvisionId || aimsEmp.hikvisionId,
+            attendanceUid: attEmp.id,
+            authUid: attEmp.authUid || attEmp.id,
+            workSchedule: attEmp.workSchedule || aimsEmp.workSchedule,
+            salaryDay: attEmp.workSchedule?.salaryDay || attEmp.salaryDay || aimsEmp.salaryDay,
+            aimsUid: aimsEmp.id,
+            aimsEmail: aimsEmp.email,
+          };
+        } else {
+          rawList.push(aimsEmp);
+        }
+      });
+    }
+  } catch (aimsErr) {
+    console.warn('[HrmsFirestoreAdapter] Error fetching AIMS staff:', aimsErr);
+  }
+
+  // Merge any standalone employees created directly in hrms_employees
+  standaloneHrmsEmployees.forEach(hrmsEmp => {
+    if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
+    const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
+    if (matchIdx >= 0) {
+      rawList[matchIdx] = { ...rawList[matchIdx], ...hrmsEmp };
     } else {
-      const existing = uniqueMap.get(key);
-      if (existing?.id && !existing.id.startsWith('emp_') && emp.id?.startsWith('emp_')) return;
-      uniqueMap.set(key, emp);
+      rawList.push(hrmsEmp);
+    }
+  });
+
+  // 3. Multi-signal clustering deduplication
+  const uniqueList = [];
+  rawList.forEach(emp => {
+    if (!emp || isExcludedAccount(emp)) return;
+    const existingIdx = uniqueList.findIndex(u => areEmployeesSamePerson(u, emp, overridesMap));
+    if (existingIdx === -1) {
+      uniqueList.push(emp);
+    } else {
+      const existing = uniqueList[existingIdx];
+      const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
+      const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
+      uniqueList[existingIdx] = {
+        ...existing,
+        ...emp,
+        name: aimsSource.name || existing.name || emp.name,
+        email: aimsSource.email || existing.email || emp.email,
+        employeeId: aimsSource.employeeId || existing.employeeId || emp.employeeId,
+        role: aimsSource.role || existing.role || emp.role,
+        department: aimsSource.department || existing.department || emp.department,
+        designation: aimsSource.designation || existing.designation || emp.designation,
+        hikvisionId: attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId,
+        workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
+        salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
+        attendanceUid: attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid,
+        authUid: attSource.authUid || attSource.attendanceUid || attSource.id,
+        aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
+        aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
+      };
     }
   });
 
@@ -105,11 +296,27 @@ async function getEmployees() {
     console.warn('[HrmsFirestoreAdapter] Error tapping AIMS salaries:', err);
   }
 
-  const formatted = Array.from(uniqueMap.values()).map(emp => {
-    const override = overridesMap[emp.id] || overridesMap[emp.employeeId] || {};
+  const formatted = uniqueList.map(emp => {
+    const norm = normalizeEmployeeData(emp);
+    const override = overridesMap[emp.id] ||
+                     overridesMap[emp.attendanceUid] ||
+                     overridesMap[emp.aimsUid] ||
+                     overridesMap[emp.employeeId] ||
+                     overridesMap[norm.employeeId] ||
+                     overridesMap[emp.rawEmployeeId] ||
+                     overridesMap[(emp.email || '').toLowerCase().trim()] ||
+                     overridesMap[(norm.email || '').toLowerCase().trim()] ||
+                     Object.values(overridesMap).find(o => areEmployeesSamePerson(o, emp)) ||
+                     {};
     const aimsRecord = aimsMap[(emp.email || '').toLowerCase().trim()] ||
+                       aimsMap[(norm.email || '').toLowerCase().trim()] ||
+                       aimsMap[(emp.aimsEmail || '').toLowerCase().trim()] ||
+                       aimsMap[(norm.employeeId || '').toLowerCase().trim()] ||
+                       aimsMap[(emp.employeeId || '').toLowerCase().trim()] ||
+                       aimsMap[(norm.name || '').toLowerCase().trim()] ||
                        aimsMap[(emp.name || '').toLowerCase().trim()] ||
-                       aimsMap[emp.id];
+                       aimsMap[emp.id] ||
+                       aimsMap[emp.aimsUid];
     const inAims = Boolean(aimsRecord && aimsRecord.hasSalaryConfigured);
     const baseSalary = inAims ? Number(aimsRecord.salary) : Number(override.baseSalary || 0);
     const notInAims = !inAims && !override.baseSalary;
@@ -121,17 +328,24 @@ async function getEmployees() {
       emp.workSchedule?.salaryDay ||
       emp.salaryDay ||
       emp.cycleCutoffDay ||
-      10
+      resolveLegacySalaryDay(norm.employeeId)
     );
 
+    const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
+
     return {
-      id: emp.id,
-      employeeId: emp.employeeId || emp.id,
-      name: emp.name || emp.displayName || 'Faculty Member',
-      role: emp.jobTitle || emp.role || 'Faculty Trainer',
-      designation: emp.designation || emp.jobTitle || emp.role || 'Faculty Trainer',
-      department: emp.department || 'Academic Faculty',
-      email: emp.email || '',
+      id: emp.attendanceUid || emp.id,
+      attendanceUid: emp.attendanceUid || emp.id,
+      authUid: emp.authUid || emp.attendanceUid || emp.id,
+      aimsUid: emp.aimsUid,
+      ...override,
+      rawEmployeeId: emp.employeeId,
+      employeeId: emp.employeeId || norm.employeeId || emp.id,
+      name: emp.name || norm.name || emp.displayName || 'Faculty Member',
+      role: override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer',
+      designation: override.designation || emp.designation || norm.designation || 'Faculty Trainer',
+      department: override.department || emp.department || norm.department || 'Academic Faculty',
+      email: emp.email || norm.email || emp.aimsEmail || override.email || '',
       phone: emp.phone || emp.phoneNumber || '',
       dateOfBirth: emp.dateOfBirth || emp.dob || null,
       joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
@@ -140,61 +354,158 @@ async function getEmployees() {
       aimsWarning: notInAims ? '⚠️ Not in AIMS' : null,
       status: override.status || emp.status || 'Active',
       avatar: emp.avatar || emp.photoURL || null,
-      hikvisionId: emp.hikvisionId || '',
+      hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
-      leaveBalance: override.leaveBalance || emp.leaveBalance || { casual: 6, sick: 6, unpaid: 0 },
+      leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
       performanceScore: override.performanceScore || emp.performanceScore || 92,
-      workSchedule: emp.workSchedule || { salaryDay },
+      workSchedule,
       salaryDay,
       cycleCutoffDay: salaryDay,
-      ...override,
     };
-  });
+  }).filter(emp => !isExcludedAccount(emp));
 
   formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  if (formatted.length === 0 && Array.isArray(fallbackEmployees) && fallbackEmployees.length > 0) {
-    return fallbackEmployees;
-  }
   try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
   return formatted;
+}
+
+export async function getRawEmployeeDataDump() {
+  let attUsers = [];
+  try {
+    const snap = await getDocs(collection(fs, COLLECTIONS.USERS));
+    attUsers = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
+  } catch (e) {
+    attUsers = [{ error: e.message }];
+  }
+
+  let hrmsEmployees = [];
+  try {
+    const hSnap = await getDocs(collection(fs, C.employees));
+    hrmsEmployees = hSnap.docs.map(d => ({ docId: d.id, ...d.data() }));
+  } catch (e) {
+    hrmsEmployees = [{ error: e.message }];
+  }
+
+  let aimsUsers = [];
+  try {
+    const aimsStaff = await getAimsStaffUsers();
+    aimsUsers = aimsStaff;
+  } catch (e) {
+    aimsUsers = [{ error: e.message }];
+  }
+
+  return { attUsers, hrmsEmployees, aimsUsers };
 }
 
 function subscribeEmployees(callback) {
   try {
     return onSnapshot(collection(fs, COLLECTIONS.USERS), async (snap) => {
-      const rawList = snap.docs
+      let rawList = snap.docs
         .map(d => ({ id: d.id, ...d.data() }))
-        .filter(emp => (emp.role || 'employee').toLowerCase() !== 'admin');
+        .filter(emp => !isExcludedAccount(emp));
 
+      // 2. Read isolated HRMS overrides and standalone employees from 'hrms_employees'
       const overridesMap = {};
+      const standaloneHrmsEmployees = [];
       try {
         const hrmsSnap = await getDocs(collection(fs, C.employees));
-        hrmsSnap.forEach(d => { overridesMap[d.id] = d.data(); });
+        hrmsSnap.forEach(d => {
+          const data = d.data();
+          overridesMap[d.id] = data;
+          standaloneHrmsEmployees.push({ id: d.id, ...data });
+        });
       } catch (_) {}
+
+      // 1. Fetch real active faculty & staff from AIMS users collection
+      try {
+        const aimsStaff = await getAimsStaffUsers();
+        if (aimsStaff && aimsStaff.length > 0) {
+          aimsStaff.forEach(aimsEmp => {
+            if (!aimsEmp || isExcludedAccount(aimsEmp)) return;
+            const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, aimsEmp, overridesMap));
+            if (matchIdx >= 0) {
+              rawList[matchIdx] = {
+                ...aimsEmp,
+                ...rawList[matchIdx],
+                aimsUid: aimsEmp.id,
+                aimsEmail: aimsEmp.email,
+              };
+            } else {
+              rawList.push(aimsEmp);
+            }
+          });
+        }
+      } catch (aimsErr) {
+        console.warn('[HrmsFirestoreAdapter] Error fetching AIMS staff in subscribe:', aimsErr);
+      }
+
+      standaloneHrmsEmployees.forEach(hrmsEmp => {
+        if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
+        const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
+        if (matchIdx >= 0) {
+          rawList[matchIdx] = { ...rawList[matchIdx], ...hrmsEmp };
+        } else {
+          rawList.push(hrmsEmp);
+        }
+      });
 
       let aimsMap = {};
       try {
         aimsMap = await getAimsStaffSalaries();
       } catch (_) {}
 
-      const uniqueMap = new Map();
+      // Multi-signal clustering deduplication
+      const uniqueList = [];
       rawList.forEach(emp => {
-        if (!emp || emp.name === 'Seed Admin' || !emp.employeeId || emp.employeeId === 'Unknown') return;
-        const key = emp.employeeId || emp.email || emp.id;
-        if (!uniqueMap.has(key)) {
-          uniqueMap.set(key, emp);
+        if (!emp || isExcludedAccount(emp)) return;
+        const existingIdx = uniqueList.findIndex(u => areEmployeesSamePerson(u, emp, overridesMap));
+        if (existingIdx === -1) {
+          uniqueList.push(emp);
         } else {
-          const existing = uniqueMap.get(key);
-          if (existing?.id && !existing.id.startsWith('emp_') && emp.id?.startsWith('emp_')) return;
-          uniqueMap.set(key, emp);
+          const existing = uniqueList[existingIdx];
+          const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
+          const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
+          uniqueList[existingIdx] = {
+            ...existing,
+            ...emp,
+            name: aimsSource.name || existing.name || emp.name,
+            email: aimsSource.email || existing.email || emp.email,
+            employeeId: aimsSource.employeeId || existing.employeeId || emp.employeeId,
+            role: aimsSource.role || existing.role || emp.role,
+            department: aimsSource.department || existing.department || emp.department,
+            designation: aimsSource.designation || existing.designation || emp.designation,
+            hikvisionId: attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId,
+            workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
+            salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
+            attendanceUid: attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid,
+            authUid: attSource.authUid || attSource.attendanceUid || attSource.id,
+            aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
+            aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
+          };
         }
       });
 
-      const formatted = Array.from(uniqueMap.values()).map(emp => {
-        const override = overridesMap[emp.id] || overridesMap[emp.employeeId] || {};
+      const formatted = uniqueList.map(emp => {
+        const norm = normalizeEmployeeData(emp);
+        const override = overridesMap[emp.id] ||
+                         overridesMap[emp.attendanceUid] ||
+                         overridesMap[emp.aimsUid] ||
+                         overridesMap[emp.employeeId] ||
+                         overridesMap[norm.employeeId] ||
+                         overridesMap[emp.rawEmployeeId] ||
+                         overridesMap[(emp.email || '').toLowerCase().trim()] ||
+                         overridesMap[(norm.email || '').toLowerCase().trim()] ||
+                         Object.values(overridesMap).find(o => areEmployeesSamePerson(o, emp)) ||
+                         {};
         const aimsRecord = aimsMap[(emp.email || '').toLowerCase().trim()] ||
+                           aimsMap[(norm.email || '').toLowerCase().trim()] ||
+                           aimsMap[(emp.aimsEmail || '').toLowerCase().trim()] ||
+                           aimsMap[(norm.employeeId || '').toLowerCase().trim()] ||
+                           aimsMap[(emp.employeeId || '').toLowerCase().trim()] ||
+                           aimsMap[(norm.name || '').toLowerCase().trim()] ||
                            aimsMap[(emp.name || '').toLowerCase().trim()] ||
-                           aimsMap[emp.id];
+                           aimsMap[emp.id] ||
+                           aimsMap[emp.aimsUid];
         const inAims = Boolean(aimsRecord && aimsRecord.hasSalaryConfigured);
         const baseSalary = inAims ? Number(aimsRecord.salary) : Number(override.baseSalary || 0);
         const notInAims = !inAims && !override.baseSalary;
@@ -206,17 +517,24 @@ function subscribeEmployees(callback) {
           emp.workSchedule?.salaryDay ||
           emp.salaryDay ||
           emp.cycleCutoffDay ||
-          10
+          resolveLegacySalaryDay(norm.employeeId)
         );
 
+        const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
+
         return {
-          id: emp.id,
-          employeeId: emp.employeeId || emp.id,
-          name: emp.name || emp.displayName || 'Faculty Member',
-          role: emp.jobTitle || emp.role || 'Faculty Trainer',
-          designation: emp.designation || emp.jobTitle || emp.role || 'Faculty Trainer',
-          department: emp.department || 'Academic Faculty',
-          email: emp.email || '',
+          id: emp.attendanceUid || emp.id,
+          attendanceUid: emp.attendanceUid || emp.id,
+          authUid: emp.authUid || emp.attendanceUid || emp.id,
+          aimsUid: emp.aimsUid,
+          ...override,
+          rawEmployeeId: emp.employeeId,
+          employeeId: emp.employeeId || norm.employeeId || emp.id,
+          name: emp.name || norm.name || emp.displayName || 'Faculty Member',
+          role: override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer',
+          designation: override.designation || emp.designation || norm.designation || 'Faculty Trainer',
+          department: override.department || emp.department || norm.department || 'Academic Faculty',
+          email: emp.email || norm.email || emp.aimsEmail || override.email || '',
           phone: emp.phone || emp.phoneNumber || '',
           dateOfBirth: emp.dateOfBirth || emp.dob || null,
           joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
@@ -225,22 +543,17 @@ function subscribeEmployees(callback) {
           aimsWarning: notInAims ? '⚠️ Not in AIMS' : null,
           status: override.status || emp.status || 'Active',
           avatar: emp.avatar || emp.photoURL || null,
-          hikvisionId: emp.hikvisionId || '',
+          hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
-          leaveBalance: override.leaveBalance || emp.leaveBalance || { casual: 6, sick: 6, unpaid: 0 },
+          leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
           performanceScore: override.performanceScore || emp.performanceScore || 92,
-          workSchedule: emp.workSchedule || { salaryDay },
+          workSchedule,
           salaryDay,
           cycleCutoffDay: salaryDay,
-          ...override,
         };
-      });
+      }).filter(emp => !isExcludedAccount(emp));
 
       formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-      if (formatted.length === 0 && Array.isArray(fallbackEmployees) && fallbackEmployees.length > 0) {
-        callback(fallbackEmployees);
-        return;
-      }
       try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
       callback(formatted);
     });
@@ -290,6 +603,75 @@ async function updatePayrollRecord(id, patch) {
 }
 
 // ── Payroll (Real Biometric Punches & Zero Production Mutation) ────────────
+// Matches an employee to their AIMS live incentive record (by AIMS UID,
+// employeeId, email, or fuzzy name), then splits items into "this 30-day
+// cycle" vs "all time". Shared by both getPayrollRecords() branches so a
+// row's AIMS incentive breakdown never depends on whether hrms_payroll
+// already has a doc for that employee.
+function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
+  const candidateKeys = [
+    emp.aimsUid,
+    emp.id,
+    emp.employeeId,
+    (emp.email || '').toLowerCase().trim(),
+    (emp.name || '').toLowerCase().trim(),
+    (emp.name || '').toLowerCase().trim().replace(/\s+/g, ''),
+  ].filter(Boolean);
+
+  let inc = null;
+  for (const k of candidateKeys) {
+    if (aimsIncentives[k] && aimsIncentives[k].count > 0) {
+      inc = aimsIncentives[k];
+      break;
+    }
+  }
+
+  if (!inc) {
+    const empNameLower = (emp.name || '').toLowerCase().trim();
+    for (const [k, data] of Object.entries(aimsIncentives)) {
+      if (k.length >= 4 && (empNameLower.includes(k) || k.includes(empNameLower))) {
+        inc = data;
+        break;
+      }
+    }
+  }
+
+  if (!inc) inc = { total: 0, count: 0, items: [] };
+
+  const allItems = (inc.items || []).slice().sort((a, b) => {
+    const da = a.date || a.rawDate || '';
+    const db = b.date || b.rawDate || '';
+    return String(db).localeCompare(String(da));
+  });
+  const cycleItems = allItems.filter(item => {
+    if (!item.date) return true; // Include if date is not stamped to prevent losing credit
+    return item.date >= empCycleStart && item.date <= empCycleEnd;
+  });
+  const activeIncentives = cycleItems.length > 0 ? cycleItems : allItems;
+
+  return {
+    customIncentive: activeIncentives.reduce((sum, i) => sum + (i.amount || 0), 0),
+    incentiveCount: activeIncentives.length,
+    cycleIncentiveCount: cycleItems.length,
+    aimsIncentivesList: cycleItems,
+    allAimsIncentivesList: allItems,
+    aimsRegularCount: allItems.filter(i => !i.track?.includes('Fast')).length,
+    aimsFastTrackCount: allItems.filter(i => i.track?.includes('Fast')).length,
+    aimsReviewCount: allItems.filter(i => i.reviewBonus > 0).length,
+    aimsLifetimeTotal: allItems.reduce((sum, i) => sum + (i.amount || 0), 0),
+  };
+}
+
+// Standard 30-day salary cycle window for a given salary anchor day.
+function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
+  const day = Number(salaryDay) || 10;
+  const ref = rDate instanceof Date ? rDate : new Date();
+  const start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
+  const end = new Date(ref.getFullYear(), ref.getMonth(), day - 1);
+  end.setHours(23, 59, 59, 999);
+  return { start, end };
+}
+
 async function getPayrollRecords(cycle = 'Current Cycle') {
   try {
     const q = cycle
@@ -297,7 +679,57 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       : collection(fs, C.payroll);
     const snap = await getDocs(q);
     if (!snap.empty) {
-      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      // Always re-fetch live AIMS incentives — a row with a saved payroll
+      // doc (e.g. after an appraisal) must not lose its student-level
+      // incentive breakdown, since that must never depend on hrms_payroll
+      // state, only on live AIMS data.
+      let aimsIncentives = {};
+      try {
+        aimsIncentives = await getAimsIncentivesSummary();
+      } catch (aimsErr) {
+        console.warn('[HrmsFirestoreAdapter] AIMS incentive read warning:', aimsErr);
+      }
+
+      const records = snap.docs.map(d => {
+        const data = d.data();
+        const base = Number(data.baseSalary) || 0;
+        const pct = Number(data.appraisalPercentage) || 0;
+        const appraisalIncrement = pct > 0 && base > 0
+          ? Math.round((base * pct) / 100)
+          : (Number(data.appraisalIncrement) || 0);
+        const revisedBaseSalary = pct > 0 && base > 0
+          ? base + appraisalIncrement
+          : (Number(data.revisedBaseSalary) || base);
+
+        const empSalaryDay = Number(data.salaryDay || data.cycleCutoffDay || 10);
+        const { start: cStart, end: cEnd } = calcPayrollCycleWindow(empSalaryDay);
+        const empCycleStart = data.cycleStartDate || cStart.toISOString().split('T')[0];
+        const empCycleEnd = data.cycleEndDate || cEnd.toISOString().split('T')[0];
+        const incentiveData = matchAimsIncentives(
+          { id: data.empDocId || d.id, employeeId: data.employeeId, email: data.email, name: data.name },
+          aimsIncentives,
+          empCycleStart,
+          empCycleEnd
+        );
+
+        return {
+          id: d.id,
+          ...data,
+          baseSalary: base,
+          appraisalIncrement,
+          revisedBaseSalary,
+          customTax: data.customTax != null ? Number(data.customTax) : 0,
+          customPf: data.customPf != null ? Number(data.customPf) : 0,
+          customPt: data.customPt != null ? Number(data.customPt) : 0,
+          customHra: data.customHra != null ? Number(data.customHra) : (data.hra != null ? Number(data.hra) : 0),
+          customAllowances: data.customAllowances != null ? Number(data.customAllowances) : (data.allowances != null ? Number(data.allowances) : 0),
+          customLoanEmi: data.customLoanEmi != null ? Number(data.customLoanEmi) : (data.loanEmi != null ? Number(data.loanEmi) : 0),
+          customAdvance: data.customAdvance != null ? Number(data.customAdvance) : (data.advanceRecovered != null ? Number(data.advanceRecovered) : 0),
+          ...incentiveData,
+        };
+      });
+      const filtered = records.filter(r => !isExcludedAccount(r));
+      if (filtered.length > 0) return filtered;
     }
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] Failed to query hrms_payroll:', err);
@@ -346,16 +778,6 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       console.warn('[HrmsFirestoreAdapter] AIMS sync read warning:', aimsErr);
     }
 
-    // Standard 30-day salary cycle calculator matching Attendance App
-    const calcEmpCycle = (salaryDay = 10, rDate = new Date()) => {
-      const day = Number(salaryDay) || 10;
-      const ref = rDate instanceof Date ? rDate : new Date();
-      const start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
-      const end = new Date(ref.getFullYear(), ref.getMonth(), day - 1);
-      end.setHours(23, 59, 59, 999);
-      return { start, end };
-    };
-
     return employees.map((emp, idx) => {
       // Dynamic custom 30-day salary date anchor per employee
       const empSalaryDay = Number(
@@ -366,7 +788,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         10
       );
 
-      const { start: cStart, end: cEnd } = calcEmpCycle(empSalaryDay, refDate);
+      const { start: cStart, end: cEnd } = calcPayrollCycleWindow(empSalaryDay, refDate);
       const empCycleStart = cStart.toISOString().split('T')[0];
       const empCycleEnd = cEnd.toISOString().split('T')[0];
 
@@ -379,14 +801,35 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 
       Object.entries(attendanceMap || {}).forEach(([dk, dayRecords]) => {
         if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
-          const rec = dayRecords.find(r =>
-            (r.employeeId && (r.employeeId === emp.employeeId || r.employeeId === emp.id)) ||
-            (r.userId && (r.userId === emp.id || r.userId === emp.employeeId)) ||
-            (r.id && (r.id === emp.id || r.id === emp.employeeId)) ||
-            (r.hikvisionId && emp.hikvisionId && String(r.hikvisionId) === String(emp.hikvisionId)) ||
-            (r.userEmail && emp.email && r.userEmail.toLowerCase() === emp.email.toLowerCase()) ||
-            (r.employeeName && emp.name && r.employeeName.trim().toLowerCase() === emp.name.trim().toLowerCase())
-          );
+          const rec = dayRecords.find(r => {
+            const rEid = (r.employeeId || '').toUpperCase().trim();
+            const rUid = (r.userId || r.id || '').trim();
+            const rEmail = (r.userEmail || '').toLowerCase().trim();
+            const rName = (r.employeeName || '').toLowerCase().trim();
+
+            const eEid = (emp.employeeId || '').toUpperCase().trim();
+            const eRawEid = (emp.rawEmployeeId || '').toUpperCase().trim();
+            const eId = (emp.id || '').trim();
+            const eEmail = (emp.email || '').toLowerCase().trim();
+            const eName = (emp.name || '').toLowerCase().trim();
+
+            // Exact identity keys — the only matches that are safe as headcount grows.
+            if (rEid && (rEid === eEid || rEid === eRawEid || rEid === eId)) return true;
+            if (rUid && (rUid === eId || rUid === eEid || rUid === eRawEid)) return true;
+            if (r.hikvisionId && emp.hikvisionId && String(r.hikvisionId) === String(emp.hikvisionId)) return true;
+            if (rEmail && eEmail && rEmail === eEmail) return true;
+            if (rName && eName && rName === eName) return true;
+
+            // Canonical-id resolution covers records that pre-date stored
+            // identity fields. Substring name matching is deliberately absent:
+            // it silently misattributes attendance once two staff share a
+            // name fragment.
+            const rCanonical = resolveCanonicalEmployeeId(r);
+            const eCanonical = resolveCanonicalEmployeeId(emp);
+            if (rCanonical && eCanonical && rCanonical === eCanonical) return true;
+
+            return false;
+          });
           if (rec) {
             matchCount++;
             const st = (rec.status || '').toLowerCase();
@@ -410,50 +853,12 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       const notInAims = !inAims && (!emp.baseSalary || emp.baseSalary === 0);
       const aimsWarning = notInAims ? '⚠️ Not in AIMS' : null;
 
-      // Multi-key and fuzzy matching for counselor incentives
-      const candidateKeys = [
-        aimsStaff?.uid,
-        emp.id,
-        emp.employeeId,
-        (emp.email || '').toLowerCase().trim(),
-        (emp.name || '').toLowerCase().trim(),
-        (emp.name || '').toLowerCase().trim().replace(/\s+/g, ''),
-      ].filter(Boolean);
-
-      let inc = null;
-      for (const k of candidateKeys) {
-        if (aimsIncentives[k] && aimsIncentives[k].count > 0) {
-          inc = aimsIncentives[k];
-          break;
-        }
-      }
-
-      if (!inc) {
-        const empNameLower = (emp.name || '').toLowerCase().trim();
-        for (const [k, data] of Object.entries(aimsIncentives)) {
-          if (k.length >= 4 && (empNameLower.includes(k) || k.includes(empNameLower))) {
-            inc = data;
-            break;
-          }
-        }
-      }
-
-      if (!inc) {
-        inc = { total: 0, count: 0, items: [] };
-      }
-
-      // Filter incentives by employee 30-day cycle dates
-      const allItems = inc.items || [];
-      const cycleItems = allItems.filter(item => {
-        if (!item.date) return true; // Include if date is not stamped to prevent losing credit
-        return item.date >= empCycleStart && item.date <= empCycleEnd;
-      });
-
-      // If cycle has students use cycleItems; otherwise fallback to allItems so counselor credits are never zero
-      const activeIncentives = cycleItems.length > 0 ? cycleItems : allItems;
-      const customIncentive = activeIncentives.reduce((sum, i) => sum + (i.amount || 0), 0);
-      const incentiveCount = activeIncentives.length;
-      const cycleIncentiveCount = cycleItems.length;
+      const incentiveData = matchAimsIncentives(
+        { ...emp, aimsUid: aimsStaff?.uid },
+        aimsIncentives,
+        empCycleStart,
+        empCycleEnd
+      );
       // Off-shift / LOP is dynamic, admin-controlled; default to 0 (no synthetic deductions)
       const lopDeduction = 0;
 
@@ -473,6 +878,16 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         cycleWindowLabel: `${fmtShort(cStart)} – ${fmtShort(cEnd)}`,
         cycleDays: 30,
         baseSalary,
+        previousBaseSalary: Number(emp.previousBaseSalary) || baseSalary,
+        appraisalPercentage: Number(emp.appraisalPercentage) || 0,
+        appraisalDate: emp.appraisalDate || null,
+        appraisalIncrement: Number(emp.appraisalPercentage) > 0 && baseSalary > 0
+          ? Math.round((baseSalary * Number(emp.appraisalPercentage)) / 100)
+          : (Number(emp.appraisalIncrement) || 0),
+        revisedBaseSalary: Number(emp.appraisalPercentage) > 0 && baseSalary > 0
+          ? baseSalary + Math.round((baseSalary * Number(emp.appraisalPercentage)) / 100)
+          : (Number(emp.revisedBaseSalary) || baseSalary),
+        appraisalNotes: emp.appraisalNotes || '',
         notInAims,
         aimsWarning,
         workingDays: workDays,
@@ -481,12 +896,15 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         lateArrivals: empLate,
         leavesTaken: empLeaves,
         customBonus: 0,
-        customIncentive,
-        incentiveCount,
-        cycleIncentiveCount,
-        aimsIncentivesList: cycleItems,
-        allAimsIncentivesList: allItems,
+        ...incentiveData,
         lopDeduction,
+        customTax: Number(emp.customTax) || 0,
+        customPf: Number(emp.customPf) || 0,
+        customPt: Number(emp.customPt) || 0,
+        customHra: emp.customHra != null ? Number(emp.customHra) : (emp.hra != null ? Number(emp.hra) : 0),
+        customAllowances: emp.customAllowances != null ? Number(emp.customAllowances) : (emp.allowances != null ? Number(emp.allowances) : 0),
+        customLoanEmi: emp.customLoanEmi != null ? Number(emp.customLoanEmi) : (emp.loanEmi != null ? Number(emp.loanEmi) : 0),
+        customAdvance: emp.customAdvance != null ? Number(emp.customAdvance) : (emp.advanceRecovered != null ? Number(emp.advanceRecovered) : 0),
         otherDeduction: 0,
         status: 'Pending',
         bankAccount: emp.bankAccount || 'HDFC Bank',
@@ -580,8 +998,14 @@ async function updateAsset(id, patch) {
 // ── Dynamic Rules / Settings (hrms_settings) ───────────────────────────────
 async function getSettings() {
   try {
-    const snap = await getDoc(doc(fs, C.settings, 'rules'));
-    return snap.exists() ? snap.data() : null;
+    const [rulesSnap, configSnap] = await Promise.all([
+      getDoc(doc(fs, C.settings, 'rules')),
+      getDoc(doc(fs, C.settings, 'config')),
+    ]);
+    const rulesData = rulesSnap.exists() ? rulesSnap.data() : {};
+    const configData = configSnap.exists() ? configSnap.data() : {};
+    const merged = { ...configData, ...rulesData };
+    return Object.keys(merged).length > 0 ? merged : null;
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getSettings notice:', err?.message || err);
     return null;
@@ -590,7 +1014,11 @@ async function getSettings() {
 
 async function saveSettings(rules) {
   assertSafeWriteTarget(C.settings);
-  await setDoc(doc(fs, C.settings, 'rules'), { ...rules, updatedAt: serverTimestamp() }, { merge: true });
+  const payload = { ...rules, updatedAt: serverTimestamp() };
+  await Promise.all([
+    setDoc(doc(fs, C.settings, 'rules'), payload, { merge: true }),
+    setDoc(doc(fs, C.settings, 'config'), payload, { merge: true }),
+  ]);
   await logAudit('SAVE_SETTINGS', 'admin', C.settings, 'rules', rules);
   return { success: true, rules };
 }
@@ -598,9 +1026,10 @@ async function saveSettings(rules) {
 // ── AIMS Payout Outbox Staging Queue (Zero mutation to live AIMS) ──────────
 async function queueAimsExpense(payout) {
   assertSafeWriteTarget(C.outbox);
-  const outboxId = payout.payoutId || `payout-${Date.now()}`;
+  const outboxId = payout.payoutId || (payout.referenceId ? `payout-${payout.referenceId}` : `payout-${Date.now()}`);
   await setDoc(doc(fs, C.outbox, outboxId), {
     ...payout,
+    payoutId: outboxId,
     synced: false,
     createdAt: serverTimestamp(),
   }, { merge: true });
@@ -613,27 +1042,36 @@ async function getLiveAttendance(dateKey = new Date().toISOString().split('T')[0
   try {
     const snap = await getDocs(collection(fs, COLLECTIONS.ATTENDANCE, dateKey, 'records'));
     if (snap.empty) return [];
-    return snap.docs.map(d => {
-      const data = d.data();
-      const inT = data.checkInTime?.toDate ? data.checkInTime.toDate() : (data.checkInTime ? new Date(data.checkInTime) : null);
-      const outT = data.checkOutTime?.toDate ? data.checkOutTime.toDate() : (data.checkOutTime ? new Date(data.checkOutTime) : null);
-      const fmtTime = (dt) => dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : null;
-      return {
-        id: d.id,
-        date: dateKey,
-        employeeId: data.employeeId || data.userId || 'AMB-UNKNOWN',
-        name: data.employeeName || data.userName || 'Faculty',
-        department: data.department || 'Academic Faculty',
-        shift: 'General',
-        inTime: fmtTime(inT),
-        outTime: fmtTime(outT),
-        status: (data.status || 'Present').charAt(0).toUpperCase() + (data.status || 'Present').slice(1),
-        punchSource: data.source || (data.hikvisionId ? 'Biometric Device' : 'Biometric Web Check-in'),
-        breakMinutes: 0,
-        rawCheckIn: inT,
-        rawCheckOut: outT,
-      };
-    });
+    return snap.docs
+      .map(d => {
+        const data = d.data();
+        if (isExcludedAccount(data)) return null;
+        const norm = normalizeEmployeeData({
+          name: data.employeeName || data.userName,
+          email: data.userEmail || data.email,
+          employeeId: data.employeeId || data.userId,
+          department: data.department,
+        });
+        const inT = data.checkInTime?.toDate ? data.checkInTime.toDate() : (data.checkInTime ? new Date(data.checkInTime) : null);
+        const outT = data.checkOutTime?.toDate ? data.checkOutTime.toDate() : (data.checkOutTime ? new Date(data.checkOutTime) : null);
+        const fmtTime = (dt) => dt ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}` : null;
+        return {
+          id: d.id,
+          date: dateKey,
+          employeeId: norm.employeeId || data.employeeId || data.userId || 'AMB-UNKNOWN',
+          name: norm.name || data.employeeName || data.userName || 'Faculty',
+          department: norm.department || data.department || 'Academic Faculty',
+          shift: 'General',
+          inTime: fmtTime(inT),
+          outTime: fmtTime(outT),
+          status: (data.status || 'Present').charAt(0).toUpperCase() + (data.status || 'Present').slice(1),
+          punchSource: data.source || (data.hikvisionId ? 'Biometric Device' : 'Biometric Web Check-in'),
+          breakMinutes: 0,
+          rawCheckIn: inT,
+          rawCheckOut: outT,
+        };
+      })
+      .filter(Boolean);
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getLiveAttendance error:', err);
     return [];
@@ -641,30 +1079,66 @@ async function getLiveAttendance(dateKey = new Date().toISOString().split('T')[0
 }
 
 // ── STRICT READ-ONLY TAP: Real Staff Leave Requests ────────────────────────
+function normalizeLeaveDoc(docId, data) {
+  const typeCode = (data.leaveType || data.type || 'CL').toUpperCase();
+  const rawStatus = (data.status || data.approvalStatus || 'Pending').toString();
+  const statusNormalized =
+    rawStatus.toLowerCase() === 'approved' ? 'Approved' :
+    rawStatus.toLowerCase() === 'rejected' ? 'Rejected' :
+    rawStatus === 'pending_admin' || rawStatus === 'Pending_Admin' ? 'Pending_Admin' :
+    rawStatus.toLowerCase() === 'pending' || rawStatus.toLowerCase() === 'pending_manager' ? 'Pending_Manager' :
+    rawStatus;
+
+  return {
+    id: docId,
+    employeeId: data.employeeId || data.userId || 'AMB-001',
+    name: data.employeeName || data.userName || data.name || 'Faculty',
+    type: ['CL', 'SL', 'EL', 'AL', 'LOP', 'COMP', 'ML', 'PL'].includes(typeCode) ? typeCode : 'CL',
+    fromDate: data.startDate || data.fromDate || data.date || new Date().toISOString().split('T')[0],
+    toDate: data.endDate || data.toDate || data.startDate || data.date || new Date().toISOString().split('T')[0],
+    startDate: data.startDate || data.fromDate || data.date || new Date().toISOString().split('T')[0],
+    endDate: data.endDate || data.toDate || data.startDate || data.date || new Date().toISOString().split('T')[0],
+    days: Number(data.totalDays) || Number(data.days) || 1,
+    totalDays: Number(data.totalDays) || Number(data.days) || 1,
+    reason: data.reason || 'Personal / Academic Leave',
+    status: statusNormalized,
+    rawStatus: data.status,
+    approver: data.approver || (data.adminRemark ? `Admin (${data.adminRemark})` : (statusNormalized === 'Approved' ? 'Director / Admin' : 'Pending Review')),
+    adminRemark: data.adminRemark || data.rejectionReason || null,
+    appliedAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : (typeof data.createdAt === 'string' ? data.createdAt : new Date().toISOString()),
+    createdAt: data.createdAt,
+  };
+}
+
 async function getLiveLeaves() {
   try {
     const snap = await getDocs(collection(fs, 'leaveRequests'));
     if (snap.empty) return [];
-    return snap.docs.map(d => {
-      const data = d.data();
-      const typeCode = (data.leaveType || data.type || 'CL').toUpperCase();
-      return {
-        id: d.id,
-        employeeId: data.employeeId || data.userId || 'AMB-001',
-        name: data.employeeName || data.userName || 'Faculty',
-        type: ['CL', 'SL', 'EL', 'AL', 'LOP'].includes(typeCode) ? typeCode : 'CL',
-        fromDate: data.startDate || data.date || new Date().toISOString().split('T')[0],
-        toDate: data.endDate || data.startDate || data.date || new Date().toISOString().split('T')[0],
-        days: Number(data.totalDays) || 1,
-        reason: data.reason || 'Personal / Academic Leave',
-        status: (data.status || 'Pending').charAt(0).toUpperCase() + (data.status || 'Pending').slice(1),
-        approver: data.adminRemark ? `Admin (${data.adminRemark})` : (data.status === 'approved' ? 'Principal' : 'Pending Review'),
-        appliedAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
-      };
-    });
+    return snap.docs.map(d => normalizeLeaveDoc(d.id, d.data()));
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getLiveLeaves error:', err);
     return [];
+  }
+}
+
+function subscribeToLiveLeaves(callback) {
+  try {
+    const q = collection(fs, 'leaveRequests');
+    return onSnapshot(q, (snap) => {
+      const docs = snap.docs.map(d => normalizeLeaveDoc(d.id, d.data()));
+      docs.sort((a, b) => {
+        const aT = a.createdAt?.toMillis?.() ?? (a.appliedAt ? new Date(a.appliedAt).getTime() : 0);
+        const bT = b.createdAt?.toMillis?.() ?? (b.appliedAt ? new Date(b.appliedAt).getTime() : 0);
+        return bT - aT;
+      });
+      callback(docs);
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToLiveLeaves error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToLiveLeaves error:', err);
+    return () => {};
   }
 }
 
@@ -725,25 +1199,553 @@ async function updateHelpdeskTicket(id, patch) {
   return { success: true, id, patch };
 }
 
+// ── HR Letters History (hrms_letters) ──────────────────────────────────────
+function subscribeToLetters(callback) {
+  try {
+    return onSnapshot(collection(fs, 'hrms_letters'), (snap) => {
+      const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      docs.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+      callback(docs);
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToLetters error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToLetters error:', err);
+    return () => {};
+  }
+}
+
+async function createLetter(letterData) {
+  assertSafeWriteTarget('hrms_letters');
+  const docRef = await addDoc(collection(fs, 'hrms_letters'), {
+    ...letterData,
+    createdAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_LETTER', 'admin', 'hrms_letters', docRef.id, letterData);
+  return { id: docRef.id, ...letterData };
+}
+
 // ── Leave Requests Writes ──────────────────────────────────────────────
 async function addLeaveRequest(leaveData) {
   assertSafeWriteTarget('leaveRequests');
-  const docRef = await addDoc(collection(fs, 'leaveRequests'), {
+  const payload = {
     ...leaveData,
+    employeeId: leaveData.employeeId || leaveData.userId || '',
+    employeeName: leaveData.name || leaveData.employeeName || 'Staff Member',
+    userName: leaveData.name || leaveData.employeeName || 'Staff Member',
+    name: leaveData.name || leaveData.employeeName || 'Staff Member',
+    startDate: leaveData.fromDate || leaveData.startDate,
+    endDate: leaveData.toDate || leaveData.endDate || leaveData.fromDate,
+    fromDate: leaveData.fromDate || leaveData.startDate,
+    toDate: leaveData.toDate || leaveData.endDate || leaveData.fromDate,
+    totalDays: Number(leaveData.days) || 1,
+    days: Number(leaveData.days) || 1,
+    leaveType: leaveData.type || leaveData.leaveType || 'CL',
+    type: leaveData.type || leaveData.leaveType || 'CL',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  const docRef = await addDoc(collection(fs, 'leaveRequests'), payload);
+
+  // Admin "Record / Grant Staff Leave" can create a request that is already
+  // approved, bypassing updateLeaveRequestStatus — deduct here so no approved
+  // leave escapes balance accounting regardless of entry point.
+  if (isApprovedStatus(payload.status) && payload.employeeId && payload.totalDays > 0) {
+    try {
+      const employeeRef = await resolveEmployeeDocRef(payload.employeeId);
+      await applyLeaveBalanceDelta(employeeRef, payload.leaveType, -payload.totalDays);
+    } catch (err) {
+      console.error('[HrmsFirestoreAdapter] Leave balance deduction failed on direct grant:', err?.message || err);
+      throw err;
+    }
+  }
+
+  await logAudit('CREATE_LEAVE_REQUEST', 'admin', 'leaveRequests', docRef.id, payload);
+  return { id: docRef.id, ...payload };
+}
+
+async function updateLeaveRequestStatus(id, statusOrPatch) {
+  assertSafeWriteTarget('leaveRequests');
+  const docRef = doc(fs, 'leaveRequests', id);
+
+  let rawPatch = typeof statusOrPatch === 'object' && statusOrPatch !== null
+    ? { ...statusOrPatch }
+    : { status: statusOrPatch };
+
+  delete rawPatch.id;
+
+  const rawStatus = rawPatch.status || 'Pending';
+  const normStatus =
+    rawStatus.toLowerCase() === 'approved' ? 'approved' :
+    rawStatus.toLowerCase() === 'rejected' ? 'rejected' :
+    rawStatus;
+
+  const cleanPatch = {
+    ...rawPatch,
+    status: normStatus,
+    approvalStatus: rawStatus,
+    adminRemark: rawPatch.adminRemark || rawPatch.finalNotes || rawPatch.rejectionReason || rawPatch.comments || null,
+    reviewedAt: serverTimestamp(),
+    resolvedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  Object.keys(cleanPatch).forEach((k) => {
+    if (cleanPatch[k] === undefined) delete cleanPatch[k];
+  });
+
+  // Read the stored request to determine whether this write crosses the
+  // approved boundary — the client-supplied patch echoes optimistic UI state
+  // and cannot be trusted to say what the previous status actually was.
+  const existingSnap = await getDoc(docRef);
+  const existing = existingSnap.exists() ? existingSnap.data() : {};
+  const wasApproved = isApprovedStatus(existing.status);
+  const willBeApproved = isApprovedStatus(normStatus);
+
+  await updateDoc(docRef, cleanPatch);
+
+  if (wasApproved !== willBeApproved) {
+    const employeeId = existing.employeeId || rawPatch.employeeId;
+    const leaveType = existing.leaveType || existing.type || rawPatch.leaveType || rawPatch.type;
+    const days = Number(existing.totalDays ?? existing.days ?? rawPatch.days ?? 0);
+    if (employeeId && days > 0) {
+      try {
+        const employeeRef = await resolveEmployeeDocRef(employeeId);
+        await applyLeaveBalanceDelta(employeeRef, leaveType, willBeApproved ? -days : days);
+      } catch (err) {
+        console.error('[HrmsFirestoreAdapter] Leave balance update failed:', err?.message || err);
+        throw err;
+      }
+    }
+  }
+
+  await logAudit('UPDATE_LEAVE_REQUEST', 'admin', 'leaveRequests', id, cleanPatch);
+  return { success: true, id, ...cleanPatch };
+}
+
+// ── Onboarding (hrms_onboarding) ───────────────────────────────────────────
+async function getOnboardingHires() {
+  try {
+    const snap = await getDocs(collection(fs, C.onboarding));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getOnboardingHires notice:', err?.message || err);
+  }
+  return initialNewHires ? initialNewHires.map(h => ({ ...h })) : [];
+}
+
+function subscribeToOnboardingHires(callback) {
+  try {
+    return onSnapshot(collection(fs, C.onboarding), (snap) => {
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToOnboardingHires error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToOnboardingHires error:', err);
+    return () => {};
+  }
+}
+
+async function addOnboardingHire(hireData) {
+  assertSafeWriteTarget(C.onboarding);
+  const docRef = await addDoc(collection(fs, C.onboarding), {
+    ...hireData,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-  await logAudit('CREATE_LEAVE_REQUEST', 'admin', 'leaveRequests', docRef.id, leaveData);
-  return { id: docRef.id, ...leaveData };
+  await logAudit('CREATE_ONBOARDING_HIRE', null, C.onboarding, docRef.id, hireData);
+  return { id: docRef.id, ...hireData };
 }
 
-async function updateLeaveRequestStatus(id, status) {
-  assertSafeWriteTarget('leaveRequests');
-  const docRef = doc(fs, 'leaveRequests', id);
-  const patch = { status, updatedAt: serverTimestamp() };
-  await updateDoc(docRef, patch);
-  await logAudit('UPDATE_LEAVE_REQUEST', 'admin', 'leaveRequests', id, patch);
-  return { success: true, id, status };
+async function updateOnboardingHire(id, patch) {
+  assertSafeWriteTarget(C.onboarding);
+  const docRef = doc(fs, C.onboarding, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_ONBOARDING_HIRE', null, C.onboarding, id, patch);
+  return { success: true, id, patch };
+}
+
+// ── Offboarding (hrms_offboarding) ─────────────────────────────────────────
+async function getOffboardingCases() {
+  try {
+    const snap = await getDocs(collection(fs, C.offboarding));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getOffboardingCases notice:', err?.message || err);
+  }
+  return initialExitCases ? initialExitCases.map(c => ({ ...c })) : [];
+}
+
+function subscribeToOffboardingCases(callback) {
+  try {
+    return onSnapshot(collection(fs, C.offboarding), (snap) => {
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToOffboardingCases error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToOffboardingCases error:', err);
+    return () => {};
+  }
+}
+
+async function addOffboardingCase(caseData) {
+  assertSafeWriteTarget(C.offboarding);
+  const docRef = await addDoc(collection(fs, C.offboarding), {
+    ...caseData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_OFFBOARDING_CASE', null, C.offboarding, docRef.id, caseData);
+  return { id: docRef.id, ...caseData };
+}
+
+async function updateOffboardingCase(id, patch) {
+  assertSafeWriteTarget(C.offboarding);
+  const docRef = doc(fs, C.offboarding, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_OFFBOARDING_CASE', null, C.offboarding, id, patch);
+  return { success: true, id, patch };
+}
+
+// ── Document Vault (hrms_documents + Firebase Storage) ────────────────────
+async function getDocuments(employeeId = null) {
+  try {
+    let q = collection(fs, C.documents);
+    if (employeeId && employeeId !== 'All') {
+      q = query(collection(fs, C.documents), where('employeeId', '==', employeeId));
+    }
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getDocuments notice:', err?.message || err);
+  }
+  return [];
+}
+
+async function uploadDocument(fileOrBlob, metadata) {
+  assertSafeWriteTarget(C.documents);
+  let downloadUrl = null;
+  const storagePath = `hrms_documents/${metadata.employeeId || 'general'}/${Date.now()}_${metadata.name || 'doc'}`;
+  
+  if (fileOrBlob && storage) {
+    try {
+      const storageRef = ref(storage, storagePath);
+      const snapshot = await uploadBytes(storageRef, fileOrBlob);
+      downloadUrl = await getDownloadURL(snapshot.ref);
+    } catch (storageErr) {
+      console.warn('[HrmsFirestoreAdapter] Storage upload fallback:', storageErr?.message || storageErr);
+    }
+  }
+
+  const docPayload = {
+    ...metadata,
+    storagePath,
+    downloadUrl: downloadUrl || metadata.downloadUrl || null,
+    uploadedAt: new Date().toISOString().slice(0, 10),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const docRef = await addDoc(collection(fs, C.documents), docPayload);
+  await logAudit('UPLOAD_DOCUMENT', null, C.documents, docRef.id, { name: metadata.name, category: metadata.category });
+  return { id: docRef.id, ...docPayload };
+}
+
+async function deleteDocument(id, storagePath = null) {
+  assertSafeWriteTarget(C.documents);
+  if (storagePath && storage) {
+    try {
+      const storageRef = ref(storage, storagePath);
+      await deleteObject(storageRef);
+    } catch (e) {
+      console.warn('[HrmsFirestoreAdapter] Storage delete warning:', e?.message || e);
+    }
+  }
+  const docRef = doc(fs, C.documents, id);
+  await deleteDoc(docRef);
+  await logAudit('DELETE_DOCUMENT', null, C.documents, id, { storagePath });
+  return { success: true, id };
+}
+
+// ── ATS Interviews (hrms_interviews) ───────────────────────────────────────
+async function getInterviews() {
+  try {
+    const snap = await getDocs(collection(fs, C.interviews));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getInterviews notice:', err?.message || err);
+  }
+  return initialInterviews ? initialInterviews.map(i => ({ ...i })) : [];
+}
+
+async function addInterview(interviewData) {
+  assertSafeWriteTarget(C.interviews);
+  const docRef = await addDoc(collection(fs, C.interviews), {
+    ...interviewData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_INTERVIEW', null, C.interviews, docRef.id, interviewData);
+  return { id: docRef.id, ...interviewData };
+}
+
+async function updateInterview(id, patch) {
+  assertSafeWriteTarget(C.interviews);
+  const docRef = doc(fs, C.interviews, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_INTERVIEW', null, C.interviews, id, patch);
+  return { success: true, id, patch };
+}
+
+// ── Expenses (hrms_expenses) ────────────────────────────────────────────────
+async function getExpenses() {
+  try {
+    const snap = await getDocs(collection(fs, C.expenses));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getExpenses notice:', err?.message || err);
+  }
+  return initialExpenses ? initialExpenses.map(e => ({ ...e })) : [];
+}
+
+function subscribeToExpenses(callback) {
+  try {
+    return onSnapshot(collection(fs, C.expenses), (snap) => {
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToExpenses error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToExpenses error:', err);
+    return () => {};
+  }
+}
+
+async function addExpense(expenseData) {
+  assertSafeWriteTarget(C.expenses);
+  const docRef = await addDoc(collection(fs, C.expenses), {
+    ...expenseData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_EXPENSE_CLAIM', null, C.expenses, docRef.id, expenseData);
+  return { id: docRef.id, ...expenseData };
+}
+
+async function updateExpense(id, patch) {
+  assertSafeWriteTarget(C.expenses);
+  const docRef = doc(fs, C.expenses, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_EXPENSE_CLAIM', null, C.expenses, id, patch);
+
+  // Circular link: If reimbursed, queue to AIMS expenses outbox
+  if (patch.status === 'Reimbursed') {
+    try {
+      await queueAimsExpense({
+        payoutId: `expense-reimburse-${id}`,
+        category: 'Staff Reimbursements',
+        title: `Reimbursement: ${patch.title || 'Staff Expense'} (${patch.employeeName || patch.employeeId})`,
+        amount: Number(patch.amount) || 0,
+        expenseDate: patch.reimbursedAt ? patch.reimbursedAt.split('T')[0] : new Date().toISOString().split('T')[0],
+        paymentMode: 'Bank Transfer / UPI',
+        status: 'Staged for AIMS Payout',
+        referenceId: patch.paymentReference || id,
+      });
+    } catch (e) {
+      console.warn('[HrmsFirestoreAdapter] Auto-queue to AIMS outbox notice:', e?.message || e);
+    }
+  }
+
+  return { success: true, id, patch };
+}
+
+async function deleteExpense(id) {
+  assertSafeWriteTarget(C.expenses);
+  await deleteDoc(doc(fs, C.expenses, id));
+  await logAudit('DELETE_EXPENSE_CLAIM', null, C.expenses, id, {});
+  return { success: true, id };
+}
+
+// ── Performance Management (hrms_performance_goals & hrms_appraisals) ────────
+async function getPerformanceGoals() {
+  try {
+    const snap = await getDocs(collection(fs, C.goals));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getPerformanceGoals notice:', err?.message || err);
+  }
+  return [];
+}
+
+function subscribeToPerformanceGoals(callback) {
+  try {
+    return onSnapshot(collection(fs, C.goals), (snap) => {
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToPerformanceGoals error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToPerformanceGoals error:', err);
+    return () => {};
+  }
+}
+
+async function addPerformanceGoal(goalData) {
+  assertSafeWriteTarget(C.goals);
+  const docRef = await addDoc(collection(fs, C.goals), {
+    ...goalData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_PERFORMANCE_GOAL', null, C.goals, docRef.id, goalData);
+  return { id: docRef.id, ...goalData };
+}
+
+async function updatePerformanceGoal(id, patch) {
+  assertSafeWriteTarget(C.goals);
+  const docRef = doc(fs, C.goals, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_PERFORMANCE_GOAL', null, C.goals, id, patch);
+  return { success: true, id, patch };
+}
+
+async function getPerformanceReviews() {
+  try {
+    const snap = await getDocs(collection(fs, C.appraisals));
+    if (!snap.empty) {
+      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getPerformanceReviews notice:', err?.message || err);
+  }
+  return [];
+}
+
+async function submitAppraisalReview(reviewData) {
+  assertSafeWriteTarget(C.appraisals);
+  const docRef = await addDoc(collection(fs, C.appraisals), {
+    ...reviewData,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  await logAudit('SUBMIT_APPRAISAL_REVIEW', null, C.appraisals, docRef.id, reviewData);
+  return { id: docRef.id, ...reviewData };
+}
+
+async function getSalaryAppraisals() {
+  try {
+    const snap = await getDocs(collection(fs, C.appraisals));
+    if (!snap.empty) {
+      const records = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      return records.filter(r => r.type === 'SALARY_APPRAISAL' || r.appraisalPercentage != null);
+    }
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getSalaryAppraisals notice:', err?.message || err);
+  }
+  return [];
+}
+
+async function submitSalaryAppraisal({
+  employeeId,
+  empDocId,
+  employeeName,
+  department,
+  baseSalary,
+  previousBaseSalary,
+  appraisalPercentage,
+  appraisalDate,
+  appraisalIncrement,
+  newBaseSalary,
+  notes,
+  cycle,
+}) {
+  assertSafeWriteTarget(C.appraisals);
+  const effDate = appraisalDate || new Date().toISOString().split('T')[0];
+  const numBase = Number(baseSalary != null ? baseSalary : previousBaseSalary) || 0;
+  const numPct = Number(appraisalPercentage) || 0;
+  const numInc = numPct > 0 && numBase > 0 ? Math.round((numBase * numPct) / 100) : (Number(appraisalIncrement) || 0);
+  const numNew = Number(newBaseSalary) || (numBase + numInc);
+
+  const payload = {
+    type: 'SALARY_APPRAISAL',
+    employeeId: employeeId || '',
+    empDocId: empDocId || employeeId || '',
+    employeeName: employeeName || 'Employee',
+    department: department || 'General',
+    baseSalary: numBase,
+    previousBaseSalary: numBase,
+    appraisalPercentage: numPct,
+    appraisalDate: effDate,
+    appraisalIncrement: numInc,
+    newBaseSalary: numNew,
+    revisedBaseSalary: numNew,
+    notes: notes || '',
+    cycle: cycle || 'Current Cycle',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  const docRef = await addDoc(collection(fs, C.appraisals), payload);
+
+  // Employee doc lives under its Firestore UID (empDocId); the payroll doc
+  // must always be keyed by the canonical employeeId (AMB-XXX) — mixing the
+  // two here previously created two separate payroll docs for one person.
+  const employeeDocTarget = empDocId || employeeId;
+  const payrollDocTarget = employeeId || empDocId;
+  if (employeeDocTarget) {
+    const updateData = {
+      baseSalary: numBase,
+      previousBaseSalary: numBase,
+      appraisalPercentage: numPct,
+      appraisalDate: effDate,
+      appraisalIncrement: numInc,
+      revisedBaseSalary: numNew,
+      appraisalNotes: notes || '',
+      lastAppraisalDate: effDate,
+      isCustomSalary: true,
+    };
+    try {
+      await updateEmployee(employeeDocTarget, updateData);
+    } catch (empErr) {
+      console.warn('[HrmsFirestoreAdapter] submitSalaryAppraisal employee update notice:', empErr);
+    }
+
+    try {
+      // Denormalize identity fields onto hrms_payroll too — this may be the
+      // record's first write, and the payroll table renders directly from
+      // these fields (it doesn't join back to hrms_employees).
+      await updatePayrollRecord(`pay-${payrollDocTarget}`, {
+        ...updateData,
+        employeeId: payrollDocTarget,
+        name: employeeName || 'Employee',
+        department: department || 'General',
+      });
+    } catch (payErr) {
+      console.warn('[HrmsFirestoreAdapter] submitSalaryAppraisal payroll update notice:', payErr);
+    }
+  }
+
+  await logAudit('SUBMIT_SALARY_APPRAISAL', 'admin', C.appraisals, docRef.id, payload);
+  return { id: docRef.id, ...payload };
 }
 
 // ── Identical interface to HrmsMockAdapter.db ──────────────────────────────
@@ -765,6 +1767,9 @@ export const db = {
   saveSettings,
   getLiveAttendance,
   getLiveLeaves,
+  subscribeToLiveLeaves,
+  subscribeToLetters,
+  createLetter,
   addLeaveRequest,
   updateLeaveRequestStatus,
   getHelpdeskTickets,
@@ -772,4 +1777,34 @@ export const db = {
   updateHelpdeskTicket,
   getLiveShiftSettings,
   queueAimsExpense,
+  // Priority 3:
+  getOnboardingHires,
+  subscribeToOnboardingHires,
+  addOnboardingHire,
+  updateOnboardingHire,
+  getOffboardingCases,
+  subscribeToOffboardingCases,
+  addOffboardingCase,
+  updateOffboardingCase,
+  getDocuments,
+  uploadDocument,
+  deleteDocument,
+  getInterviews,
+  addInterview,
+  updateInterview,
+  // Priority 5:
+  getExpenses,
+  subscribeToExpenses,
+  addExpense,
+  updateExpense,
+  deleteExpense,
+  getPerformanceGoals,
+  subscribeToPerformanceGoals,
+  addPerformanceGoal,
+  updatePerformanceGoal,
+  getPerformanceReviews,
+  submitAppraisalReview,
+  getSalaryAppraisals,
+  submitSalaryAppraisal,
 };
+

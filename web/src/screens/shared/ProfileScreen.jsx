@@ -57,15 +57,18 @@ export default function ProfileScreen() {
   const handleChange = (setter) => (e) => { setter(e.target.value); setDirty(true); };
 
   const handleSave = async () => {
+    const isUserAdmin = profile?.role === 'admin';
     const sName = sanitizeInput(name);
-    if (!sName) { toast.error('Name cannot be empty.'); return; }
+    if (isUserAdmin && !sName) { toast.error('Name cannot be empty.'); return; }
     setSaving(true);
     try {
-      await updateDoc(doc(firestore, COLLECTIONS.USERS, profile.id), {
-        name: sName,
-        email: sanitizeInput(email),
+      const updateData = {
         phone: sanitizeInput(phone) || null,
-      });
+      };
+      if (isUserAdmin) {
+        updateData.name = sName;
+      }
+      await updateDoc(doc(firestore, COLLECTIONS.USERS, profile.id), updateData);
       setDirty(false);
       setIsEditing(false);
       toast.success('Profile updated.');
@@ -128,12 +131,12 @@ export default function ProfileScreen() {
           {isEditing ? (
             <div className="profile-edit-fields">
               <div className="profile-input-group">
-                <label>Full Name</label>
-                <input type="text" data-testid="profile-input-name" value={name} onChange={handleChange(setName)} />
+                <label>Full Name {isAdmin ? '' : '(Managed by Institute)'}</label>
+                <input type="text" data-testid="profile-input-name" value={name} onChange={handleChange(setName)} disabled={!isAdmin} style={!isAdmin ? { background: '#f1f5f9', cursor: 'not-allowed' } : {}} />
               </div>
               <div className="profile-input-group">
-                <label>Email</label>
-                <input type="email" data-testid="profile-input-email" value={email} onChange={handleChange(setEmail)} />
+                <label>Email (Verified Account ID)</label>
+                <input type="email" data-testid="profile-input-email" value={email} disabled style={{ background: '#f1f5f9', cursor: 'not-allowed' }} />
               </div>
               <div className="profile-input-group">
                 <label>Phone Number</label>

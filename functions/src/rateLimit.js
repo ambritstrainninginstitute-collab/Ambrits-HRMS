@@ -40,4 +40,35 @@ async function enforceRateLimit(uid) {
   );
 }
 
-module.exports = { enforceRateLimit };
+/**
+ * Non-throwing rate limiter for use inside onRequest handlers (e.g. the
+ * Hikvision webhook), where a thrown HttpsError would be meaningless.
+ * Returns true if the action is allowed (and records it), false if the
+ * caller should be throttled. Window/limit are per `key` so different
+ * actions (e.g. per-device auto-provisioning) can be tracked separately.
+ */
+async function checkAndRecordRateLimit(key, maxCalls, windowMs) {
+  const db = admin.firestore();
+  const limitRef = db.collection('rateLimits').doc(key);
+  const now = Date.now();
+  let allowed = true;
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(limitRef);
+    let data = { calls: 0, firstSeen: now };
+    if (snap.exists) {
+      data = snap.data();
+      if (now - data.firstSeen > windowMs) {
+        data = { calls: 0, firstSeen: now };
+      }
+    }
+    if (data.calls >= maxCalls) {
+      allowed = false;
+      return;
+    }
+    data.calls += 1;
+    tx.set(limitRef, { calls: data.calls, firstSeen: data.firstSeen }, { merge: true });
+  });
+  return allowed;
+}
+
+module.exports = { enforceRateLimit, checkAndRecordRateLimit };

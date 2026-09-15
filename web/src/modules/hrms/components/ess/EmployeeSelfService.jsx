@@ -2,15 +2,15 @@ import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
 import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import AttendanceService from '../../../../services/AttendanceService';
 import {
-  ESS_EMPLOYEE_ID,
-  initialEmployees,
   initialLeaveTypes,
   initialAnnouncements,
   HELPDESK_CATEGORIES,
 } from '../../mockData';
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
+import { helpdeskTicketSchema } from '../../schemas/hrmsSchemas';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -22,19 +22,22 @@ const fmtDate = (d) =>
  * check attendance history, apply for leave, view balances, download payslips,
  * upload documents, view holidays, raise HR requests and read announcements.
  */
-export default function EmployeeSelfService({ currentEmployee, employees = initialEmployees, onUpdateProfile }) {
-  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
-  const [selectedEmpId, setSelectedEmpId] = useState(currentEmployee?.employeeId || staff[0]?.employeeId || ESS_EMPLOYEE_ID);
-
-  useEffect(() => {
-    if (currentEmployee?.employeeId) {
-      setSelectedEmpId(currentEmployee.employeeId);
-    }
-  }, [currentEmployee]);
+export default function EmployeeSelfService({ currentEmployee, employees = [], onUpdateProfile, isAdmin = false }) {
+  const staff = useMemo(() => (employees || []), [employees]);
+  const [selectedEmpId, setSelectedEmpId] = useState(
+    currentEmployee?.employeeId || null
+  );
 
   const emp = useMemo(() => {
-    return staff.find((e) => e.employeeId === selectedEmpId) || staff.find((e) => e.status !== 'Relieved') || staff[0];
-  }, [staff, selectedEmpId]);
+    // Only administrators can switch between different employee personas
+    if (isAdmin && selectedEmpId) {
+      const match = staff.find((e) => e.employeeId === selectedEmpId || e.id === selectedEmpId);
+      if (match) return match;
+    }
+    if (currentEmployee) return currentEmployee;
+    // Don't fall back to a random employee — return null so we render an honest empty state
+    return null;
+  }, [staff, selectedEmpId, currentEmployee, isAdmin]);
 
   const [profile, setProfile] = useState({
     phone: emp ? emp.phone : '',
@@ -42,14 +45,36 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
     emergencyContact: emp && emp.emergencyContact ? (emp.emergencyContact.phone || emp.emergencyContact) : '',
   });
   const [editOpen, setEditOpen] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isSubmittingTicket, setIsSubmittingTicket] = useState(false);
   const [payslipOpen, setPayslipOpen] = useState(false);
+  const [profileErrors, setProfileErrors] = useState({});
+  const [ticketErrors, setTicketErrors] = useState({});
 
   const handleSaveProfile = async () => {
+    const pErrors = {};
+    if (profile.phone && !/^(\+91[\s-]?)?[0-9]{10}$/.test(profile.phone)) {
+      pErrors.phone = 'Phone must be a valid 10-digit number';
+    }
+    if (profile.emergencyContact && !/^(\+91[\s-]?)?[0-9]{10}$/.test(profile.emergencyContact)) {
+      pErrors.emergencyContact = 'Emergency contact must be a valid 10-digit number';
+    }
+    if (profile.address && profile.address.length > 250) {
+      pErrors.address = 'Address must not exceed 250 characters';
+    }
+    if (Object.keys(pErrors).length > 0) {
+      setProfileErrors(pErrors);
+      toast.error('Validation Error', Object.values(pErrors)[0]);
+      return;
+    }
+    setProfileErrors({});
+
     const patch = {
       phone: profile.phone,
       address: profile.address,
       emergencyContact: profile.emergencyContact,
     };
+    setIsSavingProfile(true);
     try {
       if (emp && db.updateEmployee) {
         await db.updateEmployee(emp.id || emp.employeeId, patch);
@@ -57,10 +82,14 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
       if (typeof onUpdateProfile === 'function' && emp) {
         onUpdateProfile(emp.id || emp.employeeId, patch);
       }
+      toast.success('Profile Saved', 'Personal contact details updated');
+      setEditOpen(false);
     } catch (err) {
       console.warn('[EmployeeSelfService] Failed to save profile updates:', err);
+      toast.error('Save Failed', err?.message || 'Could not update profile details');
+    } finally {
+      setIsSavingProfile(false);
     }
-    setEditOpen(false);
   };
   const [ticketForm, setTicketForm] = useState({ category: HELPDESK_CATEGORIES[0], subject: '', detail: '' });
   const [myTickets, setMyTickets] = useState([]);
@@ -100,11 +129,22 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
 
   useEffect(() => {
     let active = true;
+    if (!emp) return;
+    const myEmpId = String(emp.employeeId || emp.id || '').trim().toLowerCase();
+    const myName = String(emp.name || '').trim().toLowerCase();
+
     db.getPayrollRecords().then((rows) => {
-      if (active && rows && rows.length > 0) setLivePayroll(rows);
+      if (active && Array.isArray(rows)) {
+        // Confine client-side payroll state to the authenticated user's record
+        const myRecord = rows.find(r => 
+          String(r.employeeId || r.id || '').trim().toLowerCase() === myEmpId ||
+          String(r.name || '').trim().toLowerCase() === myName
+        );
+        setLivePayroll(myRecord ? [myRecord] : []);
+      }
     }).catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [emp]);
 
   useEffect(() => {
     let active = true;
@@ -214,17 +254,51 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
   }, [emp, myLeave]);
 
   if (!emp) {
-    return <div className="hrms-banner-info">ESS persona not configured.</div>;
+    if (staff.length === 0) {
+      return (
+        <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: '32px', marginBottom: '8px' }}>⏳</div>
+          <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#1e293b', margin: '0 0 4px' }}>Loading Employee Profile...</h3>
+          <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>Connecting to Ambrits staff repository.</p>
+        </div>
+      );
+    }
+    return (
+      <div className="hrms-banner-info">
+        No active employee matched your session. Please select an employee profile to view ESS.
+      </div>
+    );
   }
 
   const submitTicket = async (e) => {
     e.preventDefault();
-    if (!ticketForm.subject) return;
+
+    // ── Real Zod Validation ──
+    const validation = helpdeskTicketSchema.safeParse({
+      employeeName: emp.name || 'Faculty Member',
+      category: ticketForm.category,
+      subject: ticketForm.subject ? ticketForm.subject.trim() : '',
+      detail: ticketForm.detail || '',
+      priority: 'Medium',
+    });
+
+    if (!validation.success) {
+      const errMap = {};
+      validation.error.issues.forEach((issue) => {
+        const key = issue.path[0];
+        if (!errMap[key]) errMap[key] = issue.message;
+      });
+      setTicketErrors(errMap);
+      toast.error('Validation Error', validation.error.issues[0]?.message || 'Please check ticket details.');
+      return;
+    }
+    setTicketErrors({});
+
     const newTicket = {
       employeeId: emp.employeeId,
       employeeName: emp.name,
       category: ticketForm.category,
-      subject: ticketForm.subject,
+      subject: ticketForm.subject.trim(),
       detail: ticketForm.detail,
       priority: 'Medium',
       status: 'Open',
@@ -233,6 +307,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
       resolvedAt: null,
       resolution: null,
     };
+    setIsSubmittingTicket(true);
     try {
       if (db.createHelpdeskTicket) {
         const created = await db.createHelpdeskTicket(newTicket);
@@ -241,8 +316,12 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
         setMyTickets((prev) => [{ id: `HRQ-${prev.length + 10}`, ...newTicket }, ...prev]);
       }
       setTicketForm({ category: ticketForm.category, subject: '', detail: '' });
+      toast.success('Ticket Submitted', 'Helpdesk request registered');
     } catch (err) {
       console.warn('Failed to submit ticket:', err);
+      toast.error('Submission Failed', err?.message || 'Could not submit helpdesk ticket');
+    } finally {
+      setIsSubmittingTicket(false);
     }
   };
 
@@ -262,10 +341,19 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
     ]);
   };
 
+  if (!emp) {
+    return (
+      <div style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
+        <p style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>Profile not set up yet</p>
+        <p style={{ fontSize: '0.85rem' }}>Ask your HR admin to link your employee record to your login.</p>
+      </div>
+    );
+  }
+
   return (
     <div className="hrms-mod-grid">
-      {/* ── Admin Switcher Strip if multi-staff ── */}
-      {staff.length > 1 && (
+      {/* ── Admin Switcher Strip if multi-staff (ADMIN ONLY) ── */}
+      {isAdmin && staff.length > 1 && (
         <div className="hrms-card hrms-span-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#475569' }}>
             <HrmsIcon name="user" size={16} />
@@ -319,17 +407,56 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
           <p className="hrms-card-desc">Only phone, address and emergency contact are self-editable. Name, salary and bank changes require HR.</p>
           <div className="hrms-form-2col">
             <label>Phone
-              <input type="text" className="hrms-cell-input" value={profile.phone}
-                onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
+              <input
+                type="text"
+                className="hrms-cell-input"
+                style={profileErrors.phone ? { borderColor: '#dc2626', background: '#fef2f2' } : {}}
+                value={profile.phone}
+                onChange={(e) => {
+                  setProfile({ ...profile, phone: e.target.value });
+                  if (profileErrors.phone) setProfileErrors(p => ({ ...p, phone: null }));
+                }}
+              />
+              {profileErrors.phone && (
+                <span style={{ color: '#dc2626', fontSize: '11px', display: 'block', marginTop: '2px', fontWeight: 500 }}>
+                  {profileErrors.phone}
+                </span>
+              )}
             </label>
             <label>Emergency Contact
-              <input type="text" className="hrms-cell-input" value={profile.emergencyContact}
-                onChange={(e) => setProfile({ ...profile, emergencyContact: e.target.value })} />
+              <input
+                type="text"
+                className="hrms-cell-input"
+                style={profileErrors.emergencyContact ? { borderColor: '#dc2626', background: '#fef2f2' } : {}}
+                value={profile.emergencyContact}
+                onChange={(e) => {
+                  setProfile({ ...profile, emergencyContact: e.target.value });
+                  if (profileErrors.emergencyContact) setProfileErrors(p => ({ ...p, emergencyContact: null }));
+                }}
+              />
+              {profileErrors.emergencyContact && (
+                <span style={{ color: '#dc2626', fontSize: '11px', display: 'block', marginTop: '2px', fontWeight: 500 }}>
+                  {profileErrors.emergencyContact}
+                </span>
+              )}
             </label>
           </div>
           <label>Address
-            <input type="text" className="hrms-cell-input" value={profile.address}
-              onChange={(e) => setProfile({ ...profile, address: e.target.value })} />
+            <input
+              type="text"
+              className="hrms-cell-input"
+              style={profileErrors.address ? { borderColor: '#dc2626', background: '#fef2f2' } : {}}
+              value={profile.address}
+              onChange={(e) => {
+                setProfile({ ...profile, address: e.target.value });
+                if (profileErrors.address) setProfileErrors(p => ({ ...p, address: null }));
+              }}
+            />
+            {profileErrors.address && (
+              <span style={{ color: '#dc2626', fontSize: '11px', display: 'block', marginTop: '2px', fontWeight: 500 }}>
+                {profileErrors.address}
+              </span>
+            )}
           </label>
           <button type="button" className="hrms-btn-sm btn-pay hrms-submit-btn" onClick={handleSaveProfile}>Save Changes</button>
         </div>
@@ -450,20 +577,65 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
         <h3 className="hrms-card-title"><HrmsIcon name="messageCircle" size={16} /> Raise HR Request</h3>
         <form className="hrms-apply-form" onSubmit={submitTicket}>
           <label>Category
-            <select className="hrms-stage-select" value={ticketForm.category}
-              onChange={(e) => setTicketForm({ ...ticketForm, category: e.target.value })}>
+            <select
+              className="hrms-stage-select"
+              style={ticketErrors.category ? { borderColor: '#dc2626', background: '#fef2f2' } : {}}
+              value={ticketForm.category}
+              onChange={(e) => {
+                setTicketForm({ ...ticketForm, category: e.target.value });
+                if (ticketErrors.category) setTicketErrors(p => ({ ...p, category: null }));
+              }}
+            >
               {HELPDESK_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
+            {ticketErrors.category && (
+              <span style={{ color: '#dc2626', fontSize: '11px', display: 'block', marginTop: '2px', fontWeight: 500 }}>
+                {ticketErrors.category}
+              </span>
+            )}
           </label>
           <label>Subject
-            <input type="text" className="hrms-cell-input" value={ticketForm.subject}
-              onChange={(e) => setTicketForm({ ...ticketForm, subject: e.target.value })} />
+            <input
+              type="text"
+              className="hrms-cell-input"
+              style={ticketErrors.subject ? { borderColor: '#dc2626', background: '#fef2f2' } : {}}
+              value={ticketForm.subject}
+              onChange={(e) => {
+                setTicketForm({ ...ticketForm, subject: e.target.value });
+                if (ticketErrors.subject) setTicketErrors(p => ({ ...p, subject: null }));
+              }}
+            />
+            {ticketErrors.subject && (
+              <span style={{ color: '#dc2626', fontSize: '11px', display: 'block', marginTop: '2px', fontWeight: 500 }}>
+                {ticketErrors.subject}
+              </span>
+            )}
           </label>
           <label>Details
-            <input type="text" className="hrms-cell-input" value={ticketForm.detail}
-              onChange={(e) => setTicketForm({ ...ticketForm, detail: e.target.value })} />
+            <input
+              type="text"
+              className="hrms-cell-input"
+              style={ticketErrors.detail ? { borderColor: '#dc2626', background: '#fef2f2' } : {}}
+              value={ticketForm.detail}
+              onChange={(e) => {
+                setTicketForm({ ...ticketForm, detail: e.target.value });
+                if (ticketErrors.detail) setTicketErrors(p => ({ ...p, detail: null }));
+              }}
+            />
+            {ticketErrors.detail && (
+              <span style={{ color: '#dc2626', fontSize: '11px', display: 'block', marginTop: '2px', fontWeight: 500 }}>
+                {ticketErrors.detail}
+              </span>
+            )}
           </label>
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Submit Request</button>
+          <button
+            type="submit"
+            disabled={isSubmittingTicket}
+            className="hrms-btn-sm btn-pay hrms-submit-btn"
+            style={{ opacity: isSubmittingTicket ? 0.7 : 1, cursor: isSubmittingTicket ? 'not-allowed' : 'pointer' }}
+          >
+            {isSubmittingTicket ? 'Submitting...' : 'Submit Request'}
+          </button>
         </form>
         <div className="hrms-holiday-list hrms-mt">
           {myTickets.map((t) => (
@@ -523,7 +695,14 @@ export default function EmployeeSelfService({ currentEmployee, employees = initi
       {/* Payslip modal (File 5 component reused for ESS download) */}
       {payslipOpen && myPayslip && (
         <PayslipPrint
-          payslipData={{ ...myPayslip, netPay: myPayslip.baseSalary + myPayslip.customBonus + myPayslip.customIncentive - myPayslip.lopDeduction - myPayslip.otherDeduction }}
+          payslipData={{
+            ...myPayslip,
+            netPay: myPayslip.netSalary != null
+              ? Number(myPayslip.netSalary)
+              : myPayslip.netPay != null
+              ? Number(myPayslip.netPay)
+              : Math.max(0, (myPayslip.baseSalary || 0) + (myPayslip.customBonus || 0) + (myPayslip.customIncentive || 0) - (myPayslip.lopDeduction || 0) - (myPayslip.otherDeduction || 0)),
+          }}
           onClose={() => setPayslipOpen(false)}
         />
       )}

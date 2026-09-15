@@ -61,11 +61,23 @@ export default function HRDashboard({
   employees = [],
   attendance = [],
   approvals = [],
+  liveLeaves = [],
   positions = [],
   payroll = [],
+  loading = false,
   onNavigate,
+  onOpenProfile,
 }) {
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 320, gap: 16, color: 'var(--text-muted)' }}>
+        <span className="spinner spinner-dark" style={{ width: 32, height: 32 }} />
+        <span style={{ fontSize: '0.9rem' }}>Loading dashboard…</span>
+      </div>
+    );
+  }
   const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
+  const handleEmpClick = (e) => (typeof onOpenProfile === 'function' ? onOpenProfile(e) : go('employees'));
 
   // ── Dynamic Holiday Sync ──
   const [holidayRev, setHolidayRev] = useState(0);
@@ -142,35 +154,61 @@ export default function HRDashboard({
           } catch {}
         }
 
+        const setEmpMap = (info) => {
+          if (emp.id) map.set(emp.id, info);
+          if (emp.employeeId) map.set(emp.employeeId, info);
+        };
+
         if (isLate) {
-          map.set(emp.id, { state: 'late', checkIn: checkInStr, label: checkInStr ? `Late ${checkInStr}` : 'Late' });
+          setEmpMap({ state: 'late', checkIn: checkInStr, label: checkInStr ? `Late ${checkInStr}` : 'Late' });
           return;
         }
         if (isLeave) {
-          map.set(emp.id, { state: 'on-leave', checkIn: null, label: 'On Leave' });
+          setEmpMap({ state: 'on-leave', checkIn: null, label: 'On Leave' });
           return;
         }
         if (isPresent) {
-          map.set(emp.id, { state: 'present', checkIn: checkInStr, label: checkInStr ? `In ${checkInStr}` : 'Present' });
+          setEmpMap({ state: 'present', checkIn: checkInStr, label: checkInStr ? `In ${checkInStr}` : 'Present' });
           return;
         }
-        map.set(emp.id, { state: 'absent', checkIn: null, label: 'Absent' });
+        setEmpMap({ state: 'absent', checkIn: null, label: 'Absent' });
         return;
       }
 
-      // 2. Check pending or approved leaves in approvals
-      const hasLeave = (approvals || []).some((a) => {
-        const aName = (a.employee || '').toLowerCase().trim();
-        const isLeaveType = (a.type || '').toLowerCase().includes('leave');
-        return isLeaveType && aName && (aName === empName || aName.includes(empName) || empName.includes(aName));
+      const setEmpMap = (info) => {
+        if (emp.id) map.set(emp.id, info);
+        if (emp.employeeId) map.set(emp.employeeId, info);
+      };
+
+      // 2. Check APPROVED leaves spanning today's date
+      const dNow = new Date();
+      const todayStr = `${dNow.getFullYear()}-${String(dNow.getMonth() + 1).padStart(2, '0')}-${String(dNow.getDate()).padStart(2, '0')}`;
+      const approvedLeaveToday = (liveLeaves || []).find((l) => {
+        const isApproved = l.status === 'Approved' || (l.status && l.status.toLowerCase() === 'approved');
+        if (!isApproved) return false;
+        const lEmpId = (l.employeeId || l.userId || '').toString().toLowerCase().trim();
+        const lName = (l.name || l.employeeName || l.userName || '').toLowerCase().trim();
+        const empIdNorm = (empId || '').toString().toLowerCase().trim();
+        const empUidNorm = (empUid || '').toString().toLowerCase().trim();
+        const empRawIdNorm = (emp.rawEmployeeId || '').toString().toLowerCase().trim();
+        const empIdDirect = (emp.id || '').toString().toLowerCase().trim();
+
+        const matches = (lEmpId && (lEmpId === empIdNorm || lEmpId === empUidNorm || lEmpId === empRawIdNorm || lEmpId === empIdDirect)) ||
+                        (lName && empName && (lName === empName || lName.includes(empName) || empName.includes(lName)));
+        if (!matches) return false;
+        const start = l.fromDate || l.startDate;
+        const end = l.toDate || l.endDate || start;
+        return Boolean(start && todayStr >= start && todayStr <= end);
       });
-      if (hasLeave) {
-        map.set(emp.id, { state: 'on-leave', checkIn: null, label: 'On Leave' });
+
+      if (approvedLeaveToday) {
+        const typeName = approvedLeaveToday.type || 'CL';
+        setEmpMap({ state: 'on-leave', checkIn: null, label: `On Leave (${typeName})` });
         return;
       }
 
       if (todayHoliday) {
-        map.set(emp.id, { state: 'holiday', checkIn: null, label: `Holiday (${todayHoliday.name})` });
+        setEmpMap({ state: 'holiday', checkIn: null, label: `Holiday (${todayHoliday.name})` });
         return;
       }
 
@@ -180,34 +218,36 @@ export default function HRDashboard({
         const st = fallbackAtt.state;
         const ci = fallbackAtt.checkIn || '';
         const lbl = st === 'late' ? `Late ${ci}` : st === 'on-leave' ? 'On Leave' : st === 'present' ? `In ${ci}` : 'Absent';
-        map.set(emp.id, { state: st, checkIn: ci, label: lbl });
+        setEmpMap({ state: st, checkIn: ci, label: lbl });
         return;
       }
 
-      map.set(emp.id, { state: 'absent', checkIn: null, label: 'Absent' });
+      setEmpMap({ state: 'absent', checkIn: null, label: 'Absent' });
     });
 
     return map;
-  }, [active, attendance, approvals, todayHoliday]);
+  }, [active, attendance, approvals, liveLeaves, todayHoliday]);
+
+  const getAtt = (e) => empAttendanceMap.get(e.id) || empAttendanceMap.get(e.employeeId);
 
   const present = useMemo(
-    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'present'),
+    () => active.filter((e) => getAtt(e)?.state === 'present'),
     [active, empAttendanceMap]
   );
   const late = useMemo(
-    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'late'),
+    () => active.filter((e) => getAtt(e)?.state === 'late'),
     [active, empAttendanceMap]
   );
   const onLeave = useMemo(
-    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'on-leave'),
+    () => active.filter((e) => getAtt(e)?.state === 'on-leave'),
     [active, empAttendanceMap]
   );
   const holidaysList = useMemo(
-    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'holiday'),
+    () => active.filter((e) => getAtt(e)?.state === 'holiday'),
     [active, empAttendanceMap]
   );
   const absent = useMemo(
-    () => active.filter((e) => empAttendanceMap.get(e.id)?.state === 'absent'),
+    () => active.filter((e) => getAtt(e)?.state === 'absent'),
     [active, empAttendanceMap]
   );
 
@@ -258,13 +298,97 @@ export default function HRDashboard({
       tab: todayHoliday ? 'leave' : 'dashboard',
     },
     { label: 'Late Arrivals', value: late.length, icon: 'trendUp', tone: 'orange', sub: 'After 09:15 grace', tab: 'dashboard' },
-    { label: 'Pending Approvals', value: approvals.length, icon: 'clipboard', tone: 'violet', sub: 'Leave • claims • reviews', tab: 'lifecycle' },
+    { label: 'Pending Approvals', value: approvals.length, icon: 'clipboard', tone: 'violet', sub: 'Leave • claims • reviews', tab: 'leave' },
     { label: 'Open Positions', value: openPositionsCount, icon: 'briefcase', tone: 'cyan', sub: `${positions.length} requisitions`, tab: 'recruitment' },
     { label: 'Payroll Status', value: `${paid}/${payroll.length}`, icon: 'banknote', tone: 'emerald', sub: draft ? `${draft} awaiting action` : 'Cycle complete', tab: 'payroll' },
   ];
 
+  // ── Workforce Department Breakdown & Stats ──
+  const deptDistribution = useMemo(() => {
+    const counts = {};
+    active.forEach((e) => {
+      const dept = e.department || 'Academic Faculty';
+      counts[dept] = (counts[dept] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [active]);
+
+  const lifecycleDistribution = useMemo(() => {
+    const counts = { Probation: 0, Confirmed: 0, Active: 0, 'Notice Period': 0 };
+    active.forEach((e) => {
+      const st = e.status || 'Active';
+      if (counts[st] !== undefined) counts[st]++;
+      else counts.Active++;
+    });
+    return counts;
+  }, [active]);
+
+  const attendanceRate = useMemo(() => {
+    if (!active.length) return 0;
+    return Math.round((present.length / active.length) * 100);
+  }, [active, present]);
+
+  const todayBirthdays = birthdays.filter(e => e.inDays === 0);
+  const todayAnniversaries = anniversaries.filter(e => e.inDays === 0);
+  const hasCelebrations = todayBirthdays.length > 0 || todayAnniversaries.length > 0;
+
   return (
     <div className="hrms-hrdash">
+      {/* ── Today's celebration alert ── */}
+      {hasCelebrations && (
+        <div style={{ background: 'linear-gradient(135deg, #fef9c3 0%, #fce7f3 100%)', border: '1px solid #fcd34d', borderRadius: 10, padding: '12px 18px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 22 }}>🎉</span>
+          <div style={{ flex: 1 }}>
+            {todayBirthdays.map(e => (
+              <span key={e.id} style={{ fontSize: 13, fontWeight: 700, color: '#92400e', marginRight: 12 }}>
+                🎂 Today is <strong>{e.name}</strong>'s birthday!
+              </span>
+            ))}
+            {todayAnniversaries.map(e => {
+              const parsed = parseDateParts(e.joiningDate);
+              const years = parsed ? Math.max(1, TODAY.getFullYear() - parsed.y) : 1;
+              return (
+                <span key={e.id} style={{ fontSize: 13, fontWeight: 700, color: '#1e40af', marginRight: 12 }}>
+                  🏅 <strong>{e.name}</strong> completes {years} year{years !== 1 ? 's' : ''} today!
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ── Quick Actions Row ── */}
+      <div className="hrms-card" style={{ padding: '12px 18px', background: '#ffffff' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
+          <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#334155', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <HrmsIcon name="grid" size={14} /> Quick HR Actions
+          </span>
+          <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+            Instant pipeline shortcuts across HR modules
+          </span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => go('employees')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
+            <HrmsIcon name="users" size={14} /> Employee Roster
+          </button>
+          <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('attendance')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
+            <HrmsIcon name="fingerPrint" size={14} /> Today Punches
+          </button>
+          <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('leave')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
+            <HrmsIcon name="calendar" size={14} /> Leave Approvals
+          </button>
+          <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('payroll')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
+            <HrmsIcon name="banknote" size={14} /> Run Payroll
+          </button>
+          <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('team')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
+            <HrmsIcon name="sitemap" size={14} /> Team &amp; Pods
+          </button>
+          <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('organization')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
+            <HrmsIcon name="building" size={14} /> Org Structure
+          </button>
+        </div>
+      </div>
+
       {/* ── KPI row ── */}
       <div className="hrms-hrdash-kpis">
         {kpis.map((k) => (
@@ -287,26 +411,107 @@ export default function HRDashboard({
         ))}
       </div>
 
+      {/* ── Workforce Distribution & Analytics Bar ── */}
+      <div className="hrms-card" style={{ padding: '16px 20px', background: '#ffffff' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+          <h4 style={{ margin: 0, fontSize: '14px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <HrmsIcon name="layers" size={15} /> Workforce Composition &amp; Department Breakdown
+          </h4>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>
+              Attendance Health: <strong style={{ color: attendanceRate >= 80 ? '#16a34a' : '#d97706' }}>{attendanceRate}%</strong>
+            </span>
+            <button type="button" className="hrms-hrdash-link" onClick={() => go('employees')}>
+              Manage staff →
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
+          {/* Department Headcounts */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              Headcount by Department
+            </span>
+            {deptDistribution.map(([dept, count]) => {
+              const pct = Math.round((count / (active.length || 1)) * 100);
+              return (
+                <div key={dept} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                    <span style={{ fontWeight: 600, color: '#334155' }}>{dept}</span>
+                    <span style={{ color: '#64748b', fontWeight: 700 }}>{count} ({pct}%)</span>
+                  </div>
+                  <div style={{ height: 6, width: '100%', background: '#f1f5f9', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${pct}%`, background: '#3b82f6', borderRadius: 3 }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Lifecycle & Statuses */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+              Employee Lifecycle Stages
+            </span>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Active Staff</span>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#16a34a' }}>{lifecycleDistribution.Active}</div>
+              </div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Confirmed</span>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#2563eb' }}>{lifecycleDistribution.Confirmed}</div>
+              </div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>On Probation</span>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#d97706' }}>{lifecycleDistribution.Probation}</div>
+              </div>
+              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Notice Period</span>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#dc2626' }}>{lifecycleDistribution['Notice Period']}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="hrms-hrdash-grid">
         {/* ── Pending approvals ── */}
         <section className="hrms-hrdash-card hrms-hrdash-approvals">
           <header className="hrms-hrdash-card-head">
             <h4><HrmsIcon name="clipboard" size={15} /> Pending Approvals</h4>
-            <span className="hrms-hrdash-count">{approvals.length}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="hrms-hrdash-count">{approvals.length}</span>
+              <button type="button" className="hrms-hrdash-link" onClick={() => go('leave')}>
+                Review in Leave →
+              </button>
+            </div>
           </header>
           <ul className="hrms-hrdash-list">
-            {approvals.slice(0, 6).map((a) => (
-              <li key={a.id} className="hrms-hrdash-appr">
-                <span className={`hrms-hrdash-appr-dot type-${(a.type || 'general').split(' ')[0].toLowerCase()}`} />
-                <span className="hrms-hrdash-appr-main">
-                  <span className="hrms-hrdash-appr-title">{a.type} — {a.employee}</span>
-                  <span className="hrms-hrdash-appr-sub">{a.detail}</span>
-                </span>
-                <span className="hrms-hrdash-appr-date">{fmtDate(a.submittedAt)}</span>
-              </li>
-            ))}
+            {approvals.slice(0, 6).map((a) => {
+              const isExp = (a.type || '').toLowerCase().includes('expense');
+              return (
+                <li
+                  key={a.id}
+                  className="hrms-hrdash-appr"
+                  onClick={() => go(isExp ? 'expenses' : 'leave')}
+                  style={{ cursor: 'pointer' }}
+                  title={`Review in ${isExp ? 'Expenses' : 'Leave Management'}`}
+                >
+                  <span className={`hrms-hrdash-appr-dot type-${(a.type || 'general').split(' ')[0].toLowerCase()}`} />
+                  <span className="hrms-hrdash-appr-main">
+                    <span className="hrms-hrdash-appr-title">{a.type} — {a.employee}</span>
+                    <span className="hrms-hrdash-appr-sub">{a.detail}</span>
+                  </span>
+                  <span className="hrms-hrdash-appr-date">{fmtDate(a.submittedAt)}</span>
+                </li>
+              );
+            })}
             {approvals.length > 6 && (
-              <li className="hrms-hrdash-more">+{approvals.length - 6} more pending</li>
+              <li className="hrms-hrdash-more" onClick={() => go('leave')} style={{ cursor: 'pointer' }}>
+                +{approvals.length - 6} more pending
+              </li>
             )}
           </ul>
         </section>
@@ -315,15 +520,20 @@ export default function HRDashboard({
         <section className="hrms-hrdash-card">
           <header className="hrms-hrdash-card-head">
             <h4><HrmsIcon name="shieldCheck" size={15} /> Attendance Today</h4>
-            <span className="hrms-hrdash-date">{TODAY.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span className="hrms-hrdash-date">{TODAY.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+              <button type="button" className="hrms-hrdash-link" onClick={() => go('attendance')}>
+                View register →
+              </button>
+            </div>
           </header>
           <ul className="hrms-hrdash-list">
             {[...present, ...late, ...onLeave, ...holidaysList, ...absent].map((e) => {
-              const attInfo = empAttendanceMap.get(e.id) || { state: 'absent', label: 'Absent' };
+              const attInfo = getAtt(e) || { state: 'absent', label: 'Absent' };
               const st = attInfo.state;
               const cls = st === 'late' ? 'late' : st === 'on-leave' || st === 'holiday' ? 'leave' : st === 'present' ? 'present' : 'absent';
               return (
-                <li key={e.id || e.employeeId} className="hrms-hrdash-row">
+                <li key={e.id || e.employeeId} className="hrms-hrdash-row" onClick={() => handleEmpClick(e)} style={{ cursor: 'pointer' }} title="View attendance & profile details">
                   {e.avatar ? (
                     <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
                   ) : (
@@ -344,10 +554,13 @@ export default function HRDashboard({
         <section className="hrms-hrdash-card">
           <header className="hrms-hrdash-card-head">
             <h4><HrmsIcon name="user" size={15} /> New Joiners</h4>
+            <button type="button" className="hrms-hrdash-link" onClick={() => go('employees')}>
+              View database →
+            </button>
           </header>
           <ul className="hrms-hrdash-list">
             {newJoiners.map((e) => (
-              <li key={e.employeeId} className="hrms-hrdash-row">
+              <li key={e.employeeId || e.id} className="hrms-hrdash-row" onClick={() => handleEmpClick(e)} style={{ cursor: 'pointer' }} title="Open employee profile">
                 {e.avatar ? (
                   <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
                 ) : (
@@ -367,11 +580,14 @@ export default function HRDashboard({
         <section className="hrms-hrdash-card">
           <header className="hrms-hrdash-card-head">
             <h4><HrmsIcon name="calendar" size={15} /> Birthdays &amp; Anniversaries</h4>
+            <button type="button" className="hrms-hrdash-link" onClick={() => go('employees')}>
+              Directory →
+            </button>
           </header>
           <p className="hrms-hrdash-group-label">Upcoming birthdays</p>
           <ul className="hrms-hrdash-list">
             {birthdays.map((e) => (
-              <li key={`b-${e.employeeId}`} className="hrms-hrdash-row">
+              <li key={`b-${e.employeeId || e.id}`} className="hrms-hrdash-row" onClick={() => handleEmpClick(e)} style={{ cursor: 'pointer' }} title="Open employee profile">
                 {e.avatar ? (
                   <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
                 ) : (
@@ -394,7 +610,7 @@ export default function HRDashboard({
               const parsed = parseDateParts(e.joiningDate);
               const years = parsed ? Math.max(0, TODAY.getFullYear() - parsed.y) : 0;
               return (
-                <li key={`a-${e.employeeId}`} className="hrms-hrdash-row">
+                <li key={`a-${e.employeeId || e.id}`} className="hrms-hrdash-row" onClick={() => handleEmpClick(e)} style={{ cursor: 'pointer' }} title="Open employee profile">
                   {e.avatar ? (
                     <img className="hrms-hrdash-avatar" src={e.avatar} alt="" />
                   ) : (
@@ -424,7 +640,13 @@ export default function HRDashboard({
           </header>
           <ul className="hrms-hrdash-list">
             {positions.map((p) => (
-              <li key={p.id} className="hrms-hrdash-row">
+              <li
+                key={p.id}
+                className="hrms-hrdash-row"
+                onClick={() => go('recruitment')}
+                style={{ cursor: 'pointer' }}
+                title="View job openings in Recruitment ATS"
+              >
                 <span className="hrms-hrdash-row-main">
                   <span className="hrms-hrdash-row-title">{p.title}</span>
                   <span className="hrms-hrdash-row-sub">{p.department}</span>
@@ -459,7 +681,13 @@ export default function HRDashboard({
           </div>
           <ul className="hrms-hrdash-list">
             {payroll.map((r) => (
-              <li key={r.id} className="hrms-hrdash-row">
+              <li
+                key={r.id}
+                className="hrms-hrdash-row"
+                onClick={() => go('payroll')}
+                style={{ cursor: 'pointer' }}
+                title="Review payroll breakdown"
+              >
                 <span className="hrms-hrdash-row-main">
                   <span className="hrms-hrdash-row-title">{r.name}</span>
                   <span className="hrms-hrdash-row-sub">{r.department}</span>

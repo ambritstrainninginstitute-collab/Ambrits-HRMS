@@ -1,15 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import {
   initialOfficeSettings,
-  initialEmployees,
-  initialPayrollRecords,
   initialPayrollComponents,
-  initialCandidates,
   initialAssets,
-  initialAttendanceToday,
   initialApprovals,
   initialOpenPositions,
-  initialAttendanceRegister,
   PAYROLL_CYCLE,
 } from './mockData';
 import AttendanceManagement from './components/attendance/AttendanceManagement';
@@ -25,15 +21,28 @@ import RecruitmentModule from './components/recruitment/RecruitmentModule';
 import OnboardingTracker from './components/lifecycle/OnboardingTracker';
 import OffboardingPipeline from './components/lifecycle/OffboardingPipeline';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
+import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
+import AppraisalModal from './components/payroll/AppraisalModal';
 import EmployeeDocuments from './components/documents/EmployeeDocuments';
 import HRLetters from './components/letters/HRLetters';
 import HRHelpdesk from './components/helpdesk/HRHelpdesk';
 import HRReports from './components/reports/HRReports';
+import ExpenseModule from './components/expenses/ExpenseModule';
+import PerformanceModule from './components/performance/PerformanceModule';
+import HrmsSettings from './components/settings/HrmsSettings';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
+import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
+import { firestore } from '../../config/firebase';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
+import { calculateStatutoryBreakdown } from './services/StatutoryPayrollCalculator';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
+import { isExcludedAccount } from './services/hrmsAccountUtils';
+import { useEmployees } from './context/EmployeeContext';
+import { toast } from '../../components/Toast';
+import EmployeeProfile from './components/employee/EmployeeProfile';
+import { syncHardwareAttendanceLoop } from './services/HikvisionAutoProvisioningService';
 import './HrmsPortal.css';
 
 // Sidebar navigation — modules 5–16 from the HRMS functional spec,
@@ -66,6 +75,8 @@ const NAV_SECTIONS = [
     label: 'Pay & Talent',
     items: [
       { key: 'payroll',      icon: 'banknote',   label: 'Payroll Management' },
+      { key: 'expenses',     icon: 'creditCard', label: 'Expense Claims' },
+      { key: 'performance',  icon: 'trendUp',    label: 'Performance / OKRs' },
       { key: 'recruitment',  icon: 'briefcase',  label: 'Recruitment / ATS' },
       { key: 'onboarding',   icon: 'lifecycle',  label: 'Onboarding' },
       { key: 'offboarding',  icon: 'logout',     label: 'Exit / Offboarding' },
@@ -79,6 +90,7 @@ const NAV_SECTIONS = [
       { key: 'helpdesk',     icon: 'messageCircle', label: 'HR Helpdesk' },
       { key: 'assets',       icon: 'packageBox', label: 'Institute Assets' },
       { key: 'reports',      icon: 'layers',     label: 'HR Reports' },
+      { key: 'settings',     icon: 'settings',   label: 'Policy Rules & Settings' },
     ],
   },
 ];
@@ -94,6 +106,8 @@ const TAB_TITLES = {
   team:        'HR Manager / Team Management',
   organization:'Organization Management — Structure & Reporting Hierarchy',
   payroll:     'Payroll Management (Gross − Deductions = Net)',
+  expenses:    'Employee Expense Claims & Reimbursements Pipeline',
+  performance: 'Performance Management — Goals, KPIs & Appraisals',
   recruitment: 'Recruitment / ATS — Full Hiring Pipeline',
   onboarding:  'Onboarding',
   offboarding: 'Employee Exit / Offboarding',
@@ -102,41 +116,53 @@ const TAB_TITLES = {
   helpdesk:    'Employee Requests / HR Helpdesk',
   assets:      'Institute Asset Inventory & Accountability',
   reports:     'HR Reports',
+  settings:    'Policy Rules & Settings — Statutory Rules & Live Overrides',
 };
 
 // Helper to merge local UI demo overrides (stored in sessionStorage)
 // without performing any backend writes
 const applyEmployeeOverrides = (list) => {
   if (!Array.isArray(list)) return list;
+  const filtered = list.filter(e => !isExcludedAccount(e));
   try {
     const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
-    if (!raw) return list;
+    if (!raw) return filtered;
     const overrides = JSON.parse(raw);
-    return list.map((emp) => {
+    return filtered.map((emp) => {
       const o = overrides[emp.id] || overrides[emp.employeeId];
       return o ? { ...emp, ...o } : emp;
     });
   } catch {
-    return list;
+    return filtered;
   }
 };
 
 export default function HrmsPortal() {
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // ── URL-driven tab: derive activeTab from /hrms/{tab} ──
+  const VALID_TABS = new Set([
+    'dashboard', 'hrdashboard', 'attendance', 'shifts', 'leave',
+    'employees', 'team', 'organization', 'payroll', 'expenses',
+    'performance', 'recruitment', 'onboarding', 'offboarding',
+    'documents', 'letters', 'helpdesk', 'assets', 'reports', 'settings', 'ess',
+  ]);
+  const pathSegments = location.pathname.replace(/^\/hrms\/?/, '').split('/');
+  const urlTab = pathSegments[0] || '';
+  const activeTab = VALID_TABS.has(urlTab) ? urlTab : 'dashboard';
+  const setActiveTab = (key) => navigate(`/hrms/${key}`, { replace: false });
 
   // Settings & Emergency Toggle State
   const [settings, setSettings] = useState(initialOfficeSettings);
-  const [employees, setEmployees] = useState(() => {
-    try {
-      const cached = sessionStorage.getItem('ambrits_employees_cache');
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return applyEmployeeOverrides(parsed);
-      }
-    } catch {}
-    return applyEmployeeOverrides(initialEmployees);
-  });
-  const [payroll, setPayroll] = useState(initialPayrollRecords);
+  // EmployeeContext owns the live Firestore subscription; portal keeps a local
+  // derived copy so mutations (add/edit/delete) can update the UI optimistically.
+  const { employees: contextEmployees, loading: contextEmployeesLoading } = useEmployees();
+  const [employees, setEmployees] = useState([]);
+  useEffect(() => {
+    if (contextEmployees.length > 0) setEmployees(applyEmployeeOverrides(contextEmployees));
+  }, [contextEmployees]);
+  const [payroll, setPayroll] = useState([]);
   const [candidates, setCandidates] = useState([]);
   const [assets, setAssets] = useState([]);
   const [attendance, setAttendance] = useState(() => {
@@ -145,16 +171,111 @@ export default function HrmsPortal() {
       const cached = AttendanceService.getCachedRecords ? AttendanceService.getCachedRecords(todayKey) : null;
       if (Array.isArray(cached) && cached.length > 0) return cached;
     } catch {}
-    return initialAttendanceToday;
+    return [];
   });
-  const [approvals] = useState([]);
-  const [openPositions] = useState([]);
+  const [approvals, setApprovals] = useState(initialApprovals);
+  const [liveLeaves, setLiveLeaves] = useState([]);
+  const [expensesList, setExpensesList] = useState([]);
+  const [openPositions] = useState(initialOpenPositions);
   const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
-
+  const [selectedAppraisalRow, setSelectedAppraisalRow] = useState(null);
+  const [salaryDrafts, setSalaryDrafts] = useState({});
+  const [savedSalaryIds, setSavedSalaryIds] = useState({});
   // Attendance register lives at portal level so the header date-picker
   // can drive which day's punches the Attendance tab shows.
-  const [attendanceRegister, setAttendanceRegister] = useState(initialAttendanceRegister);
-  const [registerDate, setRegisterDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [attendanceRegister, setAttendanceRegister] = useState([]);
+
+  const employeesReady = !contextEmployeesLoading;
+
+  // ── URL-driven Attendance Register Date: syncs with ?date=YYYY-MM-DD ──
+  const initialUrlDate = new URLSearchParams(location.search).get('date');
+  const [registerDate, setRegisterDate] = useState(() => {
+    if (initialUrlDate && /^\d{4}-\d{2}-\d{2}$/.test(initialUrlDate)) return initialUrlDate;
+    return new Date().toISOString().split('T')[0];
+  });
+
+  useEffect(() => {
+    const d = new URLSearchParams(location.search).get('date');
+    if (d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d !== registerDate) {
+      setRegisterDate(d);
+    }
+  }, [location.search]);
+
+  const handleRegisterDateChange = (val) => {
+    setRegisterDate(val);
+    const sp = new URLSearchParams(location.search);
+    if (val) {
+      sp.set('date', val);
+    } else {
+      sp.delete('date');
+    }
+    const q = sp.toString();
+    navigate(`${location.pathname}${q ? '?' + q : ''}`, { replace: false });
+  };
+
+  const [selectedProfileEmp, setSelectedProfileEmp] = useState(null);
+  const [showEmergencyConfirmModal, setShowEmergencyConfirmModal] = useState(false);
+  const [isSyncingHardware, setIsSyncingHardware] = useState(false);
+
+  // ── HIKVISION BIOMETRIC HARDWARE AUTO-PROVISIONING LOOP ──
+  useEffect(() => {
+    if (!employees || employees.length === 0) return;
+    const recordsToScan = [...(attendance || []), ...(attendanceRegister || [])];
+    if (recordsToScan.length === 0) return;
+
+    syncHardwareAttendanceLoop(
+      recordsToScan,
+      employees,
+      (newEmp) => db.addEmployee(newEmp),
+      (provisionedEmp) => {
+        setEmployees(prev => {
+          if (prev.some(e => e.id === provisionedEmp.id || e.employeeId === provisionedEmp.employeeId)) return prev;
+          return applyEmployeeOverrides([provisionedEmp, ...prev]);
+        });
+        toast.success(
+          '⚡ New Hardware Joiner Detected',
+          `${provisionedEmp.name} scanned on Hikvision Biometric Device. Assigned ${provisionedEmp.employeeId}. Complete profile in Employee Database.`
+        );
+      }
+    ).catch(err => console.warn('[HrmsAdminPortal] Hardware auto-provisioning warning:', err));
+  }, [attendance, attendanceRegister, employees]);
+
+  const handleSyncHardwarePunches = async () => {
+    setIsSyncingHardware(true);
+    try {
+      const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
+      const liveRows = await db.getLiveAttendance(todayKey);
+      if (liveRows && liveRows.length > 0) {
+        setAttendance(liveRows);
+        setAttendanceRegister(prev => {
+          const others = prev.filter(r => r.date !== todayKey);
+          return [...liveRows, ...others];
+        });
+      }
+      const recordsToScan = liveRows && liveRows.length > 0 ? liveRows : attendance;
+      const provisioned = await syncHardwareAttendanceLoop(
+        recordsToScan,
+        employees,
+        (newEmp) => db.addEmployee(newEmp),
+        (provisionedEmp) => {
+          setEmployees(prev => {
+            if (prev.some(e => e.id === provisionedEmp.id || e.employeeId === provisionedEmp.employeeId)) return prev;
+            return applyEmployeeOverrides([provisionedEmp, ...prev]);
+          });
+        }
+      );
+      if (provisioned.length > 0) {
+        toast.success('Hikvision Sync Complete', `Discovered & provisioned ${provisioned.length} new hardware staff.`);
+      } else {
+        toast.success('Hikvision Terminal Synced', 'Biometric hardware online. All punches and staff mapped.');
+      }
+    } catch (err) {
+      console.warn('[HrmsAdminPortal] manual sync hardware error:', err);
+      toast.error('Sync Notice', err?.message || 'Biometric hardware sync completed.');
+    } finally {
+      setIsSyncingHardware(false);
+    }
+  };
 
   // ── STRICT READ-ONLY TAP: Real Biometric/Web Attendance, Leaves, Shifts & Employees ───
   useEffect(() => {
@@ -196,30 +317,35 @@ export default function HrmsPortal() {
 
   useEffect(() => {
     let active = true;
-    const unsub = db.subscribeEmployees ? db.subscribeEmployees((liveEmps) => {
-      if (active && liveEmps && liveEmps.length > 0) {
-        setEmployees(applyEmployeeOverrides(liveEmps));
-      }
-    }) : () => {};
 
-    db.getEmployees().then((liveEmps) => {
-      if (active && liveEmps && liveEmps.length > 0) {
-        setEmployees(applyEmployeeOverrides(liveEmps));
-      }
-    }).catch(e => console.warn('[HrmsAdminPortal] Live employees read:', e));
+    // Live payroll via onSnapshot — salary edits reflect immediately.
+    // If hrms_payroll has no rows yet (nothing generated this cycle), fall back
+    // to db.getPayrollRecords(), which dynamically synthesizes rows from the
+    // real Employee Database + real attendance + AIMS salary data.
+    const unsubPayroll = fsOnSnapshot(
+      collection(firestore, 'hrms_payroll'),
+      async snap => {
+        if (!active) return;
+        if (!snap.empty) {
+          setPayroll(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          return;
+        }
+        try {
+          const synthesized = await db.getPayrollRecords();
+          if (active) setPayroll(synthesized || []);
+        } catch (e) {
+          console.warn('[HrmsAdminPortal] payroll synthesis fallback failed:', e);
+        }
+      },
+      e => console.warn('[HrmsAdminPortal] payroll snapshot:', e.message),
+    );
 
-    db.getPayrollRecords().then((livePayroll) => {
-      if (active && livePayroll && livePayroll.length > 0) {
-        setPayroll(livePayroll);
-      }
-    }).catch(e => console.warn('[HrmsAdminPortal] Live payroll read:', e));
-
-    // Live candidates from hrms_candidates (read-only) — falls back to mock if empty
-    db.getCandidates().then((liveCandidates) => {
-      if (active && liveCandidates && liveCandidates.length > 0) {
-        setCandidates(liveCandidates);
-      }
-    }).catch(e => console.warn('[HrmsAdminPortal] Live candidates read:', e));
+    // Live candidates via onSnapshot — real-time ATS updates
+    const unsubCandidates = fsOnSnapshot(
+      collection(firestore, 'hrms_candidates'),
+      snap => { if (active) setCandidates(snap.docs.map(d => ({ id: d.id, ...d.data() }))); },
+      e => console.warn('[HrmsAdminPortal] candidates snapshot:', e.message),
+    );
 
     // Live assets from hrms_assets (read-only) — falls back to mock if empty
     db.getAssets().then((liveAssets) => {
@@ -237,11 +363,76 @@ export default function HrmsPortal() {
       }).catch(e => console.warn('[HrmsAdminPortal] Live settings read:', e));
     }
 
+    // Real-time live leaves subscription (Firestore leaveRequests listener)
+    let unsubLeaves = null;
+    if (typeof db.subscribeToLiveLeaves === 'function') {
+      unsubLeaves = db.subscribeToLiveLeaves((leaves) => {
+        if (!active) return;
+        setLiveLeaves(leaves || []);
+      });
+    } else if (typeof db.getLiveLeaves === 'function') {
+      db.getLiveLeaves().then((leaves) => {
+        if (active) setLiveLeaves(leaves || []);
+      }).catch(e => console.warn('[HrmsAdminPortal] Live leaves initial read:', e));
+    }
+
+    // Live expense claims fetch
+    if (typeof db.getExpenses === 'function') {
+      db.getExpenses().then((expenses) => {
+        if (active && Array.isArray(expenses)) setExpensesList(expenses);
+      }).catch(e => console.warn('[HrmsAdminPortal] Live expenses read notice:', e));
+    }
+
     return () => {
       active = false;
-      if (typeof unsub === 'function') unsub();
+      if (typeof unsubLeaves === 'function') unsubLeaves();
+      if (typeof unsubCandidates === 'function') unsubCandidates();
+      if (typeof unsubPayroll === 'function') unsubPayroll();
     };
   }, []);
+
+  // ── Reactive Approvals Pipeline: dynamically recalculates whenever liveLeaves or expensesList changes ──
+  useEffect(() => {
+    const liveApprovals = [];
+    if (Array.isArray(liveLeaves)) {
+      liveLeaves
+        .filter(l => {
+          const s = (l.status || '').toLowerCase();
+          return s === 'pending' || s === 'pending_manager' || s === 'pending_admin' || s === 'pending_hr' || s === 'pending review';
+        })
+        .forEach(l => {
+          liveApprovals.push({
+            id: l.id,
+            type: `Leave Request (${l.type || 'CL'})`,
+            employee: l.name || 'Faculty',
+            employeeId: l.employeeId,
+            detail: `${l.days || l.totalDays || 1} day(s) (${l.fromDate} → ${l.toDate}) — ${l.reason || 'Leave application'}`,
+            submittedAt: l.appliedAt || new Date().toISOString(),
+            status: l.status,
+            module: 'leave',
+          });
+        });
+    }
+
+    if (Array.isArray(expensesList)) {
+      expensesList
+        .filter(e => e.status === 'Pending' || e.status === 'Pending_Manager')
+        .forEach(e => {
+          liveApprovals.push({
+            id: e.id,
+            type: `Expense Claim (${e.category || 'Travel'})`,
+            employee: e.employeeName || e.employeeId,
+            employeeId: e.employeeId,
+            detail: `₹${Number(e.amount || 0).toLocaleString('en-IN')} — ${e.description || 'Business Expense'}`,
+            submittedAt: e.date || new Date().toISOString(),
+            status: e.status,
+            module: 'expense',
+          });
+        });
+    }
+
+    setApprovals(liveApprovals);
+  }, [liveLeaves, expensesList]);
 
   // ponytail: payroll already fetched in [] effect above — removed duplicate [employees] re-fetch
 
@@ -266,23 +457,96 @@ export default function HrmsPortal() {
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
   const [incentiveTab, setIncentiveTab] = useState('cycle');
 
-  // Toggle Emergency Attendance Web Clock-in
-  const handleToggleEmergencyPunch = () => {
-    setSettings(prev => {
-      const nextSettings = {
-        ...prev,
-        allowManualWebPunch: !prev.allowManualWebPunch,
-      };
-      if (typeof db.saveSettings === 'function') {
-        db.saveSettings(nextSettings).catch(e => console.warn('[HrmsAdminPortal] saveSettings error:', e));
+  // Asset registration modal state
+  const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
+  const [isSubmittingAsset, setIsSubmittingAsset] = useState(false);
+  const [newAssetForm, setNewAssetForm] = useState({
+    name: '',
+    category: 'Hardware',
+    assignedTo: '',
+    cost: '',
+    condition: 'Good (Working)',
+  });
+
+  const handleCreateAsset = async (e) => {
+    e?.preventDefault?.();
+    if (!newAssetForm.name.trim()) {
+      toast.warning('Asset Name Required', 'Please enter a name for the asset');
+      return;
+    }
+    const item = {
+      name: newAssetForm.name.trim(),
+      category: newAssetForm.category,
+      assignedTo: newAssetForm.assignedTo || 'Unassigned',
+      cost: Number(newAssetForm.cost) || 0,
+      condition: newAssetForm.condition,
+    };
+    setIsSubmittingAsset(true);
+    try {
+      const created = await db.addAsset(item);
+      setAssets(prev => [created, ...prev]);
+      setIsAssetModalOpen(false);
+      setNewAssetForm({ name: '', category: 'Hardware', assignedTo: '', cost: '', condition: 'Good (Working)' });
+      toast.success('Asset Added', `${item.name} registered successfully`);
+    } catch (err) {
+      console.warn('[HrmsAdminPortal] create asset error:', err);
+      toast.error('Failed to Add Asset', err?.message || 'Database error occurred');
+    } finally {
+      setIsSubmittingAsset(false);
+    }
+  };
+
+  const handleUpdateAssetCustodian = async (assetId, newCustodian) => {
+    const prevAssets = [...assets];
+    // Optimistic update
+    setAssets(prev => prev.map(a => a.id === assetId ? { ...a, assignedTo: newCustodian } : a));
+    try {
+      if (db.updateAsset) {
+        await db.updateAsset(assetId, { assignedTo: newCustodian });
       }
-      return nextSettings;
-    });
+      toast.success('Custodian Updated', `Assigned to ${newCustodian}`);
+    } catch (err) {
+      console.warn('[HrmsAdminPortal] update asset custodian error:', err);
+      // Roll back
+      setAssets(prevAssets);
+      toast.error('Update Failed', err?.message || 'Could not update asset custodian');
+    }
+  };
+
+  // Toggle Emergency Attendance Web Clock-in
+  const handleToggleEmergencyPunch = async () => {
+    const prevSettings = { ...settings };
+    const nextSettings = {
+      ...prevSettings,
+      allowManualWebPunch: !prevSettings.allowManualWebPunch,
+    };
+    setSettings(nextSettings);
+    if (typeof db.saveSettings === 'function') {
+      try {
+        await db.saveSettings(nextSettings);
+        toast.success('Settings Saved', `Web punch ${nextSettings.allowManualWebPunch ? 'enabled' : 'disabled'}`);
+      } catch (e) {
+        console.warn('[HrmsAdminPortal] saveSettings error:', e);
+        setSettings(prevSettings);
+        toast.error('Settings Failed', e?.message || 'Could not update punch setting');
+      }
+    }
+  };
+
+  const handleRequestToggleEmergency = () => {
+    setShowEmergencyConfirmModal(true);
+  };
+
+  const handleConfirmToggleEmergencyPunch = async () => {
+    setShowEmergencyConfirmModal(false);
+    await handleToggleEmergencyPunch();
   };
 
   // Move the featured employee through the lifecycle (page-level Employee Lifecycle card)
   const handleLifecycleChange = (id, updates) => {
+    let prevEmployees = [];
     setEmployees((prev) => {
+      prevEmployees = prev;
       const next = prev.map((emp) =>
         emp.id === id || emp.employeeId === id ? { ...emp, ...updates } : emp,
       );
@@ -296,6 +560,16 @@ export default function HrmsPortal() {
       }
       return next;
     });
+
+    if (typeof db.updateEmployee === 'function' && id) {
+      db.updateEmployee(id, updates)
+        .then(() => toast.success('Lifecycle Stage Updated', `Status updated to ${updates.status || 'new stage'}`))
+        .catch((err) => {
+          console.warn('[HrmsAdminPortal] Lifecycle update error:', err);
+          if (prevEmployees.length > 0) setEmployees(prevEmployees);
+          toast.error('Stage Update Failed', err?.message || 'Could not save stage to database.');
+        });
+    }
   };
 
   // Representative employee shown by the page-level lifecycle tracker:
@@ -308,34 +582,105 @@ export default function HrmsPortal() {
   // layered onto the balanced sheet's editable values.
   const componentsOf = (employeeId) => initialPayrollComponents[employeeId] || {};
 
+  // Dynamic Appraisal & Revised Base Helpers (Single source of truth)
+  const getAppraisalIncrement = (row) => {
+    const base = Number(row?.baseSalary) || 0;
+    const pct = Number(row?.appraisalPercentage) || 0;
+    if (pct > 0 && base > 0) {
+      return Math.round((base * pct) / 100);
+    }
+    return Number(row?.appraisalIncrement) || 0;
+  };
+
+  const getRevisedBaseSalary = (row) => {
+    const base = Number(row?.baseSalary) || 0;
+    return base + getAppraisalIncrement(row);
+  };
+
   const grossEarningsOf = (row) => {
     const c = componentsOf(row.employeeId);
     const overtimePay = (c.overtimeHours || 0) * (c.overtimeRate || 0);
+    const effectiveBase = getRevisedBaseSalary(row);
+    const hra = row.customHra != null && row.customHra !== '' ? Number(row.customHra) : (c.hra || 0);
+    const allowances = row.customAllowances != null && row.customAllowances !== '' ? Number(row.customAllowances) : (c.allowances || 0);
     return (
-      (row.baseSalary || 0) +
-      (c.hra || 0) +
-      (c.allowances || 0) +
-      (row.customBonus || 0) +
-      (row.customIncentive || 0) +
+      effectiveBase +
+      hra +
+      allowances +
+      (Number(row.customBonus) || 0) +
+      (Number(row.customIncentive) || 0) +
       overtimePay
+    );
+  };
+
+  const statutoryOf = (row) => {
+    const c = componentsOf(row.employeeId);
+    const gross = grossEarningsOf(row);
+    const overtimePay = (c.overtimeHours || 0) * (c.overtimeRate || 0);
+    const effectiveBase = getRevisedBaseSalary(row);
+    return calculateStatutoryBreakdown(
+      effectiveBase,
+      gross,
+      {
+        pf: row.customPf != null && row.customPf !== '' ? Number(row.customPf) : 0,
+        tax: row.customTax != null && row.customTax !== '' ? Number(row.customTax) : 0,
+        esi: row.customEsi != null && row.customEsi !== '' ? Number(row.customEsi) : 0,
+        pt: row.customPt != null && row.customPt !== '' ? Number(row.customPt) : 0,
+      },
+      { overtime: overtimePay, autoCalculate: false }
     );
   };
 
   const totalDeductionsOf = (row) => {
     const c = componentsOf(row.employeeId);
+    const stat = statutoryOf(row);
+    const loanEmi = row.customLoanEmi != null && row.customLoanEmi !== '' ? Number(row.customLoanEmi) : (c.loanEmi || 0);
+    const advanceRecovered = row.customAdvance != null && row.customAdvance !== '' ? Number(row.customAdvance) : (c.advanceRecovered || 0);
     return (
-      (row.lopDeduction || 0) +
-      (row.otherDeduction || 0) +
-      (c.tax || 0) +
-      (c.pf || 0) +
-      (c.loanEmi || 0) +
-      (c.advanceRecovered || 0)
+      (Number(row.lopDeduction) || 0) +
+      (Number(row.otherDeduction) || 0) +
+      loanEmi +
+      advanceRecovered +
+      stat.totalEmployeeStatutory
     );
   };
 
   // Calculate Net Pay dynamically in INR (₹): Gross − Deductions = Net.
   const calculateNetPay = (row) =>
     Math.max(0, grossEarningsOf(row) - totalDeductionsOf(row));
+
+  // Helper to construct fully hydrated canonical payslip payload
+  const getPayslipPayload = (row) => {
+    const c = componentsOf(row.employeeId);
+    const stat = statutoryOf(row);
+    const netPay = calculateNetPay(row);
+    const revisedBase = getRevisedBaseSalary(row);
+    const inc = getAppraisalIncrement(row);
+    const hra = row.customHra != null && row.customHra !== '' ? Number(row.customHra) : (c.hra || 0);
+    const allowances = row.customAllowances != null && row.customAllowances !== '' ? Number(row.customAllowances) : (c.allowances || 0);
+    const loanEmi = row.customLoanEmi != null && row.customLoanEmi !== '' ? Number(row.customLoanEmi) : (c.loanEmi || 0);
+    const advanceRecovered = row.customAdvance != null && row.customAdvance !== '' ? Number(row.customAdvance) : (c.advanceRecovered || 0);
+    return {
+      ...row,
+      ...c,
+      baseSalary: revisedBase,
+      unappraisedBaseSalary: row.baseSalary,
+      appraisalIncrement: inc,
+      hra,
+      allowances,
+      loanEmi,
+      advanceRecovered,
+      pf: stat.employeePf,
+      esi: stat.employeeEsi,
+      pt: stat.professionalTax,
+      professionalTax: stat.professionalTax,
+      tax: stat.tds,
+      tds: stat.tds,
+      employerPf: stat.employerPf,
+      employerEsi: stat.employerEsi,
+      netPay,
+    };
+  };
 
   // Cycle totals for the Gross − Deductions = Net formula strip.
   const totalGross = payroll.reduce((s, r) => s + grossEarningsOf(r), 0);
@@ -349,8 +694,15 @@ export default function HrmsPortal() {
   // MODULE 7 payroll workflow:
   // Attendance → Payroll Calculation → Review → Approval → Payslip → Payment
   // Every step is CLICKABLE and opens that stage's dedicated screen
-  // (Review / Approval / Payment get their own views, like the reference app).
-  const [payrollStage, setPayrollStage] = useState('dashboard');
+  // ── URL-driven payroll workflow stage: /hrms/payroll/:stage ──
+  const PAYROLL_STAGES = new Set(['dashboard', 'attendance', 'calculation', 'appraisals', 'review', 'approval', 'payslip', 'payment']);
+  const pathStage = urlTab === 'payroll' && PAYROLL_STAGES.has(pathSegments[1]) ? pathSegments[1] : null;
+  const [internalPayrollStage, setInternalPayrollStage] = useState('dashboard');
+  const payrollStage = pathStage || internalPayrollStage;
+  const setPayrollStage = (stage) => {
+    setInternalPayrollStage(stage);
+    navigate(stage === 'dashboard' ? `/hrms/payroll${location.search}` : `/hrms/payroll/${stage}${location.search}`, { replace: false });
+  };
   const [reviewSelection, setReviewSelection] = useState([]);
 
   const payrollFlow = [
@@ -362,6 +714,9 @@ export default function HrmsPortal() {
     { key: 'calculation', label: 'Calculation', icon: 'grid', done: payroll.length > 0,
       sub: `${payroll.length} drafts computed`,
       blurb: 'Gross = Basic + HRA + Allowances + Bonuses + Incentives + Overtime. Deductions = LOP + Loans + Advance + Tax + PF + Other.' },
+    { key: 'appraisals', label: 'Appraisals', icon: 'trendUp', done: payroll.some(r => Number(r.appraisalPercentage || 0) > 0),
+      sub: `${payroll.filter(r => Number(r.appraisalPercentage || 0) > 0).length} active hikes`,
+      blurb: 'Dynamic salary appraisals — grant percentage hikes, record effective dates, and dynamically revise base pay.' },
     { key: 'review', label: 'Review', icon: 'clipboard', done: draftCount === 0,
       sub: `${draftCount} draft row${draftCount === 1 ? '' : 's'}`,
       blurb: 'Draft rows awaiting HR review — verify components, then send for approval.' },
@@ -381,6 +736,116 @@ export default function HrmsPortal() {
   // The dashboard sheet shows every row; stage screens filter within themselves.
   const visiblePayroll = payroll;
 
+  // Update draft salary for inline editing in payroll table
+  const handleSalaryDraftChange = (rowId, val) => {
+    setSalaryDrafts((prev) => ({ ...prev, [rowId]: val }));
+  };
+
+  const handleCancelSalaryDraft = (rowId) => {
+    setSalaryDrafts((prev) => {
+      const next = { ...prev };
+      delete next[rowId];
+      return next;
+    });
+  };
+
+  // Explicit Save option for salary editing — bidirectional sync with appraisal, gross, and firestore
+  const handleCommitSalary = async (rowId) => {
+    const row = payroll.find((r) => r.id === rowId);
+    if (!row) return;
+
+    const draft = salaryDrafts[rowId];
+    const numVal = Math.max(0, parseFloat(draft !== undefined ? draft : row.baseSalary) || 0);
+    const pct = Number(row.appraisalPercentage) || 0;
+    const newIncrement = pct > 0 ? Math.round((numVal * pct) / 100) : 0;
+    const revisedBase = numVal + newIncrement;
+    const empTargetId = row.empDocId || row.employeeId || row.id;
+
+    // 1. Update in-memory payroll
+    setPayroll((prev) =>
+      prev.map((r) =>
+        r.id === rowId
+          ? {
+              ...r,
+              baseSalary: numVal,
+              previousBaseSalary: numVal,
+              appraisalIncrement: newIncrement,
+              revisedBaseSalary: revisedBase,
+              notInAims: numVal === 0,
+              aimsWarning: numVal === 0 ? '⚠️ Not in AIMS' : null,
+              isCustomSalary: numVal > 0,
+            }
+          : r
+      )
+    );
+
+    // 2. Update in-memory employees
+    setEmployees((prev) =>
+      prev.map((emp) =>
+        emp.id === empTargetId || emp.employeeId === empTargetId || emp.id === row.id
+          ? {
+              ...emp,
+              baseSalary: numVal,
+              previousBaseSalary: numVal,
+              appraisalIncrement: newIncrement,
+              revisedBaseSalary: revisedBase,
+              notInAims: numVal === 0,
+              aimsWarning: numVal === 0 ? null : emp.aimsWarning,
+              isCustomSalary: numVal > 0,
+            }
+          : emp
+      )
+    );
+
+    // 3. Clear draft and show saved indicator
+    setSalaryDrafts((prev) => {
+      const next = { ...prev };
+      delete next[rowId];
+      return next;
+    });
+    setSavedSalaryIds((prev) => ({ ...prev, [rowId]: true }));
+    setTimeout(() => {
+      setSavedSalaryIds((prev) => {
+        const next = { ...prev };
+        delete next[rowId];
+        return next;
+      });
+    }, 2500);
+
+    // 4. Persist to Firestore/Adapter
+    try {
+      if (typeof db.updatePayrollRecord === 'function') {
+        await db.updatePayrollRecord(row.id, {
+          baseSalary: numVal,
+          previousBaseSalary: numVal,
+          appraisalIncrement: newIncrement,
+          revisedBaseSalary: revisedBase,
+          isCustomSalary: numVal > 0,
+        });
+      }
+      if (empTargetId && typeof db.updateEmployee === 'function') {
+        await db.updateEmployee(empTargetId, {
+          baseSalary: numVal,
+          previousBaseSalary: numVal,
+          appraisalIncrement: newIncrement,
+          revisedBaseSalary: revisedBase,
+          isCustomSalary: numVal > 0,
+        });
+      }
+      toast.success(
+        'Salary & Appraisal Saved',
+        `${row.name}: Base salary ₹${numVal.toLocaleString('en-IN')} saved. ${
+          pct > 0
+            ? `Appraisal recalculated to +₹${newIncrement.toLocaleString('en-IN')} (+${pct}% hike -> Revised: ₹${revisedBase.toLocaleString('en-IN')}).`
+            : ''
+        }`
+      );
+    } catch (err) {
+      console.warn('[HRMS] Failed to persist salary update:', err);
+      toast.error('Salary Save Failed', err?.message || 'Updated locally');
+    }
+  };
+
   // Update an editable payroll field (HR adjusts baseSalary, LOP, bonus, deduction, incentive)
   const handlePayrollChange = (id, field, value) => {
     setPayroll(prev => prev.map(row => {
@@ -389,35 +854,84 @@ export default function HrmsPortal() {
         let updated = { ...row, [field]: numVal };
 
         if (field === 'baseSalary') {
-          // Off-shift / LOP is not auto-deducted unless explicitly entered by admin
           const lopDeduction = row.lopDeduction || 0;
+          const pct = Number(row.appraisalPercentage) || 0;
+          const newIncrement = pct > 0 ? Math.round((numVal * pct) / 100) : 0;
+          const revisedBase = numVal + newIncrement;
           updated = {
             ...updated,
             baseSalary: numVal,
+            previousBaseSalary: numVal,
+            appraisalIncrement: newIncrement,
+            revisedBaseSalary: revisedBase,
             lopDeduction,
             notInAims: numVal === 0,
             aimsWarning: numVal === 0 ? '⚠️ Not in AIMS' : null,
             isCustomSalary: numVal > 0,
           };
           const empTargetId = row.empDocId || row.employeeId || row.id;
+          const prevEmps = [...employees];
+          const prevPay = [...payroll];
           if (empTargetId && typeof db.updateEmployee === 'function') {
-            db.updateEmployee(empTargetId, { baseSalary: numVal, isCustomSalary: true }).catch(err => {
+            db.updateEmployee(empTargetId, {
+              baseSalary: numVal,
+              previousBaseSalary: numVal,
+              appraisalIncrement: newIncrement,
+              revisedBaseSalary: revisedBase,
+              isCustomSalary: true,
+            }).catch(err => {
               console.warn('[HRMS] Failed to update employee base salary:', err);
+              setEmployees(prevEmps);
+              setPayroll(prevPay);
+              toast.error('Salary Update Failed', err?.message || 'Could not update employee base salary');
             });
           }
           if (typeof db.updatePayrollRecord === 'function') {
-            db.updatePayrollRecord(row.id, { baseSalary: numVal, lopDeduction, isCustomSalary: true }).catch(err => {
+            db.updatePayrollRecord(row.id, {
+              baseSalary: numVal,
+              previousBaseSalary: numVal,
+              appraisalIncrement: newIncrement,
+              revisedBaseSalary: revisedBase,
+              lopDeduction,
+              isCustomSalary: true,
+            }).catch(err => {
               console.warn('[HRMS] Failed to update payroll base salary:', err);
+              setPayroll(prevPay);
+              toast.error('Payroll Sync Failed', err?.message || 'Could not update payroll record');
             });
           }
           setEmployees(empPrev => empPrev.map(emp =>
             (emp.id === empTargetId || emp.employeeId === empTargetId || emp.id === row.id)
-              ? { ...emp, baseSalary: numVal, notInAims: false, aimsWarning: null }
+              ? {
+                  ...emp,
+                  baseSalary: numVal,
+                  previousBaseSalary: numVal,
+                  appraisalIncrement: newIncrement,
+                  revisedBaseSalary: revisedBase,
+                  notInAims: false,
+                  aimsWarning: null,
+                }
               : emp
           ));
-        } else if (field === 'lopDeduction' || field === 'customBonus' || field === 'customIncentive' || field === 'otherDeduction') {
+        } else if (
+          field === 'lopDeduction' ||
+          field === 'customBonus' ||
+          field === 'customIncentive' ||
+          field === 'otherDeduction' ||
+          field === 'customPf' ||
+          field === 'customTax' ||
+          field === 'customPt' ||
+          field === 'customHra' ||
+          field === 'customAllowances' ||
+          field === 'customLoanEmi' ||
+          field === 'customAdvance'
+        ) {
+          const prevPay = [...payroll];
           if (typeof db.updatePayrollRecord === 'function') {
-            db.updatePayrollRecord(row.id, { [field]: numVal }).catch(() => {});
+            db.updatePayrollRecord(row.id, { [field]: numVal }).catch((err) => {
+              setPayroll(prevPay);
+              toast.error('Update Failed', err?.message || `Failed to update ${field}`);
+            });
           }
         }
         return updated;
@@ -426,9 +940,137 @@ export default function HrmsPortal() {
     }));
   };
 
+  // Dynamic salary appraisal grant & live recalculation handler
+  const handleApplyAppraisal = async ({
+    employeeId,
+    empDocId,
+    employeeName,
+    department,
+    baseSalary,
+    previousBaseSalary,
+    appraisalPercentage,
+    appraisalDate,
+    appraisalIncrement,
+    newBaseSalary,
+    notes,
+  }) => {
+    const numPct = Number(appraisalPercentage) || 0;
+    const numBase = Number(baseSalary != null ? baseSalary : previousBaseSalary) || 0;
+    const increment = numPct > 0 && numBase > 0 ? Math.round((numBase * numPct) / 100) : (Number(appraisalIncrement) || 0);
+    const numNew = Number(newBaseSalary) || (numBase + increment);
+    const effDate = appraisalDate || new Date().toISOString().split('T')[0];
+    const targetEmpId = empDocId || employeeId;
+
+    const prevPay = [...payroll];
+    const prevEmps = [...employees];
+
+    // 1. Update in-memory payroll
+    setPayroll((prev) =>
+      prev.map((row) => {
+        const match =
+          row.id === `pay-${targetEmpId}` ||
+          row.empDocId === targetEmpId ||
+          row.employeeId === employeeId ||
+          row.id === targetEmpId;
+        if (match) {
+          return {
+            ...row,
+            baseSalary: numBase > 0 ? numBase : (row.baseSalary || numNew),
+            previousBaseSalary: numBase > 0 ? numBase : (row.baseSalary || numNew),
+            appraisalPercentage: numPct,
+            appraisalDate: effDate,
+            appraisalIncrement: increment,
+            revisedBaseSalary: numNew,
+            appraisalNotes: notes || '',
+            notInAims: false,
+            aimsWarning: null,
+            isCustomSalary: true,
+          };
+        }
+        return row;
+      })
+    );
+
+    // 2. Update in-memory employees
+    setEmployees((prev) =>
+      prev.map((emp) => {
+        const match = emp.id === targetEmpId || emp.employeeId === employeeId;
+        if (match) {
+          return {
+            ...emp,
+            baseSalary: numBase > 0 ? numBase : (emp.baseSalary || numNew),
+            previousBaseSalary: numBase > 0 ? numBase : (emp.baseSalary || numNew),
+            appraisalPercentage: numPct,
+            appraisalDate: effDate,
+            appraisalIncrement: increment,
+            revisedBaseSalary: numNew,
+            appraisalNotes: notes || '',
+            lastAppraisalDate: effDate,
+            notInAims: false,
+            aimsWarning: null,
+            isCustomSalary: true,
+          };
+        }
+        return emp;
+      })
+    );
+
+    // 3. Persist to Firestore / Adapter
+    try {
+      if (typeof db.submitSalaryAppraisal === 'function') {
+        await db.submitSalaryAppraisal({
+          employeeId,
+          empDocId: targetEmpId,
+          employeeName:
+            employeeName ||
+            employees.find((e) => e.id === targetEmpId || e.employeeId === employeeId)?.name ||
+            employeeId,
+          department:
+            department ||
+            employees.find((e) => e.id === targetEmpId || e.employeeId === employeeId)?.department ||
+            'Academic Faculty',
+          baseSalary: numBase,
+          previousBaseSalary: numBase,
+          appraisalPercentage: numPct,
+          appraisalDate: effDate,
+          appraisalIncrement: increment,
+          newBaseSalary: numNew,
+          notes: notes || '',
+        });
+      } else {
+        const updateData = {
+          baseSalary: numBase > 0 ? numBase : numNew,
+          previousBaseSalary: numBase > 0 ? numBase : numNew,
+          appraisalPercentage: numPct,
+          appraisalDate: effDate,
+          appraisalIncrement: increment,
+          revisedBaseSalary: numNew,
+          isCustomSalary: true,
+        };
+        if (typeof db.updateEmployee === 'function' && targetEmpId) {
+          await db.updateEmployee(targetEmpId, updateData);
+        }
+        if (typeof db.updatePayrollRecord === 'function') {
+          await db.updatePayrollRecord(`pay-${targetEmpId}`, updateData);
+        }
+      }
+      toast.success(
+        'Appraisal Applied & Synced',
+        `+${numPct}% hike effective ${effDate} saved for ${employeeName || 'employee'}. Base: ₹${numBase.toLocaleString('en-IN')} | Hike: +₹${increment.toLocaleString('en-IN')} | Revised Total: ₹${numNew.toLocaleString('en-IN')}`
+      );
+    } catch (err) {
+      console.warn('[HRMS] Failed to persist appraisal:', err);
+      setPayroll(prevPay);
+      setEmployees(prevEmps);
+      toast.error('Appraisal Failed', err?.message || 'Could not persist appraisal to database');
+    }
+  };
+
   // Dynamic 30-day custom salary cycle anchor editor (Client-configured, 100% reactive, zero backend writes)
   const handleSalaryDayChange = (empId, newDay) => {
     const numDay = Math.max(1, Math.min(28, Number(newDay) || 10));
+    const prevEmployees = [...employees];
+    const prevPayroll = [...payroll];
 
     // 1. Update in-memory employees state
     setEmployees((prev) =>
@@ -464,7 +1106,12 @@ export default function HrmsPortal() {
         salaryDay: numDay,
         cycleCutoffDay: numDay,
         'workSchedule.salaryDay': numDay,
-      }).catch(err => console.warn('[HRMS] Salary day db persist notice:', err?.message || err));
+      }).catch(err => {
+        console.warn('[HRMS] Salary day db persist notice:', err?.message || err);
+        setEmployees(prevEmployees);
+        setPayroll(prevPayroll);
+        toast.error('Cycle Update Failed', err?.message || 'Could not persist salary cycle day');
+      });
     }
 
     // 3. Dynamically recompute that employee's 30-day window, incentives & LOP in payroll
@@ -541,21 +1188,44 @@ export default function HrmsPortal() {
   };
 
   const markPayrollPaid = (id) => {
-    setPayroll(prev => prev.map(row => (
-      row.id === id
-        ? {
-            ...row,
-            status: 'Paid',
-            paidDate: new Date().toISOString().split('T')[0],
-            payMethod: 'Bank Transfer',
-            txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${(row.employeeId || '00').slice(-2)}`,
-          }
-        : row
-    )));
+    const prevPayroll = [...payroll];
+    const target = payroll.find(row => row.id === id);
+    if (!target) return;
+
+    const net = calculateNetPay(target);
+    const paidDate = new Date().toISOString().split('T')[0];
+    const txnId = `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${(target.employeeId || '00').slice(-2)}`;
+    const updatedRow = {
+      ...target,
+      status: 'Paid',
+      paidDate,
+      payMethod: 'Bank Transfer',
+      txnId,
+    };
+
+    setPayroll(prev => prev.map(row => (row.id === id ? updatedRow : row)));
+
+    // Circular sync: Push salary payout to AIMS expenses
+    pushHrmsSalaryToAims(updatedRow, net, PAYROLL_CYCLE).then(res => {
+      console.info('[AIMS Sync] Pushed salary payout to AIMS:', res);
+    }).catch(err => {
+      console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
+    });
+
+    if (typeof db.updatePayrollRecord === 'function') {
+      db.updatePayrollRecord(id, { status: 'Paid', paidDate, netSalary: net, txnId })
+        .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
+        .catch(err => {
+          console.warn('[HRMS] Failed to mark payroll as paid:', err);
+          setPayroll(prevPayroll);
+          toast.error('Payment Failed', err?.message || 'Could not save payment to database');
+        });
+    }
   };
 
   // Sheet shortcut button: advances one step of the chain (or undoes a payment).
   const advancePayrollStatus = (id) => {
+    const prevPayroll = [...payroll];
     setPayroll(prev => prev.map(row => {
       if (row.id !== id) return row;
       if (row.status === 'Draft' || row.status === 'Pending') return { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME };
@@ -575,9 +1245,16 @@ export default function HrmsPortal() {
           console.info('[AIMS Sync] Pushed approved salary to AIMS accounting:', res);
         }).catch(err => {
           console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
+          toast.warning('AIMS Sync Warning', 'Salary recorded locally but AIMS sync failed');
         });
         if (typeof db.updatePayrollRecord === 'function') {
-          db.updatePayrollRecord(row.id, { status: 'Paid', paidDate, netSalary: net, txnId: updatedRow.txnId });
+          db.updatePayrollRecord(row.id, { status: 'Paid', paidDate, netSalary: net, txnId: updatedRow.txnId })
+            .then(() => toast.success('Salary Paid', `${row.name} marked as paid`))
+            .catch(err => {
+              console.warn('[HRMS] Failed to mark payroll as paid:', err);
+              setPayroll(prevPayroll);
+              toast.error('Payment Record Failed', err?.message || 'Could not save payment to database');
+            });
         }
         return updatedRow;
       }
@@ -587,6 +1264,8 @@ export default function HrmsPortal() {
 
   // Move candidate through ATS stages (legacy statuses power the pipeline board)
   const handleCandidateStageChange = (id, newStage) => {
+    const prevCandidates = [...candidates];
+    const prevEmployees = [...employees];
     setCandidates(prev => {
       const candidate = prev.find(c => c.id === id);
       if (candidate && (newStage === 'Hired' || newStage === 'Joined')) {
@@ -616,7 +1295,11 @@ export default function HrmsPortal() {
             workLocation: 'Main Campus — Hyderabad',
           };
           if (typeof db.addEmployee === 'function') {
-            db.addEmployee(newEmp).catch(err => console.warn('[HRMS] Add employee from candidate error:', err));
+            db.addEmployee(newEmp).catch(err => {
+              console.warn('[HRMS] Add employee from candidate error:', err);
+              setEmployees(prevEmployees);
+              toast.error('Employee Creation Failed', err?.message || 'Could not auto-create employee profile');
+            });
           }
           return [newEmp, ...existing];
         });
@@ -625,9 +1308,13 @@ export default function HrmsPortal() {
     });
 
     if (typeof db.updateCandidateStage === 'function') {
-      db.updateCandidateStage(id, newStage).catch(err => {
-        console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
-      });
+      db.updateCandidateStage(id, newStage)
+        .then(() => toast.success('Stage Updated', `Candidate moved to ${newStage}`))
+        .catch(err => {
+          console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
+          setCandidates(prevCandidates);
+          toast.error('Stage Update Failed', err?.message || 'Could not persist stage change');
+        });
     }
   };
 
@@ -664,16 +1351,25 @@ export default function HrmsPortal() {
           {NAV_SECTIONS.map((section) => (
             <div key={section.label} className="hrms-nav-section">
               <div className="hrms-nav-label">{section.label}</div>
-              {section.items.map((item) => (
-                <button
-                  key={item.key}
-                  className={`hrms-nav-item ${activeTab === item.key ? 'active' : ''}`}
-                  onClick={() => { setActiveTab(item.key); closeNav(); }}
-                >
-                  <HrmsIcon name={item.icon} size={16} />
-                  <span>{item.label}</span>
-                </button>
-              ))}
+              {section.items.map((item) => {
+                const badgeCount =
+                  item.key === 'leave' ? approvals.filter(a => a.module === 'leave').length :
+                  item.key === 'expenses' ? approvals.filter(a => a.module === 'expense').length :
+                  0;
+                return (
+                  <button
+                    key={item.key}
+                    className={`hrms-nav-item ${activeTab === item.key ? 'active' : ''}`}
+                    onClick={() => { setActiveTab(item.key); closeNav(); }}
+                  >
+                    <HrmsIcon name={item.icon} size={16} />
+                    <span>{item.label}</span>
+                    {badgeCount > 0 && (
+                      <span className="hrms-nav-badge">{badgeCount}</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           ))}
         </nav>
@@ -710,7 +1406,7 @@ export default function HrmsPortal() {
                   <input
                     type="date"
                     value={registerDate}
-                    onChange={(e) => setRegisterDate(e.target.value)}
+                    onChange={(e) => handleRegisterDateChange(e.target.value)}
                     aria-label="Attendance date"
                   />
                 </label>
@@ -744,65 +1440,209 @@ export default function HrmsPortal() {
                 </button>
               </>
             )}
-            <a href="/hrms/portal" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#2563eb', color: '#fff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/hrms/portal" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#2563eb', color: '#fff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
               <HrmsIcon name="user" size={14} /> Open Employee Portal (ESS)
-            </a>
-            <a href="/admin" className="hrms-back-btn">← Back to Legacy Attendance</a>
+            </Link>
+            <Link to="/admin" className="hrms-back-btn">← Back to Legacy Attendance</Link>
           </div>
         </header>
 
         {/* ── Executive dashboard & emergency toggle ── */}
-        {activeTab === 'dashboard' && (
-          <div className="hrms-tab-content">
-            <div className={`hrms-emergency-card ${settings.allowManualWebPunch ? 'warning-active' : ''}`}>
-              <div className="hrms-emergency-info">
-                <div className="hrms-emergency-icon">
-                  <HrmsIcon
-                    name={settings.allowManualWebPunch ? 'alertTriangle' : 'shieldCheck'}
-                    size={32}
-                    strokeWidth={1.6}
-                    style={{ color: settings.allowManualWebPunch ? '#dc2626' : '#16a34a' }}
-                  />
+        {/* ── Executive dashboard & emergency toggle ── */}
+        {activeTab === 'dashboard' && (() => {
+          const pendingHardwareJoiners = employees.filter(e => e.isHardwareDiscovered && !e.profileComplete);
+          const activeEmployeesList = employees.filter(e => e.status !== 'Relieved');
+          const todayPresentCount = attendance.filter(r => (r.status || '').toLowerCase() === 'present').length;
+          const todayLateCount = attendance.filter(r => (r.status || '').toLowerCase() === 'late').length;
+          const todayPunchedTotal = todayPresentCount + todayLateCount;
+          const todayAbsentCount = Math.max(0, activeEmployeesList.length - todayPunchedTotal);
+          const todayPercent = Math.min(100, Math.round((todayPunchedTotal / (activeEmployeesList.length || 1)) * 100));
+
+          return (
+            <div className="hrms-tab-content">
+              {/* 1. Hardware Auto-Provisioning Joiner Alert Banner */}
+              {pendingHardwareJoiners.length > 0 && (
+                <div className="hrms-hardware-alert-banner">
+                  <div className="hrms-hardware-alert-icon">⚡</div>
+                  <div className="hrms-hardware-alert-body">
+                    <div className="hrms-hardware-alert-title">
+                      {pendingHardwareJoiners.length} New Hardware Joiner{pendingHardwareJoiners.length > 1 ? 's' : ''} Detected via Hikvision Biometric Device
+                    </div>
+                    <div className="hrms-hardware-alert-desc">
+                      Biometric punch scan received from client hardware device for unregistered staff. Name auto-captured from biometric terminal, sequential canonical Employee ID assigned. Pending HR profile completion.
+                    </div>
+                    <div className="hrms-hardware-joiners-list">
+                      {pendingHardwareJoiners.map(emp => (
+                        <div key={emp.id || emp.employeeId} className="hrms-hardware-joiner-chip">
+                          <span><strong>{emp.name}</strong> (<code>{emp.employeeId}</code>)</span>
+                          <button
+                            type="button"
+                            className="hrms-btn-sm btn-primary"
+                            onClick={() => setSelectedProfileEmp(emp)}
+                            style={{ padding: '3px 8px', fontSize: '11px', fontWeight: 700 }}
+                          >
+                            Complete Profile ✏️
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="hrms-emergency-title">
-                    Biometric Hardware Fallback Control: {settings.allowManualWebPunch ? 'EMERGENCY WEB CLOCK-IN ACTIVE' : 'NORMAL HARDWARE ATTENDANCE'}
-                  </h3>
-                  <p className="hrms-emergency-desc">
-                    {settings.allowManualWebPunch
-                      ? 'Biometric device offline override is ENABLED. Staff can currently clock in/out via web buttons.'
-                      : 'Hardware device online. Manual web buttons are hidden. Attendance strictly requires biometric machine punches.'}
-                  </p>
+              )}
+
+              {/* 2. Hikvision Hardware Operations & Sync Status Widget */}
+              <div className="hrms-hikvision-widget">
+                <div className="hrms-hikvision-header">
+                  <div className="hrms-hikvision-brand">
+                    <HrmsIcon name="fingerPrint" size={24} style={{ color: '#2563eb' }} />
+                    <div>
+                      <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+                        Hikvision DS-K1T Series Biometric Hardware Terminal
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#64748b' }}>
+                        Local LAN Biometric Integration • ISAPI Port 8000 • Continuous Hardware Auto-Provisioning Loop
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span className="hrms-hikvision-badge online">
+                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#16a34a', display: 'inline-block' }}></span>
+                      Hardware Machine Synced
+                    </span>
+                    <button
+                      type="button"
+                      className="hrms-btn-sm"
+                      onClick={handleSyncHardwarePunches}
+                      disabled={isSyncingHardware}
+                      style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: isSyncingHardware ? 'not-allowed' : 'pointer' }}
+                    >
+                      <HrmsIcon name="refresh" size={13} /> {isSyncingHardware ? 'Scanning Hardware...' : 'Sync Biometric Punches'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="hrms-hikvision-stats-grid">
+                  <div className="hrms-hikvision-stat-box">
+                    <div className="hrms-hikvision-stat-label">Device IP &amp; Port</div>
+                    <div className="hrms-hikvision-stat-val">192.168.1.201 : 8000</div>
+                  </div>
+                  <div className="hrms-hikvision-stat-box">
+                    <div className="hrms-hikvision-stat-label">Today's Hardware Punches</div>
+                    <div className="hrms-hikvision-stat-val">
+                      {attendance.filter(r => (r.punchSource || r.source || '').toLowerCase().includes('biometric') || r.hikvisionId).length} Scans
+                    </div>
+                  </div>
+                  <div className="hrms-hikvision-stat-box">
+                    <div className="hrms-hikvision-stat-label">Hardware Auto-Pilot</div>
+                    <div className="hrms-hikvision-stat-val" style={{ color: '#16a34a' }}>
+                      ⚡ Active &amp; Listening
+                    </div>
+                  </div>
+                  <div className="hrms-hikvision-stat-box">
+                    <div className="hrms-hikvision-stat-label">Pending Hardware Joiners</div>
+                    <div className="hrms-hikvision-stat-val" style={{ color: pendingHardwareJoiners.length > 0 ? '#d97706' : '#64748b' }}>
+                      {pendingHardwareJoiners.length} Pending HR
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <button
-                onClick={handleToggleEmergencyPunch}
-                className={`hrms-toggle-btn ${settings.allowManualWebPunch ? 'btn-danger' : 'btn-primary'}`}
-                title="Toggle manual web clock-in during biometric device outages"
-              >
-                {settings.allowManualWebPunch ? 'Switch to Hardware Attendance' : 'Enable Emergency Web Mode'}
-              </button>
-            </div>
-
-            <div className="hrms-grid-4">
-              {/* Card 1: Total Active Staff */}
-              <div
-                className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'staff' ? 'hrms-kpi-active' : ''}`}
-                onClick={() => setExpandedKpi(prev => prev === 'staff' ? null : 'staff')}
-                role="button"
-                tabIndex={0}
-                aria-expanded={expandedKpi === 'staff'}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'staff' ? null : 'staff'); } }}
-              >
-                <div className="hrms-kpi-header-row">
-                  <span className="hrms-kpi-label">Total Active Staff</span>
-                  <span className="hrms-kpi-chevron">{expandedKpi === 'staff' ? '▲' : '▼'}</span>
+              {/* 3. Biometric Hardware Fallback Control (with safety confirmation) */}
+              <div className={`hrms-emergency-card ${settings.allowManualWebPunch ? 'warning-active' : ''}`}>
+                <div className="hrms-emergency-info">
+                  <div className="hrms-emergency-icon">
+                    <HrmsIcon
+                      name={settings.allowManualWebPunch ? 'alertTriangle' : 'shieldCheck'}
+                      size={32}
+                      strokeWidth={1.6}
+                      style={{ color: settings.allowManualWebPunch ? '#dc2626' : '#16a34a' }}
+                    />
+                  </div>
+                  <div>
+                    <h3 className="hrms-emergency-title">
+                      Biometric Hardware Fallback Control: {settings.allowManualWebPunch ? 'EMERGENCY WEB CLOCK-IN ACTIVE' : 'NORMAL HARDWARE ATTENDANCE'}
+                    </h3>
+                    <p className="hrms-emergency-desc">
+                      {settings.allowManualWebPunch
+                        ? 'Biometric device offline override is ENABLED. Staff can currently clock in/out via web buttons.'
+                        : 'Hardware device online. Manual web buttons are hidden. Attendance strictly requires biometric machine punches.'}
+                    </p>
+                  </div>
                 </div>
-                <span className="hrms-kpi-val">{employees.filter(e => e.status !== 'Relieved').length}</span>
-                <span className="hrms-kpi-sub">Excluding relieved staff</span>
-                <span className="hrms-kpi-hint">{expandedKpi === 'staff' ? '▲ Click to collapse' : '▼ Click to view staff details'}</span>
+
+                <button
+                  onClick={handleRequestToggleEmergency}
+                  className={`hrms-toggle-btn ${settings.allowManualWebPunch ? 'btn-danger' : 'btn-primary'}`}
+                  title="Toggle manual web clock-in during biometric device outages"
+                >
+                  {settings.allowManualWebPunch ? 'Switch to Hardware Attendance' : 'Enable Emergency Web Mode'}
+                </button>
               </div>
+
+              {/* 4. Today's Live Attendance Pulse */}
+              <div className="hrms-live-pulse-card">
+                <div className="hrms-live-pulse-head">
+                  <div className="hrms-live-pulse-title">
+                    <HrmsIcon name="clock" size={18} style={{ color: '#2563eb' }} />
+                    Today's Real-Time Attendance Pulse ({registerDate})
+                  </div>
+                  <Link to="/hrms/attendance" style={{ fontSize: '12.5px', fontWeight: 700, color: '#2563eb', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    View Live Punch Register →
+                  </Link>
+                </div>
+
+                <div className="hrms-pulse-pills">
+                  <div className="hrms-pulse-pill present">
+                    <div className="hrms-pulse-pill-lbl">Present (On-Time)</div>
+                    <div className="hrms-pulse-pill-val" style={{ color: '#15803d' }}>{todayPresentCount}</div>
+                  </div>
+                  <div className="hrms-pulse-pill late">
+                    <div className="hrms-pulse-pill-lbl">Late Arrivals</div>
+                    <div className="hrms-pulse-pill-val" style={{ color: '#b45309' }}>{todayLateCount}</div>
+                  </div>
+                  <div className="hrms-pulse-pill absent">
+                    <div className="hrms-pulse-pill-lbl">Not Punched / Pending</div>
+                    <div className="hrms-pulse-pill-val" style={{ color: '#b91c1c' }}>{todayAbsentCount}</div>
+                  </div>
+                  <div className="hrms-pulse-pill leave">
+                    <div className="hrms-pulse-pill-lbl">Attendance Rate</div>
+                    <div className="hrms-pulse-pill-val" style={{ color: '#1d4ed8' }}>{todayPercent}%</div>
+                  </div>
+                </div>
+
+                <div className="hrms-pulse-bar-wrapper">
+                  <div className="hrms-pulse-bar-fill present" style={{ width: `${Math.round((todayPresentCount / (activeEmployeesList.length || 1)) * 100)}%` }}></div>
+                  <div className="hrms-pulse-bar-fill late" style={{ width: `${Math.round((todayLateCount / (activeEmployeesList.length || 1)) * 100)}%` }}></div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b' }}>
+                  <span>{todayPunchedTotal} of {activeEmployeesList.length} staff clocked in today</span>
+                  <span>{todayAbsentCount} staff pending arrival</span>
+                </div>
+              </div>
+
+              {/* 5. 4 Core KPI Cards */}
+              <div className="hrms-grid-4">
+                {/* Card 1: Total Active Staff */}
+                <div
+                  className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'staff' ? 'hrms-kpi-active' : ''}`}
+                  onClick={() => setExpandedKpi(prev => prev === 'staff' ? null : 'staff')}
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={expandedKpi === 'staff'}
+                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'staff' ? null : 'staff'); } }}
+                >
+                  <div className="hrms-kpi-header-row">
+                    <span className="hrms-kpi-label">Total Active Staff</span>
+                    <span className="hrms-kpi-chevron">{expandedKpi === 'staff' ? '▲' : '▼'}</span>
+                  </div>
+                  <span className="hrms-kpi-val">{activeEmployeesList.length}</span>
+                  <span className="hrms-kpi-sub">
+                    {pendingHardwareJoiners.length > 0
+                      ? `⚡ ${pendingHardwareJoiners.length} New Hardware Joiner${pendingHardwareJoiners.length > 1 ? 's' : ''}`
+                      : 'Excluding relieved staff'}
+                  </span>
+                  <span className="hrms-kpi-hint">{expandedKpi === 'staff' ? '▲ Click to collapse' : '▼ Click to view staff details'}</span>
+                </div>
 
               {/* Card 2: Monthly Net Payroll */}
               <div
@@ -943,11 +1783,11 @@ export default function HrmsPortal() {
                           <td>
                             <button
                               type="button"
-                              className="hrms-btn-sm"
-                              style={{ padding: '3px 8px', fontSize: 11 }}
-                              onClick={() => { setActiveTab('employees'); setExpandedKpi(null); }}
+                              className="hrms-btn-sm btn-primary"
+                              style={{ padding: '3px 8px', fontSize: 11, fontWeight: 600 }}
+                              onClick={() => { setSelectedProfileEmp(emp); setExpandedKpi(null); }}
                             >
-                              Manage →
+                              Manage / Edit ✏️
                             </button>
                           </td>
                         </tr>
@@ -1094,7 +1934,7 @@ export default function HrmsPortal() {
                                   type="button"
                                   className="hrms-btn-sm"
                                   style={{ padding: '3px 8px', fontSize: 11 }}
-                                  onClick={() => setSelectedPayslip(r)}
+                                  onClick={() => setSelectedPayslip(getPayslipPayload(r))}
                                 >
                                   Payslip 📄
                                 </button>
@@ -1126,13 +1966,14 @@ export default function HrmsPortal() {
                   </div>
 
                   <div style={{ marginTop: 16, display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-                    <button
-                      type="button"
+                    <Link
+                      to="/hrms/payroll"
                       className="hrms-btn-sm btn-primary"
-                      onClick={() => { setActiveTab('payroll'); setExpandedKpi(null); }}
+                      style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      onClick={() => setExpandedKpi(null)}
                     >
                       Open Full Payroll Register (Payroll Tab) →
-                    </button>
+                    </Link>
                   </div>
                 </div>
               );
@@ -1160,13 +2001,14 @@ export default function HrmsPortal() {
                     <p style={{ fontSize: '13px', color: '#64748b', maxWidth: '520px', margin: '6px auto 16px' }}>
                       No candidate applications are currently pending evaluation. When prospective teaching faculty and counselors submit the Ambrits Careers Google Form, their resumes, qualifications, and applied positions will automatically sync here.
                     </p>
-                    <button
-                      type="button"
+                    <Link
+                      to="/hrms/recruitment"
                       className="hrms-btn-sm btn-primary"
-                      onClick={() => { setActiveTab('recruitment'); setExpandedKpi(null); }}
+                      style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      onClick={() => setExpandedKpi(null)}
                     >
                       Open Recruitment ATS Board →
-                    </button>
+                    </Link>
                   </div>
                 ) : (
                   <div className="hrms-table-container">
@@ -1192,9 +2034,14 @@ export default function HrmsPortal() {
                             <td>₹{(c.expectedSalary || 0).toLocaleString('en-IN')}</td>
                             <td><span className="hrms-badge badge-draft">{c.status}</span></td>
                             <td>
-                              <button type="button" className="hrms-btn-sm" onClick={() => { setActiveTab('recruitment'); setExpandedKpi(null); }}>
+                              <Link
+                                to="/hrms/recruitment"
+                                className="hrms-btn-sm"
+                                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                                onClick={() => setExpandedKpi(null)}
+                              >
                                 Evaluate →
-                              </button>
+                              </Link>
                             </td>
                           </tr>
                         ))}
@@ -1267,9 +2114,14 @@ export default function HrmsPortal() {
                             </td>
                             <td>{emp.handoverStatus || 'Handover in Progress'}</td>
                             <td>
-                              <button type="button" className="hrms-btn-sm" onClick={() => { setActiveTab('offboarding'); setExpandedKpi(null); }}>
+                              <Link
+                                to="/hrms/offboarding"
+                                className="hrms-btn-sm"
+                                style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                                onClick={() => setExpandedKpi(null)}
+                              >
                                 Exit Vault →
-                              </button>
+                              </Link>
                             </td>
                           </tr>
                         ))}
@@ -1279,8 +2131,45 @@ export default function HrmsPortal() {
                 )}
               </div>
             )}
+
+            {/* ── Quick Executive Operations Hub ── */}
+            <div className="hrms-quick-hub-grid">
+              <Link to="/hrms/attendance" className="hrms-quick-tile">
+                <div className="hrms-quick-tile-head">
+                  <HrmsIcon name="fingerPrint" size={20} style={{ color: '#2563eb' }} />
+                  <span style={{ fontSize: '11px', color: '#2563eb', fontWeight: 700 }}>Open Tab →</span>
+                </div>
+                <div className="hrms-quick-tile-title">Biometric Attendance &amp; Time</div>
+                <div className="hrms-quick-tile-sub">Daily punches, shifts, 90-day history calendar &amp; live biometric sync.</div>
+              </Link>
+              <Link to="/hrms/employees" className="hrms-quick-tile">
+                <div className="hrms-quick-tile-head">
+                  <HrmsIcon name="users" size={20} style={{ color: '#059669' }} />
+                  <span style={{ fontSize: '11px', color: '#059669', fontWeight: 700 }}>Open Tab →</span>
+                </div>
+                <div className="hrms-quick-tile-title">Central Employee Database</div>
+                <div className="hrms-quick-tile-sub">Manage staff profiles, complete hardware joiners, edit roles &amp; salary.</div>
+              </Link>
+              <Link to="/hrms/payroll" className="hrms-quick-tile">
+                <div className="hrms-quick-tile-head">
+                  <HrmsIcon name="banknote" size={20} style={{ color: '#7c3aed' }} />
+                  <span style={{ fontSize: '11px', color: '#7c3aed', fontWeight: 700 }}>Open Tab →</span>
+                </div>
+                <div className="hrms-quick-tile-title">Monthly Payroll Engine</div>
+                <div className="hrms-quick-tile-sub">Review 30-day salary sheets, student admission incentives &amp; payslips.</div>
+              </Link>
+              <Link to="/hrms/leave" className="hrms-quick-tile">
+                <div className="hrms-quick-tile-head">
+                  <HrmsIcon name="calendar" size={20} style={{ color: '#ea580c' }} />
+                  <span style={{ fontSize: '11px', color: '#ea580c', fontWeight: 700 }}>Open Tab →</span>
+                </div>
+                <div className="hrms-quick-tile-title">Leave Management</div>
+                <div className="hrms-quick-tile-sub">Faculty leave approvals, sandwich rule penalties &amp; quota balances.</div>
+              </Link>
+            </div>
           </div>
-        )}
+        );
+      })()}
 
         {/* ── Module 4: Attendance & Time ── */}
         {activeTab === 'attendance' && (
@@ -1304,7 +2193,10 @@ export default function HrmsPortal() {
         {/* ── Module 6: Leave Management ── */}
         {activeTab === 'leave' && (
           <div className="hrms-tab-content">
-            <LeaveManagement employees={employees} />
+            <LeaveManagement
+              employees={employees}
+              liveLeaves={liveLeaves}
+            />
           </div>
         )}
 
@@ -1315,9 +2207,12 @@ export default function HrmsPortal() {
               employees={employees}
               attendance={attendance}
               approvals={approvals}
+              liveLeaves={liveLeaves}
               positions={openPositions}
               payroll={payroll}
+              loading={!employeesReady}
               onNavigate={(tab) => { setActiveTab(tab); closeNav(); }}
+              onOpenProfile={(emp) => setSelectedProfileEmp(emp)}
             />
           </div>
         )}
@@ -1367,8 +2262,10 @@ export default function HrmsPortal() {
           <div className="hrms-tab-content">
             <TeamManagement
               employees={employees}
+              setEmployees={setEmployees}
               attendanceRegister={attendanceRegister}
               attendanceToday={attendance}
+              userRole="admin"
             />
           </div>
         )}
@@ -1412,7 +2309,17 @@ export default function HrmsPortal() {
               </div>
             )}
 
-            {/* ── Stage screens for Review / Approval / Payment ── */}
+            {/* ── Stage screens for Appraisals / Review / Approval / Payment ── */}
+            {payrollStage === 'appraisals' && (
+              <SalaryAppraisalSection
+                payroll={payroll}
+                employees={employees}
+                onApplyAppraisal={handleApplyAppraisal}
+                onBackToPayroll={() => setPayrollStage('dashboard')}
+                calculateNetPay={calculateNetPay}
+                grossEarningsOf={grossEarningsOf}
+              />
+            )}
             {payrollStage === 'review' && (
               <PayrollReviewView
                 rows={payroll}
@@ -1443,36 +2350,98 @@ export default function HrmsPortal() {
               />
             )}
 
-            {/* Basic calculation strip: Gross Salary − Deductions = Net Salary */}
-            <div className="hrms-payroll-formula">
-              <div className="hrms-formula-box box-gross">
-                <span>Gross Salary</span>
-                <strong>₹{totalGross.toLocaleString('en-IN')}</strong>
-              </div>
-              <span className="hrms-formula-op">−</span>
-              <div className="hrms-formula-box box-ded">
-                <span>Deductions</span>
-                <strong>₹{totalDeductions.toLocaleString('en-IN')}</strong>
-              </div>
-              <span className="hrms-formula-op">=</span>
-              <div className="hrms-formula-box box-net">
-                <span>Net Salary</span>
-                <strong>₹{totalNet.toLocaleString('en-IN')}</strong>
-              </div>
-            </div>
-
             {/* ── Dashboard stage: the full payroll sheet ── */}
-            {payrollStage !== 'review' && payrollStage !== 'approval' && payrollStage !== 'payment' && (
-            <div className="hrms-table-container">
-              <table className="hrms-table hrms-payroll-table">
-                <thead>
-                  <tr>
-                    <th>Emp ID</th>
-                    <th>Employee Name</th>
-                    <th>Dept</th>
-                    <th>Basic Salary</th>
-                    <th>HRA</th>
-                    <th>Allowances</th>
+            {payrollStage !== 'review' && payrollStage !== 'approval' && payrollStage !== 'payment' && payrollStage !== 'appraisals' && (
+            <>
+              {/* Dynamic Salary Appraisal Quick Bar */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 14,
+                  padding: '12px 18px',
+                  background: '#F0FDF4',
+                  border: '1.5px solid #86EFAC',
+                  borderRadius: 10,
+                  flexWrap: 'wrap',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 13.5, fontWeight: 800, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <HrmsIcon name="trendUp" size={17} style={{ color: '#16A34A' }} /> Dynamic Salary Appraisals & Increments:
+                  </span>
+                  <span
+                    style={{
+                      fontSize: 12,
+                      color: '#065F46',
+                      background: '#DCFCE7',
+                      border: '1px solid #86EFAC',
+                      padding: '2px 8px',
+                      borderRadius: 12,
+                      fontWeight: 700,
+                    }}
+                  >
+                    {payroll.filter((r) => Number(r.appraisalPercentage || 0) > 0).length} of {payroll.length} Employees Appraised
+                  </span>
+                  <span style={{ fontSize: 12, color: '#475569' }}>
+                    Set effective date & percentage hike (% hike) with live base/gross recalculation.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPayrollStage('appraisals')}
+                  className="hrms-btn-sm"
+                  style={{
+                    background: '#047857',
+                    color: '#FFFFFF',
+                    fontWeight: 700,
+                    border: 'none',
+                    padding: '7px 16px',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 12.5,
+                    boxShadow: '0 1px 4px rgba(4, 120, 87, 0.25)',
+                  }}
+                >
+                  <HrmsIcon name="trendUp" size={14} />
+                  Open Dynamic Appraisal Section & Calculator →
+                </button>
+              </div>
+
+              {/* Basic calculation strip: Gross Salary − Deductions = Net Salary */}
+              <div className="hrms-payroll-formula">
+                <div className="hrms-formula-box box-gross">
+                  <span>Gross Salary</span>
+                  <strong>₹{totalGross.toLocaleString('en-IN')}</strong>
+                </div>
+                <span className="hrms-formula-op">−</span>
+                <div className="hrms-formula-box box-ded">
+                  <span>Deductions</span>
+                  <strong>₹{totalDeductions.toLocaleString('en-IN')}</strong>
+                </div>
+                <span className="hrms-formula-op">=</span>
+                <div className="hrms-formula-box box-net">
+                  <span>Net Salary</span>
+                  <strong>₹{totalNet.toLocaleString('en-IN')}</strong>
+                </div>
+              </div>
+
+              <div className="hrms-table-container">
+                <table className="hrms-table hrms-payroll-table">
+                  <thead>
+                    <tr>
+                      <th>Emp ID</th>
+                      <th>Employee Name</th>
+                      <th>Dept</th>
+                      <th>Basic Salary</th>
+                      <th>Appraisal (% / Date)</th>
+                      <th>HRA</th>
+                      <th>Allowances</th>
                     <th>Bonuses</th>
                     <th>Incentives</th>
                     <th>Overtime</th>
@@ -1483,6 +2452,7 @@ export default function HrmsPortal() {
                     <th>Salary Advance</th>
                     <th>Tax (TDS)</th>
                     <th>Statutory (PF)</th>
+                    <th>Prof. Tax (PT)</th>
                     <th>Other Ded.</th>
                     <th>Total Ded. (₹)</th>
                     <th>Net Salary (₹)</th>
@@ -1497,6 +2467,10 @@ export default function HrmsPortal() {
                     const gross = grossEarningsOf(row);
                     const totalDed = totalDeductionsOf(row);
                     const net = calculateNetPay(row);
+                    const draftVal = salaryDrafts[row.id];
+                    const currentSalaryVal = draftVal !== undefined ? draftVal : (row.baseSalary != null ? row.baseSalary : '');
+                    const isSalaryDirty = draftVal !== undefined && String(draftVal) !== String(row.baseSalary != null ? row.baseSalary : '');
+                    const isSalarySaved = !!savedSalaryIds[row.id];
                     return (
                       <tr key={row.id}>
                         <td>
@@ -1550,9 +2524,9 @@ export default function HrmsPortal() {
                           </div>
                         </td>
                         <td><span className="hrms-dept-pill">{row.department}</span></td>
-                        {/* Earnings */}
+                        {/* Earnings: Basic Salary with Inline Save and Bidirectional Sync */}
                         <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 105 }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 125 }}>
                             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                               <span style={{ position: 'absolute', left: 7, fontSize: 11, color: '#64748B', fontWeight: 700 }}>₹</span>
                               <input
@@ -1562,24 +2536,181 @@ export default function HrmsPortal() {
                                   paddingLeft: 19,
                                   width: '100%',
                                   fontWeight: 700,
-                                  borderColor: row.baseSalary > 0 ? '#CBD5E1' : '#FCA5A5',
-                                  backgroundColor: row.baseSalary > 0 ? '#FFFFFF' : '#FFF1F2',
+                                  borderColor: isSalaryDirty ? '#2563EB' : row.baseSalary > 0 ? '#CBD5E1' : '#FCA5A5',
+                                  backgroundColor: isSalaryDirty ? '#EFF6FF' : row.baseSalary > 0 ? '#FFFFFF' : '#FFF1F2',
+                                  boxShadow: isSalaryDirty ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : 'none',
+                                  transition: 'all 0.15s ease',
                                 }}
                                 placeholder="0"
-                                value={row.baseSalary || ''}
-                                onChange={(e) => handlePayrollChange(row.id, 'baseSalary', e.target.value)}
-                                title="Dynamic Salary — Enter client-configured base salary"
+                                value={currentSalaryVal}
+                                onChange={(e) => handleSalaryDraftChange(row.id, e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    handleCommitSalary(row.id);
+                                  }
+                                }}
+                                title="Dynamic Salary — Enter base salary and click Save (or press Enter)"
                               />
                             </div>
-                            {row.notInAims && !row.baseSalary && (
+
+                            {/* Inline Save / Cancel actions when salary is modified */}
+                            {isSalaryDirty && (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCommitSalary(row.id)}
+                                  style={{
+                                    background: '#059669',
+                                    color: '#FFFFFF',
+                                    border: 'none',
+                                    borderRadius: 4,
+                                    padding: '2px 8px',
+                                    fontSize: 10,
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 3,
+                                    boxShadow: '0 1px 3px rgba(5, 150, 105, 0.3)',
+                                  }}
+                                  title="Save salary and recalculate appraisal immediately"
+                                >
+                                  ✓ Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCancelSalaryDraft(row.id)}
+                                  style={{
+                                    background: '#F1F5F9',
+                                    color: '#64748B',
+                                    border: '1px solid #CBD5E1',
+                                    borderRadius: 4,
+                                    padding: '2px 6px',
+                                    fontSize: 10,
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                  }}
+                                  title="Cancel changes"
+                                >
+                                  ✕
+                                </button>
+                                <span style={{ fontSize: 9, color: '#2563EB', fontWeight: 600 }}>
+                                  Enter ↵
+                                </span>
+                              </div>
+                            )}
+
+                            {/* Saved confirmation feedback */}
+                            {isSalarySaved && !isSalaryDirty && (
+                              <span style={{ fontSize: 9.5, color: '#059669', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                                ✓ Saved & Synced
+                              </span>
+                            )}
+
+                            {row.notInAims && !row.baseSalary && !isSalaryDirty && !isSalarySaved && (
                               <span style={{ fontSize: 9, color: '#DC2626', fontWeight: 700, lineHeight: 1 }}>
-                                ⚠️ Type to set
+                                ⚠️ Type & Save
                               </span>
                             )}
                           </div>
                         </td>
-                        <td>₹{(c.hra || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(c.allowances || 0).toLocaleString('en-IN')}</td>
+                        {/* Dynamic Appraisal Column */}
+                        <td>
+                          {Number(row.appraisalPercentage || 0) > 0 ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 125 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                <span
+                                  style={{
+                                    background: '#D1FAE5',
+                                    color: '#065F46',
+                                    border: '1px solid #6EE7B7',
+                                    padding: '2px 7px',
+                                    borderRadius: 10,
+                                    fontWeight: 800,
+                                    fontSize: 11,
+                                    lineHeight: 1.2,
+                                  }}
+                                >
+                                  📈 +{row.appraisalPercentage}%
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedAppraisalRow(row)}
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    color: '#2563EB',
+                                    cursor: 'pointer',
+                                    fontSize: 11,
+                                    padding: 0,
+                                    textDecoration: 'underline',
+                                    fontWeight: 700,
+                                  }}
+                                  title="Edit appraisal details & base salary"
+                                >
+                                  Edit
+                                </button>
+                              </div>
+                              <span style={{ fontSize: 10, color: '#475569', fontWeight: 600 }}>
+                                📅 {row.appraisalDate || 'Effective'}
+                              </span>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: 10.5, color: '#059669', fontWeight: 800 }}>
+                                  +₹{getAppraisalIncrement(row).toLocaleString('en-IN')}
+                                </span>
+                                <span style={{ fontSize: 9.5, color: '#64748B', fontWeight: 600 }}>
+                                  (Total: ₹{getRevisedBaseSalary(row).toLocaleString('en-IN')})
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAppraisalRow(row)}
+                              style={{
+                                background: '#F8FAFC',
+                                border: '1px dashed #94A3B8',
+                                color: '#475569',
+                                borderRadius: 6,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                padding: '4px 8px',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                whiteSpace: 'nowrap',
+                              }}
+                              title="Grant dynamic salary appraisal"
+                            >
+                              + Grant Hike
+                            </button>
+                          )}
+                        </td>
+                        {/* Editable HRA */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input bonus-input"
+                            value={row.customHra != null && row.customHra !== '' ? row.customHra : (c.hra != null && c.hra > 0 ? c.hra : '')}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customHra', e.target.value)}
+                            title="House Rent Allowance (HRA) — Dynamic client setting"
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
+                        {/* Editable Allowances */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input bonus-input"
+                            value={row.customAllowances != null && row.customAllowances !== '' ? row.customAllowances : (c.allowances != null && c.allowances > 0 ? c.allowances : '')}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customAllowances', e.target.value)}
+                            title="Special / Other Allowances — Dynamic client setting"
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
                         {/* Editable Bonuses */}
                         <td>
                           <input
@@ -1589,41 +2720,34 @@ export default function HrmsPortal() {
                             onChange={(e) => handlePayrollChange(row.id, 'customBonus', e.target.value)}
                           />
                         </td>
-                        {/* Editable Incentives */}
+                        {/* Read-only Incentives — AIMS-verified, HR cannot type over it */}
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <input
-                              type="number"
-                              className="hrms-cell-input bonus-input"
-                              value={row.customIncentive}
-                              onChange={(e) => handlePayrollChange(row.id, 'customIncentive', e.target.value)}
-                            />
-                            {(row.incentiveCount > 0 || (row.allAimsIncentivesList && row.allAimsIncentivesList.length > 0)) && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setSelectedIncentiveStaff(row);
-                                  setIncentiveTab(row.cycleIncentiveCount > 0 ? 'cycle' : 'all');
-                                }}
-                                style={{
-                                  background: '#E0F2FE',
-                                  border: '1px solid #BAE6FD',
-                                  color: '#0369A1',
-                                  fontSize: 10,
-                                  fontWeight: 700,
-                                  borderRadius: 4,
-                                  padding: '2px 6px',
-                                  cursor: 'pointer',
-                                  textAlign: 'left',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: 4,
-                                }}
-                                title="Click to view itemized students & dates from AIMS"
-                              >
-                                🎁 {row.cycleIncentiveCount || row.incentiveCount || 0} in AIMS (₹{(row.customIncentive || 0).toLocaleString('en-IN')}) 🔍
-                              </button>
-                            )}
+                            <strong style={{ fontSize: 13 }}>₹{(row.customIncentive || 0).toLocaleString('en-IN')}</strong>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedIncentiveStaff(row);
+                                setIncentiveTab(row.cycleIncentiveCount > 0 ? 'cycle' : 'all');
+                              }}
+                              style={{
+                                background: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#E0F2FE' : '#F1F5F9',
+                                border: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '1px solid #BAE6FD' : '1px solid #E2E8F0',
+                                color: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#0369A1' : '#64748B',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                borderRadius: 4,
+                                padding: '2px 6px',
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                              }}
+                              title="Click to view itemized students & dates from AIMS"
+                            >
+                              🎁 {row.cycleIncentiveCount || row.incentiveCount || 0} in AIMS 🔍
+                            </button>
                           </div>
                         </td>
                         <td>
@@ -1642,10 +2766,66 @@ export default function HrmsPortal() {
                             onChange={(e) => handlePayrollChange(row.id, 'lopDeduction', e.target.value)}
                           />
                         </td>
-                        <td>₹{(c.loanEmi || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(c.advanceRecovered || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(c.tax || 0).toLocaleString('en-IN')}</td>
-                        <td>₹{(c.pf || 0).toLocaleString('en-IN')}</td>
+                        {/* Editable Loans (EMI) */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input deduction-input"
+                            value={row.customLoanEmi != null && row.customLoanEmi !== '' ? row.customLoanEmi : (c.loanEmi != null && c.loanEmi > 0 ? c.loanEmi : '')}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customLoanEmi', e.target.value)}
+                            title="Loan EMI — Dynamic client setting"
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
+                        {/* Editable Salary Advance */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input deduction-input"
+                            value={row.customAdvance != null && row.customAdvance !== '' ? row.customAdvance : (c.advanceRecovered != null && c.advanceRecovered > 0 ? c.advanceRecovered : '')}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customAdvance', e.target.value)}
+                            title="Salary Advance Recovery — Dynamic client setting"
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
+                        {/* Editable Tax (TDS) */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input deduction-input"
+                            value={row.customTax != null && row.customTax !== '' ? row.customTax : ''}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customTax', e.target.value)}
+                            title="Tax (TDS) — Default ₹0. Dynamic client setting."
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
+                        {/* Editable Statutory (PF) */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input deduction-input"
+                            value={row.customPf != null && row.customPf !== '' ? row.customPf : ''}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customPf', e.target.value)}
+                            title="Provident Fund (PF) — Default ₹0. Dynamic client setting."
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
+                        {/* Editable Prof. Tax (PT) */}
+                        <td>
+                          <input
+                            type="number"
+                            className="hrms-cell-input deduction-input"
+                            value={row.customPt != null && row.customPt !== '' ? row.customPt : ''}
+                            placeholder="0"
+                            onChange={(e) => handlePayrollChange(row.id, 'customPt', e.target.value)}
+                            title="Professional Tax (PT) — Default ₹0. Dynamic client setting."
+                            style={{ minWidth: 60 }}
+                          />
+                        </td>
                         {/* Editable Other Deduction */}
                         <td>
                           <input
@@ -1653,6 +2833,7 @@ export default function HrmsPortal() {
                             className="hrms-cell-input deduction-input"
                             value={row.otherDeduction}
                             onChange={(e) => handlePayrollChange(row.id, 'otherDeduction', e.target.value)}
+                            style={{ minWidth: 60 }}
                           />
                         </td>
                         <td>₹{totalDed.toLocaleString('en-IN')}</td>
@@ -1670,10 +2851,7 @@ export default function HrmsPortal() {
                           <div className="hrms-btn-group">
                             <button
                               className="hrms-btn-sm btn-print"
-                              onClick={() => setSelectedPayslip({
-                                ...row,
-                                netPay: net,
-                              })}
+                              onClick={() => setSelectedPayslip(getPayslipPayload(row))}
                             >
                               <HrmsIcon name="fileText" size={14} /> Payslip
                             </button>
@@ -1693,14 +2871,29 @@ export default function HrmsPortal() {
                 </tbody>
               </table>
             </div>
+            </>
             )}
+          </div>
+        )}
+
+        {/* ── Expense Claims Module ── */}
+        {activeTab === 'expenses' && (
+          <div className="hrms-tab-content">
+            <ExpenseModule employees={employees} userRole="admin" />
+          </div>
+        )}
+
+        {/* ── Performance / OKRs Module ── */}
+        {activeTab === 'performance' && (
+          <div className="hrms-tab-content">
+            <PerformanceModule employees={employees} userRole="admin" />
           </div>
         )}
 
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule candidates={candidates} onStageChange={handleCandidateStageChange} />
+            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} />
           </div>
         )}
 
@@ -1735,13 +2928,27 @@ export default function HrmsPortal() {
         {/* ── Module 14: HR Helpdesk ── */}
         {activeTab === 'helpdesk' && (
           <div className="hrms-tab-content">
-            <HRHelpdesk />
+            <HRHelpdesk employees={employees} />
           </div>
         )}
 
         {/* ── Institute Asset Register ── */}
         {activeTab === 'assets' && (
           <div className="hrms-tab-content">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>Institute Asset Inventory</h3>
+                <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748B' }}>Hardware, pedagogy tools, lab setups &amp; custodian accountability</p>
+              </div>
+              <button
+                type="button"
+                className="hrms-btn-sm btn-pay"
+                onClick={() => setIsAssetModalOpen(true)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <HrmsIcon name="packageBox" size={14} /> + Register Asset
+              </button>
+            </div>
             <div className="hrms-table-container">
               <table className="hrms-table">
                 <thead>
@@ -1752,13 +2959,14 @@ export default function HrmsPortal() {
                     <th>Assigned Custodian</th>
                     <th>Value in INR (₹)</th>
                     <th>Condition</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {assets.length === 0 && (
                     <tr>
-                      <td colSpan="6" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
-                        No institute assets registered.
+                      <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px' }}>
+                        No institute assets registered. Click "+ Register Asset" above to add equipment.
                       </td>
                     </tr>
                   )}
@@ -1767,12 +2975,49 @@ export default function HrmsPortal() {
                       <td><code>{ast.id}</code></td>
                       <td><strong>{ast.name}</strong></td>
                       <td><span className="hrms-dept-pill">{ast.category}</span></td>
-                      <td>{ast.assignedTo || 'Unassigned'}</td>
+                      <td>
+                        <select
+                          className="hrms-stage-select"
+                          value={ast.assignedTo || 'Unassigned'}
+                          onChange={(e) => handleUpdateAssetCustodian(ast.id, e.target.value)}
+                          style={{ fontSize: 12, padding: '4px 8px' }}
+                        >
+                          <option value="Unassigned">Unassigned (Office Pool)</option>
+                          {employees.map(e => (
+                            <option key={e.id || e.employeeId} value={e.name}>
+                              {e.name} ({e.employeeId})
+                            </option>
+                          ))}
+                        </select>
+                      </td>
                       <td>₹{Number(ast.cost || 0).toLocaleString('en-IN')}</td>
                       <td>
                         <span className={`hrms-badge ${ast.condition?.includes('Lost') ? 'badge-danger' : 'badge-paid'}`}>
                           {ast.condition || 'Good'}
                         </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="hrms-btn-sm btn-print"
+                          onClick={() => {
+                            const prevAssets = [...assets];
+                            const newCond = ast.condition === 'Good' || ast.condition?.includes('Working') ? 'Under Maintenance' : 'Good (Working)';
+                            setAssets(prev => prev.map(a => a.id === ast.id ? { ...a, condition: newCond } : a));
+                            if (db.updateAsset) {
+                              db.updateAsset(ast.id, { condition: newCond })
+                                .then(() => toast.success('Condition Updated', `${ast.name} marked as ${newCond}`))
+                                .catch(e => {
+                                  console.warn(e);
+                                  setAssets(prevAssets);
+                                  toast.error('Update Failed', e?.message || 'Could not update asset condition');
+                                });
+                            }
+                          }}
+                          style={{ fontSize: 11 }}
+                        >
+                          Toggle Status
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -1793,39 +3038,109 @@ export default function HrmsPortal() {
             />
           </div>
         )}
+
+        {/* ── Module 17: Policy Rules & Settings ── */}
+        {activeTab === 'settings' && (
+          <div className="hrms-tab-content">
+            <HrmsSettings />
+          </div>
+        )}
       </main>
 
       {/* ── STUDENT INCENTIVES BREAKDOWN MODAL ── */}
       {selectedIncentiveStaff && (() => {
-        const cycleList = selectedIncentiveStaff.aimsIncentivesList || [];
-        const allList = selectedIncentiveStaff.allAimsIncentivesList && selectedIncentiveStaff.allAimsIncentivesList.length > 0
+        const rawCycleList = selectedIncentiveStaff.aimsIncentivesList || [];
+        const rawAllList = selectedIncentiveStaff.allAimsIncentivesList && selectedIncentiveStaff.allAimsIncentivesList.length > 0
           ? selectedIncentiveStaff.allAimsIncentivesList
-          : cycleList;
+          : rawCycleList;
+
+        // Deduplicate uniquely by student id and sort descending by date (newest first)
+        const dedupeAndSort = (arr) => {
+          const seen = new Set();
+          const unique = [];
+          for (const item of arr) {
+            const key = item.id || `${item.studentName}-${item.date}-${item.track}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              unique.push(item);
+            }
+          }
+          return unique.sort((a, b) => {
+            const da = a.date || a.rawDate || '';
+            const db = b.date || b.rawDate || '';
+            return String(db).localeCompare(String(da));
+          });
+        };
+
+        const cycleList = dedupeAndSort(rawCycleList);
+        const allList = dedupeAndSort(rawAllList);
         const activeList = incentiveTab === 'cycle' && cycleList.length > 0 ? cycleList : allList;
         const activeTotal = activeList.reduce((sum, i) => sum + (i.amount || 0), 0);
+        const cycleTotal = cycleList.reduce((sum, i) => sum + (i.amount || 0), 0);
+
+        // Real AIMS Lifetime Metrics
+        const lifetimeTotal = allList.reduce((sum, i) => sum + (i.amount || 0), 0);
+        const regularCount = allList.filter(i => !i.track?.includes('Fast')).length;
+        const fastTrackCount = allList.filter(i => i.track?.includes('Fast')).length;
+        const reviewCount = allList.filter(i => (i.reviewBonus || 0) > 0 || i.googleReviewDone).length;
 
         return (
           <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
-            <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '750px', maxHeight: '90vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', padding: '16px 20px' }}>
+            <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '820px', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', borderRadius: 14 }}>
+              {/* Header */}
+              <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', padding: '16px 24px', background: '#FFFFFF' }}>
                 <div>
-                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800 }}>Student Incentives Breakdown (Live AIMS)</h3>
-                  <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
-                    {selectedIncentiveStaff.name} ({selectedIncentiveStaff.department}) • Cycle: {selectedIncentiveStaff.cycleStartDate || 'Month Start'} to {selectedIncentiveStaff.cycleEndDate || 'Month End'}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0F172A' }}>AIMS Live Counselor Incentives</h3>
+                    <span style={{ fontSize: 10, fontWeight: 800, background: '#DCFCE7', color: '#15803D', padding: '2px 8px', borderRadius: 99, border: '1px solid #BBF7D0' }}>
+                      🟢 Live AIMS Synchronized
+                    </span>
+                  </div>
+                  <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748B' }}>
+                    <strong>{selectedIncentiveStaff.name}</strong> ({selectedIncentiveStaff.department || 'Counseling'}) • Cycle: {selectedIncentiveStaff.cycleStartDate || 'Cycle Start'} to {selectedIncentiveStaff.cycleEndDate || 'Cycle End'}
                   </p>
                 </div>
-                <button className="hrms-close-btn" onClick={() => setSelectedIncentiveStaff(null)}>✕</button>
+                <button className="hrms-close-btn" onClick={() => setSelectedIncentiveStaff(null)} style={{ fontSize: 18, cursor: 'pointer', border: 'none', background: 'transparent' }}>✕</button>
+              </div>
+
+              {/* AIMS Lifetime Metric Bar (Exact 1:1 match with AIMS Counselor Card) */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, padding: '14px 24px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Regular</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#1E293B', marginTop: 2 }}>{regularCount}</div>
+                  <span style={{ fontSize: 9.5, color: '#94A3B8' }}>₹200 / student</span>
+                </div>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Fast Track</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#B45309', marginTop: 2 }}>{fastTrackCount}</div>
+                  <span style={{ fontSize: 9.5, color: '#94A3B8' }}>₹500 / student</span>
+                </div>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Reviews</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#0369A1', marginTop: 2 }}>{reviewCount}</div>
+                  <span style={{ fontSize: 9.5, color: '#94A3B8' }}>₹25 / review</span>
+                </div>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>This Cycle</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>₹{cycleTotal.toLocaleString('en-IN')}</div>
+                  <span style={{ fontSize: 9.5, color: '#60A5FA' }}>{cycleList.length} students</span>
+                </div>
+                <div style={{ background: '#ECFDF5', padding: '10px 12px', borderRadius: 8, border: '1px solid #A7F3D0', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#047857', textTransform: 'uppercase' }}>Total Earned</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#065F46', marginTop: 2 }}>₹{lifetimeTotal.toLocaleString('en-IN')}</div>
+                  <span style={{ fontSize: 9.5, color: '#059669' }}>{allList.length} lifetime</span>
+                </div>
               </div>
 
               {/* Filter Tabs */}
-              <div style={{ display: 'flex', gap: 8, padding: '12px 20px 0', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC' }}>
+              <div style={{ display: 'flex', gap: 8, padding: '10px 24px 0', borderBottom: '1px solid #E2E8F0', background: '#FFFFFF' }}>
                 <button
                   type="button"
                   onClick={() => setIncentiveTab('cycle')}
                   style={{
                     padding: '8px 16px',
                     border: 'none',
-                    borderBottom: incentiveTab === 'cycle' ? '2px solid #2563EB' : '2px solid transparent',
+                    borderBottom: incentiveTab === 'cycle' ? '2.5px solid #2563EB' : '2.5px solid transparent',
                     background: 'transparent',
                     fontWeight: 700,
                     fontSize: 13,
@@ -1833,7 +3148,7 @@ export default function HrmsPortal() {
                     cursor: 'pointer',
                   }}
                 >
-                  📅 This Cycle Window ({cycleList.length})
+                  📅 This Cycle Window ({cycleList.length} Students • ₹{cycleTotal.toLocaleString('en-IN')})
                 </button>
                 <button
                   type="button"
@@ -1841,7 +3156,7 @@ export default function HrmsPortal() {
                   style={{
                     padding: '8px 16px',
                     border: 'none',
-                    borderBottom: incentiveTab === 'all' ? '2px solid #2563EB' : '2px solid transparent',
+                    borderBottom: incentiveTab === 'all' ? '2.5px solid #2563EB' : '2.5px solid transparent',
                     background: 'transparent',
                     fontWeight: 700,
                     fontSize: 13,
@@ -1849,29 +3164,25 @@ export default function HrmsPortal() {
                     cursor: 'pointer',
                   }}
                 >
-                  🎓 All Enrollments ({allList.length})
+                  🎓 All Enrollments ({allList.length} Students • ₹{lifetimeTotal.toLocaleString('en-IN')})
                 </button>
               </div>
 
-              <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', background: '#F1F5F9', padding: '12px 16px', borderRadius: 8, marginBottom: 16 }}>
-                  <div>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-                      {incentiveTab === 'cycle' ? 'Cycle Students' : 'Total Students'}
-                    </span>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: '#0F172A' }}>{activeList.length}</div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-                      {incentiveTab === 'cycle' ? 'Cycle Incentives' : 'Total Earned Incentives'}
-                    </span>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: '#059669' }}>₹{activeTotal.toLocaleString('en-IN')}</div>
-                  </div>
+              {/* Student Table Sorted Newest First */}
+              <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+                    Showing {activeList.length} enrolled student{activeList.length === 1 ? '' : 's'} (Sorted: Newest First)
+                  </span>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                    Selected Tab Subtotal: <span style={{ color: '#059669' }}>₹{activeTotal.toLocaleString('en-IN')}</span>
+                  </span>
                 </div>
 
                 <table className="hrms-table" style={{ width: '100%', fontSize: 12 }}>
                   <thead>
-                    <tr>
+                    <tr style={{ background: '#F8FAFC' }}>
+                      <th style={{ width: 40, textAlign: 'center' }}>#</th>
                       <th style={{ textAlign: 'left' }}>Student Name</th>
                       <th style={{ textAlign: 'left' }}>Course & Track</th>
                       <th style={{ textAlign: 'center' }}>Date Enrolled</th>
@@ -1880,35 +3191,65 @@ export default function HrmsPortal() {
                   </thead>
                   <tbody>
                     {activeList.length > 0 ? (
-                      activeList.map((st, idx) => (
-                        <tr key={st.id || idx}>
-                          <td>
-                            <strong>{st.studentName || 'Student'}</strong>
-                          </td>
-                          <td>
-                            <span style={{
-                              padding: '2px 6px',
-                              borderRadius: 4,
-                              fontSize: 10,
-                              fontWeight: 700,
-                              background: st.track?.includes('Fast') ? '#FEF3C7' : '#EFF6FF',
-                              color: st.track?.includes('Fast') ? '#B45309' : '#1D4ED8',
-                            }}>
-                              {st.course} • {st.track}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'center', color: '#64748B' }}>
-                            {st.date || '—'}
-                          </td>
-                          <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>
-                            +₹{st.amount || (st.track?.includes('Fast') ? 500 : 200)}
-                            {st.reviewBonus > 0 && <small style={{ display: 'block', fontSize: 9, color: '#D97706' }}>+₹25 Review</small>}
-                          </td>
-                        </tr>
-                      ))
+                      activeList.map((st, idx) => {
+                        const initial = (st.studentName || 'S').trim().charAt(0).toUpperCase();
+                        const isFast = st.track?.includes('Fast');
+                        return (
+                          <tr key={st.id || idx}>
+                            <td style={{ textAlign: 'center', color: '#94A3B8', fontSize: 11 }}>{idx + 1}</td>
+                            <td>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <div style={{
+                                  width: 28,
+                                  height: 28,
+                                  borderRadius: '50%',
+                                  background: isFast ? '#FEF3C7' : '#EFF6FF',
+                                  color: isFast ? '#B45309' : '#1D4ED8',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontWeight: 800,
+                                  fontSize: 12,
+                                  flexShrink: 0,
+                                }}>
+                                  {initial}
+                                </div>
+                                <div>
+                                  <strong style={{ color: '#0F172A', display: 'block' }}>{st.studentName || 'Student'}</strong>
+                                  {st.googleReviewDone && (
+                                    <span style={{ fontSize: 9.5, color: '#D97706', fontWeight: 600 }}>⭐ Google Review</span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <span style={{
+                                padding: '3px 8px',
+                                borderRadius: 4,
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                background: isFast ? '#FEF3C7' : '#EFF6FF',
+                                color: isFast ? '#B45309' : '#1D4ED8',
+                                border: isFast ? '1px solid #FDE68A' : '1px solid #BFDBFE',
+                              }}>
+                                {st.course} • {st.track}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center', color: '#475569', fontWeight: 600 }}>
+                              {st.date || '—'}
+                            </td>
+                            <td style={{ textAlign: 'right', fontWeight: 800, color: '#059669', fontSize: 13 }}>
+                              +₹{(st.amount || (isFast ? 500 : 200)).toLocaleString('en-IN')}
+                              {st.reviewBonus > 0 && (
+                                <small style={{ display: 'block', fontSize: 9.5, color: '#D97706', fontWeight: 600 }}>+₹25 Review</small>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
                     ) : (
                       <tr>
-                        <td colSpan={4} style={{ textAlign: 'center', color: '#94A3B8', padding: '24px 0' }}>
+                        <td colSpan={5} style={{ textAlign: 'center', color: '#94A3B8', padding: '32px 0' }}>
                           No student enrollments found for this view.
                         </td>
                       </tr>
@@ -1917,20 +3258,33 @@ export default function HrmsPortal() {
                 </table>
               </div>
 
-              <div style={{ padding: '12px 20px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>
-                <button
-                  type="button"
-                  className="hrms-btn-sm"
-                  style={{ background: '#059669', color: '#FFFFFF', fontWeight: 700, border: 'none', padding: '6px 14px', borderRadius: 4, cursor: 'pointer' }}
-                  onClick={() => {
-                    handlePayrollChange(selectedIncentiveStaff.id, 'customIncentive', activeTotal);
-                    setSelectedIncentiveStaff(null);
-                  }}
-                  title="Apply calculated total to employee payroll record"
-                >
-                  ✓ Apply ₹{activeTotal.toLocaleString('en-IN')} to Payroll
-                </button>
-                <button className="hrms-btn-sm" onClick={() => setSelectedIncentiveStaff(null)}>Close</button>
+              {/* Modal Footer */}
+              <div style={{ padding: '14px 24px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>
+                <div style={{ fontSize: 12, color: '#64748B' }}>
+                  Payroll applying: <strong>₹{cycleTotal.toLocaleString('en-IN')}</strong> (Cycle window) • Lifetime total: <strong>₹{lifetimeTotal.toLocaleString('en-IN')}</strong>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="hrms-btn-sm"
+                    style={{ background: '#2563EB', color: '#FFFFFF', fontWeight: 700, border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+                    onClick={() => {
+                      handlePayrollChange(selectedIncentiveStaff.id, 'customIncentive', cycleTotal);
+                      toast.success('Incentives Applied', `Applied ₹${cycleTotal.toLocaleString('en-IN')} cycle incentive to ${selectedIncentiveStaff.name}`);
+                      setSelectedIncentiveStaff(null);
+                    }}
+                  >
+                    Apply Cycle (₹{cycleTotal.toLocaleString('en-IN')}) to Payroll
+                  </button>
+                  <button
+                    type="button"
+                    className="hrms-btn-sm"
+                    style={{ background: '#E2E8F0', color: '#334155', fontWeight: 700, border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+                    onClick={() => setSelectedIncentiveStaff(null)}
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1943,6 +3297,204 @@ export default function HrmsPortal() {
           payslipData={selectedPayslip}
           onClose={() => setSelectedPayslip(null)}
         />
+      )}
+
+      {/* ── DYNAMIC APPRAISAL MODAL ── */}
+      {selectedAppraisalRow && (
+        <AppraisalModal
+          row={selectedAppraisalRow}
+          onClose={() => setSelectedAppraisalRow(null)}
+          onApplyAppraisal={handleApplyAppraisal}
+        />
+      )}
+
+      {/* ── ASSET REGISTRATION MODAL ── */}
+      {isAssetModalOpen && (
+        <div className="hrms-modal-overlay" onClick={() => setIsAssetModalOpen(false)}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '540px', padding: '24px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700 }}>Register Institute Asset</h3>
+              <button
+                type="button"
+                onClick={() => setIsAssetModalOpen(false)}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '18px', color: '#64748b' }}
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleCreateAsset}>
+              <div style={{ marginBottom: '14px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                  Asset / Equipment Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Dell Latitude 5430 or Audio Pod Microphone"
+                  value={newAssetForm.name}
+                  onChange={(e) => setNewAssetForm({ ...newAssetForm, name: e.target.value })}
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    Category
+                  </label>
+                  <select
+                    value={newAssetForm.category}
+                    onChange={(e) => setNewAssetForm({ ...newAssetForm, category: e.target.value })}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                  >
+                    <option value="Hardware">Hardware / Laptops</option>
+                    <option value="Peripherals">Peripherals / A/V</option>
+                    <option value="Facilities">Facilities / Campus</option>
+                    <option value="Pedagogy">Pedagogy / Books</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    Value (₹ INR)
+                  </label>
+                  <input
+                    type="number"
+                    placeholder="e.g. 45000"
+                    value={newAssetForm.cost}
+                    onChange={(e) => setNewAssetForm({ ...newAssetForm, cost: e.target.value })}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    Assigned Custodian
+                  </label>
+                  <select
+                    value={newAssetForm.assignedTo}
+                    onChange={(e) => setNewAssetForm({ ...newAssetForm, assignedTo: e.target.value })}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                  >
+                    <option value="">Unassigned (Office Pool)</option>
+                    {employees.map(e => (
+                      <option key={e.id || e.employeeId} value={e.name}>
+                        {e.name} ({e.employeeId})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                    Initial Condition
+                  </label>
+                  <select
+                    value={newAssetForm.condition}
+                    onChange={(e) => setNewAssetForm({ ...newAssetForm, condition: e.target.value })}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                  >
+                    <option value="Good (Working)">Good (Working)</option>
+                    <option value="Brand New">Brand New</option>
+                    <option value="Under Maintenance">Under Maintenance</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="hrms-btn-sm"
+                  onClick={() => setIsAssetModalOpen(false)}
+                  style={{ padding: '8px 16px' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="hrms-btn-sm btn-pay"
+                  disabled={isSubmittingAsset}
+                  style={{ padding: '8px 20px', fontWeight: 700, opacity: isSubmittingAsset ? 0.7 : 1, cursor: isSubmittingAsset ? 'not-allowed' : 'pointer' }}
+                >
+                  {isSubmittingAsset ? 'Saving...' : 'Save Asset'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Direct Employee Profile Modal (from Dashboard / Manage) ── */}
+      {selectedProfileEmp && (
+        <EmployeeProfile
+          employee={selectedProfileEmp}
+          onClose={() => setSelectedProfileEmp(null)}
+          onStageChange={(id, updates) => {
+            handleLifecycleChange(id, updates);
+            setSelectedProfileEmp(prev => prev ? { ...prev, ...updates } : null);
+          }}
+          onUpdateEmployee={(updated) => {
+            setEmployees(prev => {
+              const next = prev.map(e => (e.id === updated.id || e.employeeId === updated.employeeId) ? updated : e);
+              try {
+                const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+                const existing = raw ? JSON.parse(raw) : {};
+                existing[updated.id || updated.employeeId] = { ...(existing[updated.id || updated.employeeId] || {}), ...updated };
+                sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+              } catch (_) {}
+              return next;
+            });
+            setSelectedProfileEmp(null);
+            if (typeof db.updateEmployee === 'function') {
+              db.updateEmployee(updated.id || updated.employeeId, updated)
+                .then(() => toast.success('Profile Saved', `${updated.name} updated successfully`))
+                .catch(err => toast.error('Save Failed', err?.message));
+            }
+          }}
+        />
+      )}
+
+      {/* ── Emergency Biometric Fallback Confirmation Safeguard Modal ── */}
+      {showEmergencyConfirmModal && (
+        <div className="hrms-emergency-modal-overlay" onClick={() => setShowEmergencyConfirmModal(false)}>
+          <div className="hrms-emergency-modal-card" onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 16 }}>
+              <div style={{ width: 44, height: 44, borderRadius: '50%', background: settings.allowManualWebPunch ? '#fee2e2' : '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 22, flexShrink: 0 }}>
+                {settings.allowManualWebPunch ? '🛡️' : '⚠️'}
+              </div>
+              <div>
+                <h3 className="hrms-emergency-modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                  {settings.allowManualWebPunch ? 'Revert to Strict Hardware Attendance?' : 'Enable Emergency Web Clock-in Override?'}
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                  Institute Biometric Access Control Safeguard
+                </p>
+              </div>
+            </div>
+
+            <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.5, margin: '0 0 20px' }}>
+              {settings.allowManualWebPunch
+                ? 'Switching back to Normal Hardware Attendance will enforce strict biometric machine scanning on the Hikvision terminal. Manual web clock-in/out buttons will be disabled for all faculty & staff.'
+                : 'Enabling Emergency Web Mode allows faculty and counselors to clock in/out using browser buttons. Use this only during biometric machine outages, power failures, or LAN interruptions.'}
+            </p>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="hrms-btn-sm"
+                onClick={() => setShowEmergencyConfirmModal(false)}
+                style={{ padding: '8px 16px' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={`hrms-btn-sm ${settings.allowManualWebPunch ? 'btn-primary' : 'btn-danger'}`}
+                onClick={handleConfirmToggleEmergencyPunch}
+                style={{ padding: '8px 18px', fontWeight: 700 }}
+              >
+                {settings.allowManualWebPunch ? 'Confirm Hardware Mode' : 'Activate Emergency Override'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

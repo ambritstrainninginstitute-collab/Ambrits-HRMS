@@ -7,6 +7,7 @@ import AttendanceService, { computeWorkBreak, buildTimeline, fmtMins, getTodayKe
 import SettingsService from '../../services/settingsService';
 import { COLLECTIONS } from '../../config/constants';
 import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
+import { pushMonthlyAttendanceToAms } from '../../modules/hrms/services/AmsAttendancePushService';
 import EditAttendanceTimeModal from '../../components/admin/EditAttendanceTimeModal';
 import './ReportsScreen.css';
 
@@ -18,24 +19,19 @@ import './ReportsScreen.css';
  * @returns {{ start: Date, end: Date }}
  */
 function getSalaryCycle(salaryDay, refDate = new Date()) {
-  const day = salaryDay || 10; // Default to 10th
-  const ref = refDate;
-  
-  // Start date: day of previous month
-  const start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
-  // End date: day - 1 of current month
-  const end = new Date(ref.getFullYear(), ref.getMonth(), day - 1);
-  end.setHours(23, 59, 59, 999);
-  
+  const cutoff = Number(salaryDay) || 10; // Default to 10th
+  // 11th of previous month to 10th of current month
+  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
+  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
   return { start, end };
 }
 
 export default function ReportsScreen() {
   const { user, profile } = useAuth();
-  const isAdmin = profile?.role === 'admin' || user?.email === 'ambritstrainninginstitute@gmail.com';
+  const isAdmin = profile?.role === 'admin' || user?.email === 'ambritstraininghub@gmail.com' || user?.email === 'ambritstrainninginstitute@gmail.com';
 
   const [dateRangeType, setDateRangeType] = useState('this_week'); // 'today', 'this_week', 'this_month', 'salary_cycle', 'custom'
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState('all'); // 'all' | employeeId
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState(isAdmin ? 'all' : (profile?.employeeId || profile?.id || 'self'));
 
   const [startDate, setStartDate] = useState(startOfWeek(new Date(), { weekStartsOn: 1 }));
   const [endDate, setEndDate] = useState(endOfWeek(new Date(), { weekStartsOn: 1 }));
@@ -191,10 +187,11 @@ export default function ReportsScreen() {
 
   // Available employee list
   const employeeSourceList = useMemo(() => {
+    if (!isAdmin && profile) return [profile];
     const list = Object.values(employees);
     if (list.length > 0) return list;
     return profile ? [profile] : [];
-  }, [employees, profile]);
+  }, [employees, profile, isAdmin]);
 
   // Unique active employees for selection
   const uniqueEmployeeList = useMemo(() => {
@@ -484,6 +481,32 @@ export default function ReportsScreen() {
   }, [employeeStats, activeFilter, searchQuery, selectedDept, isAdmin, profile, user, dateRangeType, selectedEmployeeId]);
 
 
+  // ── Sync to AMS (ambrits-training-hub) cross-project ──
+  const [syncingAms, setSyncingAms] = useState(false);
+
+  const handleSyncToAms = async () => {
+    if (uniqueEmployeeList.length === 0) {
+      alert('No employees available to sync.');
+      return;
+    }
+    const targetDate = startDate || new Date();
+    const year = targetDate.getFullYear();
+    const month = targetDate.getMonth() + 1;
+    const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+
+    if (!window.confirm(`Sync attendance records for ${uniqueEmployeeList.length} staff to AMS for month ${monthKey}?`)) return;
+
+    setSyncingAms(true);
+    try {
+      const res = await pushMonthlyAttendanceToAms(uniqueEmployeeList, year, month);
+      alert(`AMS Sync Complete for ${monthKey}!\nSynced: ${res.synced}\nSkipped: ${res.skipped}\nErrors: ${res.errors.length}`);
+    } catch (err) {
+      alert('AMS Sync failed: ' + (err?.message || err));
+    } finally {
+      setSyncingAms(false);
+    }
+  };
+
   // Execute Export to Styled Multi-Tab Executive Excel (.xlsx)
   const handleRunExport = async () => {
     setExporting(true);
@@ -508,21 +531,42 @@ export default function ReportsScreen() {
       {/* ── Top Bar ── */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '16px 20px', background: '#fff', borderBottom: '1px solid #E2E8F0' }}>
         <h1 style={{ fontSize: 22, fontWeight: 800, color: '#0F172A', margin: 0 }}>Analytics Dashboard</h1>
-        <button
-          onClick={handleRunExport}
-          disabled={exporting}
-          data-testid="export-excel-btn"
-          style={{
-            display: 'flex', alignItems: 'center', gap: 6,
-            background: '#EFF6FF', color: '#004AAD', border: 'none',
-            borderRadius: 20, padding: '8px 16px', fontSize: 14, fontWeight: 700,
-            cursor: 'pointer', opacity: exporting ? 0.7 : 1
-          }}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
-          </svg>
-          {exporting ? 'Exporting...' : 'Export .xlsx'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {isAdmin && (
+            <button
+              onClick={handleSyncToAms}
+              disabled={syncingAms}
+              title="Push monthly attendance summaries to AMS (ambrits-training-hub) cross-project"
+              style={{
+                display: 'flex', alignItems: 'center', gap: 6,
+                background: syncingAms ? '#FEF3C7' : '#ECFDF5',
+                color: syncingAms ? '#92400E' : '#065F46',
+                border: '1px solid ' + (syncingAms ? '#FDE68A' : '#A7F3D0'),
+                borderRadius: 20, padding: '8px 16px', fontSize: 13, fontWeight: 700,
+                cursor: syncingAms ? 'wait' : 'pointer', opacity: syncingAms ? 0.7 : 1
+              }}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+              </svg>
+              {syncingAms ? 'Syncing to AMS...' : 'Sync to AMS'}
+            </button>
+          )}
+          <button
+            onClick={handleRunExport}
+            disabled={exporting}
+            data-testid="export-excel-btn"
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              background: '#EFF6FF', color: '#004AAD', border: 'none',
+              borderRadius: 20, padding: '8px 16px', fontSize: 14, fontWeight: 700,
+              cursor: 'pointer', opacity: exporting ? 0.7 : 1
+            }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/>
+            </svg>
+            {exporting ? 'Exporting...' : 'Export .xlsx'}
+          </button>
+        </div>
       </div>
 
       <div style={{ padding: '16px' }}>
@@ -556,7 +600,7 @@ export default function ReportsScreen() {
             <div style={{ marginTop: 8, paddingTop: 10, borderTop: '1px dashed #CBD5E1', marginBottom: 8 }}>
               <div style={{ fontSize: 11, fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: 8, letterSpacing: 0.5, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span>Select Employee for Salary Cycle:</span>
-                {selectedEmployeeId !== 'all' && (
+                {isAdmin && selectedEmployeeId !== 'all' && (
                   <span 
                     style={{ color: '#004AAD', fontSize: 11, fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }} 
                     onClick={() => handleEmployeeCycleSelect('all')}
@@ -566,18 +610,20 @@ export default function ReportsScreen() {
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 6 }}>
-                <button
-                  onClick={() => handleEmployeeCycleSelect('all')}
-                  style={{
-                    padding: '6px 12px', borderRadius: 16, fontSize: 12, fontWeight: 700,
-                    border: selectedEmployeeId === 'all' ? '2px solid #004AAD' : '1px solid #E2E8F0',
-                    background: selectedEmployeeId === 'all' ? '#004AAD' : '#F8FAFC',
-                    color: selectedEmployeeId === 'all' ? '#fff' : '#334155',
-                    boxShadow: selectedEmployeeId === 'all' ? '0 2px 6px rgba(0,74,173,0.25)' : 'none',
-                    cursor: 'pointer', whiteSpace: 'nowrap'
-                  }}>
-                  👥 All Employees
-                </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => handleEmployeeCycleSelect('all')}
+                    style={{
+                      padding: '6px 12px', borderRadius: 16, fontSize: 12, fontWeight: 700,
+                      border: selectedEmployeeId === 'all' ? '2px solid #004AAD' : '1px solid #E2E8F0',
+                      background: selectedEmployeeId === 'all' ? '#004AAD' : '#F8FAFC',
+                      color: selectedEmployeeId === 'all' ? '#fff' : '#334155',
+                      boxShadow: selectedEmployeeId === 'all' ? '0 2px 6px rgba(0,74,173,0.25)' : 'none',
+                      cursor: 'pointer', whiteSpace: 'nowrap'
+                    }}>
+                    👥 All Employees
+                  </button>
+                )}
                 {uniqueEmployeeList.map(emp => {
                   const isSel = selectedEmployeeId === emp.id || selectedEmployeeId === emp.uid || selectedEmployeeId === emp.employeeId;
                   const sDay = emp.workSchedule?.salaryDay || 10;
@@ -1016,7 +1062,7 @@ export default function ReportsScreen() {
                               {cOut ? format(cOut, 'hh:mm a') : (cIn ? 'Still In' : '—')}
                             </div>
                             <div style={{ textAlign: 'center' }}>
-                              {rec ? (
+                              {rec && isAdmin ? (
                                 <button
                                   onClick={() => setEditingRecordInfo({ record: { ...rec, employeeName: st.emp.name }, dateKey: dk })}
                                   style={{

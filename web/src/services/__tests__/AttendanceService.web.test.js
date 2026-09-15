@@ -1,24 +1,25 @@
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import AttendanceService from '../AttendanceService';
 import { getTodayKey } from '../AttendanceService';
 
-jest.mock('../../config/firebase', () => ({
+vi.mock('../../config/firebase', () => ({
   firestore: 'MOCK_FIRESTORE',
 }));
 
-const mockUpdateDoc = jest.fn();
-const mockDoc = jest.fn((db, ...paths) => ({ path: paths.join('/') }));
-const mockGetDocs = jest.fn();
-const mockGetDoc = jest.fn();
-const mockOnSnapshot = jest.fn();
-const mockQuery = jest.fn((qRef, ...clauses) => ({ qRef, clauses }));
-const mockCollection = jest.fn((db, ...paths) => ({ path: paths.join('/') }));
-const mockCollectionGroup = jest.fn((db, name) => ({ groupName: name }));
-const mockWhere = jest.fn((field, op, val) => ({ field, op, val }));
-const mockOrderBy = jest.fn((field, dir) => ({ field, dir }));
-const mockLimit = jest.fn((count) => ({ limit: count }));
-const mockServerTimestamp = jest.fn(() => 'MOCK_SERVER_TIMESTAMP');
+const mockUpdateDoc = vi.fn();
+const mockDoc = vi.fn((db, ...paths) => ({ path: paths.join('/') }));
+const mockGetDocs = vi.fn();
+const mockGetDoc = vi.fn();
+const mockOnSnapshot = vi.fn();
+const mockQuery = vi.fn((qRef, ...clauses) => ({ qRef, clauses }));
+const mockCollection = vi.fn((db, ...paths) => ({ path: paths.join('/') }));
+const mockCollectionGroup = vi.fn((db, name) => ({ groupName: name }));
+const mockWhere = vi.fn((field, op, val) => ({ field, op, val }));
+const mockOrderBy = vi.fn((field, dir) => ({ field, dir }));
+const mockLimit = vi.fn((count) => ({ limit: count }));
+const mockServerTimestamp = vi.fn(() => 'MOCK_SERVER_TIMESTAMP');
 
-jest.mock('firebase/firestore', () => ({
+vi.mock('firebase/firestore', () => ({
   updateDoc: (...args) => mockUpdateDoc(...args),
   doc: (...args) => mockDoc(...args),
   getDocs: (...args) => mockGetDocs(...args),
@@ -33,7 +34,7 @@ jest.mock('firebase/firestore', () => ({
   serverTimestamp: (...args) => mockServerTimestamp(...args),
 }));
 
-jest.mock('../../config/constants', () => ({
+vi.mock('../../config/constants', () => ({
   COLLECTIONS: {
     ATTENDANCE: 'attendance',
   },
@@ -49,7 +50,13 @@ jest.mock('../../config/constants', () => ({
 
 describe('Web AttendanceService Path Mismatches', () => {
   beforeEach(() => {
-    jest.clearAllMocks();
+    vi.clearAllMocks();
+    // AttendanceService is a singleton with an internal record cache; without
+    // resetting it, a cached date from an earlier test short-circuits the
+    // Firestore call the next test is asserting on.
+    AttendanceService._dateRecordsCache?.clear();
+    AttendanceService._todayRecordsCache = {};
+    try { localStorage.clear(); } catch (_) {}
   });
 
   describe('checkOut', () => {
@@ -60,7 +67,7 @@ describe('Web AttendanceService Path Mismatches', () => {
         checkInTimeMs: Date.now() - 3600000,
       };
       
-      jest.spyOn(AttendanceService, 'getTodayRecord').mockResolvedValue(mockRecord);
+      vi.spyOn(AttendanceService, 'getTodayRecord').mockResolvedValue(mockRecord);
       mockUpdateDoc.mockResolvedValue(true);
 
       await AttendanceService.checkOut('user123');
@@ -124,7 +131,9 @@ describe('Web AttendanceService Path Mismatches', () => {
 
       expect(mockCollectionGroup).toHaveBeenCalledWith('MOCK_FIRESTORE', 'records');
       expect(mockWhere).toHaveBeenCalledWith('employeeId', '==', 'user123');
-      expect(mockOrderBy).toHaveBeenCalledWith('checkInTime', 'desc');
+      // No orderBy: a collectionGroup query combining where + orderBy would
+      // require a composite index, so results are ordered by the caller.
+      expect(mockOrderBy).not.toHaveBeenCalled();
       expect(mockLimit).toHaveBeenCalledWith(5);
       expect(history).toHaveLength(1);
     });
@@ -137,7 +146,7 @@ describe('Web AttendanceService Path Mismatches', () => {
         return () => {};
       });
 
-      AttendanceService.subscribeToDate('2026-06-21', jest.fn());
+      AttendanceService.subscribeToDate('2026-06-21', vi.fn());
 
       expect(mockCollection).toHaveBeenCalledWith(
         'MOCK_FIRESTORE',

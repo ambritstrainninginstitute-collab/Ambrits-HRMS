@@ -1,8 +1,10 @@
 import React from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import HrmsAdminPortal from './HrmsAdminPortal';
 import HrmsEmployeePortal from './HrmsEmployeePortal';
+import { HrmsConfigProvider } from './config/HrmsConfig';
+import { EmployeeProvider } from './context/EmployeeContext';
 
 class HrmsErrorBoundary extends React.Component {
   constructor(props) {
@@ -40,30 +42,69 @@ class HrmsErrorBoundary extends React.Component {
 
 /**
  * HrmsPortal — Gateway router for Ambrits HRMS.
- * Cleanly isolates Admin Management (/hrms/admin) from Employee Self-Service (/hrms/portal).
+ * SECURITY: Requires authenticated user. Unauthenticated → /login redirect.
+ * Admin check: profile.role === 'admin' OR known admin emails. Never !user.
  */
 export default function HrmsPortal() {
   const location = useLocation();
-  const { user, profile } = useAuth();
+  const { user, profile, loading } = useAuth();
 
+  // ── Auth Gate: Block unauthenticated access to entire /hrms/* ──
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#F6F5F1' }}>
+        <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
+
+  // ── FIXED: Removed `!user` — only authenticated admin emails/roles get admin ──
   const isAdmin =
     profile?.role === 'admin' ||
-    user?.email === 'ambritstraininghub@gmail.com' ||
-    user?.email === 'ambritstrainninginstitute@gmail.com';
+    user.email === 'ambritstraininghub@gmail.com' ||
+    user.email === 'ambritstrainninginstitute@gmail.com';
 
   const path = location.pathname.toLowerCase();
 
-  let content;
-  // Explicit route matches
-  if (path.startsWith('/hrms/portal')) {
-    content = <HrmsEmployeePortal />;
-  } else if (path.startsWith('/hrms/admin')) {
-    content = isAdmin ? <HrmsAdminPortal /> : <HrmsEmployeePortal />;
-  } else if (isAdmin) {
-    content = <HrmsAdminPortal />;
-  } else {
-    content = <HrmsEmployeePortal />;
+  const isEmpPortal =
+    path.startsWith('/hrms/portal') ||
+    path.startsWith('/hrms/ess') ||
+    path === '/hrms/employee' ||
+    path.startsWith('/hrms/employee/');
+
+  // ── HARD SECURITY GATE: Non-admins can NEVER view Admin Portal ──
+  if (!isAdmin) {
+    if (!isEmpPortal) {
+      return <Navigate to="/hrms/portal/ess" replace />;
+    }
+    return (
+      <HrmsErrorBoundary>
+        <EmployeeProvider>
+          <HrmsConfigProvider>
+            <HrmsEmployeePortal />
+          </HrmsConfigProvider>
+        </EmployeeProvider>
+      </HrmsErrorBoundary>
+    );
   }
 
-  return <HrmsErrorBoundary>{content}</HrmsErrorBoundary>;
+  // Admin routing
+  let content;
+  if (isEmpPortal) {
+    content = <HrmsEmployeePortal />;
+  } else {
+    content = <HrmsAdminPortal />;
+  }
+
+  return (
+    <HrmsErrorBoundary>
+      <EmployeeProvider>
+        <HrmsConfigProvider>{content}</HrmsConfigProvider>
+      </EmployeeProvider>
+    </HrmsErrorBoundary>
+  );
 }

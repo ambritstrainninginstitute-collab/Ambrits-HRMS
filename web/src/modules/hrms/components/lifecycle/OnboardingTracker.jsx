@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import {
   initialNewHires,
   ONBOARDING_STEPS,
@@ -42,17 +44,22 @@ const stepDone = (hire, key) => {
  * Training sub-tabs, contact strip and notes.
  */
 export default function OnboardingTracker() {
-  const [hires, setHires] = useState(initialNewHires);
+  const [hires, setHires] = useState([]);
   const [view, setView] = useState('dashboard'); // dashboard | hires
   const [expandedId, setExpandedId] = useState(null);
   const [tab, setTab] = useState('checklist'); // checklist | documents | it | training
 
+  useEffect(() => {
+    const unsubscribe = db.subscribeToOnboardingHires((data) => setHires(data || []));
+    return () => unsubscribe && unsubscribe();
+  }, []);
+
   // ── Dashboard KPIs ──
   const kpis = useMemo(() => {
     const docItems = hires.flatMap((h) => [
-      h.documents.cv, h.documents.aadhaar || h.documents.cnic, h.documents.degrees, h.documents.photos,
-      h.documents.experienceLetter, h.documents.bankDetails, h.documents.taxInfo,
-      h.documents.offerLetter, h.documents.appointmentLetter,
+      h.documents?.cv, h.documents?.aadhaar || h.documents?.cnic, h.documents?.degrees, h.documents?.photos,
+      h.documents?.experienceLetter, h.documents?.bankDetails, h.documents?.taxInfo,
+      h.documents?.offerLetter, h.documents?.appointmentLetter,
     ].filter(Boolean));
     const uploaded = docItems.filter((d) => d.uploaded || d.sent).length;
     const verified = docItems.filter((d) => d.verified || d.signed).length;
@@ -62,77 +69,118 @@ export default function OnboardingTracker() {
       docUploaded: uploaded,
       docTotal: docItems.length,
       docVerified: verified,
-      emailsReady: hires.filter((h) => h.itSetup.email.created).length,
-      laptops: hires.filter((h) => h.itSetup.laptop.allocated).length,
+      emailsReady: hires.filter((h) => h.itSetup?.email?.created).length,
+      laptops: hires.filter((h) => h.itSetup?.laptop?.allocated).length,
     };
   }, [hires]);
 
-  // ── Upcoming joining dates (relative to "today" 2026-09-06) ──
+const getDaysAway = (dateStr) => {
+  if (!dateStr) return 999;
+  const parts = String(dateStr).split('-').map(Number);
+  const target = parts.length === 3 ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date(dateStr);
+  target.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((target - today) / 86400000);
+};
+
+  // ── Upcoming joining dates (relative to today) ──
   const upcoming = useMemo(
     () =>
       [...hires]
         .sort((a, b) => new Date(a.joiningDate) - new Date(b.joiningDate))
-        .map((h) => {
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          const days = Math.ceil((new Date(h.joiningDate) - today) / 86400000);
-          return { ...h, days };
-        }),
+        .map((h) => ({ ...h, days: getDaysAway(h.joiningDate) })),
     [hires],
   );
 
   // ── Interactions ──
-  const toggleStep = (hireId, stepKey) => {
+  const toggleStep = async (hireId, stepKey) => {
+    const prevHires = [...hires];
+    let updatedHire = null;
     setHires((prev) =>
       prev.map((h) => {
         if (h.id !== hireId) return h;
         const done = stepDone(h, stepKey);
+        let mod = h;
         if (stepKey === 'photos' || stepKey === 'experienceLetter' || stepKey === 'taxInfo') {
-          return { ...h, documents: { ...h.documents, [stepKey]: { ...h.documents[stepKey], uploaded: !done, verified: !done ? h.documents[stepKey].verified : false } } };
-        }
-        if (stepKey === 'offerLetter' || stepKey === 'appointmentLetter') {
-          return { ...h, documents: { ...h.documents, [stepKey]: { ...h.documents[stepKey], sent: true, signed: !done } } };
-        }
-        if (stepKey === 'email') {
+          mod = { ...h, documents: { ...h.documents, [stepKey]: { ...h.documents?.[stepKey], uploaded: !done, verified: !done ? h.documents?.[stepKey]?.verified : false } } };
+        } else if (stepKey === 'offerLetter' || stepKey === 'appointmentLetter') {
+          mod = { ...h, documents: { ...h.documents, [stepKey]: { ...h.documents?.[stepKey], sent: true, signed: !done } } };
+        } else if (stepKey === 'email') {
           const parts = (h.name || 'user').split(' ').filter(Boolean);
           const first = (parts[0] || 'employee').toLowerCase();
           const second = (parts[1] || 'x').toLowerCase();
-          return { ...h, itSetup: { ...h.itSetup, email: { account: !done ? `${first}.${second}@ambrits.com` : null, created: !done } } };
+          mod = { ...h, itSetup: { ...h.itSetup, email: { account: !done ? `${first}.${second}@ambrits.com` : null, created: !done } } };
+        } else if (stepKey === 'laptop') {
+          mod = { ...h, itSetup: { ...h.itSetup, laptop: { model: !done ? 'Dell Latitude 5540' : null, serial: !done ? `AMB-${Math.floor(Math.random() * 9000 + 1000)}` : null, allocated: !done, date: !done ? new Date().toISOString().slice(0, 10) : null } } };
+        } else if (stepKey === 'orientation') {
+          mod = { ...h, orientation: { ...h.orientation, scheduled: true, completed: !done } };
+        } else {
+          const docKey = ['cv', 'aadhaar', 'cnic', 'degrees', 'bankDetails', 'taxInfo'].includes(stepKey) ? stepKey : null;
+          if (docKey) {
+            mod = { ...h, documents: { ...h.documents, [docKey]: { ...h.documents?.[docKey], uploaded: true, verified: !done } } };
+          }
         }
-        if (stepKey === 'laptop') {
-          return { ...h, itSetup: { ...h.itSetup, laptop: { model: !done ? 'Dell Latitude 5540' : null, serial: !done ? `AMB-${Math.floor(Math.random() * 9000 + 1000)}` : null, allocated: !done, date: !done ? new Date().toISOString().slice(0, 10) : null } } };
-        }
-        if (stepKey === 'orientation') {
-          return { ...h, orientation: { ...h.orientation, scheduled: true, completed: !done } };
-        }
-        // document-verification steps (cv, aadhaar, cnic, degrees, bankDetails, taxInfo handled above)
-        const docKey = ['cv', 'aadhaar', 'cnic', 'degrees', 'bankDetails', 'taxInfo'].includes(stepKey) ? stepKey : null;
-        if (docKey) {
-          return { ...h, documents: { ...h.documents, [docKey]: { ...h.documents[docKey], uploaded: true, verified: !done } } };
-        }
-        return h; // manager & ready are static/derived
+        updatedHire = mod;
+        return mod;
       }),
     );
+    if (updatedHire) {
+      try {
+        await db.updateOnboardingHire(hireId, updatedHire);
+        toast.success('Step Updated', `Onboarding step updated`);
+      } catch (err) {
+        console.warn('Failed to update onboarding step:', err);
+        setHires(prevHires);
+        toast.error('Update Failed', err?.message || 'Could not persist onboarding step');
+      }
+    }
   };
 
-  const toggleAccess = (hireId, accessKey) => {
+  const toggleAccess = async (hireId, accessKey) => {
+    const prevHires = [...hires];
+    let updatedHire = null;
     setHires((prev) =>
-      prev.map((h) =>
-        h.id === hireId
-          ? { ...h, itSetup: { ...h.itSetup, access: { ...h.itSetup.access, [accessKey]: !h.itSetup.access[accessKey] } } }
-          : h,
-      ),
+      prev.map((h) => {
+        if (h.id !== hireId) return h;
+        const mod = { ...h, itSetup: { ...h.itSetup, access: { ...h.itSetup?.access, [accessKey]: !h.itSetup?.access?.[accessKey] } } };
+        updatedHire = mod;
+        return mod;
+      }),
     );
+    if (updatedHire) {
+      try {
+        await db.updateOnboardingHire(hireId, updatedHire);
+        toast.success('Access Updated', `IT access changed`);
+      } catch (err) {
+        console.warn('Failed to update access:', err);
+        setHires(prevHires);
+        toast.error('Update Failed', err?.message || 'Could not persist access update');
+      }
+    }
   };
 
-  const setTrainingStatus = (hireId, trainingId, status) => {
+  const setTrainingStatus = async (hireId, trainingId, status) => {
+    const prevHires = [...hires];
+    let updatedHire = null;
     setHires((prev) =>
-      prev.map((h) =>
-        h.id === hireId
-          ? { ...h, training: h.training.map((t) => (t.id === trainingId ? { ...t, status } : t)) }
-          : h,
-      ),
+      prev.map((h) => {
+        if (h.id !== hireId) return h;
+        const mod = { ...h, training: (h.training || []).map((t) => (t.id === trainingId ? { ...t, status } : t)) };
+        updatedHire = mod;
+        return mod;
+      }),
     );
+    if (updatedHire) {
+      try {
+        await db.updateOnboardingHire(hireId, updatedHire);
+        toast.success('Training Updated', `Status changed to ${status}`);
+      } catch (err) {
+        console.warn('Failed to update training status:', err);
+        setHires(prevHires);
+        toast.error('Update Failed', err?.message || 'Could not persist training status');
+      }
+    }
   };
 
   const progressOf = (h) => {
@@ -197,8 +245,14 @@ export default function OnboardingTracker() {
           <div className="hrms-card">
             <h3 className="hrms-card-title"><HrmsIcon name="trendUp" size={16} /> Onboarding Progress</h3>
             <div className="hrms-ob-progress-list">
+              {hires.length === 0 && (
+                <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                  No candidates currently in onboarding. New hires moved from ATS will appear here.
+                </div>
+              )}
               {hires.map((h) => {
                 const { done, pct } = progressOf(h);
+                const days = getDaysAway(h.joiningDate);
                 return (
                   <div key={h.id} className="hrms-ob-progress-row">
                     <div className="hrms-ob-avatar">{initials(h.name)}</div>
@@ -210,7 +264,7 @@ export default function OnboardingTracker() {
                       <div className="hrms-progress-bar">
                         <div className="hrms-progress-fill hrms-progress-indigo" style={{ width: `${pct}%` }} />
                       </div>
-                      <small>{done}/{ONBOARDING_STEPS.length} steps · Joining {fmtDate(h.joiningDate)}</small>
+                      <small>{done}/{ONBOARDING_STEPS.length} steps · {days === 1 ? `Joining tomorrow (${fmtDate(h.joiningDate)})` : `Joining ${fmtDate(h.joiningDate)}`}</small>
                     </div>
                     <button type="button" className="hrms-btn-sm btn-print" onClick={() => { setExpandedId(h.id); setView('hires'); setTab('checklist'); }}>
                       Open
@@ -225,6 +279,11 @@ export default function OnboardingTracker() {
           <div className="hrms-card">
             <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Upcoming Joining Dates</h3>
             <div className="hrms-ob-upcoming-list">
+              {upcoming.length === 0 && (
+                <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                  No upcoming joining dates scheduled.
+                </div>
+              )}
               {upcoming.map((h) => (
                 <div key={h.id} className="hrms-ob-upcoming-row">
                   <div className="hrms-ob-upcoming-left">
@@ -236,8 +295,8 @@ export default function OnboardingTracker() {
                   </div>
                   <div className="hrms-ob-upcoming-right">
                     <span className="hrms-ob-upcoming-date">{fmtDate(h.joiningDate)}</span>
-                    <span className={`hrms-ob-days ${h.days <= 3 ? 'urgent' : h.days <= 7 ? 'soon' : ''}`}>
-                      {h.days <= 0 ? 'Joining today!' : `${h.days} days away`}
+                    <span className={`hrms-ob-days ${h.days <= 1 ? 'urgent' : h.days <= 3 ? 'urgent' : h.days <= 7 ? 'soon' : ''}`}>
+                      {h.days <= 0 ? 'Joining today!' : h.days === 1 ? 'Joining tomorrow!' : `${h.days} days away`}
                     </span>
                   </div>
                 </div>
@@ -249,6 +308,15 @@ export default function OnboardingTracker() {
 
       {view === 'hires' && (
         <div className="hrms-ob-cards">
+          {hires.length === 0 && (
+            <div className="hrms-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
+                <HrmsIcon name="users" size={32} />
+              </div>
+              <h4 style={{ margin: '8px 0 4px', color: '#1e293b' }}>No New Hires in Onboarding</h4>
+              <p style={{ margin: 0, fontSize: '13px' }}>Candidates marked &quot;Hired&quot; in ATS will automatically flow here to initiate onboarding workflows.</p>
+            </div>
+          )}
           {hires.map((h) => {
             const { done, pct } = progressOf(h);
             const expanded = expandedId === h.id;

@@ -58,13 +58,18 @@ export default function PayslipPrint({ payslipData, onClose }) {
   const overtimePay = num(d.overtimeHours) * num(d.overtimeRate);
 
   // Dynamic earnings list: only include active lines
+  const basicLabel = num(d.appraisalPercentage) > 0
+    ? `Basic Monthly Salary (Incl. +${d.appraisalPercentage}% Appraisal${d.appraisalDate ? ' on ' + d.appraisalDate : ''})`
+    : 'Basic Monthly Salary';
   const earningsList = [
-    { label: 'Basic Monthly Salary', amount: num(d.baseSalary) },
+    { label: basicLabel, amount: num(d.baseSalary) },
     { label: 'Performance Incentive', amount: num(d.customIncentive) },
   ];
   if (num(d.customBonus) > 0) earningsList.push({ label: 'Attendance Bonus', amount: num(d.customBonus) });
-  if (num(d.hra) > 0) earningsList.push({ label: 'House Rent Allowance (HRA)', amount: num(d.hra) });
-  if (num(d.allowances) > 0) earningsList.push({ label: 'Special / Other Allowances', amount: num(d.allowances) });
+  const hraVal = d.customHra != null && d.customHra !== '' ? num(d.customHra) : num(d.hra);
+  if (hraVal > 0) earningsList.push({ label: 'House Rent Allowance (HRA)', amount: hraVal });
+  const allowVal = d.customAllowances != null && d.customAllowances !== '' ? num(d.customAllowances) : num(d.allowances);
+  if (allowVal > 0) earningsList.push({ label: 'Special / Other Allowances', amount: allowVal });
   if (overtimePay > 0) earningsList.push({ label: `Overtime (${num(d.overtimeHours)}h × ${formatINR(d.overtimeRate || 0)})`, amount: overtimePay });
 
   // Dynamic deductions list: only include active lines
@@ -74,8 +79,12 @@ export default function PayslipPrint({ payslipData, onClose }) {
   if (num(d.otherDeduction) > 0) deductionsList.push({ label: 'Asset / Recovery / Other Deductions', amount: num(d.otherDeduction) });
   if (num(d.tax) > 0) deductionsList.push({ label: 'Income Tax (TDS)', amount: num(d.tax) });
   if (num(d.pf) > 0) deductionsList.push({ label: 'Provident Fund (PF)', amount: num(d.pf) });
-  if (num(d.loanEmi) > 0) deductionsList.push({ label: 'Loan EMI', amount: num(d.loanEmi) });
-  if (num(d.advanceRecovered) > 0) deductionsList.push({ label: 'Salary Advance Recovery', amount: num(d.advanceRecovered) });
+  if (num(d.esi) > 0) deductionsList.push({ label: 'Employee State Insurance (ESI)', amount: num(d.esi) });
+  if (num(d.pt) > 0 || num(d.professionalTax) > 0) deductionsList.push({ label: 'Professional Tax (PT)', amount: num(d.pt || d.professionalTax) });
+  const loanVal = d.customLoanEmi != null && d.customLoanEmi !== '' ? num(d.customLoanEmi) : num(d.loanEmi);
+  if (loanVal > 0) deductionsList.push({ label: 'Loan EMI', amount: loanVal });
+  const advVal = d.customAdvance != null && d.customAdvance !== '' ? num(d.customAdvance) : num(d.advanceRecovered);
+  if (advVal > 0) deductionsList.push({ label: 'Salary Advance Recovery', amount: advVal });
 
   const grossEarnings = earningsList.reduce((sum, item) => sum + item.amount, 0);
   const totalDeductions = deductionsList.reduce((sum, item) => sum + item.amount, 0);
@@ -91,7 +100,8 @@ export default function PayslipPrint({ payslipData, onClose }) {
     });
   }
 
-  const payCycleLabel = d.cycleWindowLabel || d.cycle || 'August 2026';
+  const currentMonthYear = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const payCycleLabel = d.cycleWindowLabel || d.cycle || currentMonthYear;
   const netInWords = convertINRToWords(netPay);
 
   return (

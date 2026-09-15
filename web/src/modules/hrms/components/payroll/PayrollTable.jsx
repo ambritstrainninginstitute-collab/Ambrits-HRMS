@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { initialPayrollRecords, initialPayrollComponents } from '../../mockData';
+import { initialPayrollComponents } from '../../mockData';
 import PayslipPrint from './PayslipPrint';
 import HrmsIcon from '../common/HrmsIcon';
+import { calculateStatutoryBreakdown } from '../../services/StatutoryPayrollCalculator';
 
 const formatINR = (amount) =>
   `₹${(Number(amount) || 0).toLocaleString('en-IN')}`;
@@ -15,30 +16,51 @@ const componentsOf = (row) => initialPayrollComponents[row.employeeId] || {};
 const defaultNetPay = (row) => {
   const c = componentsOf(row);
   const overtimePay = (Number(c.overtimeHours) || 0) * (Number(c.overtimeRate) || 0);
+  const hra = row.customHra != null ? Number(row.customHra) : (Number(c.hra) || 0);
+  const allowances = row.customAllowances != null ? Number(row.customAllowances) : (Number(c.allowances) || 0);
+  const loanEmi = row.customLoanEmi != null ? Number(row.customLoanEmi) : (Number(c.loanEmi) || 0);
+  const advance = row.customAdvance != null ? Number(row.customAdvance) : (Number(c.advanceRecovered) || 0);
   const earnings =
-    (Number(row.baseSalary) || 0) +
-    (Number(c.hra) || 0) +
-    (Number(c.allowances) || 0) +
+    getRevisedBaseSalary(row) +
+    hra +
+    allowances +
     (Number(row.customBonus) || 0) +
     (Number(row.customIncentive) || 0) +
     overtimePay;
   const deductions =
     (Number(row.lopDeduction) || 0) +
     (Number(row.otherDeduction) || 0) +
-    (Number(c.tax) || 0) +
-    (Number(c.pf) || 0) +
-    (Number(c.loanEmi) || 0) +
-    (Number(c.advanceRecovered) || 0);
+    (Number(row.customTax != null ? row.customTax : (c.tax || 0)) || 0) +
+    (Number(row.customPf != null ? row.customPf : (c.pf || 0)) || 0) +
+    (Number(row.customPt != null ? row.customPt : (c.pt || 0)) || 0) +
+    loanEmi +
+    advance;
   return Math.max(0, earnings - deductions);
+};
+
+const getAppraisalIncrement = (row) => {
+  const base = Number(row?.baseSalary) || 0;
+  const pct = Number(row?.appraisalPercentage) || 0;
+  if (pct > 0 && base > 0) {
+    return Math.round((base * pct) / 100);
+  }
+  return Number(row?.appraisalIncrement) || 0;
+};
+
+const getRevisedBaseSalary = (row) => {
+  const base = Number(row?.baseSalary) || 0;
+  return base + getAppraisalIncrement(row);
 };
 
 const grossOf = (row) => {
   const c = componentsOf(row);
   const overtimePay = (Number(c.overtimeHours) || 0) * (Number(c.overtimeRate) || 0);
+  const hra = row.customHra != null ? Number(row.customHra) : (Number(c.hra) || 0);
+  const allowances = row.customAllowances != null ? Number(row.customAllowances) : (Number(c.allowances) || 0);
   return (
-    (Number(row.baseSalary) || 0) +
-    (Number(c.hra) || 0) +
-    (Number(c.allowances) || 0) +
+    getRevisedBaseSalary(row) +
+    hra +
+    allowances +
     (Number(row.customBonus) || 0) +
     (Number(row.customIncentive) || 0) +
     overtimePay
@@ -126,6 +148,7 @@ export default function PayrollTable({
               <th>Employee Name</th>
               <th>Department</th>
               <th>Basic</th>
+              <th>Appraisal</th>
               <th>HRA + Allow.</th>
               <th>Gross (incl. OT)</th>
               <th>Present / Days</th>
@@ -139,11 +162,30 @@ export default function PayrollTable({
             </tr>
           </thead>
           <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan="10" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '28px', color: '#64748b' }}>
+                  No payroll records calculated for this cycle. Generate payroll from active attendance records.
+                </td>
+              </tr>
+            )}
             {rows.map((row) => {
               const c = componentsOf(row);
+              const gross = grossOf(row);
+              const statBreakdown = calculateStatutoryBreakdown(
+                getRevisedBaseSalary(row),
+                gross,
+                {
+                  pf: row.customPf != null ? Number(row.customPf) : 0,
+                  tax: row.customTax != null ? Number(row.customTax) : 0,
+                  pt: row.customPt != null ? Number(row.customPt) : 0,
+                  esi: row.customEsi != null ? Number(row.customEsi) : 0,
+                },
+                { autoCalculate: false }
+              );
               const net = netPayOf(row);
               const statutory =
-                (Number(c.tax) || 0) + (Number(c.pf) || 0) + (Number(c.loanEmi) || 0) + (Number(c.advanceRecovered) || 0);
+                statBreakdown.totalEmployeeStatutory + (Number(c.loanEmi) || 0) + (Number(c.advanceRecovered) || 0);
               return (
                 <tr key={row.id}>
                   <td>
@@ -178,6 +220,20 @@ export default function PayrollTable({
                         title="Dynamic Salary — Enter client-configured base salary"
                       />
                     </div>
+                  </td>
+                  <td>
+                    {Number(row.appraisalPercentage || 0) > 0 ? (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <span style={{ fontSize: 11, background: '#D1FAE5', color: '#065F46', padding: '2px 6px', borderRadius: 10, fontWeight: 800 }}>
+                          📈 +{row.appraisalPercentage}% {row.appraisalDate ? `(${row.appraisalDate})` : ''}
+                        </span>
+                        <span style={{ fontSize: 10, color: '#059669', fontWeight: 700 }}>
+                          +₹{getAppraisalIncrement(row).toLocaleString('en-IN')} (Total: ₹{getRevisedBaseSalary(row).toLocaleString('en-IN')})
+                        </span>
+                      </div>
+                    ) : (
+                      <span style={{ color: '#94A3B8', fontSize: 11 }}>—</span>
+                    )}
                   </td>
                   <td>{formatINR((Number(c.hra) || 0) + (Number(c.allowances) || 0))}</td>
                   <td>
@@ -226,9 +282,12 @@ export default function PayrollTable({
                     />
                   </td>
 
-                  {/* Statutory + loan deductions (from MODULE 7 components) */}
+                  {/* Statutory + loan deductions (PF + ESI + PT + TDS + Loan/Advance) */}
                   <td>
-                    <span title="Income Tax + PF + Loan EMI + Advance recovery">
+                    <span
+                      title={`Statutory Breakdown: PF: ₹${statBreakdown.employeePf} | ESI: ₹${statBreakdown.employeeEsi} | PT: ₹${statBreakdown.professionalTax} | TDS: ₹${statBreakdown.tds}${c.loanEmi ? ` | Loan EMI: ₹${c.loanEmi}` : ''}`}
+                      style={{ cursor: 'help', borderBottom: '1px dotted #94a3b8' }}
+                    >
                       {formatINR(statutory)}
                     </span>
                   </td>

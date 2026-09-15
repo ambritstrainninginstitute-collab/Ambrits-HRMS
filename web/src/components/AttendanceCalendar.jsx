@@ -10,16 +10,22 @@ import './AttendanceCalendar.css';
 
 export default function AttendanceCalendar({
   records = [], employee, showAdminActions = true,
-  onCorrect, onConvertToLeave, onVerify, onForce
+  onCorrect, onConvertToLeave, onVerify, onForce,
+  initialMonth
 }) {
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState(initialMonth || new Date());
+
+  React.useEffect(() => {
+    if (initialMonth) setCurrentMonth(initialMonth);
+  }, [initialMonth]);
+
   const [selectedRecord, setSelectedRecord] = useState(null);
 
   // Build a date lookup map from existing records
   const recordDateMap = useMemo(() => {
     const map = {};
     records.forEach(r => {
-      const dk = r.dateKey || r.date;
+      const dk = r.dateKey || (typeof r.date === 'string' ? r.date.slice(0, 10) : r.date ? format(r.date?.toDate ? r.date.toDate() : new Date(r.date), 'yyyy-MM-dd') : '');
       if (dk) map[dk] = r;
     });
     return map;

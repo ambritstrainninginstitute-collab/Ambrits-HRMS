@@ -1,12 +1,12 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
-import {
-  initialShifts,
-  initialShiftAssignments,
-  initialShiftSwaps,
-} from '../../mockData';
+import { initialShifts, initialShiftAssignments } from '../../mockData';
+import SettingsService from '../../../../services/SettingsService';
+import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import { firestore } from '../../../../config/firebase';
 
 const fmt12h = (h, m) => {
   if (h == null) return '—';
@@ -32,7 +32,7 @@ const typeAccent = {
  * weekly offs and the shift-swap queue.
  */
 export default function ShiftManagement({ employees = [] }) {
-  const [shifts, setShifts] = useState(initialShifts);
+  const [shifts, setShifts] = useState([]);
   const staff = useMemo(() => employees && employees.length > 0 ? employees : [], [employees]);
 
   const empMap = useMemo(() => {
@@ -68,24 +68,29 @@ export default function ShiftManagement({ employees = [] }) {
     }
   }, [employees]);
 
-  const [swaps, setSwaps] = useState(initialShiftSwaps);
-  const [pendingDecision, setPendingDecision] = useState(null); // { id, decision }
+  const [swaps, setSwaps] = useState([]);
+  const [pendingDecision, setPendingDecision] = useState(null);
   const [selectedEmpForSchedule, setSelectedEmpForSchedule] = useState(null);
 
-  // STRICT READ-ONLY TAP: Live Institute Office Hours & Grace Period
+  // Live shifts from Firestore — seed defaults if collection empty
   useEffect(() => {
-    let active = true;
-    db.getLiveShiftSettings().then((liveShift) => {
-      if (active && liveShift) {
-        setShifts(prev => prev.map(s => (s.name?.includes('General') || s.id === 'SHF-01') ? {
-          ...s,
-          start: liveShift.start,
-          end: liveShift.end,
-          graceMinutes: liveShift.graceMinutes,
-        } : s));
+    const unsub = onSnapshot(collection(firestore, 'hrms_shifts'), async snap => {
+      if (snap.empty) {
+        // Seed defaults once
+        await Promise.all(initialShifts.map(s => setDoc(doc(firestore, 'hrms_shifts', s.id), s)));
+        return;
       }
-    }).catch(e => console.warn('[ShiftManagement] Live shift read:', e));
-    return () => { active = false; };
+      setShifts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, err => console.warn('[ShiftManagement] shifts onSnapshot:', err.message));
+    return unsub;
+  }, []);
+
+  // Live swap requests from Firestore
+  useEffect(() => {
+    const unsub = onSnapshot(collection(firestore, 'hrms_shift_swaps'), snap => {
+      setSwaps(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, err => console.warn('[ShiftManagement] swaps onSnapshot:', err.message));
+    return unsub;
   }, []);
 
   const shiftById = useMemo(
@@ -100,6 +105,8 @@ export default function ShiftManagement({ employees = [] }) {
 
   const handleAssign = (employeeId, shiftId) => {
     if (!employeeId || !shiftId) return;
+    const shift = shifts.find((s) => s.id === shiftId);
+    const prevAssignments = [...assignments];
     setAssignments((prev) => [
       ...prev,
       {
@@ -110,16 +117,34 @@ export default function ShiftManagement({ employees = [] }) {
         effectiveFrom: new Date().toISOString().slice(0, 10),
       },
     ]);
+    if (typeof db.updateEmployee === 'function') {
+      const emp = staff.find((e) => e.employeeId === employeeId || e.id === employeeId);
+      if (emp) {
+        db.updateEmployee(emp.id || emp.employeeId, {
+          ...emp,
+          workSchedule: {
+            ...(emp.workSchedule || {}),
+            shiftId,
+            shiftName: shift?.name || shiftId,
+          },
+        })
+          .then(() => toast.success('Shift Assigned', `${emp.name} assigned to ${shift?.name || shiftId}`))
+          .catch((e) => {
+            console.warn('[ShiftManagement] updateEmployee shift error:', e);
+            setAssignments(prevAssignments);
+            toast.error('Assignment Failed', e?.message || 'Could not save shift assignment');
+          });
+      }
+    }
   };
 
-  const handleSwapDecision = (id, decision) => {
-    setSwaps((prev) =>
-      prev.map((s) =>
-        s.id === id
-          ? { ...s, status: decision, decidedBy: 'Ambrits Academic Director' }
-          : s,
-      ),
-    );
+  const handleSwapDecision = async (id, decision) => {
+    try {
+      await updateDoc(doc(firestore, 'hrms_shift_swaps', id), { status: decision, decidedAt: serverTimestamp() });
+      toast.success(`Swap ${decision}`, '');
+    } catch (e) {
+      toast.error('Failed', e.message);
+    }
     setPendingDecision(null);
   };
 
@@ -200,11 +225,8 @@ export default function ShiftManagement({ employees = [] }) {
             <tbody>
               {staff.map((emp) => {
                 const sched = emp.workSchedule || {};
-                const isCustom = Boolean(sched.useCustomSchedule);
-                let timingStr = '09:00 AM – 06:00 PM';
-                if (isCustom && sched.startHour != null && sched.endHour != null) {
-                  timingStr = `${fmt12h(sched.startHour, sched.startMinute)} – ${fmt12h(sched.endHour, sched.endMinute)}`;
-                }
+                const isCustom = Boolean(sched.useCustomSchedule || emp.hikvisionId);
+                const timingStr = SettingsService.getShiftSummary(emp);
 
                 // Off days calculation
                 let offDaysStr = 'Sunday';
@@ -331,7 +353,8 @@ export default function ShiftManagement({ employees = [] }) {
           employee={selectedEmpForSchedule}
           isOpen={Boolean(selectedEmpForSchedule)}
           onClose={() => setSelectedEmpForSchedule(null)}
-          readOnly={true}
+          readOnly={false}
+          onSave={() => setSelectedEmpForSchedule(null)}
         />
       )}
     </div>

@@ -3,9 +3,31 @@
 // Provides dynamic adding, deleting, listing, and calendar-wide holiday resolution.
 
 import { initialHolidays } from '../mockData';
+import { firestore } from '../../../config/firebase';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 
 const STORAGE_KEY = 'ambrits_hrms_holidays';
 const EVENT_NAME = 'ambrits_holidays_updated';
+
+// Background cloud sync from Firestore hrms_settings/holidays
+if (typeof window !== 'undefined' && firestore) {
+  try {
+    const docRef = doc(firestore, 'hrms_settings', 'holidays');
+    getDoc(docRef).then((snap) => {
+      if (snap.exists() && Array.isArray(snap.data()?.list)) {
+        const cloudList = snap.data().list;
+        const rawLocal = localStorage.getItem(STORAGE_KEY);
+        if (!rawLocal || JSON.stringify(cloudList) !== rawLocal) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(cloudList));
+          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(cloudList));
+          window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: cloudList }));
+        }
+      }
+    }).catch((e) => console.warn('[HrmsHolidayService] Cloud read notice:', e));
+  } catch (err) {
+    // Non-critical fallback
+  }
+}
 
 /**
  * Normalizes any date format (Date object, ISO string, YYYY-MM-DD, Firestore timestamp) to 'YYYY-MM-DD'
@@ -61,6 +83,12 @@ export const saveDynamicHolidays = (holidays) => {
     localStorage.setItem(STORAGE_KEY, json);
     sessionStorage.setItem(STORAGE_KEY, json);
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: holidays }));
+
+    if (firestore) {
+      const docRef = doc(firestore, 'hrms_settings', 'holidays');
+      setDoc(docRef, { list: holidays, updatedAt: new Date().toISOString() }, { merge: true })
+        .catch((e) => console.warn('[HrmsHolidayService] Cloud write notice:', e));
+    }
   } catch (err) {
     console.warn('[HrmsHolidayService] Failed to save holidays:', err);
   }

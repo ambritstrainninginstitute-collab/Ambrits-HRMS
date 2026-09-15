@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import { initialExitCases, OFFBOARDING_STAGES } from '../../mockData';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -14,15 +16,22 @@ const fmtDate = (d) =>
  * (Item / Serial / Status / Returned Date) and an HR notes callout.
  */
 export default function OffboardingPipeline() {
-  const [cases, setCases] = useState(initialExitCases);
+  const [cases, setCases] = useState([]);
 
-  const advance = (id) => {
+  useEffect(() => {
+    const unsubscribe = db.subscribeToOffboardingCases((data) => setCases(data || []));
+    return () => unsubscribe && unsubscribe();
+  }, []);
+
+  const advance = async (id) => {
+    const prevCases = [...cases];
+    let updatedCase = null;
     setCases((prev) =>
       prev.map((c) => {
         if (c.id !== id) return c;
         const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
         const nextStage = OFFBOARDING_STAGES[Math.min(OFFBOARDING_STAGES.length - 1, idx + 1)];
-        return {
+        const mod = {
           ...c,
           currentStage: nextStage,
           exitInterviewDone: nextStage !== 'Resignation' ? true : c.exitInterviewDone,
@@ -32,15 +41,29 @@ export default function OffboardingPipeline() {
           fnfStatus: nextStage === 'Relieving Letter' ? 'Settled' : c.fnfStatus,
           relievingLetterIssued: nextStage === 'Relieving Letter',
         };
+        updatedCase = mod;
+        return mod;
       }),
     );
+    if (updatedCase) {
+      try {
+        await db.updateOffboardingCase(id, updatedCase);
+        toast.success('Stage Advanced', `Employee moved to ${updatedCase.currentStage}`);
+      } catch (err) {
+        console.warn('Failed to advance exit stage:', err);
+        setCases(prevCases);
+        toast.error('Update Failed', err?.message || 'Could not persist offboarding stage');
+      }
+    }
   };
 
-  const markAssetReturned = (caseId, serial) => {
+  const markAssetReturned = async (caseId, serial) => {
+    const prevCases = [...cases];
+    let updatedCase = null;
     setCases((prev) =>
       prev.map((c) => {
         if (c.id !== caseId) return c;
-        const assets = c.assets.map((a) =>
+        const assets = (c.assets || []).map((a) =>
           a.serial === serial && a.status === 'Pending'
             ? { ...a, status: 'Returned', returnedDate: new Date().toISOString().slice(0, 10) }
             : a,
@@ -49,13 +72,36 @@ export default function OffboardingPipeline() {
         const allCleared = assets.every((a) => a.status === 'Returned' || a.status.startsWith('Lost'));
         const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
         const stageOk = idx >= OFFBOARDING_STAGES.indexOf('Asset Return');
-        return { ...c, assets, assetReturnDone: allCleared && (c.assetReturnDone || stageOk || allCleared) ? true : allCleared && c.assetReturnDone };
+        const mod = { ...c, assets, assetReturnDone: allCleared && (c.assetReturnDone || stageOk || allCleared) ? true : allCleared && c.assetReturnDone };
+        updatedCase = mod;
+        return mod;
       }),
     );
+    if (updatedCase) {
+      try {
+        await db.updateOffboardingCase(caseId, updatedCase);
+        toast.success('Asset Cleared', `Asset ${serial} marked returned`);
+      } catch (err) {
+        console.warn('Failed to mark asset returned:', err);
+        setCases(prevCases);
+        toast.error('Update Failed', err?.message || 'Could not persist asset status');
+      }
+    }
   };
 
   return (
     <div className="hrms-mod-stack">
+      {cases.length === 0 && (
+        <div className="hrms-card" style={{ textAlign: 'center', padding: '48px 24px', color: '#64748b' }}>
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+            <HrmsIcon name="logout" size={36} />
+          </div>
+          <h3 style={{ margin: '0 0 6px', color: '#1e293b', fontSize: '16px' }}>No Active Exit or Offboarding Cases</h3>
+          <p style={{ margin: 0, fontSize: '13px', maxWidth: '420px', marginInline: 'auto' }}>
+            When an employee resigns or enters notice period, their exit clearances, asset returns, and full &amp; final (F&amp;F) settlement pipeline will appear here.
+          </p>
+        </div>
+      )}
       {cases.map((c) => {
         const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
         const pct = Math.round(((idx + 1) / OFFBOARDING_STAGES.length) * 100);

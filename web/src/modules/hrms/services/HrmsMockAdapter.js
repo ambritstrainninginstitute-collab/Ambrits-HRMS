@@ -7,6 +7,10 @@ import {
   initialPayrollRecords,
   initialCandidates,
   initialAssets,
+  initialNewHires,
+  initialExitCases,
+  initialInterviews,
+  initialExpenses,
 } from '../mockData';
 
 // In-memory mutable clones — changes survive within the session
@@ -14,6 +18,13 @@ let _employees  = initialEmployees.map(e => ({ ...e }));
 let _payroll    = initialPayrollRecords.map(r => ({ ...r }));
 let _candidates = initialCandidates.map(c => ({ ...c }));
 let _assets     = initialAssets.map(a => ({ ...a }));
+let _onboarding = (initialNewHires || []).map(h => ({ ...h }));
+let _offboarding = (initialExitCases || []).map(c => ({ ...c }));
+let _documents  = [];
+let _interviews = (initialInterviews || []).map(i => ({ ...i }));
+let _expenses   = (initialExpenses || []).map(e => ({ ...e }));
+let _goals      = [];
+let _appraisals = [];
 
 export const db = {
   // ── Employees ──────────────────────────────────────────────────────
@@ -26,7 +37,7 @@ export const db = {
   },
 
   updateEmployee: (id, patch) => {
-    _employees = _employees.map(e => e.id === id ? { ...e, ...patch } : e);
+    _employees = _employees.map(e => (e.id === id || e.employeeId === id) ? { ...e, ...patch } : e);
     return Promise.resolve();
   },
 
@@ -72,8 +83,142 @@ export const db = {
     return Promise.resolve();
   },
 
+  // ── Leave Requests ──────────────────────────────────────────────────
+  addLeaveRequest: (leave) => {
+    const item = { id: `leave-${Date.now()}`, ...leave };
+    return Promise.resolve(item);
+  },
+  updateLeaveRequestStatus: (id, statusOrPatch) => {
+    const patch = typeof statusOrPatch === 'object' && statusOrPatch !== null ? statusOrPatch : { status: statusOrPatch };
+    return Promise.resolve({ success: true, id, ...patch });
+  },
+  queueAimsExpense: (payout) => {
+    return Promise.resolve({ success: true, mode: 'mock', outboxId: payout?.payoutId || `mock-payout-${Date.now()}` });
+  },
+
+  // ── Helpdesk ────────────────────────────────────────────────────────
+  getHelpdeskTickets: () => Promise.resolve([]),
+  createHelpdeskTicket: (ticket) => {
+    const item = { id: `ticket-${Date.now()}`, ...ticket };
+    return Promise.resolve(item);
+  },
+  updateHelpdeskTicket: (id, patch) => {
+    return Promise.resolve({ success: true, id, ...patch });
+  },
+
   // ── Live Read Fallbacks ─────────────────────────────────────────────
   getLiveAttendance: () => Promise.resolve([]),
   getLiveLeaves: () => Promise.resolve([]),
   getLiveShiftSettings: () => Promise.resolve({ start: '09:00', end: '18:00', graceMinutes: 15, minWorkHours: 8, maxBreakMinutes: 60 }),
+
+  // ── Onboarding ──────────────────────────────────────────────────────
+  getOnboardingHires: () => Promise.resolve(_onboarding),
+  addOnboardingHire: (hire) => {
+    const item = { id: hire.id || `hire-${Date.now()}`, ...hire };
+    _onboarding.unshift(item);
+    return Promise.resolve(item);
+  },
+  updateOnboardingHire: (id, patch) => {
+    _onboarding = _onboarding.map(h => h.id === id ? { ...h, ...patch } : h);
+    return Promise.resolve({ success: true, id, patch });
+  },
+
+  // ── Offboarding ─────────────────────────────────────────────────────
+  getOffboardingCases: () => Promise.resolve(_offboarding),
+  addOffboardingCase: (c) => {
+    const item = { id: c.id || `exit-${Date.now()}`, ...c };
+    _offboarding.unshift(item);
+    return Promise.resolve(item);
+  },
+  updateOffboardingCase: (id, patch) => {
+    _offboarding = _offboarding.map(c => c.id === id ? { ...c, ...patch } : c);
+    return Promise.resolve({ success: true, id, patch });
+  },
+
+  // ── Documents ───────────────────────────────────────────────────────
+  getDocuments: (empId) => {
+    if (!empId || empId === 'All') return Promise.resolve(_documents);
+    return Promise.resolve(_documents.filter(d => d.employeeId === empId));
+  },
+  uploadDocument: (file, metadata) => {
+    const item = {
+      id: `doc-${Date.now()}`,
+      ...metadata,
+      downloadUrl: metadata.downloadUrl || null,
+      uploadedAt: new Date().toISOString().slice(0, 10),
+    };
+    _documents.unshift(item);
+    return Promise.resolve(item);
+  },
+  deleteDocument: (id) => {
+    _documents = _documents.filter(d => d.id !== id);
+    return Promise.resolve({ success: true, id });
+  },
+
+  // ── ATS Interviews ──────────────────────────────────────────────────
+  getInterviews: () => Promise.resolve(_interviews),
+  addInterview: (data) => {
+    const item = { id: data.id || `int-${Date.now()}`, ...data };
+    _interviews.unshift(item);
+    return Promise.resolve(item);
+  },
+  updateInterview: (id, patch) => {
+    _interviews = _interviews.map(i => i.id === id ? { ...i, ...patch } : i);
+    return Promise.resolve({ success: true, id, patch });
+  },
+
+  // ── Expenses ────────────────────────────────────────────────────────
+  getExpenses: () => Promise.resolve([..._expenses]),
+  addExpense: (data) => {
+    const item = { id: data.id || `exp-${Date.now()}`, ...data };
+    _expenses.unshift(item);
+    return Promise.resolve(item);
+  },
+  updateExpense: (id, patch) => {
+    _expenses = _expenses.map(e => e.id === id ? { ...e, ...patch } : e);
+    return Promise.resolve({ success: true, id, patch });
+  },
+  deleteExpense: (id) => {
+    _expenses = _expenses.filter(e => e.id !== id);
+    return Promise.resolve({ success: true, id });
+  },
+
+  // ── Performance Management ──────────────────────────────────────────
+  getPerformanceGoals: () => Promise.resolve([..._goals]),
+  addPerformanceGoal: (data) => {
+    const item = { id: data.id || `GOAL-${Date.now()}`, ...data };
+    _goals.unshift(item);
+    return Promise.resolve(item);
+  },
+  updatePerformanceGoal: (id, patch) => {
+    _goals = _goals.map(g => g.id === id ? { ...g, ...patch } : g);
+    return Promise.resolve({ success: true, id, patch });
+  },
+  getPerformanceReviews: () => Promise.resolve([..._appraisals]),
+  submitAppraisalReview: (data) => {
+    const item = { id: data.id || `APP-${Date.now()}`, ...data };
+    _appraisals.unshift(item);
+    return Promise.resolve(item);
+  },
+  getSalaryAppraisals: () => Promise.resolve(_appraisals.filter(r => r.type === 'SALARY_APPRAISAL' || r.appraisalPercentage != null)),
+  submitSalaryAppraisal: (data) => {
+    const item = {
+      id: data.id || `SAL-APP-${Date.now()}`,
+      type: 'SALARY_APPRAISAL',
+      ...data,
+      createdAt: new Date().toISOString(),
+    };
+    _appraisals.unshift(item);
+    return Promise.resolve(item);
+  },
+
+  // ── Employee Subscription & Settings Parity ───────────────────────────
+  subscribeEmployees: (callback) => {
+    if (typeof callback === 'function') {
+      callback([..._employees]);
+    }
+    return () => {};
+  },
+  getSettings: () => Promise.resolve(null),
+  saveSettings: (rules) => Promise.resolve({ success: true, rules }),
 };

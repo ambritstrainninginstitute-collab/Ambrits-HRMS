@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import {
-  initialEmployees,
   DOCUMENT_CATEGORIES,
 } from '../../mockData';
 
@@ -24,6 +25,17 @@ export default function EmployeeDocuments({ employees = [] }) {
   const [docs, setDocs] = useState([]);
   const [catFilter, setCatFilter] = useState('All');
   const [empFilter, setEmpFilter] = useState('All');
+  const [isUploading, setIsUploading] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    db.getDocuments(empFilter).then((data) => {
+      if (active && Array.isArray(data)) {
+        setDocs(data);
+      }
+    }).catch(err => console.warn('[EmployeeDocuments] Read error:', err));
+    return () => { active = false; };
+  }, [empFilter]);
 
   const filtered = useMemo(
     () =>
@@ -40,28 +52,58 @@ export default function EmployeeDocuments({ employees = [] }) {
     return days != null && days <= 120;
   });
 
-  const upload = (e) => {
+  const upload = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const name = fd.get('name');
-    if (!name) return;
-    setDocs((prev) => [
-      {
-        id: `DOC-${prev.length + 20}`,
-        employeeId: fd.get('employeeId'),
-        name,
-        category: fd.get('category'),
-        uploadedAt: new Date().toISOString().slice(0, 10),
-        expiryDate: fd.get('expiryDate') || null,
-        access: fd.get('access'),
-        sizeKb: 280,
-      },
-      ...prev,
-    ]);
-    e.target.reset();
+    const file = e.target.fileInput?.files?.[0];
+    const name = (fd.get('name') || file?.name || '').trim();
+    if (!name) {
+      toast.warning('Name Required', 'Please enter a document name or choose a file.');
+      return;
+    }
+
+    const metadata = {
+      employeeId: fd.get('employeeId'),
+      name,
+      category: fd.get('category') || 'General',
+      expiryDate: fd.get('expiryDate') || null,
+      access: fd.get('access') || 'HR + Employee',
+      sizeKb: file ? Math.round(file.size / 1024) : 280,
+    };
+
+    setIsUploading(true);
+    try {
+      const created = await db.uploadDocument(file, metadata);
+      setDocs((prev) => [created, ...prev]);
+      e.target.reset();
+      toast.success('Document Uploaded', `"${name}" stored in Document Vault`);
+    } catch (err) {
+      console.warn('Failed to upload document:', err);
+      toast.error('Upload Failed', err?.message || 'Could not store document');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const handleDelete = async (d) => {
+    if (!window.confirm(`Delete document "${d.name}"?`)) return;
+    const prevDocs = [...docs];
+    setDocs((prev) => prev.filter((item) => item.id !== d.id));
+    try {
+      await db.deleteDocument(d.id, d.storagePath);
+      toast.success('Document Deleted', `"${d.name}" removed from vault`);
+    } catch (err) {
+      console.warn('Failed to delete document:', err);
+      setDocs(prevDocs);
+      toast.error('Delete Failed', err?.message || 'Could not delete document');
+    }
   };
 
   const handleDownload = (d) => {
+    if (d.downloadUrl) {
+      window.open(d.downloadUrl, '_blank');
+      return;
+    }
     const text = `AMBRITS IELTS & PTE TRAINING INSTITUTE\nDocument Vault Archive\n\nTitle: ${d.name}\nCategory: ${d.category}\nEmployee ID: ${d.employeeId}\nUploaded: ${d.uploadedAt}\nAccess Level: ${d.access}\nStatus: Verified\n\n[Official Educational Record — Ambrits HRMS Repository]`;
     const blob = new Blob([text], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -164,9 +206,14 @@ export default function EmployeeDocuments({ employees = [] }) {
                       </span>
                     </td>
                     <td>
-                      <button type="button" className="hrms-btn-sm btn-print" title="Download Document" onClick={() => handleDownload(d)}>
-                        <HrmsIcon name="downloadIn" size={13} /> Download
-                      </button>
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <button type="button" className="hrms-btn-sm btn-print" title="Download Document" onClick={() => handleDownload(d)}>
+                          <HrmsIcon name="downloadIn" size={13} /> Download
+                        </button>
+                        <button type="button" className="hrms-btn-sm btn-undo" style={{ color: '#dc2626' }} title="Delete Document" onClick={() => handleDelete(d)}>
+                          ✕
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -185,7 +232,13 @@ export default function EmployeeDocuments({ employees = [] }) {
               <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
             ))}
           </select>
-          <input name="name" className="hrms-cell-input hrms-grow" placeholder="Document file name (e.g. Degree Certificate.pdf)" />
+          <input
+            name="fileInput"
+            type="file"
+            className="hrms-cell-input"
+            style={{ maxWidth: '200px' }}
+          />
+          <input name="name" className="hrms-cell-input hrms-grow" placeholder="Document title / file name (e.g. Degree Certificate.pdf)" />
           <select name="category" className="hrms-stage-select" defaultValue={DOCUMENT_CATEGORIES[0]}>
             {DOCUMENT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
@@ -194,7 +247,14 @@ export default function EmployeeDocuments({ employees = [] }) {
             <option value="HR Only">HR Only</option>
             <option value="HR + Employee">HR + Employee</option>
           </select>
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Upload</button>
+          <button
+            type="submit"
+            disabled={isUploading}
+            className="hrms-btn-sm btn-pay hrms-submit-btn"
+            style={{ opacity: isUploading ? 0.7 : 1, cursor: isUploading ? 'not-allowed' : 'pointer' }}
+          >
+            {isUploading ? 'Uploading...' : 'Upload'}
+          </button>
         </form>
       </div>
     </div>

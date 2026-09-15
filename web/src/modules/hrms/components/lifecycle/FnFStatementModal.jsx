@@ -249,7 +249,7 @@ export default function FnFStatementModal({
                 NET FINAL SETTLEMENT AMOUNT (A - B)
               </div>
               <div style={{ fontSize: '12px', color: '#475569' }}>
-                Disbursement Mode: Direct Bank NEFT Transfer to HDFC Bank A/C ending in 4921
+                Disbursement Mode: {employee.bank?.accountNumber ? `Direct Bank NEFT Transfer to ${employee.bank.bankName || 'Bank'} A/C ending in ${String(employee.bank.accountNumber).slice(-4)}` : 'Direct Bank NEFT / Corporate Salary Account Transfer'}
               </div>
             </div>
             <div style={{ fontSize: '26px', fontWeight: 900, color: '#0f172a' }}>
@@ -261,11 +261,11 @@ export default function FnFStatementModal({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', textAlign: 'center', marginTop: '40px' }}>
             <div style={{ borderTop: '1px solid #94a3b8', paddingTop: '8px', fontSize: '11px', color: '#475569' }}>
               <strong>Employee Signature</strong><br />
-              {employee.name || 'Amina Khatoon'}
+              {employee.name || 'Employee'}
             </div>
             <div style={{ borderTop: '1px solid #94a3b8', paddingTop: '8px', fontSize: '11px', color: '#475569' }}>
               <strong>HR Coordinator</strong><br />
-              Habiba Sultana
+              HR Operations Lead
             </div>
             <div style={{ borderTop: '1px solid #94a3b8', paddingTop: '8px', fontSize: '11px', color: '#475569' }}>
               <strong>Accounts & Finance</strong><br />
@@ -273,7 +273,7 @@ export default function FnFStatementModal({
             </div>
             <div style={{ borderTop: '1px solid #94a3b8', paddingTop: '8px', fontSize: '11px', color: '#475569' }}>
               <strong>Director & Authorized Signatory</strong><br />
-              Hakim Sir
+              Rashad Ahmed
             </div>
           </div>
         </div>

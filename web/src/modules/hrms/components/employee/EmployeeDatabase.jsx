@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { initialEmployees } from '../../mockData';
 import { db } from '../../services/HrmsDataAdapter';
 import EmployeeProfile from './EmployeeProfile';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
+import { toast } from '../../../../components/Toast';
+import DataTable from '../common/DataTable';
 
 const formatINR = (value) =>
   value == null || value === '' ? '—' : `₹${Number(value).toLocaleString('en-IN')}`;
@@ -46,16 +47,154 @@ const stageKey = (stage) => stage.toLowerCase().replace(/[\s&]/g, '');
  *   employees    = array of employee objects (falls back to mockData.initialEmployees)
  *   setEmployees = state setter so lifecycle stage changes persist (optional)
  */
-export default function EmployeeDatabase({ employees, setEmployees }) {
+export default function EmployeeDatabase({ employees, setEmployees, selectedEmpId = null }) {
   const allEmployees =
     employees && employees.length ? employees : [];
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [selectedId, setSelectedId] = useState(null);
+  const [deptFilter, setDeptFilter] = useState('All');
+  const [selectedId, setSelectedId] = useState(selectedEmpId || null);
   const [selectedAttendanceEmp, setSelectedAttendanceEmp] = useState(null);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [newEmpForm, setNewEmpForm] = useState({
+    name: '',
+    employeeId: '',
+    email: '',
+    phone: '',
+    department: 'Academic Faculty & Counseling',
+    designation: 'Senior Counselor & Faculty Lead',
+    manager: 'Rashad Ahmed',
+    baseSalary: 45000,
+    status: 'Probation',
+    joiningDate: new Date().toISOString().slice(0, 10),
+    employmentType: 'Full-Time',
+    panNumber: '',
+    dateOfBirth: '',
+  });
 
-  // Live search + status filter
+  const handleExportCSV = () => {
+    const headers = ['Employee ID', 'Name', 'Designation', 'Department', 'Email', 'Phone', 'Joined', 'Base Salary', 'Status'];
+    const rows = filteredEmployees.map((e) => [
+      e.employeeId || e.id || '',
+      `"${(e.name || '').replace(/"/g, '""')}"`,
+      `"${(e.designation || e.role || '').replace(/"/g, '""')}"`,
+      `"${(e.department || '').replace(/"/g, '""')}"`,
+      e.email || '',
+      e.phone || '',
+      e.joiningDate || '',
+      e.baseSalary ?? e.salary?.baseSalary ?? 0,
+      e.status || 'Active',
+    ]);
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `Ambrits_Employees_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success('Roster Exported', `Downloaded ${filteredEmployees.length} employee records as CSV.`);
+  };
+
+  const handleCreateEmployee = async (e) => {
+    e?.preventDefault?.();
+    if (!newEmpForm.name.trim()) {
+      toast.error('Validation Error', 'Employee name is required.');
+      return;
+    }
+    if (!newEmpForm.email.trim()) {
+      toast.error('Validation Error', 'Employee email is required.');
+      return;
+    }
+    const emailLower = newEmpForm.email.trim().toLowerCase();
+    const nameLower = newEmpForm.name.trim().toLowerCase();
+    const dupe = allEmployees.find((emp) =>
+      (emp.email || '').trim().toLowerCase() === emailLower ||
+      (emp.name || '').trim().toLowerCase() === nameLower
+    );
+    if (dupe) {
+      toast.error('Duplicate Employee', `${dupe.name} (${dupe.employeeId}) already exists with this name or email.`);
+      return;
+    }
+    const empId = newEmpForm.employeeId.trim() || `AMB-${String(allEmployees.length + 1).padStart(3, '0')}`;
+    const newEmp = {
+      id: empId,
+      employeeId: empId,
+      rawEmployeeId: empId,
+      name: newEmpForm.name.trim(),
+      email: newEmpForm.email.trim(),
+      phone: newEmpForm.phone.trim() || '—',
+      department: newEmpForm.department,
+      designation: newEmpForm.designation,
+      role: newEmpForm.designation,
+      manager: newEmpForm.manager,
+      baseSalary: Number(newEmpForm.baseSalary) || 0,
+      salary: {
+        baseSalary: Number(newEmpForm.baseSalary) || 0,
+        structure: 'Monthly Fixed Base',
+        payDay: '10th of Month',
+      },
+      status: newEmpForm.status || 'Probation',
+      joiningDate: newEmpForm.joiningDate || new Date().toISOString().slice(0, 10),
+      employmentType: newEmpForm.employmentType || 'Full-Time',
+      panNumber: newEmpForm.panNumber.trim().toUpperCase() || '',
+      dateOfBirth: newEmpForm.dateOfBirth || '',
+      profileComplete: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    setIsSubmitting(true);
+    try {
+      if (typeof db.addEmployee === 'function') {
+        await db.addEmployee(newEmp);
+      }
+      if (typeof setEmployees === 'function') {
+        setEmployees((prev) => [newEmp, ...prev]);
+        try {
+          const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+          const existing = raw ? JSON.parse(raw) : {};
+          existing[newEmp.id] = newEmp;
+          sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+        } catch (_) {}
+      }
+      toast.success('Employee Enrolled', `${newEmp.name} (${newEmp.employeeId}) added successfully.`);
+      setIsAddModalOpen(false);
+      setNewEmpForm({
+        name: '',
+        employeeId: '',
+        email: '',
+        phone: '',
+        department: 'Academic Faculty & Counseling',
+        designation: 'Senior Counselor & Faculty Lead',
+        manager: 'Rashad Ahmed',
+        baseSalary: 45000,
+        status: 'Probation',
+        joiningDate: new Date().toISOString().slice(0, 10),
+        employmentType: 'Full-Time',
+      });
+    } catch (err) {
+      console.warn('Failed to add employee:', err);
+      toast.error('Enrollment Failed', err?.message || 'Could not save employee to database');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (selectedEmpId) {
+      setSelectedId(selectedEmpId);
+    }
+  }, [selectedEmpId]);
+
+  // Unique departments derived from live data
+  const departments = useMemo(() =>
+    ['All', ...new Set(allEmployees.map(e => e.department).filter(Boolean))],
+  [allEmployees]);
+
+  // Live search + status + department filter
   const filteredEmployees = useMemo(() => {
     const query = search.trim().toLowerCase();
     return allEmployees.filter((emp) => {
@@ -65,10 +204,15 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
           .filter(Boolean)
           .some((value) => value.toLowerCase().includes(query));
       const matchesStatus =
-        statusFilter === 'All' || emp.status === statusFilter;
-      return matchesSearch && matchesStatus;
+        statusFilter === 'All'
+          ? true
+          : statusFilter === 'Hardware'
+            ? emp.isHardwareDiscovered && !emp.profileComplete
+            : emp.status === statusFilter;
+      const matchesDept = deptFilter === 'All' || emp.department === deptFilter;
+      return matchesSearch && matchesStatus && matchesDept;
     });
-  }, [allEmployees, search, statusFilter]);
+  }, [allEmployees, search, statusFilter, deptFilter]);
 
   // Summary counts per lifecycle stage
   const counts = useMemo(() => {
@@ -83,6 +227,7 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
 
   // Move an employee through the lifecycle (called from the profile modal)
   const handleStageChange = (id, updates) => {
+    const prevEmployees = [...allEmployees];
     if (typeof setEmployees === 'function') {
       setEmployees((prev) => {
         const next = prev.map((emp) =>
@@ -99,17 +244,23 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
         return next;
       });
     }
+    if (typeof db.updateEmployee === 'function') {
+      db.updateEmployee(id, updates)
+        .then(() => toast.success('Stage Updated', `Lifecycle stage updated to ${updates.status || 'new stage'}`))
+        .catch(err => {
+          console.warn('Failed to persist stage update:', err);
+          if (typeof setEmployees === 'function') setEmployees(prevEmployees);
+          toast.error('Stage Update Failed', err?.message || 'Could not save lifecycle stage to database');
+        });
+    }
   };
 
   // Update employee profile details in UI state and persist to Firestore
   const handleUpdateEmployee = (updated) => {
     if (!updated) return;
     const targetId = updated.id || updated.employeeId;
-    if (typeof db.updateEmployee === 'function' && targetId) {
-      db.updateEmployee(targetId, updated).catch(err => {
-        console.warn('Could not persist employee update to Firestore:', err?.message || err);
-      });
-    }
+    const prevEmployees = [...allEmployees];
+
     if (typeof setEmployees === 'function') {
       setEmployees((prev) => {
         const next = prev.map((emp) =>
@@ -126,10 +277,218 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
         return next;
       });
     }
+
+    if (typeof db.updateEmployee === 'function' && targetId) {
+      db.updateEmployee(targetId, updated)
+        .then(() => toast.success('Profile Saved', `${updated.name || 'Employee'} profile persisted to Firestore`))
+        .catch(err => {
+          console.warn('Could not persist employee update to Firestore:', err?.message || err);
+          if (typeof setEmployees === 'function') setEmployees(prevEmployees);
+          toast.error('Profile Save Failed', err?.message || 'Could not save employee to database. Rolling back.');
+        });
+    }
   };
 
   const selectedEmployee =
-    allEmployees.find((emp) => emp.id === selectedId) || null;
+    allEmployees.find((emp) => (emp.id && emp.id === selectedId) || (emp.employeeId && emp.employeeId === selectedId)) || null;
+
+  const columns = useMemo(() => [
+    {
+      key: 'name',
+      header: 'Employee',
+      render: (_, emp) => {
+        const initials = (emp.name || '?')
+          .split(' ')
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0].toUpperCase())
+          .join('');
+        return (
+          <div
+            className="hrms-emp-cell-name"
+            onClick={() => setSelectedId(emp.id || emp.employeeId)}
+            style={{ cursor: 'pointer' }}
+            title="Open full profile"
+          >
+            {emp.avatar ? (
+              <img src={emp.avatar} alt={emp.name} />
+            ) : (
+              <div className="hrms-avatar hrms-avatar-fallback">{initials}</div>
+            )}
+            <div>
+              <strong>{emp.name}</strong>
+              <small>{emp.employeeId}</small>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'designation',
+      header: 'Designation',
+      render: (_, emp) => emp.designation || emp.role || '—',
+    },
+    {
+      key: 'department',
+      header: 'Department',
+      render: (val) => <span className="hrms-dept-pill">{val || '—'}</span>,
+    },
+    {
+      key: 'email',
+      header: 'Contact',
+      render: (_, emp) => (
+        <div>
+          <div className="hrms-emp-email">{emp.email}</div>
+          <div className="hrms-emp-phone">
+            <HrmsIcon name="phone" size={12} />
+            <span>{emp.phone || '—'}</span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: 'joiningDate',
+      header: 'Joined',
+      render: (val) => formatDate(val),
+    },
+    {
+      key: 'baseSalary',
+      header: 'Base Salary',
+      render: (_, emp) => {
+        const salary = emp.baseSalary ?? emp.salary?.baseSalary;
+        return emp.notInAims || (salary == null && !emp.salary?.baseSalary) ? (
+          <span style={{ color: '#DC2626', fontWeight: 700, background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            ₹0 <small style={{ fontSize: 10 }}>⚠️ Not in AIMS</small>
+          </span>
+        ) : (
+          <strong className="hrms-net-val">{formatINR(salary)}</strong>
+        );
+      },
+    },
+    {
+      key: 'status',
+      header: 'Status',
+      render: (val, emp) => (
+        <div>
+          <span className={`hrms-badge ${STAGE_BADGE[val] || 'badge-draft'}`}>
+            {val || 'Active'}
+          </span>
+          {emp.isHardwareDiscovered && !emp.profileComplete && (
+            <div style={{ marginTop: 4 }}>
+              <span className="hrms-badge badge-warning" style={{ fontSize: '10px', padding: '2px 6px', background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                ⚡ Hardware Enrolled
+              </span>
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      key: 'actions',
+      header: 'Action',
+      sortable: false,
+      render: (_, emp) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            className="hrms-btn-sm btn-print"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedAttendanceEmp(emp);
+            }}
+            title="View Attendance History & Calendar"
+          >
+            <HrmsIcon name="calendar" size={13} /> Attendance
+          </button>
+          <button
+            type="button"
+            className={`hrms-btn-sm ${emp.isHardwareDiscovered && !emp.profileComplete ? 'btn-primary' : 'btn-print'}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedId(emp.id || emp.employeeId);
+            }}
+            style={emp.isHardwareDiscovered && !emp.profileComplete ? { fontWeight: 700 } : {}}
+            title={emp.isHardwareDiscovered && !emp.profileComplete ? 'Complete HR Profile for Hardware Joiner' : 'Edit Employee Profile'}
+          >
+            <HrmsIcon name="edit" size={13} /> {emp.isHardwareDiscovered && !emp.profileComplete ? 'Complete Profile ✏️' : 'Edit / Profile'}
+          </button>
+        </div>
+      ),
+    },
+  ], []);
+
+  const statusFilteredEmployees = useMemo(() => {
+    if (statusFilter === 'All') return allEmployees;
+    if (statusFilter === 'Hardware') return allEmployees.filter((emp) => emp.isHardwareDiscovered && !emp.profileComplete);
+    return allEmployees.filter((emp) => emp.status === statusFilter);
+  }, [allEmployees, statusFilter]);
+
+  const filterActions = (
+    <div className="hrms-directory-filters" style={{ margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, width: '100%' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <button
+          type="button"
+          className={`hrms-filter-btn ${statusFilter === 'All' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('All')}
+        >
+          All ({counts.total})
+        </button>
+        {allEmployees.some(e => e.isHardwareDiscovered && !e.profileComplete) && (
+          <button
+            type="button"
+            className={`hrms-filter-btn ${statusFilter === 'Hardware' ? 'active' : ''}`}
+            onClick={() => setStatusFilter('Hardware')}
+            style={{
+              borderColor: '#F59E0B',
+              color: statusFilter === 'Hardware' ? '#FFFFFF' : '#B45309',
+              background: statusFilter === 'Hardware' ? '#D97706' : '#FEF3C7',
+              fontWeight: 700,
+            }}
+          >
+            ⚡ Hardware Joiners ({allEmployees.filter(e => e.isHardwareDiscovered && !e.profileComplete).length})
+          </button>
+        )}
+        {LIFECYCLE_STAGES.map((stage) => (
+          <button
+            key={stage}
+            type="button"
+            className={`hrms-filter-btn ${statusFilter === stage ? 'active' : ''}`}
+            onClick={() => setStatusFilter(stage)}
+          >
+            {stage} ({counts[stageKey(stage)]})
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+        <select
+          className="hrms-input"
+          style={{ fontSize: '12px', padding: '6px 10px', height: 32, minWidth: 160 }}
+          value={deptFilter}
+          onChange={e => setDeptFilter(e.target.value)}
+        >
+          {departments.map(d => (
+            <option key={d} value={d}>{d === 'All' ? 'All Departments' : d}</option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="hrms-btn-sm btn-print"
+          onClick={handleExportCSV}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 12px' }}
+        >
+          <HrmsIcon name="download" size={13} /> Export CSV
+        </button>
+        <button
+          type="button"
+          className="hrms-btn-sm btn-pay"
+          onClick={() => setIsAddModalOpen(true)}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', fontWeight: 700 }}
+        >
+          <HrmsIcon name="user" size={13} /> + Add Employee
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="hrms-emp-db-page">
@@ -155,159 +514,15 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
         </div>
       </div>
 
-      {/* Search + status filters */}
-      <div className="hrms-emp-toolbar">
-        <input
-          type="text"
-          className="hrms-directory-search"
-          placeholder="Search by name, employee ID, department, designation or email..."
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <div className="hrms-directory-filters">
-          <button
-            type="button"
-            className={`hrms-filter-btn ${
-              statusFilter === 'All' ? 'active' : ''
-            }`}
-            onClick={() => setStatusFilter('All')}
-          >
-            All ({counts.total})
-          </button>
-          {LIFECYCLE_STAGES.map((stage) => (
-            <button
-              key={stage}
-              type="button"
-              className={`hrms-filter-btn ${
-                statusFilter === stage ? 'active' : ''
-              }`}
-              onClick={() => setStatusFilter(stage)}
-            >
-              {stage} ({counts[stageKey(stage)]})
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Employee database table */}
-      {filteredEmployees.length === 0 ? (
-        <div className="hrms-directory-empty">
-          No employees match “{search || statusFilter}”. Try a different search
-          or filter.
-        </div>
-      ) : (
-        <div className="hrms-table-container">
-          <table className="hrms-table hrms-emp-table">
-            <thead>
-              <tr>
-                <th>Employee</th>
-                <th>Designation</th>
-                <th>Department</th>
-                <th>Contact</th>
-                <th>Joined</th>
-                <th>Base Salary</th>
-                <th>Status</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredEmployees.map((emp) => {
-                const initials = (emp.name || '?')
-                  .split(' ')
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((part) => part[0].toUpperCase())
-                  .join('');
-                return (
-                  <tr
-                    key={emp.id}
-                    className="hrms-emp-row"
-                    onClick={() => setSelectedId(emp.id)}
-                    title="Open full profile"
-                  >
-                    <td>
-                      <div className="hrms-emp-cell-name">
-                        {emp.avatar ? (
-                          <img src={emp.avatar} alt={emp.name} />
-                        ) : (
-                          <div className="hrms-avatar hrms-avatar-fallback">
-                            {initials}
-                          </div>
-                        )}
-                        <div>
-                          <strong>{emp.name}</strong>
-                          <small>{emp.employeeId}</small>
-                        </div>
-                      </div>
-                    </td>
-                    <td>{emp.designation || emp.role}</td>
-                    <td>
-                      <span className="hrms-dept-pill">{emp.department}</span>
-                    </td>
-                    <td>
-                      <div className="hrms-emp-email">{emp.email}</div>
-                      <div className="hrms-emp-phone">
-                        <HrmsIcon name="phone" size={12} />
-                        <span>{emp.phone}</span>
-                      </div>
-                    </td>
-                    <td>{formatDate(emp.joiningDate)}</td>
-                    <td>
-                      {emp.notInAims || (emp.baseSalary == null && !emp.salary?.baseSalary) ? (
-                        <span style={{ color: '#DC2626', fontWeight: 700, background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          ₹0 <small style={{ fontSize: 10 }}>⚠️ Not in AIMS</small>
-                        </span>
-                      ) : (
-                        <strong className="hrms-net-val">
-                          {formatINR(emp.baseSalary ?? emp.salary?.baseSalary)}
-                        </strong>
-                      )}
-                    </td>
-                    <td>
-                      <span
-                        className={`hrms-badge ${
-                          STAGE_BADGE[emp.status] || 'badge-draft'
-                        }`}
-                      >
-                        {emp.status}
-                      </span>
-                    </td>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-print"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedAttendanceEmp(emp);
-                          }}
-                          title="View Attendance History & Calendar"
-                        >
-                          <HrmsIcon name="calendar" size={13} /> Attendance
-                        </button>
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-print"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedId(emp.id);
-                          }}
-                        >
-                          <HrmsIcon name="edit" size={13} /> Edit / Profile
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <div className="hrms-directory-count">
-        Showing {filteredEmployees.length} of {allEmployees.length} employees
-      </div>
+      {/* Generic Data Table Component */}
+      <DataTable
+        columns={columns}
+        data={statusFilteredEmployees}
+        searchPlaceholder="Search employees by name, ID, department, designation, email..."
+        pageSize={12}
+        actionSlot={filterActions}
+        emptyMessage={`No employees match “${statusFilter}”.`}
+      />
 
       {/* Full profile modal with lifecycle tracker */}
       {selectedEmployee && (
@@ -326,6 +541,201 @@ export default function EmployeeDatabase({ employees, setEmployees }) {
           isOpen={Boolean(selectedAttendanceEmp)}
           onClose={() => setSelectedAttendanceEmp(null)}
         />
+      )}
+
+      {/* ── Add New Employee Modal ── */}
+      {isAddModalOpen && (
+        <div className="hrms-modal-overlay" onClick={() => setIsAddModalOpen(false)}>
+          <div className="hrms-modal-content hrms-modal-slim" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 580, padding: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <HrmsIcon name="user" size={16} /> Enroll New Employee
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                  Register staff directly into the Ambrits HRMS isolated database.
+                </p>
+              </div>
+              <button type="button" className="hrms-profile-close" onClick={() => setIsAddModalOpen(false)}>✕</button>
+            </div>
+
+            <form onSubmit={handleCreateEmployee} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  Full Name *
+                  <input
+                    type="text"
+                    required
+                    className="hrms-cell-input"
+                    placeholder="e.g. Farhan Siddiqui"
+                    value={newEmpForm.name}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, name: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Employee ID
+                  <input
+                    type="text"
+                    className="hrms-cell-input"
+                    placeholder={`e.g. AMB-${String(allEmployees.length + 1).padStart(3, '0')}`}
+                    value={newEmpForm.employeeId}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, employeeId: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  Email Address *
+                  <input
+                    type="email"
+                    required
+                    className="hrms-cell-input"
+                    placeholder="e.g. farhan@ambrits.com"
+                    value={newEmpForm.email}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, email: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Phone Number
+                  <input
+                    type="tel"
+                    className="hrms-cell-input"
+                    placeholder="e.g. +91 98765 43210"
+                    value={newEmpForm.phone}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, phone: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  Department
+                  <select
+                    className="hrms-stage-select"
+                    value={newEmpForm.department}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, department: e.target.value })}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
+                  >
+                    <option value="Academic Faculty & Counseling">Academic Faculty &amp; Counseling</option>
+                    <option value="Student Counseling & Admissions">Student Counseling &amp; Admissions</option>
+                    <option value="Academic Faculty">Academic Faculty</option>
+                    <option value="Overseas & PTE Faculty">Overseas &amp; PTE Faculty</option>
+                    <option value="Campus Operations">Campus Operations</option>
+                    <option value="Executive Leadership">Executive Leadership</option>
+                  </select>
+                </label>
+                <label>
+                  Designation / Role
+                  <input
+                    type="text"
+                    className="hrms-cell-input"
+                    placeholder="e.g. Faculty Trainer"
+                    value={newEmpForm.designation}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, designation: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  Reporting Manager
+                  <select
+                    className="hrms-stage-select"
+                    value={newEmpForm.manager}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, manager: e.target.value })}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
+                  >
+                    <option value="Rashad Ahmed">Rashad Ahmed (Director)</option>
+                    {allEmployees.map((e) => (
+                      <option key={e.employeeId || e.id} value={e.name}>
+                        {e.name} ({e.designation || e.department || 'Lead'})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Monthly Base Salary (₹)
+                  <input
+                    type="number"
+                    min="0"
+                    step="500"
+                    className="hrms-cell-input"
+                    placeholder="e.g. 45000"
+                    value={newEmpForm.baseSalary}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, baseSalary: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  Lifecycle Stage
+                  <select
+                    className="hrms-stage-select"
+                    value={newEmpForm.status}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, status: e.target.value })}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
+                  >
+                    <option value="Probation">Probation</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="Active">Active</option>
+                  </select>
+                </label>
+                <label>
+                  Joining Date
+                  <input
+                    type="date"
+                    className="hrms-cell-input"
+                    value={newEmpForm.joiningDate}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, joiningDate: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label>
+                  PAN Number
+                  <input
+                    type="text"
+                    className="hrms-cell-input"
+                    placeholder="e.g. ABCDE1234F"
+                    maxLength={10}
+                    value={newEmpForm.panNumber}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, panNumber: e.target.value.toUpperCase() })}
+                  />
+                </label>
+                <label>
+                  Date of Birth
+                  <input
+                    type="date"
+                    className="hrms-cell-input"
+                    value={newEmpForm.dateOfBirth}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, dateOfBirth: e.target.value })}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+                <button
+                  type="button"
+                  className="hrms-btn-sm btn-undo"
+                  onClick={() => setIsAddModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="hrms-btn-sm btn-pay"
+                  disabled={isSubmitting}
+                  style={{ fontWeight: 700, padding: '7px 16px', opacity: isSubmitting ? 0.7 : 1 }}
+                >
+                  {isSubmitting ? 'Enrolling...' : 'Enroll Employee'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

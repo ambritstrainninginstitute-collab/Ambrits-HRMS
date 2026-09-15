@@ -194,7 +194,7 @@ export default function AdminDashboard() {
   const isLeave = (r) => (r.status || '').toLowerCase() === 'leave' || r.workStatus === 'on_leave';
 
   // Stats calculation
-  const workingCount = records.filter(r => !isCheckedOut(r) && !isLate(r) && !isLeave(r) && r.workStatus !== 'on_break' && r.workStatus !== 'break' && r.workStatus !== 'offline').length;
+  const workingCount = records.filter(r => !isCheckedOut(r) && !isLate(r) && !isLeave(r) && r.workStatus !== 'on_break' && r.workStatus !== 'break' && r.workStatus !== 'offline' && r.workStatus !== 'client_visit').length;
   const wfhCount = records.filter(r => !isCheckedOut(r) && r.isWFH).length;
   const breakCount = records.filter(r => !isCheckedOut(r) && (r.workStatus === 'on_break' || r.workStatus === 'break')).length;
   const fieldCount = records.filter(r => !isCheckedOut(r) && r.workStatus === 'client_visit').length;
@@ -204,7 +204,7 @@ export default function AdminDashboard() {
   const leaveCount = records.filter(r => isLeave(r)).length;
   const totalLeft = records.filter(r => isCheckedOut(r) && !isLeave(r)).length;
 
-  const totalScheduled = scheduledStaff.length || 6;
+  const totalScheduled = scheduledStaff.length || 5;
   const totalCheckedIn = presentCount + lateCount;
   const pendingCount = Math.max(0, totalScheduled - (totalCheckedIn + totalLeft) - leaveCount);
   const attendanceRate = totalScheduled > 0 ? Math.round(totalCheckedIn / totalScheduled * 100) : 100;

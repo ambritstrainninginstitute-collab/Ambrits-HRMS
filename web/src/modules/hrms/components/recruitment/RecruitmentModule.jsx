@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import AtsPipeline from './AtsPipeline';
+import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import {
   initialCandidates,
   initialOpenPositions,
@@ -9,7 +11,7 @@ import {
 } from '../../mockData';
 
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 /**
  * MODULE 10 — Recruitment / ATS
@@ -20,9 +22,20 @@ const fmtDate = (d) =>
 export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange }) {
   const [activeJd, setActiveJd] = useState(null);
   const [interviews, setInterviews] = useState([]);
+  const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
-    candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: 'Habiba Sultana',
+    candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: '',
   });
+
+  useEffect(() => {
+    let active = true;
+    db.getInterviews().then((data) => {
+      if (active && data && data.length > 0) {
+        setInterviews(data);
+      }
+    }).catch(err => console.warn('[RecruitmentModule] Read error:', err));
+    return () => { active = false; };
+  }, []);
 
   const scheduled = useMemo(() => {
     const pending = interviews.filter((i) => i.status === 'Scheduled');
@@ -47,34 +60,55 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     ];
   }, [interviews, scheduleForm, candidates]);
 
-  const addInterview = (e) => {
+  const addInterview = async (e) => {
     e.preventDefault();
-    if (!scheduleForm.candidateId || !scheduleForm.date) return;
+    if (!scheduleForm.candidateId || !scheduleForm.date) {
+      toast.warning('Candidate & Date Required', 'Please select a candidate and interview date.');
+      return;
+    }
     const cand = candidates.find((c) => c.id === scheduleForm.candidateId);
-    setInterviews((prev) => [
-      ...prev,
-      {
-        id: `INT-${prev.length + 10}`,
-        candidateId: scheduleForm.candidateId,
-        candidateName: cand ? cand.name : scheduleForm.candidateId,
-        position: cand ? cand.position : '—',
-        round: scheduleForm.round,
-        date: scheduleForm.date,
-        time: scheduleForm.time,
-        mode: scheduleForm.mode,
-        interviewer: scheduleForm.interviewer,
-        status: 'Scheduled',
-        feedback: null,
-        score: null,
-      },
-    ]);
-    setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
+    const newInt = {
+      candidateId: scheduleForm.candidateId,
+      candidateName: cand ? cand.name : scheduleForm.candidateId,
+      position: cand ? cand.position : '—',
+      round: scheduleForm.round,
+      date: scheduleForm.date,
+      time: scheduleForm.time,
+      mode: scheduleForm.mode,
+      interviewer: scheduleForm.interviewer || 'Rashad Ahmed (Owner & Director)',
+      status: 'Scheduled',
+      feedback: null,
+      score: null,
+    };
+
+    setIsScheduling(true);
+    try {
+      const created = await db.addInterview(newInt);
+      setInterviews((prev) => [created, ...prev]);
+      setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
+      toast.success('Interview Scheduled', `Round set for ${newInt.candidateName}`);
+    } catch (err) {
+      console.warn('Failed to schedule interview:', err);
+      toast.error('Scheduling Failed', err?.message || 'Could not save interview to database');
+    } finally {
+      setIsScheduling(false);
+    }
   };
 
-  const recordFeedback = (id, score, feedback) => {
+  const recordFeedback = async (id, score, feedback) => {
+    const prevInterviews = [...interviews];
+    const patch = { status: 'Completed', score, feedback };
     setInterviews((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, status: 'Completed', score, feedback } : i)),
+      prev.map((i) => (i.id === id ? { ...i, ...patch } : i)),
     );
+    try {
+      await db.updateInterview(id, patch);
+      toast.success('Feedback Saved', `Candidate score: ${score}/10`);
+    } catch (err) {
+      console.warn('Failed to update interview feedback:', err);
+      setInterviews(prevInterviews);
+      toast.error('Update Failed', err?.message || 'Could not persist interview score');
+    }
   };
 
   return (
@@ -264,7 +298,14 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             onChange={(e) => setScheduleForm({ ...scheduleForm, mode: e.target.value })}>
             {['On-site', 'Video Call', 'Phone'].map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Schedule Interview</button>
+          <button
+            type="submit"
+            disabled={isScheduling}
+            className="hrms-btn-sm btn-pay hrms-submit-btn"
+            style={{ opacity: isScheduling ? 0.7 : 1, cursor: isScheduling ? 'not-allowed' : 'pointer' }}
+          >
+            {isScheduling ? 'Scheduling...' : 'Schedule Interview'}
+          </button>
         </form>
       </div>
 

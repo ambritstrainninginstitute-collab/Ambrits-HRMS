@@ -1,16 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
+import { transitionApproval } from '../../services/ApprovalWorkflowEngine';
 import {
   MANAGER_ID,
-  initialEmployees,
   initialLeaveTypes,
   initialTeamGoals,
   initialFeedback,
+  initialApprovals,
+  initialDepartments,
 } from '../../mockData';
 
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 const LEAVE_COLORS = Object.fromEntries(
   initialLeaveTypes.map((t) => [t.id, t.color]),
@@ -38,12 +41,17 @@ const getInitialsSafe = (name) => {
  * attendance, approve requests, set goals, provide feedback.
  */
 export default function TeamManagement({
-  employees = initialEmployees,
+  employees = [],
+  setEmployees,
   attendanceRegister = [],
   attendanceToday = [],
+  currentEmployee = null,
+  userRole = 'manager',
 }) {
-  const staff = useMemo(() => (employees && employees.length > 0 ? employees : initialEmployees), [employees]);
+  const isAdmin = userRole === 'admin' || userRole === 'director';
+  const staff = useMemo(() => (employees || []), [employees]);
   const [selectedManagerId, setSelectedManagerId] = useState(() => {
+    if (currentEmployee?.employeeId) return currentEmployee.employeeId;
     const found = staff.find((e) => e.employeeId === MANAGER_ID);
     if (found) return MANAGER_ID;
     const lead = staff.find((e) => e.role === 'admin' || (e.designation && String(e.designation).toLowerCase().includes('lead')) || (e.department && String(e.department).includes('IELTS')));
@@ -80,19 +88,37 @@ export default function TeamManagement({
   const [teamLeave, setTeamLeave] = useState([]);
 
   useEffect(() => {
-    let active = true;
-    if (db.getLiveLeaves) {
-      db.getLiveLeaves().then((liveLeaves) => {
-        if (active && Array.isArray(liveLeaves)) {
-          setTeamLeave(liveLeaves.filter((r) => teamIds.has(r.employeeId)));
-        }
-      }).catch((e) => console.warn('[TeamManagement] Live leaves fetch:', e));
-    }
-    return () => { active = false; };
+    if (!db.subscribeToLiveLeaves) return;
+    const unsubscribe = db.subscribeToLiveLeaves((liveLeaves) => {
+      setTeamLeave((liveLeaves || []).filter((r) => teamIds.has(r.employeeId)));
+    });
+    return () => unsubscribe && unsubscribe();
   }, [teamIds]);
 
-  // General requests awaiting the manager
+  // General requests awaiting the manager (connected to live expenses pipeline & approvals fallback)
   const [requests, setRequests] = useState([]);
+
+  useEffect(() => {
+    if (!db.subscribeToExpenses) {
+      setRequests((initialApprovals || []).filter((a) => !a.type?.toLowerCase().includes('leave')));
+      return;
+    }
+    const unsubscribe = db.subscribeToExpenses((allExp) => {
+      const teamExp = (allExp || [])
+        .filter((e) => teamIds.has(e.employeeId) && (e.status === 'Pending' || e.status === 'Pending_Manager'))
+        .map((e) => ({
+          id: e.id,
+          employee: e.employeeName || e.employeeId,
+          employeeId: e.employeeId,
+          type: `Expense Claim (${e.category || 'Staff'})`,
+          detail: `₹${Number(e.amount || 0).toLocaleString('en-IN')} — ${e.description || 'Business Claim'}`,
+          submittedAt: e.date || new Date().toISOString(),
+          rawExpense: e,
+        }));
+      setRequests(teamExp);
+    });
+    return () => unsubscribe && unsubscribe();
+  }, [teamIds]);
 
   // Attendance review: late arrivals, missing punches (in OR out on a worked
   // day) and pending corrections need the manager's review.
@@ -115,9 +141,101 @@ export default function TeamManagement({
 
   const teamGoals = initialTeamGoals.filter((g) => g.team === 'IELTS Instruction Pod');
   const [goals, setGoals] = useState(teamGoals);
+
+  useEffect(() => {
+    if (typeof db.subscribeToPerformanceGoals !== 'function') return;
+    const unsubscribe = db.subscribeToPerformanceGoals((liveGoals) => {
+      if (Array.isArray(liveGoals) && liveGoals.length > 0) setGoals(liveGoals);
+    });
+    return () => unsubscribe && unsubscribe();
+  }, []);
+
   const [feedback, setFeedback] = useState(initialFeedback);
   const [fbForm, setFbForm] = useState({ employeeId: '', note: '', rating: 4 });
   const [flash, setFlash] = useState(null); // transient action confirmation
+
+  // ── Team Leads, Department Assignments & Reporting Lines Modal State ──
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isSavingAssignment, setIsSavingAssignment] = useState(false);
+  const [assignForm, setAssignForm] = useState({
+    employeeId: '',
+    department: 'Academic Faculty & Counseling',
+    manager: 'Rashad Ahmed',
+    designation: '',
+  });
+
+  const handleOpenAssignModal = (emp = null) => {
+    if (emp) {
+      setAssignForm({
+        employeeId: emp.employeeId || emp.id,
+        department: emp.department || 'Academic Faculty & Counseling',
+        manager: emp.manager || manager.name || 'Rashad Ahmed',
+        designation: emp.designation || emp.role || '',
+      });
+    } else {
+      setAssignForm({
+        employeeId: team[0]?.employeeId || staff[0]?.employeeId || '',
+        department: manager.department || 'Academic Faculty & Counseling',
+        manager: manager.name || 'Rashad Ahmed',
+        designation: '',
+      });
+    }
+    setIsAssignModalOpen(true);
+  };
+
+  const handleSaveAssignment = async (e) => {
+    e?.preventDefault?.();
+    if (!assignForm.employeeId) {
+      toast.error('Validation Error', 'Please select an employee.');
+      return;
+    }
+    const targetEmp = staff.find((emp) => (emp.employeeId || emp.id) === assignForm.employeeId);
+    if (assignForm.manager && targetEmp && (targetEmp.name === assignForm.manager || targetEmp.employeeId === assignForm.manager)) {
+      toast.error('Invalid Assignment', 'An employee cannot be assigned to report to themselves.');
+      return;
+    }
+    const updates = {
+      department: assignForm.department,
+      manager: assignForm.manager,
+      ...(assignForm.designation ? { designation: assignForm.designation, role: assignForm.designation } : {}),
+    };
+
+    setIsSavingAssignment(true);
+    try {
+      if (typeof db.updateEmployee === 'function' && targetEmp) {
+        await db.updateEmployee(targetEmp.id || targetEmp.employeeId, updates);
+      }
+      try {
+        const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+        const existing = raw ? JSON.parse(raw) : {};
+        const key = targetEmp?.id || assignForm.employeeId;
+        existing[key] = { ...(existing[key] || {}), ...updates };
+        sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+      } catch (_) {}
+
+      if (typeof setEmployees === 'function') {
+        setEmployees((prev) =>
+          prev.map((emp) =>
+            (emp.id && emp.id === targetEmp?.id) || (emp.employeeId && emp.employeeId === assignForm.employeeId)
+              ? { ...emp, ...updates }
+              : emp
+          )
+        );
+      }
+
+      toast.success(
+        'Reporting Assignment Saved',
+        `${targetEmp?.name || assignForm.employeeId} now reports to ${assignForm.manager} in ${assignForm.department}`
+      );
+      setIsAssignModalOpen(false);
+      showFlash('Reporting lines updated successfully');
+    } catch (err) {
+      console.warn('Failed to update reporting line:', err);
+      toast.error('Assignment Failed', err?.message || 'Could not update assignment in database.');
+    } finally {
+      setIsSavingAssignment(false);
+    }
+  };
 
   // Section refs for the Manager Actions hub
   const leaveRef = useRef(null);
@@ -133,26 +251,50 @@ export default function TeamManagement({
     setTimeout(() => setFlash(null), 2500);
   };
 
-  const decideLeave = async (id, status) => {
+  const decideLeave = async (id, decision) => {
+    const target = teamLeave.find((l) => l.id === id);
+    if (!target) return;
+    const prevTeamLeave = [...teamLeave];
+
+    const action = decision === 'Approved' || decision === 'approve' ? 'approve' : 'reject';
+    const updated = transitionApproval({
+      record: target,
+      action,
+      actorName: manager?.name || 'Manager',
+      actorRole: 'Manager',
+      comments: `Manager ${action} action`,
+      module: 'leave',
+    });
+
+    setTeamLeave((prev) =>
+      prev.map((l) => (l.id === id ? updated : l))
+    );
     try {
       if (db.updateLeaveRequestStatus) {
-        await db.updateLeaveRequestStatus(id, status);
+        await db.updateLeaveRequestStatus(id, updated);
       }
+      toast.success('Leave Updated', `Leave marked as ${updated.status}`);
+      showFlash(`Leave ${updated.status} — updated`);
     } catch (err) {
       console.warn('Failed to update leave in Firestore:', err);
+      setTeamLeave(prevTeamLeave);
+      toast.error('Update Failed', err?.message || 'Could not update leave status in database');
     }
-    setTeamLeave((prev) =>
-      prev.map((l) =>
-        l.id === id
-          ? { ...l, status, approver: status === 'Approved' ? manager.name : l.approver }
-          : l,
-      ),
-    );
-    showFlash(`Leave ${status.toLowerCase()} — balance updated`);
   };
 
-  const decideRequest = (id, decision) => {
+  const decideRequest = async (id, decision) => {
+    const req = requests.find((r) => r.id === id);
     setRequests((prev) => prev.filter((r) => r.id !== id));
+    if (req?.rawExpense && typeof db.updateExpense === 'function') {
+      try {
+        const nextStatus = decision === 'Approve' ? 'Approved' : 'Rejected';
+        await db.updateExpense(req.rawExpense.id, { status: nextStatus });
+        toast.success('Request Updated', `${req.type} marked as ${nextStatus}`);
+      } catch (err) {
+        console.warn('Failed to update expense in Firestore:', err);
+        toast.error('Update Notice', err?.message || 'Could not update request in database');
+      }
+    }
     showFlash(`Request ${decision.toLowerCase()}d`);
   };
 
@@ -163,24 +305,31 @@ export default function TeamManagement({
     showFlash('Attendance record marked reviewed');
   };
 
-  const addGoal = (e) => {
+  const addGoal = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const title = fd.get('title');
     if (!title) return;
-    setGoals((prev) => [
-      ...prev,
-      {
-        id: `GOAL-${prev.length + 10}`,
-        team: 'IELTS Instruction Pod',
-        title,
-        dueDate: fd.get('dueDate') || '2026-12-31',
-        owner: selectedManagerId,
-        progress: 0,
-        status: 'On Track',
-      },
-    ]);
+    const newGoal = {
+      id: `GOAL-${Date.now()}`,
+      team: manager?.department || 'Academic Faculty & Counseling',
+      title,
+      dueDate: fd.get('dueDate') || '2026-12-31',
+      owner: selectedManagerId,
+      progress: 0,
+      status: 'On Track',
+      createdAt: new Date().toISOString(),
+    };
+    setGoals((prev) => [...prev, newGoal]);
     e.target.reset();
+    if (typeof db.addPerformanceGoal === 'function') {
+      try {
+        await db.addPerformanceGoal(newGoal);
+        toast.success('Goal Set', `Goal "${title}" added to pod objectives.`);
+      } catch (err) {
+        console.warn('Failed to persist goal:', err);
+      }
+    }
     showFlash('Goal set for the team');
   };
 
@@ -204,11 +353,22 @@ export default function TeamManagement({
     showFlash('Feedback recorded');
   };
 
-  const presentCount = teamAttendanceToday.filter(
-    (a) => a.state === 'present' || a.state === 'late',
-  ).length;
+  const getAttendanceState = (att) => {
+    if (!att) return null;
+    const st = (att.status || att.state || '').toLowerCase();
+    const inTime = att.inTime || att.checkIn || '';
+    if (st === 'late') return { state: 'late', inTime, label: inTime ? `Late · ${inTime}` : 'Late' };
+    if (st === 'present' || inTime) return { state: 'present', inTime, label: inTime ? `Present · ${inTime}` : 'Present' };
+    if (st.includes('leave') || st === 'on_leave') return { state: 'on-leave', inTime: null, label: 'On Leave' };
+    return { state: st || 'absent', inTime: null, label: st ? (st.charAt(0).toUpperCase() + st.slice(1)) : 'Absent' };
+  };
 
-  const pendingLeave = teamLeave.filter((l) => l.status === 'Pending');
+  const presentCount = teamAttendanceToday.filter((a) => {
+    const s = getAttendanceState(a);
+    return s && (s.state === 'present' || s.state === 'late');
+  }).length;
+
+  const pendingLeave = teamLeave.filter((l) => l.status === 'Pending' || l.status === 'Pending_Manager');
   const needsReview = attendanceReview.filter((r) => !r.reviewed);
 
   // ── Performance information per member ──
@@ -228,7 +388,8 @@ export default function TeamManagement({
         const approvedLeaveDays = teamLeave
           .filter((l) => l.employeeId === m.employeeId && l.status === 'Approved')
           .reduce((s, l) => s + l.days, 0);
-        const today = teamAttendanceToday.find((a) => a.employeeId === m.employeeId);
+        const today = teamAttendanceToday.find((a) => a.employeeId === m.employeeId || a.userId === m.id || a.id === m.id);
+        const todayAtt = getAttendanceState(today);
         return {
           ...m,
           avgRating,
@@ -236,7 +397,7 @@ export default function TeamManagement({
           ownedGoals,
           avgProgress,
           approvedLeaveDays,
-          todayState: today ? today.state : 'no record',
+          todayState: todayAtt ? todayAtt.label : 'no record',
         };
       }),
     [team, feedback, goals, teamLeave, teamAttendanceToday],
@@ -262,19 +423,21 @@ export default function TeamManagement({
             <span style={{ fontSize: '12px', color: '#64748b' }}><code>{manager.employeeId}</code> • {manager.designation} • {manager.department}</span>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Inspect Manager Pod:</label>
-          <select
-            className="hrms-stage-select"
-            value={selectedManagerId}
-            onChange={(e) => setSelectedManagerId(e.target.value)}
-            style={{ minWidth: 220 }}
-          >
-            {staff.filter(e => e.status !== 'Relieved').map(e => (
-              <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.department || 'Staff'})</option>
-            ))}
-          </select>
-        </div>
+        {isAdmin && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Inspect Manager Pod:</label>
+            <select
+              className="hrms-stage-select"
+              value={selectedManagerId}
+              onChange={(e) => setSelectedManagerId(e.target.value)}
+              style={{ minWidth: 220 }}
+            >
+              {staff.filter(e => e.status !== 'Relieved').map(e => (
+                <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.department || 'Staff'})</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* ── Team summary ── */}
@@ -320,23 +483,60 @@ export default function TeamManagement({
 
       {/* ── Team members ── */}
       <div className="hrms-card">
-        <h3 className="hrms-card-title"><HrmsIcon name="users" size={16} /> My Team</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+          <h3 className="hrms-card-title" style={{ margin: 0 }}>
+            <HrmsIcon name="users" size={16} /> My Team
+          </h3>
+          {isAdmin && (
+            <button
+              type="button"
+              className="hrms-btn-sm btn-pay"
+              onClick={() => handleOpenAssignModal()}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', fontWeight: 700 }}
+            >
+              <HrmsIcon name="sitemap" size={13} /> Assign Lead / Department
+            </button>
+          )}
+        </div>
         <div className="hrms-table-container hrms-table-flush">
           <table className="hrms-table">
             <thead>
-              <tr><th>Member</th><th>Role</th><th>Status</th><th>Today</th><th>Leave (YTD)</th></tr>
+              <tr><th>Member</th><th>Role</th><th>Status</th><th>Today</th><th>Leave (YTD)</th><th>Action</th></tr>
             </thead>
             <tbody>
+              {team.length === 0 && (
+                <tr>
+                  <td colSpan="6" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                    No team members reporting to this manager.
+                  </td>
+                </tr>
+              )}
               {team.map((m) => {
-                const today = teamAttendanceToday.find((a) => a.employeeId === m.employeeId);
+                const today = teamAttendanceToday.find((a) => a.employeeId === m.employeeId || a.userId === m.id || a.id === m.id);
+                const attState = getAttendanceState(today);
                 const leaves = teamLeave.filter((l) => l.employeeId === m.employeeId && l.status === 'Approved');
                 return (
-                  <tr key={m.employeeId}>
+                  <tr key={m.employeeId || m.id}>
                     <td><strong>{m.name}</strong> <code>{m.employeeId}</code></td>
-                    <td>{m.designation}</td>
-                    <td><span className={`hrms-badge ${m.status === 'Active' ? 'badge-paid' : 'badge-draft'}`}>{m.status}</span></td>
-                    <td>{today ? `${today.state}${today.checkIn ? ` · ${today.checkIn}` : ''}` : 'no record'}</td>
+                    <td>{m.designation || m.role}</td>
+                    <td><span className={`hrms-badge ${m.status === 'Active' ? 'badge-paid' : 'badge-draft'}`}>{m.status || 'Active'}</span></td>
+                    <td>{attState ? attState.label : 'no record'}</td>
                     <td>{leaves.reduce((s, l) => s + l.days, 0)} days</td>
+                    <td>
+                      {isAdmin ? (
+                        <button
+                          type="button"
+                          className="hrms-btn-sm btn-print"
+                          onClick={() => handleOpenAssignModal(m)}
+                          title="Reassign team lead, reporting line, or department"
+                          style={{ padding: '4px 8px', fontSize: '11.5px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <HrmsIcon name="edit" size={12} /> Reassign
+                        </button>
+                      ) : (
+                        <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 500 }}>Active</span>
+                      )}
+                    </td>
                   </tr>
                 );
               })}
@@ -359,6 +559,13 @@ export default function TeamManagement({
               <tr><th>Member</th><th>Type</th><th>Dates</th><th>Days</th><th>Reason</th><th>Status</th><th>Action</th></tr>
             </thead>
             <tbody>
+              {teamLeave.length === 0 && (
+                <tr>
+                  <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                    No leave requests submitted by team members.
+                  </td>
+                </tr>
+              )}
               {teamLeave.map((l) => (
                 <tr key={l.id}>
                   <td><strong>{l.name}</strong></td>
@@ -376,7 +583,7 @@ export default function TeamManagement({
                     </span>
                   </td>
                   <td>
-                    {l.status === 'Pending' ? (
+                    {(l.status === 'Pending' || l.status === 'Pending_Manager') ? (
                       <div className="hrms-btn-group">
                         <button type="button" className="hrms-btn-sm btn-pay" onClick={() => decideLeave(l.id, 'Approved')}>Approve</button>
                         <button type="button" className="hrms-btn-sm btn-undo" onClick={() => decideLeave(l.id, 'Rejected')}>Reject</button>
@@ -571,6 +778,108 @@ export default function TeamManagement({
           <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Give Feedback</button>
         </form>
       </div>
+
+      {/* ── Modal Form: Assign Team Lead, Department & Reporting Line ── */}
+      {isAssignModalOpen && (
+        <div className="hrms-modal-overlay" onClick={() => setIsAssignModalOpen(false)}>
+          <div className="hrms-modal-content hrms-modal-slim" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, padding: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+                  <HrmsIcon name="sitemap" size={16} /> Assign Department &amp; Reporting Line
+                </h3>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                  Update organizational reporting structure and pod assignment.
+                </p>
+              </div>
+              <button type="button" className="hrms-profile-close" onClick={() => setIsAssignModalOpen(false)}>✕</button>
+            </div>
+
+            <form onSubmit={handleSaveAssignment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <label>
+                Team Member
+                <select
+                  className="hrms-stage-select"
+                  value={assignForm.employeeId}
+                  onChange={(e) => setAssignForm({ ...assignForm, employeeId: e.target.value })}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 13 }}
+                  required
+                >
+                  <option value="">Select an employee…</option>
+                  {staff.filter(e => e.status !== 'Relieved').map((e) => (
+                    <option key={e.employeeId || e.id} value={e.employeeId || e.id}>
+                      {e.name} ({e.employeeId || e.id} • {e.department || 'Staff'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Assigned Department
+                <select
+                  className="hrms-stage-select"
+                  value={assignForm.department}
+                  onChange={(e) => setAssignForm({ ...assignForm, department: e.target.value })}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 13 }}
+                >
+                  <option value="Academic Faculty & Counseling">Academic Faculty &amp; Counseling</option>
+                  <option value="Student Counseling & Admissions">Student Counseling &amp; Admissions</option>
+                  <option value="Academic Faculty">Academic Faculty</option>
+                  <option value="Overseas & PTE Faculty">Overseas &amp; PTE Faculty</option>
+                  <option value="Campus Operations">Campus Operations</option>
+                  <option value="Executive Leadership">Executive Leadership</option>
+                </select>
+              </label>
+
+              <label>
+                Reporting Lead / Manager
+                <select
+                  className="hrms-stage-select"
+                  value={assignForm.manager}
+                  onChange={(e) => setAssignForm({ ...assignForm, manager: e.target.value })}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 13 }}
+                >
+                  <option value="Rashad Ahmed">Rashad Ahmed (Institute Director / Owner)</option>
+                  {staff.filter(e => e.status !== 'Relieved' && (e.employeeId || e.id) !== assignForm.employeeId).map((e) => (
+                    <option key={e.employeeId || e.id} value={e.name}>
+                      {e.name} ({e.designation || e.role || 'Lead'})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label>
+                Designation / Job Title
+                <input
+                  type="text"
+                  className="hrms-cell-input"
+                  placeholder="e.g. Senior Counselor & Faculty Lead"
+                  value={assignForm.designation}
+                  onChange={(e) => setAssignForm({ ...assignForm, designation: e.target.value })}
+                />
+              </label>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="hrms-btn-sm btn-undo"
+                  onClick={() => setIsAssignModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="hrms-btn-sm btn-pay"
+                  disabled={isSavingAssignment}
+                  style={{ fontWeight: 700, padding: '7px 18px', opacity: isSavingAssignment ? 0.7 : 1 }}
+                >
+                  {isSavingAssignment ? 'Saving...' : 'Save Reporting Line'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

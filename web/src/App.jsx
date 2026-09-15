@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { BranchProvider } from './context/BranchContext';
 import ToastContainer from './components/Toast';
 import BottomNav from './components/BottomNav';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -60,6 +61,11 @@ function AppRoutes() {
 
   if (loading) return <LoadingScreen />;
 
+  // ── Isolated HRMS Enterprise Portal Gateway ──
+  if (location.pathname.startsWith('/hrms')) {
+    return <HrmsPortal />;
+  }
+
   if (!user) {
     return (
       <Routes>
@@ -70,11 +76,6 @@ function AppRoutes() {
 
   const isAdmin = profile?.role === 'admin' || user.email === 'ambritstraininghub@gmail.com' || user.email === 'ambritstrainninginstitute@gmail.com';
   const inChat = location.pathname.startsWith('/chat/');
-
-  // ── Isolated HRMS Enterprise Portal Gateway ──
-  if (location.pathname.startsWith('/hrms')) {
-    return <HrmsPortal />;
-  }
 
   return (
     <div className="app-shell">
@@ -127,8 +128,10 @@ export default function App() {
     <ErrorBoundary>
       <BrowserRouter>
         <AuthProvider>
-          <ToastContainer />
-          <AppRoutes />
+          <BranchProvider>
+            <ToastContainer />
+            <AppRoutes />
+          </BranchProvider>
         </AuthProvider>
       </BrowserRouter>
     </ErrorBoundary>

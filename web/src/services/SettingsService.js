@@ -2,6 +2,115 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { firestore } from '../config/firebase';
 import { isDynamicHoliday, getDynamicHolidayDetails } from '../modules/hrms/services/HrmsHolidayService';
 
+export const DEFAULT_STAFF_SCHEDULES = {
+  // AL Hannan (Hikvision 3) - 10:00 AM – 10:00 PM (10:00 - 22:00)
+  '3': {
+    useCustomSchedule: true,
+    startHour: 10,
+    startMinute: 0,
+    endHour: 22,
+    endMinute: 0,
+    lateGraceMinutes: 15,
+    minWorkHours: 8,
+    salaryDay: 19,
+    shiftName: '10:00 AM – 10:00 PM',
+    weeklySchedule: {
+      monday:    { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, isOff: false },
+      tuesday:   { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, isOff: false },
+      wednesday: { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, isOff: false },
+      thursday:  { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, isOff: false },
+      friday:    { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, isOff: false },
+      saturday:  { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, isOff: false },
+      sunday:    { isOff: true },
+    }
+  },
+  // Habiba (Hikvision 2) - 08:00 AM – 05:00 PM (Sat 10:00 AM – 06:00 PM)
+  '2': {
+    useCustomSchedule: true,
+    startHour: 8,
+    startMinute: 0,
+    endHour: 17,
+    endMinute: 0,
+    lateGraceMinutes: 10,
+    minWorkHours: 8,
+    salaryDay: 10,
+    shiftName: '08:00 AM – 05:00 PM (Sat 10-6)',
+    weeklySchedule: {
+      monday:    { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, isOff: false },
+      tuesday:   { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, isOff: false },
+      wednesday: { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, isOff: false },
+      thursday:  { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, isOff: false },
+      friday:    { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, isOff: false },
+      saturday:  { startHour: 10, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      sunday:    { isOff: true },
+    }
+  },
+  // Safa Mahveen (Hikvision 4) - 08:30 AM – 06:30 PM (Sat 10:00 AM – 04:00 PM)
+  '4': {
+    useCustomSchedule: true,
+    startHour: 8,
+    startMinute: 30,
+    endHour: 18,
+    endMinute: 30,
+    lateGraceMinutes: 15,
+    minWorkHours: 8,
+    salaryDay: 10,
+    shiftName: '08:30 AM – 06:30 PM (Sat 10-4)',
+    weeklySchedule: {
+      monday:    { startHour: 8, startMinute: 30, endHour: 18, endMinute: 30, isOff: false },
+      tuesday:   { startHour: 8, startMinute: 30, endHour: 18, endMinute: 30, isOff: false },
+      wednesday: { startHour: 8, startMinute: 30, endHour: 18, endMinute: 30, isOff: false },
+      thursday:  { startHour: 8, startMinute: 30, endHour: 18, endMinute: 30, isOff: false },
+      friday:    { startHour: 8, startMinute: 30, endHour: 18, endMinute: 30, isOff: false },
+      saturday:  { startHour: 10, startMinute: 0, endHour: 16, endMinute: 0, isOff: false },
+      sunday:    { isOff: true },
+    }
+  },
+  // SYID (Hikvision 5) - 07:00 AM – 05:30 PM (Sat & Sun Off)
+  '5': {
+    useCustomSchedule: true,
+    startHour: 7,
+    startMinute: 0,
+    endHour: 17,
+    endMinute: 30,
+    lateGraceMinutes: 15,
+    minWorkHours: 8,
+    salaryDay: 15,
+    shiftName: '07:00 AM – 05:30 PM (Sat-Sun Off)',
+    weeklySchedule: {
+      monday:    { startHour: 7, startMinute: 0, endHour: 17, endMinute: 30, isOff: false },
+      tuesday:   { startHour: 7, startMinute: 0, endHour: 17, endMinute: 30, isOff: false },
+      wednesday: { startHour: 7, startMinute: 0, endHour: 17, endMinute: 30, isOff: false },
+      thursday:  { startHour: 7, startMinute: 0, endHour: 17, endMinute: 30, isOff: false },
+      friday:    { startHour: 7, startMinute: 0, endHour: 17, endMinute: 30, isOff: false },
+      saturday:  { isOff: true },
+      sunday:    { isOff: true },
+    }
+  },
+  // Sabita (Hikvision 6) - 11:00 AM – 06:00 PM (11:00 - 18:00)
+  '6': {
+    useCustomSchedule: true,
+    startHour: 11,
+    startMinute: 0,
+    endHour: 18,
+    endMinute: 0,
+    lateGraceMinutes: 15,
+    minWorkHours: 8,
+    salaryDay: 6,
+    coverLateTime: true,
+    shiftName: '11:00 AM – 06:00 PM',
+    weeklySchedule: {
+      monday:    { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      tuesday:   { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      wednesday: { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      thursday:  { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      friday:    { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      saturday:  { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, isOff: false },
+      sunday:    { isOff: true },
+    }
+  }
+};
+
 const DEFAULTS = {
   startHour:       9,
   startMinute:     0,
@@ -46,6 +155,31 @@ class SettingsService {
     return this._settings;
   }
 
+  _resolveKnownStaffSchedule(userProfile) {
+    if (!userProfile) return null;
+    const hik = String(userProfile.hikvisionId || '');
+    const empId = String(userProfile.employeeId || userProfile.rawEmployeeId || '').toUpperCase().trim();
+    const email = String(userProfile.email || userProfile.aimsEmail || '').toLowerCase().trim();
+    const name = String(userProfile.name || userProfile.displayName || '').toLowerCase().trim();
+
+    if (hik === '3' || empId === 'AMB-01' || empId === 'AMB-002' || email.includes('alhannan') || name.includes('hannan')) {
+      return DEFAULT_STAFF_SCHEDULES['3'];
+    }
+    if (hik === '2' || empId === 'AMB-001' || email.includes('habiba') || name.includes('habiba')) {
+      return DEFAULT_STAFF_SCHEDULES['2'];
+    }
+    if (hik === '4' || empId === 'AMB-003' || email.includes('safa') || name.includes('safa')) {
+      return DEFAULT_STAFF_SCHEDULES['4'];
+    }
+    if (hik === '5' || empId === 'AMB-004' || email.includes('syid') || name.includes('syid') || name.includes('syed')) {
+      return DEFAULT_STAFF_SCHEDULES['5'];
+    }
+    if (hik === '6' || empId === 'AMB-005' || email.includes('sabita') || name.includes('sabita')) {
+      return DEFAULT_STAFF_SCHEDULES['6'];
+    }
+    return null;
+  }
+
   getSettingsForUser(userProfile, targetDate = new Date()) {
     const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
     const holidayInfo = getDynamicHolidayDetails(d);
@@ -58,7 +192,14 @@ class SettingsService {
       };
     }
 
-    const ws = userProfile?.workSchedule;
+    let ws = userProfile?.workSchedule;
+    if (!ws || !ws.useCustomSchedule) {
+      const known = this._resolveKnownStaffSchedule(userProfile);
+      if (known) {
+        ws = known;
+      }
+    }
+
     if (!ws || !ws.useCustomSchedule) {
       const isWeekend = d.getDay() === 0;
       return {
@@ -200,6 +341,57 @@ class SettingsService {
       requiredEndHour: reqEndHour,
       requiredEndMinute: reqEndMinute,
     };
+  }
+
+  formatShiftDisplay(userProfile, targetDate = new Date()) {
+    const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
+    const conf = this.getSettingsForUser(userProfile, d);
+    if (conf.isOff) {
+      return conf.isHoliday ? (conf.holidayName || 'Holiday') : 'Off / Weekend';
+    }
+    const pad = (n) => String(n).padStart(2, '0');
+    const to12h = (h, m) => {
+      const p = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 || 12;
+      return `${pad(h12)}:${pad(m)} ${p}`;
+    };
+    return `${to12h(conf.startHour ?? 9, conf.startMinute ?? 0)} – ${to12h(conf.endHour ?? 18, conf.endMinute ?? 0)}`;
+  }
+
+  getShiftSummary(userProfile) {
+    if (!userProfile) return '09:00 AM – 06:00 PM';
+    let ws = userProfile.workSchedule;
+    if (!ws || !ws.useCustomSchedule) {
+      const known = this._resolveKnownStaffSchedule(userProfile);
+      if (known) ws = known;
+    }
+    if (!ws || !ws.useCustomSchedule) return '09:00 AM – 06:00 PM';
+    if (ws.shiftName) return ws.shiftName;
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const to12h = (h, m) => {
+      const p = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 || 12;
+      return `${pad(h12)}:${pad(m)} ${p}`;
+    };
+
+    // If weeklySchedule is present, extract weekday and saturday timings
+    const sched = ws.weeklySchedule;
+    if (sched) {
+      const mon = sched.monday || sched.tuesday || sched.wednesday;
+      const sat = sched.saturday;
+      if (mon && !mon.isOff && mon.startHour != null && mon.endHour != null) {
+        const weekdayStr = `${to12h(mon.startHour, mon.startMinute ?? 0)} – ${to12h(mon.endHour, mon.endMinute ?? 0)}`;
+        if (sat && !sat.isOff && sat.startHour != null && (sat.startHour !== mon.startHour || sat.endHour !== mon.endHour)) {
+          return `${weekdayStr} (Sat ${to12h(sat.startHour, sat.startMinute ?? 0)} – ${to12h(sat.endHour, sat.endMinute ?? 0)})`;
+        }
+        return weekdayStr;
+      }
+    }
+
+    const start = to12h(ws.startHour ?? 9, ws.startMinute ?? 0);
+    const end = to12h(ws.endHour ?? 18, ws.endMinute ?? 0);
+    return `${start} – ${end}`;
   }
 
   isEmployeeWorkingOnDate(userProfile, targetDate = new Date()) {

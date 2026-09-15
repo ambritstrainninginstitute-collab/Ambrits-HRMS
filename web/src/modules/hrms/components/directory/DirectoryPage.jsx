@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { initialEmployees } from '../../mockData';
 import EmployeeCard from './EmployeeCard';
 import DirectoryFilters from './DirectoryFilters';
 

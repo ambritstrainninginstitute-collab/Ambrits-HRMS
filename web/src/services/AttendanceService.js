@@ -38,6 +38,7 @@ import {
 import { format, eachDayOfInterval, subDays } from 'date-fns';
 import { firestore } from '../config/firebase';
 import { COLLECTIONS, ATTENDANCE_STATUS, WORK_STATUS } from '../config/constants';
+import { getEmployeeIdentityTokens } from './employeeIdentityUtils';
 
 const getTodayKey = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -522,40 +523,32 @@ class AttendanceService {
    * (matches mobile app pattern — searches across all date subcollections).
    * Supports target as profile object or ID string (checks id, employeeId, hikvisionId, userId).
    */
-  async getEmployeeHistory(target, limitCount = 60) {
+  async getEmployeeHistory(target, limitCount = 90) {
     const recordsMap = new Map();
-    const ids = new Set();
+    const tokenInfo = getEmployeeIdentityTokens(target);
+    const { idSet, nameTokens, matchesRecord } = tokenInfo;
 
-    if (typeof target === 'object' && target !== null) {
+    const ids = new Set(idSet);
+    if (typeof target === 'string') {
+      ids.add(target);
+      try {
+        const uSnap = await getDoc(doc(firestore, 'users', target));
+        if (uSnap.exists()) {
+          const u = uSnap.data();
+          const extraTokens = getEmployeeIdentityTokens(u);
+          extraTokens.idSet.forEach(k => ids.add(k));
+        }
+      } catch (_) {}
+    } else if (target && typeof target === 'object') {
       if (target.id) ids.add(target.id);
       if (target.employeeId) ids.add(target.employeeId);
+      if (target.rawEmployeeId) ids.add(target.rawEmployeeId);
       if (target.hikvisionId) ids.add(String(target.hikvisionId));
-      if (target.uid) ids.add(target.uid);
-      if (target.name) ids.add(target.name);
       if (target.email) {
         ids.add(target.email);
         ids.add(target.email.toLowerCase());
       }
-    } else if (target) {
-      const idStr = String(target);
-      ids.add(idStr);
-      try {
-        const uSnap = await getDoc(doc(firestore, 'users', idStr));
-        if (uSnap.exists()) {
-          const u = uSnap.data();
-          if (u.employeeId) ids.add(u.employeeId);
-          if (u.hikvisionId) ids.add(String(u.hikvisionId));
-          if (u.name) ids.add(u.name);
-          if (u.email) {
-            ids.add(u.email);
-            ids.add(u.email.toLowerCase());
-          }
-        }
-      } catch (e) {}
     }
-
-
-    const fetchPromises = [];
 
     const toDateKey = (rawDate, fallback) => {
       if (!rawDate) return fallback || '';
@@ -564,6 +557,7 @@ class AttendanceService {
       return fallback || '';
     };
 
+    const fetchPromises = [];
     for (const idVal of ids) {
       if (!idVal) continue;
       // Query 1: employeeId field
@@ -573,12 +567,12 @@ class AttendanceService {
             snap.docs.forEach(d => {
               const data = d.data();
               const dk = toDateKey(data.date, '');
-              if (dk) {
+              if (dk && (matchesRecord({ id: d.id, ...data }) || ids.has(data.employeeId))) {
                 recordsMap.set(dk, { id: d.id, ...data, date: dk });
               }
             });
           })
-          .catch(e => console.warn('[AttendanceService] getEmployeeHistory employeeId error:', e.message))
+          .catch(() => {})
       );
 
       // Query 2: userId field (fallback)
@@ -587,40 +581,54 @@ class AttendanceService {
           .then(snap => snap.docs.forEach(d => {
             const data = d.data();
             const dk = toDateKey(data.date, '');
-            if (dk) {
+            if (dk && (matchesRecord({ id: d.id, ...data }) || ids.has(data.userId))) {
               recordsMap.set(dk, { id: d.id, ...data, date: dk });
             }
           }))
-          .catch(e => console.warn('[AttendanceService] getEmployeeHistory userId error:', e.message))
+          .catch(() => {})
       );
+    }
+
+    // Query 3: hikvisionId field (both numeric and string)
+    const hikVal = target?.hikvisionId || (typeof target === 'object' && target?.hikvisionId);
+    if (hikVal) {
+      const candidates = [String(hikVal)];
+      if (!isNaN(Number(hikVal))) candidates.push(Number(hikVal));
+      candidates.forEach(hId => {
+        fetchPromises.push(
+          getDocs(query(collectionGroup(firestore, 'records'), where('hikvisionId', '==', hId), limit(limitCount)))
+            .then(snap => snap.docs.forEach(d => {
+              const data = d.data();
+              const dk = toDateKey(data.date, '');
+              if (dk && matchesRecord({ id: d.id, ...data })) {
+                recordsMap.set(dk, { id: d.id, ...data, date: dk });
+              }
+            }))
+            .catch(() => {})
+        );
+      });
     }
 
     await Promise.all(fetchPromises);
 
-    // Only run date subcollection scanner if collectionGroup returned 0 records
+    // Fallback: Use multi-tier cached date range lookup (instant memory + localStorage cache)
+    // Ensures Safa and all employees get their full real punch records even if collectionGroup index is absent
     if (recordsMap.size === 0) {
       try {
         const today = new Date();
-        const subPromises = [];
-        for (let i = 0; i < 120; i++) {
-          const dateStr = format(subDays(today, i), 'yyyy-MM-dd');
-          subPromises.push(
-            getDocs(collection(firestore, 'attendance', dateStr, 'records'))
-              .then(recSnap => {
-                recSnap.forEach(docSnap => {
-                  const data = docSnap.data();
-                  const matchesId = ids.has(docSnap.id) || ids.has(data.employeeId) || ids.has(data.userId) || docSnap.id === 'emp_3';
-                  const matchesName = data.employeeName && target?.name && data.employeeName.toLowerCase().includes(target.name.toLowerCase());
-                  if (matchesId || matchesName) {
-                    const dk = toDateKey(data.date, dateStr);
-                    recordsMap.set(dk, { id: docSnap.id, ...data, date: dk });
-                  }
-                });
-              })
-              .catch(() => {})
-          );
-        }
-        await Promise.all(subPromises);
+        const endKey = format(today, 'yyyy-MM-dd');
+        const startKey = format(subDays(today, 120), 'yyyy-MM-dd');
+        const rangeMap = await this.getRecordsInRange(startKey, endKey);
+
+        Object.entries(rangeMap).forEach(([dk, dailyRecs]) => {
+          if (Array.isArray(dailyRecs)) {
+            const matchedRec = dailyRecs.find(r => matchesRecord(r));
+            if (matchedRec) {
+              const cleanedDate = toDateKey(matchedRec.date, dk);
+              recordsMap.set(cleanedDate, { id: matchedRec.id, ...matchedRec, date: cleanedDate });
+            }
+          }
+        });
       } catch (e) {
         console.warn('[AttendanceService] date range fallback error:', e.message);
       }
