@@ -613,10 +613,10 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
     emp.aimsUid,
     emp.id,
     emp.employeeId,
-    (emp.email || '').toLowerCase().trim(),
-    (emp.name || '').toLowerCase().trim(),
-    (emp.name || '').toLowerCase().trim().replace(/\s+/g, ''),
-  ].filter(Boolean);
+    emp.rawEmployeeId,
+    emp.email,
+    emp.name,
+  ].filter(Boolean).map(k => String(k).toLowerCase().trim());
 
   let inc = null;
   for (const k of candidateKeys) {
@@ -628,7 +628,7 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
 
   if (!inc) {
     const empNameLower = (emp.name || '').toLowerCase().trim();
-    for (const [k, data] of Object.entries(aimsIncentives)) {
+    for (const [k, data] of Object.entries(aimsIncentives || {})) {
       if (k.length >= 4 && (empNameLower.includes(k) || k.includes(empNameLower))) {
         inc = data;
         break;
@@ -647,18 +647,21 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
     if (!item.date) return true; // Include if date is not stamped to prevent losing credit
     return item.date >= empCycleStart && item.date <= empCycleEnd;
   });
-  const activeIncentives = cycleItems.length > 0 ? cycleItems : allItems;
+  const cycleTotal = cycleItems.reduce((sum, i) => sum + (i.amount || 0), 0);
+  const lifetimeTotal = allItems.reduce((sum, i) => sum + (i.amount || 0), 0);
 
   return {
-    customIncentive: activeIncentives.reduce((sum, i) => sum + (i.amount || 0), 0),
-    incentiveCount: activeIncentives.length,
+    customIncentive: cycleTotal,
+    incentiveCount: cycleItems.length,
     cycleIncentiveCount: cycleItems.length,
+    cycleIncentiveTotal: cycleTotal,
     aimsIncentivesList: cycleItems,
     allAimsIncentivesList: allItems,
     aimsRegularCount: allItems.filter(i => !i.track?.includes('Fast')).length,
     aimsFastTrackCount: allItems.filter(i => i.track?.includes('Fast')).length,
     aimsReviewCount: allItems.filter(i => i.reviewBonus > 0).length,
-    aimsLifetimeTotal: allItems.reduce((sum, i) => sum + (i.amount || 0), 0),
+    aimsLifetimeTotal: lifetimeTotal,
+    aimsLifetimeCount: allItems.length,
   };
 }
 
@@ -673,6 +676,7 @@ function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
 }
 
 async function getPayrollRecords(cycle = 'Current Cycle') {
+  let savedRecords = [];
   try {
     const q = cycle
       ? query(collection(fs, C.payroll), where('cycle', '==', cycle))
@@ -706,7 +710,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         const empCycleStart = data.cycleStartDate || cStart.toISOString().split('T')[0];
         const empCycleEnd = data.cycleEndDate || cEnd.toISOString().split('T')[0];
         const incentiveData = matchAimsIncentives(
-          { id: data.empDocId || d.id, employeeId: data.employeeId, email: data.email, name: data.name },
+          { id: data.empDocId || d.id, employeeId: data.employeeId, rawEmployeeId: data.rawEmployeeId || data.employeeId, email: data.email, name: data.name, aimsUid: data.aimsUid },
           aimsIncentives,
           empCycleStart,
           empCycleEnd
@@ -728,8 +732,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
           ...incentiveData,
         };
       });
-      const filtered = records.filter(r => !isExcludedAccount(r));
-      if (filtered.length > 0) return filtered;
+      savedRecords = records.filter(r => !isExcludedAccount(r));
     }
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] Failed to query hrms_payroll:', err);
@@ -738,7 +741,8 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
   // Synthesize dynamically from REAL employees & REAL biometric attendance records
   try {
     const employees = await getEmployees();
-    if (!employees || employees.length === 0) return [];
+    console.log('[HrmsFirestoreAdapter] getPayrollRecords: employees found:', employees?.length || 0, 'savedRecords:', savedRecords.length);
+    if (!employees || employees.length === 0) return savedRecords;
 
     // Parse reference date for cycle
     let refDate = new Date();
@@ -778,7 +782,18 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       console.warn('[HrmsFirestoreAdapter] AIMS sync read warning:', aimsErr);
     }
 
-    return employees.map((emp, idx) => {
+    const synthesizedRecords = employees.map((emp, idx) => {
+      // Check if this employee already has a saved record in savedRecords
+      const existingSaved = savedRecords.find(s =>
+        (s.employeeId && emp.employeeId && s.employeeId.toUpperCase() === emp.employeeId.toUpperCase()) ||
+        (s.empDocId && (s.empDocId === emp.id || s.empDocId === emp.employeeId)) ||
+        (s.email && emp.email && s.email.toLowerCase() === emp.email.toLowerCase()) ||
+        (s.name && emp.name && s.name.toLowerCase() === emp.name.toLowerCase())
+      );
+      if (existingSaved) {
+        return existingSaved;
+      }
+
       // Dynamic custom 30-day salary date anchor per employee
       const empSalaryDay = Number(
         emp.salaryDay ||
@@ -867,7 +882,10 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       return {
         id: `pay-${emp.id}`,
         employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(3, '0')}`,
+        rawEmployeeId: emp.rawEmployeeId || emp.employeeId,
         empDocId: emp.id,
+        aimsUid: aimsStaff?.uid || emp.aimsUid || null,
+        email: emp.email || '',
         name: emp.name,
         role: emp.role,
         department: emp.department,
@@ -912,6 +930,16 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         daysWorked: daysPresent,
       };
     });
+
+    const unmatchedSaved = savedRecords.filter(s =>
+      !synthesizedRecords.some(r =>
+        r.id === s.id ||
+        (r.employeeId && s.employeeId && r.employeeId.toUpperCase() === s.employeeId.toUpperCase())
+      )
+    );
+    const result = [...synthesizedRecords, ...unmatchedSaved];
+    console.log('[HrmsFirestoreAdapter] getPayrollRecords: returning', result.length, 'rows (synth:', synthesizedRecords.length, '+ unmatched:', unmatchedSaved.length, '). Names:', result.map(r => r.name).join(', '));
+    return result;
   } catch (synthErr) {
     console.error('[HrmsFirestoreAdapter] Failed to synthesize payroll records:', synthErr);
     return [];

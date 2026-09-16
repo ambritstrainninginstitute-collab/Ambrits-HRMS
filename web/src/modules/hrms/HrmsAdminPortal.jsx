@@ -326,15 +326,15 @@ export default function HrmsPortal() {
       collection(firestore, 'hrms_payroll'),
       async snap => {
         if (!active) return;
-        if (!snap.empty) {
-          setPayroll(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-          return;
-        }
         try {
-          const synthesized = await db.getPayrollRecords();
-          if (active) setPayroll(synthesized || []);
+          const allRows = await db.getPayrollRecords();
+          console.log('[HrmsAdminPortal] payroll snapshot handler: got', allRows?.length || 0, 'rows');
+          if (active) setPayroll(allRows || []);
         } catch (e) {
-          console.warn('[HrmsAdminPortal] payroll synthesis fallback failed:', e);
+          console.warn('[HrmsAdminPortal] payroll fetch failed:', e);
+          if (active && !snap.empty) {
+            setPayroll(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+          }
         }
       },
       e => console.warn('[HrmsAdminPortal] payroll snapshot:', e.message),
@@ -584,7 +584,8 @@ export default function HrmsPortal() {
 
   // Dynamic Appraisal & Revised Base Helpers (Single source of truth)
   const getAppraisalIncrement = (row) => {
-    const base = Number(row?.baseSalary) || 0;
+    const draft = salaryDrafts[row?.id];
+    const base = draft !== undefined && draft !== '' ? Number(draft) : (Number(row?.baseSalary) || 0);
     const pct = Number(row?.appraisalPercentage) || 0;
     if (pct > 0 && base > 0) {
       return Math.round((base * pct) / 100);
@@ -593,7 +594,8 @@ export default function HrmsPortal() {
   };
 
   const getRevisedBaseSalary = (row) => {
-    const base = Number(row?.baseSalary) || 0;
+    const draft = salaryDrafts[row?.id];
+    const base = draft !== undefined && draft !== '' ? Number(draft) : (Number(row?.baseSalary) || 0);
     return base + getAppraisalIncrement(row);
   };
 

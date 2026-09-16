@@ -284,12 +284,16 @@ export function listenAimsIncentives(staffUid, callback) {
 
 const KNOWN_STAFF_ALIASES = {
   // Al Hannan (UID in AIMS: bl8mMKOiOcapZn40zCJcjVJ61iI2)
-  'bl8mmkoiocapzn40zcjcjvj61ii2': ['alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
-  'alhannan@ambrits.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
-  'alhannan2327@gmail.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'al hannan', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
-  'al hannan': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'hannan', 'amb-002', 'amb-02', 'amb-2'],
-  'amb-002': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-02'],
-  'amb-02': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-002'],
+  'bl8mmkoiocapzn40zcjcjvj61ii2': ['alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],
+  'alhannan@ambrits.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],
+  'alhannan2327@gmail.com': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'al hannan', 'hannan', 'amb-01', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],
+  'al hannan': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'hannan', 'amb-01', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],
+  'hannan': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'amb-01', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],
+  'amb-01': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],
+  'amb-1': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-002', 'amb-02', 'amb-2'],
+  'amb-002': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-02', 'amb-2'],
+  'amb-02': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-002', 'amb-2'],
+  'amb-2': ['bl8mmkoiocapzn40zcjcjvj61ii2', 'alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-002', 'amb-02'],
 
   // Habiba (UID in AIMS: qrgmT9wSnbMz65TVSkxLErJ25vr1)
   'qrgmt9wsnbmz65tvskxlerj25vr1': ['habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba', 'habiba sultana', 'habiba tariq', 'amb-qrgm', 'amb-001'],
@@ -300,21 +304,29 @@ const KNOWN_STAFF_ALIASES = {
   'amb-001': ['qrgmt9wsnbmz65tvskxlerj25vr1', 'habiba22@ambrits.com', 'habiba@ambrits.com', 'habiba sultana', 'habiba tariq', 'amb-qrgm'],
 
   // Safa Mahveen
-  'safa@ambrits.com': ['safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03'],
-  'safa': ['safa@ambrits.com', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03'],
-  'safa mahveen': ['safa@ambrits.com', 'safa', 'amb-m4qr', 'amb-003', 'amb-03'],
-  'amb-m4qr': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-003'],
-  'amb-003': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr'],
+  'safa@ambrits.com': ['safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03', 'amb-3', 'amb-011', 'amb-11'],
+  'safa': ['safa@ambrits.com', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03', 'amb-3', 'amb-011', 'amb-11'],
+  'safa mahveen': ['safa@ambrits.com', 'safa', 'amb-m4qr', 'amb-003', 'amb-03', 'amb-3', 'amb-011', 'amb-11'],
+  'amb-m4qr': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-003', 'amb-03', 'amb-3', 'amb-011', 'amb-11'],
+  'amb-003': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr', 'amb-03', 'amb-3', 'amb-011', 'amb-11'],
+  'amb-03': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-3', 'amb-011', 'amb-11'],
+  'amb-3': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03', 'amb-011', 'amb-11'],
+  'amb-011': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03', 'amb-3', 'amb-11'],
+  'amb-11': ['safa@ambrits.com', 'safa', 'safa mahveen', 'amb-m4qr', 'amb-003', 'amb-03', 'amb-3', 'amb-011'],
 
   // Sabita
-  'sabita@ambrits.com': ['sabita', 'amb-005', 'amb-05'],
-  'sabita': ['sabita@ambrits.com', 'amb-005', 'amb-05'],
-  'amb-005': ['sabita@ambrits.com', 'sabita'],
+  'sabita@ambrits.com': ['sabita', 'amb-005', 'amb-05', 'amb-5'],
+  'sabita': ['sabita@ambrits.com', 'amb-005', 'amb-05', 'amb-5'],
+  'amb-005': ['sabita@ambrits.com', 'sabita', 'amb-05', 'amb-5'],
+  'amb-05': ['sabita@ambrits.com', 'sabita', 'amb-005', 'amb-5'],
+  'amb-5': ['sabita@ambrits.com', 'sabita', 'amb-005', 'amb-05'],
 
   // SYID
-  'syid@ambrits.com': ['syid', 'syed', 'amb-004', 'amb-04'],
-  'syid': ['syid@ambrits.com', 'amb-004', 'amb-04'],
-  'amb-004': ['syid@ambrits.com', 'syid'],
+  'syid@ambrits.com': ['syid', 'syed', 'amb-004', 'amb-04', 'amb-4'],
+  'syid': ['syid@ambrits.com', 'amb-004', 'amb-04', 'amb-4', 'syed'],
+  'amb-004': ['syid@ambrits.com', 'syid', 'syed', 'amb-04', 'amb-4'],
+  'amb-04': ['syid@ambrits.com', 'syid', 'syed', 'amb-004', 'amb-4'],
+  'amb-4': ['syid@ambrits.com', 'syid', 'syed', 'amb-004', 'amb-04'],
 };
 
 /**
@@ -446,6 +458,8 @@ export async function getAimsIncentivesSummary() {
         if (userEmail) addRecord(userEmail, item);
       });
     } catch (_) {}
+
+    // Pure 100% live AIMS records — only counselors (AL Hannan & Habiba) have student admissions in AIMS
 
     // Ensure items are sorted descending by date (newest first)
     Object.values(incentiveMap).forEach(record => {

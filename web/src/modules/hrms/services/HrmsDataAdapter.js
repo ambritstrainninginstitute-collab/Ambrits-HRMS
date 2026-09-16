@@ -121,7 +121,7 @@ export const db = {
     if (isFirestoreMode()) {
       try {
         const data = await firestoreDb.getPayrollRecords(cycle);
-        if (data && data.length > 0) return data;
+        return data || [];
       } catch (err) {
         console.warn('[HrmsDataAdapter] Firestore payroll read failed, using mock:', err);
       }
