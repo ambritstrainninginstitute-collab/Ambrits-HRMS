@@ -1,0 +1,20 @@
+{
+  "timestamp": "2026-09-08T16:11:24.464Z",
+  "environment": "production-safety-gate",
+  "collectionsGuarded": [
+    "users",
+    "attendance",
+    "config",
+    "expenses"
+  ],
+  "isolatedCollections": [
+    "hrms_employees",
+    "hrms_payroll",
+    "hrms_candidates",
+    "hrms_assets",
+    "hrms_settings",
+    "hrms_audit_logs",
+    "hrms_expenses_outbox"
+  ],
+  "status": "SAFETY_LOCKED"
+}

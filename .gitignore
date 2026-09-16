@@ -55,11 +55,12 @@ yarn-error.log
 # testing
 /coverage
 
-# Env files
+# Env files — NEVER commit real credentials
+# .env.example is also excluded because it previously contained real keys.
+# Keep a local copy of .env.example with real values; share placeholder version manually.
 .env
 .env.local
 .env.*
-!.env.example
 
 # Firebase service configs (client-side keys — protect via API restrictions)
 google-services.json
@@ -120,3 +121,4 @@ web/.nyc_output/
 web/coverage/
 web/dist/
 
+web/dev-dist/

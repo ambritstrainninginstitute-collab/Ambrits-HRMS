@@ -12,5 +12,6 @@
       "name": "JavaSE-1.8",
       "path": "C:\\Program Files\\Java\\jdk-1.8"
     }
-  ]
+  ],
+  "java.compile.nullAnalysis.mode": "automatic"
 }

@@ -83,10 +83,21 @@ export const AuthProvider = ({ children }) => {
                   // Bind profile to firebaseUser.uid in Firestore permanently
                   await setDoc(docRef, { ...existingData, email: emailLower, authUid: firebaseUser.uid }, { merge: true });
                 } else {
-                  // DO NOT CREATE A NEW PROFILE. Sign out unrecognized user to prevent duplicate ID creation.
-                  console.warn('Unrecognized user login attempt:', emailLower);
-                  setProfile(null);
-                  auth.signOut();
+                  // Retry once — a transient cache/network miss looks identical to a
+                  // genuinely unrecognized user on the first read. Only sign out if
+                  // the doc is still missing after a short delay confirms it.
+                  await new Promise((r) => setTimeout(r, 1500));
+                  const retrySnap = await getDoc(docRef);
+                  if (retrySnap.exists()) {
+                    const profData = { id: retrySnap.id, email: retrySnap.data().email || emailLower, ...retrySnap.data() };
+                    setProfile(profData);
+                    try { sessionStorage.setItem('ambrits_profile_cache', JSON.stringify(profData)); } catch {}
+                  } else {
+                    // DO NOT CREATE A NEW PROFILE. Sign out unrecognized user to prevent duplicate ID creation.
+                    console.warn('Unrecognized user login attempt:', emailLower);
+                    setProfile(null);
+                    auth.signOut();
+                  }
                 }
               } catch (err) {
                 console.warn('Profile lookup error:', err);

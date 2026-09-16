@@ -7,5 +7,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.js'],
     globals: true,
+    // Unit/component tests only. Playwright owns e2e/ and tests/.
+    include: ['src/**/__tests__/**/*.{test,spec}.{js,jsx}'],
+    exclude: ['node_modules', 'dist', 'e2e', 'tests'],
   },
 });

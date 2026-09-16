@@ -42,16 +42,20 @@ const crypto = require('crypto');
 const CONFIG = {
   // Hikvision Camera
   camera: {
-    host: '192.168.29.149',
-    port: 443,
-    protocol: 'https',        // 'http' or 'https'
-    username: 'admin',
-    password: 'REDACTED*',    // Hikvision admin password
+    host: process.env.HIKVISION_CAMERA_HOST || '192.168.29.149',
+    port: Number(process.env.HIKVISION_CAMERA_PORT) || 443,
+    protocol: process.env.HIKVISION_CAMERA_PROTOCOL || 'https',
+    username: process.env.HIKVISION_CAMERA_USER || 'admin',
+    password: process.env.HIKVISION_CAMERA_PASSWORD || '',
   },
 
   // Firebase Cloud Function Webhook
   webhook: {
     url: 'https://us-central1-ambrits-attendance.cloudfunctions.net/hikvisionWebhook',
+    // Must match the HIKVISION_WEBHOOK_SECRET secret configured on the
+    // Cloud Function (`firebase functions:secrets:set HIKVISION_WEBHOOK_SECRET`).
+    // Required — the function now rejects any request without it.
+    secret: process.env.HIKVISION_WEBHOOK_SECRET || '',
   },
 
   // Sync Settings
@@ -284,6 +288,7 @@ async function pushToWebhook(event) {
     headers: {
       'Content-Type': 'application/json',
       'Content-Length': Buffer.byteLength(payload),
+      'X-Webhook-Secret': CONFIG.webhook.secret,
     },
   };
 
@@ -387,6 +392,14 @@ async function syncCycle() {
 //  SERVICE ENTRY POINT
 // ══════════════════════════════════════════════════════════════
 async function main() {
+  if (!CONFIG.webhook.secret) {
+    log('ERROR', 'HIKVISION_WEBHOOK_SECRET is not set — the Cloud Function will reject every request. Set the env var before starting this service.');
+    process.exit(1);
+  }
+  if (!CONFIG.camera.password) {
+    log('ERROR', 'HIKVISION_CAMERA_PASSWORD is not set — cannot authenticate to the device. Set the env var before starting this service.');
+    process.exit(1);
+  }
   log('INFO', '╔══════════════════════════════════════════════════╗');
   log('INFO', '║  HIKVISION AUTO-SYNC BRIDGE SERVICE v1.0        ║');
   log('INFO', '║  Camera: ' + CONFIG.camera.host + ':' + CONFIG.camera.port + '                     ║');

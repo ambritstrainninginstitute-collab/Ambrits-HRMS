@@ -1167,26 +1167,61 @@ export default function HrmsPortal() {
   const APPROVER_NAME = 'Ambrits Academic Director';
 
   const sendForApproval = (ids) => {
+    const prevPayroll = [...payroll];
+    const targets = payroll.filter(row => ids.includes(row.id) && (row.status === 'Draft' || row.status === 'Pending'));
     setPayroll(prev => prev.map(row => (
       ids.includes(row.id) && (row.status === 'Draft' || row.status === 'Pending')
         ? { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME }
         : row
     )));
     setReviewSelection([]);
+    if (typeof db.updatePayrollRecord === 'function') {
+      Promise.all(targets.map(row => db.updatePayrollRecord(row.id, { status: 'In Review', reviewedBy: REVIEWER_NAME })))
+        .then(() => toast.success('Sent for Approval', `${targets.length} record(s) sent for approval`))
+        .catch(err => {
+          console.warn('[HRMS] Failed to send payroll for approval:', err);
+          setPayroll(prevPayroll);
+          toast.error('Send for Approval Failed', err?.message || 'Could not save review status');
+        });
+    }
   };
 
   const approvePayroll = (id) => {
+    const prevPayroll = [...payroll];
+    const target = payroll.find(row => row.id === id && row.status === 'In Review');
+    if (!target) return;
     setPayroll(prev => prev.map(row => (
       row.id === id && row.status === 'In Review'
         ? { ...row, status: 'Approved', approvedBy: APPROVER_NAME }
         : row
     )));
+    if (typeof db.updatePayrollRecord === 'function') {
+      db.updatePayrollRecord(id, { status: 'Approved', approvedBy: APPROVER_NAME })
+        .then(() => toast.success('Payroll Approved', `${target.name} approved`))
+        .catch(err => {
+          console.warn('[HRMS] Failed to approve payroll:', err);
+          setPayroll(prevPayroll);
+          toast.error('Approval Failed', err?.message || 'Could not save approval');
+        });
+    }
   };
 
   const approveAllPayroll = () => {
+    const prevPayroll = [...payroll];
+    const targets = payroll.filter(row => row.status === 'In Review');
+    if (targets.length === 0) return;
     setPayroll(prev => prev.map(row => (
       row.status === 'In Review' ? { ...row, status: 'Approved', approvedBy: APPROVER_NAME } : row
     )));
+    if (typeof db.updatePayrollRecord === 'function') {
+      Promise.all(targets.map(row => db.updatePayrollRecord(row.id, { status: 'Approved', approvedBy: APPROVER_NAME })))
+        .then(() => toast.success('Payroll Approved', `${targets.length} record(s) approved`))
+        .catch(err => {
+          console.warn('[HRMS] Failed to approve all payroll:', err);
+          setPayroll(prevPayroll);
+          toast.error('Approval Failed', err?.message || 'Could not save approvals');
+        });
+    }
   };
 
   const markPayrollPaid = (id) => {
@@ -1227,41 +1262,26 @@ export default function HrmsPortal() {
 
   // Sheet shortcut button: advances one step of the chain (or undoes a payment).
   const advancePayrollStatus = (id) => {
+    const row = payroll.find(r => r.id === id);
+    if (!row) return;
+    if (row.status === 'Draft' || row.status === 'Pending') return sendForApproval([id]);
+    if (row.status === 'In Review') return approvePayroll(id);
+    if (row.status === 'Approved') return markPayrollPaid(id);
+
+    // Undo payment: revert to Pending
     const prevPayroll = [...payroll];
-    setPayroll(prev => prev.map(row => {
-      if (row.id !== id) return row;
-      if (row.status === 'Draft' || row.status === 'Pending') return { ...row, status: 'In Review', reviewedBy: REVIEWER_NAME };
-      if (row.status === 'In Review') return { ...row, status: 'Approved', approvedBy: APPROVER_NAME };
-      if (row.status === 'Approved') {
-        const net = calculateNetPay(row);
-        const paidDate = new Date().toISOString().split('T')[0];
-        const updatedRow = {
-          ...row,
-          status: 'Paid',
-          paidDate,
-          payMethod: 'Bank Transfer',
-          txnId: `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${(row.employeeId || '00').slice(-2)}`,
-        };
-        // Circular sync: Push salary payout to AIMS expenses
-        pushHrmsSalaryToAims(updatedRow, net, PAYROLL_CYCLE).then(res => {
-          console.info('[AIMS Sync] Pushed approved salary to AIMS accounting:', res);
-        }).catch(err => {
-          console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
-          toast.warning('AIMS Sync Warning', 'Salary recorded locally but AIMS sync failed');
+    setPayroll(prev => prev.map(r => (
+      r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null } : r
+    )));
+    if (typeof db.updatePayrollRecord === 'function') {
+      db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null })
+        .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
+        .catch(err => {
+          console.warn('[HRMS] Failed to undo payroll payment:', err);
+          setPayroll(prevPayroll);
+          toast.error('Undo Failed', err?.message || 'Could not revert payment status');
         });
-        if (typeof db.updatePayrollRecord === 'function') {
-          db.updatePayrollRecord(row.id, { status: 'Paid', paidDate, netSalary: net, txnId: updatedRow.txnId })
-            .then(() => toast.success('Salary Paid', `${row.name} marked as paid`))
-            .catch(err => {
-              console.warn('[HRMS] Failed to mark payroll as paid:', err);
-              setPayroll(prevPayroll);
-              toast.error('Payment Record Failed', err?.message || 'Could not save payment to database');
-            });
-        }
-        return updatedRow;
-      }
-      return { ...row, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null };
-    }));
+    }
   };
 
   // Move candidate through ATS stages (legacy statuses power the pipeline board)
