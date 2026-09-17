@@ -30,7 +30,11 @@ function secretsMatch(provided, expected) {
 }
 
 // Set global options (e.g. region)
-setGlobalOptions({ region: 'us-central1' });
+// maxInstances is a hard billing ceiling, not a performance tuning knob: with
+// ~5-40 staff on this deployment a handful of concurrent instances is plenty,
+// and the cap means a trigger loop or traffic spike can never scale out into a
+// runaway bill. Raise it deliberately if real concurrency ever needs more.
+setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
 
 let _admin;
 let _db;
