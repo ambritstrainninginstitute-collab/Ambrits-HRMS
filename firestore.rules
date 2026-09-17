@@ -334,6 +334,46 @@ service cloud.firestore {
       }
     }
 
+    // ── Organization structure (departments / teams / designations) ────────
+    // Read by every authenticated user (org chart, dropdowns, filters);
+    // only admin can define or change the structure. Without these rules the
+    // client's first-load seed write is denied and the module shows 0 counts.
+    match /hrms_departments/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_teams/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    match /hrms_designations/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    // ── Shifts & work schedules ────────────────────────────────────────────
+    match /hrms_shifts/{id} {
+      allow read:  if isAuthenticated();
+      allow write: if isAttendanceAdmin();
+    }
+
+    // Shift swap requests: an employee may raise and read their own request;
+    // only admin/manager decides (approve or reject).
+    match /hrms_shift_swaps/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isManager();
+    }
+
+    // ── Performance feedback ───────────────────────────────────────────────
+    match /hrms_performance_feedback/{id} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update, delete: if isManager();
+    }
+
     // ── Phase D: Branch & Device Registry ──────────────────────────────────
     // branches: any authenticated user can read (needed for branch switcher UI);
     // only global admin can create/edit/deactivate branches.

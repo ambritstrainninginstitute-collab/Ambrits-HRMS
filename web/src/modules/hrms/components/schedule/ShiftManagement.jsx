@@ -74,15 +74,26 @@ export default function ShiftManagement({ employees = [] }) {
 
   // Live shifts from Firestore — seed defaults if collection empty
   useEffect(() => {
+    // `alive` prevents the Firestore "INTERNAL ASSERTION FAILED" crash when the
+    // awaited seed write resolves after the user has navigated away, and
+    // `seeded` keeps the one-shot seed from retrying on later empty snapshots.
+    let alive = true;
+    let seeded = false;
     const unsub = onSnapshot(collection(firestore, 'hrms_shifts'), async snap => {
-      if (snap.empty) {
-        // Seed defaults once
-        await Promise.all(initialShifts.map(s => setDoc(doc(firestore, 'hrms_shifts', s.id), s)));
-        return;
-      }
+      if (!alive) return;
+      // Publish the server state first so a denied seed can never leave the
+      // shift list permanently empty.
       setShifts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, err => console.warn('[ShiftManagement] shifts onSnapshot:', err.message));
-    return unsub;
+      if (snap.empty && !seeded) {
+        seeded = true;
+        try {
+          await Promise.all(initialShifts.map(s => setDoc(doc(firestore, 'hrms_shifts', s.id), s)));
+        } catch (err) {
+          if (alive) console.warn('[ShiftManagement] shifts seed failed:', err.message);
+        }
+      }
+    }, err => { if (alive) console.warn('[ShiftManagement] shifts onSnapshot:', err.message); });
+    return () => { alive = false; unsub(); };
   }, []);
 
   // Live swap requests from Firestore

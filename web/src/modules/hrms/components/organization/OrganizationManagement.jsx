@@ -47,38 +47,101 @@ export default function OrganizationManagement({ employees = [] }) {
 
   // Seed + subscribe — departments
   useEffect(() => {
+    // `alive` guards against the Firestore "INTERNAL ASSERTION FAILED:
+    // Unexpected state" crash: seeding awaits a write inside the listener, and
+    // if the user switches section mid-await the component unmounts and the
+    // resolved write touches a torn-down listener. `seeded` keeps the one-shot
+    // seed from firing again on every later empty snapshot.
+    let alive = true;
+    let seeded = false;
     const unsub = onSnapshot(collection(firestore, 'hrms_departments'), async snap => {
-      if (snap.empty) {
-        await Promise.all(initialDepartments.map(d => setDoc(doc(firestore, 'hrms_departments', d.id), d)));
-        return;
-      }
+      if (!alive) return;
+      // Render whatever the server has first, so a failed seed can never
+      // leave the module stuck showing 0 (the snapshot is the source of truth).
       setDepartments(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, err => console.warn('[OrgMgmt] departments:', err.message));
-    return unsub;
+      if (snap.empty && !seeded) {
+        seeded = true;
+        try {
+          await Promise.all(initialDepartments.map(d => setDoc(doc(firestore, 'hrms_departments', d.id), d)));
+        } catch (err) {
+          if (!alive) return;
+          // Almost always missing/denied Firestore rules — say so, never fail silently.
+          console.warn('[OrgMgmt] departments seed failed:', err.message);
+          toast.error('Could not initialise departments — check Firestore permissions.');
+        }
+      }
+    }, err => {
+      if (!alive) return;
+      console.warn('[OrgMgmt] departments:', err.message);
+      toast.error('Could not load departments — check Firestore permissions.');
+    });
+    return () => { alive = false; unsub(); };
   }, []);
 
   // Seed + subscribe — teams
   useEffect(() => {
+    // `alive` guards against the Firestore "INTERNAL ASSERTION FAILED:
+    // Unexpected state" crash: seeding awaits a write inside the listener, and
+    // if the user switches section mid-await the component unmounts and the
+    // resolved write touches a torn-down listener. `seeded` keeps the one-shot
+    // seed from firing again on every later empty snapshot.
+    let alive = true;
+    let seeded = false;
     const unsub = onSnapshot(collection(firestore, 'hrms_teams'), async snap => {
-      if (snap.empty) {
-        await Promise.all(initialTeams.map(t => setDoc(doc(firestore, 'hrms_teams', t.id), t)));
-        return;
-      }
+      if (!alive) return;
+      // Render whatever the server has first, so a failed seed can never
+      // leave the module stuck showing 0 (the snapshot is the source of truth).
       setTeams(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, err => console.warn('[OrgMgmt] teams:', err.message));
-    return unsub;
+      if (snap.empty && !seeded) {
+        seeded = true;
+        try {
+          await Promise.all(initialTeams.map(t => setDoc(doc(firestore, 'hrms_teams', t.id), t)));
+        } catch (err) {
+          if (!alive) return;
+          // Almost always missing/denied Firestore rules — say so, never fail silently.
+          console.warn('[OrgMgmt] teams seed failed:', err.message);
+          toast.error('Could not initialise teams — check Firestore permissions.');
+        }
+      }
+    }, err => {
+      if (!alive) return;
+      console.warn('[OrgMgmt] teams:', err.message);
+      toast.error('Could not load teams — check Firestore permissions.');
+    });
+    return () => { alive = false; unsub(); };
   }, []);
 
   // Seed + subscribe — designations
   useEffect(() => {
+    // `alive` guards against the Firestore "INTERNAL ASSERTION FAILED:
+    // Unexpected state" crash: seeding awaits a write inside the listener, and
+    // if the user switches section mid-await the component unmounts and the
+    // resolved write touches a torn-down listener. `seeded` keeps the one-shot
+    // seed from firing again on every later empty snapshot.
+    let alive = true;
+    let seeded = false;
     const unsub = onSnapshot(collection(firestore, 'hrms_designations'), async snap => {
-      if (snap.empty) {
-        await Promise.all(initialDesignations.map(d => setDoc(doc(firestore, 'hrms_designations', d.id), d)));
-        return;
-      }
+      if (!alive) return;
+      // Render whatever the server has first, so a failed seed can never
+      // leave the module stuck showing 0 (the snapshot is the source of truth).
       setDesignations(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, err => console.warn('[OrgMgmt] designations:', err.message));
-    return unsub;
+      if (snap.empty && !seeded) {
+        seeded = true;
+        try {
+          await Promise.all(initialDesignations.map(d => setDoc(doc(firestore, 'hrms_designations', d.id), d)));
+        } catch (err) {
+          if (!alive) return;
+          // Almost always missing/denied Firestore rules — say so, never fail silently.
+          console.warn('[OrgMgmt] designations seed failed:', err.message);
+          toast.error('Could not initialise designations — check Firestore permissions.');
+        }
+      }
+    }, err => {
+      if (!alive) return;
+      console.warn('[OrgMgmt] designations:', err.message);
+      toast.error('Could not load designations — check Firestore permissions.');
+    });
+    return () => { alive = false; unsub(); };
   }, []);
 
   const deptHeadcounts = useMemo(() => {

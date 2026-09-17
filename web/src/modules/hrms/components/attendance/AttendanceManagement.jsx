@@ -77,6 +77,48 @@ const FILTER_OPTIONS = [
 
 /* ── helpers ─────────────────────────────────────────────────── */
 
+/**
+ * Minutes an employee is actually expected to work in a day, from their own
+ * schedule (shift end − shift start − unpaid break), falling back to the
+ * configured minWorkHours and finally 8h. Overtime is measured against this,
+ * never against a hardcoded 480, or a 9-hour shift reports 56m of phantom OT
+ * the moment someone works their normal day.
+ */
+/**
+ * True only when a check-in lands past the end of the grace window.
+ * The biometric feed stores status:'late' for any punch after shift start,
+ * so lateness has to be re-derived wherever it is reported. When the punch
+ * time cannot be parsed we trust the stored flag rather than silently
+ * clearing a real late mark.
+ */
+function isLateBeyondGrace(emp, rec, dateKey, refDate) {
+  const conf = SettingsService.getSettingsForUser(emp, refDate || new Date());
+  const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
+  const graceMins = conf.lateGraceMinutes ?? 15;
+  const cit = rec.checkInTimeMs
+    ? new Date(rec.checkInTimeMs)
+    : rec.checkInTime?.toDate
+    ? rec.checkInTime.toDate()
+    : rec.checkInTime
+    ? new Date(rec.checkInTime)
+    : (rec.inTimeStr ? new Date(`${dateKey}T${rec.inTimeStr}`) : null);
+  if (!cit || isNaN(cit.getTime())) return true;
+  const punchMins = cit.getHours() * 60 + cit.getMinutes();
+  return punchMins > shiftStartMins + graceMins;
+}
+
+function expectedWorkMinutes(emp, refDate = new Date()) {
+  const conf = SettingsService.getSettingsForUser(emp, refDate);
+  const startMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
+  const endMins = (conf.endHour ?? 18) * 60 + (conf.endMinute ?? 0);
+  const span = endMins - startMins;
+  if (span > 0) {
+    const unpaidBreak = conf.breakMinutes ?? conf.unpaidBreakMinutes ?? 0;
+    return Math.max(0, span - unpaidBreak);
+  }
+  return Math.round((conf.minWorkHours ?? 8) * 60);
+}
+
 function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
   const cutoff = Number(salaryDay) || 10;
   // 11th of previous month to 10th of this month
@@ -433,8 +475,11 @@ export default function AttendanceManagement({
           const { workMins, breakMins } = computeWorkBreak(rec);
           if (!st.dateMap[dk]) {
             const statusNorm = (rec.status || 'present').toLowerCase();
-            const isLate = statusNorm === 'late';
-            const isPresent = statusNorm === 'present';
+            // Re-derive lateness against the grace period: the biometric feed
+            // flags any punch past shift start as 'late', so an 08:07 arrival
+            // on an 08:00 shift with 15m grace must not count as late here.
+            const isLate = statusNorm === 'late' && isLateBeyondGrace(emp, rec, dk, dayObj);
+            const isPresent = statusNorm === 'present' || (statusNorm === 'late' && !isLate);
             const isLeave = statusNorm === 'leave' || statusNorm === 'approved leave';
 
             if (isLate) st.totalLate++;
@@ -541,9 +586,11 @@ export default function AttendanceManagement({
   const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'present' | 'late' | 'absent' | 'leave'
 
   const availableDepts = useMemo(() => {
-    const s = new Set(['All']);
+    // 'All' is pinned first — a plain .sort() alphabetises it into the middle
+    // (e.g. after 'Academic Faculty'), which hides the default option.
+    const s = new Set();
     allEmployees.forEach((e) => { if (e.department) s.add(e.department); });
-    return Array.from(s).sort();
+    return ['All', ...Array.from(s).sort()];
   }, [allEmployees]);
 
   const filteredStats = useMemo(() => {
@@ -611,7 +658,8 @@ export default function AttendanceManagement({
     const rate = workingDaysCount > 0 ? Math.round((totalCheckins / workingDaysCount) * 100) : 0;
     const avgMins = totalCheckins > 0 ? Math.round(totalWorkedMins / totalCheckins) : 0;
     const overtimeTotal = employeeStats.reduce((sum, st) => {
-      return sum + st.records.reduce((dSum, r) => dSum + Math.max(0, (r.workMins || 0) - 480), 0);
+      const expected = expectedWorkMinutes(st.emp);
+      return sum + st.records.reduce((dSum, r) => dSum + Math.max(0, (r.workMins || 0) - expected), 0);
     }, 0);
 
     const pendingCorrections = corrections.filter((c) => c.status === 'Pending').length;
@@ -774,11 +822,17 @@ export default function AttendanceManagement({
         ? formatTime(rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null))
         : '—';
 
+      // Late is decided against the configured grace period, not the raw
+      // shift start: arriving 8:07 on an 08:00 shift with 15m grace is on
+      // time. The stored record status is re-derived here because the
+      // biometric feed tags anything past shift start as 'late'.
       let lateMins = 0;
       let lateFormatted = '';
+      let isLateAfterGrace = false;
       if (rec && (rawStatus === 'late' || computedStatus === 'late')) {
         const conf = SettingsService.getSettingsForUser(emp, new Date());
         const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
+        const graceMins = conf.lateGraceMinutes ?? 15;
         const cit = rec.checkInTimeMs
           ? new Date(rec.checkInTimeMs)
           : rec.checkInTime?.toDate
@@ -786,9 +840,11 @@ export default function AttendanceManagement({
           : rec.checkInTime
           ? new Date(rec.checkInTime)
           : (rec.inTimeStr ? new Date(`${todayKey}T${rec.inTimeStr}`) : null);
+        isLateAfterGrace = isLateBeyondGrace(emp, rec, todayKey, new Date());
         if (cit && !isNaN(cit.getTime())) {
           const punchMins = cit.getHours() * 60 + cit.getMinutes();
-          lateMins = Math.max(0, punchMins - shiftStartMins);
+          // Minutes past the END of the grace window; 0 while within grace.
+          lateMins = Math.max(0, punchMins - shiftStartMins - graceMins);
           if (lateMins > 0) {
             const h = Math.floor(lateMins / 60);
             const m = Math.round(lateMins % 60);
@@ -796,9 +852,11 @@ export default function AttendanceManagement({
           }
         }
       }
+      // Within grace => genuinely present, not late.
+      const gracedStatus = (computedStatus === 'late' && !isLateAfterGrace) ? 'present' : computedStatus;
 
       const toneObj = toneFor({
-        status: computedStatus,
+        status: gracedStatus,
         workStatus,
         isOffDay: false,
         checkInTime: rec?.checkInTime || rec?.checkInTimeMs,
@@ -816,12 +874,12 @@ export default function AttendanceManagement({
         employeeId: emp.employeeId,
         department: emp.department,
         shift: emp.workSchedule?.shiftName || '09:00 - 18:00',
-        status: computedStatus,
+        status: gracedStatus,
         workStatus,
         lateMins,
         lateFormatted,
-        statusLabel: computedStatus === 'absent' ? 'Not Punched' : (computedStatus === 'late' && lateFormatted ? `Late (${lateFormatted})` : toneObj.label),
-        tone: (rec ? (rawStatus === 'late' ? 'badge-warning' : (hasLeave ? 'badge-draft' : (isOut ? 'badge-danger' : 'badge-paid'))) : (hasLeave ? 'badge-draft' : 'badge-danger')),
+        statusLabel: gracedStatus === 'absent' ? 'Not Punched' : (gracedStatus === 'late' && lateFormatted ? `Late (${lateFormatted})` : toneObj.label),
+        tone: (rec ? (gracedStatus === 'late' ? 'badge-warning' : (hasLeave ? 'badge-draft' : (isOut ? 'badge-danger' : 'badge-paid'))) : (hasLeave ? 'badge-draft' : 'badge-danger')),
         isOffDay: false,
         isWFH: Boolean(rec?.isWFH),
         inTime: inTimeFormatted,
@@ -846,7 +904,10 @@ export default function AttendanceManagement({
   const leaveCount = todayRecordsList.filter((r) => r.status === 'leave').length;
   const pendingCount = todayRecordsList.filter((r) => r.status === 'absent').length;
 
-  const totalCheckedIn = presentCount + lateCount;
+  // Anyone who punched in today has attended, including staff who have since
+  // checked out ('left'). Counting only currently-in staff under-reported the
+  // day (5 punched in reading as "4 active") once someone went home.
+  const totalCheckedIn = presentCount + lateCount + totalLeft;
   const attendanceRate = totalScheduled > 0 ? Math.min(100, Math.round((totalCheckedIn / totalScheduled) * 100)) : 0;
 
   // Ring circular progress math (84x84 SVG)
@@ -861,7 +922,7 @@ export default function AttendanceManagement({
       const dk = format(d, 'yyyy-MM-dd');
       const isToday = dk === todayKey;
       const recs = isToday
-        ? todayRecordsList.filter((r) => r.rec && (r.status === 'present' || r.status === 'late'))
+        ? todayRecordsList.filter((r) => r.rec && (r.status === 'present' || r.status === 'late' || r.status === 'left'))
         : (recordsMap[dk] || initialAttendanceRegister.filter((r) => (r.date || r.dateKey) === dk));
       const count = isToday
         ? recs.length
@@ -977,10 +1038,13 @@ export default function AttendanceManagement({
         const matchesDept = (emp.department || '').toLowerCase().includes(q);
         if (!matchesName && !matchesId && !matchesEmail && !matchesDept) return false;
       }
-      if (empDirectoryStatus === 'working') return statusLabel === 'Working';
-      if (empDirectoryStatus === 'late') return statusLabel === 'Late';
-      if (empDirectoryStatus === 'leave') return statusLabel === 'On Leave';
-      if (empDirectoryStatus === 'not_punched') return statusLabel === 'Not Punched';
+      // Filter on the computed status, not statusLabel: labels are uppercased
+      // and decorated by toneFor ('WORKING', 'LATE (12M LATE)'), so exact
+      // title-case comparisons never matched and these filters returned nothing.
+      if (empDirectoryStatus === 'working') return item.status === 'present';
+      if (empDirectoryStatus === 'late') return item.status === 'late';
+      if (empDirectoryStatus === 'leave') return item.status === 'leave';
+      if (empDirectoryStatus === 'not_punched') return item.status === 'absent';
       return true;
     });
   }, [todayRecordsList, empDirectoryDept, empDirectorySearch, empDirectoryStatus]);
@@ -1940,7 +2004,7 @@ export default function AttendanceManagement({
                     const inStr = formatTimeStr(rec.checkInTime);
                     const outStr = formatTimeStr(rec.checkOutTime);
                     const workedMins = rec.workMins || 0;
-                    const otMins = Math.max(0, workedMins - 480);
+                    const otMins = Math.max(0, workedMins - expectedWorkMinutes(emp, startDate));
                     const shiftName = SettingsService.formatShiftDisplay(emp, startDate) || emp.workSchedule?.shiftName || '09:00 - 18:00';
                     const status = rec.status || (hasPunch ? 'Present' : 'Absent');
 
