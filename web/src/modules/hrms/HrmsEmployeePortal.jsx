@@ -34,7 +34,7 @@ export default function HrmsEmployeePortal() {
   const rawActiveTab = EMP_VALID_TABS.has(empUrlTab) ? empUrlTab : 'ess';
   const closeNav = () => setNavOpen(false);
 
-  const { employees } = useEmployees();
+  const { employees, loading: employeesLoading } = useEmployees();
   const [selectedPersonaId, setSelectedPersonaId] = useState('');
 
   // Selected faculty member (locked to logged in user for non-admins)
@@ -251,7 +251,7 @@ export default function HrmsEmployeePortal() {
 
         <div className="hrms-tab-content">
           {activeTab === 'ess' && (
-            <EmployeeSelfService currentEmployee={currentFaculty} employees={employees} isAdmin={isAdmin} />
+            <EmployeeSelfService currentEmployee={currentFaculty} employees={employees} isAdmin={isAdmin} loading={employeesLoading} />
           )}
           {activeTab === 'my_expenses' && (
             <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />

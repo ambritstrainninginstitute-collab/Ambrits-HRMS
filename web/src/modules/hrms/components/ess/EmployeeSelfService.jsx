@@ -1,6 +1,7 @@
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
+import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import AttendanceService from '../../../../services/AttendanceService';
@@ -12,6 +13,13 @@ import {
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
 import { helpdeskTicketSchema } from '../../schemas/hrmsSchemas';
 
+// Mirrors EmployeeDocuments.jsx — same limits on both upload paths.
+const DOC_ALLOWED_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png'];
+const DOC_MAX_SIZE = 10 * 1024 * 1024;
+
+// LeaveApplyModal speaks 'casual'/'sick'; every other module keys off CL/SL.
+const ESS_LEAVE_TYPE_CODES = { casual: 'CL', sick: 'SL' };
+
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -22,7 +30,7 @@ const fmtDate = (d) =>
  * check attendance history, apply for leave, view balances, download payslips,
  * upload documents, view holidays, raise HR requests and read announcements.
  */
-export default function EmployeeSelfService({ currentEmployee, employees = [], onUpdateProfile, isAdmin = false }) {
+export default function EmployeeSelfService({ currentEmployee, employees = [], onUpdateProfile, isAdmin = false, loading = false }) {
   const staff = useMemo(() => (employees || []), [employees]);
   const [selectedEmpId, setSelectedEmpId] = useState(
     currentEmployee?.employeeId || null
@@ -125,6 +133,9 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   // STRICT READ-ONLY TAP: Live attendance & leaves for current faculty member
   const [liveAttendance, setLiveAttendance] = useState([]);
   const [liveLeaves, setLiveLeaves] = useState([]);
+  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
+  const docInputRef = useRef(null);
   const [livePayroll, setLivePayroll] = useState([]);
 
   useEffect(() => {
@@ -222,13 +233,16 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     return null;
   }, [livePayroll, emp]);
 
-  const myBalance = emp ? emp.leaveBalance : { casual: 0, sick: 0, unpaid: 0 };
+  // An employee record with no leaveBalance field is normal (Hikvision
+  // auto-provisioned staff never get one), so default every key rather than
+  // only guarding on `emp` — reading .casual off undefined crashed the page.
+  const myBalance = { casual: 0, sick: 0, unpaid: 0, ...(emp?.leaveBalance || {}) };
 
   // Full leave-balance ledger across all 8 leave types. Legacy small balances
   // (casual/sick/unpaid) seed the consumed days so this view always agrees
   // with the "Casual Leave Left" KPI; approved applications deduct on top.
   const leaveBalanceRows = useMemo(() => {
-    const legacy = emp ? emp.leaveBalance : {};
+    const legacy = emp?.leaveBalance || {};
     const quotaOf = (id) => {
       const t = initialLeaveTypes.find((x) => x.id === id);
       return t && (t.totalPerYear ?? t.quota) != null ? (t.totalPerYear ?? t.quota) : 0;
@@ -254,12 +268,24 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   }, [emp, myLeave]);
 
   if (!emp) {
-    if (staff.length === 0) {
+    // Only claim "loading" while the employee subscription is genuinely still
+    // resolving. An empty roster after loading finished is a real empty state,
+    // not a spinner — the old `staff.length === 0` gate span forever whenever
+    // the read failed (e.g. denied rules), which is what testers reported.
+    if (loading) {
       return (
         <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
           <div style={{ fontSize: '32px', marginBottom: '8px' }}>⏳</div>
           <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#1e293b', margin: '0 0 4px' }}>Loading Employee Profile...</h3>
           <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>Connecting to Ambrits staff repository.</p>
+        </div>
+      );
+    }
+    if (staff.length === 0) {
+      return (
+        <div className="hrms-banner-info">
+          No staff records could be loaded. If this persists, your account may not
+          have permission to read the employee directory — ask your HR admin.
         </div>
       );
     }
@@ -325,20 +351,61 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     }
   };
 
-  const simulateUpload = () => {
-    setDocRows((prev) => [
-      {
-        id: `DOC-${prev.length + 20}`,
+  // Real upload. Same trust-boundary validation as the HR-side vault
+  // (EmployeeDocuments.jsx): type + size are checked before anything is sent.
+  const handleUploadPick = async (e) => {
+    const file = e.target?.files?.[0];
+    e.target.value = ''; // let the same file be re-picked after a failure
+    if (!file || !emp) return;
+
+    if (!DOC_ALLOWED_TYPES.includes(file.type)) {
+      toast.error('Invalid Type', 'Only PDF, DOCX, JPG and PNG are allowed.');
+      return;
+    }
+    if (file.size > DOC_MAX_SIZE) {
+      toast.error('File too large', 'Maximum file size is 10MB.');
+      return;
+    }
+
+    setIsUploadingDoc(true);
+    try {
+      const saved = await db.uploadDocument(file, {
         employeeId: emp.employeeId,
-        name: `Upload_${new Date().toISOString().slice(0, 10)}.pdf`,
+        name: file.name,
         category: 'Certificates',
-        uploadedAt: new Date().toISOString().slice(0, 10),
-        expiryDate: null,
         access: 'HR + Employee',
-        sizeKb: 320,
-      },
-      ...prev,
-    ]);
+        sizeKb: Math.round(file.size / 1024),
+      });
+      setDocRows((prev) => [saved, ...prev]);
+      toast.success('Upload Successful', `"${file.name}" added to your documents.`);
+    } catch (err) {
+      console.warn('[ESS] Document upload failed:', err);
+      toast.error('Upload Failed', err?.message || 'Could not upload document.');
+    } finally {
+      setIsUploadingDoc(false);
+    }
+  };
+
+  // Apply for leave. Field names are mapped to the canonical leaveRequests
+  // shape the adapter expects (fromDate/toDate/days/type) — the modal's own
+  // payload uses different names and 'casual'/'sick' instead of CL/SL, which
+  // would silently persist days:1 and a leave type nothing else matches.
+  const handleApplyLeave = async (form) => {
+    const created = await db.addLeaveRequest({
+      employeeId: emp.employeeId,
+      name: emp.name,
+      type: ESS_LEAVE_TYPE_CODES[form.leaveType] || 'CL',
+      fromDate: form.startDate,
+      toDate: form.endDate,
+      days: form.totalDeductionDays || form.requestedDays || 1,
+      reason: form.reason,
+      status: 'Pending_Manager',
+      approvalStatus: 'Pending_Manager',
+      appliedAt: new Date().toISOString().slice(0, 10),
+      isSandwich: !!form.isSandwich,
+    });
+    setLiveLeaves((prev) => [created, ...prev]);
+    toast.success('Leave Applied', 'Your request was sent to your manager for approval.');
   };
 
   if (!emp) {
@@ -540,7 +607,12 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
 
       {/* ── My leave ── */}
       <div className="hrms-card">
-        <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> My Leave</h3>
+        <h3 className="hrms-card-title">
+          <HrmsIcon name="calendar" size={16} /> My Leave
+          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setIsLeaveModalOpen(true)}>
+            <HrmsIcon name="calendar" size={12} /> Apply for Leave
+          </button>
+        </h3>
         <div className="hrms-holiday-list">
           {myLeave.map((l) => (
             <div key={l.id} className="hrms-holiday-row">
@@ -557,9 +629,16 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       <div className="hrms-card">
         <h3 className="hrms-card-title">
           <HrmsIcon name="folder" size={16} /> My Documents
-          <button type="button" className="hrms-btn-sm btn-pay" onClick={simulateUpload}>
-            <HrmsIcon name="downloadIn" size={12} /> Upload
+          <button type="button" className="hrms-btn-sm btn-pay" disabled={isUploadingDoc} onClick={() => docInputRef.current?.click()}>
+            <HrmsIcon name="downloadIn" size={12} /> {isUploadingDoc ? 'Uploading…' : 'Upload'}
           </button>
+          <input
+            type="file"
+            ref={docInputRef}
+            onChange={handleUploadPick}
+            style={{ display: 'none' }}
+            accept=".pdf,.docx,.jpg,.jpeg,.png"
+          />
         </h3>
         <div className="hrms-holiday-list">
           {docRows.map((d) => (
@@ -567,8 +646,20 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
               <HrmsIcon name="fileText" size={14} />
               <span className="hrms-doc-name">{d.name}</span>
               <span className="hrms-badge badge-draft">{d.category}</span>
+              {d.downloadUrl ? (
+                <button
+                  type="button"
+                  className="hrms-btn-sm btn-print"
+                  onClick={() => window.open(d.downloadUrl, '_blank', 'noopener,noreferrer')}
+                >
+                  View
+                </button>
+              ) : (
+                <span className="hrms-badge badge-danger" title="No file was stored for this record">No file</span>
+              )}
             </div>
           ))}
+          {docRows.length === 0 && <div className="hrms-kanban-empty">No documents uploaded yet</div>}
         </div>
       </div>
 
@@ -706,6 +797,13 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
           onClose={() => setPayslipOpen(false)}
         />
       )}
+
+      <LeaveApplyModal
+        isOpen={isLeaveModalOpen}
+        onClose={() => setIsLeaveModalOpen(false)}
+        onApply={handleApplyLeave}
+        employee={emp}
+      />
     </div>
   );
 }

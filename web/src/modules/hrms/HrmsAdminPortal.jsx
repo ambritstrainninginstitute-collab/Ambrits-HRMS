@@ -376,8 +376,16 @@ export default function HrmsPortal() {
       }).catch(e => console.warn('[HrmsAdminPortal] Live leaves initial read:', e));
     }
 
-    // Live expense claims fetch
-    if (typeof db.getExpenses === 'function') {
+    // Expense claims — live subscription, not a one-time read. The sidebar
+    // badge is derived from this list, so a stale snapshot left the badge
+    // showing a count the Expenses page itself no longer had (deleted or
+    // approved elsewhere still showed as "1 pending" until a full reload).
+    let unsubExpenses = null;
+    if (typeof db.subscribeToExpenses === 'function') {
+      unsubExpenses = db.subscribeToExpenses((expenses) => {
+        if (active && Array.isArray(expenses)) setExpensesList(expenses);
+      });
+    } else if (typeof db.getExpenses === 'function') {
       db.getExpenses().then((expenses) => {
         if (active && Array.isArray(expenses)) setExpensesList(expenses);
       }).catch(e => console.warn('[HrmsAdminPortal] Live expenses read notice:', e));
@@ -386,6 +394,7 @@ export default function HrmsPortal() {
     return () => {
       active = false;
       if (typeof unsubLeaves === 'function') unsubLeaves();
+      if (typeof unsubExpenses === 'function') unsubExpenses();
       if (typeof unsubCandidates === 'function') unsubCandidates();
       if (typeof unsubPayroll === 'function') unsubPayroll();
     };
@@ -416,7 +425,9 @@ export default function HrmsPortal() {
 
     if (Array.isArray(expensesList)) {
       expensesList
-        .filter(e => e.status === 'Pending' || e.status === 'Pending_Manager')
+        // Every Pending_* stage awaits someone's signoff (Manager, Finance,
+        // Admin, HR). Listing only two of them under-counted the queue.
+        .filter(e => String(e.status || '').startsWith('Pending'))
         .forEach(e => {
           liveApprovals.push({
             id: e.id,

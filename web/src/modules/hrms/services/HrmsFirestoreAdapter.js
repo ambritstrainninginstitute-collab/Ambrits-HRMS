@@ -1468,13 +1468,14 @@ async function uploadDocument(fileOrBlob, metadata) {
   const storagePath = `hrms_documents/${metadata.employeeId || 'general'}/${Date.now()}_${metadata.name || 'doc'}`;
   
   if (fileOrBlob && storage) {
-    try {
-      const storageRef = ref(storage, storagePath);
-      const snapshot = await uploadBytes(storageRef, fileOrBlob);
-      downloadUrl = await getDownloadURL(snapshot.ref);
-    } catch (storageErr) {
-      console.warn('[HrmsFirestoreAdapter] Storage upload fallback:', storageErr?.message || storageErr);
-    }
+    // Fail loudly. Swallowing this wrote a Firestore row with downloadUrl:null —
+    // the document looked uploaded in the list but no file existed anywhere,
+    // and HR only found out when Download said "no file on record".
+    const storageRef = ref(storage, storagePath);
+    const snapshot = await uploadBytes(storageRef, fileOrBlob);
+    downloadUrl = await getDownloadURL(snapshot.ref);
+  } else if (fileOrBlob && !storage) {
+    throw new Error('File storage is not configured for this project — the document was not saved.');
   }
 
   const docPayload = {

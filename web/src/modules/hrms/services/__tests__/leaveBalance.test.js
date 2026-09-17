@@ -36,6 +36,7 @@ vi.mock('../AimsAdapter', () => ({
   getAimsStaffSalaries: vi.fn(async () => ({})),
   getAimsIncentivesSummary: vi.fn(async () => ({})),
   getAimsStaffUsers: vi.fn(async () => []),
+  getAimsMonthlyEnrollmentCount: vi.fn(async () => 0),
 }));
 
 vi.mock('../../../../services/AttendanceService', () => ({ default: {} }));
