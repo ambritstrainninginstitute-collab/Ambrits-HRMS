@@ -32,7 +32,13 @@ export function availableDepts(employees) {
   return ['All', ...Array.from(s).sort()];
 }
 
+// A generic 08:00-17:00 shift on the 15m fallback grace.
 const SHIFT_8_TO_5 = { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, lateGraceMinutes: 15 };
+
+// Habiba's real configured schedule (SettingsService DEFAULT_STAFF_SCHEDULES['2']).
+// Her grace is 10 minutes, NOT the 15m fallback — grace is per employee and
+// must never be flattened to a single global value.
+const HABIBA_SHIFT = { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, lateGraceMinutes: 10 };
 
 describe('late arrival vs grace period', () => {
   it('8:07 on an 08:00 shift with 15m grace is NOT late', () => {
@@ -49,6 +55,22 @@ describe('late arrival vs grace period', () => {
 
   it('an unparsable punch time keeps the stored late flag', () => {
     expect(isLateBeyondGrace({ punchHour: null, punchMin: null }, SHIFT_8_TO_5)).toBe(true);
+  });
+
+  // Per-employee grace, using Habiba's real 10m config. The 2026-09-17 bug
+  // report quoted 15m for her, but her schedule says 10m — so 8:11 is a
+  // genuine late and must stay late. Pinned here so the grace can never be
+  // collapsed back into one global number.
+  it('honours a 10m grace: 8:07 on time, 8:11 late', () => {
+    expect(isLateBeyondGrace({ punchHour: 8, punchMin: 7 }, HABIBA_SHIFT)).toBe(false);
+    expect(isLateBeyondGrace({ punchHour: 8, punchMin: 10 }, HABIBA_SHIFT)).toBe(false);
+    expect(isLateBeyondGrace({ punchHour: 8, punchMin: 11 }, HABIBA_SHIFT)).toBe(true);
+  });
+
+  it('the same punch time differs by employee grace', () => {
+    // 8:11 is within a 15m grace but past a 10m one.
+    expect(isLateBeyondGrace({ punchHour: 8, punchMin: 11 }, SHIFT_8_TO_5)).toBe(false);
+    expect(isLateBeyondGrace({ punchHour: 8, punchMin: 11 }, HABIBA_SHIFT)).toBe(true);
   });
 });
 
