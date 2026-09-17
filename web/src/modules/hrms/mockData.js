@@ -596,7 +596,8 @@ export const ESS_EMPLOYEE_ID = 'AMB-QRGM'; // Default logged-in persona: Habiba
 export const MANAGER_ID = 'AMB-QRGM';      // Habiba leads Academic Faculty
 
 
-// Biometric Terminals
+// Biometric Terminals — client currently runs 1 branch (Banjara Hills).
+// Add more entries here when a new branch/terminal actually goes live.
 export const initialBiometricDevices = [
   {
     id: 'DEV-01',
@@ -606,15 +607,6 @@ export const initialBiometricDevices = [
     location: 'Banjara Hills Main Reception',
     lastSync: '2026-09-08T09:15:00',
     punchesToday: 6,
-  },
-  {
-    id: 'DEV-02',
-    name: 'Mehdipatnam Training Center Terminal',
-    model: 'Hikvision DS-K1T341AMF Face & Fingerprint',
-    status: 'Online',
-    location: 'Mehdipatnam Campus Entrance',
-    lastSync: '2026-09-08T09:12:00',
-    punchesToday: 4,
   },
 ];
 

@@ -358,7 +358,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         const salary = emp.baseSalary ?? emp.salary?.baseSalary;
         return emp.notInAims || (salary == null && !emp.salary?.baseSalary) ? (
           <span style={{ color: '#DC2626', fontWeight: 700, background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            ₹0 <small style={{ fontSize: 10 }}>⚠️ Not in AIMS</small>
+            ₹0 <small style={{ fontSize: 10 }}>⚠️ Salary not set — set in Payroll</small>
           </span>
         ) : (
           <strong className="hrms-net-val">{formatINR(salary)}</strong>
@@ -370,7 +370,12 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       header: 'Status',
       render: (val, emp) => (
         <div>
-          <span className={`hrms-badge ${STAGE_BADGE[val] || 'badge-draft'}`}>
+          <span
+            className={`hrms-badge ${STAGE_BADGE[val] || 'badge-draft'}`}
+            onClick={(e) => { e.stopPropagation(); setSelectedId(emp.id || emp.employeeId); }}
+            style={{ cursor: 'pointer' }}
+            title="Click to view/update lifecycle stage"
+          >
             {val || 'Active'}
           </span>
           {emp.isHardwareDiscovered && !emp.profileComplete && (
@@ -518,6 +523,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       <DataTable
         columns={columns}
         data={statusFilteredEmployees}
+        searchKeys={['employeeId']}
         searchPlaceholder="Search employees by name, ID, department, designation, email..."
         pageSize={12}
         actionSlot={filterActions}

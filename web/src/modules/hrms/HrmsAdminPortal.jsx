@@ -13,7 +13,6 @@ import ShiftManagement from './components/schedule/ShiftManagement';
 import LeaveManagement from './components/leave/LeaveManagement';
 import HRDashboard from './components/dashboard/HRDashboard';
 import EmployeeDatabase from './components/employee/EmployeeDatabase';
-import LifecycleTracker from './components/employee/LifecycleTracker';
 import OrganizationManagement from './components/organization/OrganizationManagement';
 import EmployeeSelfService from './components/ess/EmployeeSelfService';
 import TeamManagement from './components/team/TeamManagement';
@@ -30,6 +29,7 @@ import HRReports from './components/reports/HRReports';
 import ExpenseModule from './components/expenses/ExpenseModule';
 import PerformanceModule from './components/performance/PerformanceModule';
 import HrmsSettings from './components/settings/HrmsSettings';
+import AssetManagement from './components/assets/AssetManagement';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
@@ -38,7 +38,7 @@ import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
 import { calculateStatutoryBreakdown } from './services/StatutoryPayrollCalculator';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
-import { isExcludedAccount } from './services/hrmsAccountUtils';
+import { isExcludedAccount, computeAttendanceState } from './services/hrmsAccountUtils';
 import { useEmployees } from './context/EmployeeContext';
 import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
@@ -572,11 +572,6 @@ export default function HrmsPortal() {
     }
   };
 
-  // Representative employee shown by the page-level lifecycle tracker:
-  // always pick a non-relieved employee so a live current-stage is visible.
-  const featuredEmployee =
-    employees.find(emp => emp.status !== 'Relieved') || employees[0];
-
   // ── MODULE 7 payroll engine ──
   // Structured components (HRA, allowances, OT, tax, PF, loan, advance)
   // layered onto the balanced sheet's editable values.
@@ -697,25 +692,20 @@ export default function HrmsPortal() {
   // Attendance → Payroll Calculation → Review → Approval → Payslip → Payment
   // Every step is CLICKABLE and opens that stage's dedicated screen
   // ── URL-driven payroll workflow stage: /hrms/payroll/:stage ──
-  const PAYROLL_STAGES = new Set(['dashboard', 'attendance', 'calculation', 'appraisals', 'review', 'approval', 'payslip', 'payment']);
+  const PAYROLL_STAGES = new Set(['sheet', 'appraisals', 'review', 'approval', 'payslip', 'payment']);
   const pathStage = urlTab === 'payroll' && PAYROLL_STAGES.has(pathSegments[1]) ? pathSegments[1] : null;
-  const [internalPayrollStage, setInternalPayrollStage] = useState('dashboard');
+  const [internalPayrollStage, setInternalPayrollStage] = useState('sheet');
   const payrollStage = pathStage || internalPayrollStage;
   const setPayrollStage = (stage) => {
     setInternalPayrollStage(stage);
-    navigate(stage === 'dashboard' ? `/hrms/payroll${location.search}` : `/hrms/payroll/${stage}${location.search}`, { replace: false });
+    navigate(stage === 'sheet' ? `/hrms/payroll${location.search}` : `/hrms/payroll/${stage}${location.search}`, { replace: false });
   };
   const [reviewSelection, setReviewSelection] = useState([]);
 
   const payrollFlow = [
-    { key: 'dashboard', label: 'Dashboard', icon: 'grid', done: true,
-      blurb: 'Full payroll sheet for the cycle — every employee, every component.' },
-    { key: 'attendance', label: 'Attendance', icon: 'fingerPrint', done: true,
-      sub: `${PAYROLL_CYCLE} • 26 days fed`,
-      blurb: 'Input stage — every payroll row is fed from the monthly attendance register (26 working days).' },
-    { key: 'calculation', label: 'Calculation', icon: 'grid', done: payroll.length > 0,
-      sub: `${payroll.length} drafts computed`,
-      blurb: 'Gross = Basic + HRA + Allowances + Bonuses + Incentives + Overtime. Deductions = LOP + Loans + Advance + Tax + PF + Other.' },
+    { key: 'sheet', label: 'Payroll Sheet', icon: 'grid', done: true,
+      sub: `${PAYROLL_CYCLE} • ${payroll.length} drafts`,
+      blurb: 'Full editable payroll sheet for the cycle — every employee, every component, fed from the attendance register.' },
     { key: 'appraisals', label: 'Appraisals', icon: 'trendUp', done: payroll.some(r => Number(r.appraisalPercentage || 0) > 0),
       sub: `${payroll.filter(r => Number(r.appraisalPercentage || 0) > 0).length} active hikes`,
       blurb: 'Dynamic salary appraisals — grant percentage hikes, record effective dates, and dynamically revise base pay.' },
@@ -774,7 +764,7 @@ export default function HrmsPortal() {
               appraisalIncrement: newIncrement,
               revisedBaseSalary: revisedBase,
               notInAims: numVal === 0,
-              aimsWarning: numVal === 0 ? '⚠️ Not in AIMS' : null,
+              aimsWarning: numVal === 0 ? '⚠️ Salary not set' : null,
               isCustomSalary: numVal > 0,
             }
           : r
@@ -868,7 +858,7 @@ export default function HrmsPortal() {
             revisedBaseSalary: revisedBase,
             lopDeduction,
             notInAims: numVal === 0,
-            aimsWarning: numVal === 0 ? '⚠️ Not in AIMS' : null,
+            aimsWarning: numVal === 0 ? '⚠️ Salary not set' : null,
             isCustomSalary: numVal > 0,
           };
           const empTargetId = row.empDocId || row.employeeId || row.id;
@@ -1474,9 +1464,14 @@ export default function HrmsPortal() {
         {activeTab === 'dashboard' && (() => {
           const pendingHardwareJoiners = employees.filter(e => e.isHardwareDiscovered && !e.profileComplete);
           const activeEmployeesList = employees.filter(e => e.status !== 'Relieved');
-          const todayPresentCount = attendance.filter(r => (r.status || '').toLowerCase() === 'present').length;
-          const todayLateCount = attendance.filter(r => (r.status || '').toLowerCase() === 'late').length;
-          const todayPunchedTotal = todayPresentCount + todayLateCount;
+          // Shared with HR Dashboard & Attendance page so all three always agree —
+          // checkout always wins, so a late/present staffer who clocked out is
+          // counted as "left" here, not still active.
+          const todayStates = attendance.map(r => computeAttendanceState(r, false));
+          const todayPresentCount = todayStates.filter(s => s === 'present').length;
+          const todayLateCount = todayStates.filter(s => s === 'late').length;
+          const todayLeftCount = todayStates.filter(s => s === 'left').length;
+          const todayPunchedTotal = todayPresentCount + todayLateCount + todayLeftCount;
           const todayAbsentCount = Math.max(0, activeEmployeesList.length - todayPunchedTotal);
           const todayPercent = Math.min(100, Math.round((todayPunchedTotal / (activeEmployeesList.length || 1)) * 100));
 
@@ -1920,7 +1915,7 @@ export default function HrmsPortal() {
                               <td>{r.department}</td>
                               <td>
                                 {base > 0 ? `₹${base.toLocaleString('en-IN')}` : (
-                                  <span className="hrms-badge badge-draft" title="No fixed salary in AIMS">₹0 (Not in AIMS)</span>
+                                  <span className="hrms-badge badge-draft" title="Set this employee's base salary in Payroll">₹0 (Salary not set)</span>
                                 )}
                               </td>
                               <td>
@@ -2239,30 +2234,12 @@ export default function HrmsPortal() {
           </div>
         )}
 
-        {/* ── Central employee database & lifecycle ── */}
+        {/* ── Central employee database ── */}
+        {/* Lifecycle stage (Probation → … → Relieved) is set per-employee from
+            their profile modal (click Status or Edit/Profile in the table below),
+            not from a single page-level tracker. */}
         {activeTab === 'employees' && (
           <div className="hrms-tab-content">
-            <div className="hrms-lifecycle-page-card">
-              <div className="hrms-lifecycle-page-head">
-                <div>
-                  <h4 className="hrms-lifecycle-page-title">
-                    <HrmsIcon name="lifecycle" size={15} /> Employee Lifecycle
-                  </h4>
-                  <p className="hrms-lifecycle-page-sub">
-                    Standard employee progression stages{' '}
-                    <strong>Probation → Confirmed → Active → Notice Period → Resigned → Relieved</strong>.
-                    {featuredEmployee &&
-                      ` Tracking ${featuredEmployee.name} (${featuredEmployee.status}). Click a stage to move them.`}
-                  </p>
-                </div>
-              </div>
-              {featuredEmployee && (
-                <LifecycleTracker
-                  employee={featuredEmployee}
-                  onStageChange={handleLifecycleChange}
-                />
-              )}
-            </div>
             <EmployeeDatabase employees={employees} setEmployees={setEmployees} />
           </div>
         )}
@@ -2324,7 +2301,7 @@ export default function HrmsPortal() {
                 </button>
               ))}
             </div>
-            {activeFlowStep && payrollStage !== 'dashboard' && (
+            {activeFlowStep && payrollStage !== 'sheet' && (
               <div className="hrms-flow-banner">
                 <HrmsIcon name="lightbulb" size={14} />
                 <span><strong>{activeFlowStep.label}:</strong> {activeFlowStep.blurb}</span>
@@ -2337,7 +2314,7 @@ export default function HrmsPortal() {
                 payroll={payroll}
                 employees={employees}
                 onApplyAppraisal={handleApplyAppraisal}
-                onBackToPayroll={() => setPayrollStage('dashboard')}
+                onBackToPayroll={() => setPayrollStage('sheet')}
                 calculateNetPay={calculateNetPay}
                 grossEarningsOf={grossEarningsOf}
               />
@@ -2499,7 +2476,7 @@ export default function HrmsPortal() {
                           <code>{row.employeeId}</code>
                           {row.notInAims && !row.baseSalary && (
                             <span style={{ display: 'block', fontSize: 10, color: '#DC2626', fontWeight: 800 }}>
-                              ⚠️ Not in AIMS
+                              ⚠️ Salary not set
                             </span>
                           )}
                         </td>
@@ -2908,7 +2885,7 @@ export default function HrmsPortal() {
         {/* ── Performance / OKRs Module ── */}
         {activeTab === 'performance' && (
           <div className="hrms-tab-content">
-            <PerformanceModule employees={employees} userRole="admin" />
+            <PerformanceModule employees={employees} userRole="admin" attendanceRegister={attendanceRegister} />
           </div>
         )}
 
@@ -2957,95 +2934,7 @@ export default function HrmsPortal() {
         {/* ── Institute Asset Register ── */}
         {activeTab === 'assets' && (
           <div className="hrms-tab-content">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>Institute Asset Inventory</h3>
-                <p style={{ margin: '2px 0 0', fontSize: 13, color: '#64748B' }}>Hardware, pedagogy tools, lab setups &amp; custodian accountability</p>
-              </div>
-              <button
-                type="button"
-                className="hrms-btn-sm btn-pay"
-                onClick={() => setIsAssetModalOpen(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <HrmsIcon name="packageBox" size={14} /> + Register Asset
-              </button>
-            </div>
-            <div className="hrms-table-container">
-              <table className="hrms-table">
-                <thead>
-                  <tr>
-                    <th>Asset ID</th>
-                    <th>Item Description</th>
-                    <th>Category</th>
-                    <th>Assigned Custodian</th>
-                    <th>Value in INR (₹)</th>
-                    <th>Condition</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {assets.length === 0 && (
-                    <tr>
-                      <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px' }}>
-                        No institute assets registered. Click "+ Register Asset" above to add equipment.
-                      </td>
-                    </tr>
-                  )}
-                  {assets.map(ast => (
-                    <tr key={ast.id}>
-                      <td><code>{ast.id}</code></td>
-                      <td><strong>{ast.name}</strong></td>
-                      <td><span className="hrms-dept-pill">{ast.category}</span></td>
-                      <td>
-                        <select
-                          className="hrms-stage-select"
-                          value={ast.assignedTo || 'Unassigned'}
-                          onChange={(e) => handleUpdateAssetCustodian(ast.id, e.target.value)}
-                          style={{ fontSize: 12, padding: '4px 8px' }}
-                        >
-                          <option value="Unassigned">Unassigned (Office Pool)</option>
-                          {employees.map(e => (
-                            <option key={e.id || e.employeeId} value={e.name}>
-                              {e.name} ({e.employeeId})
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>₹{Number(ast.cost || 0).toLocaleString('en-IN')}</td>
-                      <td>
-                        <span className={`hrms-badge ${ast.condition?.includes('Lost') ? 'badge-danger' : 'badge-paid'}`}>
-                          {ast.condition || 'Good'}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-print"
-                          onClick={() => {
-                            const prevAssets = [...assets];
-                            const newCond = ast.condition === 'Good' || ast.condition?.includes('Working') ? 'Under Maintenance' : 'Good (Working)';
-                            setAssets(prev => prev.map(a => a.id === ast.id ? { ...a, condition: newCond } : a));
-                            if (db.updateAsset) {
-                              db.updateAsset(ast.id, { condition: newCond })
-                                .then(() => toast.success('Condition Updated', `${ast.name} marked as ${newCond}`))
-                                .catch(e => {
-                                  console.warn(e);
-                                  setAssets(prevAssets);
-                                  toast.error('Update Failed', e?.message || 'Could not update asset condition');
-                                });
-                            }
-                          }}
-                          style={{ fontSize: 11 }}
-                        >
-                          Toggle Status
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <AssetManagement employees={employees} />
           </div>
         )}
 

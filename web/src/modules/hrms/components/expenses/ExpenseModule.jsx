@@ -55,6 +55,8 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
     merchant: '',
     description: '',
   });
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptError, setReceiptError] = useState('');
 
   // Action review modal
   const [reviewTarget, setReviewTarget] = useState(null);
@@ -160,6 +162,17 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
     }
 
     const emp = employees.find((x) => x.employeeId === formData.employeeId) || currentEmployee;
+    let receipt = null;
+    if (receiptFile) {
+      try {
+        receipt = await db.uploadExpenseReceipt(receiptFile, { employeeId: formData.employeeId, fileName: receiptFile.name });
+      } catch (err) {
+        console.warn('[ExpenseModule] Receipt upload failed:', err);
+        toast.error('Receipt Upload Failed', 'Claim not submitted — could not upload receipt. Try again.');
+        return;
+      }
+    }
+
     const newClaim = {
       employeeId: formData.employeeId,
       employeeName: emp?.name || 'Faculty Member',
@@ -170,6 +183,8 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       incurredDate: formData.incurredDate,
       merchant: formData.merchant.trim(),
       description: formData.description.trim(),
+      receiptUrl: receipt?.downloadUrl || null,
+      receiptStoragePath: receipt?.storagePath || null,
       status: 'Pending_Manager', // Enters multi-level approval pipeline
       approvalHistory: [
         {
@@ -202,6 +217,8 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
         merchant: '',
         description: '',
       });
+      setReceiptFile(null);
+      setReceiptError('');
     } catch (err) {
       console.warn('[ExpenseModule] Submit failed:', err);
       setExpenses(prevList);
@@ -279,7 +296,14 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       sortable: true,
       render: (_, r) => (
         <div>
-          <strong style={{ color: '#0f172a', display: 'block', fontSize: 13 }}>{r.title}</strong>
+          <strong style={{ color: '#0f172a', display: 'block', fontSize: 13 }}>
+            {r.title}{' '}
+            {r.receiptUrl && (
+              <a href={r.receiptUrl} target="_blank" rel="noopener noreferrer" title="View Receipt" onClick={(e) => e.stopPropagation()} style={{ color: '#2563eb' }}>
+                <HrmsIcon name="fileText" size={12} />
+              </a>
+            )}
+          </strong>
           <span style={{ fontSize: 11, color: '#64748b' }}>
             {r.merchant} • {r.category}
           </span>
@@ -326,17 +350,8 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
         const badge = getApprovalBadgeProps(status);
         return (
           <span
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: 11,
-              fontWeight: 600,
-              padding: '3px 8px',
-              borderRadius: 6,
-              background: badge.bg,
-              color: badge.color,
-            }}
+            className="hrms-badge"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: badge.bg, color: badge.color, textTransform: 'none' }}
           >
             <HrmsIcon name={badge.icon} size={12} />
             {badge.label}
@@ -367,7 +382,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               <button
                 type="button"
                 onClick={() => handleDraftSubmit(r)}
-                className="hrms-btn-approve"
+                className="hrms-btn-sm btn-pay"
                 style={{ padding: '4px 8px', fontSize: 11, background: '#2563eb', color: '#fff' }}
                 disabled={actionProcessing}
                 title="Submit Draft Claim for Approval"
@@ -402,7 +417,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                   setReviewAction('approve');
                   setReviewComments('');
                 }}
-                className="hrms-btn-approve"
+                className="hrms-btn-sm btn-pay"
                 style={{ padding: '4px 8px', fontSize: 11 }}
                 title="Approve as Manager (Advance to Tier 2)"
               >
@@ -418,7 +433,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                   setReviewAction('approve');
                   setReviewComments('');
                 }}
-                className="hrms-btn-approve"
+                className="hrms-btn-sm btn-pay"
                 style={{ padding: '4px 8px', fontSize: 11, background: '#16a34a', color: '#fff' }}
                 title="Final Approval (Finance/Admin)"
               >
@@ -458,7 +473,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                   setReviewAction('reject');
                   setReviewComments('');
                 }}
-                className="hrms-btn-reject"
+                className="hrms-btn-sm btn-undo"
                 style={{ padding: '4px 8px', fontSize: 11 }}
               >
                 Reject
@@ -471,23 +486,32 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
   ];
 
   return (
-    <div className="hrms-section">
-      {/* Metrics Row */}
-      <div className="hrms-dash-stats" style={{ marginBottom: 20 }}>
-        <div className="hrms-stat-card">
-          <div className="hrms-stat-label">Total Expense Claims</div>
-          <div className="hrms-stat-val" style={{ color: '#0f172a' }}>{formatINR(metrics.totalClaimed)}</div>
-          <div className="hrms-stat-sub">{expenses.length} claims submitted</div>
+    <div className="hrms-mod-stack">
+      {/* Metrics Row — reuses the portal's standard KPI card system */}
+      <div className="hrms-grid-4">
+        <div className="hrms-kpi-card">
+          <div className="hrms-hrdash-kpi-ic" style={{ background: '#eff6ff', color: '#2563eb' }}>
+            <HrmsIcon name="banknote" size={18} />
+          </div>
+          <span className="hrms-kpi-label">Total Expense Claims</span>
+          <span className="hrms-kpi-val">{formatINR(metrics.totalClaimed)}</span>
+          <span className="hrms-kpi-sub">{expenses.length} claims submitted</span>
         </div>
-        <div className="hrms-stat-card">
-          <div className="hrms-stat-label">Pending Approval (Tier 1 & 2)</div>
-          <div className="hrms-stat-val" style={{ color: '#d97706' }}>{formatINR(metrics.pendingAmount)}</div>
-          <div className="hrms-stat-sub">{metrics.pendingCount} awaiting signoff</div>
+        <div className="hrms-kpi-card">
+          <div className="hrms-hrdash-kpi-ic" style={{ background: '#fef3c7', color: '#d97706' }}>
+            <HrmsIcon name="clock" size={18} />
+          </div>
+          <span className="hrms-kpi-label">Pending Approval (Tier 1 &amp; 2)</span>
+          <span className="hrms-kpi-val" style={{ color: '#d97706' }}>{formatINR(metrics.pendingAmount)}</span>
+          <span className="hrms-kpi-sub">{metrics.pendingCount} awaiting signoff</span>
         </div>
-        <div className="hrms-stat-card">
-          <div className="hrms-stat-label">Total Reimbursed</div>
-          <div className="hrms-stat-val" style={{ color: '#16a34a' }}>{formatINR(metrics.reimbursedTotal)}</div>
-          <div className="hrms-stat-sub">Settled payouts</div>
+        <div className="hrms-kpi-card">
+          <div className="hrms-hrdash-kpi-ic" style={{ background: '#dcfce7', color: '#16a34a' }}>
+            <HrmsIcon name="shieldCheck" size={18} />
+          </div>
+          <span className="hrms-kpi-label">Total Reimbursed</span>
+          <span className="hrms-kpi-val" style={{ color: '#16a34a' }}>{formatINR(metrics.reimbursedTotal)}</span>
+          <span className="hrms-kpi-sub">Settled payouts</span>
         </div>
       </div>
 
@@ -495,74 +519,30 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       <DataTable
         data={filteredExpenses}
         columns={columns}
-        searchable
+        searchKeys={['merchant', 'employeeId', 'department']}
         searchPlaceholder="Search expense title, merchant, claimant..."
         pageSize={8}
-        loading={loading}
+        isLoading={loading}
         emptyMessage="No expense claims found matching this view."
         actionSlot={
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <div style={{ display: 'inline-flex', background: '#f1f5f9', borderRadius: 6, padding: 2 }}>
-              <button
-                type="button"
-                onClick={() => setActiveTab('all')}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  border: 'none',
-                  borderRadius: 5,
-                  background: activeTab === 'all' ? '#fff' : 'transparent',
-                  color: activeTab === 'all' ? '#0f172a' : '#64748b',
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'all' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                }}
-              >
-                All Claims ({expenses.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('pending')}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  border: 'none',
-                  borderRadius: 5,
-                  background: activeTab === 'pending' ? '#fff' : 'transparent',
-                  color: activeTab === 'pending' ? '#d97706' : '#64748b',
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'pending' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                }}
-              >
-                Pending ({metrics.pendingCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('reimbursed')}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 11,
-                  fontWeight: 600,
-                  border: 'none',
-                  borderRadius: 5,
-                  background: activeTab === 'reimbursed' ? '#fff' : 'transparent',
-                  color: activeTab === 'reimbursed' ? '#16a34a' : '#64748b',
-                  cursor: 'pointer',
-                  boxShadow: activeTab === 'reimbursed' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-                }}
-              >
-                Reimbursed
-              </button>
-            </div>
+            <button type="button" className={`hrms-filter-btn ${activeTab === 'all' ? 'active' : ''}`} onClick={() => setActiveTab('all')}>
+              All Claims ({expenses.length})
+            </button>
+            <button type="button" className={`hrms-filter-btn ${activeTab === 'pending' ? 'active' : ''}`} onClick={() => setActiveTab('pending')}>
+              Pending ({metrics.pendingCount})
+            </button>
+            <button type="button" className={`hrms-filter-btn ${activeTab === 'reimbursed' ? 'active' : ''}`} onClick={() => setActiveTab('reimbursed')}>
+              Reimbursed
+            </button>
 
             <button
               type="button"
-              className="hrms-btn-primary"
+              className="hrms-btn-sm btn-pay"
               onClick={() => setShowSubmitModal(true)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 12px' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, padding: '7px 14px' }}
             >
-              <HrmsIcon name="plus" size={14} /> Submit Expense Claim
+              <HrmsIcon name="plus" size={13} /> Submit Expense Claim
             </button>
           </div>
         }
@@ -724,12 +704,46 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 />
               </div>
 
+              <div style={{ marginBottom: 16 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                  Receipt / Bill (image or PDF, max 5MB)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*,application/pdf"
+                  disabled={submitting}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setReceiptError('');
+                    if (!file) { setReceiptFile(null); return; }
+                    if (file.size > 5 * 1024 * 1024) {
+                      setReceiptError('File too large — max 5MB.');
+                      e.target.value = '';
+                      setReceiptFile(null);
+                      return;
+                    }
+                    if (!/^image\/|^application\/pdf$/.test(file.type)) {
+                      setReceiptError('Only images or PDF files are allowed.');
+                      e.target.value = '';
+                      setReceiptFile(null);
+                      return;
+                    }
+                    setReceiptFile(file);
+                  }}
+                  style={{ width: '100%', fontSize: 12 }}
+                />
+                {receiptError && <div style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{receiptError}</div>}
+                {receiptFile && !receiptError && (
+                  <div style={{ fontSize: 11, color: '#16a34a', marginTop: 2 }}>{receiptFile.name} selected</div>
+                )}
+              </div>
+
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button
                   type="button"
                   onClick={() => setShowSubmitModal(false)}
                   disabled={submitting}
-                  className="hrms-btn-secondary"
+                  className="hrms-btn-sm btn-print"
                   style={{ padding: '8px 14px', fontSize: 12 }}
                 >
                   Cancel
@@ -772,6 +786,15 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               <div style={{ color: '#64748b', marginTop: 2 }}>
                 Current Stage: <span style={{ fontWeight: 600 }}>{reviewTarget.status}</span>
               </div>
+              <div style={{ marginTop: 6 }}>
+                {reviewTarget.receiptUrl ? (
+                  <a href={reviewTarget.receiptUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 600, fontSize: 11 }}>
+                    View Receipt →
+                  </a>
+                ) : (
+                  <span style={{ color: '#dc2626', fontSize: 11, fontWeight: 600 }}>No receipt attached</span>
+                )}
+              </div>
             </div>
 
             <div style={{ marginBottom: 16 }}>
@@ -793,7 +816,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 type="button"
                 onClick={() => setReviewTarget(null)}
                 disabled={actionProcessing}
-                className="hrms-btn-secondary"
+                className="hrms-btn-sm btn-print"
                 style={{ padding: '8px 14px', fontSize: 12 }}
               >
                 Cancel
@@ -802,7 +825,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 type="button"
                 onClick={handleExecuteAction}
                 disabled={actionProcessing}
-                className={reviewAction === 'reject' ? 'hrms-btn-reject' : 'hrms-btn-approve'}
+                className={reviewAction === 'reject' ? 'hrms-btn-sm btn-undo' : 'hrms-btn-sm btn-pay'}
                 style={{ padding: '8px 16px', fontSize: 12, fontWeight: 600 }}
               >
                 {actionProcessing

@@ -153,6 +153,18 @@ export const db = {
     return mockDb.getAssets();
   },
 
+  // Read-only AIMS enrollment count for the Departmental KPIs tab.
+  // Mock mode has no AIMS bridge, so null => UI shows an honest "—".
+  getAimsMonthlyEnrollmentCount: async () => {
+    if (!isFirestoreMode()) return null;
+    try {
+      return await firestoreDb.getAimsMonthlyEnrollmentCount();
+    } catch (err) {
+      console.warn('[HrmsDataAdapter] AIMS enrollment count unavailable:', err);
+      return null;
+    }
+  },
+
   getSettings: async () => {
     if (isFirestoreMode()) {
       try {
@@ -445,6 +457,13 @@ export const db = {
     return mockDb.deleteExpense(id);
   },
 
+  uploadExpenseReceipt: async (fileOrBlob, meta) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.uploadExpenseReceipt(fileOrBlob, meta);
+    }
+    return { storagePath: null, downloadUrl: null };
+  },
+
   // ── Performance Management ──────────────────────────────────────────
   getPerformanceGoals: async () => {
     if (isFirestoreMode()) {
@@ -471,6 +490,21 @@ export const db = {
       return firestoreDb.addPerformanceGoal(data);
     }
     return mockDb.addPerformanceGoal(data);
+  },
+
+  subscribeToPerformanceFeedback: (callback) => {
+    if (isFirestoreMode() && typeof firestoreDb.subscribeToPerformanceFeedback === 'function') {
+      return firestoreDb.subscribeToPerformanceFeedback(callback);
+    }
+    mockDb.getPerformanceFeedback().then(callback);
+    return () => {};
+  },
+
+  addPerformanceFeedback: async (data) => {
+    if (isFirestoreMode()) {
+      return firestoreDb.addPerformanceFeedback(data);
+    }
+    return mockDb.addPerformanceFeedback(data);
   },
 
   updatePerformanceGoal: async (id, patch) => {

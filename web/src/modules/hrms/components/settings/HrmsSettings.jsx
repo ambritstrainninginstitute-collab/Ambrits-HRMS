@@ -1,252 +1,568 @@
-// web/src/modules/hrms/components/settings/HrmsSettings.jsx
-// Dynamic Rules UI — Rashad Ahmed (Institute Owner & Director) edits all institute policies live.
-// Writes to Firestore hrms_settings/rules. Zero redeploy required.
-
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { formatINR } from '../../config/hrmsDefaults';
+import { toast } from '../../../../components/Toast';
+import HrmsIcon from '../common/HrmsIcon';
 
-const Field = ({ label, hint, value, onChange, type = 'number', min, max }) => (
+const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, placeholder }) => (
   <div style={{ marginBottom: '16px' }}>
-    <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#475569', marginBottom: '4px', textTransform: 'uppercase' }}>
+    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
       {label}
     </label>
-    <input
-      type={type}
-      min={min}
-      max={max}
-      value={value}
-      onChange={e => onChange(type === 'number' ? parseFloat(e.target.value) : e.target.value)}
-      style={{
-        width: '100%', padding: '8px 12px', border: '1px solid #e2e8f0',
-        borderRadius: '6px', fontSize: '14px', outline: 'none',
-        background: '#f8fafc',
-      }}
-    />
-    {hint && <small style={{ color: '#94a3b8', fontSize: '11px' }}>{hint}</small>}
+    {type === 'select' ? (
+      <select
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        className="hrms-stage-select"
+        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '14px', background: '#fff' }}
+      >
+        {placeholder && placeholder.map(opt => (
+          <option key={opt.value || opt} value={opt.value || opt}>{opt.label || opt}</option>
+        ))}
+      </select>
+    ) : (
+      <input
+        type={type}
+        min={min}
+        max={max}
+        step={step}
+        placeholder={placeholder && typeof placeholder === 'string' ? placeholder : ''}
+        value={value}
+        onChange={e => {
+          let val = e.target.value;
+          if (type === 'number') {
+            val = parseFloat(val);
+            if (isNaN(val)) val = '';
+          }
+          onChange(val);
+        }}
+        style={{
+          width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1',
+          borderRadius: '6px', fontSize: '14px', outline: 'none',
+          background: '#fff',
+        }}
+      />
+    )}
+    {hint && <div style={{ color: '#64748b', fontSize: '11px', marginTop: '4px' }}>{hint}</div>}
   </div>
 );
 
 const Toggle = ({ label, hint, value, onChange }) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
     <div>
       <div style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{label}</div>
-      {hint && <div style={{ fontSize: '11px', color: '#94a3b8' }}>{hint}</div>}
+      {hint && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>{hint}</div>}
     </div>
     <button
       onClick={() => onChange(!value)}
       style={{
-        width: '42px', height: '22px', borderRadius: '11px', border: 'none',
-        background: value ? '#2563eb' : '#cbd5e1', cursor: 'pointer',
-        position: 'relative', transition: 'background 0.2s',
+        width: '44px', height: '24px', borderRadius: '12px', border: 'none',
+        background: value ? '#16a34a' : '#cbd5e1', cursor: 'pointer',
+        position: 'relative', transition: 'background 0.2s', flexShrink: 0
       }}
     >
       <div style={{
-        width: '16px', height: '16px', borderRadius: '50%', background: '#fff',
+        width: '18px', height: '18px', borderRadius: '50%', background: '#fff',
         position: 'absolute', top: '3px',
         left: value ? '23px' : '3px', transition: 'left 0.2s',
+        boxShadow: '0 1px 2px rgba(0,0,0,0.1)'
       }} />
     </button>
   </div>
 );
 
-export default function HrmsSettings() {
+const SectionCard = ({ title, description, icon, isExpanded, onToggle, onSave, hasChanges, children }) => (
+  <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', marginBottom: '16px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+    <div 
+      onClick={onToggle}
+      style={{ 
+        padding: '16px 20px', 
+        display: 'flex', 
+        alignItems: 'center', 
+        justifyContent: 'space-between', 
+        cursor: 'pointer',
+        background: isExpanded ? '#f8fafc' : '#fff',
+        borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none'
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ padding: '8px', background: '#eff6ff', color: '#1e40af', borderRadius: '8px' }}>
+          <HrmsIcon name={icon} size={20} />
+        </div>
+        <div>
+          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#1e293b' }}>{title}</h3>
+          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>{description}</p>
+        </div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {hasChanges && (
+          <span style={{ fontSize: '12px', color: '#d97706', fontWeight: 500, display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
+            Unsaved changes
+          </span>
+        )}
+        {hasChanges && onSave && (
+          <button
+            onClick={(e) => { e.stopPropagation(); onSave(); }}
+            className="hrms-btn-sm"
+            style={{ background: '#1e40af', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '4px' }}
+          >
+            Save Section
+          </button>
+        )}
+        <HrmsIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={18} color="#94a3b8" />
+      </div>
+    </div>
+    {isExpanded && (
+      <div style={{ padding: '20px' }}>
+        {children}
+      </div>
+    )}
+  </div>
+);
+
+export default function HrmsSettings({ employees = [] }) {
   const { config, save } = useHrmsConfig();
-  const [form, setForm] = useState({
-    workingDaysPerMonth:    config.calendarPolicy?.workingDaysPerMonth    ?? 26,
-    gracePeriodMinutes:     config.calendarPolicy?.gracePeriodMinutes      ?? 15,
-    allowManualWebPunch:    config.calendarPolicy?.allowManualWebPunch     ?? false,
-    lopDivisor:             config.leavePolicy?.lopDivisor                 ?? 26,
-    zeroLeaveBonusActive:   config.leavePolicy?.zeroLeaveBonusActive       ?? true,
-    noticePeriodDays:       config.exitPolicy?.noticePeriodDays            ?? 60,
-    probationDays:          config.lifecycleRules?.probationDays           ?? 14,
-    assetPenaltyCapPercent: config.salaryPolicy?.assetPenaltyCapPercent    ?? 50,
-    minimumSalaryINR:       config.salaryPolicy?.minimumSalary             ?? 32000,
-  });
+  const [expandedSection, setExpandedSection] = useState('attendance');
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  
+  const [form, setForm] = useState({
+    // Attendance
+    workingDaysPerMonth: config?.calendarPolicy?.workingDaysPerMonth ?? 26,
+    gracePeriodMinutes: config?.calendarPolicy?.gracePeriodMinutes ?? 15,
+    halfDayThresholdHours: config?.calendarPolicy?.halfDayThresholdHours ?? 4,
+    lateMarkThresholdMinutes: config?.calendarPolicy?.lateMarkThresholdMinutes ?? 30,
+    autoCheckoutTime: config?.calendarPolicy?.autoCheckoutTime ?? '22:00',
+    allowManualWebPunch: config?.calendarPolicy?.allowManualWebPunch ?? false,
+    geofenceRadiusMeters: config?.calendarPolicy?.geofenceRadiusMeters ?? 50,
+    
+    // Leave
+    clQuota: config?.leavePolicy?.clQuota ?? 12,
+    slQuota: config?.leavePolicy?.slQuota ?? 6,
+    elQuota: config?.leavePolicy?.elQuota ?? 15,
+    carryForwardRules: config?.leavePolicy?.carryForwardRules ?? 'EL only',
+    encashmentPolicy: config?.leavePolicy?.encashmentPolicy ?? 'On Exit',
+    lopDivisor: config?.leavePolicy?.lopDivisor ?? 26,
+    zeroLeaveBonusActive: config?.leavePolicy?.zeroLeaveBonusActive ?? true,
+    sandwichRuleActive: config?.leavePolicy?.sandwichRuleActive ?? true,
+    maxConsecutiveLeaves: config?.leavePolicy?.maxConsecutiveLeaves ?? 5,
+    leaveApprovalChain: config?.leavePolicy?.leaveApprovalChain ?? 'Manager -> HR',
 
-  const set = (key, val) => {
-    setForm(prev => ({ ...prev, [key]: val }));
-    setSaved(false);
+    // Payroll
+    salaryCycleDay: config?.salaryPolicy?.salaryCycleDay ?? 1,
+    minimumSalaryINR: config?.salaryPolicy?.minimumSalary ?? 32000,
+    pfContributionPercent: config?.salaryPolicy?.pfContributionPercent ?? 12,
+    esiThresholdINR: config?.salaryPolicy?.esiThresholdINR ?? 21000,
+    professionalTaxSlab: config?.salaryPolicy?.professionalTaxSlab ?? 'Standard',
+    tdsRules: config?.salaryPolicy?.tdsRules ?? 'Old Regime',
+    bonusPolicy: config?.salaryPolicy?.bonusPolicy ?? 'Performance Based',
+    overtimeMultiplier: config?.salaryPolicy?.overtimeMultiplier ?? 1.5,
+
+    // Lifecycle
+    probationDays: config?.lifecycleRules?.probationDays ?? 90,
+    noticePeriodDays: config?.exitPolicy?.noticePeriodDays ?? 60,
+    bgvRequired: config?.lifecycleRules?.bgvRequired ?? true,
+    docChecklist: config?.lifecycleRules?.docChecklist ?? 'ID, Address, Pan, Bank',
+    confirmationAutoTrigger: config?.lifecycleRules?.confirmationAutoTrigger ?? true,
+
+    // Asset & Compliance
+    assetPenaltyCapPercent: config?.salaryPolicy?.assetPenaltyCapPercent ?? 50,
+    assetDepreciationRate: config?.assetPolicy?.assetDepreciationRate ?? 10,
+    annualAuditReminder: config?.assetPolicy?.annualAuditReminder ?? true,
+    insuranceCoverage: config?.assetPolicy?.insuranceCoverage ?? true,
+
+    // Notifications
+    notifyLateArrivals: config?.notifications?.notifyLateArrivals ?? true,
+    notifyAbsent: config?.notifications?.notifyAbsent ?? true,
+    notifyLeaveApprovals: config?.notifications?.notifyLeaveApprovals ?? true,
+    notifyPayroll: config?.notifications?.notifyPayroll ?? true,
+    notifyDocExpiry: config?.notifications?.notifyDocExpiry ?? true,
+  });
+
+  const [initialForm, setInitialForm] = useState(form);
+  const [showResetModal, setShowResetModal] = useState(false);
+
+  // Sync form when config loads
+  useEffect(() => {
+    if (config) {
+      const loadedForm = {
+        workingDaysPerMonth: config?.calendarPolicy?.workingDaysPerMonth ?? form.workingDaysPerMonth,
+        gracePeriodMinutes: config?.calendarPolicy?.gracePeriodMinutes ?? form.gracePeriodMinutes,
+        halfDayThresholdHours: config?.calendarPolicy?.halfDayThresholdHours ?? form.halfDayThresholdHours,
+        lateMarkThresholdMinutes: config?.calendarPolicy?.lateMarkThresholdMinutes ?? form.lateMarkThresholdMinutes,
+        autoCheckoutTime: config?.calendarPolicy?.autoCheckoutTime ?? form.autoCheckoutTime,
+        allowManualWebPunch: config?.calendarPolicy?.allowManualWebPunch ?? form.allowManualWebPunch,
+        geofenceRadiusMeters: config?.calendarPolicy?.geofenceRadiusMeters ?? form.geofenceRadiusMeters,
+        
+        clQuota: config?.leavePolicy?.clQuota ?? form.clQuota,
+        slQuota: config?.leavePolicy?.slQuota ?? form.slQuota,
+        elQuota: config?.leavePolicy?.elQuota ?? form.elQuota,
+        carryForwardRules: config?.leavePolicy?.carryForwardRules ?? form.carryForwardRules,
+        encashmentPolicy: config?.leavePolicy?.encashmentPolicy ?? form.encashmentPolicy,
+        lopDivisor: config?.leavePolicy?.lopDivisor ?? form.lopDivisor,
+        zeroLeaveBonusActive: config?.leavePolicy?.zeroLeaveBonusActive ?? form.zeroLeaveBonusActive,
+        sandwichRuleActive: config?.leavePolicy?.sandwichRuleActive ?? form.sandwichRuleActive,
+        maxConsecutiveLeaves: config?.leavePolicy?.maxConsecutiveLeaves ?? form.maxConsecutiveLeaves,
+        leaveApprovalChain: config?.leavePolicy?.leaveApprovalChain ?? form.leaveApprovalChain,
+
+        salaryCycleDay: config?.salaryPolicy?.salaryCycleDay ?? form.salaryCycleDay,
+        minimumSalaryINR: config?.salaryPolicy?.minimumSalary ?? form.minimumSalaryINR,
+        pfContributionPercent: config?.salaryPolicy?.pfContributionPercent ?? form.pfContributionPercent,
+        esiThresholdINR: config?.salaryPolicy?.esiThresholdINR ?? form.esiThresholdINR,
+        professionalTaxSlab: config?.salaryPolicy?.professionalTaxSlab ?? form.professionalTaxSlab,
+        tdsRules: config?.salaryPolicy?.tdsRules ?? form.tdsRules,
+        bonusPolicy: config?.salaryPolicy?.bonusPolicy ?? form.bonusPolicy,
+        overtimeMultiplier: config?.salaryPolicy?.overtimeMultiplier ?? form.overtimeMultiplier,
+
+        probationDays: config?.lifecycleRules?.probationDays ?? form.probationDays,
+        noticePeriodDays: config?.exitPolicy?.noticePeriodDays ?? form.noticePeriodDays,
+        bgvRequired: config?.lifecycleRules?.bgvRequired ?? form.bgvRequired,
+        docChecklist: config?.lifecycleRules?.docChecklist ?? form.docChecklist,
+        confirmationAutoTrigger: config?.lifecycleRules?.confirmationAutoTrigger ?? form.confirmationAutoTrigger,
+
+        assetPenaltyCapPercent: config?.salaryPolicy?.assetPenaltyCapPercent ?? form.assetPenaltyCapPercent,
+        assetDepreciationRate: config?.assetPolicy?.assetDepreciationRate ?? form.assetDepreciationRate,
+        annualAuditReminder: config?.assetPolicy?.annualAuditReminder ?? form.annualAuditReminder,
+        insuranceCoverage: config?.assetPolicy?.insuranceCoverage ?? form.insuranceCoverage,
+
+        notifyLateArrivals: config?.notifications?.notifyLateArrivals ?? form.notifyLateArrivals,
+        notifyAbsent: config?.notifications?.notifyAbsent ?? form.notifyAbsent,
+        notifyLeaveApprovals: config?.notifications?.notifyLeaveApprovals ?? form.notifyLeaveApprovals,
+        notifyPayroll: config?.notifications?.notifyPayroll ?? form.notifyPayroll,
+        notifyDocExpiry: config?.notifications?.notifyDocExpiry ?? form.notifyDocExpiry,
+      };
+      setForm(loadedForm);
+      setInitialForm(loadedForm);
+    }
+  }, [config]);
+
+  const hasUnsavedChanges = (sectionKeys) => {
+    return sectionKeys.some(key => form[key] !== initialForm[key]);
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    await save({
-      calendarPolicy:  {
-        workingDaysPerMonth: form.workingDaysPerMonth,
-        gracePeriodMinutes: form.gracePeriodMinutes,
-        allowManualWebPunch: form.allowManualWebPunch,
-      },
-      leavePolicy:     { lopDivisor: form.lopDivisor, zeroLeaveBonusActive: form.zeroLeaveBonusActive },
-      exitPolicy:      { noticePeriodDays: form.noticePeriodDays },
-      lifecycleRules:  { probationDays: form.probationDays },
-      salaryPolicy:    { assetPenaltyCapPercent: form.assetPenaltyCapPercent, minimumSalary: form.minimumSalaryINR },
-    });
-    setSaving(false);
-    setSaved(true);
+  const isGlobalDirty = useMemo(() => {
+    return Object.keys(form).some(k => form[k] !== initialForm[k]);
+  }, [form, initialForm]);
+
+  const handleGlobalSave = async () => {
+    try {
+      setSaving(true);
+      await save({
+        calendarPolicy: {
+          workingDaysPerMonth: form.workingDaysPerMonth,
+          gracePeriodMinutes: form.gracePeriodMinutes,
+          halfDayThresholdHours: form.halfDayThresholdHours,
+          lateMarkThresholdMinutes: form.lateMarkThresholdMinutes,
+          autoCheckoutTime: form.autoCheckoutTime,
+          allowManualWebPunch: form.allowManualWebPunch,
+          geofenceRadiusMeters: form.geofenceRadiusMeters,
+        },
+        leavePolicy: { 
+          clQuota: form.clQuota,
+          slQuota: form.slQuota,
+          elQuota: form.elQuota,
+          carryForwardRules: form.carryForwardRules,
+          encashmentPolicy: form.encashmentPolicy,
+          lopDivisor: form.lopDivisor, 
+          zeroLeaveBonusActive: form.zeroLeaveBonusActive,
+          sandwichRuleActive: form.sandwichRuleActive,
+          maxConsecutiveLeaves: form.maxConsecutiveLeaves,
+          leaveApprovalChain: form.leaveApprovalChain
+        },
+        exitPolicy: { noticePeriodDays: form.noticePeriodDays },
+        lifecycleRules: { 
+          probationDays: form.probationDays,
+          bgvRequired: form.bgvRequired,
+          docChecklist: form.docChecklist,
+          confirmationAutoTrigger: form.confirmationAutoTrigger
+        },
+        salaryPolicy: { 
+          salaryCycleDay: form.salaryCycleDay,
+          minimumSalary: form.minimumSalaryINR,
+          pfContributionPercent: form.pfContributionPercent,
+          esiThresholdINR: form.esiThresholdINR,
+          professionalTaxSlab: form.professionalTaxSlab,
+          tdsRules: form.tdsRules,
+          bonusPolicy: form.bonusPolicy,
+          overtimeMultiplier: form.overtimeMultiplier,
+          assetPenaltyCapPercent: form.assetPenaltyCapPercent, 
+        },
+        assetPolicy: {
+          assetDepreciationRate: form.assetDepreciationRate,
+          annualAuditReminder: form.annualAuditReminder,
+          insuranceCoverage: form.insuranceCoverage
+        },
+        notifications: {
+          notifyLateArrivals: form.notifyLateArrivals,
+          notifyAbsent: form.notifyAbsent,
+          notifyLeaveApprovals: form.notifyLeaveApprovals,
+          notifyPayroll: form.notifyPayroll,
+          notifyDocExpiry: form.notifyDocExpiry
+        }
+      });
+      setInitialForm(form);
+      toast.success('Settings saved successfully');
+    } catch (error) {
+      console.error(error);
+      toast.error('Failed to save settings');
+    } finally {
+      setSaving(false);
+    }
   };
+
+  // Real client-side export of the current saved config — same "download a
+  // blob" pattern already used for CSV export elsewhere, just JSON here since
+  // settings are a nested object, not a table.
+  const handleExportSettings = () => {
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `hrms-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success('Settings exported');
+  };
+
+  const handleReset = () => {
+    const defaults = {
+      workingDaysPerMonth: 26, gracePeriodMinutes: 15, halfDayThresholdHours: 4,
+      lateMarkThresholdMinutes: 30, autoCheckoutTime: '22:00', allowManualWebPunch: false,
+      geofenceRadiusMeters: 50, clQuota: 12, slQuota: 6, elQuota: 15,
+      carryForwardRules: 'EL only', encashmentPolicy: 'On Exit', lopDivisor: 26,
+      zeroLeaveBonusActive: true, sandwichRuleActive: true, maxConsecutiveLeaves: 5,
+      leaveApprovalChain: 'Manager -> HR', salaryCycleDay: 1, minimumSalaryINR: 32000,
+      pfContributionPercent: 12, esiThresholdINR: 21000, professionalTaxSlab: 'Standard',
+      tdsRules: 'Old Regime', bonusPolicy: 'Performance Based', overtimeMultiplier: 1.5,
+      probationDays: 90, noticePeriodDays: 60, bgvRequired: true,
+      docChecklist: 'ID, Address, Pan, Bank', confirmationAutoTrigger: true,
+      assetPenaltyCapPercent: 50, assetDepreciationRate: 10, annualAuditReminder: true,
+      insuranceCoverage: true, notifyLateArrivals: true, notifyAbsent: true,
+      notifyLeaveApprovals: true, notifyPayroll: true, notifyDocExpiry: true,
+    };
+    setForm(defaults);
+    setShowResetModal(false);
+    toast.success('Settings reset to defaults. Remember to save changes.');
+  };
+
+  const set = (key, val) => setForm(prev => ({ ...prev, [key]: val }));
 
   return (
-    <div>
-      <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '22px', fontWeight: 700, margin: '0 0 4px 0' }}>Institute Rules & Policy Settings</h1>
-        <p style={{ color: '#64748b', margin: 0 }}>
-          All changes take effect instantly — no redeploy needed.
-          Payroll calculations update on next refresh.
-        </p>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
-
-        {/* Calendar & Attendance */}
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
-          <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            Calendar & Attendance
-          </h3>
-          <Field
-            label="Working Days per Month"
-            hint="Standard: 26 days (Mon–Sat)"
-            value={form.workingDaysPerMonth}
-            min={20} max={31}
-            onChange={v => set('workingDaysPerMonth', v)}
-          />
-          <Field
-            label="Grace Period (Minutes)"
-            hint="Late arrival forgiven within this window"
-            value={form.gracePeriodMinutes}
-            min={0} max={60}
-            onChange={v => set('gracePeriodMinutes', v)}
-          />
-          <Toggle
-            label="Emergency Web Punch Fallback (AT-01)"
-            hint="Turn ON ONLY if biometric machine offline. Unlocks web punch for staff."
-            value={form.allowManualWebPunch}
-            onChange={v => set('allowManualWebPunch', v)}
-          />
-          {form.allowManualWebPunch && (
-            <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', borderRadius: '6px', padding: '8px 12px', fontSize: '11.5px', color: '#92400e', marginBottom: '14px' }}>
-              Notice: Emergency punch active. Faculty web portal displays Clock In / Out buttons with audit reason "manual_admin_override".
-            </div>
-          )}
+    <div className="hrms-settings-container" style={{ paddingBottom: '80px', maxWidth: '900px', margin: '0 auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+        <div>
+          <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 8px 0', color: '#0f172a' }}>Policy Rules & Settings</h1>
+          <p style={{ color: '#64748b', margin: 0, fontSize: '14px' }}>
+            Configure institute-wide attendance, leave, payroll, and compliance policies.
+          </p>
         </div>
-
-        {/* Payroll Rules */}
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
-          <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            Payroll Calculation Rules
-          </h3>
-          <Field
-            label="LOP Divisor"
-            hint="LOP = Base ÷ Divisor × Absent Days (standard: 26)"
-            value={form.lopDivisor}
-            min={20} max={31}
-            onChange={v => set('lopDivisor', v)}
-          />
-          <Toggle
-            label="Zero-Leave Monthly Bonus"
-            hint="Eligible staff earn 1 extra day salary if 0 leaves in month"
-            value={form.zeroLeaveBonusActive}
-            onChange={v => set('zeroLeaveBonusActive', v)}
-          />
-          <Field
-            label="Minimum Salary Floor (₹ INR)"
-            hint="Payslip cannot fall below this after deductions"
-            value={form.minimumSalaryINR}
-            min={10000} max={100000}
-            onChange={v => set('minimumSalaryINR', v)}
-          />
-        </div>
-
-        {/* Exit & Lifecycle */}
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
-          <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            Faculty Lifecycle Rules
-          </h3>
-          <Field
-            label="Notice Period (Days)"
-            hint="Mandatory notice before last working day (standard: 60)"
-            value={form.noticePeriodDays}
-            min={14} max={120}
-            onChange={v => set('noticePeriodDays', v)}
-          />
-          <Field
-            label="Probation Period (Days)"
-            hint="Initial evaluation period for new faculty (standard: 14)"
-            value={form.probationDays}
-            min={7} max={90}
-            onChange={v => set('probationDays', v)}
-          />
-        </div>
-
-        {/* Asset Policy */}
-        <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '20px' }}>
-          <h3 style={{ margin: '0 0 16px 0', fontSize: '15px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
-            Asset Penalty Policy
-          </h3>
-          <Field
-            label="Max Salary Deduction for Asset Loss (%)"
-            hint="Cap: deduction cannot exceed this % of net salary (standard: 50%)"
-            value={form.assetPenaltyCapPercent}
-            min={10} max={100}
-            onChange={v => set('assetPenaltyCapPercent', v)}
-          />
-          <div style={{ padding: '12px', background: '#fef9c3', borderRadius: '6px', fontSize: '12px', color: '#854d0e' }}>
-            Statutory safeguard: Currently capped at <strong>{form.assetPenaltyCapPercent}%</strong> of net salary.
-            Minimum take-home guaranteed = <strong>{100 - form.assetPenaltyCapPercent}% of Net Pay</strong>.
+        {isGlobalDirty && (
+          <div style={{ background: '#fffbeb', border: '1px solid #f59e0b', padding: '8px 16px', borderRadius: '6px', color: '#b45309', fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
+            <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b', display: 'inline-block' }}></span>
+            You have unsaved changes
           </div>
+        )}
+      </div>
+
+      <SectionCard 
+        title="Attendance & Time Policy" 
+        description="Working hours, grace periods, geofencing and web punch"
+        icon="clock"
+        isExpanded={expandedSection === 'attendance'}
+        onToggle={() => setExpandedSection(expandedSection === 'attendance' ? '' : 'attendance')}
+        hasChanges={hasUnsavedChanges(['workingDaysPerMonth', 'gracePeriodMinutes', 'halfDayThresholdHours', 'lateMarkThresholdMinutes', 'autoCheckoutTime', 'allowManualWebPunch', 'geofenceRadiusMeters'])}
+        onSave={handleGlobalSave}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <Field label="Working Days / Month" hint="Standard: 26 days" min={20} max={31} value={form.workingDaysPerMonth} onChange={v => set('workingDaysPerMonth', v)} />
+          <Field label="Grace Period (Mins)" hint="Forgiven arrival delay" min={0} max={60} value={form.gracePeriodMinutes} onChange={v => set('gracePeriodMinutes', v)} />
+          <Field label="Half-day Threshold (Hrs)" hint="Min hours for half day" min={1} max={12} value={form.halfDayThresholdHours} onChange={v => set('halfDayThresholdHours', v)} />
+          <Field label="Late Mark Threshold (Mins)" hint="Mins before marked late" min={1} max={120} value={form.lateMarkThresholdMinutes} onChange={v => set('lateMarkThresholdMinutes', v)} />
+          <Field label="Auto-checkout Time" type="time" hint="Automatic clock out" value={form.autoCheckoutTime} onChange={v => set('autoCheckoutTime', v)} />
+          <Field label="Geofence Radius (Meters)" hint="Allowed punch distance" min={10} max={5000} value={form.geofenceRadiusMeters} onChange={v => set('geofenceRadiusMeters', v)} />
         </div>
-      </div>
+        <div style={{ marginTop: '16px' }}>
+          <Toggle label="Enable Web Punch" hint="Allow clock-in via web portal (Emergency Fallback)" value={form.allowManualWebPunch} onChange={v => set('allowManualWebPunch', v)} />
+        </div>
+      </SectionCard>
 
-      {/* Save Button & Data Source Controls */}
-      <div style={{ marginTop: '24px', display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          title="Save HRMS policy configuration to isolated overlay"
-          style={{
-            background: saving ? '#94a3b8' : '#2563eb', color: '#fff',
-            border: 'none', padding: '10px 24px', borderRadius: '6px',
-            fontWeight: 700, fontSize: '14px', cursor: saving ? 'wait' : 'pointer',
-            display: 'inline-flex', alignItems: 'center', gap: 6
-          }}
-        >
-          {saving ? 'Saving...' : '💾 Save Rules & Policies'}
-        </button>
+      <SectionCard 
+        title="Leave Policy" 
+        description="Quotas, carry forward rules, LOP and approvals"
+        icon="calendar"
+        isExpanded={expandedSection === 'leave'}
+        onToggle={() => setExpandedSection(expandedSection === 'leave' ? '' : 'leave')}
+        hasChanges={hasUnsavedChanges(['clQuota', 'slQuota', 'elQuota', 'carryForwardRules', 'encashmentPolicy', 'lopDivisor', 'zeroLeaveBonusActive', 'sandwichRuleActive', 'maxConsecutiveLeaves', 'leaveApprovalChain'])}
+        onSave={handleGlobalSave}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <Field label="Annual CL Quota" hint="Casual Leaves" value={form.clQuota} min={0} onChange={v => set('clQuota', v)} />
+          <Field label="Annual SL Quota" hint="Sick Leaves" value={form.slQuota} min={0} onChange={v => set('slQuota', v)} />
+          <Field label="Annual EL Quota" hint="Earned Leaves" value={form.elQuota} min={0} onChange={v => set('elQuota', v)} />
+          <Field label="Max Consecutive Leaves" hint="Alert if exceeded" value={form.maxConsecutiveLeaves} min={1} onChange={v => set('maxConsecutiveLeaves', v)} />
+          <Field label="Carry Forward Rules" type="select" placeholder={['None', 'EL only', 'CL & EL', 'All']} value={form.carryForwardRules} onChange={v => set('carryForwardRules', v)} />
+          <Field label="Encashment Policy" type="select" placeholder={['None', 'Year End', 'On Exit']} value={form.encashmentPolicy} onChange={v => set('encashmentPolicy', v)} />
+          <Field label="Leave Approval Chain" type="select" placeholder={['Manager Only', 'HR Only', 'Manager -> HR']} value={form.leaveApprovalChain} onChange={v => set('leaveApprovalChain', v)} />
+          <Field label="LOP Divisor" hint="Monthly days for LOP calculation" value={form.lopDivisor} min={20} max={31} onChange={v => set('lopDivisor', v)} />
+        </div>
+        <div style={{ marginTop: '16px' }}>
+          <Toggle label="Zero-Leave Monthly Bonus" hint="Staff earn 1 extra day salary if 0 leaves taken in month" value={form.zeroLeaveBonusActive} onChange={v => set('zeroLeaveBonusActive', v)} />
+          <Toggle label="Sandwich Rule" hint="Weekends/holidays between leaves count as leave days" value={form.sandwichRuleActive} onChange={v => set('sandwichRuleActive', v)} />
+        </div>
+      </SectionCard>
 
-        {saved && <span style={{ color: '#16a34a', fontSize: '13px', fontWeight: 600 }}>Rules saved — payroll recalculates on next load.</span>}
-      </div>
+      <SectionCard 
+        title="Payroll & Compensation" 
+        description="Salary cycles, deductions, minimum wage and taxes"
+        icon="banknote"
+        isExpanded={expandedSection === 'payroll'}
+        onToggle={() => setExpandedSection(expandedSection === 'payroll' ? '' : 'payroll')}
+        hasChanges={hasUnsavedChanges(['salaryCycleDay', 'minimumSalaryINR', 'pfContributionPercent', 'esiThresholdINR', 'professionalTaxSlab', 'tdsRules', 'bonusPolicy', 'overtimeMultiplier'])}
+        onSave={handleGlobalSave}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <Field label="Salary Cycle Day" hint="Day of month salary processes" value={form.salaryCycleDay} min={1} max={28} onChange={v => set('salaryCycleDay', v)} />
+          <Field label="Minimum Salary Floor (₹)" hint="Post-deduction take home floor" value={form.minimumSalaryINR} min={1000} onChange={v => set('minimumSalaryINR', v)} />
+          <Field label="PF Contribution %" hint="Employee share" value={form.pfContributionPercent} min={0} max={100} step="0.5" onChange={v => set('pfContributionPercent', v)} />
+          <Field label="ESI Threshold (₹)" hint="Max gross for ESI eligibility" value={form.esiThresholdINR} min={0} onChange={v => set('esiThresholdINR', v)} />
+          <Field label="Professional Tax Slab" type="select" placeholder={['None', 'Standard', 'State Specific']} value={form.professionalTaxSlab} onChange={v => set('professionalTaxSlab', v)} />
+          <Field label="TDS Rules" type="select" placeholder={['Old Regime', 'New Regime']} value={form.tdsRules} onChange={v => set('tdsRules', v)} />
+          <Field label="Bonus Policy" type="select" placeholder={['None', 'Performance Based', 'Fixed Annual']} value={form.bonusPolicy} onChange={v => set('bonusPolicy', v)} />
+          <Field label="Overtime Multiplier" hint="Multiplier of hourly rate" value={form.overtimeMultiplier} min={1} step="0.1" onChange={v => set('overtimeMultiplier', v)} />
+        </div>
+      </SectionCard>
 
-      {/* Cloud Firestore & Mock Isolation Controls */}
-      <div style={{ marginTop: '30px', padding: '18px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
-        <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', color: '#0f172a' }}>🌐 Database Engine & Sync Gateway</h4>
-        <p style={{ margin: '0 0 14px 0', fontSize: '12px', color: '#64748b' }}>
-          Ambrits HRMS operates with isolated overlay architecture: Real-time Cloud Firestore synchronization with isolated hrms_* mutation collections protecting production client data.
+      <SectionCard 
+        title="Employee Lifecycle" 
+        description="Onboarding, probation, confirmation and exit processes"
+        icon="lifecycle"
+        isExpanded={expandedSection === 'lifecycle'}
+        onToggle={() => setExpandedSection(expandedSection === 'lifecycle' ? '' : 'lifecycle')}
+        hasChanges={hasUnsavedChanges(['probationDays', 'noticePeriodDays', 'bgvRequired', 'docChecklist', 'confirmationAutoTrigger'])}
+        onSave={handleGlobalSave}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <Field label="Probation Period (Days)" value={form.probationDays} min={0} max={365} onChange={v => set('probationDays', v)} />
+          <Field label="Notice Period (Days)" value={form.noticePeriodDays} min={0} max={180} onChange={v => set('noticePeriodDays', v)} />
+          <Field label="Document Checklist" type="text" hint="Comma separated requirements" value={form.docChecklist} onChange={v => set('docChecklist', v)} />
+        </div>
+        <div style={{ marginTop: '16px' }}>
+          <Toggle label="Require Background Verification" hint="Mandatory BGV before confirmation" value={form.bgvRequired} onChange={v => set('bgvRequired', v)} />
+          <Toggle label="Auto-trigger Confirmation" hint="Alert HR when probation ends" value={form.confirmationAutoTrigger} onChange={v => set('confirmationAutoTrigger', v)} />
+        </div>
+      </SectionCard>
+
+      <SectionCard 
+        title="Asset & Compliance" 
+        description="Asset management, depreciation and insurance policies"
+        icon="shieldCheck"
+        isExpanded={expandedSection === 'asset'}
+        onToggle={() => setExpandedSection(expandedSection === 'asset' ? '' : 'asset')}
+        hasChanges={hasUnsavedChanges(['assetPenaltyCapPercent', 'assetDepreciationRate', 'annualAuditReminder', 'insuranceCoverage'])}
+        onSave={handleGlobalSave}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+          <Field label="Asset Penalty Cap (%)" hint="Max % of net salary deductible" value={form.assetPenaltyCapPercent} min={0} max={100} onChange={v => set('assetPenaltyCapPercent', v)} />
+          <Field label="Asset Depreciation Rate (%)" hint="Annual depreciation percentage" value={form.assetDepreciationRate} min={0} max={100} onChange={v => set('assetDepreciationRate', v)} />
+        </div>
+        <div style={{ marginTop: '16px' }}>
+          <Toggle label="Annual Audit Reminders" hint="Notify for yearly asset auditing" value={form.annualAuditReminder} onChange={v => set('annualAuditReminder', v)} />
+          <Toggle label="Corporate Insurance Coverage" hint="Active policy enrollment for staff" value={form.insuranceCoverage} onChange={v => set('insuranceCoverage', v)} />
+        </div>
+      </SectionCard>
+
+      <SectionCard 
+        title="Notification Preferences" 
+        description="System alerts and email notifications"
+        icon="messageCircle"
+        isExpanded={expandedSection === 'notifications'}
+        onToggle={() => setExpandedSection(expandedSection === 'notifications' ? '' : 'notifications')}
+        hasChanges={hasUnsavedChanges(['notifyLateArrivals', 'notifyAbsent', 'notifyLeaveApprovals', 'notifyPayroll', 'notifyDocExpiry'])}
+        onSave={handleGlobalSave}
+      >
+        <Toggle label="Late Arrivals Alert" value={form.notifyLateArrivals} onChange={v => set('notifyLateArrivals', v)} />
+        <Toggle label="Absent Employees Report" value={form.notifyAbsent} onChange={v => set('notifyAbsent', v)} />
+        <Toggle label="Leave Approval Notifications" value={form.notifyLeaveApprovals} onChange={v => set('notifyLeaveApprovals', v)} />
+        <Toggle label="Payroll Processing Alerts" value={form.notifyPayroll} onChange={v => set('notifyPayroll', v)} />
+        <Toggle label="Document Expiry Warning" value={form.notifyDocExpiry} onChange={v => set('notifyDocExpiry', v)} />
+      </SectionCard>
+
+      {/* Danger Zone */}
+      <div style={{ border: '1px solid #fecaca', background: '#fef2f2', borderRadius: '8px', padding: '20px', marginTop: '32px' }}>
+        <h3 style={{ margin: '0 0 8px 0', fontSize: '16px', fontWeight: 600, color: '#dc2626', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <HrmsIcon name="warning" size={20} />
+          Danger Zone
+        </h3>
+        <p style={{ margin: '0 0 16px 0', fontSize: '13px', color: '#991b1b' }}>
+          Irreversible actions related to core HRMS policies and data.
         </p>
-
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          <button
-            onClick={() => {
-              const cur = window.localStorage.getItem('HRMS_DATA_SOURCE') === 'firestore' ? 'mock' : 'firestore';
-              window.localStorage.setItem('HRMS_DATA_SOURCE', cur);
-              window.location.reload();
-            }}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '6px',
-              border: '1px solid #cbd5e1',
-              background: '#fff',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              color: '#1e293b',
-              cursor: 'pointer',
-            }}
+        <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+          <button 
+            onClick={() => setShowResetModal(true)}
+            style={{ background: '#fff', border: '1px solid #dc2626', color: '#dc2626', padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer', transition: 'all 0.2s' }}
+            onMouseOver={e => e.target.style.background = '#fee2e2'}
+            onMouseOut={e => e.target.style.background = '#fff'}
           >
-            🔄 Active Storage: <strong>{(typeof window !== 'undefined' && window.localStorage.getItem('HRMS_DATA_SOURCE') === 'firestore') ? 'Cloud Firestore (Live)' : 'Local Fast Mock DB (Isolated)'}</strong> (Click to Toggle)
+            Reset to Defaults
+          </button>
+          <button
+            onClick={handleExportSettings}
+            style={{ background: '#fff', border: '1px solid #cbd5e1', color: '#475569', padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Export Settings Data
           </button>
         </div>
       </div>
+
+      {/* Floating Save Bar */}
+      {isGlobalDirty && (
+        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid #e2e8f0', padding: '16px 24px', display: 'flex', justifyContent: 'center', gap: '16px', boxShadow: '0 -4px 12px rgba(0,0,0,0.05)', zIndex: 100 }}>
+          <button
+            onClick={() => { setForm(initialForm); toast.success('Changes discarded'); }}
+            style={{ background: '#f1f5f9', color: '#475569', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
+          >
+            Discard Changes
+          </button>
+          <button
+            onClick={handleGlobalSave}
+            disabled={saving}
+            style={{
+              background: saving ? '#94a3b8' : '#1e40af', color: '#fff',
+              border: 'none', padding: '10px 32px', borderRadius: '6px',
+              fontWeight: 700, fontSize: '14px', cursor: saving ? 'wait' : 'pointer',
+              display: 'flex', alignItems: 'center', gap: '8px', boxShadow: '0 2px 4px rgba(30,64,175,0.3)'
+            }}
+          >
+            {saving ? 'Saving Policies...' : 'Save All Policies'}
+          </button>
+        </div>
+      )}
+
+      {/* Reset Confirmation Modal */}
+      {showResetModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200 }}>
+          <div style={{ background: '#fff', padding: '24px', borderRadius: '12px', width: '100%', maxWidth: '400px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', color: '#0f172a' }}>Reset to Defaults?</h3>
+            <p style={{ margin: '0 0 24px 0', fontSize: '14px', color: '#64748b', lineHeight: '1.5' }}>
+              This will overwrite all your configured policies with standard factory defaults. You must click "Save" afterwards to apply these changes. Are you sure?
+            </p>
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
+              <button 
+                onClick={() => setShowResetModal(false)}
+                style={{ background: '#f1f5f9', border: 'none', color: '#475569', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={handleReset}
+                style={{ background: '#dc2626', border: 'none', color: '#fff', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+              >
+                Yes, Reset All
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -24,6 +24,7 @@ let _documents  = [];
 let _interviews = (initialInterviews || []).map(i => ({ ...i }));
 let _expenses   = (initialExpenses || []).map(e => ({ ...e }));
 let _goals      = [];
+let _feedback   = [];
 let _appraisals = [];
 
 export const db = {
@@ -193,6 +194,12 @@ export const db = {
   updatePerformanceGoal: (id, patch) => {
     _goals = _goals.map(g => g.id === id ? { ...g, ...patch } : g);
     return Promise.resolve({ success: true, id, patch });
+  },
+  getPerformanceFeedback: () => Promise.resolve([..._feedback]),
+  addPerformanceFeedback: (data) => {
+    const item = { id: data.id || `FBK-${Date.now()}`, ...data };
+    _feedback.unshift(item);
+    return Promise.resolve(item);
   },
   getPerformanceReviews: () => Promise.resolve([..._appraisals]),
   submitAppraisalReview: (data) => {

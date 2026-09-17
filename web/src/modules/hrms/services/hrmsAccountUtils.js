@@ -521,6 +521,36 @@ export function getEmployeeIdentityTokens(empOrId) {
   return { idSet, nameTokens, emailSet, matchesRecord };
 }
 
+/**
+ * Single source of truth for "is this employee present / late / left / on
+ * leave / absent right now" — used by the Attendance page, HR Dashboard,
+ * and Executive Dashboard so all three always agree. Checkout always wins:
+ * an employee who has already clocked out is 'left', never 'late' or
+ * 'present', regardless of how their check-in was tagged.
+ *
+ * @param {object|null} record - today's attendance record for this employee (or null/undefined if none)
+ * @param {boolean} hasApprovedLeaveToday
+ * @returns {'left'|'on_leave'|'late'|'present'|'absent'}
+ */
+export function computeAttendanceState(record, hasApprovedLeaveToday) {
+  if (hasApprovedLeaveToday) return 'on_leave';
+  if (!record) return 'absent';
+
+  const isOut = Boolean(record.checkOutTime || record.checkOutTimeMs || record.outTimeStr);
+  if (isOut) return 'left';
+
+  const rawStatus = (record.status || record.state || '').toLowerCase();
+  if (rawStatus === 'late') return 'late';
+
+  const rawWork = (record.workStatus || '').toLowerCase();
+  const hasCheckIn = Boolean(record.checkInTime || record.checkInTimeMs || record.inTime || record.checkIn);
+  if (rawStatus === 'present' || rawWork === 'working' || rawWork === 'client_visit' || rawWork === 'on_break' || hasCheckIn) {
+    return 'present';
+  }
+
+  return 'absent';
+}
+
 // ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
 export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
 

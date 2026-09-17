@@ -14,6 +14,7 @@ import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../servic
 import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 import {
   initialDepartments,
   initialOpenPositions,
@@ -38,20 +39,14 @@ const downloadCsv = (name, header, rows) => {
 
 function getSalaryCycleRange(salaryDay = 10, refDate = new Date()) {
   const cutoff = Number(salaryDay) || 10;
-  // 11th of previous month to 10th of this month
   const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
   const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
   return { start, end };
 }
 
-/**
- * MODULE 16 — HR Reports
- * Real Workforce Analytics: Historical Attendance with Date Ranges,
- * Drill-Down Calendar, Headcount, Department Breakdown, Real Payroll & CSV Export.
- */
 export default function HRReports({
   employees = [],
-  attendanceRegister = [],
+  attendanceRegister = [], // fallback if not using service
   payroll = [],
   candidates = [],
 }) {
@@ -60,40 +55,49 @@ export default function HRReports({
     [employees],
   );
 
+  const [activeTab, setActiveTab] = useState('dashboard');
   const [leaves, setLeaves] = useState([]);
+  
   useEffect(() => {
     if (!db.subscribeToLiveLeaves) return;
     const unsubscribe = db.subscribeToLiveLeaves((l) => setLeaves(l || []));
     return () => unsubscribe && unsubscribe();
   }, []);
 
-  const [rangeType, setRangeType] = useState('this_month'); // 'today' | 'this_week' | 'this_month' | 'salary_cycle'
+  // ---------------------------------------------------------
+  // ATTENDANCE RANGE STATE
+  // ---------------------------------------------------------
+  const [rangeType, setRangeType] = useState('this_month');
   const [recordsMap, setRecordsMap] = useState({});
   const [loadingAtt, setLoadingAtt] = useState(false);
   const [selectedEmpForModal, setSelectedEmpForModal] = useState(null);
 
-  // Compute interval dates based on selected range
-  const { startInterval, endInterval, rangeLabel } = useMemo(() => {
+  const { startInterval, endInterval, rangeLabel, dayKeys } = useMemo(() => {
     const now = new Date();
+    let s, e, lbl;
     if (rangeType === 'today') {
-      return { startInterval: now, endInterval: now, rangeLabel: format(now, 'dd MMM yyyy') };
+      s = now; e = now; lbl = format(now, 'dd MMM yyyy');
+    } else if (rangeType === 'this_week') {
+      s = startOfWeek(now, { weekStartsOn: 1 });
+      e = endOfWeek(now, { weekStartsOn: 1 });
+      lbl = `${format(s, 'dd MMM')} - ${format(e, 'dd MMM yyyy')}`;
+    } else if (rangeType === 'salary_cycle') {
+      const cyc = getSalaryCycleRange(10, now);
+      s = cyc.start; e = cyc.end;
+      lbl = `Cycle: ${format(s, 'dd MMM')} - ${format(e, 'dd MMM yyyy')}`;
+    } else {
+      s = startOfMonth(now); e = endOfMonth(now);
+      lbl = format(now, 'MMMM yyyy');
     }
-    if (rangeType === 'this_week') {
-      const s = startOfWeek(now, { weekStartsOn: 1 });
-      const e = endOfWeek(now, { weekStartsOn: 1 });
-      return { startInterval: s, endInterval: e, rangeLabel: `${format(s, 'dd MMM')} - ${format(e, 'dd MMM yyyy')}` };
-    }
-    if (rangeType === 'salary_cycle') {
-      const { start, end } = getSalaryCycleRange(10, now);
-      return { startInterval: start, endInterval: end, rangeLabel: `Cycle: ${format(start, 'dd MMM')} - ${format(end, 'dd MMM yyyy')}` };
-    }
-    // this_month
-    const s = startOfMonth(now);
-    const e = endOfMonth(now);
-    return { startInterval: s, endInterval: e, rangeLabel: format(now, 'MMMM yyyy') };
+    
+    let keys = [];
+    try {
+      keys = eachDayOfInterval({ start: s, end: e }).map((d) => format(d, 'yyyy-MM-dd'));
+    } catch {}
+    
+    return { startInterval: s, endInterval: e, rangeLabel: lbl, dayKeys: keys };
   }, [rangeType]);
 
-  // Fetch real attendance records in range
   useEffect(() => {
     let active = true;
     const startKey = format(startInterval, 'yyyy-MM-dd');
@@ -118,29 +122,14 @@ export default function HRReports({
         if (active) setLoadingAtt(false);
       });
 
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [startInterval, endInterval]);
 
-  // Aggregate attendance data per employee for this range
+  // Compute attendance stats
   const employeeAttendanceStats = useMemo(() => {
-    let dayKeys = [];
-    try {
-      dayKeys = eachDayOfInterval({ start: startInterval, end: endInterval }).map((d) =>
-        format(d, 'yyyy-MM-dd'),
-      );
-    } catch {
-      dayKeys = [];
-    }
-
     return activeEmployees.map((emp) => {
-      let present = 0;
-      let late = 0;
-      let absent = 0;
-      let leaves = 0;
-      let totalMins = 0;
-      let workingDays = 0;
+      let present = 0; let late = 0; let absent = 0; let leavesCount = 0;
+      let totalMins = 0; let workingDays = 0;
 
       dayKeys.forEach((dk) => {
         const d = parseISO(dk);
@@ -150,21 +139,8 @@ export default function HRReports({
         const daily = recordsMap[dk] || [];
         const rec = daily.find((r) => {
           const rId = String(r.employeeId || r.userId || r.id || '').toLowerCase();
-          const rHik = String(r.hikvisionId || '').toLowerCase();
-          const rEmail = String(r.userEmail || '').toLowerCase();
-          const rName = String(r.employeeName || '').toLowerCase().trim();
-
           const targetId = String(emp.employeeId || emp.id || '').toLowerCase();
-          const targetHik = String(emp.hikvisionId || '').toLowerCase();
-          const targetEmail = String(emp.email || '').toLowerCase();
-          const targetName = String(emp.name || '').toLowerCase().trim();
-
-          return (
-            (targetId && rId === targetId) ||
-            (targetHik && rHik === targetHik) ||
-            (targetEmail && rEmail === targetEmail) ||
-            (targetName && rName === targetName)
-          );
+          return targetId && rId === targetId;
         });
 
         if (rec) {
@@ -172,60 +148,63 @@ export default function HRReports({
           const { workMins } = computeWorkBreak(rec);
           totalMins += workMins;
 
-          if (st === 'present') {
-            present++;
-          } else if (st === 'late') {
-            present++;
-            late++;
-          } else if (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave') {
-            leaves++;
-          } else if (st === 'absent' && isWorkingDay) {
-            absent++;
-          }
+          if (st === 'present') present++;
+          else if (st === 'late') { present++; late++; }
+          else if (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave') leavesCount++;
+          else if (st === 'absent' && isWorkingDay) absent++;
         } else if (isWorkingDay && d <= new Date()) {
           absent++;
         }
       });
 
-      const effectiveTotal = Math.max(1, present + absent + leaves);
+      const effectiveTotal = Math.max(1, present + absent + leavesCount);
       const ratePct = Math.round((present / effectiveTotal) * 100);
       const avgHours = workingDays > 0 ? (totalMins / 60 / Math.max(1, present)).toFixed(1) : '0';
 
-      return {
-        emp,
-        present,
-        late,
-        absent,
-        leaves,
-        workingDays,
-        totalMins,
-        avgHours,
-        ratePct,
-      };
+      return { emp, present, late, absent, leaves: leavesCount, workingDays, totalMins, avgHours, ratePct };
     });
-  }, [activeEmployees, recordsMap, startInterval, endInterval]);
+  }, [activeEmployees, recordsMap, dayKeys]);
 
-  // Overall attendance KPI summary
   const overallAttKpis = useMemo(() => {
-    let totPresent = 0;
-    let totLate = 0;
-    let totAbsent = 0;
-    let totLeaves = 0;
-
+    let totPresent = 0, totLate = 0, totAbsent = 0, totLeaves = 0;
     employeeAttendanceStats.forEach((st) => {
-      totPresent += st.present;
-      totLate += st.late;
-      totAbsent += st.absent;
-      totLeaves += st.leaves;
+      totPresent += st.present; totLate += st.late;
+      totAbsent += st.absent; totLeaves += st.leaves;
     });
-
     const sum = Math.max(1, totPresent + totAbsent + totLeaves);
-    const overallRate = Math.round((totPresent / sum) * 100);
-
-    return { totPresent, totLate, totAbsent, totLeaves, overallRate };
+    return { totPresent, totLate, totAbsent, totLeaves, overallRate: Math.round((totPresent / sum) * 100) };
   }, [employeeAttendanceStats]);
 
-  // Department headcount
+  // ---------------------------------------------------------
+  // PAYROLL SUMMARY
+  // ---------------------------------------------------------
+  const payrollSummary = useMemo(() => {
+    const records = payroll || [];
+    const deptTotals = {};
+    let totalGross = 0; let totalDed = 0; let totalNet = 0;
+
+    records.forEach(r => {
+      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
+      const gross = Number(r.baseSalary || 0) + Number(r.customBonus || 0) + Number(r.customIncentive || 0) + Number(r.hra || c.hra || 0) + Number(r.allowances || c.allowances || 0);
+      const ded = Number(r.lopDeduction || 0) + Number(r.otherDeduction || 0) + Number(r.tax || r.tds || c.tax || 0) + Number(r.pf || c.pf || 0) + Number(r.loanEmi || c.loanEmi || 0);
+      const net = Math.max(0, gross - ded);
+      
+      totalGross += gross; totalDed += ded; totalNet += net;
+      
+      const dept = r.department || 'General';
+      if (!deptTotals[dept]) deptTotals[dept] = { gross: 0, ded: 0, net: 0, count: 0 };
+      deptTotals[dept].gross += gross;
+      deptTotals[dept].ded += ded;
+      deptTotals[dept].net += net;
+      deptTotals[dept].count += 1;
+    });
+
+    return { totalGross, totalDed, totalNet, deptTotals, records };
+  }, [payroll]);
+
+  // ---------------------------------------------------------
+  // HEADCOUNT & DEPT ANALYTICS
+  // ---------------------------------------------------------
   const deptRows = useMemo(() => {
     const list = employees || [];
     const depts = new Set(list.map((e) => e.department).filter(Boolean));
@@ -237,269 +216,209 @@ export default function HRReports({
         head: list.find((e) => e.employeeId === d.head)?.name || '—',
       }));
     }
-
     return Array.from(depts).map((deptName) => ({
       name: deptName,
       headcount: list.filter((e) => e.department === deptName && e.status !== 'Relieved').length,
       budget: '₹12,00,000',
-      head: list.find((e) => e.department === deptName)?.name || 'Department Lead',
+      head: list.find((e) => e.department === deptName)?.name || 'Lead',
     }));
   }, [employees]);
-
-  // Live Payroll Summary
-  const payrollSummary = useMemo(() => {
-    const records = payroll || [];
-    const gross = records.reduce((s, r) => {
-      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
-      const base = Number(r.baseSalary || r.basicSalary || 0);
-      const bonus = Number(r.customBonus || r.bonus || 0);
-      const incentive = Number(r.customIncentive || r.incentive || 0);
-      const hra = Number(r.hra || c.hra || 0);
-      const allowances = Number(r.allowances || c.allowances || 0);
-      return s + base + bonus + incentive + hra + allowances;
-    }, 0);
-    const deductions = records.reduce((s, r) => {
-      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
-      const lop = Number(r.lopDeduction || 0);
-      const other = Number(r.otherDeduction || 0);
-      const tax = Number(r.tax || r.tds || c.tax || 0);
-      const pf = Number(r.pf || c.pf || 0);
-      const loanEmi = Number(r.loanEmi || r.loansEmi || c.loanEmi || 0);
-      return s + lop + other + tax + pf + loanEmi;
-    }, 0);
-    return { gross, deductions, net: Math.max(0, gross - deductions), headcount: records.length };
-  }, [payroll]);
 
   const joiners = initialJoinersExitLog.filter((m) => m.type === 'Joiner');
   const exits = initialJoinersExitLog.filter((m) => m.type === 'Exit' || m.type === 'Resignation');
   const turnoverDenominator = activeEmployees.length + exits.length;
   const turnoverPct = turnoverDenominator > 0 ? ((exits.length / turnoverDenominator) * 100).toFixed(1) : '0.0';
-  const hired = candidates.filter((c) => c.status === 'Hired').length;
 
-  const statusRows = ['Active', 'Probation', 'Confirmed', 'Notice Period', 'Relieved'].map((s) => ({
+  const statusRows = ['Active', 'Probation', 'Notice Period', 'Relieved'].map((s) => ({
     status: s,
     count: (employees || []).filter((e) => e.status === s).length,
   }));
 
-  const handleExportAttendanceReport = () => {
+  // ---------------------------------------------------------
+  // EXPORT HANDLERS
+  // ---------------------------------------------------------
+  const handleExportAttendance = () => {
     const header = 'Employee Name,Employee ID,Department,Present Days,Late Days,Absent Days,Leaves,Avg Hours/Day,Attendance %';
     const rows = employeeAttendanceStats.map((s) => [
-      s.emp.name,
-      s.emp.employeeId || s.emp.id,
-      s.emp.department || 'Academic',
-      s.present,
-      s.late,
-      s.absent,
-      s.leaves,
-      `${s.avgHours}h`,
-      `${s.ratePct}%`,
+      s.emp.name, s.emp.employeeId || s.emp.id, s.emp.department || 'Academic',
+      s.present, s.late, s.absent, s.leaves, `${s.avgHours}h`, `${s.ratePct}%`
     ]);
-    downloadCsv(`Attendance_Report_${rangeType}_${format(startInterval, 'yyyyMMdd')}.csv`, header, rows);
+    downloadCsv(`Attendance_Report_${rangeType}.csv`, header, rows);
   };
+
+  const handleExportPayroll = () => {
+    const header = 'Employee,Department,Gross,Deductions,Net';
+    const rows = payrollSummary.records.map((r) => {
+      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
+      const gross = Number(r.baseSalary || 0) + Number(r.customBonus || 0) + Number(r.customIncentive || 0) + Number(r.hra || c.hra || 0) + Number(r.allowances || c.allowances || 0);
+      const ded = Number(r.lopDeduction || 0) + Number(r.otherDeduction || 0) + Number(r.tax || r.tds || c.tax || 0) + Number(r.pf || c.pf || 0) + Number(r.loanEmi || c.loanEmi || 0);
+      return [r.name, r.department || '-', gross, ded, Math.max(0, gross - ded)];
+    });
+    downloadCsv(`Payroll_Summary.csv`, header, rows);
+  };
+
+  const tabs = [
+    { id: 'dashboard', label: 'Analytics Dashboard', icon: 'grid' },
+    { id: 'attendance', label: 'Attendance Report', icon: 'clock' },
+    { id: 'leave', label: 'Leave Analytics', icon: 'calendar' },
+    { id: 'payroll', label: 'Payroll Summary', icon: 'banknote' },
+    { id: 'headcount', label: 'Headcount & Attrition', icon: 'users' },
+    { id: 'department', label: 'Department Analytics', icon: 'sitemap' },
+    { id: 'recruitment', label: 'Recruitment Pipeline', icon: 'briefcase' },
+  ];
 
   return (
     <div className="hrms-mod-stack">
-      {/* ── Headline KPIs ── */}
-      <div className="hrms-grid-4">
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">Workforce (Active)</span>
-          <span className="hrms-kpi-val">{activeEmployees.length}</span>
-          <span className="hrms-kpi-sub">{employees.length} total registered faculty</span>
-        </div>
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">Attendance Rate ({rangeLabel})</span>
-          <span
-            className="hrms-kpi-val"
+      {/* ── Report Categories ── */}
+      <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px', borderBottom: '1px solid #E2E8F0' }}>
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setActiveTab(t.id)}
             style={{
-              color: overallAttKpis.overallRate >= 80 ? '#16A34A' : '#D97706',
-            }}
-          >
-            {overallAttKpis.overallRate}%
-          </span>
-          <span className="hrms-kpi-sub">
-            {overallAttKpis.totPresent} present · {overallAttKpis.totAbsent} absent · {overallAttKpis.totLate} late
-          </span>
-        </div>
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">Monthly Net Payroll</span>
-          <span className="hrms-kpi-val">{inr(payrollSummary.net)}</span>
-          <span className="hrms-kpi-sub">
-            Gross {inr(payrollSummary.gross)} − Ded. {inr(payrollSummary.deductions)}
-          </span>
-        </div>
-        <div className="hrms-kpi-card">
-          <span className="hrms-kpi-label">Recruitment Funnel</span>
-          <span className="hrms-kpi-val">{candidates.length}</span>
-          <span className="hrms-kpi-sub">
-            {initialOpenPositions.length} open roles · {hired} hired
-          </span>
-        </div>
-      </div>
-
-      <div className="hrms-mod-grid">
-        {/* ── HISTORICAL ATTENDANCE REPORT (Traceable & Filterable) ── */}
-        <div className="hrms-card hrms-span-2">
-          <div
-            style={{
+              padding: '8px 16px',
+              borderRadius: '20px',
+              border: activeTab === t.id ? 'none' : '1px solid #E2E8F0',
+              background: activeTab === t.id ? '#1e40af' : '#fff',
+              color: activeTab === t.id ? '#fff' : '#475569',
+              fontWeight: 600,
+              fontSize: '13px',
               display: 'flex',
               alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 12,
-              borderBottom: '1px solid #E2E8F0',
-              paddingBottom: 14,
-              marginBottom: 16,
+              gap: '6px',
+              cursor: 'pointer',
+              whiteSpace: 'nowrap'
             }}
           >
-            <div>
-              <h3 className="hrms-card-title" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-                <HrmsIcon name="clock" size={18} /> Live Attendance Analytics &amp; History
-              </h3>
-              <p style={{ margin: '4px 0 0', fontSize: 12, color: '#64748B' }}>
-                Period: <strong>{rangeLabel}</strong> · Click any faculty member to open their historical drill-down calendar.
-              </p>
-            </div>
+            <HrmsIcon name={t.icon} size={14} /> {t.label}
+          </button>
+        ))}
+      </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {/* Range Switcher */}
-              <div style={{ display: 'flex', background: '#F1F5F9', padding: 3, borderRadius: 8, gap: 4 }}>
-                {[
-                  { id: 'today', label: 'Today' },
-                  { id: 'this_week', label: 'This Week' },
-                  { id: 'this_month', label: 'This Month' },
-                  { id: 'salary_cycle', label: 'Salary Cycle' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setRangeType(tab.id)}
-                    style={{
-                      border: 'none',
-                      padding: '4px 10px',
-                      borderRadius: 6,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      background: rangeType === tab.id ? '#004AAD' : 'transparent',
-                      color: rangeType === tab.id ? '#fff' : '#64748B',
-                    }}
-                  >
-                    {tab.label}
-                  </button>
+      {/* ── DASHBOARD TAB ── */}
+      {activeTab === 'dashboard' && (
+        <>
+          <div className="hrms-grid-4">
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Total Headcount</span>
+              <span className="hrms-kpi-val">{activeEmployees.length}</span>
+              <span className="hrms-kpi-sub">{exits.length} exits this year</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Active Today</span>
+              <span className="hrms-kpi-val" style={{ color: '#16a34a' }}>{overallAttKpis.totPresent}</span>
+              <span className="hrms-kpi-sub">Avg Att %: {overallAttKpis.overallRate}%</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Attrition Rate</span>
+              <span className="hrms-kpi-val" style={{ color: '#dc2626' }}>{turnoverPct}%</span>
+              <span className="hrms-kpi-sub">Target: &lt; 10%</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Payroll Cost (This Month)</span>
+              <span className="hrms-kpi-val">{inr(payrollSummary.totalNet)}</span>
+              <span className="hrms-kpi-sub">Gross: {inr(payrollSummary.totalGross)}</span>
+            </div>
+          </div>
+          <div className="hrms-grid-2">
+            <div className="hrms-card">
+              <h3 className="hrms-card-title"><HrmsIcon name="trendUp" size={16} /> Headcount Trend</h3>
+              <div className="hrms-bar-chart" style={{ height: '200px' }}>
+                {initialHeadcountHistory.map((h) => (
+                  <div key={h.month} className="hrms-bar-col">
+                    <span className="hrms-bar-val">{h.headcount}</span>
+                    <div className="hrms-bar" style={{ height: `${(h.headcount / Math.max(...initialHeadcountHistory.map(x=>x.headcount))) * 100}%`, background: '#1e40af' }} />
+                    <span className="hrms-bar-label">{h.month.split(' ')[0]}</span>
+                  </div>
                 ))}
               </div>
-
-              <button
-                type="button"
-                className="hrms-btn-sm btn-print"
-                onClick={handleExportAttendanceReport}
-                style={{ display: 'flex', alignItems: 'center', gap: 4 }}
-              >
-                <HrmsIcon name="fileText" size={13} /> Export CSV
-              </button>
+            </div>
+            <div className="hrms-card">
+              <h3 className="hrms-card-title"><HrmsIcon name="sitemap" size={16} /> Department Distribution</h3>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '16px' }}>
+                {deptRows.map(d => (
+                  <div key={d.name}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', marginBottom: '4px', fontWeight: 600 }}>
+                      <span>{d.name}</span>
+                      <span>{d.headcount} EMP</span>
+                    </div>
+                    <div style={{ width: '100%', height: '8px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
+                      <div style={{ height: '100%', background: '#3b82f6', width: `${(d.headcount / Math.max(1, activeEmployees.length)) * 100}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
+        </>
+      )}
 
-          {/* Attendance KPI Pills */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginBottom: 16 }}>
-            <div style={{ background: '#F0FDF4', border: '1px solid #DCFCE7', borderRadius: 10, padding: '10px', textAlign: 'center' }}>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#16A34A' }}>{overallAttKpis.totPresent}</div>
-              <div style={{ fontSize: 10, fontWeight: 800, color: '#15803D' }}>TOTAL PRESENT</div>
+      {/* ── ATTENDANCE REPORT TAB ── */}
+      {activeTab === 'attendance' && (
+        <div className="hrms-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', gap: '4px', background: '#F1F5F9', padding: '4px', borderRadius: '8px' }}>
+              {['today', 'this_week', 'this_month', 'salary_cycle'].map(type => (
+                <button
+                  key={type}
+                  onClick={() => setRangeType(type)}
+                  style={{
+                    border: 'none',
+                    padding: '6px 12px',
+                    borderRadius: '6px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    background: rangeType === type ? '#1e40af' : 'transparent',
+                    color: rangeType === type ? '#fff' : '#64748B',
+                  }}
+                >
+                  {type.replace('_', ' ').toUpperCase()}
+                </button>
+              ))}
             </div>
-            <div style={{ background: '#FFFBEB', border: '1px solid #FEF3C7', borderRadius: 10, padding: '10px', textAlign: 'center' }}>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#D97706' }}>{overallAttKpis.totLate}</div>
-              <div style={{ fontSize: 10, fontWeight: 800, color: '#B45309' }}>LATE ARRIVALS</div>
-            </div>
-            <div style={{ background: '#FEF2F2', border: '1px solid #FEE2E2', borderRadius: 10, padding: '10px', textAlign: 'center' }}>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#DC2626' }}>{overallAttKpis.totAbsent}</div>
-              <div style={{ fontSize: 10, fontWeight: 800, color: '#B91C1C' }}>TOTAL ABSENCES</div>
-            </div>
-            <div style={{ background: '#EFF6FF', border: '1px solid #DBEAFE', borderRadius: 10, padding: '10px', textAlign: 'center' }}>
-              <div style={{ fontSize: 20, fontWeight: 800, color: '#2563EB' }}>{overallAttKpis.totLeaves}</div>
-              <div style={{ fontSize: 10, fontWeight: 800, color: '#1D4ED8' }}>APPROVED LEAVES</div>
-            </div>
+            <button className="hrms-btn-sm btn-print" onClick={handleExportAttendance}>
+              <HrmsIcon name="download" size={14} /> Export CSV
+            </button>
           </div>
-
-          {/* Per-Employee Attendance Table */}
+          
           {loadingAtt ? (
-            <div style={{ textAlign: 'center', padding: 30, color: '#94A3B8' }}>
-              Querying biometric records for {rangeLabel}...
-            </div>
+            <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>Loading attendance matrix...</div>
           ) : (
-            <div className="hrms-table-container hrms-table-flush">
+            <div className="hrms-table-container">
               <table className="hrms-table">
                 <thead>
                   <tr>
-                    <th>Faculty Member</th>
-                    <th>Department</th>
+                    <th>Employee</th>
                     <th>Present</th>
-                    <th>Late</th>
                     <th>Absent</th>
                     <th>Leaves</th>
-                    <th>Avg Hrs / Day</th>
-                    <th>Attendance %</th>
+                    <th>Late</th>
+                    <th>Avg Hrs</th>
+                    <th>Att %</th>
                     <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   {employeeAttendanceStats.map((st) => (
-                    <tr
-                      key={st.emp.id}
-                      style={{ cursor: 'pointer' }}
-                      onClick={() => setSelectedEmpForModal(st.emp)}
-                      title="Click to view full calendar & punch breakdown"
-                    >
+                    <tr key={st.emp.id} onClick={() => setSelectedEmpForModal(st.emp)} style={{ cursor: 'pointer' }}>
                       <td>
-                        <strong style={{ color: '#004AAD' }}>{st.emp.name}</strong>
-                        <br />
-                        <small className="org-sub-text">
-                          <code>{st.emp.employeeId || st.emp.id}</code>
-                          {rangeType === 'salary_cycle' && (
-                            <span style={{ marginLeft: 6, fontSize: 10, color: '#0369A1', background: '#E0F2FE', padding: '1px 5px', borderRadius: 3, fontWeight: 700 }}>
-                              Day {Number(st.emp.salaryDay || st.emp.workSchedule?.salaryDay || 10)}
-                            </span>
-                          )}
-                        </small>
+                        <strong>{st.emp.name}</strong><br/>
+                        <span className="hrms-dept-pill">{st.emp.department || 'Gen'}</span>
                       </td>
-                      <td>
-                        <span className="hrms-dept-pill">{st.emp.department || 'Academic'}</span>
-                      </td>
-                      <td>
-                        <strong style={{ color: '#16A34A' }}>{st.present}</strong>
-                      </td>
-                      <td>
-                        <span style={{ color: st.late > 0 ? '#D97706' : '#94A3B8', fontWeight: st.late > 0 ? 700 : 400 }}>
-                          {st.late}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ color: st.absent > 0 ? '#DC2626' : '#94A3B8', fontWeight: st.absent > 0 ? 700 : 400 }}>
-                          {st.absent}
-                        </span>
-                      </td>
-                      <td>
-                        <span style={{ color: st.leaves > 0 ? '#2563EB' : '#94A3B8' }}>{st.leaves}</span>
-                      </td>
+                      <td><span style={{ color: '#16a34a', fontWeight: 600 }}>{st.present}</span></td>
+                      <td><span style={{ color: st.absent > 0 ? '#dc2626' : '#94a3b8' }}>{st.absent}</span></td>
+                      <td><span style={{ color: st.leaves > 0 ? '#2563eb' : '#94a3b8' }}>{st.leaves}</span></td>
+                      <td><span style={{ color: st.late > 0 ? '#d97706' : '#94a3b8' }}>{st.late}</span></td>
                       <td>{st.avgHours}h</td>
                       <td>
-                        <span
-                          className={`hrms-badge ${
-                            st.ratePct >= 85 ? 'badge-paid' : st.ratePct >= 70 ? 'badge-draft' : 'badge-danger'
-                          }`}
-                        >
+                        <span className={`hrms-badge ${st.ratePct >= 80 ? 'badge-paid' : st.ratePct >= 60 ? 'badge-draft' : 'badge-danger'}`}>
                           {st.ratePct}%
                         </span>
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-print"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedEmpForModal(st.emp);
-                          }}
-                        >
-                          <HrmsIcon name="calendar" size={12} /> Drill-Down
+                        <button className="hrms-btn-sm btn-print" onClick={(e) => { e.stopPropagation(); setSelectedEmpForModal(st.emp); }}>
+                          View
                         </button>
                       </td>
                     </tr>
@@ -509,199 +428,236 @@ export default function HRReports({
             </div>
           )}
         </div>
+      )}
 
-        {/* ── Headcount trend ── */}
+      {/* ── LEAVE ANALYTICS TAB ── */}
+      {activeTab === 'leave' && (
         <div className="hrms-card">
-          <h3 className="hrms-card-title">
-            <HrmsIcon name="trendUp" size={16} /> Employee Headcount Trend
-            <button
-              type="button"
-              className="hrms-btn-sm btn-print"
-              onClick={() =>
-                downloadCsv('headcount-trend.csv', 'Month,Headcount', initialHeadcountHistory.map((h) => [h.month, h.headcount]))
-              }
-            >
-              CSV
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
+            <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Leave Distribution</h3>
+            <button className="hrms-btn-sm btn-print" onClick={() => downloadCsv('leaves.csv', 'Name,Type,Days,Status', leaves.map(l => [l.name, l.type, l.days, l.status]))}>
+              Export CSV
             </button>
-          </h3>
-          <div className="hrms-bar-chart">
-            {initialHeadcountHistory.map((h) => (
-              <div key={h.month} className="hrms-bar-col">
-                <span className="hrms-bar-val">{h.headcount}</span>
-                <div className="hrms-bar" style={{ height: `${(h.headcount / 10) * 100}%` }} />
-                <span className="hrms-bar-label">{h.month.split(' ')[0]}</span>
-              </div>
-            ))}
           </div>
-        </div>
-
-        {/* ── Department-wise ── */}
-        <div className="hrms-card">
-          <h3 className="hrms-card-title">
-            <HrmsIcon name="sitemap" size={16} /> Department Breakdown
-            <button
-              type="button"
-              className="hrms-btn-sm btn-print"
-              onClick={() =>
-                downloadCsv('department-headcount.csv', 'Department,Headcount,Dept Head,Annual Budget', deptRows.map((d) => [d.name, d.headcount, d.head, d.budget]))
-              }
-            >
-              CSV
-            </button>
-          </h3>
-          <div className="hrms-table-container hrms-table-flush">
-            <table className="hrms-table">
-              <thead>
-                <tr>
-                  <th>Department</th>
-                  <th>Head</th>
-                  <th>Staff</th>
-                  <th>Budget</th>
-                </tr>
-              </thead>
-              <tbody>
-                {deptRows.map((d) => (
-                  <tr key={d.name}>
-                    <td>
-                      <strong>{d.name}</strong>
-                    </td>
-                    <td>{d.head}</td>
-                    <td>{d.headcount}</td>
-                    <td>{d.budget}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* ── Leave report ── */}
-        <div className="hrms-card">
-          <h3 className="hrms-card-title">
-            <HrmsIcon name="calendar" size={16} /> Leave Types &amp; Utilisation
-            <button
-              type="button"
-              className="hrms-btn-sm btn-print"
-              onClick={() =>
-                downloadCsv('leave-report.csv', 'Employee,Type,Days,Status', leaves.map((l) => [l.name, l.type, l.days, l.status]))
-              }
-            >
-              CSV
-            </button>
-          </h3>
-          <div className="hrms-att-report">
-            {['CL', 'SL', 'EL', 'LOP', 'COMP', 'ML'].map((t) => {
-              const rows = leaves.filter((l) => l.type === t);
-              const days = rows.reduce((s, l) => s + (Number(l.days) || 0), 0);
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '24px' }}>
+            {['CL', 'SL', 'EL', 'COMP'].map(type => {
+              const count = leaves.filter(l => l.type === type).reduce((sum, l) => sum + Number(l.days), 0);
               return (
-                <div key={t} className="hrms-att-row">
-                  <span className="hrms-badge badge-draft">{t}</span>
-                  <span>
-                    {rows.length} apps · {days}d
-                  </span>
+                <div key={type} style={{ padding: '16px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
+                  <div style={{ fontSize: '24px', fontWeight: 700, color: '#1e40af' }}>{count}</div>
+                  <div style={{ fontSize: '12px', color: '#64748B', fontWeight: 600 }}>TOTAL {type} (Days)</div>
                 </div>
               );
             })}
           </div>
-        </div>
-
-        {/* ── Payroll report ── */}
-        <div className="hrms-card">
-          <h3 className="hrms-card-title">
-            <HrmsIcon name="banknote" size={16} /> Payroll Summary
-            <button
-              type="button"
-              className="hrms-btn-sm btn-print"
-              onClick={() =>
-                downloadCsv(
-                  'payroll-summary.csv',
-                  'Employee,Gross,Deductions,Net',
-                  payroll.map((r) => {
-                    const gross = (r.baseSalary || 0) + (r.customBonus || 0) + (r.customIncentive || 0);
-                    const ded = (r.lopDeduction || 0) + (r.otherDeduction || 0);
-                    return [r.name, gross, ded, Math.max(0, gross - ded)];
-                  }),
-                )
-              }
-            >
-              CSV
-            </button>
-          </h3>
-          <div className="hrms-grid-2" style={{ gap: 8 }}>
-            <div className="hrms-kpi-card" style={{ padding: 12 }}>
-              <span className="hrms-kpi-label">Gross Payroll</span>
-              <span className="hrms-kpi-val" style={{ fontSize: 18 }}>{inr(payrollSummary.gross)}</span>
-            </div>
-            <div className="hrms-kpi-card" style={{ padding: 12 }}>
-              <span className="hrms-kpi-label">Net Payout</span>
-              <span className="hrms-kpi-val" style={{ fontSize: 18, color: '#16A34A' }}>{inr(payrollSummary.net)}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Movement log ── */}
-        <div className="hrms-card hrms-span-2">
-          <h3 className="hrms-card-title">
-            <HrmsIcon name="lifecycle" size={16} /> New Joiners, Resignations &amp; Exits
-            <button
-              type="button"
-              className="hrms-btn-sm btn-print"
-              onClick={() =>
-                downloadCsv(
-                  'movement-log.csv',
-                  'Name,Department,Type,Date,Note',
-                  initialJoinersExitLog.map((m) => [m.name, m.department, m.type, m.date, m.note]),
-                )
-              }
-            >
-              CSV
-            </button>
-          </h3>
-          <div className="hrms-table-container hrms-table-flush">
+          <div className="hrms-table-container">
             <table className="hrms-table">
               <thead>
                 <tr>
-                  <th>Name</th>
-                  <th>Department</th>
-                  <th>Movement</th>
-                  <th>Date</th>
-                  <th>Note</th>
+                  <th>Employee</th>
+                  <th>Leave Type</th>
+                  <th>Days</th>
+                  <th>Status</th>
+                  <th>Dates</th>
                 </tr>
               </thead>
               <tbody>
-                {initialJoinersExitLog.length === 0 && (
-                  <tr>
-                    <td colSpan="5" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
-                      No joiners or exit movements recorded for this cycle.
-                    </td>
-                  </tr>
-                )}
-                {initialJoinersExitLog.map((m) => (
-                  <tr key={m.id}>
-                    <td>
-                      <strong>{m.name}</strong>
-                    </td>
-                    <td>{m.department}</td>
-                    <td>
-                      <span
-                        className={`hrms-badge ${
-                          m.type === 'Joiner' ? 'badge-paid' : m.type === 'Resignation' ? 'badge-draft' : 'badge-danger'
-                        }`}
-                      >
-                        {m.type}
-                      </span>
-                    </td>
-                    <td>{m.date}</td>
-                    <td className="hrms-cell-muted">{m.note}</td>
+                {leaves.length === 0 ? <tr><td colSpan={5} style={{textAlign:'center'}}>No leaves found.</td></tr> :
+                  leaves.map((l, i) => (
+                  <tr key={i}>
+                    <td><strong>{l.name}</strong></td>
+                    <td><span className="hrms-badge badge-draft">{l.type}</span></td>
+                    <td>{l.days}</td>
+                    <td><span className={`hrms-badge ${l.status === 'Approved' ? 'badge-paid' : 'badge-danger'}`}>{l.status || 'Pending'}</span></td>
+                    <td>{l.fromDate} to {l.toDate}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Drill-Down Calendar Modal */}
+      {/* ── PAYROLL SUMMARY TAB ── */}
+      {activeTab === 'payroll' && (
+        <div className="hrms-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
+            <h3 className="hrms-card-title"><HrmsIcon name="banknote" size={16} /> Payroll Summary</h3>
+            <button className="hrms-btn-sm btn-print" onClick={handleExportPayroll}>
+              <HrmsIcon name="download" size={14} /> Export CSV
+            </button>
+          </div>
+          
+          <div className="hrms-grid-3" style={{ marginBottom: '24px' }}>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Total Gross Pay</span>
+              <span className="hrms-kpi-val">{inr(payrollSummary.totalGross)}</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Total Deductions</span>
+              <span className="hrms-kpi-val" style={{ color: '#dc2626' }}>{inr(payrollSummary.totalDed)}</span>
+            </div>
+            <div className="hrms-kpi-card">
+              <span className="hrms-kpi-label">Total Net Pay</span>
+              <span className="hrms-kpi-val" style={{ color: '#16a34a' }}>{inr(payrollSummary.totalNet)}</span>
+            </div>
+          </div>
+
+          <div className="hrms-table-container">
+            <table className="hrms-table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Department</th>
+                  <th>Gross Pay</th>
+                  <th>Deductions</th>
+                  <th>Net Pay</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payrollSummary.records.map(r => {
+                  const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
+                  const gross = Number(r.baseSalary || 0) + Number(r.customBonus || 0) + Number(r.customIncentive || 0) + Number(r.hra || c.hra || 0) + Number(r.allowances || c.allowances || 0);
+                  const ded = Number(r.lopDeduction || 0) + Number(r.otherDeduction || 0) + Number(r.tax || r.tds || c.tax || 0) + Number(r.pf || c.pf || 0) + Number(r.loanEmi || c.loanEmi || 0);
+                  const net = Math.max(0, gross - ded);
+                  return (
+                    <tr key={r.id}>
+                      <td><strong>{r.name}</strong></td>
+                      <td><span className="hrms-dept-pill">{r.department || '-'}</span></td>
+                      <td>{inr(gross)}</td>
+                      <td><span style={{ color: '#dc2626' }}>{inr(ded)}</span></td>
+                      <td><strong style={{ color: '#16a34a' }}>{inr(net)}</strong></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── HEADCOUNT & ATTRITION TAB ── */}
+      {activeTab === 'headcount' && (
+        <div className="hrms-grid-2">
+          <div className="hrms-card">
+            <h3 className="hrms-card-title"><HrmsIcon name="users" size={16} /> Employee Status Breakdown</h3>
+            <div className="hrms-table-container">
+              <table className="hrms-table">
+                <tbody>
+                  {statusRows.map(s => (
+                    <tr key={s.status}>
+                      <td><strong>{s.status}</strong></td>
+                      <td style={{ textAlign: 'right' }}>{s.count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="hrms-card">
+            <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Recent Movements</h3>
+            <div className="hrms-table-container">
+              <table className="hrms-table">
+                <tbody>
+                  {initialJoinersExitLog.map(m => (
+                    <tr key={m.id}>
+                      <td>
+                        <strong>{m.name}</strong><br/>
+                        <span style={{ fontSize: '11px', color: '#64748b' }}>{m.date}</span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <span className={`hrms-badge ${m.type === 'Joiner' ? 'badge-paid' : 'badge-danger'}`}>
+                          {m.type}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── DEPARTMENT ANALYTICS TAB ── */}
+      {activeTab === 'department' && (
+        <div className="hrms-grid-3">
+          {deptRows.map(d => (
+            <div key={d.name} className="hrms-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h4 style={{ margin: 0, color: '#1e293b' }}>{d.name}</h4>
+                <span className="hrms-badge badge-draft">{d.headcount} EMP</span>
+              </div>
+              <div style={{ fontSize: '13px', color: '#475569' }}>
+                <strong>Head:</strong> {d.head}
+              </div>
+              <div style={{ fontSize: '13px', color: '#475569' }}>
+                <strong>Budget:</strong> {d.budget}
+              </div>
+              <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                {payrollSummary.deptTotals[d.name] ? (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
+                    <span>Monthly Payroll:</span>
+                    <strong>{inr(payrollSummary.deptTotals[d.name].net)}</strong>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '12px', color: '#94a3b8' }}>No payroll data</div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── RECRUITMENT PIPELINE TAB ── */}
+      {activeTab === 'recruitment' && (
+        <div className="hrms-card">
+          <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Open Positions & Candidates</h3>
+          <div className="hrms-grid-2">
+            <div>
+              <h4 style={{ marginBottom: '12px' }}>Open Positions</h4>
+              <div className="hrms-table-container">
+                <table className="hrms-table">
+                  <thead>
+                    <tr><th>Title</th><th>Department</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {initialOpenPositions.map(p => (
+                      <tr key={p.id}>
+                        <td><strong>{p.title}</strong></td>
+                        <td>{p.department}</td>
+                        <td><span className="hrms-badge badge-draft">{p.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h4 style={{ marginBottom: '12px' }}>Recent Candidates</h4>
+              <div className="hrms-table-container">
+                <table className="hrms-table">
+                  <thead>
+                    <tr><th>Name</th><th>Role</th><th>Status</th></tr>
+                  </thead>
+                  <tbody>
+                    {candidates.length === 0 ? <tr><td colSpan={3}>No candidates found</td></tr> :
+                     candidates.slice(0,5).map(c => (
+                      <tr key={c.id}>
+                        <td><strong>{c.name}</strong></td>
+                        <td>{c.role || '-'}</td>
+                        <td><span className="hrms-badge badge-paid">{c.status}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* DRILL DOWN MODAL */}
       {selectedEmpForModal && (
         <EmployeeAttendanceModal
           employee={selectedEmpForModal}

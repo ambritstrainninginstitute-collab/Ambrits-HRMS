@@ -3,6 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { transitionApproval } from '../../services/ApprovalWorkflowEngine';
+import AttendanceService from '../../../../services/AttendanceService';
 import {
   MANAGER_ID,
   initialLeaveTypes,
@@ -127,16 +128,18 @@ export default function TeamManagement({
     r.correctionStatus === 'Pending Review' ||
     (r.status === 'Present' && !r.outTime);
 
+  const withReviewedFlag = (r) => ({ ...r, reviewed: r.reviewed === true || !needsAttention(r) });
+
   const [attendanceReview, setAttendanceReview] = useState(() => {
     const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : [];
     const rows = regList.filter((r) => teamIds.has(r.employeeId));
-    return rows.map((r) => ({ ...r, reviewed: !needsAttention(r) }));
+    return rows.map(withReviewedFlag);
   });
 
   useEffect(() => {
     const regList = (attendanceRegister && attendanceRegister.length > 0) ? attendanceRegister : [];
     const rows = regList.filter((r) => teamIds.has(r.employeeId));
-    setAttendanceReview(rows.map((r) => ({ ...r, reviewed: !needsAttention(r) })));
+    setAttendanceReview(rows.map(withReviewedFlag));
   }, [attendanceRegister, teamIds]);
 
   const teamGoals = initialTeamGoals.filter((g) => g.team === 'IELTS Instruction Pod');
@@ -153,6 +156,14 @@ export default function TeamManagement({
   const [feedback, setFeedback] = useState(initialFeedback);
   const [fbForm, setFbForm] = useState({ employeeId: '', note: '', rating: 4 });
   const [flash, setFlash] = useState(null); // transient action confirmation
+
+  useEffect(() => {
+    if (typeof db.subscribeToPerformanceFeedback !== 'function') return;
+    const unsubscribe = db.subscribeToPerformanceFeedback((liveFeedback) => {
+      if (Array.isArray(liveFeedback)) setFeedback(liveFeedback);
+    });
+    return () => unsubscribe && unsubscribe();
+  }, []);
 
   // ── Team Leads, Department Assignments & Reporting Lines Modal State ──
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
@@ -298,11 +309,21 @@ export default function TeamManagement({
     showFlash(`Request ${decision.toLowerCase()}d`);
   };
 
-  const markReviewed = (id) => {
+  const markReviewed = async (id) => {
+    const target = attendanceReview.find((r) => r.id === id);
+    if (!target) return;
+    const prevReview = [...attendanceReview];
     setAttendanceReview((prev) =>
       prev.map((r) => (r.id === id ? { ...r, reviewed: true } : r)),
     );
-    showFlash('Attendance record marked reviewed');
+    try {
+      await AttendanceService.markAttendanceReviewed(target.date, id, manager?.name || 'Manager');
+      showFlash('Attendance record marked reviewed');
+    } catch (err) {
+      console.warn('Failed to persist attendance review:', err);
+      setAttendanceReview(prevReview);
+      toast.error('Update Failed', err?.message || 'Could not save review status to database.');
+    }
   };
 
   const addGoal = async (e) => {
@@ -333,23 +354,32 @@ export default function TeamManagement({
     showFlash('Goal set for the team');
   };
 
-  const addFeedback = (e) => {
+  const addFeedback = async (e) => {
     e.preventDefault();
     if (!fbForm.employeeId || !fbForm.note) return;
     const emp = staff.find((x) => x.employeeId === fbForm.employeeId);
-    setFeedback((prev) => [
-      {
-        id: `FBK-${prev.length + 10}`,
-        employeeId: fbForm.employeeId,
-        employeeName: emp ? emp.name : fbForm.employeeId,
-        from: manager.name,
-        date: new Date().toISOString().slice(0, 10),
-        rating: Number(fbForm.rating),
-        note: fbForm.note,
-      },
-      ...prev,
-    ]);
+    const newFeedback = {
+      id: `FBK-${Date.now()}`,
+      employeeId: fbForm.employeeId,
+      employeeName: emp ? emp.name : fbForm.employeeId,
+      from: manager.name,
+      date: new Date().toISOString().slice(0, 10),
+      rating: Number(fbForm.rating),
+      note: fbForm.note,
+    };
+    setFeedback((prev) => [newFeedback, ...prev]);
     setFbForm({ employeeId: '', note: '', rating: 4 });
+    if (typeof db.addPerformanceFeedback === 'function') {
+      try {
+        await db.addPerformanceFeedback(newFeedback);
+        toast.success('Feedback Saved', `Feedback for ${newFeedback.employeeName} recorded.`);
+      } catch (err) {
+        console.warn('Failed to persist feedback:', err);
+        setFeedback((prev) => prev.filter((f) => f.id !== newFeedback.id));
+        toast.error('Save Failed', err?.message || 'Could not save feedback to database.');
+        return;
+      }
+    }
     showFlash('Feedback recorded');
   };
 

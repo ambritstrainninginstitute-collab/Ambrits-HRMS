@@ -483,6 +483,34 @@ export async function getAimsIncentivesSummary() {
   }
 }
 
+/**
+ * Real enrollment count for the current calendar month, read-only from AIMS
+ * students collection. Used by the Departmental KPIs tab (Admissions card)
+ * instead of a hardcoded number.
+ */
+export async function getAimsMonthlyEnrollmentCount() {
+  if (!isAimsConfigured) return null;
+  try {
+    await ensureAimsAuth();
+    const db = getAimsDb();
+    if (!db) return null;
+
+    const studentsSnap = await getDocs(collection(db, 'students'));
+    const now = new Date();
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    let count = 0;
+    studentsSnap.docs.forEach((d) => {
+      const s = d.data();
+      const dateStr = s.startDate || s.admissionDate || '';
+      if (typeof dateStr === 'string' && dateStr.startsWith(ym)) count++;
+    });
+    return count;
+  } catch (err) {
+    console.warn('[AIMS Adapter] Error reading enrollment count (read-only):', err);
+    return null;
+  }
+}
+
 // ── ZERO-WRITE SAFEGUARDS ──
 // All writes to AIMS are disabled to guarantee zero database mutations.
 export async function markAimsIncentivePaid() {

@@ -11,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
-import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers } from './AimsAdapter';
+import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
 import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 
@@ -83,6 +83,7 @@ const C = {
   interviews: 'hrms_interviews',
   expenses:   'hrms_expenses',
   goals:      'hrms_performance_goals',
+  feedback:   'hrms_performance_feedback',
   appraisals: 'hrms_appraisals',
 };
 
@@ -351,7 +352,7 @@ async function getEmployees() {
       joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
       baseSalary,
       notInAims,
-      aimsWarning: notInAims ? '⚠️ Not in AIMS' : null,
+      aimsWarning: notInAims ? '⚠️ Salary not set' : null,
       status: override.status || emp.status || 'Active',
       avatar: emp.avatar || emp.photoURL || null,
       hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
@@ -540,7 +541,7 @@ function subscribeEmployees(callback) {
           joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
           baseSalary,
           notInAims,
-          aimsWarning: notInAims ? '⚠️ Not in AIMS' : null,
+          aimsWarning: notInAims ? '⚠️ Salary not set' : null,
           status: override.status || emp.status || 'Active',
           avatar: emp.avatar || emp.photoURL || null,
           hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
@@ -866,7 +867,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       const inAims = Boolean(aimsStaff && aimsStaff.hasSalaryConfigured);
       const baseSalary = inAims ? Number(aimsStaff.salary) : (emp.baseSalary > 0 ? Number(emp.baseSalary) : 0);
       const notInAims = !inAims && (!emp.baseSalary || emp.baseSalary === 0);
-      const aimsWarning = notInAims ? '⚠️ Not in AIMS' : null;
+      const aimsWarning = notInAims ? '⚠️ Salary not set' : null;
 
       const incentiveData = matchAimsIncentives(
         { ...emp, aimsUid: aimsStaff?.uid },
@@ -1576,6 +1577,16 @@ async function addExpense(expenseData) {
   return { id: docRef.id, ...expenseData };
 }
 
+// Receipt upload — same storage pattern as uploadDocument(), scoped to its
+// own path so expense receipts don't mix with the general documents list.
+async function uploadExpenseReceipt(fileOrBlob, { employeeId = 'general', fileName = 'receipt' } = {}) {
+  const storagePath = `hrms_expense_receipts/${employeeId}/${Date.now()}_${fileName}`;
+  const storageRef = ref(storage, storagePath);
+  const snapshot = await uploadBytes(storageRef, fileOrBlob);
+  const downloadUrl = await getDownloadURL(snapshot.ref);
+  return { storagePath, downloadUrl };
+}
+
 async function updateExpense(id, patch) {
   assertSafeWriteTarget(C.expenses);
   const docRef = doc(fs, C.expenses, id);
@@ -1648,6 +1659,30 @@ async function addPerformanceGoal(goalData) {
   return { id: docRef.id, ...goalData };
 }
 
+function subscribeToPerformanceFeedback(callback) {
+  try {
+    return onSnapshot(collection(fs, C.feedback), (snap) => {
+      callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToPerformanceFeedback error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToPerformanceFeedback error:', err);
+    return () => {};
+  }
+}
+
+async function addPerformanceFeedback(feedbackData) {
+  assertSafeWriteTarget(C.feedback);
+  const docRef = await addDoc(collection(fs, C.feedback), {
+    ...feedbackData,
+    createdAt: serverTimestamp(),
+  });
+  await logAudit('CREATE_PERFORMANCE_FEEDBACK', null, C.feedback, docRef.id, feedbackData);
+  return { id: docRef.id, ...feedbackData };
+}
+
 async function updatePerformanceGoal(id, patch) {
   assertSafeWriteTarget(C.goals);
   const docRef = doc(fs, C.goals, id);
@@ -1660,7 +1695,11 @@ async function getPerformanceReviews() {
   try {
     const snap = await getDocs(collection(fs, C.appraisals));
     if (!snap.empty) {
-      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      // hrms_appraisals also holds salary-hike records (type: 'SALARY_APPRAISAL')
+      // from the Payroll module's appraisal feature — different shape, exclude them.
+      return snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(r => r.type !== 'SALARY_APPRAISAL');
     }
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getPerformanceReviews notice:', err?.message || err);
@@ -1789,6 +1828,7 @@ export const db = {
   addCandidate,
   updateCandidateStage,
   getAssets,
+  getAimsMonthlyEnrollmentCount,
   addAsset,
   updateAsset,
   getSettings,
@@ -1826,10 +1866,13 @@ export const db = {
   addExpense,
   updateExpense,
   deleteExpense,
+  uploadExpenseReceipt,
   getPerformanceGoals,
   subscribeToPerformanceGoals,
   addPerformanceGoal,
   updatePerformanceGoal,
+  subscribeToPerformanceFeedback,
+  addPerformanceFeedback,
   getPerformanceReviews,
   submitAppraisalReview,
   getSalaryAppraisals,

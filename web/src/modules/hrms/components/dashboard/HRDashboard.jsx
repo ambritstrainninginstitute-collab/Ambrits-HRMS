@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
+import { computeAttendanceState } from '../../services/hrmsAccountUtils';
 
 /**
  * HR Dashboard — quick overview of the workforce and important HR activities.
@@ -78,6 +79,7 @@ export default function HRDashboard({
   }
   const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
   const handleEmpClick = (e) => (typeof onOpenProfile === 'function' ? onOpenProfile(e) : go('employees'));
+  const [expandedKpi, setExpandedKpi] = useState(null);
 
   // ── Dynamic Holiday Sync ──
   const [holidayRev, setHolidayRev] = useState(0);
@@ -126,17 +128,14 @@ export default function HRDashboard({
       });
 
       if (record) {
-        const rawStatus = (record.status || record.state || '').toLowerCase();
         const rawWork = (record.workStatus || '').toLowerCase();
-        const isLate = rawStatus === 'late';
-        const isLeave = rawStatus.includes('leave') || rawWork === 'on_leave';
-        const isPresent = !isLeave && (
-          rawStatus === 'present' ||
-          rawWork === 'working' ||
-          rawWork === 'client_visit' ||
-          rawWork === 'on_break' ||
-          Boolean(record.checkInTime || record.checkInTimeMs || record.inTime || record.checkIn)
-        );
+        // Shared with Attendance page & Executive Dashboard so all three always agree.
+        // Checkout always wins — a late/present employee who clocked out is 'left', not still active.
+        const sharedState = computeAttendanceState(record, rawWork === 'on_leave');
+        const isLate = sharedState === 'late';
+        const isLeave = sharedState === 'on_leave';
+        const isLeft = sharedState === 'left';
+        const isPresent = sharedState === 'present';
 
         let checkInStr = record.inTime || record.checkIn || '';
         if (!checkInStr && (record.checkInTime || record.checkInTimeMs)) {
@@ -159,6 +158,10 @@ export default function HRDashboard({
           if (emp.employeeId) map.set(emp.employeeId, info);
         };
 
+        if (isLeft) {
+          setEmpMap({ state: 'left', checkIn: checkInStr, label: checkInStr ? `Left (in ${checkInStr})` : 'Left' });
+          return;
+        }
         if (isLate) {
           setEmpMap({ state: 'late', checkIn: checkInStr, label: checkInStr ? `Late ${checkInStr}` : 'Late' });
           return;
@@ -238,6 +241,10 @@ export default function HRDashboard({
     () => active.filter((e) => getAtt(e)?.state === 'late'),
     [active, empAttendanceMap]
   );
+  const left = useMemo(
+    () => active.filter((e) => getAtt(e)?.state === 'left'),
+    [active, empAttendanceMap]
+  );
   const onLeave = useMemo(
     () => active.filter((e) => getAtt(e)?.state === 'on-leave'),
     [active, empAttendanceMap]
@@ -286,9 +293,9 @@ export default function HRDashboard({
   const openPositionsCount = positions.reduce((n, p) => n + p.openings, 0);
 
   const kpis = [
-    { label: 'Total Employees', value: active.length, icon: 'users', tone: 'blue', sub: `${employees.length} incl. relieved`, tab: 'employees' },
-    { label: 'Present Today', value: present.length, icon: 'shieldCheck', tone: 'green', sub: todayHoliday ? 'Holiday observed' : `of ${active.length} expected`, tab: 'dashboard' },
-    { label: 'On Leave', value: onLeave.length, icon: 'calendar', tone: 'amber', sub: 'Approved time off', tab: 'dashboard' },
+    { label: 'Total Employees', value: active.length, icon: 'users', tone: 'blue', sub: `${employees.length} incl. relieved`, tab: 'employees', roster: active, rosterType: 'employee' },
+    { label: 'Present Today', value: present.length, icon: 'shieldCheck', tone: 'green', sub: todayHoliday ? 'Holiday observed' : `of ${active.length} expected`, tab: 'dashboard', roster: present, rosterType: 'employee' },
+    { label: 'On Leave', value: onLeave.length, icon: 'calendar', tone: 'amber', sub: 'Approved time off', tab: 'dashboard', roster: onLeave, rosterType: 'employee' },
     {
       label: todayHoliday ? 'Today Status' : 'Absent',
       value: todayHoliday ? 'Holiday' : absent.length,
@@ -296,11 +303,13 @@ export default function HRDashboard({
       tone: todayHoliday ? 'amber' : 'red',
       sub: todayHoliday ? todayHoliday.name : 'No punch & no leave',
       tab: todayHoliday ? 'leave' : 'dashboard',
+      roster: todayHoliday ? null : absent,
+      rosterType: 'employee',
     },
-    { label: 'Late Arrivals', value: late.length, icon: 'trendUp', tone: 'orange', sub: 'After 09:15 grace', tab: 'dashboard' },
-    { label: 'Pending Approvals', value: approvals.length, icon: 'clipboard', tone: 'violet', sub: 'Leave • claims • reviews', tab: 'leave' },
-    { label: 'Open Positions', value: openPositionsCount, icon: 'briefcase', tone: 'cyan', sub: `${positions.length} requisitions`, tab: 'recruitment' },
-    { label: 'Payroll Status', value: `${paid}/${payroll.length}`, icon: 'banknote', tone: 'emerald', sub: draft ? `${draft} awaiting action` : 'Cycle complete', tab: 'payroll' },
+    { label: 'Late Arrivals', value: late.length, icon: 'trendUp', tone: 'orange', sub: 'Checked in after shift start', tab: 'dashboard', roster: late, rosterType: 'employee' },
+    { label: 'Pending Approvals', value: approvals.length, icon: 'clipboard', tone: 'violet', sub: 'Leave • claims • reviews', tab: 'leave', roster: approvals, rosterType: 'approval' },
+    { label: 'Open Positions', value: openPositionsCount, icon: 'briefcase', tone: 'cyan', sub: `${positions.length} requisitions`, tab: 'recruitment', roster: positions, rosterType: 'position' },
+    { label: 'Payroll Status', value: `${paid}/${payroll.length}`, icon: 'banknote', tone: 'emerald', sub: draft ? `${draft} awaiting action` : 'Cycle complete', tab: 'payroll', roster: payroll, rosterType: 'payroll' },
   ];
 
   // ── Workforce Department Breakdown & Stats ──
@@ -396,8 +405,8 @@ export default function HRDashboard({
             key={k.label}
             type="button"
             className={`hrms-hrdash-kpi tone-${k.tone}`}
-            onClick={() => go(k.tab)}
-            title={`Open ${k.label}`}
+            onClick={() => (k.roster ? setExpandedKpi(expandedKpi === k.label ? null : k.label) : go(k.tab))}
+            title={k.roster ? `${expandedKpi === k.label ? 'Hide' : 'Show'} ${k.label} list` : `Open ${k.label}`}
           >
             <span className="hrms-hrdash-kpi-ic">
               <HrmsIcon name={k.icon} size={18} />
@@ -410,6 +419,81 @@ export default function HRDashboard({
           </button>
         ))}
       </div>
+
+      {/* ── Live drill-down dropdown for every KPI card (no more page redirects) ── */}
+      {expandedKpi && kpis.find((k) => k.label === expandedKpi)?.roster && (() => {
+        const kpi = kpis.find((k) => k.label === expandedKpi);
+        return (
+          <div className="hrms-card" style={{ padding: '14px 18px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <h4 style={{ margin: 0, fontSize: '13.5px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#16a34a', display: 'inline-block' }} />
+                {expandedKpi} — Live
+              </h4>
+              <button type="button" onClick={() => setExpandedKpi(null)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: 12 }}>✕ Close</button>
+            </div>
+            {kpi.roster.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>Nothing in this list right now.</p>
+            ) : (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {kpi.roster.map((item, idx) => {
+                  if (kpi.rosterType === 'employee') {
+                    const att = getAtt(item);
+                    return (
+                      <button
+                        key={item.id || item.employeeId}
+                        type="button"
+                        onClick={() => handleEmpClick(item)}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+                        title="Open profile"
+                      >
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.name}</span>
+                        <span style={{ fontSize: 11, color: '#64748b' }}>{att?.label || item.department || '—'}</span>
+                      </button>
+                    );
+                  }
+                  if (kpi.rosterType === 'approval') {
+                    const isExp = (item.type || '').toLowerCase().includes('expense');
+                    return (
+                      <button
+                        key={item.id || idx}
+                        type="button"
+                        onClick={() => go(isExp ? 'expenses' : 'leave')}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+                        title={`Review in ${isExp ? 'Expenses' : 'Leave Management'}`}
+                      >
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.type} — {item.employee}</span>
+                        <span style={{ fontSize: 11, color: '#64748b' }}>{item.detail || fmtDate(item.submittedAt)}</span>
+                      </button>
+                    );
+                  }
+                  if (kpi.rosterType === 'position') {
+                    return (
+                      <div
+                        key={item.id || idx}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc' }}
+                      >
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.title || item.role}</span>
+                        <span style={{ fontSize: 11, color: '#64748b' }}>{item.department || '—'} · {item.openings || 1} opening{(item.openings || 1) !== 1 ? 's' : ''}</span>
+                      </div>
+                    );
+                  }
+                  // payroll
+                  return (
+                    <div
+                      key={item.id || idx}
+                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc' }}
+                    >
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.name || item.employeeId}</span>
+                      <span style={{ fontSize: 11, color: item.status === 'Paid' ? '#16a34a' : '#b45309' }}>{item.status || 'Draft'}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── Workforce Distribution & Analytics Bar ── */}
       <div className="hrms-card" style={{ padding: '16px 20px', background: '#ffffff' }}>

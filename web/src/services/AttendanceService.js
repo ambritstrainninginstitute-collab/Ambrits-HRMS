@@ -1380,6 +1380,20 @@ class AttendanceService {
   }
 
   /**
+   * Manager marks a flagged attendance record (late arrival, missing punch,
+   * pending correction) as reviewed — no time change, just an audit flag.
+   */
+  async markAttendanceReviewed(dateKey, recordId, reviewedBy = '') {
+    const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', recordId);
+    await updateDoc(docRef, {
+      reviewed: true,
+      reviewedBy,
+      reviewedAt: new Date().toISOString(),
+    });
+    return { success: true };
+  }
+
+  /**
    * Delete an employee record from Firestore users collection.
    */
   async deleteEmployee(employeeId) {

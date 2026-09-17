@@ -19,97 +19,41 @@ const appraisalSchema = z.object({
   recommendation: z.enum(['Increment', 'Promotion', 'Confirmation', 'Training Required', 'Retain Current']),
 });
 
-const INITIAL_DEMO_GOALS = [
-  {
-    id: 'GOAL-01',
-    employeeId: 'AMB-002',
-    employeeName: 'AL Hannan',
-    title: 'Achieve 85% Student IELTS Band 7.5+ Qualifier Rate',
-    category: 'Academic Excellence',
-    targetMetric: '85% Band 7.5+',
-    currentProgress: 88,
-    weightage: 40,
-    status: 'Ahead',
-    dueDate: '2026-12-31',
-  },
-  {
-    id: 'GOAL-02',
-    employeeId: 'AMB-001',
-    employeeName: 'Habiba',
-    title: 'Admissions Inquiry-to-Enrollment Conversion Rate',
-    category: 'Admissions',
-    targetMetric: '70% Conversion',
-    currentProgress: 74,
-    weightage: 35,
-    status: 'Ahead',
-    dueDate: '2026-09-30',
-  },
-  {
-    id: 'GOAL-03',
-    employeeId: 'AMB-004',
-    employeeName: 'SYID',
-    title: 'Canada / UK University Visa Filing Documentation SOP',
-    category: 'Operations',
-    targetMetric: '100% Visa Filing Audit Clean',
-    currentProgress: 60,
-    weightage: 25,
-    status: 'On Track',
-    dueDate: '2026-10-15',
-  },
-  {
-    id: 'GOAL-04',
-    employeeId: 'AMB-005',
-    employeeName: 'Sabita',
-    title: 'Campus Facility Cleanliness & Sanitization Readiness',
-    category: 'Operations',
-    targetMetric: 'Daily 9:00 AM Audit Pass',
-    currentProgress: 95,
-    weightage: 50,
-    status: 'Completed',
-    dueDate: '2026-12-31',
-  },
-];
+// ponytail: monthly admissions target is a flat constant; move to hrms_settings
+// if the client ever wants to change it without a deploy.
+const ENROLLMENT_TARGET = 40;
 
-const INITIAL_DEMO_APPRAISALS = [
-  {
-    id: 'APP-01',
-    cycle: 'Annual Appraisal 2026',
-    employeeId: 'AMB-002',
-    employeeName: 'AL Hannan',
-    designation: 'Student Counselor & Admissions Lead',
-    selfRating: 4.5,
-    managerRating: 4.8,
-    finalScore: 94,
-    status: 'Finalized',
-    recommendation: 'Increment',
-    feedback: 'Exceptional counseling conversions and high student trust score throughout the year.',
-    reviewedAt: '2026-08-15',
-  },
-  {
-    id: 'APP-02',
-    cycle: 'Annual Appraisal 2026',
-    employeeId: 'AMB-QRGM',
-    employeeName: 'Habiba',
-    designation: 'Senior Counselor',
-    selfRating: 4.0,
-    managerRating: 4.5,
-    finalScore: 90,
-    status: 'Manager_Review',
-    recommendation: 'Promotion',
-    feedback: 'Consistent dedication, excellent IELTS batch pass rates and dependable shift adherence.',
-    reviewedAt: '2026-08-20',
-  },
-];
+// One KPI bar. value === null means the source has no data yet — we show "—"
+// rather than inventing a number.
+function KpiBar({ label, value, target, unit = '%', color = '#2563eb', note }) {
+  const hasValue = value !== null && value !== undefined;
+  const pct = hasValue ? Math.max(0, Math.min(100, unit === '%' ? value : (target ? (value / target) * 100 : 0))) : 0;
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
+        <span>{label}</span>
+        <strong>
+          {hasValue
+            ? (unit === '%' ? `${value}%` : `${value}${unit}`) + (target ? ` of ${target}${unit === '%' ? '%' : unit} target` : '')
+            : '—'}
+        </strong>
+      </div>
+      <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
+        <div style={{ width: `${pct}%`, height: '100%', background: hasValue ? color : '#cbd5e1' }} />
+      </div>
+      {!hasValue && note && <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>{note}</div>}
+    </div>
+  );
+}
 
-export default function PerformanceModule({ employees = [], currentEmployee = null, userRole = 'admin' }) {
+export default function PerformanceModule({ employees = [], currentEmployee = null, userRole = 'admin', attendanceRegister = [] }) {
   const [activeTab, setActiveTab] = useState('goals'); // 'goals' | 'kpis' | 'appraisals'
-  const [goals, setGoals] = useState(INITIAL_DEMO_GOALS);
-  const [appraisals, setAppraisals] = useState(INITIAL_DEMO_APPRAISALS);
+  const [goals, setGoals] = useState([]);
+  const [appraisals, setAppraisals] = useState([]);
   const [loading, setLoading] = useState(false);
 
   // Goal Modal State
   const [showGoalModal, setShowGoalModal] = useState(false);
-  const [selectedGoal, setSelectedGoal] = useState(null);
   const [goalForm, setGoalForm] = useState({
     employeeId: currentEmployee?.employeeId || employees[0]?.employeeId || 'AMB-001',
     title: '',
@@ -150,14 +94,48 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
     if (db.getPerformanceReviews) {
       db.getPerformanceReviews().then((remoteReviews) => {
-        if (active && Array.isArray(remoteReviews) && remoteReviews.length > 0) {
-          setAppraisals(remoteReviews);
-        }
+        if (active) setAppraisals(Array.isArray(remoteReviews) ? remoteReviews : []);
       }).catch(err => console.warn('[PerformanceModule] Reviews load notice:', err));
     }
 
     return () => { active = false; unsubscribe && unsubscribe(); };
   }, []);
+
+  // Departmental KPIs: real numbers, loaded lazily the first time the tab is
+  // opened (AIMS + assets reads cost nothing for users who never look at it).
+  const [kpiData, setKpiData] = useState(null);
+  useEffect(() => {
+    if (activeTab !== 'kpis' || kpiData) return;
+    let active = true;
+    Promise.all([
+      db.getAssets ? db.getAssets().catch(() => []) : Promise.resolve([]),
+      db.getAimsMonthlyEnrollmentCount ? db.getAimsMonthlyEnrollmentCount().catch(() => null) : Promise.resolve(null),
+    ]).then(([assets, enrollments]) => {
+      if (!active) return;
+      const list = Array.isArray(assets) ? assets : [];
+      const working = list.filter((a) => a.condition === 'Good').length;
+      setKpiData({
+        assetTotal: list.length,
+        assetWorking: working,
+        assetUptime: list.length ? Math.round((working / list.length) * 100) : null,
+        enrollments,
+      });
+    });
+    return () => { active = false; };
+  }, [activeTab, kpiData]);
+
+  // Punctuality = share of this month's check-ins that were not flagged late.
+  // Uses the raw record status (not computeAttendanceState, which reports
+  // *current* state and reads a checked-out person as 'left', not 'late').
+  const punctuality = useMemo(() => {
+    const ym = new Date().toISOString().slice(0, 7);
+    const rows = (attendanceRegister || []).filter(
+      (r) => String(r.date || '').startsWith(ym) && (r.checkInTime || r.checkInTimeMs || r.status)
+    );
+    if (!rows.length) return null;
+    const late = rows.filter((r) => String(r.status || '').toLowerCase() === 'late').length;
+    return Math.round(((rows.length - late) / rows.length) * 100);
+  }, [attendanceRegister]);
 
   // Role-based visibility scoping:
   // - 'employee': sees only their own goals and reviews
@@ -462,7 +440,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
             setProgressTarget(g);
             setNewProgress(g.currentProgress);
           }}
-          className="hrms-btn-secondary"
+          className="hrms-btn-sm btn-print"
           style={{ padding: '4px 8px', fontSize: 11 }}
         >
           Update %
@@ -527,59 +505,17 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
   ];
 
   return (
-    <div className="hrms-section">
+    <div className="hrms-mod-stack">
       {/* Tab Switcher & Action Bar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'inline-flex', background: '#f1f5f9', borderRadius: 6, padding: 3 }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('goals')}
-            style={{
-              padding: '6px 14px',
-              fontSize: 12,
-              fontWeight: 600,
-              border: 'none',
-              borderRadius: 5,
-              background: activeTab === 'goals' ? '#fff' : 'transparent',
-              color: activeTab === 'goals' ? '#0f172a' : '#64748b',
-              cursor: 'pointer',
-              boxShadow: activeTab === 'goals' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-            }}
-          >
-            Goals & OKRs ({visibleGoals.length})
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button type="button" className={`hrms-filter-btn ${activeTab === 'goals' ? 'active' : ''}`} onClick={() => setActiveTab('goals')}>
+            Goals &amp; OKRs ({visibleGoals.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('kpis')}
-            style={{
-              padding: '6px 14px',
-              fontSize: 12,
-              fontWeight: 600,
-              border: 'none',
-              borderRadius: 5,
-              background: activeTab === 'kpis' ? '#fff' : 'transparent',
-              color: activeTab === 'kpis' ? '#0f172a' : '#64748b',
-              cursor: 'pointer',
-              boxShadow: activeTab === 'kpis' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-            }}
-          >
+          <button type="button" className={`hrms-filter-btn ${activeTab === 'kpis' ? 'active' : ''}`} onClick={() => setActiveTab('kpis')}>
             Departmental KPIs
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('appraisals')}
-            style={{
-              padding: '6px 14px',
-              fontSize: 12,
-              fontWeight: 600,
-              border: 'none',
-              borderRadius: 5,
-              background: activeTab === 'appraisals' ? '#fff' : 'transparent',
-              color: activeTab === 'appraisals' ? '#0f172a' : '#64748b',
-              cursor: 'pointer',
-              boxShadow: activeTab === 'appraisals' ? '0 1px 2px rgba(0,0,0,0.05)' : 'none',
-            }}
-          >
+          <button type="button" className={`hrms-filter-btn ${activeTab === 'appraisals' ? 'active' : ''}`} onClick={() => setActiveTab('appraisals')}>
             Appraisal Cycles ({visibleAppraisals.length})
           </button>
         </div>
@@ -588,7 +524,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
           {activeTab === 'goals' && (
             <button
               type="button"
-              className="hrms-btn-primary"
+              className="hrms-btn-sm btn-pay"
               onClick={() => setShowGoalModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
             >
@@ -598,7 +534,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
           {activeTab === 'appraisals' && userRole !== 'employee' && (
             <button
               type="button"
-              className="hrms-btn-primary"
+              className="hrms-btn-sm btn-pay"
               onClick={() => setShowAppraisalModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
             >
@@ -613,15 +549,14 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         <DataTable
           data={visibleGoals}
           columns={goalColumns}
-          searchable
           searchPlaceholder="Search performance goals or staff..."
           pageSize={8}
-          loading={loading}
+          isLoading={loading}
           emptyMessage="No active performance goals found."
         />
       )}
 
-      {/* Tab Content: Departmental KPIs */}
+      {/* Tab Content: Departmental KPIs — live data only, no hardcoded numbers */}
       {activeTab === 'kpis' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
           <div className="hrms-card" style={{ padding: 18 }}>
@@ -630,38 +565,18 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                 <HrmsIcon name="bookOpen" size={16} />
               </div>
               <div>
-                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Academic Faculty KPIs</h4>
-                <span style={{ fontSize: 11, color: '#64748b' }}>Teaching & IELTS Score Delivery</span>
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Academic Faculty</h4>
+                <span style={{ fontSize: 11, color: '#64748b' }}>Punctuality this month</span>
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>IELTS Band 7.5+ Qualifier Rate</span>
-                  <strong>85% Target (88% Actual)</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '88%', height: '100%', background: '#16a34a' }} />
-                </div>
-              </div>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>Punctuality & Shift Attendance</span>
-                  <strong>95% Target (94% Actual)</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '94%', height: '100%', background: '#2563eb' }} />
-                </div>
-              </div>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>Student Feedback Rating</span>
-                  <strong>4.5★ Target (4.7★ Actual)</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '94%', height: '100%', background: '#7c3aed' }} />
-                </div>
-              </div>
+              <KpiBar
+                label="On-time check-in rate"
+                value={punctuality}
+                target={95}
+                color={punctuality !== null && punctuality >= 95 ? '#16a34a' : '#2563eb'}
+                note="No attendance recorded this month yet"
+              />
             </div>
           </div>
 
@@ -671,29 +586,19 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                 <HrmsIcon name="users" size={16} />
               </div>
               <div>
-                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Admissions & Counseling</h4>
-                <span style={{ fontSize: 11, color: '#64748b' }}>Walk-in Conversion & Enrollments</span>
+                <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Admissions &amp; Counseling</h4>
+                <span style={{ fontSize: 11, color: '#64748b' }}>Enrollments this month (live from AIMS)</span>
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>Walk-in Conversion Rate</span>
-                  <strong>70% Target (74% Actual)</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '74%', height: '100%', background: '#16a34a' }} />
-                </div>
-              </div>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>Monthly Enrollment Quota</span>
-                  <strong>40 Students (42 Actual)</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '100%', height: '100%', background: '#16a34a' }} />
-                </div>
-              </div>
+              <KpiBar
+                label="Students enrolled"
+                value={kpiData?.enrollments ?? null}
+                target={ENROLLMENT_TARGET}
+                unit=" students"
+                color="#16a34a"
+                note={kpiData ? 'AIMS unavailable' : 'Loading…'}
+              />
             </div>
           </div>
 
@@ -704,28 +609,19 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Campus Operations</h4>
-                <span style={{ fontSize: 11, color: '#64748b' }}>Uptime, Asset Care & Facilities</span>
+                <span style={{ fontSize: 11, color: '#64748b' }}>
+                  {kpiData ? `${kpiData.assetWorking} of ${kpiData.assetTotal} assets in working order` : 'Asset condition'}
+                </span>
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>Classroom Hardware & Wi-Fi Uptime</span>
-                  <strong>99% Target (99.5% Actual)</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '99%', height: '100%', background: '#16a34a' }} />
-                </div>
-              </div>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 2 }}>
-                  <span>Asset Maintenance Audit</span>
-                  <strong>100% Pass</strong>
-                </div>
-                <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-                  <div style={{ width: '100%', height: '100%', background: '#16a34a' }} />
-                </div>
-              </div>
+              <KpiBar
+                label="Assets in working condition"
+                value={kpiData?.assetUptime ?? null}
+                target={95}
+                color={kpiData?.assetUptime >= 95 ? '#16a34a' : '#f59e0b'}
+                note={kpiData ? 'No assets registered yet' : 'Loading…'}
+              />
             </div>
           </div>
         </div>
@@ -736,10 +632,9 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         <DataTable
           data={visibleAppraisals}
           columns={appraisalColumns}
-          searchable
           searchPlaceholder="Search appraisal records, employees, recommendations..."
           pageSize={8}
-          loading={loading}
+          isLoading={loading}
           emptyMessage="No appraisal reviews conducted yet."
         />
       )}
@@ -841,8 +736,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" onClick={() => setShowGoalModal(false)} disabled={isSubmittingGoal} className="hrms-btn-secondary" style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
-                <button type="submit" disabled={isSubmittingGoal} className="hrms-btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingGoal ? 'Saving...' : 'Establish Goal'}</button>
+                <button type="button" onClick={() => setShowGoalModal(false)} disabled={isSubmittingGoal} className="hrms-btn-sm btn-print" style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
+                <button type="submit" disabled={isSubmittingGoal} className="hrms-btn-sm btn-pay" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingGoal ? 'Saving...' : 'Establish Goal'}</button>
               </div>
             </form>
           </div>
@@ -870,8 +765,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" onClick={() => setProgressTarget(null)} className="hrms-btn-secondary" style={{ padding: '6px 12px', fontSize: 12 }}>Cancel</button>
-              <button type="button" onClick={handleUpdateProgress} className="hrms-btn-primary" style={{ padding: '6px 14px', fontSize: 12 }}>Save Progress</button>
+              <button type="button" onClick={() => setProgressTarget(null)} className="hrms-btn-sm btn-print" style={{ padding: '6px 12px', fontSize: 12 }}>Cancel</button>
+              <button type="button" onClick={handleUpdateProgress} className="hrms-btn-sm btn-pay" style={{ padding: '6px 14px', fontSize: 12 }}>Save Progress</button>
             </div>
           </div>
         </div>
@@ -960,8 +855,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button type="button" onClick={() => setShowAppraisalModal(false)} disabled={isSubmittingAppraisal} className="hrms-btn-secondary" style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
-                <button type="submit" disabled={isSubmittingAppraisal} className="hrms-btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingAppraisal ? 'Finalizing...' : 'Finalize Appraisal'}</button>
+                <button type="button" onClick={() => setShowAppraisalModal(false)} disabled={isSubmittingAppraisal} className="hrms-btn-sm btn-print" style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
+                <button type="submit" disabled={isSubmittingAppraisal} className="hrms-btn-sm btn-pay" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingAppraisal ? 'Finalizing...' : 'Finalize Appraisal'}</button>
               </div>
             </form>
           </div>

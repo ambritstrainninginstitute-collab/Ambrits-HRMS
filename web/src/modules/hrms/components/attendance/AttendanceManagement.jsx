@@ -13,7 +13,7 @@ import {
   isSameDay,
   subDays,
 } from 'date-fns';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, query, where, orderBy, doc, updateDoc } from 'firebase/firestore';
 import { ref as dbRef, onValue, off } from 'firebase/database';
 import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
@@ -21,7 +21,7 @@ import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey } from '../..
 import SettingsService from '../../../../services/SettingsService';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
-import { normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson } from '../../services/hrmsAccountUtils';
+import { normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
 import {
   initialShifts,
@@ -31,6 +31,7 @@ import {
 } from '../../mockData';
 import HrmsIcon from '../common/HrmsIcon';
 import EmployeeAttendanceModal from './EmployeeAttendanceModal';
+import EditAttendanceTimeModal from '../../../../components/admin/EditAttendanceTimeModal';
 import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
 import '../../../../screens/admin/AdminDashboard.css';
 import '../../../../screens/admin/RequestsScreen.css';
@@ -161,7 +162,22 @@ export default function AttendanceManagement({
   const [section, setSection] = useState('today');
   const [selectedEmpForModal, setSelectedEmpForModal] = useState(null);
   const [selectedEmpForSchedule, setSelectedEmpForSchedule] = useState(null);
-  const [corrections, setCorrections] = useState(initialCorrections);
+  // Missed-punch / correction requests — live from adminAlerts, written by the
+  // scheduled midnight auto-checkout Cloud Function (type: 'forgot_checkout')
+  // and by employees self-reporting a missed checkout (type: 'missed_checkout_reason').
+  const [corrections, setCorrections] = useState([]);
+  const [editingCorrection, setEditingCorrection] = useState(null);
+
+  useEffect(() => {
+    const q = query(collection(firestore, 'adminAlerts'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(q, (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((r) => r.type === 'forgot_checkout' || r.type === 'missed_checkout_reason');
+      setCorrections(rows);
+    }, (err) => console.warn('[AttendanceManagement] adminAlerts snapshot:', err.message));
+    return () => unsub();
+  }, []);
   const [requestSubTab, setRequestSubTab] = useState('regularizations'); // 'regularizations' | 'leaves'
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
 
@@ -751,7 +767,9 @@ export default function AttendanceManagement({
       });
       if (hasLeave) workStatus = 'on_leave';
 
-      const computedStatus = rec ? (rawStatus === 'late' ? 'late' : (hasLeave ? 'leave' : (isOut ? 'left' : 'present'))) : (hasLeave ? 'leave' : 'absent');
+      // Shared with HR Dashboard & Executive Dashboard so all three always agree.
+      const sharedState = computeAttendanceState(rec, hasLeave);
+      const computedStatus = sharedState === 'on_leave' ? 'leave' : sharedState;
       const inTimeFormatted = (rec?.checkInTime || rec?.checkInTimeMs || rec?.inTimeStr)
         ? formatTime(rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null))
         : '—';
@@ -1035,14 +1053,22 @@ export default function AttendanceManagement({
 
   const [requestFilter, setRequestFilter] = useState('all'); // 'all' | 'pending' | 'approved' | 'rejected'
 
-  const handleCorrection = (id, status) => {
-    setCorrections((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? { ...c, status, decidedBy: 'Ambrits Academic Director', decidedAt: new Date().toISOString() }
-          : c,
-      ),
-    );
+  // Approve = open the edit-time modal (HR sets the real in/out time from CCTV).
+  // Reject = dismiss the alert with no time change.
+  const handleCorrection = async (correction, status) => {
+    if (status === 'Approved') {
+      setEditingCorrection(correction);
+      return;
+    }
+    try {
+      await updateDoc(doc(firestore, 'adminAlerts', correction.id), {
+        read: true,
+        resolvedStatus: 'Rejected',
+        resolvedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      console.warn('[AttendanceManagement] Failed to reject correction:', err.message);
+    }
   };
 
   const handleLeaveAction = (id, status) => {
@@ -2680,11 +2706,11 @@ export default function AttendanceManagement({
             </table>
           </div>
 
-          {/* Corrections Queue (Read-Only) */}
+          {/* Missed Punch & Correction Requests — live from adminAlerts */}
           <div className="hrms-table-container">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid #e2e8f0' }}>
               <h4 style={{ fontSize: '14px', fontWeight: 700, margin: 0, color: '#0F172A' }}>Missed Punch &amp; Correction Requests</h4>
-              <span className="hrms-badge badge-draft">Read-Only Queue</span>
+              <span className="hrms-badge badge-draft">{corrections.filter(c => !c.read).length} pending</span>
             </div>
             <table className="hrms-table">
               <thead>
@@ -2692,75 +2718,97 @@ export default function AttendanceManagement({
                   <th>Employee</th>
                   <th>Date</th>
                   <th>Type</th>
-                  <th>Reason</th>
-                  <th>Requested In / Out</th>
+                  <th>Details</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {corrections.map((c) => (
-                  <tr key={c.id}>
-                    <td>
-                      <strong>{c.name}</strong>
-                      <br />
-                      <small className="org-sub-text">
-                        Submitted {new Date(c.submittedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                      </small>
-                    </td>
-                    <td><span className="hrms-dept-pill">{c.date}</span></td>
-                    <td>{c.type}</td>
-                    <td className="att-reason-cell">{c.detail}</td>
-                    <td>
-                      {fmt12h(c.requestedIn)} → {fmt12h(c.requestedOut)}
-                    </td>
-                    <td>
-                      <span
-                        className={`hrms-badge ${
-                          c.status === 'Approved'
-                            ? 'badge-paid'
-                            : c.status === 'Rejected'
-                              ? 'badge-danger'
-                              : 'badge-draft'
-                        }`}
-                      >
-                        {c.status}
-                      </span>
-                      {c.decidedBy && (
-                        <>
-                          <br />
-                          <small className="org-sub-text">by {c.decidedBy}</small>
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <div className="hrms-btn-group">
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-pay"
-                          disabled={c.status !== 'Pending'}
-                          onClick={() => handleCorrection(c.id, 'Approved')}
-                          title="Approve missed punch correction"
+                {corrections.length === 0 && (
+                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>No missed punches or correction requests.</td></tr>
+                )}
+                {corrections.map((c) => {
+                  const status = c.resolvedStatus || (c.read ? 'Approved' : 'Pending');
+                  const typeLabel = c.type === 'forgot_checkout' ? 'Missed Punch (Auto-Closed)' : 'Missed Checkout — Self Reported';
+                  const submitted = c.createdAt?.toDate ? c.createdAt.toDate() : (c.createdAt ? new Date(c.createdAt) : null);
+                  return (
+                    <tr key={c.id}>
+                      <td>
+                        <strong>{c.employeeName || 'Employee'}</strong>
+                        {submitted && !isNaN(submitted.getTime()) && (
+                          <>
+                            <br />
+                            <small className="org-sub-text">
+                              Submitted {submitted.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                            </small>
+                          </>
+                        )}
+                      </td>
+                      <td><span className="hrms-dept-pill">{c.date}</span></td>
+                      <td>{typeLabel}</td>
+                      <td className="att-reason-cell">{c.message}</td>
+                      <td>
+                        <span
+                          className={`hrms-badge ${
+                            status === 'Approved'
+                              ? 'badge-paid'
+                              : status === 'Rejected'
+                                ? 'badge-danger'
+                                : 'badge-draft'
+                          }`}
                         >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-undo"
-                          disabled={c.status !== 'Pending'}
-                          onClick={() => handleCorrection(c.id, 'Rejected')}
-                          title="Reject missed punch correction"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {status}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="hrms-btn-group">
+                          <button
+                            type="button"
+                            className="hrms-btn-sm btn-pay"
+                            disabled={status !== 'Pending'}
+                            onClick={() => handleCorrection(c, 'Approved')}
+                            title="Review CCTV and set the correct in/out time"
+                          >
+                            Edit &amp; Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="hrms-btn-sm btn-undo"
+                            disabled={status !== 'Pending'}
+                            onClick={() => handleCorrection(c, 'Rejected')}
+                            title="Dismiss — no time change"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
+      )}
+
+      {editingCorrection && (
+        <EditAttendanceTimeModal
+          record={{ id: editingCorrection.userId, checkInTime: null, checkOutTime: null }}
+          dateKey={editingCorrection.date}
+          onClose={() => setEditingCorrection(null)}
+          onSuccess={async () => {
+            try {
+              await updateDoc(doc(firestore, 'adminAlerts', editingCorrection.id), {
+                read: true,
+                resolvedStatus: 'Approved',
+                resolvedAt: new Date().toISOString(),
+              });
+            } catch (err) {
+              console.warn('[AttendanceManagement] Failed to mark correction resolved:', err.message);
+            }
+            setEditingCorrection(null);
+          }}
+        />
       )}
 
       {/* ── Drill-down Breakdown Popup Modal (Exact match to AdminDashboard.jsx) ── */}

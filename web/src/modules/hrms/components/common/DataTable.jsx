@@ -20,6 +20,9 @@ export default function DataTable({
   initialSort = { key: null, direction: 'asc' },
   pageSize = 10,
   actionSlot = null,
+  // Extra row fields to search besides the visible columns — e.g. a field
+  // shown only inside another column's custom render (merchant, employeeId).
+  searchKeys = [],
 }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [sortConfig, setSortConfig] = useState(initialSort);
@@ -29,14 +32,15 @@ export default function DataTable({
   const filteredData = useMemo(() => {
     if (!searchTerm.trim()) return data;
     const term = searchTerm.toLowerCase();
+    const keys = [...columns.map((c) => c.key), ...searchKeys];
     return data.filter((row) =>
-      columns.some((col) => {
-        const val = row[col.key];
+      keys.some((key) => {
+        const val = row[key];
         if (val == null) return false;
         return String(val).toLowerCase().includes(term);
       }),
     );
-  }, [data, searchTerm, columns]);
+  }, [data, searchTerm, columns, searchKeys]);
 
   // 2. Sorted Data
   const sortedData = useMemo(() => {
