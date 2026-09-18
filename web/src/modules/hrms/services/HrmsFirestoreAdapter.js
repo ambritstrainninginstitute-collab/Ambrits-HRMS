@@ -582,14 +582,31 @@ async function addEmployee(employeeData) {
 
 async function updateEmployee(id, patch) {
   assertSafeWriteTarget(C.employees);
-  const docRef = doc(fs, C.employees, id);
-  const payload = {
-    ...patch,
-    updatedAt: serverTimestamp(),
-  };
-  await setDoc(docRef, payload, { merge: true });
-  await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, id, patch);
-  return { success: true, id, patch };
+  if (!id) throw new Error('updateEmployee called without an employee id');
+
+  // Resolve to the canonical doc before writing. setDoc(merge:true) CREATES a
+  // document when the id does not exist, so an UPDATE called with an auth UID
+  // instead of an employeeId silently invents a second, nameless employee —
+  // the ghost-employee bug. Callers legitimately hold either identifier
+  // (the payroll sheet passes empDocId, which can be a UID), so resolve here,
+  // once, rather than trusting every caller to pass the right one.
+  let docRef = doc(fs, C.employees, id);
+  if (!(await getDoc(docRef)).exists()) {
+    const byField = await getDocs(query(
+      collection(fs, C.employees), where('employeeId', '==', id), fsLimit(1)
+    ));
+    const byUid = byField.empty
+      ? await getDocs(query(collection(fs, C.employees), where('uid', '==', id), fsLimit(1)))
+      : byField;
+    if (byUid.empty) {
+      throw new Error(`updateEmployee: no employee matches "${id}" — refusing to create one`);
+    }
+    docRef = byUid.docs[0].ref;
+  }
+
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, docRef.id, patch);
+  return { success: true, id: docRef.id, patch };
 }
 
 async function updatePayrollRecord(id, patch) {
@@ -880,8 +897,16 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 
       const fmtShort = (d) => d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
 
+      // Key the payroll doc by the canonical employeeId, never by emp.id.
+      // emp.id is whichever Firestore doc the merge happened to win with — the
+      // employeeId when hrms_employees supplied the record, but the auth UID
+      // when it came from users. Those produce two different payroll documents
+      // for one person, which is the duplicate-row bug the appraisal path
+      // (updatePayrollRecord(`pay-${payrollDocTarget}`)) already avoids by
+      // keying on employeeId. Both writers must agree or edits silently split.
+      const canonicalId = emp.employeeId || emp.rawEmployeeId || emp.id;
       return {
-        id: `pay-${emp.id}`,
+        id: `pay-${canonicalId}`,
         employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(3, '0')}`,
         rawEmployeeId: emp.rawEmployeeId || emp.employeeId,
         empDocId: emp.id,
