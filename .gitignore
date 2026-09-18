@@ -129,3 +129,10 @@ web/dev-dist/
 **/employeeStorageState.json
 web/e2e/.auth/
 web/.env.test.local
+
+# Emulator / dev server logs
+emulator.log
+devserver.log
+firestore-debug.log
+ui-debug.log
+firebase-debug.log
