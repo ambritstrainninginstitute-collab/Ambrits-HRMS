@@ -612,8 +612,30 @@ async function updateEmployee(id, patch) {
 async function updatePayrollRecord(id, patch) {
   assertSafeWriteTarget(C.payroll);
   const docRef = doc(fs, C.payroll, id);
+  // hrms_payroll starts empty by design, so this setDoc(merge) frequently
+  // CREATES the doc. getPayrollRecords() only finds a saved doc via
+  // where('cycle','==',...) and then matches it to an employee by employeeId,
+  // so a doc created without those two fields is invisible to every
+  // subsequent read: the write succeeds, Firestore keeps the value, and the
+  // UI silently re-synthesizes the row from the employee record instead.
+  //
+  // That cost two separate bugs. Custom-field edits (HRA, allowances, bonus)
+  // reverted on screen ~2s after saving, and the approval chain dead-ended —
+  // a row sent for review vanished from the approval queue entirely, because
+  // synthesis hardcodes status back to 'Pending'.
+  //
+  // Stamping the identifying fields here rather than at each of the six call
+  // sites (sendForApproval, approvePayroll, approveAllPayroll,
+  // markPayrollPaid, advancePayrollStatus, handlePayrollChange) means no
+  // future caller can reintroduce it. Payroll doc ids are canonically
+  // `pay-<employeeId>`, so employeeId is derivable from the id itself.
+  const derivedEmployeeId = typeof id === 'string' && id.startsWith('pay-')
+    ? id.slice(4)
+    : null;
   const payload = {
-    ...patch,
+    ...(derivedEmployeeId ? { employeeId: derivedEmployeeId } : {}),
+    cycle: 'Current Cycle',
+    ...patch,   // an explicit employeeId/cycle from the caller still wins
     updatedAt: serverTimestamp(),
   };
   await setDoc(docRef, payload, { merge: true });
@@ -966,13 +988,18 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         customAdvance: saved?.customAdvance != null ? Number(saved.customAdvance)
           : (emp.customAdvance != null ? Number(emp.customAdvance) : (emp.advanceRecovered != null ? Number(emp.advanceRecovered) : 0)),
         otherDeduction: saved?.otherDeduction != null ? Number(saved.otherDeduction) : 0,
-        // ponytail: status is left hardcoded pending its own reproduction. It
-        // has the same "saved doc never matched by the cycle query" exposure
-        // as the custom* fields above (approvePayroll/sendForApproval write
-        // status via this same updatePayrollRecord path with no cycle field),
-        // but no suite exercises status through this synthesis path yet — fix
-        // when a grey-box test proves it, not on suspicion.
-        status: 'Pending',
+        // A saved status is the approval chain's actual position and must win
+        // over the synthesized default. Hardcoding 'Pending' here dead-ended
+        // the chain: a row sent for review kept status 'In Review' in
+        // Firestore but re-rendered as Pending, so it vanished from the
+        // approval queue and nobody could approve or pay anyone through the
+        // UI. Pinned by greybox/payroll-status.cjs.
+        status: saved?.status || 'Pending',
+        reviewedBy: saved?.reviewedBy ?? null,
+        approvedBy: saved?.approvedBy ?? null,
+        paidDate: saved?.paidDate ?? null,
+        txnId: saved?.txnId ?? null,
+        payMethod: saved?.payMethod ?? null,
         bankAccount: emp.bankAccount || 'HDFC Bank',
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
