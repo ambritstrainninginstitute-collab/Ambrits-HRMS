@@ -20,6 +20,11 @@ const DOC_MAX_SIZE = 10 * 1024 * 1024;
 // LeaveApplyModal speaks 'casual'/'sick'; every other module keys off CL/SL.
 const ESS_LEAVE_TYPE_CODES = { casual: 'CL', sick: 'SL' };
 
+// Only these leave types have a real stored balance bucket on the employee
+// doc. Deliberately not resolveBalanceField() — that maps every unknown type
+// to 'unpaid', which would make EL/AL/ML/PL/COMP all display the LOP figure.
+const LEAVE_TYPE_TO_BALANCE_FIELD = { CL: 'casual', SL: 'sick', EL: 'earned', LOP: 'unpaid' };
+
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -159,6 +164,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
 
   useEffect(() => {
     let active = true;
+    let unsubLeaves = null;
     if (!emp) return;
 
     const endKey = new Date().toISOString().split('T')[0];
@@ -206,11 +212,24 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       }
     }).catch((e) => console.warn('[ESS] Live attendance range fetch error:', e));
 
-    db.getLiveLeaves().then((leaves) => {
-      if (active && leaves && leaves.length > 0) setLiveLeaves(leaves);
-    }).catch((e) => console.warn('[ESS] Live leaves read:', e));
+    // Live subscription, not a one-time read: the employee must see an
+    // approval/rejection land without reloading the page. The old fetch also
+    // guarded on `leaves.length > 0`, so a genuinely empty list could never
+    // clear a stale one.
+    if (typeof db.subscribeToLiveLeaves === 'function') {
+      unsubLeaves = db.subscribeToLiveLeaves((leaves) => {
+        if (active) setLiveLeaves(Array.isArray(leaves) ? leaves : []);
+      });
+    } else {
+      db.getLiveLeaves().then((leaves) => {
+        if (active) setLiveLeaves(Array.isArray(leaves) ? leaves : []);
+      }).catch((e) => console.warn('[ESS] Live leaves read:', e));
+    }
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      if (typeof unsubLeaves === 'function') unsubLeaves();
+    };
   }, [emp]);
 
   const myLeave = useMemo(() => {
@@ -238,30 +257,33 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   // only guarding on `emp` — reading .casual off undefined crashed the page.
   const myBalance = { casual: 0, sick: 0, unpaid: 0, ...(emp?.leaveBalance || {}) };
 
-  // Full leave-balance ledger across all 8 leave types. Legacy small balances
-  // (casual/sick/unpaid) seed the consumed days so this view always agrees
-  // with the "Casual Leave Left" KPI; approved applications deduct on top.
+  // Full leave-balance ledger across all 8 leave types.
+  //
+  // The stored leaveBalance on the employee doc is the single source of truth:
+  // applyLeaveBalanceDelta() in HrmsFirestoreAdapter already deducts it inside
+  // a transaction the moment a request is approved. This view therefore READS
+  // that balance rather than recomputing it — the old version subtracted the
+  // approved days a second time on top of an already-decremented balance, so
+  // the same leave type showed 6 in the KPI tile and 4 in this ledger.
+  //
+  // Types with no stored bucket (EL/AL/ML/PL/COMP all map to 'unpaid' via
+  // resolveBalanceField) have no per-type tracking yet, so they show their
+  // full quota. Pending days are surfaced separately and never deducted,
+  // because an unapproved request has not consumed anything.
   const leaveBalanceRows = useMemo(() => {
-    const legacy = emp?.leaveBalance || {};
-    const quotaOf = (id) => {
-      const t = initialLeaveTypes.find((x) => x.id === id);
-      return t && (t.totalPerYear ?? t.quota) != null ? (t.totalPerYear ?? t.quota) : 0;
+    const balance = { ...(emp?.leaveBalance || {}) };
+    const remainingOf = (id) => {
+      const field = LEAVE_TYPE_TO_BALANCE_FIELD[id];
+      return field && balance[field] != null ? Number(balance[field]) : null;
     };
-    const seedUsed = {
-      CL: Math.max(0, quotaOf('CL') - (legacy?.casual || 0)),
-      SL: Math.max(0, quotaOf('SL') - (legacy?.sick || 0)),
-      LOP: legacy?.unpaid || 0,
-    };
-    const approved = myLeave.filter((l) => l.status === 'Approved');
-    const pending = myLeave.filter((l) => l.status === 'Pending');
+    const pending = myLeave.filter((l) => String(l.status || '').toLowerCase().startsWith('pending'));
     return initialLeaveTypes.map((t) => {
       const totalQuota = t.totalPerYear ?? t.quota;
-      const used =
-        (seedUsed[t.id] || 0) +
-        approved.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
+      const stored = remainingOf(t.id);
+      const remaining = stored != null ? Math.max(0, stored) : totalQuota ?? null;
+      const used = totalQuota != null && remaining != null ? Math.max(0, totalQuota - remaining) : 0;
       const pendingDays =
         pending.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
-      const remaining = totalQuota != null ? Math.max(0, totalQuota - used) : null;
       const pct = totalQuota ? Math.min(100, Math.round((used / totalQuota) * 100)) : 0;
       return { ...t, quota: totalQuota, used, pendingDays, remaining, pct };
     });
@@ -391,7 +413,9 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   // payload uses different names and 'casual'/'sick' instead of CL/SL, which
   // would silently persist days:1 and a leave type nothing else matches.
   const handleApplyLeave = async (form) => {
-    const created = await db.addLeaveRequest({
+    // No optimistic prepend: subscribeToLiveLeaves delivers this same doc a
+    // moment later, and adding it manually rendered the same id twice.
+    await db.addLeaveRequest({
       employeeId: emp.employeeId,
       name: emp.name,
       type: ESS_LEAVE_TYPE_CODES[form.leaveType] || 'CL',
@@ -404,7 +428,6 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       appliedAt: new Date().toISOString().slice(0, 10),
       isSandwich: !!form.isSandwich,
     });
-    setLiveLeaves((prev) => [created, ...prev]);
     toast.success('Leave Applied', 'Your request was sent to your manager for approval.');
   };
 
