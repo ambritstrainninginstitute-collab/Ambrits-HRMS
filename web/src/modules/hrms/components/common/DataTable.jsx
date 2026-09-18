@@ -208,7 +208,7 @@ export default function DataTable({
               </tr>
             ) : (
               paginatedData.map((row, idx) => (
-                <tr key={row.id || row.key || idx}>
+                <tr key={row.id || row.key || idx} data-testid={row.id ? `row-${row.id}` : undefined}>
                   {columns.map((col) => (
                     <td key={col.key} style={{ textAlign: col.align || 'left' }}>
                       {typeof col.render === 'function'

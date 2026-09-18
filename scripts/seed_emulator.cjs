@@ -168,7 +168,7 @@ function buildRecord(staff, date, kind) {
 // that assumes a clean baseline after reseed() is only correct on a
 // freshly-started emulator. Clear them explicitly so reseed() means what its
 // name says. Add a collection here whenever a new suite starts writing to one.
-const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents'];
+const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses'];
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
   if (snap.empty) return;
