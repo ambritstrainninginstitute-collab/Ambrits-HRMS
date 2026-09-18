@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => {
       transformIndexHtml(html) {
         return html.replace(
           /(connect-src[^;]*)/,
-          '$1 http://localhost:8080 http://127.0.0.1:8080 http://localhost:9099 http://127.0.0.1:9099 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:9000 http://127.0.0.1:9000 ws://localhost:9000 ws://127.0.0.1:9000'
+          '$1 http://localhost:8080 http://127.0.0.1:8080 http://localhost:9099 http://127.0.0.1:9099 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:9000 http://127.0.0.1:9000 ws://localhost:9000 ws://127.0.0.1:9000 http://localhost:9199 http://127.0.0.1:9199'
         );
       },
     },

@@ -34,7 +34,7 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { getDatabase, connectDatabaseEmulator } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 import { getFunctions } from 'firebase/functions';
-import { getStorage } from 'firebase/storage';
+import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 function requiredEnv(name) { const v = import.meta.env[name]; if (!v) { throw new Error(`Missing environment variable ${name}`); } return v; }
@@ -109,6 +109,13 @@ if (USE_EMULATOR) {
   // ChatService) would otherwise keep talking to the client's real RTDB even
   // with Firestore emulated.
   connectDatabaseEmulator(database, '127.0.0.1', 9000);
+  // Storage ALWAYS points at the emulator port in emulator mode, even when the
+  // emulator itself is not running. Without this, an upload falls through to
+  // the client's real Storage bucket — a grey-box run caught exactly that.
+  // Connection then fails locally, which is the honest outcome anyway: Storage
+  // is not enabled on the live project, so uploads must fail loudly rather
+  // than half-succeed.
+  connectStorageEmulator(storage, '127.0.0.1', 9199);
   console.info('[firebase] EMULATOR MODE — Firestore :8080, Auth :9099, RTDB :9000. Production data is not reachable.');
 }
 
