@@ -31,7 +31,7 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, browserLocalPersistence, connectAuthEmulator } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
-import { getDatabase } from 'firebase/database';
+import { getDatabase, connectDatabaseEmulator } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
 import { getFunctions } from 'firebase/functions';
 import { getStorage } from 'firebase/storage';
@@ -105,7 +105,11 @@ if (USE_EMULATOR) {
   // connectFirestoreEmulator() as well would re-configure a live instance and
   // throw. Auth has no such initialize-time option, so it connects here.
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  console.info('[firebase] EMULATOR MODE — Firestore :8080, Auth :9099. Production data is not reachable.');
+  // Realtime Database too — live presence/chat (AttendanceManagement,
+  // ChatService) would otherwise keep talking to the client's real RTDB even
+  // with Firestore emulated.
+  connectDatabaseEmulator(database, '127.0.0.1', 9000);
+  console.info('[firebase] EMULATOR MODE — Firestore :8080, Auth :9099, RTDB :9000. Production data is not reachable.');
 }
 
 // Messaging is not supported in all browsers (e.g. Safari < 16.4, Firefox)

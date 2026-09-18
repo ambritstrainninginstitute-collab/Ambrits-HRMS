@@ -26,6 +26,20 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [
     react(),
+    // Emulator mode only: the page's CSP allows connect-src to Google domains
+    // and 'self', but the emulator is a different origin (localhost:8080 vs the
+    // dev server's port), so every Firestore request was blocked by the browser
+    // before it left the page — surfacing misleadingly as "Could not reach
+    // Cloud Firestore backend". Production's CSP is untouched.
+    mode === 'emulator' && {
+      name: 'csp-allow-local-emulator',
+      transformIndexHtml(html) {
+        return html.replace(
+          /(connect-src[^;]*)/,
+          '$1 http://localhost:8080 http://127.0.0.1:8080 http://localhost:9099 http://127.0.0.1:9099 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:9000 http://127.0.0.1:9000 ws://localhost:9000 ws://127.0.0.1:9000'
+        );
+      },
+    },
     /* istanbul({
       include: 'src/*',
       exclude: ['node_modules', 'e2e/', 'dist/'],
@@ -82,7 +96,7 @@ export default defineConfig(({ mode }) => {
         enabled: mode !== 'emulator',
       },
     }),
-  ],
+  ].filter(Boolean),
   server: {
     port: 3000,
   },

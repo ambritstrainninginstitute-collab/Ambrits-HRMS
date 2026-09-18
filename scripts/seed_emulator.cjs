@@ -102,6 +102,21 @@ const EDGE_CASES = {
   6: 'realOvertime',
 };
 
+/**
+ * Today is seeded per-employee rather than uniformly, so the live dashboard
+ * has a genuinely mixed population to count: someone still working, someone
+ * who left, someone within grace (device says late, app must say present) and
+ * someone properly late. A uniform today would make the present/late/left
+ * counters agree by accident.
+ */
+const TODAY_BY_EMPLOYEE = {
+  'AMB-001': 'withinGrace',    // Habiba — 10-min grace, device says late, app must say PRESENT
+  'AMB-01': 'stillWorking',    // AL Hannan — checked in, no checkout yet
+  'AMB-003': 'justPastGrace',  // Safa — genuinely late
+  'AMB-004': 'leftEarly',      // SYID — already checked out
+  'AMB-005': 'onTime',         // Sabita — clean on-time day
+};
+
 function buildRecord(staff, date, kind) {
   const { startHour, startMinute, endHour, endMinute, lateGraceMinutes } = staff.shift;
   let inH = startHour, inM = startMinute, outH = endHour, outM = endMinute;
@@ -114,6 +129,9 @@ function buildRecord(staff, date, kind) {
     case 'forgotCheckout': checkOut = false; break;
     case 'normalDay':     outM = endMinute - 4; break;   // a few minutes short of a full shift
     case 'realOvertime':  outH = endHour + 2; break;     // two genuine extra hours
+    case 'stillWorking':  checkOut = false; break;       // mid-shift right now
+    case 'leftEarly':     outH = endHour - 1; break;
+    case 'onTime':        break;                         // exactly on schedule
     default: break;
   }
   while (inM >= 60) { inM -= 60; inH += 1; }
@@ -134,6 +152,9 @@ function buildRecord(staff, date, kind) {
     inTimeStr: hhmm(inH, inM),
     outTimeStr: checkOut ? hhmm(outH, outM) : null,
     status: isAfterStart ? 'late' : 'present',
+    // No checkout means still 'working' — that is exactly what the device
+    // leaves behind both for someone mid-shift and for someone who forgot to
+    // punch out. The midnight auto-checkout job is what distinguishes them.
     workStatus: checkOut ? 'completed' : 'working',
     source: 'hikvision',
     _fixture: kind,
@@ -190,13 +211,18 @@ async function main() {
   const today = new Date();
   let recordCount = 0;
   batch = db.batch();
-  for (let back = 1; back <= 30; back++) {
+  // back = 0 is today. Seeding it matters: every "Today's Attendance" screen,
+  // the live KPI counts and the present/late/left breakdown all read today's
+  // date, and an empty today makes those look broken rather than tested.
+  for (let back = 0; back <= 30; back++) {
     const d = new Date(today);
     d.setDate(d.getDate() - back);
     if (d.getDay() === 0) continue; // Sunday off for everyone
     const dateKey = iso(d);
-    const kind = EDGE_CASES[back] || 'normalDay';
     for (const s of STAFF) {
+      const kind = back === 0
+        ? (TODAY_BY_EMPLOYEE[s.employeeId] || 'onTime')
+        : (EDGE_CASES[back] || 'normalDay');
       const rec = buildRecord(s, dateKey, kind);
       batch.set(db.collection('attendance').doc(dateKey).collection('records').doc(`${s.employeeId}_${dateKey}`), rec);
       recordCount++;
