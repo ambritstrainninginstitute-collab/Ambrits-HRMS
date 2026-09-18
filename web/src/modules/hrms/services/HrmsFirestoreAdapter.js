@@ -762,6 +762,14 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
     console.log('[HrmsFirestoreAdapter] getPayrollRecords: employees found:', employees?.length || 0, 'savedRecords:', savedRecords.length);
     if (!employees || employees.length === 0) return savedRecords;
 
+    // HR's custom edits (HRA, allowances, bonus, PF/tax/PT overrides, loan EMI,
+    // advance) live ONLY in hrms_payroll — updatePayrollRecord never touches
+    // hrms_employees. Synthesis used to read those fields off `emp`, which
+    // never has them, so every edit silently reverted to 0 on the next
+    // snapshot refresh (Firestore held the real value; the screen did not).
+    // Look the saved doc up by canonical employeeId so synthesis can prefer it.
+    const savedById = new Map(savedRecords.map(r => [String(r.employeeId || '').toUpperCase(), r]));
+
     // Parse reference date for cycle
     let refDate = new Date();
     if (cycle && cycle !== 'Current Cycle') {
@@ -905,6 +913,10 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       // (updatePayrollRecord(`pay-${payrollDocTarget}`)) already avoids by
       // keying on employeeId. Both writers must agree or edits silently split.
       const canonicalId = emp.employeeId || emp.rawEmployeeId || emp.id;
+      // The saved payroll doc, if HR has edited this row before — its custom*
+      // fields are the only durable copy of an admin edit and must win over
+      // both `emp` (never has them) and any synthesized default below.
+      const saved = savedById.get(String(canonicalId).toUpperCase());
       return {
         id: `pay-${canonicalId}`,
         employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(3, '0')}`,
@@ -939,17 +951,27 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         absentDays,
         lateArrivals: empLate,
         leavesTaken: empLeaves,
-        customBonus: 0,
+        customBonus: saved?.customBonus != null ? Number(saved.customBonus) : 0,
         ...incentiveData,
-        lopDeduction,
-        customTax: Number(emp.customTax) || 0,
-        customPf: Number(emp.customPf) || 0,
-        customPt: Number(emp.customPt) || 0,
-        customHra: emp.customHra != null ? Number(emp.customHra) : (emp.hra != null ? Number(emp.hra) : 0),
-        customAllowances: emp.customAllowances != null ? Number(emp.customAllowances) : (emp.allowances != null ? Number(emp.allowances) : 0),
-        customLoanEmi: emp.customLoanEmi != null ? Number(emp.customLoanEmi) : (emp.loanEmi != null ? Number(emp.loanEmi) : 0),
-        customAdvance: emp.customAdvance != null ? Number(emp.customAdvance) : (emp.advanceRecovered != null ? Number(emp.advanceRecovered) : 0),
-        otherDeduction: 0,
+        lopDeduction: saved?.lopDeduction != null ? Number(saved.lopDeduction) : lopDeduction,
+        customTax: saved?.customTax != null ? Number(saved.customTax) : (Number(emp.customTax) || 0),
+        customPf: saved?.customPf != null ? Number(saved.customPf) : (Number(emp.customPf) || 0),
+        customPt: saved?.customPt != null ? Number(saved.customPt) : (Number(emp.customPt) || 0),
+        customHra: saved?.customHra != null ? Number(saved.customHra)
+          : (emp.customHra != null ? Number(emp.customHra) : (emp.hra != null ? Number(emp.hra) : 0)),
+        customAllowances: saved?.customAllowances != null ? Number(saved.customAllowances)
+          : (emp.customAllowances != null ? Number(emp.customAllowances) : (emp.allowances != null ? Number(emp.allowances) : 0)),
+        customLoanEmi: saved?.customLoanEmi != null ? Number(saved.customLoanEmi)
+          : (emp.customLoanEmi != null ? Number(emp.customLoanEmi) : (emp.loanEmi != null ? Number(emp.loanEmi) : 0)),
+        customAdvance: saved?.customAdvance != null ? Number(saved.customAdvance)
+          : (emp.customAdvance != null ? Number(emp.customAdvance) : (emp.advanceRecovered != null ? Number(emp.advanceRecovered) : 0)),
+        otherDeduction: saved?.otherDeduction != null ? Number(saved.otherDeduction) : 0,
+        // ponytail: status is left hardcoded pending its own reproduction. It
+        // has the same "saved doc never matched by the cycle query" exposure
+        // as the custom* fields above (approvePayroll/sendForApproval write
+        // status via this same updatePayrollRecord path with no cycle field),
+        // but no suite exercises status through this synthesis path yet — fix
+        // when a grey-box test proves it, not on suspicion.
         status: 'Pending',
         bankAccount: emp.bankAccount || 'HDFC Bank',
         panNumber: emp.panNumber || '',

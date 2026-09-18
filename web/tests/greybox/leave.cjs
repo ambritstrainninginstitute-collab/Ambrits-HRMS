@@ -69,15 +69,23 @@ const leavesFor = async (empId) =>
   // ── 4. APPROVE — two tiers, then the balance must fall ─────────────────
   // Approval is deliberately two-stage: Manager (Tier 1) hands off to
   // Director (Final). Only the second stage marks it approved, and only that
-  // crossing should touch the balance. Re-query the button after each click —
-  // the row re-renders and a held handle goes stale.
+  // crossing should touch the balance.
+  //
+  // With 4 requests pending at once, a bare `button:has-text(...)` selector
+  // hits whichever row renders first — not necessarily the same employee
+  // across both clicks, and not necessarily AMB-001. That produced a flaky
+  // false failure here before (see context_2026-09-15.md §10B): the app was
+  // never broken, the test was asserting against a row it didn't control.
+  // Scope every click to Habiba's row specifically, by the name text Playwright
+  // can see, so the whole approval is tracked against one known request.
   const before001 = await balanceOf('AMB-001');
+  const habibaRow = (page) => page.locator(`[data-testid="leave-request-${created['AMB-001']}"]`);
   let sawTier1 = false, sawFinal = false;
   for (const label of ['Approve (Tier 1)', 'Approve (Final)']) {
-    const btn = await page.$(`button:has-text("${label}")`);
-    if (btn) {
+    const btn = habibaRow(page).locator(`button:has-text("${label}")`);
+    if (await btn.count()) {
       if (label.includes('Tier 1')) sawTier1 = true; else sawFinal = true;
-      await btn.click();
+      await btn.first().click();
       await page.waitForTimeout(7000);
     }
     await H.go(page, '/hrms/leave', 7000);
@@ -85,18 +93,17 @@ const leavesFor = async (empId) =>
   H.check('manager tier-1 approval is offered', sawTier1);
   H.check('a second, final approval stage is required', sawFinal);
 
-  const approvedRows = (await H.readAll('leaveRequests'))
-    .filter(l => String(l.status).toLowerCase() === 'approved');
-  H.check('completing both tiers marks the request approved',
-    approvedRows.length >= 1, `${approvedRows.length} approved`);
+  const habibaRequest = (await leavesFor('AMB-001'))
+    .find(l => String(l.status).toLowerCase() === 'approved');
+  H.check('completing both tiers marks the request approved', !!habibaRequest,
+    JSON.stringify((await leavesFor('AMB-001')).map(l => l.status)));
 
-  if (approvedRows.length) {
-    const a = approvedRows[0];
-    const bal = await balanceOf(a.employeeId);
-    const expected = 6 - Number(a.days || a.totalDays || 0);
+  if (habibaRequest) {
+    const bal = await balanceOf('AMB-001');
+    const expected = Number(before001.casual) - Number(habibaRequest.days || habibaRequest.totalDays || 0);
     H.check('an approved leave deducts exactly the days taken',
       Number(bal.casual) === expected,
-      `${a.employeeId}: casual=${bal.casual}, expected ${expected}`);
+      `AMB-001: casual=${bal.casual}, expected ${expected}`);
   }
 
   // ── 5. REJECT — balance must NOT move ──────────────────────────────────

@@ -161,8 +161,26 @@ function buildRecord(staff, date, kind) {
   };
 }
 
+// These collections start empty by design and nothing else in this script
+// writes to them — the app (or a grey-box suite) creates docs in them only
+// as a side effect of user actions. A prior run, or a debugging session
+// against the same long-lived emulator, can leave docs behind, so a suite
+// that assumes a clean baseline after reseed() is only correct on a
+// freshly-started emulator. Clear them explicitly so reseed() means what its
+// name says. Add a collection here whenever a new suite starts writing to one.
+const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents'];
+async function clearCollection(name) {
+  const snap = await db.collection(name).get();
+  if (snap.empty) return;
+  const batch = db.batch();
+  snap.docs.forEach(d => batch.delete(d.ref));
+  await batch.commit();
+}
+
 async function main() {
   console.log('Seeding emulator…');
+
+  await Promise.all(TEST_WRITTEN_COLLECTIONS.map(clearCollection));
 
   // ── Auth users ─────────────────────────────────────────────────────────
   const people = [OWNER, ...STAFF];

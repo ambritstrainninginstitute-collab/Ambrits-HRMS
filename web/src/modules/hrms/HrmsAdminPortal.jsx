@@ -931,7 +931,18 @@ export default function HrmsPortal() {
         ) {
           const prevPay = [...payroll];
           if (typeof db.updatePayrollRecord === 'function') {
-            db.updatePayrollRecord(row.id, { [field]: numVal }).catch((err) => {
+            // getPayrollRecords() only finds a saved doc if it carries employeeId
+            // (matched against synthesis) and cycle (matched by its query). A
+            // patch with just { [field]: numVal } wrote neither on first save —
+            // the edit landed in Firestore correctly but was invisible to every
+            // future read, so the next snapshot refresh re-synthesized the row
+            // from the employee record (which never has these fields) and the
+            // screen silently reverted the value back to 0/default within ~2s.
+            db.updatePayrollRecord(row.id, {
+              [field]: numVal,
+              employeeId: row.employeeId,
+              cycle: row.cycle || 'Current Cycle',
+            }).catch((err) => {
               setPayroll(prevPay);
               toast.error('Update Failed', err?.message || `Failed to update ${field}`);
             });

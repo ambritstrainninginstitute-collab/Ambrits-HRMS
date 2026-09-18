@@ -768,6 +768,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               return (
                 <div
                   key={r.id}
+                  data-testid={`leave-request-${r.id}`}
                   style={{
                     background: '#f8fafc',
                     borderRadius: 10,

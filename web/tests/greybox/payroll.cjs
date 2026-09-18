@@ -11,12 +11,15 @@ const H = require('./harness.cjs');
 const SALARY_SEL = 'input.salary-input';
 const BONUS_SEL = 'input.bonus-input';
 
-const firstRowInput = async (page, sel) => (await page.$$(sel))[0];
+// A locator, not a cached ElementHandle: it re-resolves the selector on every
+// action, so a React re-render (new DOM node after a save) can't leave it
+// pointing at a detached element — the flaky failure mode a cached handle hit.
+const firstRowInput = (page, sel) => page.locator(sel).first();
 
 // React ignores Playwright's fill() for controlled inputs, so the row never
 // goes dirty and the inline Save button never appears. Type like a person.
-async function typeInto(page, el, value) {
-  await el.click();
+async function typeInto(page, loc, value) {
+  await loc.click();
   await page.keyboard.press('Control+A');
   await page.keyboard.type(String(value), { delay: 30 });
   await page.waitForTimeout(500);
@@ -89,14 +92,16 @@ const clickSave = async (page) => {
     return false;
   };
 
-  const bonus = await firstRowInput(page, BONUS_SEL);
-  await typeInto(page, bonus, 5000);
+  // The bonus input is controlled by customHra state, so it re-renders (new
+  // DOM node) on every successful write. Caching a handle across an await
+  // risks clicking a detached element — a silent no-op, not an app bug. Query
+  // fresh immediately before each interaction instead.
+  await typeInto(page, await firstRowInput(page, BONUS_SEL), 5000);
   await page.keyboard.press('Tab');
   H.check('allowance edit persists to hrms_payroll', await pollField('customHra', 5000),
     JSON.stringify(await payrollForHannan()).slice(0, 160));
 
-  const bonus2 = await firstRowInput(page, BONUS_SEL);
-  await typeInto(page, bonus2, 0);
+  await typeInto(page, await firstRowInput(page, BONUS_SEL), 0);
   await page.keyboard.press('Tab');
   H.check('clearing an allowance to zero persists (not treated as "unset")',
     await pollField('customHra', 0), JSON.stringify(await payrollForHannan()).slice(0, 160));
