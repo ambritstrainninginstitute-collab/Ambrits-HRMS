@@ -11,6 +11,7 @@ first to resume. Newest entries at the bottom of each section.
 |---|---|
 | Firestore emulator | ✅ `:8080` |
 | Auth emulator | ✅ `:9099` |
+| Realtime DB emulator | ✅ `:9000` |
 | Emulator UI | ✅ http://127.0.0.1:4000 |
 | Dev server (emulator mode) | ✅ `:3001` — `npm run dev:emulator` |
 | Dev server (production data) | your own, `:3000` — untouched |
@@ -19,10 +20,12 @@ first to resume. Newest entries at the bottom of each section.
 
 ### Commands
 ```
-npm run emulator          # start Firestore + Auth (repo root)
-npm run emulator:seed     # seed fixtures (repo root)
-cd web && npm run dev:emulator   # app on :3001, emulator-backed
+# repo root — start all three emulators
+npx firebase emulators:start --only firestore,auth,database --project ambrits-attendance
+npm run emulator:seed            # seed fixtures
+cd web && npm run dev:emulator   # app on :3000/:3001, emulator-backed
 ```
+Emulator UI (inspect data live): http://127.0.0.1:4000
 
 ### Emulator logins (fake, local only)
 - `admin@ambrits.test` / `TestAdmin123!` — admin
@@ -59,7 +62,31 @@ whole point of the fixture.
 - Gitignored + untracked 4 files holding live Firebase session tokens.
 - `seed_hrms_firestore.cjs` now refuses to run without emulator or `--production`.
 
-### Phase 1 — Emulator isolation ✅
+### Phase 1 — Emulator isolation ✅ (verified end to end)
+
+**Two non-obvious blockers, both found by measuring rather than guessing:**
+
+1. **CSP blocked the emulator.** `index.html` ships a Content-Security-Policy
+   whose `connect-src` allows Google domains and `'self'`. The emulator is a
+   *different origin* (`localhost:8080` vs the dev server port), so the browser
+   refused every Firestore request before it left the page — surfacing as
+   "Could not reach Cloud Firestore backend", which reads like the emulator is
+   down. A Vite plugin widens `connect-src` in emulator mode only; the
+   production build's CSP is verified to contain no localhost entry.
+2. **Realtime Database was never emulated.** `ChatService` and
+   `AttendanceManagement` kept talking to the client's real RTDB. Now on `:9000`.
+
+**Isolation is now verified per-request, not per-host.** The only live calls
+are to `ambrits-training-hub` (AIMS — read-only by construction, must stay
+live to test incentives). **Zero** requests reach the client's own
+`ambrits-attendance` project from any HRMS screen.
+
+Browser-confirmed on `/hrms/attendance`: `5/5 checked in · Active 1 · Left 4 ·
+Late 0`. That Late 0 is the point — Safa is past her grace window but has
+checked out and checkout wins, while Habiba's 08:07 punch is stamped `late` by
+the device and correctly reads as present against her 10-minute grace.
+
+
 - `firebase.json`: added Auth `:9099`, UI `:4000`, `singleProjectMode`.
 - `web/src/config/firebase.js`: `VITE_USE_EMULATOR` switch at the single choke
   point every adapter imports from. AIMS untouched (own named app `aimsApp`).
@@ -73,11 +100,29 @@ correct edge-case attendance. Firestore rules ARE enforced in the emulator
 (unauthenticated reads correctly denied at `firestore.rules:215`).
 Browser traffic to live Firestore: **NONE**.
 
-### Open — app login against emulator
-App UI login does not complete on `:3001` (bounces back to the login screen),
-while the same credentials authenticate fine via the SDK directly. Suspect
-`AuthContext` profile-lookup path. Not a blocker for the SDK/greybox layer.
-Next action: trace `AuthContext.jsx` against the emulator.
+### Phase 2 — White box, payroll first ✅
+53 new cases against the four modules that had **zero** coverage.
+
+**Statutory payroll** (28) — EPF ₹15,000 ceiling → ₹1,800 cap · ESI
+0.75%/3.25% at the ₹21,000 threshold · Telangana PT slabs · New-Regime TDS.
+Two subtle rules pinned explicitly: **ESI Act s.2(22)** (overtime excluded when
+testing the ceiling, included in the contribution once eligible) and **§87A
+marginal relief** (4% cess applies *after* relief — verified against current
+guidance, not assumed).
+
+> Six failed on first run. **All six were my wrong assertions, not defects** —
+> the breakdown returns `professionalTax` not `pt`, and a rounded monthly TDS
+> figure ×12 needs a tolerance. The calculator was correct throughout,
+> including both subtle rules. Good signal on this module's quality.
+
+**Approval engine + leave days** (25) — self-approval blocking under both
+`employeeId` and legacy `empId` spellings · admin master-bypass asserted as
+deliberate (a single-director institute would otherwise deadlock) ·
+terminal-state immutability · transitions never mutate the caller's record
+(the UI rolls back optimistic updates from that copy) · sandwich rule
+(Fri+Mon = 4 days, lone Friday = 1, wider gap = two separate leaves).
+
+**Suite: 129 passing / 14 files** (was 76 / 12).
 
 ---
 
@@ -91,10 +136,32 @@ _(none yet this phase — Phase 2 onward)_
 - `web/src/modules/hrms/services/__tests__/leaveBalance.test.js`
 - Suite total at Phase 1 close: **76 passing / 12 files**
 
+## Next up (Phase 3 — grey box)
+The missing layer, and where this app's entire bug history lives: every bug so
+far has been "button works, screen updates, **nothing saved**". Playwright
+against localhost+emulator, each spec asserting the **Firestore document**
+after the UI action, not just the pixels.
+
+Order by blast radius: attendance → payroll → leave → balance → LOP →
+approval → payslip → payment → expenses → documents → helpdesk.
+
+Reuse `web/e2e/authHelper.js` (parameterised, handles cache invalidation —
+better than the active `tests/helpers/auth.js`) and wire up
+`tests/helpers/global-setup.js`, which already writes storage states that
+nothing currently consumes.
+
 ## Known gaps (not yet addressed)
-- `StatutoryPayrollCalculator.js`, `HrmsEngine.js`, `ApprovalWorkflowEngine.js`,
-  `hrmsAccountUtils.js` — **zero** unit coverage. Phase 2 target, payroll first.
+- `hrmsAccountUtils.js` — `computeAttendanceState` still has no direct unit
+  test (covered indirectly by `attendance-rules.test.js`).
 - No test at any layer asserts a Firestore document after a UI action. Phase 3.
+- Phase 4 not started: concurrency (two HR approving at once — does
+  `applyLeaveBalanceDelta`'s `runTransaction` actually hold?), rapid
+  double-click idempotency, mid-write interruption, Firestore rules tests via
+  the already-installed `@firebase/rules-unit-testing`, and Strix for the
+  security surface (Docker + image ready, LLM keys set).
 - CI runs only on `main`/`master`, so branch work is untested. Phase 5.
+- 20 legacy Playwright specs in `web/tests/` still assert pixels only and were
+  written against production; they now default to localhost but need rewriting.
 - Production still holds E2E leave rows from earlier verification (reason
   contains "E2E automated check"). Cleanup offered, not yet approved.
+- Leaked production password remains in git history — rotating it is your call.
