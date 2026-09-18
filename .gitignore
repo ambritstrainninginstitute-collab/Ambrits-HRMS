@@ -122,3 +122,10 @@ web/coverage/
 web/dist/
 
 web/dev-dist/
+
+# Test auth artifacts — contain live Firebase session tokens, never commit
+**/storageState*.json
+**/adminStorageState.json
+**/employeeStorageState.json
+web/e2e/.auth/
+web/.env.test.local

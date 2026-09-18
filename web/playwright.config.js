@@ -13,7 +13,14 @@ export default defineConfig({
   expect: { timeout: 10_000 },
 
   use: {
-    baseURL: 'https://ambrits-attendance.web.app',
+    // Localhost by default, backed by the Firestore/Auth emulator. Hitting the
+    // client's live deployment requires an explicit PW_TARGET=prod — these
+    // specs submit real leave requests and punches, so the default must never
+    // be production.
+    baseURL:
+      process.env.PW_TARGET === 'prod'
+        ? 'https://ambrits-attendance.web.app'
+        : process.env.TEST_BASE_URL || 'http://localhost:3000',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',

@@ -1,0 +1,231 @@
+#!/usr/bin/env node
+/**
+ * Seeds the LOCAL Firebase emulator with a realistic Ambrits dataset.
+ *
+ * Deliberately mirrors the five real staff from SettingsService.DEFAULT_STAFF_SCHEDULES
+ * — including Habiba's 10-minute grace, which differs from everyone else's 15.
+ * A fixture that flattens that to a single global value would certify the exact
+ * bug a tester once reported and we nearly "fixed" wrongly.
+ *
+ * Attendance is synthesised with deliberate edge cases baked in (see EDGE_CASES),
+ * so grace, overtime and checkout logic all have something real to bite on.
+ *
+ * Safe by construction: refuses to run unless FIRESTORE_EMULATOR_HOST is set,
+ * so it can never reach the client's live project.
+ *
+ *   npm run emulator:seed
+ */
+
+// `--emulator` opts in to the local default rather than requiring the caller to
+// export a var (Windows shells differ). Either route is fine; what matters is
+// that the host is ALWAYS a localhost emulator and never a real project.
+if (!process.env.FIRESTORE_EMULATOR_HOST && process.argv.includes('--emulator')) {
+  process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080';
+}
+const host = process.env.FIRESTORE_EMULATOR_HOST || '';
+if (!/^(127\.0\.0\.1|localhost|\[::1\]):\d+$/.test(host)) {
+  console.error(
+    `\nRefusing to run: FIRESTORE_EMULATOR_HOST is "${host || '(unset)'}".\n` +
+    'This script only ever seeds a LOCAL emulator, never a real project.\n' +
+    '  npm run emulator:seed\n'
+  );
+  process.exit(1);
+}
+process.env.FIREBASE_AUTH_EMULATOR_HOST ||= '127.0.0.1:9099';
+
+// firebase-admin v14 uses modular subpath imports (same pattern as the other
+// scripts in this folder). No credentials are needed or used — the emulator
+// accepts any caller, which is precisely why it cannot reach a real project.
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const { getAuth } = require('firebase-admin/auth');
+
+const app = initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'ambrits-attendance' });
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+// ── Staff ────────────────────────────────────────────────────────────────
+// hikvisionId is the join key between the biometric device and the app.
+const STAFF = [
+  {
+    hik: '3', employeeId: 'AMB-01', name: 'AL Hannan', email: 'alhannan@ambrits.test',
+    department: 'Counseling', designation: 'Counselor', baseSalary: 20000, role: 'manager',
+    shift: { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, lateGraceMinutes: 15, minWorkHours: 8, salaryDay: 19 },
+  },
+  {
+    hik: '2', employeeId: 'AMB-001', name: 'Habiba', email: 'habiba@ambrits.test',
+    department: 'Counseling', designation: 'Counselor', baseSalary: 18000, role: 'employee',
+    // 10 minutes, NOT 15. The whole point of this fixture.
+    shift: { startHour: 8, startMinute: 0, endHour: 17, endMinute: 0, lateGraceMinutes: 10, minWorkHours: 8, salaryDay: 10 },
+  },
+  {
+    hik: '4', employeeId: 'AMB-003', name: 'Safa Mahveen', email: 'safa@ambrits.test',
+    department: 'Trainer', designation: 'Trainer', baseSalary: 25000, role: 'employee',
+    shift: { startHour: 8, startMinute: 30, endHour: 18, endMinute: 30, lateGraceMinutes: 15, minWorkHours: 8, salaryDay: 10 },
+  },
+  {
+    hik: '5', employeeId: 'AMB-004', name: 'SYID', email: 'syid@ambrits.test',
+    department: 'Overseas', designation: 'Overseas Specialist', baseSalary: 30000, role: 'employee',
+    shift: { startHour: 7, startMinute: 0, endHour: 17, endMinute: 30, lateGraceMinutes: 15, minWorkHours: 8, salaryDay: 15 },
+  },
+  {
+    hik: '6', employeeId: 'AMB-005', name: 'Sabita', email: 'sabita@ambrits.test',
+    department: 'Housekeeping', designation: 'Maid', baseSalary: 9000, role: 'employee',
+    shift: { startHour: 11, startMinute: 0, endHour: 18, endMinute: 0, lateGraceMinutes: 15, minWorkHours: 6, salaryDay: 10 },
+  },
+];
+
+const OWNER = { employeeId: 'AMB-000', name: 'Rasshad Ahmed', email: 'admin@ambrits.test', role: 'admin', department: 'Administration', designation: 'Director' };
+
+const DEFAULT_LEAVE_BALANCE = { casual: 6, sick: 6, earned: 0, unpaid: 0 };
+
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (h, m) => `${pad(h)}:${pad(m)}`;
+const iso = (d) => d.toISOString().slice(0, 10);
+
+/**
+ * Edge cases, keyed by how many days back from today.
+ * Each one exists to make a specific rule falsifiable:
+ *   withinGrace   — 7 min late on a 10-min grace: must read as PRESENT (Habiba)
+ *   atGraceLimit  — exactly on the limit: must read as PRESENT
+ *   justPastGrace — 1 min past: must read as LATE
+ *   forgotCheckout— no checkout: midnight auto-checkout + HR alert path
+ *   normalDay     — 8h56m on a 9h shift: must read as ZERO overtime
+ *   realOvertime  — genuinely long day: must read as real overtime
+ */
+const EDGE_CASES = {
+  1: 'withinGrace',
+  2: 'atGraceLimit',
+  3: 'justPastGrace',
+  4: 'forgotCheckout',
+  5: 'normalDay',
+  6: 'realOvertime',
+};
+
+function buildRecord(staff, date, kind) {
+  const { startHour, startMinute, endHour, endMinute, lateGraceMinutes } = staff.shift;
+  let inH = startHour, inM = startMinute, outH = endHour, outM = endMinute;
+  let checkOut = true;
+
+  switch (kind) {
+    case 'withinGrace':   inM = startMinute + Math.max(1, lateGraceMinutes - 3); break;
+    case 'atGraceLimit':  inM = startMinute + lateGraceMinutes; break;
+    case 'justPastGrace': inM = startMinute + lateGraceMinutes + 1; break;
+    case 'forgotCheckout': checkOut = false; break;
+    case 'normalDay':     outM = endMinute - 4; break;   // a few minutes short of a full shift
+    case 'realOvertime':  outH = endHour + 2; break;     // two genuine extra hours
+    default: break;
+  }
+  while (inM >= 60) { inM -= 60; inH += 1; }
+
+  // The device stamps 'late' on ANY punch after shift start — it knows nothing
+  // about grace. The app is what must re-derive lateness. Seeding the raw
+  // device behaviour keeps that distinction testable.
+  const isAfterStart = inH > startHour || (inH === startHour && inM > startMinute);
+
+  return {
+    userId: staff.employeeId,
+    userName: staff.name,
+    employeeId: staff.employeeId,
+    hikvisionId: staff.hik,
+    date,
+    checkInTime: `${date}T${hhmm(inH, inM)}:00`,
+    checkOutTime: checkOut ? `${date}T${hhmm(outH, outM)}:00` : null,
+    inTimeStr: hhmm(inH, inM),
+    outTimeStr: checkOut ? hhmm(outH, outM) : null,
+    status: isAfterStart ? 'late' : 'present',
+    workStatus: checkOut ? 'completed' : 'working',
+    source: 'hikvision',
+    _fixture: kind,
+  };
+}
+
+async function main() {
+  console.log('Seeding emulator…');
+
+  // ── Auth users ─────────────────────────────────────────────────────────
+  const people = [OWNER, ...STAFF];
+  const uidByEmail = {};
+  for (const p of people) {
+    const password = p.role === 'admin' ? 'TestAdmin123!' : 'TestEmp123!';
+    try {
+      const u = await auth.createUser({ email: p.email, password, displayName: p.name });
+      uidByEmail[p.email] = u.uid;
+    } catch (e) {
+      if (e.code === 'auth/email-already-exists') {
+        uidByEmail[p.email] = (await auth.getUserByEmail(p.email)).uid;
+      } else throw e;
+    }
+  }
+  console.log(`  auth users: ${people.length}`);
+
+  // ── users (canonical) + hrms_employees (override layer) ────────────────
+  // Both are seeded because the app merges them, and the legacy /admin screens
+  // read `users` directly. Seeding only one reproduces a drift bug that isn't real.
+  let batch = db.batch();
+  for (const p of people) {
+    const uid = uidByEmail[p.email];
+    const shared = {
+      employeeId: p.employeeId, name: p.name, displayName: p.name, email: p.email,
+      role: p.role, department: p.department, designation: p.designation,
+      status: 'Active', hikvisionId: p.hik || null,
+    };
+    batch.set(db.collection('users').doc(uid), {
+      ...shared,
+      workSchedule: p.shift ? { useCustomSchedule: true, ...p.shift } : null,
+    });
+    batch.set(db.collection('hrms_employees').doc(p.employeeId), {
+      ...shared,
+      uid,
+      baseSalary: p.baseSalary || 0,
+      leaveBalance: { ...DEFAULT_LEAVE_BALANCE },
+      dateOfJoining: '2024-01-01',
+      workLocation: 'Banjara Hills',
+    });
+  }
+  await batch.commit();
+  console.log(`  users + hrms_employees: ${people.length} each`);
+
+  // ── Attendance: 30 days, edge cases on the most recent ones ────────────
+  const today = new Date();
+  let recordCount = 0;
+  batch = db.batch();
+  for (let back = 1; back <= 30; back++) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - back);
+    if (d.getDay() === 0) continue; // Sunday off for everyone
+    const dateKey = iso(d);
+    const kind = EDGE_CASES[back] || 'normalDay';
+    for (const s of STAFF) {
+      const rec = buildRecord(s, dateKey, kind);
+      batch.set(db.collection('attendance').doc(dateKey).collection('records').doc(`${s.employeeId}_${dateKey}`), rec);
+      recordCount++;
+      if (recordCount % 400 === 0) { await batch.commit(); batch = db.batch(); }
+    }
+  }
+  await batch.commit();
+  console.log(`  attendance records: ${recordCount} (edge cases on the last 6 working days)`);
+
+  // ── Org structure + settings ───────────────────────────────────────────
+  batch = db.batch();
+  for (const name of ['Counseling', 'Trainer', 'Overseas', 'Housekeeping']) {
+    batch.set(db.collection('hrms_departments').doc(name.toLowerCase()), { id: name.toLowerCase(), name, head: '' });
+  }
+  batch.set(db.collection('hrms_settings').doc('config'), {
+    lateGraceMinutes: 15,          // fallback only; per-employee shift wins
+    workingDaysPerMonth: 26,
+    overtimeMultiplier: 1.5,
+    pfContributionPercent: 12,
+    esiThresholdINR: 21000,
+    allowManualWebPunch: false,
+  });
+  await batch.commit();
+  console.log('  departments + settings');
+
+  console.log('\nDone. Logins (emulator only):');
+  console.log('  admin@ambrits.test / TestAdmin123!');
+  console.log('  habiba@ambrits.test / TestEmp123!   (10-min grace)');
+  console.log('  alhannan@ambrits.test / TestEmp123! (manager)');
+}
+
+main().then(() => process.exit(0)).catch((e) => { console.error(e); process.exit(1); });

@@ -76,7 +76,10 @@ export default defineConfig(({ mode }) => {
       // Let the FCM service worker (firebase-messaging-sw.js) be served from /public
       // separately — Vite's SW only handles offline caching
       devOptions: {
-        enabled: true,
+        // Off in emulator mode: the dev service worker intercepts fetch and
+        // breaks Firestore's long-poll to the local emulator, which surfaces
+        // as "Could not reach Cloud Firestore backend" even though it is up.
+        enabled: mode !== 'emulator',
       },
     }),
   ],

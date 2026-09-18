@@ -1,6 +1,18 @@
 // scripts/seed_hrms_firestore.cjs
 // Seeds Ambrits HRMS initial data into Firestore (hrms_settings, hrms_employees, hrms_payroll, hrms_candidates, hrms_assets)
 
+// SAFETY: this script overwrites hrms_settings, employee and payroll records.
+// Run against the emulator, or pass --production to acknowledge you are about
+// to overwrite the client's live data.
+if (!process.env.FIRESTORE_EMULATOR_HOST && !process.argv.includes('--production')) {
+  console.error(
+    '\nRefusing to run: this seeds real data and would overwrite the client\'s live records.\n' +
+    '  Emulator (safe):  set FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 first\n' +
+    '  Production:       re-run with --production if that is genuinely intended\n'
+  );
+  process.exit(1);
+}
+
 const { initializeApp } = require('firebase/app');
 const { getFirestore, doc, setDoc, writeBatch, collection } = require('firebase/firestore');
 const { getAuth, signInWithEmailAndPassword } = require('firebase/auth');

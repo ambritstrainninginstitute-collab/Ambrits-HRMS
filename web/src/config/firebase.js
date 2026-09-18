@@ -29,7 +29,7 @@
  */
 
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, browserLocalPersistence } from 'firebase/auth';
+import { initializeAuth, browserLocalPersistence, connectAuthEmulator } from 'firebase/auth';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getDatabase } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
@@ -75,13 +75,38 @@ const app = initializeApp(firebaseConfig);
 //   console.warn('Firebase App Check skipped: VITE_FIREBASE_APPCHECK_SITE_KEY is not defined.');
 // }
 
+// ── Local emulator mode ──────────────────────────────────────────────────
+// VITE_USE_EMULATOR=true points this app at a throwaway Firestore/Auth running
+// on localhost, so tests can write, delete and corrupt data freely without any
+// possibility of touching the client's live records.
+//
+// This is the single choke point: every adapter imports `firestore`/`auth`
+// from this file, so redirecting here redirects the whole app. AIMS is NOT
+// affected — AimsAdapter builds its own named app ('aimsApp') and stays
+// pointed at the real read-only AIMS project either way.
+const USE_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';
+
 export const auth      = initializeAuth(app, { persistence: browserLocalPersistence });
-export const firestore = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-});
+export const firestore = initializeFirestore(app, USE_EMULATOR
+  // The emulator speaks plaintext HTTP, so SSL must be off and long-polling
+  // forced — the default WebChannel handshake fails against it. The persistent
+  // multi-tab cache is also skipped: it is what produced "INTERNAL ASSERTION
+  // FAILED: Unexpected state" on dev-server restarts, and tests need a cold,
+  // predictable read every time.
+  ? { host: 'localhost:8080', ssl: false, experimentalForceLongPolling: true, experimentalAutoDetectLongPolling: false }
+  : { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }
+);
 export const database  = getDatabase(app);
 export const functions = getFunctions(app);
 export const storage   = getStorage(app);
+
+if (USE_EMULATOR) {
+  // Firestore is already pointed at the emulator via host/ssl above — calling
+  // connectFirestoreEmulator() as well would re-configure a live instance and
+  // throw. Auth has no such initialize-time option, so it connects here.
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  console.info('[firebase] EMULATOR MODE — Firestore :8080, Auth :9099. Production data is not reachable.');
+}
 
 // Messaging is not supported in all browsers (e.g. Safari < 16.4, Firefox)
 // Always use this helper instead of calling getMessaging() directly
