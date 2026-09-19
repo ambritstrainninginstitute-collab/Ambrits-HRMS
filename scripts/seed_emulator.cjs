@@ -81,7 +81,11 @@ const DEFAULT_LEAVE_BALANCE = { casual: 6, sick: 6, earned: 0, unpaid: 0 };
 
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (h, m) => `${pad(h)}:${pad(m)}`;
-const iso = (d) => d.toISOString().slice(0, 10);
+// LOCAL date, not toISOString(): the app keys attendance with date-fns
+// format(new Date(),'yyyy-MM-dd'), which is local. Between 00:00 and 05:30 IST
+// the UTC date is still yesterday, so a UTC key seeds a day the app never
+// reads — the whole "today" fixture silently went missing overnight.
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /**
  * Edge cases, keyed by how many days back from today.
@@ -168,7 +172,7 @@ function buildRecord(staff, date, kind) {
 // that assumes a clean baseline after reseed() is only correct on a
 // freshly-started emulator. Clear them explicitly so reseed() means what its
 // name says. Add a collection here whenever a new suite starts writing to one.
-const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals'];
+const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications'];
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
   if (snap.empty) return;
@@ -235,7 +239,11 @@ async function main() {
   for (let back = 0; back <= 30; back++) {
     const d = new Date(today);
     d.setDate(d.getDate() - back);
-    if (d.getDay() === 0) continue; // Sunday off for everyone
+    // Sunday is off for everyone — except today. Every "Today's Attendance"
+    // screen and the present/late/left counters read today's date, and the
+    // suites assert against them, so skipping today on a Sunday made the
+    // attendance suite fail one day in seven for no app reason.
+    if (back !== 0 && d.getDay() === 0) continue;
     const dateKey = iso(d);
     for (const s of STAFF) {
       const kind = back === 0

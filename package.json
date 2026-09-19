@@ -9,6 +9,7 @@
     "build:android": "node scripts/validate-env.js --release && cd android && gradlew assembleRelease",
     "emulator": "firebase emulators:start --only firestore,auth,database --project ambrits-attendance",
     "emulator:seed": "node scripts/seed_emulator.cjs --emulator",
+    "emulator:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop_emulator.ps1",
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest --passWithNoTests",

@@ -85,6 +85,12 @@ const money = (s) => Number(String(s || '').replace(/[^\d.-]/g, '')) || 0;
   await setDoc(doc(admin, 'hrms_payroll', 'pay-AMB-001'),
     { employeeId: 'AMB-001', cycle: 'Current Cycle', customBonus: 7777, status: 'Approved' }, { merge: true });
   await H.go(page, '/hrms/portal/ess', 9000);
+  // The payroll row is synthesized after load, so the tile reads "—" for a
+  // moment. Measuring blind made this check fail intermittently with after=0.
+  // Wait for a rendered amount; if it never arrives the assert below still
+  // fails, so this waits for readiness, it does not retry until green.
+  await page.locator('[data-testid="ess-payslip-net"]')
+    .filter({ hasText: /\d/ }).first().waitFor({ timeout: 20000 }).catch(() => {});
   const after = money(await page.locator('[data-testid="ess-payslip-net"]').innerText());
   H.check('a bonus HR saved shows up in her payslip', after - before === 7777, `before=${before} after=${after}`);
 

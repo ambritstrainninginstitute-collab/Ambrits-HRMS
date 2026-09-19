@@ -518,4 +518,94 @@ describe('HRMS employee data access', () => {
       await assertFails(authedDb(HABIBA).collection('hrms_employees').get());
     });
   });
+
+  // ── In-app notifications ──────────────────────────────────────────────
+  // `employeeId` is the RECIPIENT: a business id, or 'HR' for the HR inbox.
+  // The bell reads with where('employeeId','in',ids) + orderBy + limit, so the
+  // QUERY shape is pinned too — a rule can pass a single-doc get and still
+  // refuse the query the app actually issues.
+  describe('hrms_notifications', () => {
+    const NOW = new Date();
+    const note = (to, extra = {}) => ({ employeeId: to, type: 'leave', title: 'Leave approved', body: '', link: '', read: false, createdAt: NOW, ...extra });
+
+    beforeEach(async () => {
+      await seed('hrms_notifications', 'mine', note('AMB-001'));
+      await seed('hrms_notifications', 'safas', note('AMB-003'));
+      await seed('hrms_notifications', 'hr1', note('HR'));
+    });
+
+    it('employee reads their own notification', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_notifications').doc('mine').get());
+    });
+
+    it('employee cannot read a colleague notification', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').doc('safas').get());
+    });
+
+    it('employee cannot read the HR inbox', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').doc('hr1').get());
+    });
+
+    it('employee cannot list the whole collection', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').get());
+    });
+
+    // The exact query NotificationBell issues.
+    it('employee bell query (in + orderBy + limit) is allowed', async () => {
+      await assertSucceeds(
+        authedDb(HABIBA).collection('hrms_notifications')
+          .where('employeeId', 'in', ['AMB-001', HABIBA]).orderBy('createdAt', 'desc').limit(30).get()
+      );
+    });
+
+    it('employee cannot widen the bell query to a colleague', async () => {
+      await assertFails(
+        authedDb(HABIBA).collection('hrms_notifications')
+          .where('employeeId', 'in', ['AMB-001', 'AMB-003']).orderBy('createdAt', 'desc').limit(30).get()
+      );
+    });
+
+    it('admin bell query reads the HR inbox', async () => {
+      await assertSucceeds(
+        authedDb(ADMIN).collection('hrms_notifications')
+          .where('employeeId', 'in', ['HR']).orderBy('createdAt', 'desc').limit(30).get()
+      );
+    });
+
+    it('employee may notify HR (filing leave / expense / a ticket)', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_notifications').add(note('HR')));
+    });
+
+    it('employee cannot notify a colleague', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').add(note('AMB-003')));
+    });
+
+    it('employee cannot notify even themselves (no self-congratulating "approved")', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').add(note('AMB-001')));
+    });
+
+    it('a notification cannot be created already read', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').add(note('HR', { read: true })));
+    });
+
+    it('admin notifies a staff member (the approval path)', async () => {
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_notifications').add(note('AMB-001')));
+    });
+
+    it('recipient marks their own notification read', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_notifications').doc('mine').update({ read: true }));
+    });
+
+    it('recipient cannot rewrite the message while marking it read', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').doc('mine').update({ read: true, title: 'Leave rejected' }));
+    });
+
+    it('employee cannot mark a colleague notification read', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').doc('safas').update({ read: true }));
+    });
+
+    it('nobody deletes a notification, not even admin', async () => {
+      await assertFails(authedDb(ADMIN).collection('hrms_notifications').doc('hr1').delete());
+    });
+  });
 });

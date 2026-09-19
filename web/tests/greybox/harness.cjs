@@ -111,8 +111,12 @@ function summary(label) {
   return failed.length === 0;
 }
 
-const todayKey = () => new Date().toISOString().slice(0, 10);
-const dateKeyBack = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+// LOCAL date, matching the app's date-fns format(new Date(),'yyyy-MM-dd') and
+// the seeder. toISOString() is UTC, which is still yesterday until 05:30 IST —
+// assertions then read a date nothing was seeded under.
+const localKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayKey = () => localKey(new Date());
+const dateKeyBack = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localKey(d); };
 
 module.exports = {
   openApp, go, db, readDoc, readAll, readWhere, readAttendance, reseed,
