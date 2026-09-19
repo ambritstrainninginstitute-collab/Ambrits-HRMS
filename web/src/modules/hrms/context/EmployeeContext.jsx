@@ -37,7 +37,10 @@ export function EmployeeProvider({ children }) {
     const unsub = onSnapshot(
       collection(firestore, 'hrms_employees'),
       () => refresh(),
-      err => { console.warn('[EmployeeContext]', err.message); setLoading(false); },
+      // Expected for non-admins (they may not list the collection). Don't
+      // touch `loading` here: this error arrives before refresh() resolves,
+      // and flipping it early flashed "Profile not set up yet" on ESS.
+      err => console.warn('[EmployeeContext]', err.message),
     );
     return () => { active = false; unsub(); };
   }, []);

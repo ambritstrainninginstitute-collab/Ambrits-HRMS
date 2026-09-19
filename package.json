@@ -13,7 +13,7 @@
     "start": "react-native start",
     "test": "jest --passWithNoTests",
     "test:unit": "jest src/services/__tests__ --verbose",
-    "test:rules": "jest tests/firestore-rules.test.js --testEnvironment node --forceExit",
+    "test:rules": "jest tests/firestore-rules.test.js --testEnvironment node --forceExit --testPathIgnorePatterns /node_modules/",
     "postinstall": "node scripts/patch-expo-dev-menu.js"
   },
   "dependencies": {

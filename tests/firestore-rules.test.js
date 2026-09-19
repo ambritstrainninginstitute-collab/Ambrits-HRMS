@@ -269,13 +269,16 @@ describe('Firestore Security Rules', () => {
       await seedAdminUser(ADMIN_UID);
     });
 
-    // POSITIVE: employee can submit leave
+    // POSITIVE: employee can submit leave — with the status the mobile app
+    // actually sends. A status-less create is no longer allowed (see the
+    // HRMS block below): non-managers may only file requests still pending.
     it('allows employee to create leave request', async () => {
       await assertSucceeds(
         authedDb(EMPLOYEE_UID).collection('leaveRequests').add({
           employeeId: EMPLOYEE_UID,
           date: '2024-06-25',
           type: 'Sick',
+          status: 'pending',
         })
       );
     });
@@ -311,6 +314,208 @@ describe('Firestore Security Rules', () => {
         authedDb(ADMIN_UID).collection('leaveRequests').doc('lr1')
           .update({ status: 'approved' })
       );
+    });
+  });
+});
+
+// ─── HRMS: an employee's own data, by business employeeId ────────────────────
+//
+// HRMS records are keyed by employeeId ('AMB-001'), not by auth uid. The old
+// rules only matched employeeId == request.auth.uid, so a real employee could
+// not read their own web-created leave or expense claims (the ESS silently
+// showed nothing — found by logging in as a real employee, which no earlier
+// check did), while salary appraisals, KYC documents and HR letters were
+// readable by every logged-in user. These pin both directions.
+describe('HRMS employee data access', () => {
+  const HABIBA = 'uid-habiba';   // users/{uid}.employeeId = AMB-001
+  const SAFA = 'uid-safa';       // users/{uid}.employeeId = AMB-003
+  const ADMIN = 'uid-admin';
+  const NO_EMP_ID = 'uid-orphan'; // an account with no employeeId on file
+
+  const seed = (col, id, data) => testEnv.withSecurityRulesDisabled(
+    (ctx) => ctx.firestore().collection(col).doc(id).set(data)
+  );
+
+  beforeEach(async () => {
+    await seed('users', HABIBA, { role: 'employee', employeeId: 'AMB-001' });
+    await seed('users', SAFA, { role: 'employee', employeeId: 'AMB-003' });
+    await seed('users', ADMIN, { role: 'admin' });
+    await seed('users', NO_EMP_ID, { role: 'employee' });
+  });
+
+  describe('leaveRequests', () => {
+    beforeEach(async () => {
+      await seed('leaveRequests', 'mine', { employeeId: 'AMB-001', status: 'Pending_Manager' });
+      await seed('leaveRequests', 'safas', { employeeId: 'AMB-003', status: 'Pending_Manager' });
+    });
+
+    it('employee reads their own web-created leave (employeeId, not uid)', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('leaveRequests').doc('mine').get());
+    });
+
+    it('employee can query their own leave by employeeId — what the ESS subscribes to', async () => {
+      await assertSucceeds(
+        authedDb(HABIBA).collection('leaveRequests').where('employeeId', '==', 'AMB-001').get()
+      );
+    });
+
+    // The ESS queries by business id AND uid, because the mobile app files
+    // leave under the uid. Both values must satisfy the rule for `in` to pass.
+    it('employee can query own leave by employeeId OR uid in one query', async () => {
+      await assertSucceeds(
+        authedDb(HABIBA).collection('leaveRequests').where('employeeId', 'in', ['AMB-001', HABIBA]).get()
+      );
+    });
+
+    it('employee cannot sneak a colleague\'s id into that `in` query', async () => {
+      await assertFails(
+        authedDb(HABIBA).collection('leaveRequests').where('employeeId', 'in', ['AMB-001', 'AMB-003']).get()
+      );
+    });
+
+    it('employee cannot read a colleague\'s leave', async () => {
+      await assertFails(authedDb(HABIBA).collection('leaveRequests').doc('safas').get());
+    });
+
+    it('employee cannot list every leave request unfiltered', async () => {
+      await assertFails(authedDb(HABIBA).collection('leaveRequests').get());
+    });
+
+    it('employee cannot create their own already-approved leave', async () => {
+      for (const status of ['approved', 'Approved']) {
+        await assertFails(authedDb(HABIBA).collection('leaveRequests').add({
+          employeeId: 'AMB-001', status, days: 5,
+        }));
+      }
+    });
+
+    it('employee can still file a pending request from the ESS', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('leaveRequests').add({
+        employeeId: 'AMB-001', status: 'Pending_Manager', days: 2,
+      }));
+    });
+
+    it('admin can record an already-approved leave (Grant Staff Leave)', async () => {
+      await assertSucceeds(authedDb(ADMIN).collection('leaveRequests').add({
+        employeeId: 'AMB-001', status: 'Approved', days: 1,
+      }));
+    });
+
+    it('an account with no employeeId cannot read records with an empty employeeId', async () => {
+      await seed('leaveRequests', 'blank', { employeeId: '', status: 'pending' });
+      await assertFails(authedDb(NO_EMP_ID).collection('leaveRequests').doc('blank').get());
+    });
+  });
+
+  describe('hrms_expenses', () => {
+    it('employee cannot create a claim that is already approved or reimbursed', async () => {
+      for (const status of ['Approved', 'Reimbursed', 'Pending_Finance']) {
+        await assertFails(authedDb(HABIBA).collection('hrms_expenses').add({
+          employeeId: 'AMB-001', amount: 50000, status,
+        }));
+      }
+    });
+
+    it('employee can submit a claim for manager review', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_expenses').add({
+        employeeId: 'AMB-001', amount: 500, status: 'Pending_Manager',
+      }));
+    });
+
+    it('employee cannot approve their own pending claim', async () => {
+      await seed('hrms_expenses', 'c1', { employeeId: 'AMB-001', status: 'Pending_Manager' });
+      await assertFails(authedDb(HABIBA).collection('hrms_expenses').doc('c1')
+        .update({ status: 'Approved' }));
+    });
+
+    it('employee cannot jump their own draft straight to Reimbursed', async () => {
+      await seed('hrms_expenses', 'c2', { employeeId: 'AMB-001', status: 'Draft' });
+      await assertFails(authedDb(HABIBA).collection('hrms_expenses').doc('c2')
+        .update({ status: 'Reimbursed' }));
+    });
+
+    it('employee can submit their own draft', async () => {
+      await seed('hrms_expenses', 'c3', { employeeId: 'AMB-001', status: 'Draft' });
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_expenses').doc('c3')
+        .update({ status: 'Pending_Manager' }));
+    });
+
+    it('employee reads their own claims but not a colleague\'s', async () => {
+      await seed('hrms_expenses', 'mine', { employeeId: 'AMB-001', status: 'Pending_Manager' });
+      await seed('hrms_expenses', 'safas', { employeeId: 'AMB-003', status: 'Pending_Manager' });
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_expenses')
+        .where('employeeId', '==', 'AMB-001').get());
+      await assertFails(authedDb(HABIBA).collection('hrms_expenses').doc('safas').get());
+    });
+  });
+
+  // Salary hikes, KYC documents and HR letters were readable by anyone logged
+  // in. Payroll was the reverse: the uid-only rule hid every payslip from its
+  // owner. All five now share the same ownership contract.
+  for (const col of ['hrms_appraisals', 'hrms_documents', 'hrms_letters', 'hrms_payroll', 'hrms_helpdesk']) {
+    describe(col, () => {
+      beforeEach(async () => {
+        await seed(col, 'mine', { employeeId: 'AMB-001' });
+        await seed(col, 'safas', { employeeId: 'AMB-003', newBaseSalary: 99000 });
+      });
+
+      it('employee reads their own record', async () => {
+        await assertSucceeds(authedDb(HABIBA).collection(col).doc('mine').get());
+      });
+
+      it('employee cannot read a colleague\'s record', async () => {
+        await assertFails(authedDb(HABIBA).collection(col).doc('safas').get());
+      });
+
+      it('employee cannot list the whole collection', async () => {
+        await assertFails(authedDb(HABIBA).collection(col).get());
+      });
+
+      it('admin can list the whole collection', async () => {
+        await assertSucceeds(authedDb(ADMIN).collection(col).get());
+      });
+
+      it('employee can query their own records by employeeId/uid — what ESS runs', async () => {
+        await assertSucceeds(authedDb(HABIBA).collection(col)
+          .where('employeeId', 'in', ['AMB-001', HABIBA]).get());
+      });
+    });
+  }
+
+  describe('hrms_documents uploads', () => {
+    it('employee can file a document under their own id (ESS upload)', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_documents').add({
+        employeeId: 'AMB-001', name: 'degree.pdf',
+      }));
+    });
+
+    it('employee cannot file a document under a colleague\'s id', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_documents').add({
+        employeeId: 'AMB-003', name: 'forged.pdf',
+      }));
+    });
+
+    it('employee cannot edit or delete a document once filed', async () => {
+      await seed('hrms_documents', 'd1', { employeeId: 'AMB-001', name: 'a.pdf' });
+      await assertFails(authedDb(HABIBA).collection('hrms_documents').doc('d1').update({ name: 'b.pdf' }));
+      await assertFails(authedDb(HABIBA).collection('hrms_documents').doc('d1').delete());
+    });
+  });
+
+  // getEmployees() falls back to exactly this read when an employee may not
+  // list the collection — it must be allowed, and nothing wider.
+  describe('hrms_employees self-read', () => {
+    beforeEach(async () => {
+      await seed('hrms_employees', 'AMB-001', { uid: HABIBA, employeeId: 'AMB-001' });
+      await seed('hrms_employees', 'AMB-003', { uid: SAFA, employeeId: 'AMB-003' });
+    });
+
+    it('employee can query their own hrms_employees doc by uid', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_employees').where('uid', '==', HABIBA).get());
+    });
+
+    it('employee cannot list hrms_employees', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_employees').get());
     });
   });
 });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import HrmsIcon from '../common/HrmsIcon';
 import DataTable from '../common/DataTable';
 import { db } from '../../services/HrmsDataAdapter';
+import { ownIds } from '../../services/hrmsAccountUtils';
 import { toast } from '../../../../components/Toast';
 
 const goalSchema = z.object({
@@ -81,8 +82,13 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
   const [appraisalErrors, setAppraisalErrors] = useState({});
   const [isSubmittingAppraisal, setIsSubmittingAppraisal] = useState(false);
 
-  // Live-subscribe to goals; one-time fetch for reviews
+  // Live-subscribe to goals; one-time fetch for reviews. Reviews share
+  // hrms_appraisals with salary hikes, so an employee may read only their own
+  // and must scope the query (an unscoped one is refused outright).
+  const scopeIds = userRole === 'employee' ? ownIds(currentEmployee) : null;
+  const scopeKey = scopeIds ? scopeIds.join(',') : 'all';
   useEffect(() => {
+    if (scopeIds && scopeIds.length === 0) return; // profile not loaded yet
     let active = true;
     setLoading(true);
     const unsubscribe = db.subscribeToPerformanceGoals
@@ -93,13 +99,14 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       : (() => { setLoading(false); return () => {}; })();
 
     if (db.getPerformanceReviews) {
-      db.getPerformanceReviews().then((remoteReviews) => {
+      db.getPerformanceReviews(scopeIds ? { employeeIds: scopeIds } : undefined).then((remoteReviews) => {
         if (active) setAppraisals(Array.isArray(remoteReviews) ? remoteReviews : []);
       }).catch(err => console.warn('[PerformanceModule] Reviews load notice:', err));
     }
 
     return () => { active = false; unsubscribe && unsubscribe(); };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey]);
 
   // Departmental KPIs: real numbers, loaded lazily the first time the tab is
   // opened (AIMS + assets reads cost nothing for users who never look at it).

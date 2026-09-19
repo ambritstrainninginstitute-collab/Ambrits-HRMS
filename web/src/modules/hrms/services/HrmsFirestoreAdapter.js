@@ -177,6 +177,7 @@ async function logAudit(action, actor = null, entity, entityId, diff = {}) {
 // ── Employees (Live Read-Only Tap from 'users' + Isolated Overrides) ─────────
 async function getEmployees() {
   let rawList = [];
+  let isScopedToSelf = false;
 
   // 1. Live read from production 'users' collection
   try {
@@ -185,22 +186,29 @@ async function getEmployees() {
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(emp => !isExcludedAccount(emp));
   } catch (err) {
-    console.warn('[HrmsFirestoreAdapter] Error fetching users collection, checking session cache:', err);
-    try {
-      if (typeof window !== 'undefined') {
-        const cached = sessionStorage.getItem('ambrits_employees_cache');
-        if (cached) {
-          rawList = JSON.parse(cached);
-        }
-      }
-    } catch (_) {}
+    // Non-admins may not list `users` (rules are not filters), so read only
+    // the caller's own profile. Never fall back to a sessionStorage list: it
+    // can hold every employee's record cached by an earlier admin session in
+    // the same tab.
+    isScopedToSelf = true;
+    const uid = fbAuth.currentUser?.uid;
+    if (uid) {
+      try {
+        const own = await getDoc(doc(fs, COLLECTIONS.USERS, uid));
+        if (own.exists()) rawList = [{ id: own.id, ...own.data() }];
+      } catch (_) {}
+    }
   }
 
   // 2. Read isolated HRMS overrides and standalone employees from 'hrms_employees'
   const overridesMap = {};
   const standaloneHrmsEmployees = [];
   try {
-    const hrmsSnap = await getDocs(collection(fs, C.employees));
+    // Same scoping for a non-admin: only their own hrms_employees doc.
+    const uid = fbAuth.currentUser?.uid;
+    const hrmsSnap = await getDocs(isScopedToSelf && uid
+      ? query(collection(fs, C.employees), where('uid', '==', uid))
+      : collection(fs, C.employees));
     hrmsSnap.forEach(d => {
       const data = d.data();
       overridesMap[d.id] = data;
@@ -715,12 +723,17 @@ function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
   return { start, end };
 }
 
-async function getPayrollRecords(cycle = 'Current Cycle') {
+// { employeeIds } scopes the read to one employee's own docs (ESS). Without
+// it a non-admin's query is refused outright and the payslip was synthesized
+// without HR's saved allowances, deductions or approval status.
+async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) {
   let savedRecords = [];
+  const savedKeysById = new Map(); // which fields each saved doc actually holds
   try {
-    const q = cycle
-      ? query(collection(fs, C.payroll), where('cycle', '==', cycle))
-      : collection(fs, C.payroll);
+    const clauses = [];
+    if (cycle) clauses.push(where('cycle', '==', cycle));
+    if (employeeIds?.length) clauses.push(where('employeeId', 'in', employeeIds));
+    const q = query(collection(fs, C.payroll), ...clauses);
     const snap = await getDocs(q);
     if (!snap.empty) {
       // Always re-fetch live AIMS incentives — a row with a saved payroll
@@ -736,6 +749,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
 
       const records = snap.docs.map(d => {
         const data = d.data();
+        savedKeysById.set(d.id, Object.keys(data));
         const base = Number(data.baseSalary) || 0;
         const pct = Number(data.appraisalPercentage) || 0;
         const appraisalIncrement = pct > 0 && base > 0
@@ -792,6 +806,22 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
     // Look the saved doc up by canonical employeeId so synthesis can prefer it.
     const savedById = new Map(savedRecords.map(r => [String(r.employeeId || '').toUpperCase(), r]));
 
+    // HR's saved fields win; synthesis fills only what was never saved. The
+    // old code returned the saved doc WHOLESALE, and a saved doc usually holds
+    // just the edited fields — so a row lost its base salary, name and
+    // attendance the moment it had any saved edit (ESS payslip read ₹0).
+    // Pinned by greybox/ess-employee.cjs.
+    const overlaySaved = (synth, savedRow) => {
+      if (!savedRow) return synth;
+      const keys = new Set(savedKeysById.get(savedRow.id) || []);
+      if (keys.has('baseSalary') || keys.has('appraisalPercentage')) {
+        keys.add('appraisalIncrement'); keys.add('revisedBaseSalary'); // derived from those two
+      }
+      const out = { ...synth };
+      keys.forEach(k => { if (k !== 'id') out[k] = savedRow[k]; });
+      return out;
+    };
+
     // Parse reference date for cycle
     let refDate = new Date();
     if (cycle && cycle !== 'Current Cycle') {
@@ -838,10 +868,6 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         (s.email && emp.email && s.email.toLowerCase() === emp.email.toLowerCase()) ||
         (s.name && emp.name && s.name.toLowerCase() === emp.name.toLowerCase())
       );
-      if (existingSaved) {
-        return existingSaved;
-      }
-
       // Dynamic custom 30-day salary date anchor per employee
       const empSalaryDay = Number(
         emp.salaryDay ||
@@ -939,7 +965,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
       // fields are the only durable copy of an admin edit and must win over
       // both `emp` (never has them) and any synthesized default below.
       const saved = savedById.get(String(canonicalId).toUpperCase());
-      return {
+      return overlaySaved({
         id: `pay-${canonicalId}`,
         employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(3, '0')}`,
         rawEmployeeId: emp.rawEmployeeId || emp.employeeId,
@@ -1003,7 +1029,7 @@ async function getPayrollRecords(cycle = 'Current Cycle') {
         bankAccount: emp.bankAccount || 'HDFC Bank',
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
-      };
+      }, existingSaved || saved);
     });
 
     const unmatchedSaved = savedRecords.filter(s =>
@@ -1224,9 +1250,17 @@ async function getLiveLeaves() {
   }
 }
 
-function subscribeToLiveLeaves(callback) {
+// Security rules are not filters: a non-admin listening to the WHOLE
+// collection is refused outright, not handed the subset they may read. So an
+// employee view must pass its own ids ({ employeeIds: [employeeId, uid] } —
+// the mobile app files leave under the uid). Admin/manager views pass nothing.
+const ownedBy = (col, employeeIds) => (employeeIds && employeeIds.length
+  ? query(collection(fs, col), where('employeeId', 'in', employeeIds))
+  : collection(fs, col));
+
+function subscribeToLiveLeaves(callback, { employeeIds } = {}) {
   try {
-    const q = collection(fs, 'leaveRequests');
+    const q = ownedBy('leaveRequests', employeeIds);
     return onSnapshot(q, (snap) => {
       const docs = snap.docs.map(d => normalizeLeaveDoc(d.id, d.data()));
       docs.sort((a, b) => {
@@ -1270,9 +1304,9 @@ async function getLiveShiftSettings() {
 }
 
 // ── Helpdesk (Isolated in hrms_helpdesk) ───────────────────────────────────────
-async function getHelpdeskTickets() {
+async function getHelpdeskTickets({ employeeIds } = {}) {
   try {
-    const snap = await getDocs(collection(fs, 'hrms_helpdesk'));
+    const snap = await getDocs(ownedBy('hrms_helpdesk', employeeIds));
     if (!snap.empty) {
       return snap.docs.map(d => ({ id: d.id, ...d.data() }));
     }
@@ -1627,9 +1661,9 @@ async function getExpenses() {
   return initialExpenses ? initialExpenses.map(e => ({ ...e })) : [];
 }
 
-function subscribeToExpenses(callback) {
+function subscribeToExpenses(callback, { employeeIds } = {}) {
   try {
-    return onSnapshot(collection(fs, C.expenses), (snap) => {
+    return onSnapshot(ownedBy(C.expenses, employeeIds), (snap) => {
       callback(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => {
       console.warn('[HrmsFirestoreAdapter] subscribeToExpenses error:', err);
@@ -1766,9 +1800,9 @@ async function updatePerformanceGoal(id, patch) {
   return { success: true, id, patch };
 }
 
-async function getPerformanceReviews() {
+async function getPerformanceReviews({ employeeIds } = {}) {
   try {
-    const snap = await getDocs(collection(fs, C.appraisals));
+    const snap = await getDocs(ownedBy(C.appraisals, employeeIds));
     if (!snap.empty) {
       // hrms_appraisals also holds salary-hike records (type: 'SALARY_APPRAISAL')
       // from the Payroll module's appraisal feature — different shape, exclude them.

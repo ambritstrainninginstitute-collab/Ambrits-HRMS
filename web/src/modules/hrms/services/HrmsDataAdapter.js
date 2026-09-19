@@ -117,15 +117,10 @@ export const db = {
     return Promise.resolve({ success: true, mode: 'mock' });
   },
 
-  getPayrollRecords: async (cycle) => {
-    if (isFirestoreMode()) {
-      try {
-        const data = await firestoreDb.getPayrollRecords(cycle);
-        return data || [];
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore payroll read failed, using mock:', err);
-      }
-    }
+  // No mock fallback on failure: fake salaries on a real payslip are worse
+  // than an empty one.
+  getPayrollRecords: async (cycle, opts) => {
+    if (isFirestoreMode()) return (await firestoreDb.getPayrollRecords(cycle, opts)) || [];
     return mockDb.getPayrollRecords();
   },
 
@@ -200,9 +195,9 @@ export const db = {
     return mockDb.getLiveLeaves();
   },
 
-  subscribeToLiveLeaves: (callback) => {
+  subscribeToLiveLeaves: (callback, opts) => {
     if (isFirestoreMode() && typeof firestoreDb.subscribeToLiveLeaves === 'function') {
-      return firestoreDb.subscribeToLiveLeaves(callback);
+      return firestoreDb.subscribeToLiveLeaves(callback, opts);
     }
     callback(mockDb.getLiveLeaves());
     return () => {};
@@ -257,10 +252,10 @@ export const db = {
     return mockDb.updateLeaveRequestStatus(id, status);
   },
 
-  getHelpdeskTickets: async () => {
+  getHelpdeskTickets: async (opts) => {
     if (isFirestoreMode()) {
       try {
-        const live = await firestoreDb.getHelpdeskTickets();
+        const live = await firestoreDb.getHelpdeskTickets(opts);
         if (live) return live;
       } catch (err) {
         console.warn('[HrmsDataAdapter] Firestore getHelpdeskTickets failed, using fallback:', err);
@@ -428,9 +423,9 @@ export const db = {
     return mockDb.getExpenses();
   },
 
-  subscribeToExpenses: (callback) => {
+  subscribeToExpenses: (callback, opts) => {
     if (isFirestoreMode() && typeof firestoreDb.subscribeToExpenses === 'function') {
-      return firestoreDb.subscribeToExpenses(callback);
+      return firestoreDb.subscribeToExpenses(callback, opts);
     }
     mockDb.getExpenses().then(callback);
     return () => {};
@@ -514,15 +509,10 @@ export const db = {
     return mockDb.updatePerformanceGoal(id, patch);
   },
 
-  getPerformanceReviews: async () => {
-    if (isFirestoreMode()) {
-      try {
-        const data = await firestoreDb.getPerformanceReviews();
-        if (data && data.length > 0) return data;
-      } catch (err) {
-        console.warn('[HrmsDataAdapter] Firestore getPerformanceReviews failed, using fallback:', err);
-      }
-    }
+  // No mock fallback on an empty result: an employee with no reviews yet was
+  // shown fabricated mock reviews. Empty is an honest answer.
+  getPerformanceReviews: async (opts) => {
+    if (isFirestoreMode()) return firestoreDb.getPerformanceReviews(opts);
     return mockDb.getPerformanceReviews();
   },
 

@@ -23,6 +23,7 @@ import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
 import { normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
+import { isLateBeyondGrace } from '../../services/attendanceRules';
 import {
   initialShifts,
   initialBiometricDevices,
@@ -84,29 +85,6 @@ const FILTER_OPTIONS = [
  * never against a hardcoded 480, or a 9-hour shift reports 56m of phantom OT
  * the moment someone works their normal day.
  */
-/**
- * True only when a check-in lands past the end of the grace window.
- * The biometric feed stores status:'late' for any punch after shift start,
- * so lateness has to be re-derived wherever it is reported. When the punch
- * time cannot be parsed we trust the stored flag rather than silently
- * clearing a real late mark.
- */
-function isLateBeyondGrace(emp, rec, dateKey, refDate) {
-  const conf = SettingsService.getSettingsForUser(emp, refDate || new Date());
-  const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
-  const graceMins = conf.lateGraceMinutes ?? 15;
-  const cit = rec.checkInTimeMs
-    ? new Date(rec.checkInTimeMs)
-    : rec.checkInTime?.toDate
-    ? rec.checkInTime.toDate()
-    : rec.checkInTime
-    ? new Date(rec.checkInTime)
-    : (rec.inTimeStr ? new Date(`${dateKey}T${rec.inTimeStr}`) : null);
-  if (!cit || isNaN(cit.getTime())) return true;
-  const punchMins = cit.getHours() * 60 + cit.getMinutes();
-  return punchMins > shiftStartMins + graceMins;
-}
-
 function expectedWorkMinutes(emp, refDate = new Date()) {
   const conf = SettingsService.getSettingsForUser(emp, refDate);
   const startMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);

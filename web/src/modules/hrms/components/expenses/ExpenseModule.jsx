@@ -3,6 +3,7 @@ import { z } from 'zod';
 import HrmsIcon from '../common/HrmsIcon';
 import DataTable from '../common/DataTable';
 import { db } from '../../services/HrmsDataAdapter';
+import { ownIds } from '../../services/hrmsAccountUtils';
 import { toast } from '../../../../components/Toast';
 import {
   transitionApproval,
@@ -64,15 +65,21 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
   const [reviewComments, setReviewComments] = useState('');
   const [actionProcessing, setActionProcessing] = useState(false);
 
-  // Live-subscribe to expenses
+  // Live-subscribe to expenses. An employee may read only their own claims,
+  // and security rules are not filters — listening to the whole collection
+  // is refused outright — so the employee view scopes the query itself.
+  const scopeIds = userRole === 'employee' ? ownIds(currentEmployee) : null;
+  const scopeKey = scopeIds ? scopeIds.join(',') : 'all';
   useEffect(() => {
+    if (scopeIds && scopeIds.length === 0) return; // profile not loaded yet
     setLoading(true);
     const unsubscribe = db.subscribeToExpenses((data) => {
       setExpenses(data || []);
       setLoading(false);
-    });
+    }, scopeIds ? { employeeIds: scopeIds } : undefined);
     return () => unsubscribe && unsubscribe();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeKey]);
 
   // Role-based visibility scoping:
   // - 'employee': strictly sees own expenses

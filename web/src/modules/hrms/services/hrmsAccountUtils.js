@@ -320,6 +320,16 @@ const KNOWN_FACULTY_ALIASES = [
 ];
 
 /**
+ * The ids an employee's own records are filed under, for an employee-scoped
+ * Firestore query: the business employeeId (web) and the auth uid (the mobile
+ * app files leave under the uid). Deliberately NOT getEmployeeIdentityTokens —
+ * names and emails are not ids, and the security rules reject any `in` value
+ * that is not provably the caller's own.
+ */
+export const ownIds = (emp) =>
+  [...new Set([emp?.employeeId, emp?.uid, emp?.authUid].filter(Boolean))];
+
+/**
  * Universal token extractor for any employee (active faculty or dynamic future hire).
  * Produces an idSet and nameTokens set for O(1) attendance record matching.
  */

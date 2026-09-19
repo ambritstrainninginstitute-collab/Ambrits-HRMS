@@ -23,12 +23,29 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/.*');
     }
 
-    // HRMS employee documents (uploaded by admin via Employee Documents module)
+    // HRMS employee documents — HR vault and ESS upload. Folder = employeeId.
+    // Staff may touch only their own folder. Cross-service firestore.get()
+    // reads the caller's users doc (the deploy grants that permission once).
+    function me() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
+    }
+    function isHrAdmin() {
+      return request.auth.token.email in ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com']
+          || me().get('role', '') in ['admin', 'Admin']
+          || me().get('canManageAttendance', false) == true;
+    }
+    function ownsFolder(employeeId) {
+      return employeeId == request.auth.uid || employeeId == me().get('employeeId', '');
+    }
     match /hrms_documents/{employeeId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
+      allow read: if request.auth != null && (isHrAdmin() || ownsFolder(employeeId));
+      // request.resource is null on delete, so the size check below would
+      // refuse every delete — HR deletes get their own rule.
+      allow delete: if request.auth != null && isHrAdmin();
+      allow create, update: if request.auth != null
+                   && (isHrAdmin() || ownsFolder(employeeId))
                    && request.resource.size < 10 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*|application/pdf');
+                   && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
     }
 
     // Expense claim receipts

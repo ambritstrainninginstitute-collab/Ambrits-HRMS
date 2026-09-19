@@ -25,6 +25,22 @@ service cloud.firestore {
       );
     }
 
+    // HRMS records are keyed by the business employeeId ('AMB-001'), not the
+    // auth uid, so "is this mine?" needs the caller's users/{uid}.employeeId.
+    // Comparing resource.data.employeeId to request.auth.uid alone (the
+    // original rules) never matched a web-created record, which made every
+    // employee's own leave and expense claims unreadable to them.
+    function myEmployeeId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('employeeId', '');
+    }
+
+    function isOwner(data) {
+      return isAuthenticated() && (
+        data.employeeId == request.auth.uid ||
+        (myEmployeeId() != '' && data.employeeId == myEmployeeId())
+      );
+    }
+
     // ── Config ─────────────────────────────────────────────────────────────
     match /config/adminCode {
       // Require authentication — stops unauthenticated harvesting of admin reg code.
@@ -175,12 +191,20 @@ service cloud.firestore {
     // ── Leave requests ─────────────────────────────────────────────────────
     match /leaveRequests/{id} {
       allow read: if isAuthenticated() && (
-        resource.data.employeeId == request.auth.uid ||
+        isOwner(resource.data) ||
         resource.data.employeeEmail == request.auth.token.email ||
         isAttendanceAdmin() ||
         isManager()
       );
-      allow create: if isAuthenticated();
+      // Non-managers may only file a request that still needs approval. The
+      // client deducts balance for an already-approved leave in
+      // addLeaveRequest(), but a direct SDK write skips that — so without
+      // this, an employee could create their own approved leave with no
+      // balance deduction. Mobile app files 'pending', ESS 'Pending_Manager'.
+      allow create: if isAuthenticated() && (
+        isManager() ||
+        request.resource.data.status in ['pending', 'Pending', 'Pending_Manager']
+      );
       allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager());
       allow delete: if isAttendanceAdmin();
     }
@@ -222,9 +246,11 @@ service cloud.firestore {
 
     match /hrms_payroll/{id} {
       // Individual faculty can read own slip; admin has full financial control
+      // Payroll docs carry the business employeeId, so ownership goes through
+      // isOwner — the old uid-only comparison hid every payslip from its owner.
       allow read: if isAuthenticated() && (
         isAttendanceAdmin() ||
-        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.uid == request.auth.uid))
+        (resource != null && (isOwner(resource.data) || resource.data.uid == request.auth.uid))
       );
       allow write: if isAttendanceAdmin();
     }
@@ -251,7 +277,7 @@ service cloud.firestore {
     match /hrms_helpdesk/{id} {
       allow read: if isAuthenticated() && (
         isAttendanceAdmin() ||
-        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email))
+        (resource != null && (isOwner(resource.data) || resource.data.employeeEmail == request.auth.token.email))
       );
       allow create: if isAuthenticated();
       allow update, delete: if isAttendanceAdmin();
@@ -259,7 +285,8 @@ service cloud.firestore {
 
     match /hrms_letters/{id} {
       // Admin-generated letter history (offer, appointment, increment, etc.)
-      allow read: if isAuthenticated();
+      // Increment letters state salaries, so staff read only their own.
+      allow read: if isAttendanceAdmin() || isOwner(resource.data);
       allow create, update, delete: if isAttendanceAdmin();
     }
 
@@ -267,13 +294,23 @@ service cloud.firestore {
       allow read: if isAuthenticated() && (
         isAttendanceAdmin() ||
         isManager() ||
-        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.employeeEmail == request.auth.token.email))
+        (resource != null && (isOwner(resource.data) || resource.data.employeeEmail == request.auth.token.email))
       );
-      allow create: if isAuthenticated();
+      // A claimant may only file a claim that still needs approval. Without
+      // this, an employee could write a claim straight in as 'Approved' and it
+      // would land in HR's payout queue.
+      allow create: if isAuthenticated() && (
+        isManager() ||
+        request.resource.data.status in ['Draft', 'Pending_Manager']
+      );
+      // A claimant may edit their own claim only while it is a draft, and may
+      // only move it to submitted — never approve or reimburse it themselves.
       allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
         isManager() ||
-        (resource != null && resource.data.employeeId == request.auth.uid)
+        (resource != null && isOwner(resource.data) &&
+          resource.data.status == 'Draft' &&
+          request.resource.data.status in ['Draft', 'Pending_Manager'])
       );
       allow delete: if isAttendanceAdmin();
     }
@@ -284,7 +321,9 @@ service cloud.firestore {
     }
 
     match /hrms_appraisals/{id} {
-      allow read:  if isAuthenticated();
+      // Holds salary hikes (amounts, new base salary) as well as reviews, so
+      // staff read only their own.
+      allow read:  if isAttendanceAdmin() || isManager() || isOwner(resource.data);
       allow write: if isAttendanceAdmin() || isManager();
     }
 
@@ -299,8 +338,12 @@ service cloud.firestore {
     }
 
     match /hrms_documents/{id} {
-      allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      // KYC/ID documents with download URLs — staff read only their own.
+      allow read:  if isAttendanceAdmin() || isOwner(resource.data);
+      // Staff may file a document under their own id (ESS upload) — before
+      // this every employee upload was refused. Editing/deleting stays HR's.
+      allow create: if isAttendanceAdmin() || isOwner(request.resource.data);
+      allow update, delete: if isAttendanceAdmin();
     }
 
     match /hrms_interviews/{id} {

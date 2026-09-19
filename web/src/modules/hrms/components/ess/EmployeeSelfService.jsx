@@ -3,6 +3,8 @@ import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
+import { ownIds } from '../../services/hrmsAccountUtils';
+import { checkInDate, isLateBeyondGrace } from '../../services/attendanceRules';
 import { toast } from '../../../../components/Toast';
 import AttendanceService from '../../../../services/AttendanceService';
 import {
@@ -28,6 +30,7 @@ const LEAVE_TYPE_TO_BALANCE_FIELD = { CL: 'casual', SL: 'sick', EL: 'earned', LO
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const fmtClock = (d) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
 /**
  * MODULE 8 — Employee Self-Service (ESS)
@@ -126,9 +129,13 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
         address: emp.address || '',
         emergencyContact: emp.emergencyContact?.phone || (typeof emp.emergencyContact === 'string' ? emp.emergencyContact : ''),
       });
+      // Load documents already on file. This used to reset to [] and only ever
+      // show what was uploaded in the current session, so every previously
+      // uploaded document vanished from "My Documents" on reload.
       setDocRows([]);
+      db.getDocuments?.(emp.employeeId).then(rows => setDocRows(rows || [])).catch(() => {});
       if (db.getHelpdeskTickets) {
-        db.getHelpdeskTickets().then(tickets => {
+        db.getHelpdeskTickets({ employeeIds: ownIds(emp) }).then(tickets => {
           setMyTickets(tickets.filter(t => t.employeeId === emp.employeeId));
         }).catch(() => {});
       }
@@ -149,7 +156,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     const myEmpId = String(emp.employeeId || emp.id || '').trim().toLowerCase();
     const myName = String(emp.name || '').trim().toLowerCase();
 
-    db.getPayrollRecords().then((rows) => {
+    db.getPayrollRecords(undefined, { employeeIds: ownIds(emp) }).then((rows) => {
       if (active && Array.isArray(rows)) {
         // Confine client-side payroll state to the authenticated user's record
         const myRecord = rows.find(r => 
@@ -193,15 +200,20 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
           }
         }
         if (foundRec) {
-          const checkIn = foundRec.clockIn || foundRec.inTime || foundRec.checkIn || null;
-          const checkOut = foundRec.clockOut || foundRec.outTime || foundRec.checkOut || null;
-          const isPresent = foundRec.status === 'present' || !!checkIn;
-          const isLate = foundRec.isLate || foundRec.status === 'late';
+          // Records store checkInTime/checkOutTime (same fields the admin
+          // screens read). The old clockIn/inTime lookups never matched, so
+          // every row showed blank times. Lateness is re-derived against the
+          // employee's own grace, never the device's raw 'late' flag.
+          const inAt = checkInDate(foundRec, dateStr);
+          const outAt = checkInDate({ checkInTime: foundRec.checkOutTime, checkInTimeMs: foundRec.checkOutTimeMs }, dateStr);
+          const rawLate = foundRec.isLate || foundRec.status === 'late';
+          const isLate = rawLate && isLateBeyondGrace(emp, foundRec, dateStr, new Date(`${dateStr}T12:00:00`));
+          const isPresent = foundRec.status === 'present' || !!inAt || rawLate;
           userRecords.push({
             id: `${dateStr}_${myEmpId}`,
             date: dateStr,
-            inTime: checkIn,
-            outTime: checkOut,
+            inTime: inAt ? fmtClock(inAt) : foundRec.inTimeStr || null,
+            outTime: outAt ? fmtClock(outAt) : foundRec.outTimeStr || null,
             status: isLate ? 'Late' : isPresent ? 'Present' : 'Absent',
           });
         }
@@ -219,7 +231,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     if (typeof db.subscribeToLiveLeaves === 'function') {
       unsubLeaves = db.subscribeToLiveLeaves((leaves) => {
         if (active) setLiveLeaves(Array.isArray(leaves) ? leaves : []);
-      });
+      }, { employeeIds: ownIds(emp) });
     } else {
       db.getLiveLeaves().then((leaves) => {
         if (active) setLiveLeaves(Array.isArray(leaves) ? leaves : []);
@@ -234,10 +246,10 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
 
   const myLeave = useMemo(() => {
     if (!emp) return [];
-    const myEmpId = emp.employeeId;
-    const myNameLower = (emp.name || '').toLowerCase().trim();
-    const liveMatch = liveLeaves.filter((r) => r.employeeId === myEmpId || (r.name && r.name.toLowerCase().trim() === myNameLower));
-    return liveMatch;
+    // Same ids the query is scoped to — includes the auth uid the mobile app
+    // files leave under. Name matching is gone: names are not identities.
+    const ids = ownIds(emp);
+    return liveLeaves.filter((r) => ids.includes(r.employeeId));
   }, [liveLeaves, emp]);
 
   const myAttendance = useMemo(() => {
@@ -560,7 +572,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       </div>
       <div className="hrms-kpi-card">
         <span className="hrms-kpi-label">My Payslip (Aug 2026)</span>
-        <span className="hrms-kpi-val hrms-kpi-money">
+        <span className="hrms-kpi-val hrms-kpi-money" data-testid="ess-payslip-net">
           {myPayslip ? inr(myPayslip.baseSalary + myPayslip.customBonus + myPayslip.customIncentive - myPayslip.lopDeduction - myPayslip.otherDeduction) : '—'}
         </span>
         <button type="button" className="hrms-btn-sm btn-print hrms-kpi-action" onClick={() => setPayslipOpen(true)}>
@@ -638,7 +650,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
         </h3>
         <div className="hrms-holiday-list">
           {myLeave.map((l) => (
-            <div key={l.id} className="hrms-holiday-row">
+            <div key={l.id} className="hrms-holiday-row" data-testid={`ess-leave-${l.id}`}>
               <span className="hrms-holiday-date">{fmtDate(l.fromDate)}</span>
               <span>{l.type} · {l.days}d</span>
               <span className={`hrms-badge ${l.status === 'Approved' ? 'badge-paid' : l.status === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{l.status}</span>
