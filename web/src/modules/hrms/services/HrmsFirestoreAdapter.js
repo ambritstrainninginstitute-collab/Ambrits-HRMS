@@ -366,7 +366,7 @@ async function getEmployees() {
       hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
       leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
-      performanceScore: override.performanceScore || emp.performanceScore || 92,
+      performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
       workSchedule,
       salaryDay,
       cycleCutoffDay: salaryDay,
@@ -555,7 +555,7 @@ function subscribeEmployees(callback) {
           hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
           leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
-          performanceScore: override.performanceScore || emp.performanceScore || 92,
+          performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
           workSchedule,
           salaryDay,
           cycleCutoffDay: salaryDay,
@@ -860,7 +860,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       console.warn('[HrmsFirestoreAdapter] AIMS sync read warning:', aimsErr);
     }
 
-    const synthesizedRecords = employees.map((emp, idx) => {
+    const synthesizedRecords = employees.map((emp) => {
       // Check if this employee already has a saved record in savedRecords
       const existingSaved = savedRecords.find(s =>
         (s.employeeId && emp.employeeId && s.employeeId.toUpperCase() === emp.employeeId.toUpperCase()) ||
@@ -931,8 +931,10 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       });
 
       const workDays = 26;
-      const daysPresent = matchCount > 0 ? Math.min(workDays, empPresent) : 22;
-      const absentDays = Math.max(0, workDays - daysPresent);
+      // No attendance found = unknown (null, shown as "—"), never an invented
+      // 22 days: a payslip must not certify days nobody recorded.
+      const daysPresent = matchCount > 0 ? Math.min(workDays, empPresent) : null;
+      const absentDays = daysPresent == null ? null : Math.max(0, workDays - daysPresent);
 
       const aimsStaff = aimsSalaries[(emp.email || '').toLowerCase().trim()] ||
                         aimsSalaries[(emp.name || '').toLowerCase().trim()] ||
@@ -967,7 +969,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const saved = savedById.get(String(canonicalId).toUpperCase());
       return overlaySaved({
         id: `pay-${canonicalId}`,
-        employeeId: emp.employeeId || `AMB-${String(idx + 1).padStart(3, '0')}`,
+        // Never invent 'AMB-00n' from list position — it can be a REAL colleague's
+        // id, merging two people's payroll. Use the same canonical id as the doc key.
+        employeeId: canonicalId,
         rawEmployeeId: emp.rawEmployeeId || emp.employeeId,
         empDocId: emp.id,
         aimsUid: aimsStaff?.uid || emp.aimsUid || null,
@@ -1026,7 +1030,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         paidDate: saved?.paidDate ?? null,
         txnId: saved?.txnId ?? null,
         payMethod: saved?.payMethod ?? null,
-        bankAccount: emp.bankAccount || 'HDFC Bank',
+        bankAccount: emp.bankAccount || '',
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
       }, existingSaved || saved);

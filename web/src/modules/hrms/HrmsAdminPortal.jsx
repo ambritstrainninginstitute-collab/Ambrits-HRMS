@@ -1318,14 +1318,14 @@ export default function HrmsPortal() {
             name: candidate.name,
             role: candidate.position || 'Faculty Trainer',
             department: candidate.department || 'Academic Faculty & Counseling',
-            email: candidate.email || `${candidate.name.toLowerCase().replace(/\s+/g, '')}@ambrits.com`,
-            phone: candidate.phone || '+91 93919 93919',
+            // Unknown stays empty — an invented email/phone gets used for real contact.
+            email: candidate.email || '',
+            phone: candidate.phone || '',
             joiningDate: new Date().toISOString().split('T')[0],
-            baseSalary: Number(candidate.expectedSalary) || 40000,
+            baseSalary: Number(candidate.expectedSalary) || 0, // 0 = "Salary not set" flag, not a guess
             status: 'Probation',
             leaveBalance: { casual: 6, sick: 6, unpaid: 0 },
             assignedAssets: [],
-            performanceScore: 100,
             workLocation: 'Main Campus — Hyderabad',
           };
           if (typeof db.addEmployee === 'function') {
@@ -1950,7 +1950,7 @@ export default function HrmsPortal() {
                                   </div>
                                 ) : null}
                               </td>
-                              <td>{r.daysPresent ?? 26} / {r.workingDays ?? 26} Days</td>
+                              <td>{r.daysPresent ?? '—'} / {r.workingDays ?? '—'} Days</td>
                               <td>
                                 {ded > 0 ? (
                                   <span style={{ color: '#dc2626', fontWeight: 600 }}>−₹{ded.toLocaleString('en-IN')}</span>
@@ -2775,7 +2775,7 @@ export default function HrmsPortal() {
                           ₹{overtimePay.toLocaleString('en-IN')}
                           {c.overtimeHours > 0 && <small className="hrms-ot-note">{c.overtimeHours}h × ₹{c.overtimeRate}</small>}
                         </td>
-                        <td>{row.daysPresent} / {row.workingDays}</td>
+                        <td>{row.daysPresent ?? '—'} / {row.workingDays ?? '—'}</td>
                         <td><strong>₹{gross.toLocaleString('en-IN')}</strong></td>
                         {/* Deductions */}
                         {/* Editable LOP */}

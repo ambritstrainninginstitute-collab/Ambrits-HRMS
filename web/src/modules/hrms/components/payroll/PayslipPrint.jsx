@@ -202,21 +202,21 @@ export default function PayslipPrint({ payslipData, onClose }) {
             </div>
             <div>
               <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Total Working Days</span>
-              <strong>{d.workingDays || 26} Days</strong>
+              <strong>{d.workingDays ?? '—'} Days</strong>
             </div>
             <div>
               <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Days Worked / Present</span>
-              <strong style={{ color: '#16a34a' }}>{d.daysPresent != null ? d.daysPresent : (d.workingDays || 26)} Days</strong>
+              <strong style={{ color: '#16a34a' }}>{d.daysPresent ?? '—'} Days</strong>
             </div>
             <div>
               <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Loss of Pay (LOP) Days</span>
               <strong style={{ color: num(d.lopDeduction) > 0 ? '#dc2626' : '#64748b' }}>
-                {d.absentDays != null ? d.absentDays : 0} Day(s)
+                {d.absentDays ?? '—'} Day(s)
               </strong>
             </div>
             <div>
               <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Bank Account / Mode</span>
-              <strong>{d.bankAccount || d.bankName || 'HDFC Bank (Direct Credit)'}</strong>
+              <strong>{d.bankAccount || d.bankName || 'Not on file'}</strong>
             </div>
           </div>
 

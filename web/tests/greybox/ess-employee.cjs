@@ -45,6 +45,12 @@ const money = (s) => Number(String(s || '').replace(/[^\d.-]/g, '')) || 0;
   H.check('ESS renders the logged-in employee\'s own profile', /Habiba/.test(body) && !/Profile not set up/i.test(body));
   H.check('ESS makes no read the rules refuse', denied.length === 0, denied.slice(0, 2).join(' | '));
 
+  // Seed has no approved leave for her: every card must read 0 used. The old
+  // formula (quota − stored balance) showed "30 used" Loss of Pay.
+  const lopCard = (body.match(/Loss of Pay[\s\S]{0,60}?(\d+)\s*used/i) || [])[1];
+  H.check('Loss of Pay shows 0 used when no unpaid leave was taken', lopCard === '0', `used=${lopCard}`);
+  H.check('no leave card claims usage she never took', !/[1-9]\d*\s*used/i.test(body.split('My Recent Attendance')[0] || body));
+
   // ── 2. Attendance: real times, lateness judged against HER 10-min grace ──
   const rows = await page.locator('table tr').allInnerTexts();
   const attRows = rows.filter(r => /\d{4}\s*\t/.test(r) || /(PRESENT|LATE|ABSENT)/i.test(r));

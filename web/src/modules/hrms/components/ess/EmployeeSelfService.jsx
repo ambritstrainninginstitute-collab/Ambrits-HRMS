@@ -5,6 +5,7 @@ import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds } from '../../services/hrmsAccountUtils';
 import { checkInDate, isLateBeyondGrace } from '../../services/attendanceRules';
+import { buildLeaveBalanceRows } from '../../services/leaveLedger';
 import { toast } from '../../../../components/Toast';
 import AttendanceService from '../../../../services/AttendanceService';
 import {
@@ -21,11 +22,6 @@ const DOC_MAX_SIZE = 10 * 1024 * 1024;
 
 // LeaveApplyModal speaks 'casual'/'sick'; every other module keys off CL/SL.
 const ESS_LEAVE_TYPE_CODES = { casual: 'CL', sick: 'SL' };
-
-// Only these leave types have a real stored balance bucket on the employee
-// doc. Deliberately not resolveBalanceField() — that maps every unknown type
-// to 'unpaid', which would make EL/AL/ML/PL/COMP all display the LOP figure.
-const LEAVE_TYPE_TO_BALANCE_FIELD = { CL: 'casual', SL: 'sick', EL: 'earned', LOP: 'unpaid' };
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -282,24 +278,16 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   // resolveBalanceField) have no per-type tracking yet, so they show their
   // full quota. Pending days are surfaced separately and never deducted,
   // because an unapproved request has not consumed anything.
-  const leaveBalanceRows = useMemo(() => {
-    const balance = { ...(emp?.leaveBalance || {}) };
-    const remainingOf = (id) => {
-      const field = LEAVE_TYPE_TO_BALANCE_FIELD[id];
-      return field && balance[field] != null ? Number(balance[field]) : null;
-    };
-    const pending = myLeave.filter((l) => String(l.status || '').toLowerCase().startsWith('pending'));
-    return initialLeaveTypes.map((t) => {
-      const totalQuota = t.totalPerYear ?? t.quota;
-      const stored = remainingOf(t.id);
-      const remaining = stored != null ? Math.max(0, stored) : totalQuota ?? null;
-      const used = totalQuota != null && remaining != null ? Math.max(0, totalQuota - remaining) : 0;
-      const pendingDays =
-        pending.filter((l) => l.type === t.id).reduce((s, l) => s + (Number(l.days) || 1), 0);
-      const pct = totalQuota ? Math.min(100, Math.round((used / totalQuota) * 100)) : 0;
-      return { ...t, quota: totalQuota, used, pendingDays, remaining, pct };
-    });
-  }, [emp, myLeave]);
+  //
+  // "Used" is always counted from APPROVED requests this year — never
+  // quota − stored balance. That subtraction showed "30 used" Loss of Pay and
+  // "10 used" Earned Leave to staff who took none: stored balances were never
+  // seeded from these quotas, and `unpaid` is a running count of unpaid days
+  // taken (0 = none), not a remaining balance.
+  const leaveBalanceRows = useMemo(
+    () => buildLeaveBalanceRows(initialLeaveTypes, emp?.leaveBalance, myLeave),
+    [emp, myLeave]
+  );
 
   if (!emp) {
     // Only claim "loading" while the employee subscription is genuinely still
@@ -568,10 +556,10 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       <div className="hrms-kpi-card">
         <span className="hrms-kpi-label">Casual Leave Left</span>
         <span className="hrms-kpi-val">{myBalance.casual}</span>
-        <span className="hrms-kpi-sub">Sick {myBalance.sick} · LOP {myBalance.unpaid}</span>
+        <span className="hrms-kpi-sub">Sick {myBalance.sick} · LOP {leaveBalanceRows.find((r) => r.id === 'LOP')?.used ?? 0} used</span>
       </div>
       <div className="hrms-kpi-card">
-        <span className="hrms-kpi-label">My Payslip (Aug 2026)</span>
+        <span className="hrms-kpi-label">My Payslip ({myPayslip?.cycleWindowLabel || "current cycle"})</span>
         <span className="hrms-kpi-val hrms-kpi-money" data-testid="ess-payslip-net">
           {myPayslip ? inr(myPayslip.baseSalary + myPayslip.customBonus + myPayslip.customIncentive - myPayslip.lopDeduction - myPayslip.otherDeduction) : '—'}
         </span>

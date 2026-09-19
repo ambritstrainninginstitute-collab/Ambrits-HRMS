@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { buildLeaveBalanceRows } from '../../../services/leaveLedger';
 
 /**
  * Pins the ESS "Apply for Leave" payload mapping.
@@ -68,58 +69,58 @@ describe('ESS leave application payload', () => {
 });
 
 describe('ESS leave balance ledger', () => {
-  // Mirrors leaveBalanceRows in EmployeeSelfService.jsx.
-  const FIELD = { CL: 'casual', SL: 'sick', EL: 'earned', LOP: 'unpaid' };
+  // The real function, not a copy — the old mirror encoded the same wrong
+  // formula as the component, so it passed while staff saw "30 LOP used".
   const TYPES = [
     { id: 'CL', quota: 12 }, { id: 'SL', quota: 8 }, { id: 'EL', quota: 10 },
     { id: 'AL', quota: 15 }, { id: 'LOP', quota: 30 },
   ];
+  const Y = '2026';
+  const row = (rows, id) => rows.find((r) => r.id === id);
 
-  function buildRows(leaveBalance, myLeave = []) {
-    const pending = myLeave.filter((l) => String(l.status || '').toLowerCase().startsWith('pending'));
-    return TYPES.map((t) => {
-      const field = FIELD[t.id];
-      const stored = field && leaveBalance[field] != null ? Number(leaveBalance[field]) : null;
-      const remaining = stored != null ? Math.max(0, stored) : t.quota ?? null;
-      const used = t.quota != null && remaining != null ? Math.max(0, t.quota - remaining) : 0;
-      const pendingDays = pending.filter((l) => l.type === t.id)
-        .reduce((s, l) => s + (Number(l.days) || 1), 0);
-      return { ...t, used, pendingDays, remaining };
-    });
-  }
-
-  it('reads the stored balance instead of deducting approved leave twice', () => {
-    // Adapter already decremented casual 6 -> 4 when this 2-day leave was
-    // approved. The ledger must show 4, not subtract the 2 days again to 2.
-    const rows = buildRows(
-      { casual: 4, sick: 6 },
-      [{ type: 'CL', days: 2, status: 'Approved' }],
-    );
-    expect(rows.find((r) => r.id === 'CL').remaining).toBe(4);
+  it('no leave taken = 0 used for every type (the "30 LOP used" bug)', () => {
+    const rows = buildLeaveBalanceRows(TYPES, { casual: 6, sick: 6, earned: 0, unpaid: 0 }, [], Y);
+    for (const r of rows) expect(r.used).toBe(0);
+    expect(row(rows, 'LOP').remaining).toBe(30);
   });
 
-  it('agrees with the KPI tile, which reads the same stored field', () => {
-    const balance = { casual: 6, sick: 6, unpaid: 0 };
-    const rows = buildRows(balance, [{ type: 'CL', days: 2, status: 'Approved' }]);
-    expect(rows.find((r) => r.id === 'CL').remaining).toBe(balance.casual);
+  it('counts used from approved requests of that type this year', () => {
+    const rows = buildLeaveBalanceRows(TYPES, { casual: 4 }, [
+      { type: 'CL', days: 2, status: 'Approved', startDate: '2026-03-02' },
+      { type: 'LOP', days: 3, status: 'Approved', startDate: '2026-05-10' },
+      { type: 'CL', days: 5, status: 'Approved', startDate: '2025-12-01' }, // last year
+      { type: 'CL', days: 1, status: 'Rejected', startDate: '2026-04-01' },
+    ], Y);
+    expect(row(rows, 'CL').used).toBe(2);
+    expect(row(rows, 'LOP').used).toBe(3);
+    expect(row(rows, 'LOP').remaining).toBe(27);
   });
 
-  it('never deducts pending leave from the remaining balance', () => {
-    const rows = buildRows({ casual: 6 }, [{ type: 'CL', days: 3, status: 'Pending_Manager' }]);
-    const cl = rows.find((r) => r.id === 'CL');
-    expect(cl.remaining).toBe(6);
-    expect(cl.pendingDays).toBe(3);
+  it('reads the stored balance as remaining for CL/SL/EL (no double deduction)', () => {
+    // Approval already took casual 6 -> 4; the ledger must not subtract again.
+    const rows = buildLeaveBalanceRows(TYPES, { casual: 4, sick: 6 },
+      [{ type: 'CL', days: 2, status: 'Approved', startDate: '2026-01-05' }], Y);
+    expect(row(rows, 'CL').remaining).toBe(4);
   });
 
-  it('shows the full quota for types with no stored bucket', () => {
-    // AL has no balance field — it must not borrow LOP's 'unpaid' figure.
-    const rows = buildRows({ casual: 6, unpaid: 0 });
-    expect(rows.find((r) => r.id === 'AL').remaining).toBe(15);
+  it('never reads `unpaid` as an LOP balance, even when it has gone negative', () => {
+    const rows = buildLeaveBalanceRows(TYPES, { unpaid: -3 }, [], Y);
+    expect(row(rows, 'LOP').remaining).toBe(30);
+    expect(row(rows, 'LOP').used).toBe(0);
   });
 
-  it('derives used days from quota minus remaining', () => {
-    const rows = buildRows({ casual: 4 });
-    expect(rows.find((r) => r.id === 'CL').used).toBe(8);
+  it('pending leave is shown separately and never deducted', () => {
+    const rows = buildLeaveBalanceRows(TYPES, { casual: 6 },
+      [{ type: 'CL', days: 3, status: 'Pending_Manager', startDate: '2026-02-01' }], Y);
+    expect(row(rows, 'CL').remaining).toBe(6);
+    expect(row(rows, 'CL').pendingDays).toBe(3);
+    expect(row(rows, 'CL').used).toBe(0);
+  });
+
+  it('types with no stored bucket use quota minus approved days', () => {
+    const rows = buildLeaveBalanceRows(TYPES, {},
+      [{ type: 'AL', days: 4, status: 'Approved', startDate: '2026-06-01' }], Y);
+    expect(row(rows, 'AL').remaining).toBe(11);
   });
 });
 
