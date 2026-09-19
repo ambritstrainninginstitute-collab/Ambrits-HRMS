@@ -326,6 +326,9 @@ const KNOWN_FACULTY_ALIASES = [
  * names and emails are not ids, and the security rules reject any `in` value
  * that is not provably the caller's own.
  */
+/** Recipient id for notifications addressed to the HR team, not one person. */
+export const HR_INBOX = 'HR';
+
 export const ownIds = (emp) =>
   [...new Set([emp?.employeeId, emp?.uid, emp?.authUid].filter(Boolean))];
 

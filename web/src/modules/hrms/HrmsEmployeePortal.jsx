@@ -8,6 +8,8 @@ import PerformanceModule from './components/performance/PerformanceModule';
 import DirectoryPage from './components/directory/DirectoryPage';
 import HrmsIcon from './components/common/HrmsIcon';
 import { useEmployees } from './context/EmployeeContext';
+import NotificationBell from './components/common/NotificationBell';
+import { ownIds } from './services/hrmsAccountUtils';
 import './HrmsPortal.css';
 
 export default function HrmsEmployeePortal() {
@@ -223,6 +225,7 @@ export default function HrmsEmployeePortal() {
           </div>
 
           <div className="hrms-header-actions">
+            <NotificationBell recipientIds={ownIds(currentFaculty)} />
             {isAdmin && employees.length > 0 && (
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b' }}>
                 <span style={{ fontWeight: 600 }}>Viewing Persona:</span>

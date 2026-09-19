@@ -12,7 +12,7 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
-import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId } from './hrmsAccountUtils';
+import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 
 export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
@@ -85,6 +85,7 @@ const C = {
   goals:      'hrms_performance_goals',
   feedback:   'hrms_performance_feedback',
   appraisals: 'hrms_appraisals',
+  notifications: 'hrms_notifications',
 };
 
 // ── Leave balance accounting ───────────────────────────────────────────────
@@ -150,6 +151,42 @@ async function applyLeaveBalanceDelta(employeeRef, leaveType, deltaDays) {
       updatedAt: serverTimestamp(),
     });
   });
+}
+
+// ── In-app notifications (hrms_notifications) ──────────────────────────────
+// One doc per message. `employeeId` is the recipient: a business id for a
+// staff member, or HR_INBOX for the HR team. Best-effort by design — a failed
+// notification must never fail (or roll back) the approval that caused it.
+async function notify(employeeId, { type, title, body = '', link = '' }) {
+  if (!employeeId) return;
+  try {
+    await addDoc(collection(fs, C.notifications), {
+      employeeId, type, title, body, link, read: false, createdAt: serverTimestamp(),
+    });
+  } catch (e) {
+    console.warn('[HrmsFirestoreAdapter] notify notice:', e?.message || e);
+  }
+}
+
+// Newest 30 for the given recipient ids (a staff member's ownIds, or
+// [HR_INBOX]). Needs the (employeeId, createdAt desc) composite index.
+function subscribeToNotifications(employeeIds, callback) {
+  if (!employeeIds?.length) { callback([]); return () => {}; }
+  try {
+    const q = query(collection(fs, C.notifications),
+      where('employeeId', 'in', employeeIds), orderBy('createdAt', 'desc'), fsLimit(30));
+    return onSnapshot(q, (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))), (err) => {
+      console.warn('[HrmsFirestoreAdapter] subscribeToNotifications error:', err);
+      callback([]);
+    });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToNotifications error:', err);
+    return () => {};
+  }
+}
+
+async function markNotificationRead(id) {
+  await updateDoc(doc(fs, C.notifications, id), { read: true });
 }
 
 async function logAudit(action, actor = null, entity, entityId, diff = {}) {
@@ -647,6 +684,9 @@ async function updatePayrollRecord(id, patch) {
     updatedAt: serverTimestamp(),
   };
   await setDoc(docRef, payload, { merge: true });
+  if (patch.status === 'Paid' && payload.employeeId) {
+    await notify(payload.employeeId, { type: 'payslip', title: 'Salary paid', body: 'Your payslip for this cycle is ready.', link: '/hrms/portal/ess' });
+  }
   return { success: true, id, patch };
 }
 
@@ -1328,6 +1368,7 @@ async function createHelpdeskTicket(ticketData) {
     updatedAt: serverTimestamp(),
   });
   await logAudit('CREATE_HELPDESK_TICKET', 'admin', 'hrms_helpdesk', docRef.id, ticketData);
+  await notify(HR_INBOX, { type: 'helpdesk', title: 'New helpdesk ticket', body: `${ticketData.employeeName || ticketData.employeeId || 'Staff'}: ${ticketData.subject || ''}`, link: '/hrms/helpdesk' });
   return { id: docRef.id, ...ticketData };
 }
 
@@ -1337,6 +1378,10 @@ async function updateHelpdeskTicket(id, patch) {
   const payload = { ...patch, updatedAt: serverTimestamp() };
   await updateDoc(docRef, payload);
   await logAudit('UPDATE_HELPDESK_TICKET', 'admin', 'hrms_helpdesk', id, patch);
+  if (patch.status || patch.response || patch.reply) {
+    const t = (await getDoc(docRef)).data() || {};
+    await notify(t.employeeId, { type: 'helpdesk', title: `Helpdesk ticket ${patch.status ? String(patch.status).toLowerCase() : 'updated'}`, body: t.subject || '', link: '/hrms/portal/ess' });
+  }
   return { success: true, id, patch };
 }
 
@@ -1403,6 +1448,9 @@ async function addLeaveRequest(leaveData) {
   }
 
   await logAudit('CREATE_LEAVE_REQUEST', 'admin', 'leaveRequests', docRef.id, payload);
+  if (!isApprovedStatus(payload.status)) {
+    await notify(HR_INBOX, { type: 'leave', title: 'New leave request', body: `${payload.employeeName}: ${payload.days} day(s) ${payload.type}`, link: '/hrms/leave' });
+  }
   return { id: docRef.id, ...payload };
 }
 
@@ -1462,6 +1510,13 @@ async function updateLeaveRequestStatus(id, statusOrPatch) {
   }
 
   await logAudit('UPDATE_LEAVE_REQUEST', 'admin', 'leaveRequests', id, cleanPatch);
+  if ((normStatus === 'approved' || normStatus === 'rejected') && normStatus !== String(existing.status || '').toLowerCase()) {
+    await notify(existing.employeeId, {
+      type: 'leave', title: `Leave ${normStatus}`,
+      body: `${existing.days || existing.totalDays || ''} day(s) from ${existing.fromDate || existing.startDate || ''}${cleanPatch.adminRemark ? ` — ${cleanPatch.adminRemark}` : ''}`,
+      link: '/hrms/portal/ess',
+    });
+  }
   return { success: true, id, ...cleanPatch };
 }
 
@@ -1687,6 +1742,7 @@ async function addExpense(expenseData) {
     updatedAt: serverTimestamp(),
   });
   await logAudit('CREATE_EXPENSE_CLAIM', null, C.expenses, docRef.id, expenseData);
+  await notify(HR_INBOX, { type: 'expense', title: 'New expense claim', body: `${expenseData.employeeName || expenseData.employeeId}: ₹${Number(expenseData.amount) || 0} — ${expenseData.title || ''}`, link: '/hrms/expenses' });
   return { id: docRef.id, ...expenseData };
 }
 
@@ -1705,6 +1761,10 @@ async function updateExpense(id, patch) {
   const docRef = doc(fs, C.expenses, id);
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_EXPENSE_CLAIM', null, C.expenses, id, patch);
+  if (patch.status && !String(patch.status).startsWith('Pending')) {
+    const claim = (await getDoc(docRef)).data() || {};
+    await notify(claim.employeeId, { type: 'expense', title: `Expense claim ${String(patch.status).toLowerCase()}`, body: `₹${Number(claim.amount) || 0} — ${claim.title || ''}`, link: '/hrms/portal/my_expenses' });
+  }
 
   // Circular link: If reimbursed, queue to AIMS expenses outbox
   if (patch.status === 'Reimbursed') {
@@ -1961,6 +2021,8 @@ export const db = {
   // Priority 3:
   getOnboardingHires,
   subscribeToOnboardingHires,
+  subscribeToNotifications,
+  markNotificationRead,
   addOnboardingHire,
   updateOnboardingHire,
   getOffboardingCases,

@@ -38,7 +38,10 @@ import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
 import { calculateStatutoryBreakdown } from './services/StatutoryPayrollCalculator';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
-import { isExcludedAccount, computeAttendanceState } from './services/hrmsAccountUtils';
+import { isExcludedAccount, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
+import NotificationBell from './components/common/NotificationBell';
+
+const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
 import { useEmployees } from './context/EmployeeContext';
 import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
@@ -1433,6 +1436,7 @@ export default function HrmsPortal() {
           </div>
 
           <div className="hrms-header-actions">
+            <NotificationBell recipientIds={HR_BELL} />
             {activeTab === 'attendance' && (
               <>
                 <label className="hrms-date-picker" title="Filter register by date">

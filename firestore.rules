@@ -337,6 +337,24 @@ service cloud.firestore {
       allow write: if isAttendanceAdmin();
     }
 
+    // In-app notifications. employeeId = recipient: a staff member's business
+    // id, or 'HR' for the HR team inbox.
+    match /hrms_notifications/{id} {
+      function isRecipient(data) {
+        return isOwner(data) || (data.employeeId == 'HR' && isAttendanceAdmin());
+      }
+      allow read: if isAuthenticated() && isRecipient(resource.data);
+      // Anyone signed in may notify HR (filing leave/expense/ticket); only
+      // HR or managers may notify a staff member. Always created unread.
+      allow create: if isAuthenticated() && request.resource.data.read == false && (
+        request.resource.data.employeeId == 'HR' || isManager()
+      );
+      // The recipient may only mark it read — never edit or reassign it.
+      allow update: if isAuthenticated() && isRecipient(resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if false;
+    }
+
     match /hrms_documents/{id} {
       // KYC/ID documents with download URLs — staff read only their own.
       allow read:  if isAttendanceAdmin() || isOwner(resource.data);

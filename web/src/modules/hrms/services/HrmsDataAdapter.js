@@ -299,6 +299,18 @@ export const db = {
     return mockDb.getOnboardingHires();
   },
 
+  // Mock mode has no notification source — an honest empty bell, no fakes.
+  subscribeToNotifications: (employeeIds, callback) => {
+    if (isFirestoreMode()) return firestoreDb.subscribeToNotifications(employeeIds, callback);
+    callback([]);
+    return () => {};
+  },
+
+  markNotificationRead: async (id) => {
+    if (isFirestoreMode()) return firestoreDb.markNotificationRead(id);
+    return null;
+  },
+
   subscribeToOnboardingHires: (callback) => {
     if (isFirestoreMode() && typeof firestoreDb.subscribeToOnboardingHires === 'function') {
       return firestoreDb.subscribeToOnboardingHires(callback);
