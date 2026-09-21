@@ -106,8 +106,8 @@ const getDaysAway = (dateStr) => {
       if (!asked) return;
     }
     let updatedHire = null;
-    setHires((prev) =>
-      prev.map((h) => {
+    setHires(
+      hires.map((h) => {
         if (h.id !== hireId) return h;
         const done = stepDone(h, stepKey);
         let mod = h;
@@ -148,8 +148,8 @@ const getDaysAway = (dateStr) => {
   const toggleAccess = async (hireId, accessKey) => {
     const prevHires = [...hires];
     let updatedHire = null;
-    setHires((prev) =>
-      prev.map((h) => {
+    setHires(
+      hires.map((h) => {
         if (h.id !== hireId) return h;
         const mod = { ...h, itSetup: { ...h.itSetup, access: { ...h.itSetup?.access, [accessKey]: !h.itSetup?.access?.[accessKey] } } };
         updatedHire = mod;
@@ -171,8 +171,8 @@ const getDaysAway = (dateStr) => {
   const setTrainingStatus = async (hireId, trainingId, status) => {
     const prevHires = [...hires];
     let updatedHire = null;
-    setHires((prev) =>
-      prev.map((h) => {
+    setHires(
+      hires.map((h) => {
         if (h.id !== hireId) return h;
         const mod = { ...h, training: (h.training || []).map((t) => (t.id === trainingId ? { ...t, status } : t)) };
         updatedHire = mod;

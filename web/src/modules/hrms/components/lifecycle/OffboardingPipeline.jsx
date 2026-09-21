@@ -95,8 +95,8 @@ export default function OffboardingPipeline({ employees = [] }) {
   const advance = async (id) => {
     const prevCases = [...cases];
     let updatedCase = null;
-    setCases((prev) =>
-      prev.map((c) => {
+    setCases(
+      cases.map((c) => {
         if (c.id !== id) return c;
         const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
         const nextStage = OFFBOARDING_STAGES[Math.min(OFFBOARDING_STAGES.length - 1, idx + 1)];
@@ -129,8 +129,8 @@ export default function OffboardingPipeline({ employees = [] }) {
   const markAssetReturned = async (caseId, serial) => {
     const prevCases = [...cases];
     let updatedCase = null;
-    setCases((prev) =>
-      prev.map((c) => {
+    setCases(
+      cases.map((c) => {
         if (c.id !== caseId) return c;
         const assets = (c.assets || []).map((a) =>
           a.serial === serial && a.status === 'Pending'

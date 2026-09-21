@@ -7,8 +7,8 @@ parallel: they share one emulator.
 | # | Item | Status |
 |---|---|---|
 | 1 | Hiring flow (careers → ATS → onboarding → offboarding) | done, careers-ats 23/23 |
-| 2 | Grey-box: helpdesk | todo |
-| 3 | Grey-box: assets | todo |
+| 2 | Grey-box: helpdesk | done, 11/11 |
+| 3 | Grey-box: assets | done, 13/13 (includes the offboarding return) |
 | 4 | Grey-box: letters | todo |
 | 5 | Grey-box: performance / goals | todo |
 | 6 | Stress: concurrent approve, double-click, disconnect | todo |
@@ -20,3 +20,19 @@ parallel: they share one emulator.
 
 ## Findings log
 (newest first)
+- **Looks saved but isn't, in 5 handlers** (onboarding: tick, access, training;
+  offboarding: advance, mark returned). Each handler captured the saved value
+  inside a React 18 state updater, but React often runs the updater later, so
+  the value was still null when the save ran. The screen changed and nothing
+  was written. Fix: map the current state directly. Pinned by careers-ats
+  "checklist tick persisted" and assets "returned asset freed".
+- Assets: "recently added" was always 0 (`new Date(Timestamp)` is an invalid
+  date). The fake "QR Code Placeholder" is removed.
+- Helpdesk: the HR listener re-subscribed on every snapshot while a ticket was
+  open (a read loop). ESS fetched tickets once, so HR's resolution never
+  reached the employee until reload. The resolution note is now shown to the
+  employee.
+- Rules: any signed-in user could file a helpdesk ticket in a colleague's
+  name. Staff may now create only under their own id (3 rules tests).
+- Harness: `go()` retries once when the post-login redirect interrupts a
+  navigation (a slow-machine flake).

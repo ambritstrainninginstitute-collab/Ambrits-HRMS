@@ -452,6 +452,18 @@ describe('HRMS employee data access', () => {
   // Salary hikes, KYC documents and HR letters were readable by anyone logged
   // in. Payroll was the reverse: the uid-only rule hid every payslip from its
   // owner. All five now share the same ownership contract.
+  describe('hrms_helpdesk create', () => {
+    it('employee raises a ticket under their own id', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_helpdesk').add({ employeeId: 'AMB-001', subject: 'Payslip' }));
+    });
+    it('employee cannot raise a ticket in a colleague\'s name', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_helpdesk').add({ employeeId: 'AMB-003', subject: 'Fake' }));
+    });
+    it('HR raises a ticket for anyone', async () => {
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_helpdesk').add({ employeeId: 'AMB-003', subject: 'Walk-in' }));
+    });
+  });
+
   for (const col of ['hrms_appraisals', 'hrms_documents', 'hrms_letters', 'hrms_payroll', 'hrms_helpdesk']) {
     describe(col, () => {
       beforeEach(async () => {

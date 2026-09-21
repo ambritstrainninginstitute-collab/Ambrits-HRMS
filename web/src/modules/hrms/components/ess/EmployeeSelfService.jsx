@@ -130,12 +130,14 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       // uploaded document vanished from "My Documents" on reload.
       setDocRows([]);
       db.getDocuments?.(emp.employeeId).then(rows => setDocRows(rows || [])).catch(() => {});
-      if (db.getHelpdeskTickets) {
-        db.getHelpdeskTickets({ employeeIds: ownIds(emp) }).then(tickets => {
-          setMyTickets(tickets.filter(t => t.employeeId === emp.employeeId));
-        }).catch(() => {});
-      }
     }
+  }, [emp]);
+
+  useEffect(() => {
+    if (!emp) return undefined;
+    return db.subscribeHelpdeskTickets(
+      (tickets) => setMyTickets(tickets.filter(t => t.employeeId === emp.employeeId)),
+      { employeeIds: ownIds(emp) });
   }, [emp]);
 
   // STRICT READ-ONLY TAP: Live attendance & leaves for current faculty member
@@ -358,8 +360,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     setIsSubmittingTicket(true);
     try {
       if (db.createHelpdeskTicket) {
-        const created = await db.createHelpdeskTicket(newTicket);
-        setMyTickets((prev) => [created, ...prev]);
+        await db.createHelpdeskTicket(newTicket); // the live subscription lists it
       } else {
         setMyTickets((prev) => [{ id: `HRQ-${prev.length + 10}`, ...newTicket }, ...prev]);
       }
@@ -753,9 +754,9 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
         </form>
         <div className="hrms-holiday-list hrms-mt">
           {myTickets.map((t) => (
-            <div key={t.id} className="hrms-holiday-row">
+            <div key={t.id} className="hrms-holiday-row" data-testid={`ticket-${t.id}`}>
               <span className="hrms-badge badge-draft">{t.category}</span>
-              <span className="hrms-doc-name">{t.subject}</span>
+              <span className="hrms-doc-name">{t.subject}{t.resolution && <small className="hrms-cell-muted"> — HR: {t.resolution}</small>}</span>
               <span className={`hrms-badge ${t.status === 'Resolved' ? 'badge-paid' : 'badge-draft'}`}>{t.status}</span>
             </div>
           ))}

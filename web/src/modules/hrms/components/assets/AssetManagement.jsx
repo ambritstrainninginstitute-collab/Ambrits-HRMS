@@ -77,7 +77,8 @@ export default function AssetManagement({ employees = [] }) {
     // recently added (last 30 days)
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    let recentlyAdded = assets.filter(a => new Date(a.createdAt || a.purchaseDate) >= thirtyDaysAgo).length;
+    // createdAt is a Firestore Timestamp once saved; new Date(Timestamp) is Invalid Date.
+    let recentlyAdded = assets.filter(a => (a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || a.purchaseDate)) >= thirtyDaysAgo).length;
 
     return { totalAssets, totalValue, underMaintenance, unassigned, recentlyAdded };
   }, [assets]);
@@ -528,13 +529,6 @@ export default function AssetManagement({ employees = [] }) {
                   ) : (
                     <div style={{ fontSize: '13px', color: '#64748b' }}>No history recorded.</div>
                   )}
-                </div>
-              </div>
-              
-              <div style={{ textAlign: 'center', marginTop: '8px' }}>
-                <div style={{ display: 'inline-block', border: '2px dashed #cbd5e1', padding: '24px', borderRadius: '8px', color: '#94a3b8' }}>
-                  <HrmsIcon name="packageBox" />
-                  <div style={{ fontSize: '11px', marginTop: '4px' }}>QR Code Placeholder</div>
                 </div>
               </div>
             </div>

@@ -1427,6 +1427,13 @@ async function getHelpdeskTickets({ employeeIds } = {}) {
   return [];
 }
 
+// Live, so an HR reply or resolution reaches the employee without a reload.
+function subscribeHelpdeskTickets(callback, { employeeIds } = {}) {
+  return onSnapshot(ownedBy('hrms_helpdesk', employeeIds),
+    (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+    (err) => { console.warn('[HrmsFirestoreAdapter] subscribeHelpdeskTickets error:', err); callback([]); });
+}
+
 async function createHelpdeskTicket(ticketData) {
   assertSafeWriteTarget('hrms_helpdesk');
   const docRef = await addDoc(collection(fs, 'hrms_helpdesk'), {
@@ -2088,6 +2095,7 @@ export const db = {
   addLeaveRequest,
   updateLeaveRequestStatus,
   getHelpdeskTickets,
+  subscribeHelpdeskTickets,
   createHelpdeskTicket,
   updateHelpdeskTicket,
   getLiveShiftSettings,

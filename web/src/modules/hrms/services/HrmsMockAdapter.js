@@ -127,6 +127,7 @@ export const db = {
 
   // ── Helpdesk ────────────────────────────────────────────────────────
   getHelpdeskTickets: () => Promise.resolve([]),
+  subscribeHelpdeskTickets: (cb) => { cb([]); return () => {}; },
   createHelpdeskTicket: (ticket) => {
     const item = { id: `ticket-${Date.now()}`, ...ticket };
     return Promise.resolve(item);

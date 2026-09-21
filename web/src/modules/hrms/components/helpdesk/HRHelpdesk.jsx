@@ -18,7 +18,9 @@ export default function HRHelpdesk({ employees = [] }) {
   const [viewMode, setViewMode] = useState('kanban'); // 'kanban' | 'table'
   const [filters, setFilters] = useState({ category: 'All', priority: 'All', status: 'All', employeeId: 'All', search: '' });
   
-  const [selectedTicket, setSelectedTicket] = useState(null);
+  // Keep the id, read the ticket live from the list — holding the object made
+  // every snapshot re-subscribe the listener (a read loop while a ticket is open).
+  const [selectedId, setSelectedId] = useState(null);
   const [resolutionFor, setResolutionFor] = useState(null);
   const [resolutionText, setResolutionText] = useState('');
   
@@ -37,18 +39,13 @@ export default function HRHelpdesk({ employees = [] }) {
   useEffect(() => {
     const q = query(collection(firestore, 'hrms_helpdesk'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q,
-      snap => {
-        const loaded = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        setTickets(loaded);
-        if (selectedTicket) {
-          const updatedSelected = loaded.find(t => t.id === selectedTicket.id);
-          if (updatedSelected) setSelectedTicket(updatedSelected);
-        }
-      },
+      snap => setTickets(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
       err => console.warn('[HRHelpdesk] onSnapshot error:', err.message)
     );
     return unsub;
-  }, [selectedTicket]);
+  }, []);
+  const selectedTicket = tickets.find(t => t.id === selectedId) || null;
+  const setSelectedTicket = (t) => setSelectedId(t ? t.id : null);
 
   const filtered = useMemo(() => {
     return tickets.filter((t) => {
@@ -56,7 +53,7 @@ export default function HRHelpdesk({ employees = [] }) {
       const matchPri = filters.priority === 'All' || t.priority === filters.priority;
       const matchStatus = filters.status === 'All' || t.status === filters.status;
       const matchEmp = filters.employeeId === 'All' || t.employeeId === filters.employeeId;
-      const matchSearch = filters.search === '' || t.subject.toLowerCase().includes(filters.search.toLowerCase()) || (t.id || '').toLowerCase().includes(filters.search.toLowerCase());
+      const matchSearch = filters.search === '' || (t.subject || '').toLowerCase().includes(filters.search.toLowerCase()) || (t.id || '').toLowerCase().includes(filters.search.toLowerCase());
       return matchCat && matchPri && matchStatus && matchEmp && matchSearch;
     });
   }, [tickets, filters]);

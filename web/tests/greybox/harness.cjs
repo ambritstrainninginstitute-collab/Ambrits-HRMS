@@ -82,7 +82,13 @@ async function openApp({ as = 'admin' } = {}) {
 }
 
 const go = async (page, path, settle = 6000) => {
-  await page.goto(APP_URL + path, { waitUntil: 'domcontentloaded' });
+  // On a slow machine the post-login redirect can still be in flight and
+  // cancel this navigation. Retry once; any other error still fails the suite.
+  await page.goto(APP_URL + path, { waitUntil: 'domcontentloaded' }).catch(async (e) => {
+    if (!/interrupted by another navigation/.test(e.message)) throw e;
+    await page.waitForTimeout(3000);
+    await page.goto(APP_URL + path, { waitUntil: 'domcontentloaded' });
+  });
   await page.waitForTimeout(settle);
 };
 

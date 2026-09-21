@@ -223,6 +223,9 @@ export const db = {
     return () => {};
   },
 
+  subscribeHelpdeskTickets: (callback, opts) =>
+    isFirestoreMode() ? firestoreDb.subscribeHelpdeskTickets(callback, opts) : mockDb.subscribeHelpdeskTickets(callback),
+
   subscribeToLetters: (callback) => {
     if (isFirestoreMode() && typeof firestoreDb.subscribeToLetters === 'function') {
       return firestoreDb.subscribeToLetters(callback);

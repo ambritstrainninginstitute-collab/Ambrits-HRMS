@@ -93,6 +93,17 @@ async function run() {
     await H.go(page, '/hrms/onboarding', 6000);
     H.check('new hire visible in onboarding', (await page.innerText('body')).includes(NAME));
 
+    // Tick a checklist step. These handlers once captured the saved value
+    // inside a React updater — the tick showed, nothing was written.
+    await page.click('button:has-text("New Hires")');
+    await page.waitForTimeout(800);
+    await page.locator('.hrms-ob-hire-head', { hasText: NAME }).click();
+    await page.waitForTimeout(800);
+    await page.locator('.hrms-ob-check-row', { hasText: 'Offer / Appointment Letter' }).locator('input[type="checkbox"]').click();
+    await page.waitForTimeout(3000);
+    const ticked = await H.readDoc('hrms_onboarding', `cand-${id}`);
+    H.check('checklist tick persisted', ticked && ticked.documents.offerLetter.signed === true);
+
     // ── Offboarding: start an exit for Habiba, set F&F amount ─────────────
     await H.go(page, '/hrms/offboarding', 6000);
     await page.click('button:has-text("Start Exit")');
