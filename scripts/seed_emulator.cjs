@@ -292,6 +292,7 @@ async function main() {
     requirements: ['MA English or equivalent', 'IELTS Band 8.0+'],
     benefits: ['Provident Fund', 'Paid leave'],
     status: 'published',
+    screeningSet: 'trainer',
     postedDate: iso(new Date()),
   });
   batch.set(db.collection('hrms_job_postings').doc('JOB-DEMO-02'), {
@@ -308,10 +309,18 @@ async function main() {
     requirements: ['Graduate, 2 years counseling experience'],
     benefits: [],
     status: 'draft',
+    screeningSet: 'admin_counselor',
     postedDate: iso(new Date()),
   });
   await batch.commit();
   console.log('  job postings (1 published, 1 draft)');
+
+  // ── Pre-screening question sets (scripts/screening_sets.cjs) ──────────
+  const { SCREENING_SETS } = require('./screening_sets.cjs');
+  batch = db.batch();
+  for (const set of Object.values(SCREENING_SETS)) batch.set(db.collection('hrms_screening_sets').doc(set.id), set);
+  await batch.commit();
+  console.log('  screening sets: ' + Object.keys(SCREENING_SETS).join(', '));
 
   console.log('\nDone. Logins (emulator only):');
   console.log('  admin@ambrits.test / TestAdmin123!');

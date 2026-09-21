@@ -44,6 +44,13 @@ async function run() {
     await modal.locator('label:has-text("Department") input').fill('Overseas & PTE Faculty');
     await modal.locator('label:has-text("Summary") textarea').fill('Drive PTE speaking batches.');
     await modal.locator('label:has-text("Responsibilities") textarea').fill('Run daily batches\nScore mock tests');
+    // Without a screening form the save must be refused — an applicant would
+    // otherwise land on a vacancy with no questions to answer.
+    await page.click('button:has-text("Create as draft")');
+    await page.waitForTimeout(2500);
+    H.check('save refused without a screening form', (await jobsByTitle(TITLE)).length === 0);
+
+    await modal.locator('label:has-text("Screening form") select').selectOption('trainer');
     await page.click('button:has-text("Create as draft")');
     await page.waitForTimeout(4000);
 
@@ -55,6 +62,9 @@ async function run() {
     H.check('multi-line field saved as an array',
       Array.isArray(job.responsibilities) && job.responsibilities.length === 2,
       JSON.stringify(job.responsibilities));
+    H.check('screening form saved on the vacancy', job.screeningSet === 'trainer', `screeningSet=${job.screeningSet}`);
+    const sets = await H.readAll('hrms_screening_sets');
+    H.check('both question sets seeded', ['admin_counselor', 'trainer'].every(id => sets.some(x => x.id === id)), sets.map(x => x.id).join(','));
     H.check('department saved', job.department === 'Overseas & PTE Faculty', job.department);
 
     // ── Publish ───────────────────────────────────────────────────────────

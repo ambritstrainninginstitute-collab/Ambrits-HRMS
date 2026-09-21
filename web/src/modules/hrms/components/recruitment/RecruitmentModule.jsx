@@ -22,8 +22,16 @@ const fmtDate = (d) =>
 const BLANK_JOB = {
   title: '', department: '', location: 'Main Campus — Hyderabad', employmentType: 'Full-Time',
   openings: 1, experience: '', salaryBand: '', hiringManager: '', priority: 'Active',
-  description: '', responsibilities: '', requirements: '', benefits: '',
+  description: '', responsibilities: '', requirements: '', benefits: '', screeningSet: '',
 };
+
+// Doc ids in hrms_screening_sets (seeded from scripts/screening_sets.cjs).
+// ponytail: hardcoded pair; read the collection if the client adds a third form.
+const SCREENING_SET_LABELS = { trainer: 'Trainer / Faculty', admin_counselor: 'Admin / Counselor' };
+
+// Careers page base URL, e.g. https://ambrits.com/careers. The apply link is
+// <base>?job=<vacancyId>; the careers page reads that id and loads the vacancy.
+const CAREERS_URL = import.meta.env.VITE_CAREERS_URL || '';
 
 // The form keeps the three list fields as textareas, one item per line —
 // the careers site wants arrays, so split on save and join when editing.
@@ -126,6 +134,10 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   const saveJob = async (e) => {
     e.preventDefault();
+    if (!jobForm.screeningSet) {
+      toast.warning('Screening Form Required', 'Pick which pre-screening form applicants fill.');
+      return;
+    }
     if (!jobForm.title.trim() || !jobForm.department.trim()) {
       toast.warning('Title & Department Required', 'A vacancy needs at least a title and a department.');
       return;
@@ -153,6 +165,20 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       toast.error('Save Failed', err?.message || 'Could not save the vacancy');
     } finally {
       setSavingJob(false);
+    }
+  };
+
+  const copyApplyLink = async (job) => {
+    if (!CAREERS_URL) {
+      toast.warning('Careers Page Not Set', 'VITE_CAREERS_URL is empty — add the careers page address to web/.env.');
+      return;
+    }
+    const link = `${CAREERS_URL}?job=${encodeURIComponent(job.id)}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Apply Link Copied', link);
+    } catch {
+      toast.error('Copy Failed', link);
     }
   };
 
@@ -231,6 +257,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                         <span><HrmsIcon name="building" size={12} /> {jd.department}</span>
                         <span><HrmsIcon name="mapPin" size={12} /> {jd.location}</span>
                         <span><HrmsIcon name="clock" size={12} /> {jd.employmentType}</span>
+                        <span><HrmsIcon name="clipboard" size={12} /> {SCREENING_SET_LABELS[job.screeningSet] || 'No screening form'}</span>
                         <span><HrmsIcon name="banknote" size={12} /> {jd.salaryBand}</span>
                         <span><HrmsIcon name="calendar" size={12} /> Posted {fmtDate(jd.postedDate)}</span>
                       </div>
@@ -259,6 +286,11 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                     {job.status !== 'published' && (
                       <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobStatus(job, 'published')}>
                         <HrmsIcon name="check" size={13} /> Publish
+                      </button>
+                    )}
+                    {job.status === 'published' && (
+                      <button type="button" className="hrms-btn-sm btn-undo" onClick={() => copyApplyLink(job)}>
+                        <HrmsIcon name="clipboard" size={13} /> Copy apply link
                       </button>
                     )}
                     {job.status === 'published' && (
@@ -347,6 +379,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                 <label>Employment type
                   <select value={jobForm.employmentType} onChange={(e) => setJobForm({ ...jobForm, employmentType: e.target.value })}>
                     <option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option>
+                  </select>
+                </label>
+                <label>Screening form
+                  <select value={jobForm.screeningSet} onChange={(e) => setJobForm({ ...jobForm, screeningSet: e.target.value })}>
+                    <option value="">— Select —</option>
+                    {Object.entries(SCREENING_SET_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
                   </select>
                 </label>
                 <label>Openings

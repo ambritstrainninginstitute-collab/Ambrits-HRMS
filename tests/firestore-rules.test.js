@@ -661,4 +661,26 @@ describe('HRMS employee data access', () => {
       await assertSucceeds(authedDb(ADMIN).collection('hrms_job_postings').get());
     });
   });
+
+  describe('hrms_screening_sets', () => {
+    const set = { id: 'trainer', title: 'Trainer', sections: [] };
+    beforeEach(async () => { await seed('hrms_screening_sets', 'trainer', set); });
+
+    it('careers site reads a question set while signed out', async () => {
+      await assertSucceeds(unauthedDb().collection('hrms_screening_sets').doc('trainer').get());
+    });
+
+    it('the public cannot edit or add questions', async () => {
+      await assertFails(unauthedDb().collection('hrms_screening_sets').doc('trainer').update({ title: 'x' }));
+      await assertFails(unauthedDb().collection('hrms_screening_sets').doc('evil').set(set));
+    });
+
+    it('an employee cannot edit questions', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_screening_sets').doc('trainer').update({ title: 'x' }));
+    });
+
+    it('HR edits a question set', async () => {
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_screening_sets').doc('trainer').update({ title: 'Trainer v2' }));
+    });
+  });
 });
