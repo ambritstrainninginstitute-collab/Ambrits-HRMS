@@ -662,6 +662,60 @@ describe('HRMS employee data access', () => {
     });
   });
 
+  // Careers-site intake: signed-out applicants create, only HR reads.
+  describe('hrms_candidates — careers applications', () => {
+    require('firebase/compat/firestore');
+    const fb = require('firebase/compat/app');
+    const serverTimestamp = () => (fb.default || fb).firestore.FieldValue.serverTimestamp();
+    const app = (over = {}) => ({
+      name: 'Asha Rao', email: 'asha@example.com', phone: '9876543210',
+      position: 'IELTS Trainer', jobId: 'live', screeningSet: 'trainer',
+      answers: { fullName: 'Asha Rao', qualification: 'MA English' },
+      files: { cv: 'careers_uploads/x/cv.pdf' },
+      status: 'Applied', source: 'Careers Site', submittedAt: serverTimestamp(), ...over,
+    });
+    const apply = (data) => unauthedDb().collection('hrms_candidates').doc('a1').set(data);
+
+    beforeEach(async () => {
+      await seed('hrms_job_postings', 'live', { title: 'IELTS Trainer', status: 'published', screeningSet: 'trainer' });
+      await seed('hrms_job_postings', 'draft', { title: 'Counselor', status: 'draft', screeningSet: 'admin_counselor' });
+    });
+
+    it('signed-out applicant applies to a published vacancy', async () => {
+      await assertSucceeds(apply(app()));
+    });
+
+    it('cannot apply to a draft or missing vacancy', async () => {
+      await assertFails(apply(app({ jobId: 'draft', position: 'Counselor', screeningSet: 'admin_counselor' })));
+      await assertFails(apply(app({ jobId: 'nope' })));
+    });
+
+    it('cannot forge the role or form', async () => {
+      await assertFails(apply(app({ position: 'Director' })));
+      await assertFails(apply(app({ screeningSet: 'admin_counselor' })));
+    });
+
+    it('cannot skip the pipeline or add fields', async () => {
+      await assertFails(apply(app({ status: 'Hired' })));
+      await assertFails(apply(app({ source: 'Referral' })));
+      await assertFails(apply(app({ salaryOffered: 99999 })));
+      await assertFails(apply(app({ submittedAt: new Date('2020-01-01') })));
+    });
+
+    it('cannot read or edit any application', async () => {
+      await seed('hrms_candidates', 'old', app({ submittedAt: new Date() }));
+      await assertFails(unauthedDb().collection('hrms_candidates').doc('old').get());
+      await assertFails(unauthedDb().collection('hrms_candidates').doc('old').update({ status: 'Hired' }));
+      await assertFails(authedDb(HABIBA).collection('hrms_candidates').doc('old').get());
+    });
+
+    it('HR reads and moves an application', async () => {
+      await seed('hrms_candidates', 'old', app({ submittedAt: new Date() }));
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_candidates').doc('old').get());
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_candidates').doc('old').update({ status: 'Shortlisted' }));
+    });
+  });
+
   describe('hrms_screening_sets', () => {
     const set = { id: 'trainer', title: 'Trainer', sections: [] };
     beforeEach(async () => { await seed('hrms_screening_sets', 'trainer', set); });

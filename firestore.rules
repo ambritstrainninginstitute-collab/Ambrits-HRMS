@@ -257,6 +257,35 @@ service cloud.firestore {
 
     match /hrms_candidates/{id} {
       allow read, write: if isAttendanceAdmin();
+
+      // Careers site: a signed-out applicant may CREATE one application, never
+      // read or edit one. Only against a published vacancy, and position /
+      // screeningSet must match that vacancy so nobody can forge a role.
+      // ponytail: no rate limit; add App Check on the careers site if spam appears.
+      function job() {
+        return get(/databases/$(database)/documents/hrms_job_postings/$(request.resource.data.jobId)).data;
+      }
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['name', 'email', 'phone', 'position', 'jobId', 'screeningSet',
+                          'answers', 'files', 'status', 'source', 'submittedAt'])
+                    && request.resource.data.keys().hasAll(
+                         ['name', 'email', 'phone', 'position', 'jobId', 'screeningSet',
+                          'answers', 'status', 'source', 'submittedAt'])
+                    && request.resource.data.status == 'Applied'
+                    && request.resource.data.source == 'Careers Site'
+                    && request.resource.data.submittedAt == request.time
+                    && request.resource.data.name is string
+                    && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+                    && request.resource.data.email is string && request.resource.data.email.size() <= 200
+                    && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+                    && request.resource.data.answers is map && request.resource.data.answers.size() <= 60
+                    && (!('files' in request.resource.data)
+                        || (request.resource.data.files is map && request.resource.data.files.size() <= 5))
+                    && request.resource.data.jobId is string
+                    && exists(/databases/$(database)/documents/hrms_job_postings/$(request.resource.data.jobId))
+                    && job().status == 'published'
+                    && request.resource.data.position == job().title
+                    && request.resource.data.screeningSet == job().get('screeningSet', '');
     }
 
     // Job postings — the ONLY HRMS collection a signed-out visitor may read,

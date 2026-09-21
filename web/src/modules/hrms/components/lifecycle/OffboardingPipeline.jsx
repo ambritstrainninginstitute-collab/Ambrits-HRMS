@@ -2,11 +2,19 @@ import React, { useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import { initialExitCases, OFFBOARDING_STAGES } from '../../mockData';
+import { OFFBOARDING_STAGES } from '../../mockData';
+import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const today = () => new Date().toISOString().slice(0, 10);
+const addDays = (iso, n) => {
+  const d = new Date(iso);
+  d.setDate(d.getDate() + Number(n || 0));
+  return d.toISOString().slice(0, 10);
+};
+const BLANK_EXIT = { employeeId: '', resignationDate: today(), noticeDays: HRMS_DEFAULTS.noticePeriodDays, reason: '', handoverTo: '' };
 
 /**
  * MODULE 15 — Employee Exit / Offboarding
@@ -15,13 +23,74 @@ const fmtDate = (d) =>
  * with clearance items (with pending reasons), an Asset Return register
  * (Item / Serial / Status / Returned Date) and an HR notes callout.
  */
-export default function OffboardingPipeline() {
+export default function OffboardingPipeline({ employees = [] }) {
   const [cases, setCases] = useState([]);
+  const [exitForm, setExitForm] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const unsubscribe = db.subscribeToOffboardingCases((data) => setCases(data || []));
     return () => unsubscribe && unsubscribe();
   }, []);
+
+  const startExit = async (e) => {
+    e.preventDefault();
+    const emp = employees.find((x) => (x.employeeId || x.id) === exitForm.employeeId);
+    if (!emp || !exitForm.resignationDate) {
+      toast.warning('Employee & Date Required', 'Pick the employee and the resignation date.');
+      return;
+    }
+    if (cases.some((c) => c.employeeId === exitForm.employeeId && !c.relievingLetterIssued)) {
+      toast.warning('Exit Already Open', `${emp.name} already has an open exit case.`);
+      return;
+    }
+    setSaving(true);
+    try {
+      // Whatever the asset register says this person holds must come back.
+      const held = (await db.getAssets()).filter((a) => a.assignedTo && [emp.id, emp.employeeId].includes(a.assignedTo));
+      await db.addOffboardingCase({
+        employeeId: exitForm.employeeId,
+        employeeName: emp.name,
+        department: emp.department || '',
+        resignationDate: exitForm.resignationDate,
+        noticeDays: Number(exitForm.noticeDays) || 0,
+        lastWorkingDate: addDays(exitForm.resignationDate, exitForm.noticeDays),
+        reason: exitForm.reason || '—',
+        handoverTo: exitForm.handoverTo || '—',
+        currentStage: 'Resignation',
+        exitInterviewDone: false, hrClearance: false, financeClearance: false,
+        assetReturnDone: held.length === 0,
+        fnfStatus: 'Pending',
+        fnfAmount: null, // HR enters it; the F&F formula needs the accountant's rules
+        relievingLetterIssued: false,
+        assets: held.map((a) => ({ assetId: a.id, item: a.name, serial: a.serialNumber || a.id, status: 'Pending', returnedDate: null })),
+        notes: '',
+      });
+      toast.success('Exit Started', `${emp.name} — last working day ${fmtDate(addDays(exitForm.resignationDate, exitForm.noticeDays))}`);
+      setExitForm(null);
+    } catch (err) {
+      console.warn('Failed to start exit case:', err);
+      toast.error('Save Failed', err?.message || 'Could not start the exit case');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setFnfAmount = async (c) => {
+    const raw = window.prompt(`Full & final amount payable to ${c.employeeName} (₹)`, c.fnfAmount ?? '');
+    if (raw === null) return;
+    const amount = Number(String(raw).replace(/[₹,\s]/g, ''));
+    if (!Number.isFinite(amount) || amount < 0) {
+      toast.warning('Invalid Amount', 'Enter a number in rupees.');
+      return;
+    }
+    try {
+      await db.updateOffboardingCase(c.id, { fnfAmount: amount });
+      toast.success('F&F Amount Saved', inr(amount));
+    } catch (err) {
+      toast.error('Update Failed', err?.message || 'Could not save the amount');
+    }
+  };
 
   const advance = async (id) => {
     const prevCases = [...cases];
@@ -80,6 +149,9 @@ export default function OffboardingPipeline() {
     if (updatedCase) {
       try {
         await db.updateOffboardingCase(caseId, updatedCase);
+        // Free it in the asset register too, or it stays on the leaver's name.
+        const a = updatedCase.assets.find((x) => x.serial === serial);
+        if (a?.assetId) await db.updateAsset(a.assetId, { assignedTo: '' });
         toast.success('Asset Cleared', `Asset ${serial} marked returned`);
       } catch (err) {
         console.warn('Failed to mark asset returned:', err);
@@ -91,6 +163,51 @@ export default function OffboardingPipeline() {
 
   return (
     <div className="hrms-mod-stack">
+      <div className="hrms-card hrms-card-head-row">
+        <p className="hrms-card-desc">Resignation → Notice → Handover → Clearance → Asset Return → F&amp;F → Relieving Letter</p>
+        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setExitForm({ ...BLANK_EXIT })}>
+          <HrmsIcon name="plus" size={14} /> Start Exit
+        </button>
+      </div>
+
+      {exitForm && (
+        <div className="hrms-modal-overlay" onClick={() => setExitForm(null)}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
+            <h3 className="hrms-card-title"><HrmsIcon name="logout" size={16} /> Start Exit</h3>
+            <form onSubmit={startExit} className="hrms-mod-stack">
+              <div className="hrms-grid-4">
+                <label>Employee*
+                  <select value={exitForm.employeeId} onChange={(e) => setExitForm({ ...exitForm, employeeId: e.target.value })}>
+                    <option value="">— Select —</option>
+                    {employees.map((x) => <option key={x.id} value={x.employeeId || x.id}>{x.name}</option>)}
+                  </select>
+                </label>
+                <label>Resignation date*
+                  <input type="date" value={exitForm.resignationDate} onChange={(e) => setExitForm({ ...exitForm, resignationDate: e.target.value })} />
+                </label>
+                <label>Notice days
+                  <input type="number" min="0" value={exitForm.noticeDays} onChange={(e) => setExitForm({ ...exitForm, noticeDays: e.target.value })} />
+                </label>
+                <label>Handover to
+                  <select value={exitForm.handoverTo} onChange={(e) => setExitForm({ ...exitForm, handoverTo: e.target.value })}>
+                    <option value="">— Select —</option>
+                    {employees.filter((x) => (x.employeeId || x.id) !== exitForm.employeeId).map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label>Reason
+                <input value={exitForm.reason} onChange={(e) => setExitForm({ ...exitForm, reason: e.target.value })} />
+              </label>
+              <p className="hrms-cell-muted">Last working day: {fmtDate(addDays(exitForm.resignationDate, exitForm.noticeDays))}</p>
+              <div className="hrms-job-actions">
+                <button type="submit" className="hrms-btn-sm btn-pay" disabled={saving}>{saving ? 'Saving…' : 'Start exit'}</button>
+                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setExitForm(null)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {cases.length === 0 && (
         <div className="hrms-card" style={{ textAlign: 'center', padding: '48px 24px', color: '#64748b' }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
@@ -105,8 +222,8 @@ export default function OffboardingPipeline() {
       {cases.map((c) => {
         const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
         const pct = Math.round(((idx + 1) / OFFBOARDING_STAGES.length) * 100);
-        const pendingAssets = c.assets.filter((a) => a.status === 'Pending').length;
-        const allCleared = c.assets.every((a) => a.status === 'Returned' || a.status.startsWith('Lost'));
+        const pendingAssets = (c.assets || []).filter((a) => a.status === 'Pending').length;
+        const allCleared = (c.assets || []).every((a) => a.status === 'Returned' || a.status.startsWith('Lost'));
         return (
           <div key={c.id} className="hrms-card">
             <div className="hrms-ob-head">
@@ -185,8 +302,8 @@ export default function OffboardingPipeline() {
                   <strong>Asset Return</strong>
                   <span className={allCleared ? 'ok' : 'warn'}>
                     {allCleared
-                      ? `Completed · ${c.assets.length} items cleared`
-                      : `Pending: ${pendingAssets} of ${c.assets.length} items not returned`}
+                      ? `Completed · ${(c.assets || []).length} items cleared`
+                      : `Pending: ${pendingAssets} of ${(c.assets || []).length} items not returned`}
                   </span>
                 </div>
               </div>
@@ -195,8 +312,12 @@ export default function OffboardingPipeline() {
                 <div>
                   <strong>F&amp;F Settlement</strong>
                   <span className={c.fnfStatus === 'Settled' ? 'ok' : 'warn'}>
-                    {c.fnfStatus === 'Settled' ? `Settled · ${inr(c.fnfAmount)}` : `Pending · ${inr(c.fnfAmount)} payable`}
+                    {c.fnfAmount == null ? 'Pending · amount not set'
+                      : c.fnfStatus === 'Settled' ? `Settled · ${inr(c.fnfAmount)}` : `Pending · ${inr(c.fnfAmount)} payable`}
                   </span>
+                  {c.fnfStatus !== 'Settled' && (
+                    <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setFnfAmount(c)}>Set amount</button>
+                  )}
                 </div>
               </div>
             </div>
@@ -221,7 +342,7 @@ export default function OffboardingPipeline() {
                   </tr>
                 </thead>
                 <tbody>
-                  {c.assets.map((a) => (
+                  {(c.assets || []).map((a) => (
                     <tr key={a.serial}>
                       <td className="hrms-exit-asset-item">{a.item}</td>
                       <td className="hrms-exit-asset-serial">{a.serial}</td>

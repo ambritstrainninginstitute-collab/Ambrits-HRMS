@@ -1,17 +1,106 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
-import AtsPipeline from './AtsPipeline';
+import AtsPipeline, { STAGES, stageOf } from './AtsPipeline';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import {
-  initialCandidates,
-  initialOpenPositions,
-  initialJobDescriptions,
-  initialInterviews,
-} from '../../mockData';
+import { initialJobDescriptions } from '../../mockData';
 
-const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const fmtDate = (d) => {
+  const v = d?.toDate ? d.toDate() : d; // Firestore Timestamp or ISO string
+  return v ? new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+};
+
+const showAnswer = (q, v) => {
+  if (Array.isArray(v)) return v.join(', ');
+  if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  // Polarity differs per question (counselor communication: 1 = Excellent), so say it.
+  if (q?.type === 'scale') return `${v} / ${q.max}` + (q.lowLabel ? ` (1 = ${q.lowLabel}, ${q.max} = ${q.highLabel})` : '');
+  return String(v);
+};
+
+// One careers-site application: answers grouped by the form's own sections,
+// uploads opened on demand, stage set by HR.
+function ApplicationModal({ candidate: c, onClose, onStageChange }) {
+  const [set, setSet] = useState(null);
+  useEffect(() => {
+    let live = true;
+    db.getScreeningSet(c.screeningSet).then((s) => live && setSet(s)).catch(() => {});
+    return () => { live = false; };
+  }, [c.screeningSet]);
+
+  const answers = c.answers || {};
+  const known = new Set((set?.sections || []).flatMap((s) => s.questions.map((q) => q.id)));
+  const extra = Object.keys(answers).filter((k) => !known.has(k));
+  const labelOf = (id) => set?.sections?.flatMap((s) => s.questions).find((q) => q.id === id)?.label || id;
+
+  const openFile = async (path) => {
+    try {
+      window.open(await db.getCareersFileUrl(path), '_blank', 'noopener');
+    } catch (err) {
+      toast.error('Cannot Open File', err?.message || 'File not found');
+    }
+  };
+
+  return (
+    <div className="hrms-modal-overlay" onClick={onClose}>
+      <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} data-testid="application-modal">
+        <div className="hrms-card-head-row">
+          <div>
+            <h3 className="hrms-card-title"><HrmsIcon name="user" size={16} /> {c.name}</h3>
+            <p className="hrms-card-desc">
+              {c.position} · {c.source || '—'} · Applied {fmtDate(c.submittedAt || c.createdAt)}
+            </p>
+            <p className="hrms-card-desc">{c.email || '—'} · {c.phone || '—'}</p>
+          </div>
+          <label>Stage
+            <select className="hrms-stage-select" value={stageOf(c)} data-testid="stage-select"
+              onChange={(e) => onStageChange(c.id, e.target.value)}>
+              {[...STAGES.map((s) => s.key), 'Rejected'].map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {Object.keys(c.files || {}).length > 0 && (
+          <div className="hrms-job-actions">
+            {Object.entries(c.files).map(([id, path]) => (
+              <button key={id} type="button" className="hrms-btn-sm btn-print" onClick={() => openFile(path)}>
+                <HrmsIcon name="fileText" size={13} /> {labelOf(id)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(set?.sections || []).map((s) => {
+          const rows = s.questions.filter((q) => answers[q.id] !== undefined && answers[q.id] !== '');
+          if (!rows.length) return null;
+          return (
+            <div key={s.id} className="hrms-mt">
+              <h4>{s.title}</h4>
+              <table className="hrms-table"><tbody>
+                {rows.map((q) => (
+                  <tr key={q.id}><td>{q.label}</td><td><strong>{showAnswer(q, answers[q.id])}</strong></td></tr>
+                ))}
+              </tbody></table>
+            </div>
+          );
+        })}
+        {extra.length > 0 && (
+          <div className="hrms-mt">
+            <h4>{set ? 'Other answers' : 'Answers'}</h4>
+            <table className="hrms-table"><tbody>
+              {extra.map((k) => <tr key={k}><td>{k}</td><td><strong>{showAnswer(null, answers[k])}</strong></td></tr>)}
+            </tbody></table>
+          </div>
+        )}
+        {!Object.keys(answers).length && <p className="hrms-cell-muted">No screening answers on this record.</p>}
+
+        <div className="hrms-job-actions hrms-mt">
+          <button type="button" className="hrms-btn-sm btn-undo" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * MODULE 10 — Recruitment / ATS
@@ -40,6 +129,8 @@ const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
 export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange }) {
   const [activeJd, setActiveJd] = useState(null);
+  const [openId, setOpenId] = useState(null); // application modal, read live from candidates
+  const openCand = candidates.find((c) => c.id === openId);
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);
   const [interviews, setInterviews] = useState([]);
@@ -106,6 +197,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     try {
       const created = await db.addInterview(newInt);
       setInterviews((prev) => [created, ...prev]);
+      if (cand && STAGES.findIndex((s) => s.key === stageOf(cand)) < 3) onStageChange?.(cand.id, 'Interview');
       setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
       toast.success('Interview Scheduled', `Round set for ${newInt.candidateName}`);
     } catch (err) {
@@ -217,7 +309,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             // only still covers demo rows seeded before postings were real.
             const jd = job.description ? job : (initialJobDescriptions[job.title] || job);
             const expanded = activeJd === job.title;
-            const applicants = candidates.filter((c) => c.position === job.title);
+            const applicants = candidates.filter((c) => (c.jobId ? c.jobId === job.id : c.position === job.title));
             if (!jd) {
               return (
                 <div key={job.id} className="hrms-job-item">
@@ -265,7 +357,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                       <div className="hrms-job-stats">
                         <span><HrmsIcon name="users" size={12} /> {job.applicants || applicants.length} applicants</span>
                         <span><HrmsIcon name="user" size={12} /> Hiring: {jd.hiringManager}</span>
-                        <span><HrmsIcon name="shieldCheck" size={12} /> 0/{jd.openings} filled</span>
+                        <span><HrmsIcon name="shieldCheck" size={12} /> {applicants.filter((c) => stageOf(c) === 'Joined').length}/{jd.openings} filled</span>
                       </div>
                     </div>
                     <span className="hrms-job-chevron"><HrmsIcon name={expanded ? 'chevronDown' : 'chevronRight'} size={16} /></span>
@@ -335,15 +427,15 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                       <h4>Applicants ({applicants.length})</h4>
                       <div className="hrms-job-applicant-chips">
                         {applicants.map((c) => (
-                          <span key={c.id} className="hrms-applicant-chip">
+                          <button type="button" key={c.id} className="hrms-applicant-chip" onClick={() => setOpenId(c.id)}>
                             <span className="hrms-applicant-avatar">
                               {c.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}
                             </span>
                             {c.name}
-                            <span className={`hrms-badge ${c.status === 'Rejected' ? 'badge-danger' : c.status === 'Hired' ? 'badge-paid' : 'badge-draft'}`}>
-                              {c.status === 'Interview Scheduled' ? 'Interview' : c.status}
+                            <span className={`hrms-badge ${stageOf(c) === 'Rejected' ? 'badge-danger' : stageOf(c) === 'Joined' ? 'badge-paid' : 'badge-draft'}`}>
+                              {stageOf(c)}
                             </span>
-                          </span>
+                          </button>
                         ))}
                         {applicants.length === 0 && (
                           <span className="hrms-cell-muted">No applicants yet</span>
@@ -357,6 +449,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           })}
         </div>
       </div>
+
+      {openCand && <ApplicationModal candidate={openCand} onClose={() => setOpenId(null)} onStageChange={onStageChange} />}
 
       {/* ── New / edit vacancy ── */}
       {jobForm && (
@@ -509,7 +603,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           stages. Offered/Hired legacy states are shown as Offer/Joined.
         </p>
         <div className="hrms-ats-scroll">
-          <AtsPipeline candidates={candidates} onStageChange={onStageChange} />
+          <AtsPipeline candidates={candidates} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
         </div>
       </div>
     </div>

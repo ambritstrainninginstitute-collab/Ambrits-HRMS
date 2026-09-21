@@ -48,6 +48,15 @@ service firebase.storage {
                    && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
     }
 
+    // Careers-site uploads (CV, photo, certificates), folder = application id.
+    // Signed-out applicants may only create — never read, overwrite or delete.
+    // No anonymous auth on purpose: 50+ Firestore rules trust any signed-in user.
+    match /careers_uploads/{applicationId}/{fileName} {
+      allow read, delete: if request.auth != null && isHrAdmin();
+      allow create: if request.resource.size < 10 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
+    }
+
     // Expense claim receipts
     match /hrms_expense_receipts/{employeeId}/{fileName} {
       allow read: if request.auth != null;

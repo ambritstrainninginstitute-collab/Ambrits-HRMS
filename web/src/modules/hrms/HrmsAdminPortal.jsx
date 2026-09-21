@@ -18,6 +18,7 @@ import TeamManagement from './components/team/TeamManagement';
 import RecruitmentModule from './components/recruitment/RecruitmentModule';
 import OnboardingTracker from './components/lifecycle/OnboardingTracker';
 import OffboardingPipeline from './components/lifecycle/OffboardingPipeline';
+import { newHireFromCandidate } from './components/lifecycle/newHire';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
 import AppraisalModal from './components/payroll/AppraisalModal';
@@ -1337,6 +1338,11 @@ export default function HrmsPortal() {
             assignedAssets: [],
             workLocation: 'Main Campus — Hyderabad',
           };
+          // Onboarding checklist opens with every step pending — HR ticks them.
+          db.addOnboardingHire(newHireFromCandidate(candidate, employeeId)).catch(err => {
+            console.warn('[HRMS] Onboarding record error:', err);
+            toast.error('Onboarding Not Started', err?.message || 'Could not create the onboarding checklist');
+          });
           if (typeof db.addEmployee === 'function') {
             db.addEmployee(newEmp).catch(err => {
               console.warn('[HRMS] Add employee from candidate error:', err);
@@ -2938,7 +2944,7 @@ export default function HrmsPortal() {
         {/* ── Module 15: Exit / Offboarding ── */}
         {activeTab === 'offboarding' && (
           <div className="hrms-tab-content">
-            <OffboardingPipeline />
+            <OffboardingPipeline employees={employees} />
           </div>
         )}
 

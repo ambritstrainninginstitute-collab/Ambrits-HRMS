@@ -172,7 +172,9 @@ function buildRecord(staff, date, kind) {
 // that assumes a clean baseline after reseed() is only correct on a
 // freshly-started emulator. Clear them explicitly so reseed() means what its
 // name says. Add a collection here whenever a new suite starts writing to one.
-const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications', 'hrms_job_postings'];
+const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications', 'hrms_job_postings',
+  'hrms_candidates', 'hrms_interviews', 'hrms_onboarding', 'hrms_offboarding',
+  'hrms_employees']; // a hire adds an employee; the seed below rewrites the real five
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
   if (snap.empty) return;
@@ -321,6 +323,29 @@ async function main() {
   for (const set of Object.values(SCREENING_SETS)) batch.set(db.collection('hrms_screening_sets').doc(set.id), set);
   await batch.commit();
   console.log('  screening sets: ' + Object.keys(SCREENING_SETS).join(', '));
+
+  // ── Demo careers-site applications (same shape the careers page writes) ──
+  const application = (name, phone, answers) => ({
+    name, email: `${name.split(' ')[0].toLowerCase()}@example.com`, phone,
+    position: 'IELTS Speaking Evaluator', jobId: 'JOB-DEMO-01', screeningSet: 'trainer',
+    answers: { fullName: name, whatsapp: phone, email: `${name.split(' ')[0].toLowerCase()}@example.com`, ...answers },
+    files: {}, status: 'Applied', source: 'Careers Site', submittedAt: new Date(),
+  });
+  batch = db.batch();
+  batch.set(db.collection('hrms_candidates').doc('APP-DEMO-01'), application('Asha Rao (demo)', '9876500001', {
+    location: 'Hyderabad', age: '29', qualification: 'MA English', certifications: ['CELTA'],
+    tookTestSelf: 'Yes, IELTS', ownScore: '8.0', totalExperience: '3 - 5 years',
+    specialisation: ['IELTS Training', 'Spoken English Training'], workedInInstitute: 'Yes',
+    grammar: 5, speaking: 5, adultStudents: 4, expectedSalary: '45,000', noticePeriod: '30 Days', declaration: true,
+  }));
+  batch.set(db.collection('hrms_candidates').doc('APP-DEMO-02'), application('Imran Khan (demo)', '9876500002', {
+    location: 'Secunderabad', age: '24', qualification: 'BA English', certifications: ['None of the above'],
+    tookTestSelf: 'None of the above', ownScore: 'N/A', totalExperience: '0 - 1 year',
+    specialisation: ['Spoken English Training'], workedInInstitute: 'No',
+    grammar: 3, speaking: 4, adultStudents: 3, expectedSalary: '25,000', noticePeriod: 'Immediately available', declaration: true,
+  }));
+  await batch.commit();
+  console.log('  demo applications: 2 (JOB-DEMO-01)');
 
   console.log('\nDone. Logins (emulator only):');
   console.log('  admin@ambrits.test / TestAdmin123!');

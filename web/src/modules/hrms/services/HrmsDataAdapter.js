@@ -136,6 +136,12 @@ export const db = {
     return mockDb.getCandidates();
   },
 
+  getScreeningSet: async (id) =>
+    isFirestoreMode() ? firestoreDb.getScreeningSet(id) : mockDb.getScreeningSet(id),
+
+  getCareersFileUrl: async (path) =>
+    isFirestoreMode() ? firestoreDb.getCareersFileUrl(path) : mockDb.getCareersFileUrl(path),
+
   // Job postings dispatch straight through — no empty-result fallback. An
   // empty careers list must read as empty, never as demo vacancies.
   getJobPostings: async () =>

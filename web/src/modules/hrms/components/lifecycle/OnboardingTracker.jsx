@@ -32,7 +32,7 @@ const stepDone = (hire, key) => {
     case 'manager': return !!hire.manager;
     case 'orientation': return !!hire.orientation.completed;
     case 'training': return (hire.training || []).some((t) => t.status === 'Completed' || t.status === 'Scheduled');
-    case 'ready': return false; // final sign-off, never auto-done
+    case 'ready': return hire.status === 'Completed'; // HR's final sign-off
     default: return false;
   }
 };
@@ -96,6 +96,15 @@ const getDaysAway = (dateStr) => {
   // ── Interactions ──
   const toggleStep = async (hireId, stepKey) => {
     const prevHires = [...hires];
+    // Ask, never guess: an invented email or laptop would be taken as real.
+    let asked = null;
+    const target = hires.find((h) => h.id === hireId);
+    if (target && (stepKey === 'email' || stepKey === 'laptop') && !stepDone(target, stepKey)) {
+      asked = window.prompt(stepKey === 'email'
+        ? `Email account created for ${target.name}`
+        : `Laptop model / serial given to ${target.name}`);
+      if (!asked) return;
+    }
     let updatedHire = null;
     setHires((prev) =>
       prev.map((h) => {
@@ -107,12 +116,11 @@ const getDaysAway = (dateStr) => {
         } else if (stepKey === 'offerLetter' || stepKey === 'appointmentLetter') {
           mod = { ...h, documents: { ...h.documents, [stepKey]: { ...h.documents?.[stepKey], sent: true, signed: !done } } };
         } else if (stepKey === 'email') {
-          const parts = (h.name || 'user').split(' ').filter(Boolean);
-          const first = (parts[0] || 'employee').toLowerCase();
-          const second = (parts[1] || 'x').toLowerCase();
-          mod = { ...h, itSetup: { ...h.itSetup, email: { account: !done ? `${first}.${second}@ambrits.com` : null, created: !done } } };
+          mod = { ...h, itSetup: { ...h.itSetup, email: { account: done ? null : asked, created: !done } } };
         } else if (stepKey === 'laptop') {
-          mod = { ...h, itSetup: { ...h.itSetup, laptop: { model: !done ? 'Dell Latitude 5540' : null, serial: !done ? `AMB-${Math.floor(Math.random() * 9000 + 1000)}` : null, allocated: !done, date: !done ? new Date().toISOString().slice(0, 10) : null } } };
+          mod = { ...h, itSetup: { ...h.itSetup, laptop: { model: done ? null : asked, serial: null, allocated: !done, date: !done ? new Date().toISOString().slice(0, 10) : null } } };
+        } else if (stepKey === 'ready') {
+          mod = { ...h, status: done ? 'In Progress' : 'Completed' };
         } else if (stepKey === 'orientation') {
           mod = { ...h, orientation: { ...h.orientation, scheduled: true, completed: !done } };
         } else {
@@ -331,7 +339,7 @@ const getDaysAway = (dateStr) => {
                     <div className="hrms-ob-hire-meta">
                       <span><HrmsIcon name="calendar" size={12} /> Joining: {fmtDate(h.joiningDate)}</span>
                       <span><HrmsIcon name="mapPin" size={12} /> {h.location}</span>
-                      <span><HrmsIcon name="banknote" size={12} /> {inr(h.salary)}</span>
+                      <span><HrmsIcon name="banknote" size={12} /> {typeof h.salary === 'number' ? inr(h.salary) : (h.salary || 'Salary not set')}</span>
                     </div>
                   </div>
                   <div className="hrms-ob-hire-side">
@@ -355,7 +363,7 @@ const getDaysAway = (dateStr) => {
                     <div className="hrms-ob-contact-strip">
                       <span><HrmsIcon name="mail" size={13} /> {h.email || 'email not created'}</span>
                       <span><HrmsIcon name="phone" size={13} /> {h.phone}</span>
-                      <span><HrmsIcon name="user" size={13} /> Manager: {h.manager}</span>
+                      <span><HrmsIcon name="user" size={13} /> Manager: {h.manager || 'Not assigned'}</span>
                       <span><HrmsIcon name="briefcase" size={13} /> {h.employmentType}</span>
                     </div>
 
@@ -461,7 +469,7 @@ const getDaysAway = (dateStr) => {
                             <h5><HrmsIcon name="packageBox" size={13} /> Laptop</h5>
                             <p className={h.itSetup.laptop.allocated ? '' : 'hrms-cell-muted'}>
                               {h.itSetup.laptop.allocated
-                                ? `${h.itSetup.laptop.model} (${h.itSetup.laptop.serial})`
+                                ? `${h.itSetup.laptop.model}${h.itSetup.laptop.serial ? ` (${h.itSetup.laptop.serial})` : ''}`
                                 : 'Not allocated'}
                             </p>
                             <span className={`hrms-badge ${h.itSetup.laptop.allocated ? 'badge-paid' : 'badge-danger'}`}>
@@ -472,7 +480,7 @@ const getDaysAway = (dateStr) => {
                         <div className="hrms-ob-it-box hrms-ob-it-software">
                           <h5><HrmsIcon name="layers" size={13} /> Software Assigned</h5>
                           <div className="hrms-ob-chip-row">
-                            {h.itSetup.software.length
+                            {h.itSetup.software?.length
                               ? h.itSetup.software.map((s) => <span key={s} className="hrms-ob-chip">{s}</span>)
                               : <span className="hrms-cell-muted">None assigned</span>}
                           </div>
@@ -499,7 +507,8 @@ const getDaysAway = (dateStr) => {
                     {/* Training */}
                     {tab === 'training' && (
                       <div className="hrms-ob-training">
-                        {h.training.map((t) => (
+                        {!(h.training || []).length && <p className="hrms-cell-muted">No training sessions added yet.</p>}
+                        {(h.training || []).map((t) => (
                           <div key={t.id} className={`hrms-ob-training-row tr-${t.status.toLowerCase()}`}>
                             <div className="hrms-ob-training-main">
                               <strong>{t.title}</strong>

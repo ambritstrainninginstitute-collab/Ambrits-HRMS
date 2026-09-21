@@ -79,6 +79,9 @@ export const db = {
     return Promise.resolve();
   },
 
+  getScreeningSet: () => Promise.resolve(null),
+  getCareersFileUrl: () => Promise.reject(new Error('File viewing needs the live database.')),
+
   // ── Job postings ───────────────────────────────────────────────────
   getJobPostings: () => Promise.resolve(_jobPostings),
 

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Careers — Ambrits (sample)</title>
+<!--
+  Working reference for the careers page. Style it however you like; keep the
+  data calls. Contract: CAREERS_CONTRACT.md in this folder.
+  Add ?emulator=1 to test against a local Firebase emulator.
+-->
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 0 auto; padding: 16px; color: #1e293b; }
+  .job { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+  fieldset { border: 1px solid #e2e8f0; border-radius: 8px; margin: 16px 0; }
+  label { display: block; margin: 10px 0 4px; font-weight: 600; }
+  .opt { font-weight: 400; display: block; margin: 2px 0; }
+  input[type=text], input[type=email], textarea { width: 100%; box-sizing: border-box; padding: 8px; }
+  .err { color: #b91c1c; } .ok { color: #15803d; }
+  button { padding: 10px 18px; font-weight: 700; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Careers</h1>
+<div id="app">Loading…</div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, connectFirestoreEmulator, collection, query, where, getDocs, getDoc, doc, setDoc, serverTimestamp }
+  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getStorage, connectStorageEmulator, ref, uploadBytes }
+  from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+
+// Paste the web config the HRMS team sends you (it is public by design).
+const firebaseConfig = {
+  apiKey: 'PASTE_API_KEY',
+  authDomain: 'ambrits-attendance.firebaseapp.com',
+  projectId: 'ambrits-attendance',
+  storageBucket: 'ambrits-attendance.firebasestorage.app',
+  appId: 'PASTE_APP_ID',
+};
+
+const params = new URLSearchParams(location.search);
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const storage = getStorage(app);
+if (params.get('emulator')) {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectStorageEmulator(storage, '127.0.0.1', 9199);
+}
+
+const MAX_FILE = 10 * 1024 * 1024;
+const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+const el = document.getElementById('app');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ── 1. Job list: ONLY published vacancies. The where() is required. ──
+async function showList() {
+  const snap = await getDocs(query(collection(db, 'hrms_job_postings'), where('status', '==', 'published')));
+  if (snap.empty) { el.innerHTML = '<p>No open positions right now.</p>'; return; }
+  el.innerHTML = snap.docs.map((d) => {
+    const j = d.data();
+    return `<div class="job"><h2>${esc(j.title)}</h2>
+      <p>${esc(j.department)} · ${esc(j.location)} · ${esc(j.employmentType)} · ${esc(j.experience)}</p>
+      <p>${esc(j.description)}</p>
+      <a href="?job=${encodeURIComponent(d.id)}${params.get('emulator') ? '&emulator=1' : ''}">View &amp; apply →</a></div>`;
+  }).join('');
+}
+
+// ── 2. One vacancy + its screening form (the HR "Copy apply link" lands here) ──
+async function showJob(jobId) {
+  const jobSnap = await getDoc(doc(db, 'hrms_job_postings', jobId)).catch(() => null);
+  if (!jobSnap || !jobSnap.exists()) { el.innerHTML = '<p>This vacancy is closed or does not exist.</p>'; return; }
+  const job = jobSnap.data();
+  const set = (await getDoc(doc(db, 'hrms_screening_sets', job.screeningSet))).data();
+  DECL = set.declaration || '';
+  const list = (t, a) => (a && a.length ? `<h3>${t}</h3><ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+
+  el.innerHTML = `<h2>${esc(job.title)}</h2><p>${esc(job.description)}</p>
+    ${list('Responsibilities', job.responsibilities)}${list('Requirements', job.requirements)}${list('Benefits', job.benefits)}
+    <h2>${esc(set.title)}</h2>${(set.intro || []).map((p) => `<p>${esc(p)}</p>`).join('')}
+    <form id="f" novalidate>${set.sections.map(renderSection).join('')}
+      <p id="msg"></p><button type="submit">Submit application</button></form>`;
+  document.getElementById('f').addEventListener('submit', (e) => { e.preventDefault(); submit(jobId, job, set); });
+}
+
+function renderSection(s) {
+  return `<fieldset><legend><strong>${esc(s.title)}</strong></legend>${s.questions.map(renderQuestion).join('')}</fieldset>`;
+}
+
+function renderQuestion(q) {
+  const star = q.required ? ' *' : '';
+  const name = `q_${q.id}`;
+  const other = q.allowOther ? `<label class="opt">Other: <input type="text" name="${name}__other"></label>` : '';
+  switch (q.type) {
+    case 'short': return `<label>${esc(q.label)}${star}</label><input type="text" name="${name}">`;
+    case 'paragraph': return `<label>${esc(q.label)}${star}</label><textarea rows="3" name="${name}"></textarea>`;
+    case 'choice': return `<label>${esc(q.label)}${star}</label>${q.options.map((o) =>
+      `<label class="opt"><input type="radio" name="${name}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}${other}`;
+    case 'multi': return `<label>${esc(q.label)}${star}</label>${q.options.map((o) =>
+      `<label class="opt"><input type="checkbox" name="${name}" value="${esc(o)}"> ${esc(o)}</label>`).join('')}${other}`;
+    case 'scale': {
+      const nums = Array.from({ length: q.max - q.min + 1 }, (_, i) => q.min + i);
+      return `<label>${esc(q.label)}${star}</label><span>${esc(q.lowLabel)}</span> ${nums.map((n) =>
+        `<label style="display:inline"><input type="radio" name="${name}" value="${n}"> ${n}</label>`).join(' ')} <span>${esc(q.highLabel)}</span>`;
+    }
+    case 'file': return `<label>${esc(q.label)}${star}</label><input type="file" name="${name}" accept=".pdf,.docx,.jpg,.jpeg,.png">`;
+    case 'checkbox': return `<label class="opt"><input type="checkbox" name="${name}" value="yes"> ${esc(q.label)}${star}</label>
+      ${q.id === 'declaration' ? `<p><small>${esc(DECL)}</small></p>` : ''}`;
+    default: return '';
+  }
+}
+let DECL = '';
+
+// ── 3. Submit: upload files under the application id, then write the doc ──
+async function submit(jobId, job, set) {
+  const f = document.getElementById('f');
+  const msg = document.getElementById('msg');
+  const btn = f.querySelector('button');
+  const answers = {};
+  const uploads = [];
+  const missing = [];
+
+  for (const q of set.sections.flatMap((s) => s.questions)) {
+    const name = `q_${q.id}`;
+    let v;
+    if (q.type === 'file') {
+      const file = f.elements[name].files[0];
+      if (file) {
+        if (file.size > MAX_FILE) { msg.innerHTML = `<span class="err">${esc(q.label)}: file is over 10 MB.</span>`; return; }
+        if (!FILE_TYPES.includes(file.type)) { msg.innerHTML = `<span class="err">${esc(q.label)}: PDF, DOCX, JPG or PNG only.</span>`; return; }
+        uploads.push([q.id, file]);
+      } else if (q.required) missing.push(q.label);
+      continue;
+    }
+    if (q.type === 'multi') {
+      v = [...f.querySelectorAll(`input[name="${name}"]:checked`)].map((i) => i.value);
+      const o = f.elements[`${name}__other`]?.value.trim();
+      if (o) v.push(o);
+      if (!v.length) v = undefined;
+    } else if (q.type === 'checkbox') {
+      v = f.querySelector(`input[name="${name}"]`).checked || undefined;
+    } else if (q.type === 'choice' || q.type === 'scale') {
+      v = f.querySelector(`input[name="${name}"]:checked`)?.value;
+      const o = f.elements[`${name}__other`]?.value.trim();
+      if (!v && o) v = o;
+      if (v && q.type === 'scale') v = Number(v);
+    } else {
+      v = f.elements[name].value.trim() || undefined;
+    }
+    if (v === undefined) { if (q.required) missing.push(q.label); continue; }
+    answers[q.id] = v;
+  }
+  if (missing.length) { msg.innerHTML = `<span class="err">Please answer: ${missing.map(esc).join('; ')}</span>`; return; }
+
+  btn.disabled = true;
+  msg.textContent = 'Submitting…';
+  try {
+    const appRef = doc(collection(db, 'hrms_candidates')); // id chosen now, so files can live under it
+    const files = {};
+    for (const [qid, file] of uploads) {
+      const path = `careers_uploads/${appRef.id}/${qid}-${file.name.replace(/[^\w.-]/g, '_')}`;
+      await uploadBytes(ref(storage, path), file, { contentType: file.type });
+      files[qid] = path;
+    }
+    await setDoc(appRef, {
+      name: String(answers.fullName || '').slice(0, 100),
+      email: String(answers.email || '').slice(0, 200),
+      phone: String(answers.mobile || answers.whatsapp || '').slice(0, 20),
+      position: job.title,
+      jobId,
+      screeningSet: job.screeningSet,
+      answers,
+      files,
+      status: 'Applied',
+      source: 'Careers Site',
+      submittedAt: serverTimestamp(),
+    });
+    el.innerHTML = '<p class="ok"><strong>Thank you — your application has been received.</strong> Shortlisted candidates will be contacted.</p>';
+  } catch (err) {
+    console.error(err);
+    msg.innerHTML = '<span class="err">Could not submit. Please try again in a minute.</span>';
+    btn.disabled = false;
+  }
+}
+
+const jobId = params.get('job');
+(jobId ? showJob(jobId) : showList()).catch((e) => { console.error(e); el.textContent = 'Could not load vacancies.'; });
+</script>
+</body>
+</html>

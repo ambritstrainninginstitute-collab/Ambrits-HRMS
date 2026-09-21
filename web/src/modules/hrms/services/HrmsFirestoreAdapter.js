@@ -1137,6 +1137,23 @@ async function updateCandidateStage(id, stage) {
   return { success: true, id, stage };
 }
 
+// Question set a careers application was answered against — HR groups the
+// answers by its sections. Null when the set is missing (walk-in, legacy row).
+async function getScreeningSet(id) {
+  if (!id) return null;
+  const snap = await getDoc(doc(fs, 'hrms_screening_sets', id));
+  return snap.exists() ? snap.data() : null;
+}
+
+// Opens an applicant upload. Only careers_uploads/ paths: the applicant wrote
+// the path, so never resolve one pointing elsewhere in the bucket.
+async function getCareersFileUrl(path) {
+  if (!storage || !String(path || '').startsWith('careers_uploads/')) {
+    throw new Error('This file is not an applicant upload.');
+  }
+  return getDownloadURL(ref(storage, path));
+}
+
 // ── Job postings (hrms_job_postings) ───────────────────────────────────────
 // One doc per vacancy: the opening AND its description live together, so the
 // careers site reads a single object. `status` drives public visibility —
@@ -1599,13 +1616,14 @@ function subscribeToOnboardingHires(callback) {
 
 async function addOnboardingHire(hireData) {
   assertSafeWriteTarget(C.onboarding);
-  const docRef = await addDoc(collection(fs, C.onboarding), {
-    ...hireData,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  await logAudit('CREATE_ONBOARDING_HIRE', null, C.onboarding, docRef.id, hireData);
-  return { id: docRef.id, ...hireData };
+  const { id, ...data } = hireData;
+  // A fixed id (cand-<candidateId>) makes a repeat hire a no-op, never a
+  // reset of checklist progress HR already ticked.
+  const docRef = id ? doc(fs, C.onboarding, id) : doc(collection(fs, C.onboarding));
+  if (id && (await getDoc(docRef)).exists()) return { id, ...data, existed: true };
+  await setDoc(docRef, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+  await logAudit('CREATE_ONBOARDING_HIRE', null, C.onboarding, docRef.id, data);
+  return { id: docRef.id, ...data };
 }
 
 async function updateOnboardingHire(id, patch) {
@@ -2050,6 +2068,8 @@ export const db = {
   getCandidates,
   addCandidate,
   updateCandidateStage,
+  getScreeningSet,
+  getCareersFileUrl,
   getJobPostings,
   subscribeJobPostings,
   addJobPosting,
