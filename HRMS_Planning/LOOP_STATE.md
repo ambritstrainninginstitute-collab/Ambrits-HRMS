@@ -9,7 +9,7 @@ parallel: they share one emulator.
 | 1 | Hiring flow (careers → ATS → onboarding → offboarding) | done, careers-ats 23/23 |
 | 2 | Grey-box: helpdesk | done, 11/11 |
 | 3 | Grey-box: assets | done, 13/13 (includes the offboarding return) |
-| 4 | Grey-box: letters | todo |
+| 4 | Grey-box: letters | done, 10/10 |
 | 5 | Grey-box: performance / goals | todo |
 | 6 | Stress: concurrent approve, double-click, disconnect | todo |
 | 7 | Strix scan (emulator only) | todo |
@@ -20,6 +20,13 @@ parallel: they share one emulator.
 
 ## Findings log
 (newest first)
+- **Letters never worked.** The template ids (`LT-SAL`) never matched the
+  renderer keys (`salary`), so every letter printed "No template selected".
+  It also read `emp.salary`, which never existed, so CTC showed ₹0; the value
+  is now monthly `baseSalary` × 12. Removed the fake letterhead address, the
+  invented 50/20/30 salary split, the pre-filled 10% raise and
+  generatedBy "Admin". The page was written for Tailwind, which this project
+  does not ship, so it rendered as raw HTML; it now uses the design system.
 - **Looks saved but isn't, in 5 handlers** (onboarding: tick, access, training;
   offboarding: advance, mark returned). Each handler captured the saved value
   inside a React 18 state updater, but React often runs the updater later, so

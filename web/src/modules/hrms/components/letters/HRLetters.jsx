@@ -1,12 +1,18 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc, query, orderBy } from 'firebase/firestore';
-import { firestore } from '../../../../config/firebase';
+import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import { LETTER_TEMPLATES } from '../../mockData';
 
 const COMPANY = 'Ambrits IELTS & PTE Training Institute';
+
+// LETTER_TEMPLATES ids ('LT-SAL') never matched the renderer's keys ('salary'),
+// so every letter rendered "No template selected". Map once, here.
+const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary' };
+const kindOf = (id) => KIND[id] || id;
+const STACK = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 };
 
 export default function HRLetters({ employees = [] }) {
   const [letters, setLetters] = useState([]);
@@ -86,17 +92,20 @@ export default function HRLetters({ employees = [] }) {
           employeeId: emp.employeeId || emp.id || '',
           department: emp.department || '',
           designation: emp.designation || '',
-          joiningDate: emp.joiningDate || '',
-          salary: emp.salary || 0,
+          joiningDate: emp.joiningDate || emp.dateOfJoining || '',
+          // Employee records hold MONTHLY baseSalary; every template here is
+          // annual CTC. emp.salary never existed, so letters printed ₹0.
+          salary: (Number(emp.baseSalary) || 0) * 12,
           // Never fabricate a PAN — a fake number on a real legal letter is
           // worse than a blank field HR notices and fills in.
           panNumber: emp.panNumber || '',
-          managerName: emp.managerName || 'HR Manager',
-          location: emp.location || 'Main Campus',
+          managerName: emp.managerName || 'the Head of Department',
+          location: emp.location || emp.workLocation || 'Main Campus',
           probationPeriod: '3',
           employmentType: emp.type || 'Full Time',
-          incrementPercentage: '10',
-          newSalary: Math.round((emp.salary || 0) * 1.1),
+          // HR decides the raise; a pre-filled 10% ends up printed unread.
+          incrementPercentage: '',
+          newSalary: '',
           effectiveDate: new Date().toISOString().split('T')[0],
           lastWorkingDay: new Date().toISOString().split('T')[0],
         };
@@ -123,7 +132,7 @@ export default function HRLetters({ employees = [] }) {
         employeeName: emp?.name || formData.employeeName,
         contentData: formData,
         status: 'Draft',
-        generatedBy: 'Admin', // In real app, current user
+        generatedBy: fbAuth.currentUser?.email || 'unknown',
         createdAt: serverTimestamp()
       });
       
@@ -173,12 +182,7 @@ export default function HRLetters({ employees = [] }) {
 
     let content = null;
     
-    // Salary calculations
-    const basic = Math.round((data.salary || 0) * 0.5);
-    const hra = Math.round((data.salary || 0) * 0.2);
-    const allowances = Math.round((data.salary || 0) * 0.3);
-
-    switch(templateId) {
+    switch (kindOf(templateId)) {
       case 'offer':
         content = (
           <div className="letter-body">
@@ -188,21 +192,10 @@ export default function HRLetters({ employees = [] }) {
             <p>Dear {data.employeeName},</p>
             <p>We are pleased to offer you the position of <strong>{data.designation}</strong> in the <strong>{data.department}</strong> department at {COMPANY}. We believe your skills and experience will be a valuable asset to our team.</p>
             <p>Your expected joining date will be <strong>{new Date(data.joiningDate || new Date()).toLocaleDateString('en-IN')}</strong>.</p>
-            <p>Your annual Total Target Cash (TTC) will be <strong>{formatCurrency(data.salary)}</strong>.</p>
-            
-            <h4 style={{ marginTop: '20px', marginBottom: '10px' }}>Salary Breakdown (Monthly)</h4>
-            <table className="hrms-table" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '20px' }}>
-              <thead>
-                <tr><th style={{ border: '1px solid #ccc', padding: '8px' }}>Component</th><th style={{ border: '1px solid #ccc', padding: '8px' }}>Amount</th></tr>
-              </thead>
-              <tbody>
-                <tr><td style={{ border: '1px solid #ccc', padding: '8px' }}>Basic Salary (50%)</td><td style={{ border: '1px solid #ccc', padding: '8px' }}>{formatCurrency(basic / 12)}</td></tr>
-                <tr><td style={{ border: '1px solid #ccc', padding: '8px' }}>HRA (20%)</td><td style={{ border: '1px solid #ccc', padding: '8px' }}>{formatCurrency(hra / 12)}</td></tr>
-                <tr><td style={{ border: '1px solid #ccc', padding: '8px' }}>Special Allowances (30%)</td><td style={{ border: '1px solid #ccc', padding: '8px' }}>{formatCurrency(allowances / 12)}</td></tr>
-                <tr><td style={{ border: '1px solid #ccc', padding: '8px' }}><strong>Total Gross Monthly</strong></td><td style={{ border: '1px solid #ccc', padding: '8px' }}><strong>{formatCurrency((data.salary || 0) / 12)}</strong></td></tr>
-              </tbody>
-            </table>
-            
+            {/* No component split: the 50/20/30 table was invented and a
+                printed HRA % reads as contractual. Add it when payroll owns one. */}
+            <p>Your annual CTC will be <strong>{formatCurrency(data.salary)}</strong> (gross <strong>{formatCurrency((data.salary || 0) / 12)}</strong> per month).</p>
+
             <p>Please review this offer letter and sign below to indicate your acceptance.</p>
           </div>
         );
@@ -294,8 +287,9 @@ export default function HRLetters({ employees = [] }) {
         {/* Letterhead */}
         <div style={headerStyles}>
           <h2>{COMPANY}</h2>
-          <p style={{ fontSize: '12px', color: '#64748b' }}>123 Education Hub, Knowledge City, State - 123456</p>
-          <p style={{ fontSize: '12px', color: '#64748b' }}>contact@ambrits.edu | www.ambrits.edu</p>
+          {/* ponytail: locality from the client's own hiring form; full postal
+              address, phone and email go here once the client confirms them. */}
+          <p style={{ fontSize: '12px', color: '#64748b' }}>Mehdipatnam, Hyderabad</p>
         </div>
         
         <hr style={{ margin: '20px 0', borderColor: '#e2e8f0' }} />
@@ -337,363 +331,140 @@ export default function HRLetters({ employees = [] }) {
   };
 
   if (loading) {
-    return (
-      <div className="p-8 text-center text-slate-500">
-        <HrmsIcon name="refresh" className="animate-spin h-8 w-8 mx-auto mb-4" />
-        <p>Loading letters...</p>
-      </div>
-    );
+    return <div className="hrms-card hrms-cell-muted">Loading letters…</div>;
   }
 
-  // Find standard templates from mockData or define fallback
-  const templates = LETTER_TEMPLATES || [
-    { id: 'offer', name: 'Offer Letter', description: 'Standard employment offer with salary breakdown', icon: 'briefcase' },
-    { id: 'appointment', name: 'Appointment Letter', description: 'Formal appointment with terms and probation details', icon: 'fileText' },
-    { id: 'increment', name: 'Increment Letter', description: 'Salary revision and promotion intimation', icon: 'trendUp' },
-    { id: 'experience', name: 'Experience Letter', description: 'Service certificate for past employees', icon: 'calendar' },
-    { id: 'relieving', name: 'Relieving Letter', description: 'Formal relieving and full & final settlement confirmation', icon: 'logout' },
-    { id: 'salary', name: 'Salary Certificate', description: 'Income proof for loans and visas', icon: 'banknote' }
-  ];
+  const templates = LETTER_TEMPLATES;
+  const field = (label, key, type = 'text', cast = (v) => v) => (
+    <label key={key} style={STACK}>{label}
+      <input type={type} className="hrms-cell-input" value={formData[key] ?? ''}
+        onChange={(e) => setFormData({ ...formData, [key]: cast(e.target.value) })} />
+    </label>
+  );
+  const is = (...kinds) => kinds.includes(kindOf(selectedTemplate?.id));
 
+  // Styled with the shared design system — this screen was written against
+  // Tailwind, which this project does not ship, so it rendered as raw HTML.
   return (
-    <div className="hrms-module p-6">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">HR Letters</h1>
-          <p className="text-slate-500 text-sm mt-1">Generate and manage official company letters</p>
+    <div className="hrms-mod-stack">
+      <div className="hrms-grid-4">
+        <div className="hrms-kpi-card"><span className="hrms-kpi-label">Total Generated</span><span className="hrms-kpi-val">{kpis.total}</span></div>
+        <div className="hrms-kpi-card"><span className="hrms-kpi-label">This Month</span><span className="hrms-kpi-val">{kpis.thisMonth}</span></div>
+        <div className="hrms-kpi-card"><span className="hrms-kpi-label">Pending Signatures</span><span className="hrms-kpi-val">{kpis.pending}</span></div>
+        <div className="hrms-kpi-card">
+          <span className="hrms-kpi-label">Most Common</span>
+          <span className="hrms-kpi-val">{Object.entries(kpis.byType).sort((a, b) => b[1] - a[1])[0]?.[0]?.toUpperCase() || 'None'}</span>
         </div>
       </div>
 
-      {/* KPI Dashboard */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center">
-          <div className="h-10 w-10 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center mr-4">
-            <HrmsIcon name="fileText" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Total Generated</p>
-            <p className="text-xl font-bold text-slate-800">{kpis.total}</p>
-          </div>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center">
-          <div className="h-10 w-10 rounded-lg bg-green-100 text-green-600 flex items-center justify-center mr-4">
-            <HrmsIcon name="calendar" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">This Month</p>
-            <p className="text-xl font-bold text-slate-800">{kpis.thisMonth}</p>
-          </div>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center">
-          <div className="h-10 w-10 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center mr-4">
-            <HrmsIcon name="clock" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Pending Signatures</p>
-            <p className="text-xl font-bold text-slate-800">{kpis.pending}</p>
-          </div>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex items-center">
-          <div className="h-10 w-10 rounded-lg bg-purple-100 text-purple-600 flex items-center justify-center mr-4">
-            <HrmsIcon name="briefcase" />
-          </div>
-          <div>
-            <p className="text-xs text-slate-500 font-medium">Most Common</p>
-            <p className="text-sm font-bold text-slate-800 truncate">
-              {Object.entries(kpis.byType).sort((a,b)=>b[1]-a[1])[0]?.[0]?.toUpperCase() || 'None'}
-            </p>
-          </div>
-        </div>
+      <div className="hrms-job-actions">
+        <button type="button" className={`hrms-filter-btn ${activeTab === 'gallery' ? 'active' : ''}`} onClick={() => setActiveTab('gallery')}>Template Gallery</button>
+        <button type="button" className={`hrms-filter-btn ${activeTab === 'history' ? 'active' : ''}`} onClick={() => setActiveTab('history')}>Generated History</button>
       </div>
 
-      {/* Tabs */}
-      <div className="flex border-b border-slate-200 mb-6">
-        <button
-          className={`pb-3 px-4 text-sm font-medium mr-4 border-b-2 transition-colors ${activeTab === 'gallery' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-          onClick={() => setActiveTab('gallery')}
-        >
-          Template Gallery
-        </button>
-        <button
-          className={`pb-3 px-4 text-sm font-medium border-b-2 transition-colors ${activeTab === 'history' ? 'border-blue-600 text-blue-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-          onClick={() => setActiveTab('history')}
-        >
-          Generated History
-        </button>
-      </div>
-
-      {/* Tab Content */}
-      <div className="hrms-tab-content">
-        {activeTab === 'gallery' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {templates.map(template => (
-              <div key={template.id} className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm hover:shadow-md transition-shadow">
-                <div className="flex items-start mb-4">
-                  <div className="h-12 w-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mr-4 shrink-0">
-                    <HrmsIcon name={template.icon || 'fileText'} size={24} />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-slate-800">{template.name}</h3>
-                    <p className="text-xs text-slate-500 mt-1 line-clamp-2">{template.description}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => handleOpenGenerator(template)}
-                  className="w-full py-2 bg-slate-50 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 text-slate-700 hover:text-blue-700 text-sm font-medium rounded-lg transition-colors flex items-center justify-center"
-                >
-                  <HrmsIcon name="plus" className="mr-2 h-4 w-4" />
-                  Generate
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {activeTab === 'history' && (
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-            <div className="overflow-x-auto hrms-table-container">
-              <table className="hrms-table w-full text-left border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 text-xs uppercase text-slate-500">
-                    <th className="p-4 font-medium border-b border-slate-200">Letter Type</th>
-                    <th className="p-4 font-medium border-b border-slate-200">Employee</th>
-                    <th className="p-4 font-medium border-b border-slate-200">Date Generated</th>
-                    <th className="p-4 font-medium border-b border-slate-200">Status</th>
-                    <th className="p-4 font-medium border-b border-slate-200">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {letters.length === 0 ? (
-                    <tr>
-                      <td colSpan="5" className="p-8 text-center text-slate-500">
-                        No letters generated yet. Go to Template Gallery to create one.
-                      </td>
-                    </tr>
-                  ) : (
-                    letters.map(letter => (
-                      <tr key={letter.id} className="border-b border-slate-100 hover:bg-slate-50">
-                        <td className="p-4">
-                          <p className="font-medium text-slate-800 text-sm">{letter.templateName}</p>
-                        </td>
-                        <td className="p-4">
-                          <p className="text-sm text-slate-700">{letter.employeeName}</p>
-                        </td>
-                        <td className="p-4">
-                          <p className="text-sm text-slate-500">{new Date(letter.createdAt).toLocaleDateString('en-IN')}</p>
-                        </td>
-                        <td className="p-4">
-                          <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                            letter.status === 'Sent' ? 'bg-blue-100 text-blue-700' :
-                            letter.status === 'Signed' ? 'bg-green-100 text-green-700' :
-                            'bg-slate-100 text-slate-700'
-                          }`}>
-                            {letter.status}
-                          </span>
-                        </td>
-                        <td className="p-4">
-                          <div className="flex gap-2">
-                            <button
-                              onClick={() => setViewLetter(letter)}
-                              className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded"
-                              title="View"
-                            >
-                              <HrmsIcon name="eye" size={16} />
-                            </button>
-                            <button
-                              onClick={() => {
-                                setViewLetter(letter);
-                                setTimeout(() => window.print(), 500);
-                              }}
-                              className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded"
-                              title="Print"
-                            >
-                              <HrmsIcon name="download" size={16} />
-                            </button>
-                            {letter.status === 'Draft' && (
-                              <button
-                                onClick={() => handleUpdateStatus(letter.id, 'Sent')}
-                                className="p-1.5 text-slate-500 hover:text-green-600 hover:bg-green-50 rounded"
-                                title="Mark as Sent"
-                              >
-                                <HrmsIcon name="check" size={16} />
-                              </button>
-                            )}
-                            <button
-                              onClick={() => handleDeleteLetter(letter.id)}
-                              className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded"
-                              title="Delete"
-                            >
-                              <HrmsIcon name="trash" size={16} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Smart Letter Generator Modal */}
-      {showGenerator && selectedTemplate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-5xl h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex justify-between items-center p-5 border-b border-slate-200 bg-slate-50">
-              <div>
-                <h2 className="text-xl font-bold text-slate-800 flex items-center">
-                  <HrmsIcon name={selectedTemplate.icon || 'fileText'} className="mr-2 text-blue-600" />
-                  Generate {selectedTemplate.name}
-                </h2>
-              </div>
-              <button onClick={() => setShowGenerator(false)} className="text-slate-400 hover:text-slate-600">
-                <HrmsIcon name="x" size={24} />
+      {activeTab === 'gallery' && (
+        <div className="hrms-grid-4">
+          {templates.map((template) => (
+            <div key={template.id} className="hrms-card">
+              <h3 className="hrms-card-title"><HrmsIcon name={template.icon || 'fileText'} size={16} /> {template.name}</h3>
+              <p className="hrms-card-desc">{template.description}</p>
+              <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleOpenGenerator(template)}>
+                <HrmsIcon name="plus" size={13} /> Generate
               </button>
             </div>
-            
-            <div className="flex-1 overflow-hidden flex">
-              {/* Form Sidebar */}
-              <div className="w-1/3 border-r border-slate-200 bg-white overflow-y-auto p-5">
-                <div className="mb-5">
-                  <label className="block text-sm font-medium text-slate-700 mb-1">Select Employee / Candidate</label>
-                  <select
-                    className="w-full border border-slate-300 rounded-lg p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-                    value={selectedEmployeeId}
-                    onChange={handleEmployeeSelect}
-                  >
+          ))}
+        </div>
+      )}
+
+      {activeTab === 'history' && (
+        <div className="hrms-card hrms-table-container hrms-table-flush">
+          <table className="hrms-table">
+            <thead>
+              <tr><th>Letter Type</th><th>Employee</th><th>Date Generated</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {letters.length === 0 && (
+                <tr><td colSpan="5" className="hrms-kanban-empty">No letters generated yet. Go to Template Gallery to create one.</td></tr>
+              )}
+              {letters.map((letter) => (
+                <tr key={letter.id}>
+                  <td><strong>{letter.templateName}</strong></td>
+                  <td>{letter.employeeName}</td>
+                  <td>{new Date(letter.createdAt).toLocaleDateString('en-IN')}</td>
+                  <td><span className={`hrms-badge ${letter.status === 'Draft' ? 'badge-draft' : 'badge-paid'}`}>{letter.status}</span></td>
+                  <td>
+                    <div className="hrms-btn-group">
+                      <button type="button" className="hrms-btn-sm btn-undo" title="View" onClick={() => setViewLetter(letter)}><HrmsIcon name="eye" size={14} /></button>
+                      <button type="button" className="hrms-btn-sm btn-print" title="Print" onClick={() => { setViewLetter(letter); setTimeout(() => window.print(), 500); }}><HrmsIcon name="download" size={14} /></button>
+                      {letter.status === 'Draft' && (
+                        <button type="button" className="hrms-btn-sm btn-pay" title="Mark as Sent" onClick={() => handleUpdateStatus(letter.id, 'Sent')}><HrmsIcon name="check" size={14} /></button>
+                      )}
+                      <button type="button" className="hrms-btn-sm btn-undo" title="Delete" onClick={() => handleDeleteLetter(letter.id)}><HrmsIcon name="trash" size={14} /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {showGenerator && selectedTemplate && (
+        <div className="hrms-modal-overlay" onClick={() => setShowGenerator(false)}>
+          <div className="hrms-modal-content" style={{ maxWidth: '1100px', width: '95vw' }} onClick={(e) => e.stopPropagation()}>
+            <h3 className="hrms-card-title"><HrmsIcon name={selectedTemplate.icon || 'fileText'} size={16} /> Generate {selectedTemplate.name}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 1fr) 2fr', gap: '16px', maxHeight: '70vh', overflow: 'auto' }}>
+              <div className="hrms-mod-stack">
+                <label style={STACK}>Select Employee / Candidate
+                  <select className="hrms-cell-input" value={selectedEmployeeId} onChange={handleEmployeeSelect}>
                     <option value="">-- Search & Select --</option>
-                    {employees.map(emp => (
+                    {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>{emp.name} ({emp.employeeId || emp.department})</option>
                     ))}
                   </select>
-                </div>
-
+                </label>
                 {selectedEmployeeId && (
-                  <div className="space-y-4">
-                    <h3 className="text-sm font-bold text-slate-800 border-b pb-2">Edit Details</h3>
-                    
-                    {/* Dynamic Fields based on template */}
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Letter Date</label>
-                      <input type="date" value={formData.date || ''} onChange={(e) => setFormData({...formData, date: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                    </div>
-                    
-                    {['offer', 'appointment', 'experience', 'relieving', 'salary', 'increment'].includes(selectedTemplate.id) && (
-                      <>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Employee Name</label>
-                          <input type="text" value={formData.employeeName || ''} onChange={(e) => setFormData({...formData, employeeName: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Designation</label>
-                          <input type="text" value={formData.designation || ''} onChange={(e) => setFormData({...formData, designation: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                      </>
-                    )}
-
-                    {['offer', 'appointment', 'salary'].includes(selectedTemplate.id) && (
-                      <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">Annual CTC (₹)</label>
-                        <input type="number" value={formData.salary || ''} onChange={(e) => setFormData({...formData, salary: Number(e.target.value)})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                      </div>
-                    )}
-
-                    {['appointment'].includes(selectedTemplate.id) && (
-                      <>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Probation Period (Months)</label>
-                          <input type="number" value={formData.probationPeriod || ''} onChange={(e) => setFormData({...formData, probationPeriod: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Location</label>
-                          <input type="text" value={formData.location || ''} onChange={(e) => setFormData({...formData, location: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                      </>
-                    )}
-                    
-                    {['experience', 'relieving'].includes(selectedTemplate.id) && (
-                      <div>
-                        <label className="block text-xs font-medium text-slate-700 mb-1">Last Working Day</label>
-                        <input type="date" value={formData.lastWorkingDay || ''} onChange={(e) => setFormData({...formData, lastWorkingDay: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                      </div>
-                    )}
-
-                    {['increment'].includes(selectedTemplate.id) && (
-                      <>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Increment %</label>
-                          <input type="number" value={formData.incrementPercentage || ''} onChange={(e) => setFormData({...formData, incrementPercentage: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">New Annual Salary (₹)</label>
-                          <input type="number" value={formData.newSalary || ''} onChange={(e) => setFormData({...formData, newSalary: Number(e.target.value)})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700 mb-1">Effective Date</label>
-                          <input type="date" value={formData.effectiveDate || ''} onChange={(e) => setFormData({...formData, effectiveDate: e.target.value})} className="w-full border border-slate-300 rounded-lg p-2 text-sm" />
-                        </div>
-                      </>
-                    )}
-                  </div>
+                  <>
+                    {field('Letter Date', 'date', 'date')}
+                    {field('Employee Name', 'employeeName')}
+                    {field('Designation', 'designation')}
+                    {is('offer', 'appointment', 'salary') && field('Annual CTC (₹)', 'salary', 'number', Number)}
+                    {is('offer', 'appointment', 'salary', 'experience') && field('Joining Date', 'joiningDate', 'date')}
+                    {is('appointment') && field('Probation Period (Months)', 'probationPeriod', 'number')}
+                    {is('appointment') && field('Location', 'location')}
+                    {is('experience', 'relieving') && field('Last Working Day', 'lastWorkingDay', 'date')}
+                    {is('increment') && field('Increment %', 'incrementPercentage', 'number')}
+                    {is('increment') && field('New Annual Salary (₹)', 'newSalary', 'number', Number)}
+                    {is('increment') && field('Effective Date', 'effectiveDate', 'date')}
+                  </>
                 )}
               </div>
-              
-              {/* Preview Panel */}
-              <div className="w-2/3 bg-slate-100 p-6 overflow-y-auto flex justify-center">
-                {selectedEmployeeId ? (
-                  <div className="scale-[0.85] origin-top">
-                    {renderLetterContent(selectedTemplate.id, formData)}
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-slate-400">
-                    <HrmsIcon name="eye" size={48} className="mb-4 opacity-50" />
-                    <p>Select an employee to view preview</p>
-                  </div>
-                )}
+              <div style={{ background: '#f1f5f9', padding: '12px', borderRadius: '8px' }}>
+                {selectedEmployeeId
+                  ? renderLetterContent(selectedTemplate.id, formData)
+                  : <p className="hrms-cell-muted">Select an employee to view preview</p>}
               </div>
             </div>
-            
-            <div className="p-4 border-t border-slate-200 bg-white flex justify-end gap-3">
-              <button 
-                onClick={() => setShowGenerator(false)}
-                className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={handleGenerateLetter}
-                disabled={!selectedEmployeeId}
-                className={`px-6 py-2 text-sm font-medium text-white rounded-lg transition-colors ${selectedEmployeeId ? 'bg-blue-600 hover:bg-blue-700' : 'bg-blue-300 cursor-not-allowed'}`}
-              >
-                Save & Generate
-              </button>
+            <div className="hrms-job-actions hrms-mt">
+              <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setShowGenerator(false)}>Cancel</button>
+              <button type="button" className="hrms-btn-sm btn-pay" disabled={!selectedEmployeeId} onClick={handleGenerateLetter}>Save &amp; Generate</button>
             </div>
           </div>
         </div>
       )}
 
-      {/* View/Print Modal */}
       {viewLetter && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm print-modal">
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="flex justify-between items-center p-4 border-b border-slate-200 bg-slate-50 no-print">
-              <h2 className="text-lg font-bold text-slate-800">{viewLetter.templateName} - {viewLetter.employeeName}</h2>
-              <div className="flex gap-2">
-                <button onClick={printLetter} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg flex items-center">
-                  <HrmsIcon name="download" className="mr-2" size={16} /> Print/PDF
-                </button>
-                <button onClick={() => setViewLetter(null)} className="p-2 text-slate-400 hover:text-slate-600">
-                  <HrmsIcon name="x" size={20} />
-                </button>
+        <div className="hrms-modal-overlay print-modal" onClick={() => setViewLetter(null)}>
+          <div className="hrms-modal-content" style={{ maxWidth: '900px', width: '95vw' }} onClick={(e) => e.stopPropagation()}>
+            <div className="hrms-card-head-row no-print">
+              <h3 className="hrms-card-title">{viewLetter.templateName} — {viewLetter.employeeName}</h3>
+              <div className="hrms-btn-group">
+                <button type="button" className="hrms-btn-sm btn-pay" onClick={printLetter}><HrmsIcon name="download" size={14} /> Print/PDF</button>
+                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setViewLetter(null)}><HrmsIcon name="x" size={14} /></button>
               </div>
             </div>
-            
-            <div className="flex-1 overflow-y-auto p-8 bg-slate-100 flex justify-center print-content">
-              <div ref={printRef} className="print-area">
-                {renderLetterContent(viewLetter.templateId, viewLetter.contentData)}
-              </div>
+            <div className="print-area" ref={printRef} style={{ maxHeight: '75vh', overflow: 'auto' }}>
+              {renderLetterContent(viewLetter.templateId, viewLetter.contentData)}
             </div>
           </div>
         </div>
