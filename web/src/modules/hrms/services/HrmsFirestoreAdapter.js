@@ -1165,6 +1165,20 @@ async function getCareersFileUrl(path) {
   return getDownloadURL(ref(storage, path));
 }
 
+// Answers + uploads of one careers application (same id as its card).
+// Returns { answers: {questionId: value}, files: {questionId: path} }.
+async function getApplicationDetails(id) {
+  const [a, f] = await Promise.all([
+    getDoc(doc(fs, 'hrms_application_answers', id)),
+    getDoc(doc(fs, 'hrms_application_files', id)),
+  ]);
+  if (!a.exists() && !f.exists()) return null;
+  return {
+    answers: Object.fromEntries((a.data()?.responses || []).map((r) => [r.questionId, r.answer])),
+    files: Object.fromEntries(Object.entries(f.data()?.files || {}).map(([k, v]) => [k, v.path])),
+  };
+}
+
 // ── Job postings (hrms_job_postings) ───────────────────────────────────────
 // One doc per vacancy: the opening AND its description live together, so the
 // careers site reads a single object. `status` drives public visibility —
@@ -2090,6 +2104,7 @@ export const db = {
   updateCandidateStage,
   getScreeningSet,
   getCareersFileUrl,
+  getApplicationDetails,
   uploadFormAsset,
   getJobPostings,
   subscribeJobPostings,

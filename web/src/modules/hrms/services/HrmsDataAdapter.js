@@ -142,6 +142,8 @@ export const db = {
   uploadFormAsset: async (file) =>
     isFirestoreMode() ? firestoreDb.uploadFormAsset(file) : mockDb.uploadFormAsset(file),
 
+  getApplicationDetails: async (id) =>
+    isFirestoreMode() ? firestoreDb.getApplicationDetails(id) : mockDb.getApplicationDetails(id),
   getCareersFileUrl: async (path) =>
     isFirestoreMode() ? firestoreDb.getCareersFileUrl(path) : mockDb.getCareersFileUrl(path),
 
