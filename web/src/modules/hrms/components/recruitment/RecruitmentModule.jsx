@@ -124,6 +124,7 @@ const blankJob = () => ({
   openings: 1, experience: '', salaryBand: '', hiringManager: '', priority: 'Active',
   description: '', responsibilities: '', requirements: '', benefits: '', screeningSet: '',
   sections: blankSections(), intro: [], declaration: '',
+  theme: { logoUrl: '/logo.png' }, // client logo from web/public; HR can replace or remove it
 });
 
 // Templates in hrms_screening_sets (seeded from scripts/screening_sets.cjs) —
