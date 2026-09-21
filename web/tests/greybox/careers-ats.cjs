@@ -9,7 +9,7 @@
  */
 const H = require('./harness.cjs');
 const { initializeApp } = require('firebase/app');
-const { initializeFirestore, connectFirestoreEmulator, doc, collection, setDoc, getDoc, serverTimestamp } = require('firebase/firestore');
+const { initializeFirestore, connectFirestoreEmulator, doc, collection, setDoc, getDoc, serverTimestamp, writeBatch } = require('firebase/firestore');
 
 const NAME = `Greybox Applicant ${Date.now()}`;
 
@@ -23,9 +23,20 @@ function publicDb() {
 const application = (over = {}) => ({
   name: NAME, email: 'greybox@example.com', phone: '9000000001',
   position: 'IELTS Speaking Evaluator', jobId: 'JOB-DEMO-01', screeningSet: 'trainer',
-  answers: { fullName: NAME, qualification: 'MA Linguistics', grammar: 4, specialisation: ['IELTS Training', 'PTE Training'] },
-  files: {}, status: 'Applied', source: 'Careers Site', submittedAt: serverTimestamp(), ...over,
+  documents: [], status: 'Applied', source: 'Careers Site', submittedAt: serverTimestamp(), ...over,
 });
+
+const ANSWERS = { fullName: NAME, qualification: 'MA Linguistics', grammar: 4, specialisation: ['IELTS Training', 'PTE Training'] };
+// Same batch the apply page writes: card + answers doc with the same id.
+function submit(fs, ref, over) {
+  const b = writeBatch(fs);
+  b.set(ref, application(over));
+  b.set(doc(fs, 'hrms_application_answers', ref.id), {
+    applicationId: ref.id, jobId: (over && over.jobId) || 'JOB-DEMO-01', submittedAt: serverTimestamp(),
+    responses: Object.entries(ANSWERS).map(([questionId, answer]) => ({ questionId, section: '', question: questionId, answer })),
+  });
+  return b.commit();
+}
 
 const refused = async (p) => { try { await p; return false; } catch { return true; } };
 
@@ -35,9 +46,12 @@ async function run() {
   // ── Applicant side (signed out) ─────────────────────────────────────────
   const pub = publicDb();
   const appRef = doc(collection(pub, 'hrms_candidates'));
-  H.check('signed-out applicant can apply', !(await refused(setDoc(appRef, application()))));
-  H.check('cannot apply to a draft vacancy', await refused(setDoc(doc(collection(pub, 'hrms_candidates')),
-    application({ jobId: 'JOB-DEMO-02', position: 'Academic Counselor', screeningSet: 'admin_counselor' }))));
+  H.check('signed-out applicant can apply', !(await refused(submit(pub, appRef))));
+  H.check('cannot apply to a draft vacancy', await refused(submit(pub, doc(collection(pub, 'hrms_candidates')),
+    { jobId: 'JOB-DEMO-02', position: 'Academic Counselor', screeningSet: 'admin_counselor' })));
+  H.check('cannot attach answers to an existing application', await refused(setDoc(doc(pub, 'hrms_application_files', 'APP-DEMO-01'),
+    { applicationId: 'APP-DEMO-01', jobId: 'JOB-DEMO-01', submittedAt: serverTimestamp(), files: {} })));
+  H.check('answers saved in their own collection', (await H.readDoc('hrms_application_answers', appRef.id))?.responses?.length === 4);
   H.check('cannot read any application back', await refused(getDoc(appRef)));
   const id = appRef.id;
 

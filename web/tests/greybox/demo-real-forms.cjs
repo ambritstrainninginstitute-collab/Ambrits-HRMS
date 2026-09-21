@@ -125,9 +125,12 @@ async function fillPage(page) {
 
     const app = (await H.readAll('hrms_candidates')).find((c) => c.jobId === ids.admin_counselor) || {};
     H.check('application saved with contact fields', app.name === 'Ayesha Siddiqui' && app.phone === '9876512345', `${app.name} / ${app.phone}`);
-    H.check('all 30 answers saved', Object.keys(app.answers || {}).length >= 28, `answers=${Object.keys(app.answers || {}).length}`);
-    H.check('checkbox answer saved whole, with Other text', Array.isArray(app.answers?.areasWorked) && app.answers.areasWorked.includes('Front desk'), JSON.stringify(app.answers?.areasWorked));
-    H.check('CV and photo uploaded', !!(app.files?.resume && app.files?.photo), JSON.stringify(app.files));
+    const resp = (await H.readDoc('hrms_application_answers', app.id))?.responses || [];
+    const areas = resp.find((r) => r.questionId === 'areasWorked')?.answer;
+    H.check('all answers saved in hrms_application_answers', resp.length >= 28, `answers=${resp.length}`);
+    H.check('checkbox answer saved whole, with Other text', Array.isArray(areas) && areas.includes('Front desk'), JSON.stringify(areas));
+    const files = (await H.readDoc('hrms_application_files', app.id))?.files || {};
+    H.check('CV and photo in hrms_application_files', !!(files.resume?.path && files.photo?.path) && app.documents?.length === 2, JSON.stringify(files));
 
     say('Back to HR: the application in the hiring board');
     await hr.bringToFront();

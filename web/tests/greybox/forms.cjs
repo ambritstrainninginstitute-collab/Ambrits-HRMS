@@ -72,7 +72,8 @@ async function run() {
     const apps = (await H.readAll('hrms_candidates')).filter((c) => c.jobId === f.id);
     H.check('application saved once', apps.length === 1, `found ${apps.length}`);
     const app = apps[0] || {};
-    H.check('answers keyed by question id', app.answers?.[shift.id] === 'Evening', JSON.stringify(app.answers));
+    const resp = (await H.readDoc('hrms_application_answers', app.id))?.responses || [];
+    H.check('answers saved with question text', resp.some((r) => r.questionId === shift.id && r.answer === 'Evening' && r.question), JSON.stringify(resp));
     H.check('contact fields lifted onto the record', app.name === 'Greybox Applicant' && app.phone === '9000000077');
 
     // ── 4. It lands in the hiring board with the form's own labels ───────

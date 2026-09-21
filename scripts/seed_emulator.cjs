@@ -173,7 +173,7 @@ function buildRecord(staff, date, kind) {
 // freshly-started emulator. Clear them explicitly so reseed() means what its
 // name says. Add a collection here whenever a new suite starts writing to one.
 const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications', 'hrms_job_postings',
-  'hrms_candidates', 'hrms_interviews', 'hrms_helpdesk', 'hrms_assets', 'hrms_letters', 'hrms_performance_goals', 'hrms_onboarding', 'hrms_offboarding',
+  'hrms_candidates', 'hrms_application_answers', 'hrms_application_files', 'hrms_interviews', 'hrms_helpdesk', 'hrms_assets', 'hrms_letters', 'hrms_performance_goals', 'hrms_onboarding', 'hrms_offboarding',
   'hrms_employees']; // a hire adds an employee; the seed below rewrites the real five
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
@@ -325,25 +325,33 @@ async function main() {
   console.log('  screening sets: ' + Object.keys(SCREENING_SETS).join(', '));
 
   // ── Demo careers-site applications (same shape the careers page writes) ──
-  const application = (name, phone, answers) => ({
-    name, email: `${name.split(' ')[0].toLowerCase()}@example.com`, phone,
-    position: 'IELTS Speaking Evaluator', jobId: 'JOB-DEMO-01', screeningSet: 'trainer',
-    answers: { fullName: name, whatsapp: phone, email: `${name.split(' ')[0].toLowerCase()}@example.com`, ...answers },
-    files: {}, status: 'Applied', source: 'Careers Site', submittedAt: new Date(),
-  });
+  // One application = card + answers doc with the same id (files doc only when uploads exist).
   batch = db.batch();
-  batch.set(db.collection('hrms_candidates').doc('APP-DEMO-01'), application('Asha Rao (demo)', '9876500001', {
+  const application = (id, name, phone, answers) => {
+    const email = `${name.split(' ')[0].toLowerCase()}@example.com`;
+    const at = new Date();
+    batch.set(db.collection('hrms_candidates').doc(id), {
+      name, email, phone, position: 'IELTS Speaking Evaluator', jobId: 'JOB-DEMO-01', screeningSet: 'trainer',
+      documents: [], status: 'Applied', source: 'Careers Site', submittedAt: at,
+    });
+    const all = { fullName: name, whatsapp: phone, email, ...answers };
+    batch.set(db.collection('hrms_application_answers').doc(id), {
+      applicationId: id, jobId: 'JOB-DEMO-01', submittedAt: at,
+      responses: Object.entries(all).map(([questionId, answer]) => ({ questionId, section: '', question: questionId, answer })),
+    });
+  };
+  application('APP-DEMO-01', 'Asha Rao (demo)', '9876500001', {
     location: 'Hyderabad', age: '29', qualification: 'MA English', certifications: ['CELTA'],
     tookTestSelf: 'Yes, IELTS', ownScore: '8.0', totalExperience: '3 - 5 years',
     specialisation: ['IELTS Training', 'Spoken English Training'], workedInInstitute: 'Yes',
     grammar: 5, speaking: 5, adultStudents: 4, expectedSalary: '45,000', noticePeriod: '30 Days', declaration: true,
-  }));
-  batch.set(db.collection('hrms_candidates').doc('APP-DEMO-02'), application('Imran Khan (demo)', '9876500002', {
+  });
+  application('APP-DEMO-02', 'Imran Khan (demo)', '9876500002', {
     location: 'Secunderabad', age: '24', qualification: 'BA English', certifications: ['None of the above'],
     tookTestSelf: 'None of the above', ownScore: 'N/A', totalExperience: '0 - 1 year',
     specialisation: ['Spoken English Training'], workedInInstitute: 'No',
     grammar: 3, speaking: 4, adultStudents: 3, expectedSalary: '25,000', noticePeriod: 'Immediately available', declaration: true,
-  }));
+  });
   await batch.commit();
   console.log('  demo applications: 2 (JOB-DEMO-01)');
 
