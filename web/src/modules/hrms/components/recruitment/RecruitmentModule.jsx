@@ -4,6 +4,8 @@ import AtsPipeline, { STAGES, stageOf } from './AtsPipeline';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialJobDescriptions } from '../../mockData';
+import FormEditor from './FormEditor';
+import { blankSections, validateForm, liveQuestions } from './formRules';
 
 const fmtDate = (d) => {
   const v = d?.toDate ? d.toDate() : d; // Firestore Timestamp or ISO string
@@ -20,13 +22,17 @@ const showAnswer = (q, v) => {
 
 // One careers-site application: answers grouped by the form's own sections,
 // uploads opened on demand, stage set by HR.
-function ApplicationModal({ candidate: c, onClose, onStageChange }) {
-  const [set, setSet] = useState(null);
+function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
+  // A form that owns its questions answers directly; older forms and seeded
+  // demo applications still point at a shared template.
+  const [tpl, setTpl] = useState(null);
   useEffect(() => {
+    if (form?.sections) return undefined;
     let live = true;
-    db.getScreeningSet(c.screeningSet).then((s) => live && setSet(s)).catch(() => {});
+    db.getScreeningSet(c.screeningSet).then((s) => live && setTpl(s)).catch(() => {});
     return () => { live = false; };
-  }, [c.screeningSet]);
+  }, [c.screeningSet, form?.sections]);
+  const set = form?.sections ? form : tpl;
 
   const answers = c.answers || {};
   const known = new Set((set?.sections || []).flatMap((s) => s.questions.map((q) => q.id)));
@@ -78,7 +84,7 @@ function ApplicationModal({ candidate: c, onClose, onStageChange }) {
               <h4>{s.title}</h4>
               <table className="hrms-table"><tbody>
                 {rows.map((q) => (
-                  <tr key={q.id}><td>{q.label}</td><td><strong>{showAnswer(q, answers[q.id])}</strong></td></tr>
+                  <tr key={q.id}><td>{q.label}{q.hidden ? ' (retired)' : ''}</td><td><strong>{showAnswer(q, answers[q.id])}</strong></td></tr>
                 ))}
               </tbody></table>
             </div>
@@ -108,19 +114,29 @@ function ApplicationModal({ candidate: c, onClose, onStageChange }) {
  * Selection → Offer → Joining. Combines job openings + descriptions,
  * interview scheduling/feedback and the 7-stage candidate pipeline.
  */
-const BLANK_JOB = {
+// An application form = one role. It owns its questions (`sections`), so
+// editing one role's form never changes another's. `screeningSet` records the
+// template it started from; the public create rule checks the application
+// carries the same value.
+const blankJob = () => ({
   title: '', department: '', location: 'Main Campus — Hyderabad', employmentType: 'Full-Time',
   openings: 1, experience: '', salaryBand: '', hiringManager: '', priority: 'Active',
   description: '', responsibilities: '', requirements: '', benefits: '', screeningSet: '',
-};
+  sections: blankSections(), intro: [], declaration: '',
+});
 
-// Doc ids in hrms_screening_sets (seeded from scripts/screening_sets.cjs).
-// ponytail: hardcoded pair; read the collection if the client adds a third form.
+// Templates in hrms_screening_sets (seeded from scripts/screening_sets.cjs) —
+// only used to start a new form, never edited through a form.
 const SCREENING_SET_LABELS = { trainer: 'Trainer / Faculty', admin_counselor: 'Admin / Counselor' };
+const FORM_META_FIELDS = ['id', 'status', 'publishedAt', 'createdAt', 'updatedAt', 'applicants'];
 
-// Careers page base URL, e.g. https://ambrits.com/careers. The apply link is
-// <base>?job=<vacancyId>; the careers page reads that id and loads the vacancy.
-const CAREERS_URL = import.meta.env.VITE_CAREERS_URL || '';
+// Self-hosted apply page — /apply/<vacancyId>, no login, embeddable in an
+// iframe on the client's own website. HR pastes the link or embed code into
+// the website's own admin (see HRMS_Planning/careers/EMBED_GUIDE.md);
+// nothing here depends on the other developer.
+const applyLinkFor = (jobId) => `${window.location.origin}/apply/${jobId}`;
+const embedCodeFor = (jobId) =>
+  `<iframe class="ambrits-careers-embed" src="${applyLinkFor(jobId)}" style="width:100%;border:0;min-height:600px" title="Apply"></iframe>`;
 
 // The form keeps the three list fields as textareas, one item per line —
 // the careers site wants arrays, so split on save and join when editing.
@@ -224,18 +240,55 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
-  const saveJob = async (e) => {
-    e.preventDefault();
-    if (!jobForm.screeningSet) {
-      toast.warning('Screening Form Required', 'Pick which pre-screening form applicants fill.');
+  // Copy a template's questions into the form being edited — used for "Start
+  // from" on a new form, and when opening an older form that still only
+  // references a template (it gets its own copy on save).
+  const loadTemplate = async (id) => {
+    if (!id) {
+      setJobForm((f) => ({ ...f, screeningSet: '', sections: blankSections(), intro: [], declaration: '' }));
       return;
     }
-    if (!jobForm.title.trim() || !jobForm.department.trim()) {
-      toast.warning('Title & Department Required', 'A vacancy needs at least a title and a department.');
+    const t = await db.getScreeningSet(id).catch(() => null);
+    if (!t) { toast.error('Template Missing', `Could not load the ${id} template.`); return; }
+    setJobForm((f) => ({ ...f, screeningSet: id, sections: t.sections || [], intro: t.intro || [], declaration: t.declaration || '' }));
+  };
+
+  const openEditor = (job) => {
+    setJobForm({
+      ...blankJob(), ...job,
+      responsibilities: arrayToLines(job.responsibilities),
+      requirements: arrayToLines(job.requirements),
+      benefits: arrayToLines(job.benefits),
+      sections: job.sections || [],
+    });
+    if (!job.sections) loadTemplate(job.screeningSet);
+  };
+
+  const duplicateForm = async (job) => {
+    const copy = { ...job, title: `${job.title} (copy)` };
+    FORM_META_FIELDS.forEach((k) => delete copy[k]);
+    try {
+      await db.addJobPosting(copy); // lands as a draft with its own id → its own link
+      toast.success('Form Duplicated', `${copy.title} saved as a draft.`);
+    } catch (err) {
+      toast.error('Duplicate Failed', err?.message || 'Could not copy the form');
+    }
+  };
+
+  const saveJob = async (e) => {
+    e.preventDefault();
+    const sections = (jobForm.sections || []).map((s) => ({
+      ...s,
+      questions: s.questions.map((q) => (q.options ? { ...q, options: q.options.map((o) => o.trim()).filter(Boolean) } : q)),
+    }));
+    const problems = validateForm({ title: jobForm.title, sections });
+    if (problems.length) {
+      toast.warning('Form Not Ready', problems.join(' '));
       return;
     }
     const payload = {
       ...jobForm,
+      sections,
       openings: Number(jobForm.openings) || 1,
       responsibilities: linesToArray(jobForm.responsibilities),
       requirements: linesToArray(jobForm.requirements),
@@ -246,10 +299,10 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     try {
       if (jobForm.id) {
         await db.updateJobPosting(jobForm.id, payload);
-        toast.success('Vacancy Updated', jobForm.title);
+        toast.success('Form Updated', jobForm.title);
       } else {
         await db.addJobPosting({ ...payload, postedDate: new Date().toISOString().split('T')[0] });
-        toast.success('Vacancy Created', `${jobForm.title} saved as a draft.`);
+        toast.success('Form Created', `${jobForm.title} saved as a draft.`);
       }
       setJobForm(null);
     } catch (err) {
@@ -260,19 +313,16 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
-  const copyApplyLink = async (job) => {
-    if (!CAREERS_URL) {
-      toast.warning('Careers Page Not Set', 'VITE_CAREERS_URL is empty — add the careers page address to web/.env.');
-      return;
-    }
-    const link = `${CAREERS_URL}?job=${encodeURIComponent(job.id)}`;
+  const copyText = async (text, successTitle) => {
     try {
-      await navigator.clipboard.writeText(link);
-      toast.success('Apply Link Copied', link);
+      await navigator.clipboard.writeText(text);
+      toast.success(successTitle, text.length > 80 ? text.slice(0, 80) + '…' : text);
     } catch {
-      toast.error('Copy Failed', link);
+      toast.error('Copy Failed', text);
     }
   };
+  const copyApplyLink = (job) => copyText(applyLinkFor(job.id), 'Apply Link Copied');
+  const copyEmbedCode = (job) => copyText(embedCodeFor(job.id), 'Embed Code Copied');
 
   const setJobStatus = async (job, status) => {
     try {
@@ -291,17 +341,17 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       <div className="hrms-card">
         <div className="hrms-card-head-row">
           <div>
-            <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Job Openings</h3>
-            <p className="hrms-card-desc">Requirement → Job Opening. Click a role to view Responsibilities, Requirements &amp; Benefits.</p>
+            <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Application Forms</h3>
+            <p className="hrms-card-desc">One form per role. Open it, copy its link, paste the link on the Apply button of the job on the website.</p>
           </div>
-          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm({ ...BLANK_JOB })}>
-            <HrmsIcon name="plus" size={14} /> New Vacancy
+          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm(blankJob())}>
+            <HrmsIcon name="plus" size={14} /> New Form
           </button>
         </div>
         <div className="hrms-job-list">
           {openPositions.length === 0 && (
             <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
-              No open positions.
+              No application forms yet.
             </div>
           )}
           {openPositions.map((job) => {
@@ -342,14 +392,14 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                           {jd.priority || 'Active'}
                         </span>
                         <span className={`hrms-badge ${job.status === 'published' ? 'badge-paid' : job.status === 'closed' ? 'badge-danger' : 'badge-draft'}`}>
-                          {job.status === 'published' ? 'Live on careers page' : job.status === 'closed' ? 'Closed' : 'Draft'}
+                          {job.status === 'published' ? 'Open — accepting' : job.status === 'closed' ? 'Closed' : 'Draft'}
                         </span>
                       </div>
                       <div className="hrms-job-meta">
                         <span><HrmsIcon name="building" size={12} /> {jd.department}</span>
                         <span><HrmsIcon name="mapPin" size={12} /> {jd.location}</span>
                         <span><HrmsIcon name="clock" size={12} /> {jd.employmentType}</span>
-                        <span><HrmsIcon name="clipboard" size={12} /> {SCREENING_SET_LABELS[job.screeningSet] || 'No screening form'}</span>
+                        <span><HrmsIcon name="clipboard" size={12} /> {job.sections ? `${liveQuestions(job.sections).length} questions` : (SCREENING_SET_LABELS[job.screeningSet] || 'No questions yet')}</span>
                         <span><HrmsIcon name="banknote" size={12} /> {jd.salaryBand}</span>
                         <span><HrmsIcon name="calendar" size={12} /> Posted {fmtDate(jd.postedDate)}</span>
                       </div>
@@ -367,29 +417,35 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                 {job.id && (
                   <div className="hrms-job-actions">
                     <button type="button" className="hrms-btn-sm btn-undo"
-                      onClick={() => setJobForm({
-                        ...BLANK_JOB, ...job,
-                        responsibilities: arrayToLines(job.responsibilities),
-                        requirements: arrayToLines(job.requirements),
-                        benefits: arrayToLines(job.benefits),
-                      })}>
+                      onClick={() => openEditor(job)}>
                       <HrmsIcon name="edit" size={13} /> Edit
                     </button>
                     {job.status !== 'published' && (
                       <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobStatus(job, 'published')}>
-                        <HrmsIcon name="check" size={13} /> Publish
+                        <HrmsIcon name="check" size={13} /> Open form
                       </button>
                     )}
                     {job.status === 'published' && (
                       <button type="button" className="hrms-btn-sm btn-undo" onClick={() => copyApplyLink(job)}>
-                        <HrmsIcon name="clipboard" size={13} /> Copy apply link
+                        <HrmsIcon name="clipboard" size={13} /> Copy form link
+                      </button>
+                    )}
+                    {job.status === 'published' && (
+                      <button type="button" className="hrms-btn-sm btn-undo" onClick={() => copyEmbedCode(job)}>
+                        <HrmsIcon name="clipboard" size={13} /> Copy embed code
                       </button>
                     )}
                     {job.status === 'published' && (
                       <button type="button" className="hrms-btn-sm btn-print" onClick={() => setJobStatus(job, 'closed')}>
-                        <HrmsIcon name="x" size={13} /> Close
+                        <HrmsIcon name="x" size={13} /> Close form
                       </button>
                     )}
+                    <a className="hrms-btn-sm btn-undo" href={`${applyLinkFor(job.id)}?preview=1`} target="_blank" rel="noreferrer">
+                      <HrmsIcon name="eye" size={13} /> Preview
+                    </a>
+                    <button type="button" className="hrms-btn-sm btn-undo" onClick={() => duplicateForm(job)}>
+                      <HrmsIcon name="plus" size={13} /> Duplicate
+                    </button>
                   </div>
                 )}
 
@@ -450,21 +506,21 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </div>
       </div>
 
-      {openCand && <ApplicationModal candidate={openCand} onClose={() => setOpenId(null)} onStageChange={onStageChange} />}
+      {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} />}
 
       {/* ── New / edit vacancy ── */}
       {jobForm && (
         <div className="hrms-modal-overlay" onClick={() => setJobForm(null)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
             <h3 className="hrms-card-title">
-              <HrmsIcon name="briefcase" size={16} /> {jobForm.id ? 'Edit Vacancy' : 'New Vacancy'}
+              <HrmsIcon name="briefcase" size={16} /> {jobForm.id ? 'Edit Application Form' : 'New Application Form'}
             </h3>
             <form onSubmit={saveJob} className="hrms-mod-stack">
               <div className="hrms-grid-4">
-                <label>Job title*
+                <label>Role / form title*
                   <input value={jobForm.title} onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} />
                 </label>
-                <label>Department*
+                <label>Department
                   <input value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
                 </label>
                 <label>Location
@@ -475,12 +531,14 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                     <option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option>
                   </select>
                 </label>
-                <label>Screening form
-                  <select value={jobForm.screeningSet} onChange={(e) => setJobForm({ ...jobForm, screeningSet: e.target.value })}>
-                    <option value="">— Select —</option>
-                    {Object.entries(SCREENING_SET_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                  </select>
-                </label>
+                {!jobForm.id && (
+                  <label>Start from
+                    <select value={jobForm.screeningSet} onChange={(e) => loadTemplate(e.target.value)}>
+                      <option value="">Blank form</option>
+                      {Object.entries(SCREENING_SET_LABELS).map(([id, label]) => <option key={id} value={id}>{label} template</option>)}
+                    </select>
+                  </label>
+                )}
                 <label>Openings
                   <input type="number" min="1" value={jobForm.openings} onChange={(e) => setJobForm({ ...jobForm, openings: e.target.value })} />
                 </label>
@@ -494,7 +552,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                   <input value={jobForm.hiringManager} onChange={(e) => setJobForm({ ...jobForm, hiringManager: e.target.value })} />
                 </label>
               </div>
-              <label>Summary shown on the careers page
+              <label>Role summary shown at the top of the form
                 <textarea rows={3} value={jobForm.description} onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })} />
               </label>
               <label>Responsibilities — one per line
@@ -506,6 +564,10 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
               <label>Benefits — one per line
                 <textarea rows={3} value={jobForm.benefits} onChange={(e) => setJobForm({ ...jobForm, benefits: e.target.value })} />
               </label>
+              <h4 className="hrms-card-title">Questions</h4>
+              <FormEditor sections={jobForm.sections || []}
+                onChange={(sections) => setJobForm((f) => ({ ...f, sections }))}
+                hasApplications={!!jobForm.id && candidates.some((c) => c.jobId === jobForm.id)} />
               <div className="hrms-job-actions">
                 <button type="submit" className="hrms-btn-sm btn-pay" disabled={savingJob}>
                   {savingJob ? 'Saving…' : jobForm.id ? 'Save changes' : 'Create as draft'}
@@ -513,7 +575,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                 <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setJobForm(null)}>Cancel</button>
               </div>
               <p className="hrms-cell-muted">
-                A new vacancy is saved as a draft. It appears on the careers page only after you press Publish.
+                A new form is saved as a draft. Its link accepts applications only after you press Open form.
               </p>
             </form>
           </div>

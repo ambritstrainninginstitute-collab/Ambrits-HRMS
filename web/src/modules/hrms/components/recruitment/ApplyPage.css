@@ -1,0 +1,33 @@
+.apply-page {
+  font-family: system-ui, -apple-system, sans-serif;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+  color: #1e293b;
+  background: #fff;
+}
+.apply-page h1 { font-size: 22px; margin: 0 0 4px; }
+.apply-page h2 { font-size: 18px; margin: 24px 0 8px; }
+.apply-meta { color: #64748b; font-size: 13px; margin: 0 0 12px; }
+.apply-intro { color: #475569; font-size: 13px; }
+.apply-center { text-align: center; padding: 60px 16px; color: #475569; }
+
+.apply-page fieldset { border: 1px solid #e2e8f0; border-radius: 8px; margin: 16px 0; padding: 12px 16px 16px; }
+.apply-page legend { font-weight: 700; padding: 0 6px; font-size: 14px; }
+.apply-page label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 13px; }
+.apply-field-label { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
+.apply-opt { font-weight: 400; display: block; margin: 4px 0; font-size: 13px; }
+.apply-page input[type=text], .apply-page input[type=email], .apply-page textarea {
+  width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px;
+  border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 4px;
+}
+.apply-scale { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #64748b; }
+.apply-scale-opt { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; margin: 0; }
+.apply-error { color: #b91c1c; font-size: 13px; }
+.apply-file-ok { color: #15803d; font-size: 12px; margin-left: 8px; }
+.apply-decl { display: block; color: #64748b; font-weight: 400; margin-top: 6px; }
+.apply-page button[type=submit] {
+  padding: 12px 24px; font-weight: 700; font-size: 14px; cursor: pointer;
+  background: #2563eb; color: #fff; border: none; border-radius: 8px; margin-top: 16px;
+}
+.apply-page button[type=submit]:disabled { opacity: 0.6; cursor: not-allowed; }

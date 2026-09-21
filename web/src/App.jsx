@@ -30,6 +30,7 @@ import ProfileScreen from './screens/shared/ProfileScreen';
 
 // New HRMS Modular Portal (Isolated)
 import HrmsPortal from './modules/hrms/HrmsPortal';
+import ApplyPage from './modules/hrms/components/recruitment/ApplyPage';
 
 function LoadingScreen() {
   return (
@@ -58,6 +59,17 @@ function AppRoutes() {
     navigator.serviceWorker?.addEventListener('message', handler);
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
   }, []);
+
+  // ── Public careers apply page — no auth, no app chrome, embeddable in an
+  // iframe on the client's own website. Must come before the loading/auth
+  // gates below: a signed-out applicant never reaches AuthProvider's user. ──
+  if (location.pathname.startsWith('/apply/')) {
+    return (
+      <Routes>
+        <Route path="/apply/:jobId" element={<ApplyPage />} />
+      </Routes>
+    );
+  }
 
   if (loading) return <LoadingScreen />;
 

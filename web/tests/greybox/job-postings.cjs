@@ -29,10 +29,10 @@ async function run() {
     H.check('seeded published vacancy is listed', /IELTS Speaking Evaluator/i.test(list));
     H.check('seeded draft vacancy is listed for HR', /Academic Counselor/i.test(list));
     H.check('draft carries the Draft badge', /draft/i.test(list));
-    H.check('published carries the live badge', /live on careers page/i.test(list));
+    H.check('published carries the live badge', /open — accepting/i.test(list));
 
     // ── Create ────────────────────────────────────────────────────────────
-    await page.click('button:has-text("New Vacancy")');
+    await page.click('button:has-text("New Form")');
     await page.waitForTimeout(1200);
     const modal = page.locator('.hrms-modal-overlay');
     H.check('new vacancy modal opens', await modal.count() > 0);
@@ -40,17 +40,13 @@ async function run() {
     // Scope every selector to the overlay: a bare input selector also matches
     // the page search box sitting behind it, and Playwright then times out on
     // "intercepts pointer events".
-    await modal.locator('label:has-text("Job title") input').fill(TITLE);
+    await modal.locator('label:has-text("Role / form title") input').fill(TITLE);
     await modal.locator('label:has-text("Department") input').fill('Overseas & PTE Faculty');
     await modal.locator('label:has-text("Summary") textarea').fill('Drive PTE speaking batches.');
     await modal.locator('label:has-text("Responsibilities") textarea').fill('Run daily batches\nScore mock tests');
-    // Without a screening form the save must be refused — an applicant would
-    // otherwise land on a vacancy with no questions to answer.
-    await page.click('button:has-text("Create as draft")');
-    await page.waitForTimeout(2500);
-    H.check('save refused without a screening form', (await jobsByTitle(TITLE)).length === 0);
-
-    await modal.locator('label:has-text("Screening form") select').selectOption('trainer');
+    // Start from the trainer template: the form gets its own copy of its questions.
+    await modal.locator('label:has-text("Start from") select').selectOption('trainer');
+    await page.waitForTimeout(1500);
     await page.click('button:has-text("Create as draft")');
     await page.waitForTimeout(4000);
 
@@ -62,7 +58,8 @@ async function run() {
     H.check('multi-line field saved as an array',
       Array.isArray(job.responsibilities) && job.responsibilities.length === 2,
       JSON.stringify(job.responsibilities));
-    H.check('screening form saved on the vacancy', job.screeningSet === 'trainer', `screeningSet=${job.screeningSet}`);
+    H.check('template recorded on the form', job.screeningSet === 'trainer', `screeningSet=${job.screeningSet}`);
+    H.check('form owns a copy of the template questions', (job.sections || []).flatMap((x) => x.questions).length === 31);
     const sets = await H.readAll('hrms_screening_sets');
     H.check('both question sets seeded', ['admin_counselor', 'trainer'].every(id => sets.some(x => x.id === id)), sets.map(x => x.id).join(','));
     H.check('department saved', job.department === 'Overseas & PTE Faculty', job.department);
@@ -70,7 +67,7 @@ async function run() {
     // ── Publish ───────────────────────────────────────────────────────────
     await H.go(page, RECRUITMENT, 6000);
     const card = page.locator('.hrms-job-item', { hasText: TITLE });
-    await card.locator('button:has-text("Publish")').first().click();
+    await card.locator('button:has-text("Open form")').first().click();
     await page.waitForTimeout(3500);
 
     saved = await jobsByTitle(TITLE);
@@ -80,7 +77,7 @@ async function run() {
     // ── Close ─────────────────────────────────────────────────────────────
     await H.go(page, RECRUITMENT, 6000);
     const live = page.locator('.hrms-job-item', { hasText: TITLE });
-    await live.locator('button:has-text("Close")').first().click();
+    await live.locator('button:has-text("Close form")').first().click();
     await page.waitForTimeout(3500);
 
     saved = await jobsByTitle(TITLE);
