@@ -608,4 +608,57 @@ describe('HRMS employee data access', () => {
       await assertFails(authedDb(ADMIN).collection('hrms_notifications').doc('hr1').delete());
     });
   });
+
+  // The careers website reads these while signed out, so the published/draft
+  // split is a real trust boundary, not a UI convenience.
+  describe('hrms_job_postings', () => {
+    const job = (status) => ({ title: 'IELTS Evaluator', department: 'Academic', openings: 1, status });
+
+    beforeEach(async () => {
+      await seed('hrms_job_postings', 'live', job('published'));
+      await seed('hrms_job_postings', 'draft', job('draft'));
+      await seed('hrms_job_postings', 'shut', job('closed'));
+    });
+
+    it('careers site reads a published vacancy while signed out', async () => {
+      await assertSucceeds(unauthedDb().collection('hrms_job_postings').doc('live').get());
+    });
+
+    it('careers site query filtered to published is allowed', async () => {
+      await assertSucceeds(
+        unauthedDb().collection('hrms_job_postings').where('status', '==', 'published').get()
+      );
+    });
+
+    it('a draft vacancy is invisible to the public', async () => {
+      await assertFails(unauthedDb().collection('hrms_job_postings').doc('draft').get());
+    });
+
+    it('a closed vacancy is invisible to the public', async () => {
+      await assertFails(unauthedDb().collection('hrms_job_postings').doc('shut').get());
+    });
+
+    it('the public cannot list the whole collection', async () => {
+      await assertFails(unauthedDb().collection('hrms_job_postings').get());
+    });
+
+    it('the public cannot create or edit a vacancy', async () => {
+      await assertFails(unauthedDb().collection('hrms_job_postings').add(job('published')));
+      await assertFails(unauthedDb().collection('hrms_job_postings').doc('live').update({ title: 'Hacked' }));
+    });
+
+    it('an employee cannot publish a vacancy', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_job_postings').doc('draft').update({ status: 'published' }));
+    });
+
+    it('HR creates, publishes and closes a vacancy', async () => {
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_job_postings').add(job('draft')));
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_job_postings').doc('draft').update({ status: 'published' }));
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_job_postings').doc('live').update({ status: 'closed' }));
+    });
+
+    it('HR sees drafts the public cannot', async () => {
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_job_postings').get());
+    });
+  });
 });

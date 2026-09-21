@@ -136,6 +136,20 @@ export const db = {
     return mockDb.getCandidates();
   },
 
+  // Job postings dispatch straight through — no empty-result fallback. An
+  // empty careers list must read as empty, never as demo vacancies.
+  getJobPostings: async () =>
+    isFirestoreMode() ? firestoreDb.getJobPostings() : mockDb.getJobPostings(),
+
+  subscribeJobPostings: (callback) =>
+    isFirestoreMode() ? firestoreDb.subscribeJobPostings(callback) : mockDb.subscribeJobPostings(callback),
+
+  addJobPosting: async (job) =>
+    isFirestoreMode() ? firestoreDb.addJobPosting(job) : mockDb.addJobPosting(job),
+
+  updateJobPosting: async (id, patch) =>
+    isFirestoreMode() ? firestoreDb.updateJobPosting(id, patch) : mockDb.updateJobPosting(id, patch),
+
   getAssets: async () => {
     if (isFirestoreMode()) {
       try {

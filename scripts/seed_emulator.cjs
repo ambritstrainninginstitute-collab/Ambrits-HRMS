@@ -172,7 +172,7 @@ function buildRecord(staff, date, kind) {
 // that assumes a clean baseline after reseed() is only correct on a
 // freshly-started emulator. Clear them explicitly so reseed() means what its
 // name says. Add a collection here whenever a new suite starts writing to one.
-const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications'];
+const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications', 'hrms_job_postings'];
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
   if (snap.empty) return;
@@ -273,6 +273,45 @@ async function main() {
   });
   await batch.commit();
   console.log('  departments + settings');
+
+  // ── Job postings ───────────────────────────────────────────────────────
+  // One published and one draft, so the demo shows the careers-page split.
+  batch = db.batch();
+  batch.set(db.collection('hrms_job_postings').doc('JOB-DEMO-01'), {
+    title: 'IELTS Speaking Evaluator',
+    department: 'Academic Faculty & Counseling',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    openings: 1,
+    experience: '3-5 Years',
+    salaryBand: '₹45,000 – ₹55,000 / month',
+    hiringManager: 'Habiba',
+    priority: 'High Priority',
+    description: 'Lead one-on-one speaking evaluations and prepare candidates for IELTS Academic.',
+    responsibilities: ['Conduct daily speaking mock tests', 'Give Band 7–9 diagnostic feedback'],
+    requirements: ['MA English or equivalent', 'IELTS Band 8.0+'],
+    benefits: ['Provident Fund', 'Paid leave'],
+    status: 'published',
+    postedDate: iso(new Date()),
+  });
+  batch.set(db.collection('hrms_job_postings').doc('JOB-DEMO-02'), {
+    title: 'Academic Counselor',
+    department: 'Student Counseling & Admissions',
+    location: 'Main Campus — Hyderabad',
+    employmentType: 'Full-Time',
+    openings: 1,
+    experience: '2+ Years',
+    hiringManager: 'AL Hannan',
+    priority: 'Active',
+    description: 'Guide walk-in students through course selection and admissions.',
+    responsibilities: ['Counsel walk-in enquiries'],
+    requirements: ['Graduate, 2 years counseling experience'],
+    benefits: [],
+    status: 'draft',
+    postedDate: iso(new Date()),
+  });
+  await batch.commit();
+  console.log('  job postings (1 published, 1 draft)');
 
   console.log('\nDone. Logins (emulator only):');
   console.log('  admin@ambrits.test / TestAdmin123!');

@@ -11,6 +11,8 @@ import {
   initialExitCases,
   initialInterviews,
   initialExpenses,
+  initialOpenPositions,
+  initialJobDescriptions,
 } from '../mockData';
 
 // In-memory mutable clones — changes survive within the session
@@ -26,6 +28,13 @@ let _expenses   = (initialExpenses || []).map(e => ({ ...e }));
 let _goals      = [];
 let _feedback   = [];
 let _appraisals = [];
+// The old UI kept the opening and its description in two places keyed by title.
+// A job posting is one doc now, so flatten them here as well.
+let _jobPostings = initialOpenPositions.map((job) => ({
+  ...(initialJobDescriptions[job.title] || {}),
+  ...job,
+  status: 'published',
+}));
 
 export const db = {
   // ── Employees ──────────────────────────────────────────────────────
@@ -68,6 +77,22 @@ export const db = {
   updateCandidateStage: (id, stage) => {
     _candidates = _candidates.map(c => c.id === id ? { ...c, status: stage } : c);
     return Promise.resolve();
+  },
+
+  // ── Job postings ───────────────────────────────────────────────────
+  getJobPostings: () => Promise.resolve(_jobPostings),
+
+  subscribeJobPostings: (cb) => { cb(_jobPostings); return () => {}; },
+
+  addJobPosting: (job) => {
+    const rec = { id: `JOB-${Date.now()}`, status: 'draft', ...job };
+    _jobPostings = [rec, ..._jobPostings];
+    return Promise.resolve(rec);
+  },
+
+  updateJobPosting: (id, patch) => {
+    _jobPostings = _jobPostings.map(j => (j.id === id ? { ...j, ...patch } : j));
+    return Promise.resolve({ success: true, id });
   },
 
   // ── Assets ─────────────────────────────────────────────────────────

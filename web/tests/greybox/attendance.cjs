@@ -70,7 +70,10 @@ const H = require('./harness.cjs');
   }
 
   // ── 4. One month back — the case that usually breaks ───────────────────
-  const monthBack = H.dateKeyBack(28);
+  // 28 days back lands on the same weekday as today, and the seeder skips
+  // Sundays — so on a Sunday this picked a day with no fixture at all and the
+  // suite failed for a calendar reason, not an app one. Step back to Saturday.
+  const monthBack = H.dateKeyBack(new Date().getDay() === 0 ? 29 : 28);
   const dbMonth = await H.readAttendance(monthBack);
   if (dateInput && dbMonth.length) {
     await dateInput.fill(monthBack);

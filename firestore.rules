@@ -259,6 +259,15 @@ service cloud.firestore {
       allow read, write: if isAttendanceAdmin();
     }
 
+    // Job postings — the ONLY HRMS collection a signed-out visitor may read,
+    // and only the rows HR has published. Drafts and closed roles stay
+    // internal, so an unfinished vacancy can never leak to the careers site.
+    match /hrms_job_postings/{id} {
+      allow get, list: if isAttendanceAdmin()
+                       || (resource != null && resource.data.status == 'published');
+      allow write: if isAttendanceAdmin();
+    }
+
     match /hrms_assets/{id} {
       allow read:  if isAuthenticated();
       allow write: if isAttendanceAdmin();

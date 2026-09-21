@@ -5,7 +5,6 @@ import {
   initialPayrollComponents,
   initialAssets,
   initialApprovals,
-  initialOpenPositions,
   PAYROLL_CYCLE,
 } from './mockData';
 import AttendanceManagement from './components/attendance/AttendanceManagement';
@@ -179,7 +178,7 @@ export default function HrmsPortal() {
   const [approvals, setApprovals] = useState(initialApprovals);
   const [liveLeaves, setLiveLeaves] = useState([]);
   const [expensesList, setExpensesList] = useState([]);
-  const [openPositions] = useState(initialOpenPositions);
+  const [openPositions, setOpenPositions] = useState([]);
   const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
   const [selectedAppraisalRow, setSelectedAppraisalRow] = useState(null);
   const [salaryDrafts, setSalaryDrafts] = useState({});
@@ -297,6 +296,13 @@ export default function HrmsPortal() {
     }).catch(e => console.warn('[HrmsAdminPortal] Live attendance read:', e));
     return () => { active = false; };
   }, [registerDate]);
+
+  // Job postings — live, so a vacancy published here shows on the careers site
+  // and in the ATS without a reload. Empty stays empty.
+  useEffect(() => {
+    const unsub = db.subscribeJobPostings(setOpenPositions);
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, []);
 
   // Live real-time subscription to today's biometric / web punches
   useEffect(() => {

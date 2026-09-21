@@ -86,6 +86,7 @@ const C = {
   feedback:   'hrms_performance_feedback',
   appraisals: 'hrms_appraisals',
   notifications: 'hrms_notifications',
+  jobPostings: 'hrms_job_postings',
 };
 
 // ── Leave balance accounting ───────────────────────────────────────────────
@@ -1136,6 +1137,55 @@ async function updateCandidateStage(id, stage) {
   return { success: true, id, stage };
 }
 
+// ── Job postings (hrms_job_postings) ───────────────────────────────────────
+// One doc per vacancy: the opening AND its description live together, so the
+// careers site reads a single object. `status` drives public visibility —
+// rules expose 'published' docs to signed-out visitors, nothing else.
+function subscribeJobPostings(callback) {
+  try {
+    return onSnapshot(collection(fs, C.jobPostings),
+      (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      (err) => { console.warn('[HrmsFirestoreAdapter] subscribeJobPostings error:', err); callback([]); });
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeJobPostings error:', err);
+    return () => {};
+  }
+}
+
+async function getJobPostings() {
+  try {
+    const snap = await getDocs(collection(fs, C.jobPostings));
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getJobPostings notice:', err?.message || err);
+    return [];
+  }
+}
+
+async function addJobPosting(job) {
+  assertSafeWriteTarget(C.jobPostings);
+  const payload = {
+    ...job,
+    status: job.status || 'draft',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  const docRef = await addDoc(collection(fs, C.jobPostings), payload);
+  await logAudit('CREATE_JOB_POSTING', null, C.jobPostings, docRef.id, { title: job.title });
+  return { id: docRef.id, ...payload };
+}
+
+async function updateJobPosting(id, patch) {
+  assertSafeWriteTarget(C.jobPostings);
+  const next = { ...patch, updatedAt: serverTimestamp() };
+  // publishedAt is stamped once, the first time a draft goes live — the careers
+  // site sorts on it, so re-publishing a closed role must not reorder the list.
+  if (patch.status === 'published' && !patch.publishedAt) next.publishedAt = serverTimestamp();
+  await setDoc(doc(fs, C.jobPostings, id), next, { merge: true });
+  await logAudit('UPDATE_JOB_POSTING', null, C.jobPostings, id, patch);
+  return { success: true, id };
+}
+
 // ── Assets (Isolated in hrms_assets) ───────────────────────────────────────
 async function getAssets() {
   try {
@@ -2000,6 +2050,10 @@ export const db = {
   getCandidates,
   addCandidate,
   updateCandidateStage,
+  getJobPostings,
+  subscribeJobPostings,
+  addJobPosting,
+  updateJobPosting,
   getAssets,
   getAimsMonthlyEnrollmentCount,
   addAsset,

@@ -19,8 +19,21 @@ const fmtDate = (d) =>
  * Selection → Offer → Joining. Combines job openings + descriptions,
  * interview scheduling/feedback and the 7-stage candidate pipeline.
  */
+const BLANK_JOB = {
+  title: '', department: '', location: 'Main Campus — Hyderabad', employmentType: 'Full-Time',
+  openings: 1, experience: '', salaryBand: '', hiringManager: '', priority: 'Active',
+  description: '', responsibilities: '', requirements: '', benefits: '',
+};
+
+// The form keeps the three list fields as textareas, one item per line —
+// the careers site wants arrays, so split on save and join when editing.
+const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
+const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
+
 export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange }) {
   const [activeJd, setActiveJd] = useState(null);
+  const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
+  const [savingJob, setSavingJob] = useState(false);
   const [interviews, setInterviews] = useState([]);
   const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
@@ -111,12 +124,62 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
+  const saveJob = async (e) => {
+    e.preventDefault();
+    if (!jobForm.title.trim() || !jobForm.department.trim()) {
+      toast.warning('Title & Department Required', 'A vacancy needs at least a title and a department.');
+      return;
+    }
+    const payload = {
+      ...jobForm,
+      openings: Number(jobForm.openings) || 1,
+      responsibilities: linesToArray(jobForm.responsibilities),
+      requirements: linesToArray(jobForm.requirements),
+      benefits: linesToArray(jobForm.benefits),
+    };
+    delete payload.id;
+    setSavingJob(true);
+    try {
+      if (jobForm.id) {
+        await db.updateJobPosting(jobForm.id, payload);
+        toast.success('Vacancy Updated', jobForm.title);
+      } else {
+        await db.addJobPosting({ ...payload, postedDate: new Date().toISOString().split('T')[0] });
+        toast.success('Vacancy Created', `${jobForm.title} saved as a draft.`);
+      }
+      setJobForm(null);
+    } catch (err) {
+      console.warn('Failed to save job posting:', err);
+      toast.error('Save Failed', err?.message || 'Could not save the vacancy');
+    } finally {
+      setSavingJob(false);
+    }
+  };
+
+  const setJobStatus = async (job, status) => {
+    try {
+      await db.updateJobPosting(job.id, { status });
+      toast.success(status === 'published' ? 'Published' : 'Closed',
+        status === 'published' ? `${job.title} is now live on the careers page.` : `${job.title} no longer accepts applications.`);
+    } catch (err) {
+      console.warn('Failed to change job status:', err);
+      toast.error('Update Failed', err?.message || 'Could not change the vacancy status');
+    }
+  };
+
   return (
     <div className="hrms-mod-stack">
       {/* ── Job openings — rich cards like the reference layout ── */}
       <div className="hrms-card">
-        <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Job Openings</h3>
-        <p className="hrms-card-desc">Requirement → Job Opening. Click a role to view Responsibilities, Requirements &amp; Benefits.</p>
+        <div className="hrms-card-head-row">
+          <div>
+            <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Job Openings</h3>
+            <p className="hrms-card-desc">Requirement → Job Opening. Click a role to view Responsibilities, Requirements &amp; Benefits.</p>
+          </div>
+          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm({ ...BLANK_JOB })}>
+            <HrmsIcon name="plus" size={14} /> New Vacancy
+          </button>
+        </div>
         <div className="hrms-job-list">
           {openPositions.length === 0 && (
             <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
@@ -124,7 +187,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             </div>
           )}
           {openPositions.map((job) => {
-            const jd = initialJobDescriptions[job.title];
+            // A saved vacancy carries its own description. The title-keyed map
+            // only still covers demo rows seeded before postings were real.
+            const jd = job.description ? job : (initialJobDescriptions[job.title] || job);
             const expanded = activeJd === job.title;
             const applicants = candidates.filter((c) => c.position === job.title);
             if (!jd) {
@@ -158,6 +223,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                         <span className={`hrms-badge ${jd.priority === 'High Priority' ? 'badge-danger' : 'badge-paid'}`}>
                           {jd.priority || 'Active'}
                         </span>
+                        <span className={`hrms-badge ${job.status === 'published' ? 'badge-paid' : job.status === 'closed' ? 'badge-danger' : 'badge-draft'}`}>
+                          {job.status === 'published' ? 'Live on careers page' : job.status === 'closed' ? 'Closed' : 'Draft'}
+                        </span>
                       </div>
                       <div className="hrms-job-meta">
                         <span><HrmsIcon name="building" size={12} /> {jd.department}</span>
@@ -177,6 +245,30 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                   </div>
                 </button>
 
+                {job.id && (
+                  <div className="hrms-job-actions">
+                    <button type="button" className="hrms-btn-sm btn-undo"
+                      onClick={() => setJobForm({
+                        ...BLANK_JOB, ...job,
+                        responsibilities: arrayToLines(job.responsibilities),
+                        requirements: arrayToLines(job.requirements),
+                        benefits: arrayToLines(job.benefits),
+                      })}>
+                      <HrmsIcon name="edit" size={13} /> Edit
+                    </button>
+                    {job.status !== 'published' && (
+                      <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobStatus(job, 'published')}>
+                        <HrmsIcon name="check" size={13} /> Publish
+                      </button>
+                    )}
+                    {job.status === 'published' && (
+                      <button type="button" className="hrms-btn-sm btn-print" onClick={() => setJobStatus(job, 'closed')}>
+                        <HrmsIcon name="x" size={13} /> Close
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 {expanded && (
                   <div className="hrms-job-detail">
                     <div className="hrms-job-cols">
@@ -185,7 +277,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                           <HrmsIcon name="clipboard" size={14} /> Responsibilities
                         </h4>
                         <ul className="hrms-job-ul ul-resp">
-                          {jd.responsibilities.map((r) => <li key={r}>{r}</li>)}
+                          {(jd.responsibilities || []).map((r) => <li key={r}>{r}</li>)}
                         </ul>
                       </div>
                       <div className="hrms-job-col">
@@ -193,7 +285,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                           <HrmsIcon name="shieldCheck" size={14} /> Requirements
                         </h4>
                         <ul className="hrms-job-ul ul-req">
-                          {jd.requirements.map((r) => <li key={r}>{r}</li>)}
+                          {(jd.requirements || []).map((r) => <li key={r}>{r}</li>)}
                         </ul>
                       </div>
                       <div className="hrms-job-col">
@@ -201,7 +293,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                           <HrmsIcon name="wallet" size={14} /> Benefits
                         </h4>
                         <ul className="hrms-job-ul ul-ben">
-                          {jd.benefits.map((b) => <li key={b}>{b}</li>)}
+                          {(jd.benefits || []).map((b) => <li key={b}>{b}</li>)}
                         </ul>
                       </div>
                     </div>
@@ -233,6 +325,68 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           })}
         </div>
       </div>
+
+      {/* ── New / edit vacancy ── */}
+      {jobForm && (
+        <div className="hrms-modal-overlay" onClick={() => setJobForm(null)}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
+            <h3 className="hrms-card-title">
+              <HrmsIcon name="briefcase" size={16} /> {jobForm.id ? 'Edit Vacancy' : 'New Vacancy'}
+            </h3>
+            <form onSubmit={saveJob} className="hrms-mod-stack">
+              <div className="hrms-grid-4">
+                <label>Job title*
+                  <input value={jobForm.title} onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} />
+                </label>
+                <label>Department*
+                  <input value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
+                </label>
+                <label>Location
+                  <input value={jobForm.location} onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })} />
+                </label>
+                <label>Employment type
+                  <select value={jobForm.employmentType} onChange={(e) => setJobForm({ ...jobForm, employmentType: e.target.value })}>
+                    <option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option>
+                  </select>
+                </label>
+                <label>Openings
+                  <input type="number" min="1" value={jobForm.openings} onChange={(e) => setJobForm({ ...jobForm, openings: e.target.value })} />
+                </label>
+                <label>Experience
+                  <input placeholder="2-4 Years" value={jobForm.experience} onChange={(e) => setJobForm({ ...jobForm, experience: e.target.value })} />
+                </label>
+                <label>Salary band
+                  <input placeholder="₹45,000 – ₹55,000 / month" value={jobForm.salaryBand} onChange={(e) => setJobForm({ ...jobForm, salaryBand: e.target.value })} />
+                </label>
+                <label>Hiring manager
+                  <input value={jobForm.hiringManager} onChange={(e) => setJobForm({ ...jobForm, hiringManager: e.target.value })} />
+                </label>
+              </div>
+              <label>Summary shown on the careers page
+                <textarea rows={3} value={jobForm.description} onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })} />
+              </label>
+              <label>Responsibilities — one per line
+                <textarea rows={4} value={jobForm.responsibilities} onChange={(e) => setJobForm({ ...jobForm, responsibilities: e.target.value })} />
+              </label>
+              <label>Requirements — one per line
+                <textarea rows={4} value={jobForm.requirements} onChange={(e) => setJobForm({ ...jobForm, requirements: e.target.value })} />
+              </label>
+              <label>Benefits — one per line
+                <textarea rows={3} value={jobForm.benefits} onChange={(e) => setJobForm({ ...jobForm, benefits: e.target.value })} />
+              </label>
+              <div className="hrms-job-actions">
+                <button type="submit" className="hrms-btn-sm btn-pay" disabled={savingJob}>
+                  {savingJob ? 'Saving…' : jobForm.id ? 'Save changes' : 'Create as draft'}
+                </button>
+                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setJobForm(null)}>Cancel</button>
+              </div>
+              <p className="hrms-cell-muted">
+                A new vacancy is saved as a draft. It appears on the careers page only after you press Publish.
+              </p>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── Interview scheduling ── */}
       <div className="hrms-card">
