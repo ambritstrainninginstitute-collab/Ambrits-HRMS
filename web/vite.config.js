@@ -37,7 +37,9 @@ export default defineConfig(({ mode }) => {
         return html.replace(
           /(connect-src[^;]*)/,
           '$1 http://localhost:8080 http://127.0.0.1:8080 http://localhost:9099 http://127.0.0.1:9099 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:9000 http://127.0.0.1:9000 ws://localhost:9000 ws://127.0.0.1:9000 http://localhost:9199 http://127.0.0.1:9199'
-        );
+        // Form logos/banners are <img> from the Storage emulator; production
+        // img-src already allows firebasestorage.googleapis.com.
+        ).replace(/(img-src[^;]*)/, '$1 http://localhost:9199 http://127.0.0.1:9199');
       },
     },
     /* istanbul({

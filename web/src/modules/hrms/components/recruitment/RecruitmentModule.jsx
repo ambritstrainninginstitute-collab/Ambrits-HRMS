@@ -5,6 +5,7 @@ import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialJobDescriptions } from '../../mockData';
 import FormEditor from './FormEditor';
+import FormTheme from './FormTheme';
 import { blankSections, validateForm, liveQuestions } from './formRules';
 
 const fmtDate = (d) => {
@@ -564,6 +565,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
               <label>Benefits — one per line
                 <textarea rows={3} value={jobForm.benefits} onChange={(e) => setJobForm({ ...jobForm, benefits: e.target.value })} />
               </label>
+              <h4 className="hrms-card-title">Look &amp; feel</h4>
+              <FormTheme theme={jobForm.theme || {}} onChange={(update) => setJobForm((f) => ({ ...f, theme: update(f.theme || {}) }))} />
               <h4 className="hrms-card-title">Questions</h4>
               <FormEditor sections={jobForm.sections || []}
                 onChange={(sections) => setJobForm((f) => ({ ...f, sections }))}

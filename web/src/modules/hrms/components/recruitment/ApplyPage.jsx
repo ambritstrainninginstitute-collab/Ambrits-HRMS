@@ -4,6 +4,7 @@ import { doc, getDoc, setDoc, collection, serverTimestamp } from 'firebase/fires
 import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
+import { themeOf } from './FormTheme';
 import './ApplyPage.css';
 
 const MAX_FILE = 10 * 1024 * 1024;
@@ -131,61 +132,99 @@ export default function ApplyPage() {
     }
   };
 
-  if (job === undefined) return <div className="apply-page apply-center">Loading…</div>;
+  const t = themeOf(job);
+  const shell = (children) => (
+    <div className="gf-page" style={{ '--accent': t.color, '--bg': t.background }}>
+      <div className="gf-wrap">{children}</div>
+      <p className="gf-foot">Powered by Ambrits HRMS</p>
+    </div>
+  );
+  const notice = (text) => shell(<div className="gf-card gf-head"><p className="apply-center">{text}</p></div>);
+
+  if (job === undefined) return notice('Loading…');
   // A closed form is unreadable to the public by rule (only open forms are),
   // so "closed" and "wrong link" look the same from here — say both.
-  if (job === null) return <div className="apply-page apply-center">This form is no longer accepting applications, or the link is incorrect.</div>;
-  if (job.status !== 'published' && !preview) {
-    return <div className="apply-page apply-center">This role is no longer accepting applications.</div>;
-  }
-  if (done) {
-    return (
-      <div className="apply-page apply-center">
-        <h2>Application received</h2>
-        <p data-testid="apply-done">Your application for <strong>{job.title}</strong> has been received. Shortlisted candidates will be contacted.</p>
-      </div>
-    );
-  }
-  if (!set) return <div className="apply-page apply-center">This role has no application form set up yet. Please contact HR.</div>;
+  if (job === null) return notice('This form is no longer accepting applications, or the link is incorrect.');
+  if (job.status !== 'published' && !preview) return notice('This role is no longer accepting applications.');
+  if (!set) return notice('This role has no application form set up yet. Please contact HR.');
 
-  return (
-    <div className="apply-page">
-      {preview && job.status !== 'published' && <p className="apply-error">Preview — this form is not open yet, so submitting is disabled.</p>}
-      <h1>{job.title}</h1>
-      <p className="apply-meta">{job.department} · {job.location} · {job.employmentType}</p>
-      {job.description && <p>{job.description}</p>}
-      {set.title && <h2>{set.title}</h2>}
-      {page === 0 && (set.intro || []).map((p, i) => <p key={i} className="apply-intro">{p}</p>)}
-      <p className="apply-meta" data-testid="apply-progress">Page {page + 1} of {pages.length}</p>
+  const list = (title, items) => (Array.isArray(items) && items.length ? (
+    <div className="gf-list"><strong>{title}</strong><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div>
+  ) : null);
+
+  const header = (
+    <>
+      {t.bannerUrl && <img className="gf-banner" src={t.bannerUrl} alt="" />}
+      <div className="gf-card gf-head">
+        <div className="gf-head-top">
+          {t.logoUrl && <img className="gf-logo" src={t.logoUrl} alt="Logo" />}
+          <div>
+            <h1>{job.title}</h1>
+            {set.title && <p className="gf-sub">{set.title}</p>}
+          </div>
+        </div>
+        <div className="gf-chips">
+          {[job.department, job.location, job.employmentType, job.experience, job.salaryBand].filter(Boolean)
+            .map((x) => <span key={x} className="gf-chip">{x}</span>)}
+        </div>
+        {page === 0 && (
+          <>
+            {job.description && <p>{job.description}</p>}
+            {list('Responsibilities', job.responsibilities)}
+            {list('Requirements', job.requirements)}
+            {list('Benefits', job.benefits)}
+            {(set.intro || []).map((p, i) => <p key={i} className="apply-intro">{p}</p>)}
+          </>
+        )}
+        <p className="gf-req-note">* Indicates required question</p>
+      </div>
+    </>
+  );
+
+  if (done) {
+    return shell(<>{header}<div className="gf-card"><h2>Thank you!</h2><p data-testid="apply-done">{t.thankYou}</p></div></>);
+  }
+
+  const pct = Math.round(((page + 1) / pages.length) * 100);
+  return shell(
+    <>
+      {preview && job.status !== 'published' && <p className="gf-card apply-error">Preview — this form is not open yet, so submitting is disabled.</p>}
+      {header}
+      <div className="gf-progress" data-testid="apply-progress">
+        <div className="gf-bar"><div style={{ width: `${pct}%` }} /></div>
+        <span>Page {page + 1} of {pages.length}</span>
+      </div>
       <form onSubmit={submit}>
         {pages[page] && (
-          <fieldset key={pages[page].id}>
-            <legend>{pages[page].title}</legend>
+          <div key={pages[page].id}>
+            <div className="gf-card gf-section"><h2>{pages[page].title}</h2></div>
             {pages[page].questions.map((q) => (
-              <Question key={q.id} q={q} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)}
-                file={files[q.id]} onFile={(f) => onFile(q, f)} fileErr={fileErr[q.id]}
-                declaration={q.id === 'declaration' ? set.declaration : ''} />
+              <div key={q.id} className="gf-card gf-q">
+                <Question q={q} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)}
+                  file={files[q.id]} onFile={(f) => onFile(q, f)} fileErr={fileErr[q.id]}
+                  declaration={q.id === 'declaration' ? set.declaration : ''} />
+              </div>
             ))}
-          </fieldset>
+          </div>
         )}
         {/* The counselor form states its declaration as plain text, not a tick box. */}
         {page === pages.length - 1 && set.declaration && !questions.some((q) => q.id === 'declaration') && (
-          <p className="apply-decl">{set.declaration}</p>
+          <div className="gf-card"><p className="apply-decl">{set.declaration}</p></div>
         )}
-        {error && <p className="apply-error">{error}</p>}
+        {error && <p className="gf-card apply-error">{error}</p>}
         <div className="apply-nav">
-          {page > 0 && <button type="button" className="apply-back" onClick={() => { setError(''); go(page - 1); }}>Back</button>}
+          {page > 0 && <button type="button" className="gf-btn-text" onClick={() => { setError(''); go(page - 1); }}>{t.backLabel}</button>}
           {page < pages.length - 1
-            ? <button type="button" onClick={next}>Next</button>
-            : <button type="submit" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : 'Submit application'}</button>}
+            ? <button type="button" className="gf-btn" onClick={next}>{t.nextLabel}</button>
+            : <button type="submit" className="gf-btn" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : t.submitLabel}</button>}
         </div>
       </form>
-    </div>
+    </>
   );
 }
 
 function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
-  const star = q.required ? ' *' : '';
+  const star = q.required ? <span className="gf-star"> *</span> : null;
   switch (q.type) {
     case 'short':
       return <label>{q.label}{star}<input type="text" value={value || ''} onChange={(e) => onChange(e.target.value)} /></label>;

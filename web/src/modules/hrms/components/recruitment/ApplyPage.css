@@ -1,38 +1,82 @@
-.apply-page {
-  font-family: system-ui, -apple-system, sans-serif;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 24px 16px 48px;
-  color: #1e293b;
+/* Public application form — Google-Forms layout, themed per form through
+   --accent (buttons, stripe, radios) and --bg (page tint) set on .gf-page. */
+.gf-page {
+  --accent: #0f9d3a;
+  --bg: #eef7f0;
+  min-height: 100vh;
+  background: var(--bg);
+  padding: 12px 12px 32px;
+  font-family: Roboto, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #202124;
+  accent-color: var(--accent);
+}
+.gf-wrap { max-width: 770px; margin: 0 auto; }
+.gf-foot { text-align: center; color: #5f6368; font-size: 12px; margin-top: 16px; }
+
+.gf-banner { display: block; width: 100%; max-height: 240px; object-fit: cover; border-radius: 8px; margin-bottom: 12px; }
+
+.gf-card {
   background: #fff;
+  border: 1px solid #dadce0;
+  border-radius: 8px;
+  padding: 20px 24px;
+  margin-bottom: 12px;
 }
-.apply-page h1 { font-size: 22px; margin: 0 0 4px; }
-.apply-page h2 { font-size: 18px; margin: 24px 0 8px; }
-.apply-meta { color: #64748b; font-size: 13px; margin: 0 0 12px; }
-.apply-intro { color: #475569; font-size: 13px; }
-.apply-center { text-align: center; padding: 60px 16px; color: #475569; }
+.gf-head { border-top: 10px solid var(--accent); }
+.gf-head-top { display: flex; align-items: center; gap: 16px; }
+.gf-logo { width: 64px; height: 64px; object-fit: contain; border-radius: 8px; flex-shrink: 0; }
+.gf-head h1 { font-size: 28px; font-weight: 400; margin: 0; line-height: 1.25; }
+.gf-sub { color: #5f6368; margin: 4px 0 0; font-size: 14px; }
+.gf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+.gf-chip {
+  font-size: 12px; padding: 4px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, #fff); color: color-mix(in srgb, var(--accent) 70%, #000);
+}
+.gf-head p { font-size: 14px; line-height: 1.55; }
+.gf-list { font-size: 14px; margin: 10px 0; }
+.gf-list ul { margin: 4px 0 0; padding-left: 20px; }
+.gf-req-note { color: #d93025; font-size: 13px; margin: 12px 0 0; border-top: 1px solid #dadce0; padding-top: 10px; }
+.apply-intro { color: #3c4043; }
 
-.apply-page fieldset { border: 1px solid #e2e8f0; border-radius: 8px; margin: 16px 0; padding: 12px 16px 16px; }
-.apply-page legend { font-weight: 700; padding: 0 6px; font-size: 14px; }
-.apply-page label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 13px; }
-.apply-field-label { font-weight: 600; font-size: 13px; margin-bottom: 6px; }
-.apply-opt { font-weight: 400; display: block; margin: 4px 0; font-size: 13px; }
-.apply-page input[type=text], .apply-page input[type=email], .apply-page textarea {
-  width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 14px;
-  border: 1px solid #cbd5e1; border-radius: 6px; margin-top: 4px;
-}
-.apply-scale { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: #64748b; }
-.apply-scale-opt { display: inline-flex; align-items: center; gap: 4px; font-weight: 400; margin: 0; }
-.apply-error { color: #b91c1c; font-size: 13px; }
-.apply-file-ok { color: #15803d; font-size: 12px; margin-left: 8px; }
-.apply-decl { display: block; color: #64748b; font-weight: 400; margin-top: 6px; }
-.apply-page button[type=submit] {
-  padding: 12px 24px; font-weight: 700; font-size: 14px; cursor: pointer;
-  background: #2563eb; color: #fff; border: none; border-radius: 8px; margin-top: 16px;
-}
-.apply-page button[type=submit]:disabled { opacity: 0.6; cursor: not-allowed; }
+.gf-progress { display: flex; align-items: center; gap: 12px; margin: 4px 4px 12px; font-size: 13px; color: #5f6368; }
+.gf-bar { flex: 1; height: 8px; background: #fff; border-radius: 999px; overflow: hidden; border: 1px solid #dadce0; }
+.gf-bar > div { height: 100%; background: var(--accent); transition: width .3s; }
 
-.apply-nav { display: flex; gap: 12px; margin-top: 16px; }
-.apply-nav button { padding: 12px 24px; font-weight: 700; font-size: 14px; cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 8px; margin-left: auto; }
-.apply-nav .apply-back { background: #e2e8f0; color: #1e293b; margin-left: 0; }
-.apply-nav button:disabled { opacity: 0.6; cursor: not-allowed; }
+.gf-section { background: var(--accent); border-color: var(--accent); color: #fff; padding: 14px 24px; }
+.gf-section h2 { margin: 0; font-size: 18px; font-weight: 500; }
+
+.gf-q label, .gf-q .apply-field-label { display: block; font-size: 16px; font-weight: 400; margin: 0 0 12px; }
+.gf-star { color: #d93025; }
+.gf-q input[type=text], .gf-q textarea {
+  display: block; width: 100%; max-width: 100%; box-sizing: border-box; margin-top: 12px;
+  border: none; border-bottom: 1px solid #dadce0; border-radius: 0; padding: 8px 0;
+  font-size: 14px; font-family: inherit; background: transparent; outline: none;
+}
+.gf-q input[type=text]:focus, .gf-q textarea:focus { border-bottom: 2px solid var(--accent); }
+.gf-q .apply-opt { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 10px 0; }
+.gf-q .apply-opt input[type=radio], .gf-q .apply-opt input[type=checkbox] { width: 18px; height: 18px; }
+.gf-q .apply-opt input[type=text] { margin: 0; flex: 1; }
+.apply-scale { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; font-size: 13px; color: #5f6368; }
+.apply-scale-opt { display: flex !important; flex-direction: column; align-items: center; gap: 4px; font-size: 13px !important; margin: 0 !important; }
+.gf-q input[type=file] { font-size: 13px; margin-top: 8px; }
+.apply-file-ok { color: #188038; font-size: 13px; display: block; margin-top: 6px; }
+.apply-decl { color: #3c4043; font-size: 13px; line-height: 1.5; margin: 0; }
+.gf-q .apply-decl { display: block; margin-top: 8px; }
+
+.apply-error { color: #d93025; font-size: 14px; }
+.apply-center { text-align: center; color: #3c4043; margin: 24px 0; }
+
+.apply-nav { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.gf-btn {
+  margin-left: auto; background: var(--accent); color: #fff; border: none; border-radius: 4px;
+  padding: 10px 24px; font-size: 14px; font-weight: 500; cursor: pointer; letter-spacing: .25px;
+}
+.gf-btn:hover { filter: brightness(1.08); }
+.gf-btn:disabled { opacity: .5; cursor: not-allowed; }
+.gf-btn-text { background: #fff; color: var(--accent); border: 1px solid #dadce0; border-radius: 4px; padding: 10px 20px; font-size: 14px; font-weight: 500; cursor: pointer; }
+
+@media (max-width: 600px) {
+  .gf-card { padding: 16px; }
+  .gf-head h1 { font-size: 22px; }
+  .gf-logo { width: 48px; height: 48px; }
+}

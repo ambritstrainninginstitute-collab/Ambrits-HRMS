@@ -27,8 +27,7 @@ const TEXT = [
 
 // Fill every question on the current page, the way a person would.
 async function fillPage(page) {
-  const fs = page.locator('.apply-page fieldset');
-  for (const field of await fs.locator(':scope > label, :scope > .apply-field').all()) {
+  for (const field of await page.locator('.gf-q').all()) {
     const label = (await field.innerText()).split('\n')[0];
     if (await field.locator('input[type="file"]').count()) {
       await field.locator('input[type="file"]').setInputFiles(path.join(FIX, /photo/i.test(label) ? 'dummy.png' : 'dummy.pdf'));
@@ -78,6 +77,13 @@ async function fillPage(page) {
       await m.locator('label:has-text("Department") input').pressSequentially(dept, { delay: 20 });
       await m.locator('label:has-text("Start from") select').selectOption(tpl);
       await hr.waitForTimeout(2000);
+      if (tpl === 'admin_counselor') {
+        // Branding: placeholder logo + banner, and a renamed Submit button.
+        await m.locator('input[aria-label="Logo"]').setInputFiles(path.join(FIX, 'logo.svg'));
+        await m.locator('input[aria-label="Banner image"]').setInputFiles(path.join(FIX, 'banner.svg'));
+        await hr.waitForTimeout(3000);
+        await m.locator('input[aria-label="Submit button"]').pressSequentially('Apply now', { delay: 40 });
+      }
       await m.locator('[data-testid="form-editor"]').scrollIntoViewIfNeeded();
       await hr.waitForTimeout(1500); // let the viewer see the imported questions
       await m.locator('button:has-text("Create as draft")').click();
@@ -90,12 +96,17 @@ async function fillPage(page) {
       ids[tpl] = doc.id;
       H.check(`"${title}" saved with all ${tpl === 'trainer' ? 31 : 30} client questions`, n === (tpl === 'trainer' ? 31 : 30), `questions=${n}`);
       H.check(`"${title}" is open`, doc.status === 'published', doc.status);
+      if (tpl === 'admin_counselor') H.check('logo, banner and button name saved on the form', !!(doc.theme?.logoUrl && doc.theme?.bannerUrl) && doc.theme?.submitLabel === 'Apply now', JSON.stringify(doc.theme));
     }
 
     say('Applicant opens the counselor form link (signed out, new window)');
     const ap = await (await browser.newContext({ viewport: null, serviceWorkers: 'block' })).newPage();
     await ap.goto(`${URL}/apply/${ids.admin_counselor}`, { waitUntil: 'domcontentloaded' });
     await ap.waitForTimeout(3000);
+    // naturalWidth > 0 = the image actually loaded (a CSP block leaves a broken icon).
+    const loaded = await ap.evaluate(() => ['img.gf-banner', 'img.gf-logo'].map((q) => document.querySelector(q)?.naturalWidth || 0));
+    H.check('public form shows the banner and logo (loaded)', loaded.every((w) => w > 0), JSON.stringify(loaded));
+    H.check('job details shown in the form header', /Student Counseling/.test(await ap.locator('.gf-head').innerText()));
     const total = Number(((await ap.locator('[data-testid="apply-progress"]').innerText()).match(/of (\d+)/) || [])[1]);
     H.check('form is split into the client\'s 7 pages', total === 7, `pages=${total}`);
 
@@ -106,7 +117,7 @@ async function fillPage(page) {
       say(`Filling page ${p} of ${total}`);
       await fillPage(ap);
       await ap.waitForTimeout(600);
-      await ap.click(p < total ? 'button:has-text("Next")' : 'button:has-text("Submit application")');
+      await ap.click(p < total ? 'button:has-text("Next")' : 'button:has-text("Apply now")');
       await ap.waitForTimeout(p < total ? 1200 : 6000);
     }
     H.check('applicant sees the confirmation', (await ap.locator('[data-testid="apply-done"]').count()) === 1,

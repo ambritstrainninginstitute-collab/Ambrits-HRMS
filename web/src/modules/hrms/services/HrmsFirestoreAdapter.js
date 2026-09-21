@@ -1145,6 +1145,17 @@ async function getScreeningSet(id) {
   return snap.exists() ? snap.data() : null;
 }
 
+// Logo / banner for an application form. Returns a public download URL the
+// form stores and the public page shows as a plain <img>.
+async function uploadFormAsset(file) {
+  if (!storage) throw new Error('File storage is not configured for this project.');
+  if (!String(file?.type || '').startsWith('image/')) throw new Error('Please choose an image file.');
+  if (file.size > 5 * 1024 * 1024) throw new Error('Image is over 5 MB.');
+  const path = `form_assets/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+  const snap = await uploadBytes(ref(storage, path), file, { contentType: file.type });
+  return getDownloadURL(snap.ref);
+}
+
 // Opens an applicant upload. Only careers_uploads/ paths: the applicant wrote
 // the path, so never resolve one pointing elsewhere in the bucket.
 async function getCareersFileUrl(path) {
@@ -2079,6 +2090,7 @@ export const db = {
   updateCandidateStage,
   getScreeningSet,
   getCareersFileUrl,
+  uploadFormAsset,
   getJobPostings,
   subscribeJobPostings,
   addJobPosting,

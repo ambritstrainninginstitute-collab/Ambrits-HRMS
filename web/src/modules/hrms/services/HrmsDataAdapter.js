@@ -139,6 +139,9 @@ export const db = {
   getScreeningSet: async (id) =>
     isFirestoreMode() ? firestoreDb.getScreeningSet(id) : mockDb.getScreeningSet(id),
 
+  uploadFormAsset: async (file) =>
+    isFirestoreMode() ? firestoreDb.uploadFormAsset(file) : mockDb.uploadFormAsset(file),
+
   getCareersFileUrl: async (path) =>
     isFirestoreMode() ? firestoreDb.getCareersFileUrl(path) : mockDb.getCareersFileUrl(path),
 
