@@ -46,18 +46,19 @@ const { resolveBalanceField, DEFAULT_LEAVE_BALANCE, db } =
   await import('../HrmsFirestoreAdapter');
 const { updateLeaveRequestStatus, addLeaveRequest } = db;
 
-/** Run the transaction callback against a fake employee doc, capturing the update. */
-function stubTransaction(existingBalance) {
+/**
+ * Run the transaction callback against fake docs, capturing the balance write.
+ * `leave` is what the transaction reads for the request (the stored status
+ * that decides); the employee doc holds `existingBalance`.
+ */
+function stubTransaction(existingBalance, leave = {}) {
   const captured = {};
-  firestoreMocks.runTransaction.mockImplementation(async (_fs, cb) => {
-    await cb({
-      get: async () => ({
-        exists: () => true,
-        data: () => ({ leaveBalance: existingBalance }),
-      }),
-      update: (_ref, payload) => Object.assign(captured, payload),
-    });
-  });
+  firestoreMocks.runTransaction.mockImplementation(async (_fs, cb) => cb({
+    get: async (ref) => (ref.path.startsWith('leaveRequests')
+      ? { exists: () => true, data: () => leave }
+      : { exists: () => true, data: () => ({ leaveBalance: existingBalance }) }),
+    update: (_ref, payload) => { if (payload.leaveBalance) Object.assign(captured, payload); },
+  }));
   return captured;
 }
 
@@ -86,15 +87,15 @@ describe('updateLeaveRequestStatus leave-balance accounting', () => {
     firestoreMocks.getDocs.mockResolvedValue({ empty: true, docs: [] });
   });
 
-  it('deducts balance when a pending request is approved', async () => {
-    firestoreMocks.getDoc
-      .mockResolvedValueOnce({ // the leave request, pre-update
-        exists: () => true,
-        data: () => ({ status: 'Pending', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 }),
-      })
-      .mockResolvedValueOnce({ exists: () => true }); // employee doc lookup
+  // getDoc #1 = pre-read of the request (employeeId), #2 = employee doc lookup.
+  const preRead = (leave) => firestoreMocks.getDoc
+    .mockResolvedValueOnce({ exists: () => true, data: () => leave })
+    .mockResolvedValueOnce({ exists: () => true });
 
-    const captured = stubTransaction({ casual: 6, sick: 6, earned: 0, unpaid: 0 });
+  it('deducts balance when a pending request is approved', async () => {
+    const leave = { status: 'Pending', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 };
+    preRead(leave);
+    const captured = stubTransaction({ casual: 6, sick: 6, earned: 0, unpaid: 0 }, leave);
 
     await updateLeaveRequestStatus('leave1', { status: 'Approved' });
 
@@ -103,14 +104,9 @@ describe('updateLeaveRequestStatus leave-balance accounting', () => {
   });
 
   it('restores balance when a previously approved request is rejected', async () => {
-    firestoreMocks.getDoc
-      .mockResolvedValueOnce({
-        exists: () => true,
-        data: () => ({ status: 'approved', employeeId: 'AMB-001', leaveType: 'SL', totalDays: 3 }),
-      })
-      .mockResolvedValueOnce({ exists: () => true });
-
-    const captured = stubTransaction({ casual: 6, sick: 3, earned: 0, unpaid: 0 });
+    const leave = { status: 'approved', employeeId: 'AMB-001', leaveType: 'SL', totalDays: 3 };
+    preRead(leave);
+    const captured = stubTransaction({ casual: 6, sick: 3, earned: 0, unpaid: 0 }, leave);
 
     await updateLeaveRequestStatus('leave1', { status: 'Rejected' });
 
@@ -118,25 +114,35 @@ describe('updateLeaveRequestStatus leave-balance accounting', () => {
   });
 
   it('does not double-deduct when an already-approved request is approved again', async () => {
-    firestoreMocks.getDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ status: 'approved', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 }),
-    });
+    const leave = { status: 'approved', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 };
+    preRead(leave);
+    const captured = stubTransaction({ casual: 4, sick: 6, earned: 0, unpaid: 0 }, leave);
 
     await updateLeaveRequestStatus('leave1', { status: 'Approved' });
 
-    expect(firestoreMocks.runTransaction).not.toHaveBeenCalled();
+    expect(captured.leaveBalance).toBeUndefined();
+  });
+
+  it('two HR approving at once deduct once: the loser re-reads approved inside the transaction', async () => {
+    // Pre-read (outside the transaction) still says Pending — the stale view
+    // both approvers had. Only the transaction's own read may decide.
+    preRead({ status: 'Pending', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 });
+    const captured = stubTransaction({ casual: 4, sick: 6, earned: 0, unpaid: 0 },
+      { status: 'approved', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 });
+
+    await updateLeaveRequestStatus('leave1', { status: 'Approved' });
+
+    expect(captured.leaveBalance).toBeUndefined();
   });
 
   it('does not touch balance for a pending-to-rejected transition', async () => {
-    firestoreMocks.getDoc.mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ status: 'Pending', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 }),
-    });
+    const leave = { status: 'Pending', employeeId: 'AMB-001', leaveType: 'CL', totalDays: 2 };
+    preRead(leave);
+    const captured = stubTransaction({ casual: 6, sick: 6, earned: 0, unpaid: 0 }, leave);
 
     await updateLeaveRequestStatus('leave1', { status: 'Rejected' });
 
-    expect(firestoreMocks.runTransaction).not.toHaveBeenCalled();
+    expect(captured.leaveBalance).toBeUndefined();
   });
 });
 

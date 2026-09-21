@@ -1558,30 +1558,32 @@ async function updateLeaveRequestStatus(id, statusOrPatch) {
     if (cleanPatch[k] === undefined) delete cleanPatch[k];
   });
 
-  // Read the stored request to determine whether this write crosses the
-  // approved boundary — the client-supplied patch echoes optimistic UI state
-  // and cannot be trusted to say what the previous status actually was.
-  const existingSnap = await getDoc(docRef);
-  const existing = existingSnap.exists() ? existingSnap.data() : {};
-  const wasApproved = isApprovedStatus(existing.status);
-  const willBeApproved = isApprovedStatus(normStatus);
+  // Pre-read only to find the employee doc; the decision happens below.
+  const pre = await getDoc(docRef);
+  const employeeRef = await resolveEmployeeDocRef((pre.exists() ? pre.data() : {}).employeeId || rawPatch.employeeId);
 
-  await updateDoc(docRef, cleanPatch);
-
-  if (wasApproved !== willBeApproved) {
-    const employeeId = existing.employeeId || rawPatch.employeeId;
-    const leaveType = existing.leaveType || existing.type || rawPatch.leaveType || rawPatch.type;
-    const days = Number(existing.totalDays ?? existing.days ?? rawPatch.days ?? 0);
-    if (employeeId && days > 0) {
-      try {
-        const employeeRef = await resolveEmployeeDocRef(employeeId);
-        await applyLeaveBalanceDelta(employeeRef, leaveType, willBeApproved ? -days : days);
-      } catch (err) {
-        console.error('[HrmsFirestoreAdapter] Leave balance update failed:', err?.message || err);
-        throw err;
-      }
+  // Status check, status write and balance change in ONE transaction. They
+  // used to be three steps, so two HR approving at once (or a double-click)
+  // both saw "not approved yet" and deducted the balance twice. Firestore
+  // retries the loser, which then sees 'approved' and changes nothing. The
+  // stored status decides, never the client patch (it echoes optimistic UI).
+  const existing = await runTransaction(fs, async (tx) => {
+    const snap = await tx.get(docRef);
+    const cur = snap.exists() ? snap.data() : {};
+    const empSnap = employeeRef ? await tx.get(employeeRef) : null;
+    const willBeApproved = isApprovedStatus(normStatus);
+    const days = Number(cur.totalDays ?? cur.days ?? rawPatch.days ?? 0);
+    tx.update(docRef, cleanPatch);
+    if (isApprovedStatus(cur.status) !== willBeApproved && days > 0 && empSnap?.exists()) {
+      const field = resolveBalanceField(cur.leaveType || cur.type || rawPatch.leaveType || rawPatch.type);
+      const bal = { ...DEFAULT_LEAVE_BALANCE, ...(empSnap.data().leaveBalance || {}) };
+      tx.update(employeeRef, {
+        leaveBalance: { ...bal, [field]: Number(bal[field] || 0) + (willBeApproved ? -days : days) },
+        updatedAt: serverTimestamp(),
+      });
     }
-  }
+    return cur;
+  });
 
   await logAudit('UPDATE_LEAVE_REQUEST', 'admin', 'leaveRequests', id, cleanPatch);
   if ((normStatus === 'approved' || normStatus === 'rejected') && normStatus !== String(existing.status || '').toLowerCase()) {

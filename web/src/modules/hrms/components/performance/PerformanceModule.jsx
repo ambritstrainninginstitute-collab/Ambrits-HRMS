@@ -326,8 +326,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       cycle: appraisalForm.cycle,
       employeeId: appraisalForm.employeeId,
       employeeName: emp?.name || 'Staff Member',
-      designation: emp?.designation || emp?.role || 'Academic Staff',
-      selfRating: 4.0,
+      designation: emp?.designation || emp?.role || '',
+      selfRating: null, // no self-review flow yet; never invent one
       managerRating: Number(appraisalForm.rating),
       finalScore,
       status: 'Finalized',
@@ -440,7 +440,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       key: 'actions',
       header: 'Actions',
       align: 'right',
-      render: (_, g) => (
+      render: (_, g) => userRole === 'employee' ? null : (
         <button
           type="button"
           onClick={() => {
@@ -485,7 +485,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
             {score} / 100
           </div>
           <div style={{ fontSize: 10, color: '#64748b' }}>
-            Self: {a.selfRating}★ • Mgr: {a.managerRating}★
+            Self: {a.selfRating != null ? `${a.selfRating}★` : '—'} • Mgr: {a.managerRating}★
           </div>
         </div>
       ),
@@ -528,7 +528,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         </div>
 
         <div>
-          {activeTab === 'goals' && (
+          {/* Rules let only HR/managers write goals — an employee button always failed. */}
+          {activeTab === 'goals' && userRole !== 'employee' && (
             <button
               type="button"
               className="hrms-btn-sm btn-pay"

@@ -173,7 +173,7 @@ function buildRecord(staff, date, kind) {
 // freshly-started emulator. Clear them explicitly so reseed() means what its
 // name says. Add a collection here whenever a new suite starts writing to one.
 const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications', 'hrms_job_postings',
-  'hrms_candidates', 'hrms_interviews', 'hrms_helpdesk', 'hrms_assets', 'hrms_letters', 'hrms_onboarding', 'hrms_offboarding',
+  'hrms_candidates', 'hrms_interviews', 'hrms_helpdesk', 'hrms_assets', 'hrms_letters', 'hrms_performance_goals', 'hrms_onboarding', 'hrms_offboarding',
   'hrms_employees']; // a hire adds an employee; the seed below rewrites the real five
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
