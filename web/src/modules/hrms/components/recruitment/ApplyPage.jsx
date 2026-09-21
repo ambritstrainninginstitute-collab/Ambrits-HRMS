@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, setDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, collection, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
@@ -104,25 +104,39 @@ export default function ApplyPage() {
     setSubmitting(true);
     try {
       const appRef = doc(collection(firestore, 'hrms_candidates'));
-      const filePaths = {};
+      const id = appRef.id;
+      const uploads = {};
       for (const [qid, file] of Object.entries(files)) {
-        const path = `careers_uploads/${appRef.id}/${qid}-${file.name.replace(/[^\w.-]/g, '_')}`;
+        const path = `careers_uploads/${id}/${qid}-${file.name.replace(/[^\w.-]/g, '_')}`;
         await uploadBytes(ref(storage, path), file, { contentType: file.type });
-        filePaths[qid] = path;
+        uploads[qid] = { question: questions.find((q) => q.id === qid)?.label || qid, name: file.name, path, type: file.type, size: file.size };
       }
-      await setDoc(appRef, {
+      // One application = 3 docs with the same id (see firestore.rules):
+      // the ATS card, the answers with their question text, the file list.
+      const at = serverTimestamp();
+      const batch = writeBatch(firestore);
+      batch.set(appRef, {
         name: String(answers.fullName || '').slice(0, 100),
         email: String(answers.email || '').slice(0, 200),
         phone: String(answers.mobile || answers.whatsapp || '').slice(0, 20),
         position: job.title,
         jobId,
         screeningSet: job.screeningSet || '',
-        answers,
-        files: filePaths,
+        documents: Object.keys(uploads),
         status: 'Applied',
         source: 'Careers Site',
-        submittedAt: serverTimestamp(),
+        submittedAt: at,
       });
+      batch.set(doc(firestore, 'hrms_application_answers', id), {
+        applicationId: id, jobId, submittedAt: at,
+        responses: pages.flatMap((sec) => sec.questions
+          .filter((q) => q.type !== 'file' && answers[q.id] !== undefined && answers[q.id] !== '')
+          .map((q) => ({ questionId: q.id, section: sec.title || '', question: q.label, answer: answers[q.id] }))),
+      });
+      if (Object.keys(uploads).length) {
+        batch.set(doc(firestore, 'hrms_application_files', id), { applicationId: id, jobId, submittedAt: at, files: uploads });
+      }
+      await batch.commit();
       setDone(true);
     } catch (err) {
       console.warn('[ApplyPage] submit failed:', err);
