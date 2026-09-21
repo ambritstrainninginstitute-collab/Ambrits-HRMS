@@ -267,10 +267,10 @@ service cloud.firestore {
       }
       allow create: if request.resource.data.keys().hasOnly(
                          ['name', 'email', 'phone', 'position', 'jobId', 'screeningSet',
-                          'answers', 'files', 'status', 'source', 'submittedAt'])
+                          'documents', 'status', 'source', 'submittedAt'])
                     && request.resource.data.keys().hasAll(
                          ['name', 'email', 'phone', 'position', 'jobId', 'screeningSet',
-                          'answers', 'status', 'source', 'submittedAt'])
+                          'status', 'source', 'submittedAt'])
                     && request.resource.data.status == 'Applied'
                     && request.resource.data.source == 'Careers Site'
                     && request.resource.data.submittedAt == request.time
@@ -278,14 +278,43 @@ service cloud.firestore {
                     && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
                     && request.resource.data.email is string && request.resource.data.email.size() <= 200
                     && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
-                    && request.resource.data.answers is map && request.resource.data.answers.size() <= 60
-                    && (!('files' in request.resource.data)
-                        || (request.resource.data.files is map && request.resource.data.files.size() <= 5))
+                    && (!('documents' in request.resource.data)
+                        || (request.resource.data.documents is list && request.resource.data.documents.size() <= 5))
                     && request.resource.data.jobId is string
                     && exists(/databases/$(database)/documents/hrms_job_postings/$(request.resource.data.jobId))
                     && job().status == 'published'
                     && request.resource.data.position == job().title
                     && request.resource.data.screeningSet == job().get('screeningSet', '');
+    }
+
+    // The rest of one application, same doc id as its hrms_candidates card:
+    //   hrms_application_answers/{id} — every answer with its question text
+    //   hrms_application_files/{id}   — uploaded CV/photo metadata + Storage path
+    // Public create only in the same batch that creates the card (it did not
+    // exist before the write and does after), so nobody can attach answers or
+    // files to someone else's application.
+    function isNewApplication(id) {
+      return !exists(/databases/$(database)/documents/hrms_candidates/$(id))
+          && existsAfter(/databases/$(database)/documents/hrms_candidates/$(id))
+          && getAfter(/databases/$(database)/documents/hrms_candidates/$(id)).data.jobId == request.resource.data.jobId;
+    }
+    function isApplicationPart(id, keys) {
+      return request.resource.data.keys().hasOnly(keys)
+          && request.resource.data.applicationId == id
+          && request.resource.data.submittedAt == request.time
+          && isNewApplication(id);
+    }
+    match /hrms_application_answers/{id} {
+      allow read, write: if isAttendanceAdmin();
+      allow create: if isApplicationPart(id, ['applicationId', 'jobId', 'responses', 'submittedAt'])
+                    && request.resource.data.responses is list
+                    && request.resource.data.responses.size() <= 60;
+    }
+    match /hrms_application_files/{id} {
+      allow read, write: if isAttendanceAdmin();
+      allow create: if isApplicationPart(id, ['applicationId', 'jobId', 'files', 'submittedAt'])
+                    && request.resource.data.files is map
+                    && request.resource.data.files.size() <= 5;
     }
 
     // Job postings — the ONLY HRMS collection a signed-out visitor may read,

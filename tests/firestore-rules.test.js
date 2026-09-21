@@ -682,8 +682,7 @@ describe('HRMS employee data access', () => {
     const app = (over = {}) => ({
       name: 'Asha Rao', email: 'asha@example.com', phone: '9876543210',
       position: 'IELTS Trainer', jobId: 'live', screeningSet: 'trainer',
-      answers: { fullName: 'Asha Rao', qualification: 'MA English' },
-      files: { cv: 'careers_uploads/x/cv.pdf' },
+      documents: ['cv'],
       status: 'Applied', source: 'Careers Site', submittedAt: serverTimestamp(), ...over,
     });
     const apply = (data) => unauthedDb().collection('hrms_candidates').doc('a1').set(data);
@@ -725,6 +724,44 @@ describe('HRMS employee data access', () => {
       await seed('hrms_candidates', 'old', app({ submittedAt: new Date() }));
       await assertSucceeds(authedDb(ADMIN).collection('hrms_candidates').doc('old').get());
       await assertSucceeds(authedDb(ADMIN).collection('hrms_candidates').doc('old').update({ status: 'Shortlisted' }));
+    });
+
+    // Answers and files: separate collections, same id, written in one batch.
+    const answersDoc = (id, over = {}) => ({ applicationId: id, jobId: 'live', submittedAt: serverTimestamp(),
+      responses: [{ questionId: 'qualification', section: 'Education', question: 'Qualification', answer: 'MA English' }], ...over });
+    const filesDoc = (id, over = {}) => ({ applicationId: id, jobId: 'live', submittedAt: serverTimestamp(),
+      files: { cv: { question: 'CV', name: 'cv.pdf', path: `careers_uploads/${id}/cv-cv.pdf`, type: 'application/pdf', size: 1 } }, ...over });
+    const batchApply = (id, parts) => {
+      const d = unauthedDb();
+      const b = d.batch();
+      b.set(d.collection('hrms_candidates').doc(id), app());
+      if (parts.answers) b.set(d.collection('hrms_application_answers').doc(id), parts.answers);
+      if (parts.files) b.set(d.collection('hrms_application_files').doc(id), parts.files);
+      return b.commit();
+    };
+
+    it('applicant writes card + answers + files in one batch', async () => {
+      await assertSucceeds(batchApply('b1', { answers: answersDoc('b1'), files: filesDoc('b1') }));
+    });
+
+    it('answers/files cannot be written alone or onto an existing application', async () => {
+      await assertFails(unauthedDb().collection('hrms_application_answers').doc('solo').set(answersDoc('solo')));
+      await seed('hrms_candidates', 'old', app({ submittedAt: new Date() }));
+      await assertFails(unauthedDb().collection('hrms_application_files').doc('old').set(filesDoc('old')));
+    });
+
+    it('answers/files must match their application and shape', async () => {
+      await assertFails(batchApply('b2', { answers: answersDoc('other') }));
+      await assertFails(batchApply('b3', { answers: answersDoc('b3', { jobId: 'draft' }) }));
+      await assertFails(batchApply('b4', { answers: answersDoc('b4', { extra: 1 }) }));
+      await assertFails(batchApply('b5', { files: filesDoc('b5', { files: { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1 } }) }));
+    });
+
+    it('only HR reads answers and files', async () => {
+      await seed('hrms_application_answers', 'old', answersDoc('old', { submittedAt: new Date() }));
+      await assertFails(unauthedDb().collection('hrms_application_answers').doc('old').get());
+      await assertFails(authedDb(HABIBA).collection('hrms_application_answers').doc('old').get());
+      await assertSucceeds(authedDb(ADMIN).collection('hrms_application_answers').doc('old').get());
     });
   });
 
