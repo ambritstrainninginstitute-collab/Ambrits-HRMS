@@ -35,7 +35,16 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
   }, [c.screeningSet, form?.sections]);
   const set = form?.sections ? form : tpl;
 
-  const answers = c.answers || {};
+  // Answers and files live in their own collections (same id as the card);
+  // records made before that split still carry them inline.
+  const [details, setDetails] = useState(null);
+  useEffect(() => {
+    let live = true;
+    db.getApplicationDetails(c.id).then((d) => live && setDetails(d)).catch(() => {});
+    return () => { live = false; };
+  }, [c.id]);
+  const answers = details?.answers || c.answers || {};
+  const files = details?.files || c.files || {};
   const known = new Set((set?.sections || []).flatMap((s) => s.questions.map((q) => q.id)));
   const extra = Object.keys(answers).filter((k) => !known.has(k));
   const labelOf = (id) => set?.sections?.flatMap((s) => s.questions).find((q) => q.id === id)?.label || id;
@@ -67,9 +76,9 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
           </label>
         </div>
 
-        {Object.keys(c.files || {}).length > 0 && (
+        {Object.keys(files).length > 0 && (
           <div className="hrms-job-actions">
-            {Object.entries(c.files).map(([id, path]) => (
+            {Object.entries(files).map(([id, path]) => (
               <button key={id} type="button" className="hrms-btn-sm btn-print" onClick={() => openFile(path)}>
                 <HrmsIcon name="fileText" size={13} /> {labelOf(id)}
               </button>

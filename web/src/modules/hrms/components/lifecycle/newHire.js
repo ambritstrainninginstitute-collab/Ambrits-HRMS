@@ -1,6 +1,8 @@
 // Onboarding record for a candidate moved to Joined. Shape matches what
 // OnboardingTracker reads; every step starts pending and nothing is invented —
 // unknown fields stay empty for HR to fill.
+// `documents` lists the upload question ids; old records kept a `files` map.
+const has = (c, id) => (c.documents || []).includes(id) || !!c.files?.[id];
 export const newHireFromCandidate = (c, employeeId) => ({
   id: `cand-${c.id}`,
   candidateId: c.id,
@@ -21,10 +23,10 @@ export const newHireFromCandidate = (c, employeeId) => ({
     offerLetter: { sent: false, signed: false },
     appointmentLetter: { sent: false, signed: false },
     // The careers-site CV is already on file; HR still verifies it.
-    cv: { uploaded: !!(c.files && (c.files.cv || c.files.resume)), verified: false },
+    cv: { uploaded: has(c, 'cv') || has(c, 'resume'), verified: false },
     aadhaar: { uploaded: false, verified: false },
     degrees: { uploaded: false, verified: false },
-    photos: { uploaded: !!(c.files && c.files.photo), verified: false },
+    photos: { uploaded: has(c, 'photo'), verified: false },
     experienceLetter: { uploaded: false, verified: false },
     bankDetails: { uploaded: false, verified: false },
     taxInfo: { uploaded: false, verified: false },
