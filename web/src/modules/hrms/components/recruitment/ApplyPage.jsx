@@ -32,6 +32,7 @@ export default function ApplyPage() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(0); // one section per page, like the client's Google Form
 
   useEffect(() => {
     let live = true;
@@ -44,7 +45,7 @@ export default function ApplyPage() {
         setJob(j);
         // A form owns its questions; older forms still point at a template.
         if (j.sections) {
-          setSet({ title: j.title, intro: j.intro || [], declaration: j.declaration || '', sections: j.sections });
+          setSet({ title: j.formTitle || '', intro: j.intro || [], declaration: j.declaration || '', sections: j.sections });
         } else if (j.screeningSet) {
           const ss = await getDoc(doc(firestore, 'hrms_screening_sets', j.screeningSet));
           if (live) setSet(ss.exists() ? ss.data() : null);
@@ -79,17 +80,26 @@ export default function ApplyPage() {
   };
 
   const questions = useMemo(() => liveQuestions(set?.sections), [set]);
+  const pages = useMemo(() => (set?.sections || [])
+    .map((sec) => ({ ...sec, questions: sec.questions.filter((q) => !q.hidden) }))
+    .filter((sec) => sec.questions.length), [set]);
+
+  const isBlank = (q) => (q.type === 'file' ? !files[q.id]
+    : answers[q.id] === undefined || answers[q.id] === '' || answers[q.id] === false
+      || (Array.isArray(answers[q.id]) && !answers[q.id].length));
+  // True when every required question in qs is answered; otherwise names the missing ones.
+  const check = (qs) => {
+    const missing = qs.filter((q) => q.required && isBlank(q));
+    setError(missing.length ? `Please answer: ${missing.map((q) => q.label).join('; ')}` : '');
+    return !missing.length;
+  };
+  const go = (n) => { setPage(n); window.scrollTo(0, 0); };
+  const next = () => { if (check(pages[page].questions)) go(page + 1); };
 
   const submit = async (e) => {
     e.preventDefault();
-    setError('');
-    const missing = questions.filter((q) => q.required && q.type !== 'file'
-      && (answers[q.id] === undefined || answers[q.id] === '' || (Array.isArray(answers[q.id]) && !answers[q.id].length)));
-    const missingFiles = questions.filter((q) => q.type === 'file' && q.required && !files[q.id]);
-    if (missing.length || missingFiles.length) {
-      setError(`Please answer: ${[...missing, ...missingFiles].map((q) => q.label).join('; ')}`);
-      return;
-    }
+    if (page < pages.length - 1) { next(); return; } // Enter on a middle page means Next
+    if (!check(questions)) return;
     setSubmitting(true);
     try {
       const appRef = doc(collection(firestore, 'hrms_candidates'));
@@ -144,21 +154,31 @@ export default function ApplyPage() {
       <h1>{job.title}</h1>
       <p className="apply-meta">{job.department} · {job.location} · {job.employmentType}</p>
       {job.description && <p>{job.description}</p>}
-      <h2>{set.title}</h2>
-      {(set.intro || []).map((p, i) => <p key={i} className="apply-intro">{p}</p>)}
+      {set.title && <h2>{set.title}</h2>}
+      {page === 0 && (set.intro || []).map((p, i) => <p key={i} className="apply-intro">{p}</p>)}
+      <p className="apply-meta" data-testid="apply-progress">Page {page + 1} of {pages.length}</p>
       <form onSubmit={submit}>
-        {(set.sections || []).map((section) => (
-          <fieldset key={section.id}>
-            <legend>{section.title}</legend>
-            {section.questions.filter((q) => !q.hidden).map((q) => (
+        {pages[page] && (
+          <fieldset key={pages[page].id}>
+            <legend>{pages[page].title}</legend>
+            {pages[page].questions.map((q) => (
               <Question key={q.id} q={q} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)}
                 file={files[q.id]} onFile={(f) => onFile(q, f)} fileErr={fileErr[q.id]}
                 declaration={q.id === 'declaration' ? set.declaration : ''} />
             ))}
           </fieldset>
-        ))}
+        )}
+        {/* The counselor form states its declaration as plain text, not a tick box. */}
+        {page === pages.length - 1 && set.declaration && !questions.some((q) => q.id === 'declaration') && (
+          <p className="apply-decl">{set.declaration}</p>
+        )}
         {error && <p className="apply-error">{error}</p>}
-        <button type="submit" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : 'Submit application'}</button>
+        <div className="apply-nav">
+          {page > 0 && <button type="button" className="apply-back" onClick={() => { setError(''); go(page - 1); }}>Back</button>}
+          {page < pages.length - 1
+            ? <button type="button" onClick={next}>Next</button>
+            : <button type="submit" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : 'Submit application'}</button>}
+        </div>
       </form>
     </div>
   );
@@ -182,13 +202,15 @@ function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
           ))}
           {q.allowOther && (
             <label className="apply-opt">Other:
-              <input type="text" onChange={(e) => onChange(e.target.value)} />
+              <input type="text" value={value && !q.options.includes(value) ? value : ''} onChange={(e) => onChange(e.target.value)} />
             </label>
           )}
         </div>
       );
     case 'multi': {
       const arr = Array.isArray(value) ? value : [];
+      const picked = arr.filter((x) => q.options.includes(x));
+      const other = arr.find((x) => !q.options.includes(x)) || '';
       const toggle = (o) => onChange(arr.includes(o) ? arr.filter((x) => x !== o) : [...arr, o]);
       return (
         <div className="apply-field">
@@ -198,6 +220,12 @@ function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
               <input type="checkbox" checked={arr.includes(o)} onChange={() => toggle(o)} /> {o}
             </label>
           ))}
+          {/* Other text is kept as one more array item, never split on commas or slashes. */}
+          {q.allowOther && (
+            <label className="apply-opt">Other:
+              <input type="text" value={other} onChange={(e) => onChange([...picked, e.target.value].filter(Boolean))} />
+            </label>
+          )}
         </div>
       );
     }

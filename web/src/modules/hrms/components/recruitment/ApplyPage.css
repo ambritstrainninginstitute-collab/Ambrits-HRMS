@@ -31,3 +31,8 @@
   background: #2563eb; color: #fff; border: none; border-radius: 8px; margin-top: 16px;
 }
 .apply-page button[type=submit]:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.apply-nav { display: flex; gap: 12px; margin-top: 16px; }
+.apply-nav button { padding: 12px 24px; font-weight: 700; font-size: 14px; cursor: pointer; background: #2563eb; color: #fff; border: none; border-radius: 8px; margin-left: auto; }
+.apply-nav .apply-back { background: #e2e8f0; color: #1e293b; margin-left: 0; }
+.apply-nav button:disabled { opacity: 0.6; cursor: not-allowed; }

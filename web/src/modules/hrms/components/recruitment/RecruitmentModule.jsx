@@ -245,12 +245,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   // references a template (it gets its own copy on save).
   const loadTemplate = async (id) => {
     if (!id) {
-      setJobForm((f) => ({ ...f, screeningSet: '', sections: blankSections(), intro: [], declaration: '' }));
+      setJobForm((f) => ({ ...f, screeningSet: '', formTitle: '', sections: blankSections(), intro: [], declaration: '' }));
       return;
     }
     const t = await db.getScreeningSet(id).catch(() => null);
     if (!t) { toast.error('Template Missing', `Could not load the ${id} template.`); return; }
-    setJobForm((f) => ({ ...f, screeningSet: id, sections: t.sections || [], intro: t.intro || [], declaration: t.declaration || '' }));
+    setJobForm((f) => ({ ...f, screeningSet: id, formTitle: t.title || '', sections: t.sections || [], intro: t.intro || [], declaration: t.declaration || '' }));
   };
 
   const openEditor = (job) => {
