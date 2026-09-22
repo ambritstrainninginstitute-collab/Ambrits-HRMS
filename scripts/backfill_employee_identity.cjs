@@ -21,7 +21,12 @@
 
 'use strict';
 
-const admin = require('firebase-admin');
+// firebase-admin v14 uses modular subpath imports (same pattern as the other
+// scripts in this folder) — the old admin.credential/admin.firestore()
+// namespaced API this script was written against no longer exists on the
+// default export, so `admin.credential` was always undefined.
+const { initializeApp, applicationDefault } = require('firebase-admin/app');
+const { getFirestore, FieldValue } = require('firebase-admin/firestore');
 
 const DRY_RUN = !process.argv.includes('--write');
 const VERIFY_ONLY = process.argv.includes('--verify');
@@ -29,10 +34,13 @@ const VERIFY_ONLY = process.argv.includes('--verify');
 // ── Identity seed (mirrors LEGACY_IDENTITY_SEED in hrmsAccountUtils.js) ──────
 const LEGACY_IDENTITY_SEED = [
   {
-    employeeId: 'AMB-01', name: 'AL Hannan', email: 'alhannan@ambrits.com', salaryDay: 19,
+    // AMB-002, not AMB-01 — see hrmsAccountUtils.js for why. Migrated in real
+    // Firestore 2026-09-22; kept here so a future --write run on the other
+    // legacy staff never regresses him back to the colliding id.
+    employeeId: 'AMB-002', name: 'AL Hannan', email: 'alhannan@ambrits.com', salaryDay: 19,
     department: 'Student Counseling & Admissions', designation: 'Counselor / Admissions',
     hikvisionId: '3',
-    match: { names: ['hannan'], emails: ['alhannan'], ids: ['AMB-01', 'AMB-002', 'AMB-02', 'AMB-2'] },
+    match: { names: ['hannan'], emails: ['alhannan'], ids: ['AMB-002', 'AMB-01', 'AMB-02', 'AMB-2'] },
   },
   {
     employeeId: 'AMB-001', name: 'Habiba', email: 'habiba@ambrits.com', salaryDay: 10,
@@ -78,8 +86,8 @@ async function main() {
     process.exit(1);
   }
 
-  admin.initializeApp({ credential: admin.credential.applicationDefault() });
-  const db = admin.firestore();
+  const app = initializeApp({ credential: applicationDefault() });
+  const db = getFirestore(app);
 
   console.log(`\n=== Employee Identity Backfill ===`);
   console.log(`Mode: ${VERIFY_ONLY ? 'VERIFY' : DRY_RUN ? 'DRY RUN (pass --write to commit)' : 'WRITE'}\n`);
@@ -113,7 +121,7 @@ async function main() {
       department: data.department || seed.department,
       designation: data.designation || seed.designation,
       identityBackfilled: true,
-      identityBackfilledAt: admin.firestore.FieldValue.serverTimestamp(),
+      identityBackfilledAt: FieldValue.serverTimestamp(),
     };
 
     results.push({ docId: doc.id, name: data.name, seed: seed.employeeId, patch, status: 'pending' });

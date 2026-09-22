@@ -22,7 +22,7 @@ const H = require('./harness.cjs');
   H.check('payroll sheet lists seeded staff', body.includes('AL Hannan'));
 
   const appraisalsBefore = (await H.readAll('hrms_appraisals')).length;
-  const empBefore = await H.readDoc('hrms_employees', 'AMB-01');
+  const empBefore = await H.readDoc('hrms_employees', 'AMB-002');
   H.check('AL Hannan starts at the seeded base salary', Number(empBefore?.baseSalary) === 20000,
     `got ${empBefore?.baseSalary}`);
 
@@ -52,13 +52,13 @@ const H = require('./harness.cjs');
     `before ${appraisalsBefore} after ${appraisalsAfter.length}`);
 
   const newEntry = appraisalsAfter.find(a =>
-    (a.employeeId === 'AMB-01' || a.empDocId) && a.type === 'SALARY_APPRAISAL'
+    (a.employeeId === 'AMB-002' || a.empDocId) && a.type === 'SALARY_APPRAISAL'
   );
   H.check('the new row is tagged type: SALARY_APPRAISAL, not a performance review',
     !!newEntry, JSON.stringify(appraisalsAfter.slice(-1)[0]).slice(0, 150));
 
   // ── 3. The payroll row's revised base salary actually increased ────────
-  const empAfter = await H.readDoc('hrms_employees', 'AMB-01');
+  const empAfter = await H.readDoc('hrms_employees', 'AMB-002');
   H.check('base salary on the employee record increased',
     Number(empAfter?.revisedBaseSalary || 0) > Number(empBefore?.baseSalary || 0),
     `before ${empBefore?.baseSalary}, revised ${empAfter?.revisedBaseSalary}`);

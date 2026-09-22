@@ -56,21 +56,21 @@ const clickSave = async (page) => {
   await typeInto(page, salaryInput, 26000);
   H.check('editing salary reveals the inline Save action', await clickSave(page));
   H.check('raising salary persists to the employee record',
-    (await empSalary('AMB-01')) === 26000, `saved ${await empSalary('AMB-01')}`);
+    (await empSalary('AMB-002')) === 26000, `saved ${await empSalary('AMB-002')}`);
 
   // ── 3. Salary DOWN — decreases must persist too ────────────────────────
   const s2 = await firstRowInput(page, SALARY_SEL);
   await typeInto(page, s2, 12000);
   await clickSave(page);
-  H.check('lowering salary persists', (await empSalary('AMB-01')) === 12000,
-    `saved ${await empSalary('AMB-01')}`);
+  H.check('lowering salary persists', (await empSalary('AMB-002')) === 12000,
+    `saved ${await empSalary('AMB-002')}`);
 
   // An uncommitted edit must NOT save — protects against stray keystrokes.
   const s3 = await firstRowInput(page, SALARY_SEL);
   await typeInto(page, s3, 99999);   // typed but deliberately NOT saved
   await page.waitForTimeout(2500);
-  H.check('an uncommitted salary edit does not save', (await empSalary('AMB-01')) === 12000,
-    `saved ${await empSalary('AMB-01')}`);
+  H.check('an uncommitted salary edit does not save', (await empSalary('AMB-002')) === 12000,
+    `saved ${await empSalary('AMB-002')}`);
 
   // ── 4. Survives a reload — the real test of persistence ────────────────
   await H.go(page, '/hrms/payroll', 9000);
@@ -82,7 +82,7 @@ const clickSave = async (page) => {
   // These commit on change (no separate Save), unlike base salary.
   await H.go(page, '/hrms/payroll', 9000);
   const payrollForHannan = async () => (await H.readAll('hrms_payroll'))
-    .find(x => String(x.id) === 'pay-AMB-01');
+    .find(x => String(x.id) === 'pay-AMB-002');
   const pollField = async (field, want) => {
     for (let i = 0; i < 8; i++) {
       const d = await payrollForHannan();

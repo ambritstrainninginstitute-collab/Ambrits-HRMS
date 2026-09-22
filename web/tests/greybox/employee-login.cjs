@@ -109,7 +109,7 @@ async function employeeDb() {
   try {
     const snap = await getDocs(collection(empFs, 'hrms_employees'));
     listCount = snap.docs.length;
-    listLeaked = snap.docs.some(d => d.id !== 'AMB-01' && d.id !== 'AMB-001');
+    listLeaked = snap.docs.some(d => d.id !== 'AMB-002' && d.id !== 'AMB-001');
   } catch (e) { /* a full denial here is also an acceptable outcome */ }
   H.check('listing hrms_employees as an employee never returns another employee\'s doc',
     !listLeaked, `got ${listCount} doc(s)`);

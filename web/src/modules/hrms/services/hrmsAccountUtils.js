@@ -78,10 +78,18 @@ export function isExcludedAccount(emp) {
  */
 export const LEGACY_IDENTITY_SEED = [
   {
-    employeeId: 'AMB-01', name: 'AL Hannan', email: 'alhannan@ambrits.com', salaryDay: 19,
+    // Canonical id migrated 2026-09-22: 'AMB-01' and Habiba's 'AMB-001' are the
+    // same number once leading zeros are stripped, which is exactly the
+    // collision the guards elsewhere in this file exist to paper over. The
+    // attendance pipeline had already independently settled on 'AMB-002' for
+    // him (HikvisionAutoProvisioningService), so hrms_employees, hrms_payroll,
+    // leaveRequests, hrms_appraisals and hrms_expenses_outbox were migrated to
+    // match it. 'AMB-01' stays as a recognized alias — it's his id on the
+    // AIMS side, which this app never writes to.
+    employeeId: 'AMB-002', name: 'AL Hannan', email: 'alhannan@ambrits.com', salaryDay: 19,
     department: 'Student Counseling & Admissions', designation: 'Counselor / Admissions',
     hikvisionId: '3',
-    match: { names: ['hannan'], emails: ['alhannan'], ids: ['AMB-01', 'AMB-002', 'AMB-02', 'AMB-2'] },
+    match: { names: ['hannan'], emails: ['alhannan'], ids: ['AMB-002', 'AMB-01', 'AMB-02', 'AMB-2'] },
   },
   {
     employeeId: 'AMB-001', name: 'Habiba', email: 'habiba@ambrits.com',

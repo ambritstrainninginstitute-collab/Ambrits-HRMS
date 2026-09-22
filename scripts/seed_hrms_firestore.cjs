@@ -71,7 +71,8 @@ const EMPLOYEES_DATA = [
   },
   {
     id: 'emp-hannan',
-    employeeId: 'AMB-01',
+    // AMB-002, not AMB-01 — see hrmsAccountUtils.js for why.
+    employeeId: 'AMB-002',
     name: 'AL Hannan',
     role: 'Counselor / Admissions',
     department: 'Student Counseling & Admissions',

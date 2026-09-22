@@ -64,7 +64,7 @@ const pollStatus = async (page, want) => {
   if (await saveBtn.count()) await saveBtn.click();
   await page.waitForTimeout(4000);
 
-  const seeded = await payrollDoc('pay-AMB-01');
+  const seeded = await payrollDoc('pay-AMB-002');
   H.check('an edited payroll row exists in Firestore', !!seeded,
     JSON.stringify(seeded || {}).slice(0, 120));
   H.check('the saved row carries employeeId and cycle, so later reads can find it',

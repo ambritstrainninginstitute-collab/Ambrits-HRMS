@@ -48,7 +48,9 @@ const auth = getAuth(app);
 // hikvisionId is the join key between the biometric device and the app.
 const STAFF = [
   {
-    hik: '3', employeeId: 'AMB-01', name: 'AL Hannan', email: 'alhannan@ambrits.test',
+    // AMB-002, not AMB-01 — AMB-01 and Habiba's AMB-001 are the same number
+    // once leading zeros are stripped. Migrated in real Firestore 2026-09-22.
+    hik: '3', employeeId: 'AMB-002', name: 'AL Hannan', email: 'alhannan@ambrits.test',
     department: 'Counseling', designation: 'Counselor', baseSalary: 20000, role: 'manager',
     shift: { startHour: 10, startMinute: 0, endHour: 22, endMinute: 0, lateGraceMinutes: 15, minWorkHours: 8, salaryDay: 19 },
   },
@@ -115,7 +117,7 @@ const EDGE_CASES = {
  */
 const TODAY_BY_EMPLOYEE = {
   'AMB-001': 'withinGrace',    // Habiba — 10-min grace, device says late, app must say PRESENT
-  'AMB-01': 'stillWorking',    // AL Hannan — checked in, no checkout yet
+  'AMB-002': 'stillWorking',   // AL Hannan — checked in, no checkout yet
   'AMB-003': 'justPastGrace',  // Safa — genuinely late
   'AMB-004': 'leftEarly',      // SYID — already checked out
   'AMB-005': 'onTime',         // Sabita — clean on-time day
