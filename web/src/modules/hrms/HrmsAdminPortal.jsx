@@ -32,6 +32,7 @@ import HrmsSettings from './components/settings/HrmsSettings';
 import AssetManagement from './components/assets/AssetManagement';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
+import { calcPayrollCycleWindow } from './services/HrmsFirestoreAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
@@ -328,6 +329,23 @@ export default function HrmsPortal() {
   useEffect(() => {
     let active = true;
 
+    // Every employee's payroll cycle and incentive window is computed from
+    // "today" vs their own salary day (calcPayrollCycleWindow), so it only
+    // needs a re-fetch to reflect a new day — but the snapshot listener below
+    // only fires on a Firestore write. Leave this tab open across a salary
+    // day with nobody editing payroll and the cycle window silently goes
+    // stale. An hourly re-fetch is cheap and re-derives it from real "now".
+    const refreshPayroll = async () => {
+      if (!active) return;
+      try {
+        const allRows = await db.getPayrollRecords();
+        console.log('[HrmsAdminPortal] payroll refresh: got', allRows?.length || 0, 'rows');
+        if (active) setPayroll(allRows || []);
+      } catch (e) {
+        console.warn('[HrmsAdminPortal] payroll fetch failed:', e);
+      }
+    };
+
     // Live payroll via onSnapshot — salary edits reflect immediately.
     // If hrms_payroll has no rows yet (nothing generated this cycle), fall back
     // to db.getPayrollRecords(), which dynamically synthesizes rows from the
@@ -337,11 +355,8 @@ export default function HrmsPortal() {
       async snap => {
         if (!active) return;
         try {
-          const allRows = await db.getPayrollRecords();
-          console.log('[HrmsAdminPortal] payroll snapshot handler: got', allRows?.length || 0, 'rows');
-          if (active) setPayroll(allRows || []);
+          await refreshPayroll();
         } catch (e) {
-          console.warn('[HrmsAdminPortal] payroll fetch failed:', e);
           if (active && !snap.empty) {
             setPayroll(snap.docs.map(d => ({ id: d.id, ...d.data() })));
           }
@@ -349,6 +364,7 @@ export default function HrmsPortal() {
       },
       e => console.warn('[HrmsAdminPortal] payroll snapshot:', e.message),
     );
+    const payrollRefreshTimer = setInterval(refreshPayroll, 60 * 60 * 1000);
 
     // Live candidates via onSnapshot — real-time ATS updates
     const unsubCandidates = fsOnSnapshot(
@@ -403,6 +419,7 @@ export default function HrmsPortal() {
 
     return () => {
       active = false;
+      clearInterval(payrollRefreshTimer);
       if (typeof unsubLeaves === 'function') unsubLeaves();
       if (typeof unsubExpenses === 'function') unsubExpenses();
       if (typeof unsubCandidates === 'function') unsubCandidates();
@@ -456,6 +473,20 @@ export default function HrmsPortal() {
   }, [liveLeaves, expensesList]);
 
   // ponytail: payroll already fetched in [] effect above — removed duplicate [employees] re-fetch
+
+  const [refreshingPayroll, setRefreshingPayroll] = useState(false);
+  const refreshPayrollNow = async () => {
+    setRefreshingPayroll(true);
+    try {
+      const allRows = await db.getPayrollRecords();
+      setPayroll(allRows || []);
+      toast.success('Payroll Refreshed', "Cycle windows and incentives re-checked against today's date.");
+    } catch (e) {
+      toast.error('Refresh Failed', e?.message || 'Could not refresh payroll');
+    } finally {
+      setRefreshingPayroll(false);
+    }
+  };
 
   // Mobile nav drawer (multi-platform UI)
   const [navOpen, setNavOpen] = useState(false);
@@ -2317,8 +2348,11 @@ export default function HrmsPortal() {
         {/* ── Module 7: Payroll Management ── */}
         {activeTab === 'payroll' && (
           <div className="hrms-tab-content">
-            <div className="hrms-banner-info">
-              <HrmsIcon name="lightbulb" size={18} className="hrms-banner-ic" /> <strong>Balanced Payroll Mode ({PAYROLL_CYCLE}):</strong> Gross (Basic + HRA + Allowances + Bonus + Incentive + OT) − Deductions (LOP + Tax + PF + Loan + Advance + Other) = <strong>Net Salary</strong>. Type into the boxes to adjust LOP, bonuses or deductions before approval.
+            <div className="hrms-banner-info" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span><HrmsIcon name="lightbulb" size={18} className="hrms-banner-ic" /> <strong>Balanced Payroll Mode ({PAYROLL_CYCLE}):</strong> Gross (Basic + HRA + Allowances + Bonus + Incentive + OT) − Deductions (LOP + Tax + PF + Loan + Advance + Other) = <strong>Net Salary</strong>. Type into the boxes to adjust LOP, bonuses or deductions before approval.</span>
+              <button type="button" className="hrms-btn-sm btn-undo" disabled={refreshingPayroll} onClick={refreshPayrollNow} title="Re-check every employee's cycle window and incentives against today's date">
+                <HrmsIcon name="lifecycle" size={13} /> {refreshingPayroll ? 'Refreshing…' : 'Refresh cycle & incentives'}
+              </button>
             </div>
 
             {/* Payroll workflow: Dashboard | Attendance → Calculation → Review → Approval
@@ -3033,6 +3067,28 @@ export default function HrmsPortal() {
         const fastTrackCount = allList.filter(i => i.track?.includes('Fast')).length;
         const reviewCount = allList.filter(i => (i.reviewBonus || 0) > 0 || i.googleReviewDone).length;
 
+        // Incentive history: every past cycle (this counselor's own salary-day
+        // window, one month back at a time) with which students landed in it.
+        // Built from allList — no extra AIMS read, no stored snapshots needed,
+        // since a student's enrollment date never changes once it's recorded.
+        const fmtCycleDate = (d) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        const historySalaryDay = selectedIncentiveStaff.salaryDay || 10;
+        const historyCycles = Array.from({ length: 12 }, (_, i) => {
+          const refDate = new Date();
+          refDate.setMonth(refDate.getMonth() - i);
+          const { start, end } = calcPayrollCycleWindow(historySalaryDay, refDate);
+          const startKey = start.toISOString().split('T')[0];
+          const endKey = end.toISOString().split('T')[0];
+          const items = allList.filter((it) => it.date && it.date >= startKey && it.date <= endKey);
+          return {
+            key: startKey,
+            label: `${fmtCycleDate(start)} – ${fmtCycleDate(end)}`,
+            items,
+            total: items.reduce((sum, it) => sum + (it.amount || 0), 0),
+            isCurrent: i === 0,
+          };
+        }).filter((c) => !c.isCurrent && c.items.length > 0); // current cycle already has its own tab
+
         return (
           <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
             <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '820px', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', borderRadius: 14 }}>
@@ -3115,9 +3171,62 @@ export default function HrmsPortal() {
                 >
                   🎓 All Enrollments ({allList.length} Students • ₹{lifetimeTotal.toLocaleString('en-IN')})
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setIncentiveTab('history')}
+                  style={{
+                    padding: '8px 16px',
+                    border: 'none',
+                    borderBottom: incentiveTab === 'history' ? '2.5px solid #2563EB' : '2.5px solid transparent',
+                    background: 'transparent',
+                    fontWeight: 700,
+                    fontSize: 13,
+                    color: incentiveTab === 'history' ? '#2563EB' : '#64748B',
+                    cursor: 'pointer',
+                  }}
+                >
+                  📜 Cycle History ({historyCycles.length} past cycle{historyCycles.length === 1 ? '' : 's'})
+                </button>
               </div>
 
-              {/* Student Table Sorted Newest First */}
+              {incentiveTab === 'history' ? (
+                <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
+                  <p style={{ fontSize: 12, color: '#64748B', marginTop: 0, marginBottom: 14 }}>
+                    Each cycle runs from day {historySalaryDay} of a month to day {historySalaryDay - 1 || 1} of the next — {selectedIncentiveStaff.name}'s own salary day, same window payroll applies incentives against.
+                  </p>
+                  {historyCycles.length === 0 && (
+                    <p style={{ textAlign: 'center', color: '#94A3B8', padding: '32px 0' }}>No completed cycles with enrollments yet.</p>
+                  )}
+                  {historyCycles.map((cyc) => (
+                    <div key={cyc.key} style={{ border: '1px solid #E2E8F0', borderRadius: 8, marginBottom: 12, overflow: 'hidden' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                        <strong style={{ fontSize: 12.5, color: '#0F172A' }}>📅 {cyc.label}</strong>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#059669' }}>{cyc.items.length} student{cyc.items.length === 1 ? '' : 's'} • ₹{cyc.total.toLocaleString('en-IN')}</span>
+                      </div>
+                      <table className="hrms-table" style={{ width: '100%', fontSize: 11.5 }}>
+                        <thead>
+                          <tr style={{ background: '#FFFFFF' }}>
+                            <th style={{ textAlign: 'left' }}>Student Name</th>
+                            <th style={{ textAlign: 'left' }}>Course & Track</th>
+                            <th style={{ textAlign: 'center' }}>Date Enrolled</th>
+                            <th style={{ textAlign: 'right' }}>Incentive</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {cyc.items.map((st, idx) => (
+                            <tr key={st.id || idx}>
+                              <td>{st.studentName || 'Student'}</td>
+                              <td>{st.course} • {st.track}</td>
+                              <td style={{ textAlign: 'center', color: '#475569' }}>{st.date || '—'}</td>
+                              <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>+₹{(st.amount || 0).toLocaleString('en-IN')}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
@@ -3206,6 +3315,7 @@ export default function HrmsPortal() {
                   </tbody>
                 </table>
               </div>
+              )}
 
               {/* Modal Footer */}
               <div style={{ padding: '14px 24px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>

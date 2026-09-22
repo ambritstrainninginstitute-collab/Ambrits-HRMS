@@ -755,7 +755,9 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
 }
 
 // Standard 30-day salary cycle window for a given salary anchor day.
-function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
+// Exported so the UI can compute past cycles for incentive history the same
+// way payroll computes the current one — two copies of this math would drift.
+export function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
   const day = Number(salaryDay) || 10;
   const ref = rDate instanceof Date ? rDate : new Date();
   const start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
