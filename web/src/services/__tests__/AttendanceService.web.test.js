@@ -1,6 +1,6 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import AttendanceService from '../AttendanceService';
-import { getTodayKey } from '../AttendanceService';
+import { getTodayKey, computeWorkBreak } from '../AttendanceService';
 
 vi.mock('../../config/firebase', () => ({
   firestore: 'MOCK_FIRESTORE',
@@ -169,6 +169,41 @@ describe('Web AttendanceService Path Mismatches', () => {
         '2026-06-21',
         'records'
       );
+    });
+  });
+
+  describe('computeWorkBreak — missing punch must not invent worked hours', () => {
+    it('does not count hours from a past day\'s forgotten checkout up to "now"', () => {
+      // Checked in on a PAST date, never checked out. Reading this "now" is
+      // whatever a tester happens to load the page at — worked time must not
+      // grow with wall-clock time for a day that already ended.
+      const { workMins } = computeWorkBreak({
+        date: '2020-01-01',
+        checkInTimeMs: new Date('2020-01-01T08:00:00Z').getTime(),
+        checkOutTimeMs: null,
+      });
+      expect(workMins).toBe(0);
+    });
+
+    it('still counts elapsed time for an open session on TODAY', () => {
+      const today = getTodayKey();
+      const checkInMs = Date.now() - 5 * 60000; // checked in 5 minutes ago
+      const { workMins } = computeWorkBreak({
+        date: today,
+        checkInTimeMs: checkInMs,
+        checkOutTimeMs: null,
+      });
+      expect(workMins).toBeGreaterThanOrEqual(4);
+      expect(workMins).toBeLessThanOrEqual(6);
+    });
+
+    it('still computes correctly when both punches are present', () => {
+      const { workMins } = computeWorkBreak({
+        date: '2020-01-01',
+        checkInTimeMs: new Date('2020-01-01T08:00:00Z').getTime(),
+        checkOutTimeMs: new Date('2020-01-01T17:00:00Z').getTime(),
+      });
+      expect(workMins).toBe(9 * 60);
     });
   });
 });

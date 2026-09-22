@@ -422,12 +422,6 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     },
   ], []);
 
-  const statusFilteredEmployees = useMemo(() => {
-    if (statusFilter === 'All') return allEmployees;
-    if (statusFilter === 'Hardware') return allEmployees.filter((emp) => emp.isHardwareDiscovered && !emp.profileComplete);
-    return allEmployees.filter((emp) => emp.status === statusFilter);
-  }, [allEmployees, statusFilter]);
-
   const filterActions = (
     <div className="hrms-directory-filters" style={{ margin: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, width: '100%' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -522,7 +516,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       {/* Generic Data Table Component */}
       <DataTable
         columns={columns}
-        data={statusFilteredEmployees}
+        data={filteredEmployees}
         searchKeys={['employeeId']}
         searchPlaceholder="Search employees by name, ID, department, designation, email..."
         pageSize={12}

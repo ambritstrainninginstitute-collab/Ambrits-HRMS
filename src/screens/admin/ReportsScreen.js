@@ -73,6 +73,12 @@ function computeWorkBreak(record) {
   const outD = toDate(record.checkOutTime);
   if (!inD) return { workMins: 0, breakMins: 0, totalMins: 0 };
 
+  // A missing checkout only legitimately means "still running" for TODAY's
+  // record. On an earlier date it's a forgotten punch — falling back to
+  // "now" credited whole days of phantom worked time (and overtime on top)
+  // until the punch got corrected.
+  const isOpenEndedToday = record.date ? record.date === format(new Date(), 'yyyy-MM-dd') : true;
+  if (!outD && !isOpenEndedToday) return { workMins: 0, breakMins: 0, totalMins: 0 };
   const endD = outD || new Date();
   const totalMins = Math.max(0, Math.floor((endD - inD) / 60000));
   

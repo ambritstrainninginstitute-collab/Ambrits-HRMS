@@ -28,6 +28,11 @@ function computeWorkBreak(record) {
   const sessions      = record.sessions ?? [];
   const statusHistory = record.statusHistory ?? [];
   const now           = new Date();
+  // A missing checkout only legitimately means "still running" for TODAY's
+  // record. On an earlier date it's a forgotten punch, and falling back to
+  // "now" credited whole days of phantom worked time (and overtime on top
+  // of that) until the punch got corrected.
+  const isOpenEndedToday = record.date ? record.date === getTodayKey() : true;
 
   let totalMins = 0;
   if (sessions.length > 0) {
@@ -41,7 +46,7 @@ function computeWorkBreak(record) {
       } else if (i === sessions.length - 1 && record.checkOutTime) {
         // Last session wasn't updated (e.g. auto-close set record.checkOutTime but not sessions)
         outT = record.checkOutTime?.toDate ? record.checkOutTime.toDate() : new Date(record.checkOutTime);
-      } else if (!record.checkOutTime) {
+      } else if (!record.checkOutTime && isOpenEndedToday) {
         outT = now;
       } else {
         continue;
@@ -53,8 +58,8 @@ function computeWorkBreak(record) {
     const inT  = record.checkInTime?.toDate ? record.checkInTime.toDate() : new Date(record.checkInTime);
     const outT = record.checkOutTime
       ? (record.checkOutTime?.toDate ? record.checkOutTime.toDate() : new Date(record.checkOutTime))
-      : now;
-    totalMins = Math.max(0, Math.floor((outT - inT) / 60000));
+      : (isOpenEndedToday ? now : null);
+    totalMins = outT ? Math.max(0, Math.floor((outT - inT) / 60000)) : 0;
   }
 
   let breakMins = 0;

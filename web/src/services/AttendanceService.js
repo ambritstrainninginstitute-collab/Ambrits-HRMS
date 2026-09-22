@@ -59,6 +59,14 @@ function computeWorkBreak(record) {
   const sessions      = record.sessions      ?? [];
   const statusHistory = record.statusHistory ?? [];
   const now           = new Date();
+  // A missing checkout is only legitimately "still running" for TODAY's
+  // session. For any earlier date it's a forgotten punch (the UI flags it
+  // as "Missing Punch"), and treating it as still open credited whole days
+  // of phantom worked time — and phantom overtime on top — until someone
+  // corrected the punch. No record.date to compare against a caller that
+  // never set one (e.g. a synthetic today-only record) keeps the old
+  // behavior rather than guessing.
+  const isOpenEndedToday = record.date ? record.date === getTodayKey() : true;
 
   let totalMins = 0;
   if (sessions.length > 0) {
@@ -67,7 +75,7 @@ function computeWorkBreak(record) {
       const inT  = new Date(s.checkInTime);
       const outT = s.checkOutTime
         ? new Date(s.checkOutTime)
-        : (record.checkOutTime ? null : now);
+        : (record.checkOutTime ? null : (isOpenEndedToday ? now : null));
       if (!outT) continue;
       const diff = Math.floor((outT - inT) / 60000);
       if (diff > 0) totalMins += diff;
@@ -75,8 +83,10 @@ function computeWorkBreak(record) {
   } else if (record.checkInTimeMs || record.checkInTime) {
     const inMs  = record.checkInTimeMs || (record.checkInTime?.toDate ? record.checkInTime.toDate().getTime() : new Date(record.checkInTime).getTime());
     const outMs = record.checkOutTimeMs || (record.checkOutTime?.toDate ? record.checkOutTime.toDate().getTime() : record.checkOutTime ? new Date(record.checkOutTime).getTime() : null);
-    const outT  = outMs ? outMs : now.getTime();
-    totalMins   = Math.max(0, Math.floor((outT - inMs) / 60000));
+    const outT  = outMs ? outMs : (isOpenEndedToday ? now.getTime() : null);
+    if (outT != null) {
+      totalMins = Math.max(0, Math.floor((outT - inMs) / 60000));
+    }
   }
 
   let breakMins = 0;
