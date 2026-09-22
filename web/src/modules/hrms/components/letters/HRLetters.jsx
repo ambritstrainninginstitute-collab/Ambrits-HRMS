@@ -14,6 +14,66 @@ const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment'
 const kindOf = (id) => KIND[id] || id;
 const STACK = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 };
 
+const formatCurrency = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
+const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-IN');
+
+// Every letter's wording used to be hardcoded JSX — HR could fill in the
+// fields but never change what it actually said. This builds the same
+// wording as plain, editable text (any time HR asks for the default back);
+// after that it's just a string HR can rewrite freely, stored with the letter.
+const defaultLetterBody = (kind, data) => {
+  switch (kind) {
+    case 'offer':
+      return [
+        `Dear ${data.employeeName || '[Employee Name]'},`,
+        `We are pleased to offer you the position of ${data.designation || '[Designation]'} in the ${data.department || '[Department]'} department at ${COMPANY}. We believe your skills and experience will be a valuable asset to our team.`,
+        `Your expected joining date will be ${fmtDate(data.joiningDate)}.`,
+        `Your annual CTC will be ${formatCurrency(data.salary)} (gross ${formatCurrency((data.salary || 0) / 12)} per month).`,
+        'Please review this offer letter and sign below to indicate your acceptance.',
+      ].join('\n\n');
+    case 'appointment':
+      return [
+        `Dear ${data.employeeName || '[Employee Name]'},`,
+        `Further to your offer and joining, we are pleased to confirm your appointment as ${data.designation || '[Designation]'} at ${COMPANY}, effective ${fmtDate(data.joiningDate)}.`,
+        `Terms & Conditions:\n- Employment Type: ${data.employmentType || '[Employment Type]'}\n- Probation: You will be on probation for a period of ${data.probationPeriod || '[N]'} months from your date of joining.\n- Location: Your base location will be ${data.location || '[Location]'}.\n- Reporting: You will report to ${data.managerName || '[Manager]'}.`,
+        'We welcome you to the Ambrits family and wish you a long and fruitful career with us.',
+      ].join('\n\n');
+    case 'increment':
+      return [
+        `Dear ${data.employeeName || '[Employee Name]'},`,
+        `In recognition of your performance and contribution to ${COMPANY} over the past year, we are pleased to inform you that your compensation has been revised.`,
+        `Effective ${fmtDate(data.effectiveDate)}, your revised Annual Compensation will be ${formatCurrency(data.newSalary)}, which represents an increment of ${data.incrementPercentage || '0'}%.`,
+        'We appreciate your dedication and hard work. Keep up the good work!',
+      ].join('\n\n');
+    case 'experience': {
+      const years = data.joiningDate && data.lastWorkingDay
+        ? (Math.ceil(Math.abs(new Date(data.lastWorkingDay) - new Date(data.joiningDate)) / 86400000) / 365).toFixed(1)
+        : '[N]';
+      return [
+        `This is to certify that ${data.employeeName || '[Employee Name]'} (Emp ID: ${data.employeeId || '[Emp ID]'}) was employed with ${COMPANY} from ${fmtDate(data.joiningDate)} to ${fmtDate(data.lastWorkingDay)} (approx ${years} years).`,
+        `During their tenure, they held the position of ${data.designation || '[Designation]'} in the ${data.department || '[Department]'} department.`,
+        `We found ${data.employeeName || 'them'} to be a dedicated, hardworking, and valuable team member.`,
+        'We wish them all the best in their future endeavors.',
+      ].join('\n\n');
+    }
+    case 'relieving':
+      return [
+        `Dear ${data.employeeName || '[Employee Name]'},`,
+        `This has reference to your resignation letter. We would like to inform you that your resignation has been accepted and you are relieved from your duties as ${data.designation || '[Designation]'} at ${COMPANY} after the close of business hours on ${fmtDate(data.lastWorkingDay)}.`,
+        'We also confirm that your full and final settlement has been processed and there are no outstanding dues pending from you.',
+        'We thank you for your contributions to the company and wish you success in your future career.',
+      ].join('\n\n');
+    case 'salary':
+      return [
+        `This is to certify that ${data.employeeName || '[Employee Name]'} (PAN: ${data.panNumber || 'Not on file'}) is a bonafide employee of ${COMPANY}, working as ${data.designation || '[Designation]'} since ${fmtDate(data.joiningDate)}.`,
+        `Their current annual CTC is ${formatCurrency(data.salary)}.`,
+        'This certificate is issued at the specific request of the employee and does not carry any financial liability on the part of the company.',
+      ].join('\n\n');
+    default:
+      return '';
+  }
+};
+
 export default function HRLetters({ employees = [] }) {
   const [letters, setLetters] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +169,7 @@ export default function HRLetters({ employees = [] }) {
           effectiveDate: new Date().toISOString().split('T')[0],
           lastWorkingDay: new Date().toISOString().split('T')[0],
         };
+        initialData.letterBody = defaultLetterBody(kindOf(selectedTemplate?.id), initialData);
         setFormData(initialData);
       }
     } else {
@@ -176,27 +237,24 @@ export default function HRLetters({ employees = [] }) {
       year: 'numeric', month: 'long', day: 'numeric'
     });
 
-    const formatCurrency = (amount) => {
-      return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
-    };
+    const kind = kindOf(templateId);
+    // Letters generated before this became editable have no letterBody —
+    // fall back to the same wording so old history entries still render.
+    const bodyText = data.letterBody || defaultLetterBody(kind, data);
+    const paragraphs = bodyText.split('\n\n').filter(Boolean).map((para, i) => (
+      <p key={i} style={{ whiteSpace: 'pre-line' }}>{para}</p>
+    ));
 
     let content = null;
-    
-    switch (kindOf(templateId)) {
+
+    switch (kind) {
       case 'offer':
         content = (
           <div className="letter-body">
             <p><strong>Date:</strong> {today}</p>
             <p><strong>To:</strong> {data.employeeName}</p>
             <p><strong>Subject: Offer of Employment</strong></p>
-            <p>Dear {data.employeeName},</p>
-            <p>We are pleased to offer you the position of <strong>{data.designation}</strong> in the <strong>{data.department}</strong> department at {COMPANY}. We believe your skills and experience will be a valuable asset to our team.</p>
-            <p>Your expected joining date will be <strong>{new Date(data.joiningDate || new Date()).toLocaleDateString('en-IN')}</strong>.</p>
-            {/* No component split: the 50/20/30 table was invented and a
-                printed HRA % reads as contractual. Add it when payroll owns one. */}
-            <p>Your annual CTC will be <strong>{formatCurrency(data.salary)}</strong> (gross <strong>{formatCurrency((data.salary || 0) / 12)}</strong> per month).</p>
-
-            <p>Please review this offer letter and sign below to indicate your acceptance.</p>
+            {paragraphs}
           </div>
         );
         break;
@@ -207,16 +265,7 @@ export default function HRLetters({ employees = [] }) {
             <p><strong>To:</strong> {data.employeeName}</p>
             <p><strong>Emp ID:</strong> {data.employeeId}</p>
             <p><strong>Subject: Appointment Letter</strong></p>
-            <p>Dear {data.employeeName},</p>
-            <p>Further to your offer and joining, we are pleased to confirm your appointment as <strong>{data.designation}</strong> at {COMPANY}, effective <strong>{new Date(data.joiningDate || new Date()).toLocaleDateString('en-IN')}</strong>.</p>
-            <p><strong>Terms & Conditions:</strong></p>
-            <ul style={{ paddingLeft: '20px', marginBottom: '20px' }}>
-              <li><strong>Employment Type:</strong> {data.employmentType}</li>
-              <li><strong>Probation:</strong> You will be on probation for a period of {data.probationPeriod} months from your date of joining.</li>
-              <li><strong>Location:</strong> Your base location will be {data.location}.</li>
-              <li><strong>Reporting:</strong> You will report to {data.managerName}.</li>
-            </ul>
-            <p>We welcome you to the Ambrits family and wish you a long and fruitful career with us.</p>
+            {paragraphs}
           </div>
         );
         break;
@@ -227,29 +276,17 @@ export default function HRLetters({ employees = [] }) {
             <p><strong>To:</strong> {data.employeeName}</p>
             <p><strong>Emp ID:</strong> {data.employeeId}</p>
             <p><strong>Subject: Salary Revision</strong></p>
-            <p>Dear {data.employeeName},</p>
-            <p>In recognition of your performance and contribution to {COMPANY} over the past year, we are pleased to inform you that your compensation has been revised.</p>
-            <p>Effective <strong>{new Date(data.effectiveDate || new Date()).toLocaleDateString('en-IN')}</strong>, your revised Annual Compensation will be <strong>{formatCurrency(data.newSalary)}</strong>, which represents an increment of <strong>{data.incrementPercentage}%</strong>.</p>
-            <p>We appreciate your dedication and hard work. Keep up the good work!</p>
+            {paragraphs}
           </div>
         );
         break;
       case 'experience':
-        const jDate = new Date(data.joiningDate);
-        const lDate = new Date(data.lastWorkingDay);
-        const diffTime = Math.abs(lDate - jDate);
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const diffYears = (diffDays / 365).toFixed(1);
-
         content = (
           <div className="letter-body">
             <p><strong>Date:</strong> {today}</p>
             <p><strong>TO WHOMSOEVER IT MAY CONCERN</strong></p>
             <br />
-            <p>This is to certify that <strong>{data.employeeName}</strong> (Emp ID: {data.employeeId}) was employed with {COMPANY} from <strong>{jDate.toLocaleDateString('en-IN')}</strong> to <strong>{lDate.toLocaleDateString('en-IN')}</strong> (Approx {diffYears} years).</p>
-            <p>During their tenure, they held the position of <strong>{data.designation}</strong> in the {data.department} department.</p>
-            <p>We found {data.employeeName} to be a dedicated, hardworking, and valuable team member.</p>
-            <p>We wish them all the best in their future endeavors.</p>
+            {paragraphs}
           </div>
         );
         break;
@@ -259,10 +296,7 @@ export default function HRLetters({ employees = [] }) {
             <p><strong>Date:</strong> {today}</p>
             <p><strong>To:</strong> {data.employeeName}</p>
             <p><strong>Subject: Relieving Letter</strong></p>
-            <p>Dear {data.employeeName},</p>
-            <p>This has reference to your resignation letter. We would like to inform you that your resignation has been accepted and you are relieved from your duties as <strong>{data.designation}</strong> at {COMPANY} after the close of business hours on <strong>{new Date(data.lastWorkingDay || new Date()).toLocaleDateString('en-IN')}</strong>.</p>
-            <p>We also confirm that your full and final settlement has been processed and there are no outstanding dues pending from you.</p>
-            <p>We thank you for your contributions to the company and wish you success in your future career.</p>
+            {paragraphs}
           </div>
         );
         break;
@@ -272,9 +306,7 @@ export default function HRLetters({ employees = [] }) {
             <p><strong>Date:</strong> {today}</p>
             <p><strong>TO WHOMSOEVER IT MAY CONCERN</strong></p>
             <br />
-            <p>This is to certify that <strong>{data.employeeName}</strong> (PAN: {data.panNumber || 'Not on file'}) is a bonafide employee of {COMPANY}, working as <strong>{data.designation}</strong> since {new Date(data.joiningDate || new Date()).toLocaleDateString('en-IN')}.</p>
-            <p>Their current annual CTC is <strong>{formatCurrency(data.salary)}</strong>.</p>
-            <p>This certificate is issued at the specific request of the employee and does not carry any financial liability on the part of the company.</p>
+            {paragraphs}
           </div>
         );
         break;
@@ -286,6 +318,8 @@ export default function HRLetters({ employees = [] }) {
       <div className="letter-a4" style={a4Styles}>
         {/* Letterhead */}
         <div style={headerStyles}>
+          <img src="/ambrits_logo.png" alt={COMPANY} style={{ height: 56, margin: '0 auto 10px', display: 'block' }}
+            onError={(e) => { e.target.onerror = null; e.target.src = '/logo.png'; }} />
           <h2>{COMPANY}</h2>
           {/* ponytail: locality from the client's own hiring form; full postal
               address, phone and email go here once the client confirms them. */}
@@ -336,7 +370,7 @@ export default function HRLetters({ employees = [] }) {
 
   const templates = LETTER_TEMPLATES;
   const field = (label, key, type = 'text', cast = (v) => v) => (
-    <label key={key} style={STACK}>{label}
+    <label key={key} className="hrms-theme-field-label" style={STACK}>{label}
       <input type={type} className="hrms-cell-input" value={formData[key] ?? ''}
         onChange={(e) => setFormData({ ...formData, [key]: cast(e.target.value) })} />
     </label>
@@ -394,7 +428,7 @@ export default function HRLetters({ employees = [] }) {
                   <td><span className={`hrms-badge ${letter.status === 'Draft' ? 'badge-draft' : 'badge-paid'}`}>{letter.status}</span></td>
                   <td>
                     <div className="hrms-btn-group">
-                      <button type="button" className="hrms-btn-sm btn-undo" title="View" onClick={() => setViewLetter(letter)}><HrmsIcon name="eye" size={14} /></button>
+                      <button type="button" className="hrms-btn-sm btn-undo" title="View" onClick={() => setViewLetter(letter)}><HrmsIcon name="search" size={14} /></button>
                       <button type="button" className="hrms-btn-sm btn-print" title="Print" onClick={() => { setViewLetter(letter); setTimeout(() => window.print(), 500); }}><HrmsIcon name="download" size={14} /></button>
                       {letter.status === 'Draft' && (
                         <button type="button" className="hrms-btn-sm btn-pay" title="Mark as Sent" onClick={() => handleUpdateStatus(letter.id, 'Sent')}><HrmsIcon name="check" size={14} /></button>
@@ -411,11 +445,21 @@ export default function HRLetters({ employees = [] }) {
 
       {showGenerator && selectedTemplate && (
         <div className="hrms-modal-overlay" onClick={() => setShowGenerator(false)}>
-          <div className="hrms-modal-content" style={{ maxWidth: '1100px', width: '95vw' }} onClick={(e) => e.stopPropagation()}>
-            <h3 className="hrms-card-title"><HrmsIcon name={selectedTemplate.icon || 'fileText'} size={16} /> Generate {selectedTemplate.name}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(240px, 1fr) 2fr', gap: '16px', maxHeight: '70vh', overflow: 'auto' }}>
-              <div className="hrms-mod-stack">
-                <label style={STACK}>Select Employee / Candidate
+          <div className="hrms-modal-content hrms-job-form-modal" onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '1100px', width: '95vw', padding: 0, display: 'flex', flexDirection: 'column', maxHeight: '90vh' }}>
+            <div className="hrms-job-form-head">
+              <div className="hrms-job-form-head-icon"><HrmsIcon name={selectedTemplate.icon || 'fileText'} size={18} /></div>
+              <div>
+                <h3>Generate {selectedTemplate.name}</h3>
+                <p>Fill in the employee details — the letter preview updates live on the right.</p>
+              </div>
+              <button type="button" className="hrms-job-form-close" aria-label="Close" onClick={() => setShowGenerator(false)}>
+                <HrmsIcon name="x" size={16} />
+              </button>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) 2fr', gap: 20, padding: '20px 24px', overflow: 'auto', flex: 1 }}>
+              <div className="hrms-mod-stack hrms-theme-editor">
+                <label className="hrms-theme-field-label" style={STACK}>Select Employee / Candidate
                   <select className="hrms-cell-input" value={selectedEmployeeId} onChange={handleEmployeeSelect}>
                     <option value="">-- Search & Select --</option>
                     {employees.map((emp) => (
@@ -436,16 +480,28 @@ export default function HRLetters({ employees = [] }) {
                     {is('increment') && field('Increment %', 'incrementPercentage', 'number')}
                     {is('increment') && field('New Annual Salary (₹)', 'newSalary', 'number', Number)}
                     {is('increment') && field('Effective Date', 'effectiveDate', 'date')}
+                    <div className="hrms-job-actions" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+                      <label className="hrms-theme-field-label" style={{ margin: 0 }}>Letter content — edit freely, blank line between paragraphs</label>
+                      <button type="button" className="hrms-btn-sm btn-undo" title="Rebuild the wording from the fields above"
+                        onClick={() => setFormData((f) => ({ ...f, letterBody: defaultLetterBody(kindOf(selectedTemplate?.id), f) }))}>
+                        <HrmsIcon name="lifecycle" size={12} /> Reset wording
+                      </button>
+                    </div>
+                    <textarea className="hrms-cell-input" rows={11} style={{ minHeight: 200, lineHeight: 1.5 }}
+                      value={formData.letterBody ?? ''} onChange={(e) => setFormData({ ...formData, letterBody: e.target.value })} />
                   </>
                 )}
               </div>
-              <div style={{ background: '#f1f5f9', padding: '12px', borderRadius: '8px' }}>
-                {selectedEmployeeId
-                  ? renderLetterContent(selectedTemplate.id, formData)
-                  : <p className="hrms-cell-muted">Select an employee to view preview</p>}
+              <div>
+                <p className="hrms-job-form-block-title" style={{ marginBottom: 8 }}><HrmsIcon name="fileText" size={13} /> Live preview</p>
+                <div style={{ background: '#f1f5f9', padding: '12px', borderRadius: '8px' }}>
+                  {selectedEmployeeId
+                    ? renderLetterContent(selectedTemplate.id, formData)
+                    : <p className="hrms-cell-muted">Select an employee to view preview</p>}
+                </div>
               </div>
             </div>
-            <div className="hrms-job-actions hrms-mt">
+            <div className="hrms-job-form-actions" style={{ margin: 0, padding: '16px 24px' }}>
               <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setShowGenerator(false)}>Cancel</button>
               <button type="button" className="hrms-btn-sm btn-pay" disabled={!selectedEmployeeId} onClick={handleGenerateLetter}>Save &amp; Generate</button>
             </div>

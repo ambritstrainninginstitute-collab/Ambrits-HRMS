@@ -172,31 +172,31 @@ export default function OffboardingPipeline({ employees = [] }) {
 
       {exitForm && (
         <div className="hrms-modal-overlay" onClick={() => setExitForm(null)}>
-          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, padding: 24 }}>
             <h3 className="hrms-card-title"><HrmsIcon name="logout" size={16} /> Start Exit</h3>
-            <form onSubmit={startExit} className="hrms-mod-stack">
+            <form onSubmit={startExit} className="hrms-mod-stack hrms-theme-editor" style={{ marginTop: 14 }}>
               <div className="hrms-grid-4">
-                <label>Employee*
-                  <select value={exitForm.employeeId} onChange={(e) => setExitForm({ ...exitForm, employeeId: e.target.value })}>
+                <label className="hrms-theme-field-label">Employee*
+                  <select className="hrms-cell-input" value={exitForm.employeeId} onChange={(e) => setExitForm({ ...exitForm, employeeId: e.target.value })}>
                     <option value="">— Select —</option>
                     {employees.map((x) => <option key={x.id} value={x.employeeId || x.id}>{x.name}</option>)}
                   </select>
                 </label>
-                <label>Resignation date*
-                  <input type="date" value={exitForm.resignationDate} onChange={(e) => setExitForm({ ...exitForm, resignationDate: e.target.value })} />
+                <label className="hrms-theme-field-label">Resignation date*
+                  <input className="hrms-cell-input" type="date" value={exitForm.resignationDate} onChange={(e) => setExitForm({ ...exitForm, resignationDate: e.target.value })} />
                 </label>
-                <label>Notice days
-                  <input type="number" min="0" value={exitForm.noticeDays} onChange={(e) => setExitForm({ ...exitForm, noticeDays: e.target.value })} />
+                <label className="hrms-theme-field-label">Notice days
+                  <input className="hrms-cell-input" type="number" min="0" value={exitForm.noticeDays} onChange={(e) => setExitForm({ ...exitForm, noticeDays: e.target.value })} />
                 </label>
-                <label>Handover to
-                  <select value={exitForm.handoverTo} onChange={(e) => setExitForm({ ...exitForm, handoverTo: e.target.value })}>
+                <label className="hrms-theme-field-label">Handover to
+                  <select className="hrms-cell-input" value={exitForm.handoverTo} onChange={(e) => setExitForm({ ...exitForm, handoverTo: e.target.value })}>
                     <option value="">— Select —</option>
                     {employees.filter((x) => (x.employeeId || x.id) !== exitForm.employeeId).map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
                   </select>
                 </label>
               </div>
-              <label>Reason
-                <input value={exitForm.reason} onChange={(e) => setExitForm({ ...exitForm, reason: e.target.value })} />
+              <label className="hrms-theme-field-label">Reason
+                <input className="hrms-cell-input" value={exitForm.reason} onChange={(e) => setExitForm({ ...exitForm, reason: e.target.value })} />
               </label>
               <p className="hrms-cell-muted">Last working day: {fmtDate(addDays(exitForm.resignationDate, exitForm.noticeDays))}</p>
               <div className="hrms-job-actions">

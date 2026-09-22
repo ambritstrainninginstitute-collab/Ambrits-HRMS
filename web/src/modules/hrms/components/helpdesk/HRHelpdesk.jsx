@@ -330,26 +330,26 @@ export default function HRHelpdesk({ employees = [] }) {
       {/* New Ticket Modal */}
       {newTicketOpen && (
         <div className="hrms-modal-overlay" onClick={() => setNewTicketOpen(false)}>
-          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px' }}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px', padding: 24 }}>
             <h3 className="hrms-card-title"><HrmsIcon name="messageCircle" size={16} /> New Helpdesk Ticket</h3>
-            <form onSubmit={handleCreateTicket} className="hrms-form-stack" style={{ marginTop: '16px' }}>
-              <label>Requester
+            <form onSubmit={handleCreateTicket} className="hrms-form-stack hrms-theme-editor" style={{ marginTop: '16px' }}>
+              <label className="hrms-theme-field-label">Requester
                 <select className="hrms-cell-input" value={newTicket.employeeId} onChange={e => setNewTicket(p => ({ ...p, employeeId: e.target.value }))}>
                   <option value="" disabled>Select Employee</option>
                   {employees.map(e => <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>)}
                 </select>
                 {ticketErrors.employeeId && <span style={{ color: '#dc2626', fontSize: '11px', fontWeight: 500 }}>{ticketErrors.employeeId}</span>}
               </label>
-              
+
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <label>Category
+                <label className="hrms-theme-field-label">Category
                   <select className="hrms-cell-input" style={ticketErrors.category ? { borderColor: '#dc2626' } : {}} value={newTicket.category} onChange={e => { setNewTicket(p => ({ ...p, category: e.target.value })); setTicketErrors(p => ({...p, category: null})); }}>
                     {HELPDESK_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                   {ticketErrors.category && <span style={{ color: '#dc2626', fontSize: '11px', fontWeight: 500 }}>{ticketErrors.category}</span>}
                 </label>
-                
-                <label>Priority
+
+                <label className="hrms-theme-field-label">Priority
                   <select className="hrms-cell-input" style={ticketErrors.priority ? { borderColor: '#dc2626' } : {}} value={newTicket.priority} onChange={e => { setNewTicket(p => ({ ...p, priority: e.target.value })); setTicketErrors(p => ({...p, priority: null})); }}>
                     {PRIORITIES.map(p => <option key={p} value={p}>{p}</option>)}
                   </select>
@@ -357,12 +357,12 @@ export default function HRHelpdesk({ employees = [] }) {
                 </label>
               </div>
 
-              <label>Subject
+              <label className="hrms-theme-field-label">Subject
                 <input type="text" required className="hrms-cell-input" style={ticketErrors.subject ? { borderColor: '#dc2626' } : {}} value={newTicket.subject} onChange={e => { setNewTicket(p => ({ ...p, subject: e.target.value })); setTicketErrors(p => ({...p, subject: null})); }} placeholder="Brief summary of the issue..." />
                 {ticketErrors.subject && <span style={{ color: '#dc2626', fontSize: '11px', fontWeight: 500 }}>{ticketErrors.subject}</span>}
               </label>
-              
-              <label>Description
+
+              <label className="hrms-theme-field-label">Description
                 <textarea className="hrms-cell-input" rows={4} style={ticketErrors.detail ? { borderColor: '#dc2626' } : {}} value={newTicket.detail} onChange={e => { setNewTicket(p => ({ ...p, detail: e.target.value })); setTicketErrors(p => ({...p, detail: null})); }} placeholder="Full details, rationale, or context..." />
                 {ticketErrors.detail && <span style={{ color: '#dc2626', fontSize: '11px', fontWeight: 500 }}>{ticketErrors.detail}</span>}
               </label>
@@ -381,7 +381,7 @@ export default function HRHelpdesk({ employees = [] }) {
       {/* Ticket Detail Modal */}
       {selectedTicket && (
         <div className="hrms-modal-overlay" onClick={() => setSelectedTicket(null)}>
-          <div className="hrms-modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px' }}>
+          <div className="hrms-modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px', padding: 24 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
               <div>
                 <h3 className="hrms-card-title" style={{ margin: 0, fontSize: '18px' }}>{selectedTicket.subject}</h3>
@@ -449,10 +449,10 @@ export default function HRHelpdesk({ employees = [] }) {
       {/* Resolution Modal */}
       {resolutionFor != null && (
         <div className="hrms-modal-overlay" onClick={() => setResolutionFor(null)}>
-          <div className="hrms-modal-content hrms-modal-slim" onClick={e => e.stopPropagation()}>
+          <div className="hrms-modal-content hrms-modal-slim hrms-theme-editor" onClick={e => e.stopPropagation()} style={{ padding: 24 }}>
             <h3 className="hrms-card-title"><HrmsIcon name="check" size={16} /> Resolve Ticket</h3>
             <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '12px' }}>Please provide final notes or actions taken to resolve this request.</p>
-            <label>Resolution Notes
+            <label className="hrms-theme-field-label">Resolution Notes
               <textarea
                 className="hrms-cell-input"
                 rows={3}

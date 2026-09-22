@@ -2261,6 +2261,117 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .hrms-form-2col label { font-size: 11px; font-weight: 700; color: #475569; display: flex; flex-direction: column; gap: 5px; text-transform: uppercase; letter-spacing: 0.4px; }
 .hrms-apply-form { display: flex; flex-direction: column; gap: 10px; }
 .hrms-apply-form label { font-size: 11px; font-weight: 700; color: #475569; display: flex; flex-direction: column; gap: 5px; text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* ── New / edit application form modal ──────────────────────────────────
+   Scoped design tokens (primitive → semantic), so every rule below reads
+   from one place instead of repeating raw hex. Values match the palette
+   already used across the rest of the HRMS portal — nothing new invented. */
+.hrms-job-form-modal {
+  --jf-blue-600: #2563eb; --jf-blue-100: #dbeafe; --jf-blue-50: #eff6ff;
+  --jf-slate-900: #0f172a; --jf-slate-600: #475569; --jf-slate-500: #64748b;
+  --jf-slate-300: #cbd5e1; --jf-slate-200: #e2e8f0; --jf-slate-50: #f8fafc;
+  --jf-red-600: #dc2626; --jf-red-50: #fee2e2; --jf-red-200: #fecaca;
+
+  --jf-color-primary: var(--jf-blue-600);
+  --jf-color-primary-tint: var(--jf-blue-100);
+  --jf-color-text: var(--jf-slate-900);
+  --jf-color-label: var(--jf-slate-600);
+  --jf-color-muted: var(--jf-slate-500);
+  --jf-color-border: var(--jf-slate-300);
+  --jf-color-border-soft: var(--jf-slate-200);
+  --jf-color-surface-sunken: var(--jf-slate-50);
+  --jf-color-danger: var(--jf-red-600);
+  --jf-color-danger-tint: var(--jf-red-50);
+  --jf-color-danger-border: var(--jf-red-200);
+  --jf-radius: 8px;
+}
+
+.hrms-job-form-head {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 20px 24px; border-bottom: 1px solid var(--jf-color-border-soft);
+  background: linear-gradient(180deg, var(--jf-color-surface-sunken), #ffffff);
+  border-radius: 10px 10px 0 0;
+}
+.hrms-job-form-head-icon {
+  width: 36px; height: 36px; border-radius: var(--jf-radius); flex-shrink: 0;
+  background: var(--jf-color-primary-tint); color: var(--jf-color-primary);
+  display: flex; align-items: center; justify-content: center;
+}
+.hrms-job-form-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--jf-color-text); }
+.hrms-job-form-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--jf-color-muted); }
+.hrms-job-form-close {
+  margin-left: auto; width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
+  border: 1px solid var(--jf-color-border-soft); background: #fff; color: var(--jf-color-muted);
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.hrms-job-form-close:hover { background: var(--jf-color-surface-sunken); color: var(--jf-color-text); }
+
+.hrms-job-form { padding: 24px; }
+.hrms-job-form-block { display: flex; flex-direction: column; gap: 14px; }
+.hrms-job-form-block + .hrms-job-form-block { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--jf-color-border-soft); }
+.hrms-job-form-block-title {
+  display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12px; font-weight: 800;
+  color: var(--jf-color-primary); text-transform: uppercase; letter-spacing: 0.5px;
+}
+.hrms-job-form-actions {
+  display: flex; gap: 10px; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--jf-color-border-soft);
+}
+
+.hrms-job-form-block > .hrms-grid-4 > label,
+.hrms-job-form-block > label {
+  font-size: 11px; font-weight: 700; color: var(--jf-color-label); text-transform: uppercase;
+  letter-spacing: 0.4px; display: flex; flex-direction: column; gap: 5px;
+}
+.hrms-job-form-block > .hrms-grid-4 > label input,
+.hrms-job-form-block > .hrms-grid-4 > label select,
+.hrms-job-form-block > label > textarea {
+  font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: normal;
+  color: var(--jf-color-text); padding: 8px 10px; border: 1.5px solid var(--jf-color-border); border-radius: 6px;
+  outline: none; background: #fff; font-family: inherit;
+  transition: border-color .15s, box-shadow .15s;
+}
+.hrms-job-form-block > .hrms-grid-4 > label input:focus,
+.hrms-job-form-block > .hrms-grid-4 > label select:focus,
+.hrms-job-form-block > label > textarea:focus {
+  border-color: var(--jf-color-primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* Icon-only action button (move / delete) used in the question builder */
+.hrms-icon-btn {
+  width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0;
+  border: 1px solid var(--jf-color-border); background: #fff; color: var(--jf-color-label);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.hrms-icon-btn:hover { background: var(--jf-color-surface-sunken); color: var(--jf-color-text); }
+.hrms-icon-btn-danger:hover { background: var(--jf-color-danger-tint); color: var(--jf-color-danger); border-color: var(--jf-color-danger-border); }
+
+.hrms-section-num {
+  width: 24px; height: 24px; border-radius: 6px; flex-shrink: 0;
+  background: var(--jf-blue-50); color: var(--jf-color-primary);
+  font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+}
+.hrms-section-head { align-items: center; }
+
+.hrms-form-section-card { padding: 14px 16px; border-left: 4px solid #2563eb; background: #f8fafc; }
+.hrms-form-section-card:nth-of-type(4n+2) { border-left-color: #16a34a; }
+.hrms-form-section-card:nth-of-type(4n+3) { border-left-color: #d97706; }
+.hrms-form-section-card:nth-of-type(4n+4) { border-left-color: #7c3aed; }
+.hrms-section-title-input { background: #fff; }
+.hrms-question-row { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-top: 10px; transition: border-color .15s; }
+.hrms-question-row:hover { border-color: #cbd5e1; }
+
+/* Look & feel — logo/banner dropzone and captioned theme fields */
+.hrms-theme-editor .hrms-theme-field-label {
+  font-size: 11px; font-weight: 700; color: var(--jf-color-label, #475569); text-transform: uppercase; letter-spacing: 0.4px;
+}
+.hrms-theme-editor .hrms-cell-input { width: 100%; text-align: left; padding: 8px 10px; font-weight: 500; text-transform: none; }
+.hrms-theme-editor input[type="color"] {
+  width: 100%; height: 38px; border: 1.5px solid #cbd5e1; border-radius: 6px; padding: 3px; cursor: pointer; background: #fff;
+}
+.hrms-theme-upload { border: 1.5px dashed #cbd5e1; border-radius: 8px; padding: 10px; background: #f8fafc; display: flex; flex-direction: column; gap: 8px; }
+.hrms-theme-preview { max-height: 60px; max-width: 100%; object-fit: contain; border: 1px solid #e2e8f0; border-radius: 6px; background: #fff; align-self: flex-start; }
+
 .hrms-form-wrap { flex-direction: row; flex-wrap: wrap; align-items: center; }
 .hrms-form-wrap .hrms-grow { flex: 1 1 240px; }
 .hrms-submit-btn { align-self: flex-start; }

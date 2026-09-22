@@ -59,7 +59,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
 
   return (
     <div className="hrms-modal-overlay" onClick={onClose}>
-      <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} data-testid="application-modal">
+      <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} data-testid="application-modal" style={{ maxWidth: 720, padding: 24 }}>
         <div className="hrms-card-head-row">
           <div>
             <h3 className="hrms-card-title"><HrmsIcon name="user" size={16} /> {c.name}</h3>
@@ -522,66 +522,87 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       {/* ── New / edit vacancy ── */}
       {jobForm && (
         <div className="hrms-modal-overlay" onClick={() => setJobForm(null)}>
-          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3 className="hrms-card-title">
-              <HrmsIcon name="briefcase" size={16} /> {jobForm.id ? 'Edit Application Form' : 'New Application Form'}
-            </h3>
-            <form onSubmit={saveJob} className="hrms-mod-stack">
-              <div className="hrms-grid-4">
-                <label>Role / form title*
-                  <input value={jobForm.title} onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} />
-                </label>
-                <label>Department
-                  <input value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
-                </label>
-                <label>Location
-                  <input value={jobForm.location} onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })} />
-                </label>
-                <label>Employment type
-                  <select value={jobForm.employmentType} onChange={(e) => setJobForm({ ...jobForm, employmentType: e.target.value })}>
-                    <option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option>
-                  </select>
-                </label>
-                {!jobForm.id && (
-                  <label>Start from
-                    <select value={jobForm.screeningSet} onChange={(e) => loadTemplate(e.target.value)}>
-                      <option value="">Blank form</option>
-                      {Object.entries(SCREENING_SET_LABELS).map(([id, label]) => <option key={id} value={id}>{label} template</option>)}
+          <div className="hrms-modal-content hrms-job-form-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 780, padding: 0 }}>
+            <div className="hrms-job-form-head">
+              <div className="hrms-job-form-head-icon"><HrmsIcon name="briefcase" size={18} /></div>
+              <div>
+                <h3>{jobForm.id ? 'Edit Application Form' : 'New Application Form'}</h3>
+                <p>One form per role — HR fills the details, applicants see a clean public page.</p>
+              </div>
+              <button type="button" className="hrms-job-form-close" aria-label="Close" onClick={() => setJobForm(null)}>
+                <HrmsIcon name="x" size={16} />
+              </button>
+            </div>
+            <form onSubmit={saveJob} className="hrms-mod-stack hrms-job-form">
+              <section className="hrms-job-form-block">
+                <h4 className="hrms-job-form-block-title"><HrmsIcon name="clipboard" size={14} /> Basics</h4>
+                <div className="hrms-grid-4">
+                  <label>Role / form title*
+                    <input value={jobForm.title} onChange={(e) => setJobForm({ ...jobForm, title: e.target.value })} />
+                  </label>
+                  <label>Department
+                    <input value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
+                  </label>
+                  <label>Location
+                    <input value={jobForm.location} onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })} />
+                  </label>
+                  <label>Employment type
+                    <select value={jobForm.employmentType} onChange={(e) => setJobForm({ ...jobForm, employmentType: e.target.value })}>
+                      <option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option>
                     </select>
                   </label>
-                )}
-                <label>Openings
-                  <input type="number" min="1" value={jobForm.openings} onChange={(e) => setJobForm({ ...jobForm, openings: e.target.value })} />
+                  {!jobForm.id && (
+                    <label>Start from
+                      <select value={jobForm.screeningSet} onChange={(e) => loadTemplate(e.target.value)}>
+                        <option value="">Blank form</option>
+                        {Object.entries(SCREENING_SET_LABELS).map(([id, label]) => <option key={id} value={id}>{label} template</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <label>Openings
+                    <input type="number" min="1" value={jobForm.openings} onChange={(e) => setJobForm({ ...jobForm, openings: e.target.value })} />
+                  </label>
+                  <label>Experience
+                    <input placeholder="2-4 Years" value={jobForm.experience} onChange={(e) => setJobForm({ ...jobForm, experience: e.target.value })} />
+                  </label>
+                  <label>Salary band
+                    <input placeholder="₹45,000 – ₹55,000 / month" value={jobForm.salaryBand} onChange={(e) => setJobForm({ ...jobForm, salaryBand: e.target.value })} />
+                  </label>
+                  <label>Hiring manager
+                    <input value={jobForm.hiringManager} onChange={(e) => setJobForm({ ...jobForm, hiringManager: e.target.value })} />
+                  </label>
+                </div>
+              </section>
+
+              <section className="hrms-job-form-block">
+                <h4 className="hrms-job-form-block-title"><HrmsIcon name="fileText" size={14} /> Description</h4>
+                <label>Role summary shown at the top of the form
+                  <textarea rows={3} value={jobForm.description} onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })} />
                 </label>
-                <label>Experience
-                  <input placeholder="2-4 Years" value={jobForm.experience} onChange={(e) => setJobForm({ ...jobForm, experience: e.target.value })} />
+                <label>Responsibilities — one per line
+                  <textarea rows={4} value={jobForm.responsibilities} onChange={(e) => setJobForm({ ...jobForm, responsibilities: e.target.value })} />
                 </label>
-                <label>Salary band
-                  <input placeholder="₹45,000 – ₹55,000 / month" value={jobForm.salaryBand} onChange={(e) => setJobForm({ ...jobForm, salaryBand: e.target.value })} />
+                <label>Requirements — one per line
+                  <textarea rows={4} value={jobForm.requirements} onChange={(e) => setJobForm({ ...jobForm, requirements: e.target.value })} />
                 </label>
-                <label>Hiring manager
-                  <input value={jobForm.hiringManager} onChange={(e) => setJobForm({ ...jobForm, hiringManager: e.target.value })} />
+                <label>Benefits — one per line
+                  <textarea rows={3} value={jobForm.benefits} onChange={(e) => setJobForm({ ...jobForm, benefits: e.target.value })} />
                 </label>
-              </div>
-              <label>Role summary shown at the top of the form
-                <textarea rows={3} value={jobForm.description} onChange={(e) => setJobForm({ ...jobForm, description: e.target.value })} />
-              </label>
-              <label>Responsibilities — one per line
-                <textarea rows={4} value={jobForm.responsibilities} onChange={(e) => setJobForm({ ...jobForm, responsibilities: e.target.value })} />
-              </label>
-              <label>Requirements — one per line
-                <textarea rows={4} value={jobForm.requirements} onChange={(e) => setJobForm({ ...jobForm, requirements: e.target.value })} />
-              </label>
-              <label>Benefits — one per line
-                <textarea rows={3} value={jobForm.benefits} onChange={(e) => setJobForm({ ...jobForm, benefits: e.target.value })} />
-              </label>
-              <h4 className="hrms-card-title">Look &amp; feel</h4>
-              <FormTheme theme={jobForm.theme || {}} onChange={(update) => setJobForm((f) => ({ ...f, theme: update(f.theme || {}) }))} />
-              <h4 className="hrms-card-title">Questions</h4>
-              <FormEditor sections={jobForm.sections || []}
-                onChange={(sections) => setJobForm((f) => ({ ...f, sections }))}
-                hasApplications={!!jobForm.id && candidates.some((c) => c.jobId === jobForm.id)} />
-              <div className="hrms-job-actions">
+              </section>
+
+              <section className="hrms-job-form-block">
+                <h4 className="hrms-job-form-block-title"><HrmsIcon name="edit" size={14} /> Look &amp; feel</h4>
+                <FormTheme theme={jobForm.theme || {}} onChange={(update) => setJobForm((f) => ({ ...f, theme: update(f.theme || {}) }))} />
+              </section>
+
+              <section className="hrms-job-form-block">
+                <h4 className="hrms-job-form-block-title"><HrmsIcon name="layers" size={14} /> Questions</h4>
+                <FormEditor sections={jobForm.sections || []}
+                  onChange={(sections) => setJobForm((f) => ({ ...f, sections }))}
+                  hasApplications={!!jobForm.id && candidates.some((c) => c.jobId === jobForm.id)} />
+              </section>
+
+              <div className="hrms-job-form-actions">
                 <button type="submit" className="hrms-btn-sm btn-pay" disabled={savingJob}>
                   {savingJob ? 'Saving…' : jobForm.id ? 'Save changes' : 'Create as draft'}
                 </button>

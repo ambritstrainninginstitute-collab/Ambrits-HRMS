@@ -1,4 +1,5 @@
 import React from 'react';
+import HrmsIcon from '../common/HrmsIcon';
 import { QUESTION_TYPES, newQuestion, newSection, isLocked } from './formRules';
 
 // Question editor for an application form. Controlled: `sections` in,
@@ -12,6 +13,8 @@ const move = (arr, i, d) => {
   return next;
 };
 
+const upArrow = { transform: 'rotate(180deg)' };
+
 export default function FormEditor({ sections, onChange, hasApplications }) {
   const setSection = (si, patch) => onChange(sections.map((s, i) => (i === si ? { ...s, ...patch } : s)));
   const setQ = (si, qi, patch) =>
@@ -21,21 +24,28 @@ export default function FormEditor({ sections, onChange, hasApplications }) {
   return (
     <div className="hrms-mod-stack" data-testid="form-editor">
       {sections.map((s, si) => (
-        <fieldset key={s.id} className="hrms-card" style={{ padding: 12 }}>
-          <div className="hrms-job-actions">
-            <input className="hrms-cell-input" style={{ flex: 1, fontWeight: 700 }} value={s.title}
+        <fieldset key={s.id} className="hrms-card hrms-form-section-card">
+          <div className="hrms-job-actions hrms-section-head">
+            <span className="hrms-section-num">{si + 1}</span>
+            <input className="hrms-cell-input hrms-section-title-input" style={{ flex: 1, fontWeight: 700 }} value={s.title}
               aria-label="Section title" onChange={(e) => setSection(si, { title: e.target.value })} />
-            <button type="button" className="hrms-btn-sm btn-undo" title="Move section up" onClick={() => onChange(move(sections, si, -1))}>↑</button>
-            <button type="button" className="hrms-btn-sm btn-undo" title="Move section down" onClick={() => onChange(move(sections, si, 1))}>↓</button>
+            <button type="button" className="hrms-icon-btn" title="Move section up" onClick={() => onChange(move(sections, si, -1))}>
+              <HrmsIcon name="chevronDown" size={14} style={upArrow} />
+            </button>
+            <button type="button" className="hrms-icon-btn" title="Move section down" onClick={() => onChange(move(sections, si, 1))}>
+              <HrmsIcon name="chevronDown" size={14} />
+            </button>
             {!s.questions.some(isLocked) && (!hasApplications || !s.questions.length) && (
-              <button type="button" className="hrms-btn-sm btn-print" title="Remove section"
-                onClick={() => onChange(sections.filter((_, i) => i !== si))}>✕</button>
+              <button type="button" className="hrms-icon-btn hrms-icon-btn-danger" title="Remove section"
+                onClick={() => onChange(sections.filter((_, i) => i !== si))}>
+                <HrmsIcon name="trash" size={14} />
+              </button>
             )}
           </div>
 
           {s.questions.map((q, qi) => (
-            <div key={q.id} className="hrms-job-actions" data-testid={`q-${q.id}`}
-              style={{ alignItems: 'flex-start', opacity: q.hidden ? 0.5 : 1, borderTop: '1px solid #e2e8f0', paddingTop: 8, marginTop: 8 }}>
+            <div key={q.id} className="hrms-job-actions hrms-question-row" data-testid={`q-${q.id}`}
+              style={{ alignItems: 'flex-start', opacity: q.hidden ? 0.5 : 1 }}>
               <div style={{ flex: 1, display: 'grid', gap: 6 }}>
                 <input className="hrms-cell-input" placeholder="Question text" value={q.label} aria-label="Question text"
                   onChange={(e) => setQ(si, qi, { label: e.target.value })} />
@@ -68,13 +78,19 @@ export default function FormEditor({ sections, onChange, hasApplications }) {
                   </div>
                 )}
               </div>
-              <button type="button" className="hrms-btn-sm btn-undo" title="Move up"
-                onClick={() => setSection(si, { questions: move(s.questions, qi, -1) })}>↑</button>
-              <button type="button" className="hrms-btn-sm btn-undo" title="Move down"
-                onClick={() => setSection(si, { questions: move(s.questions, qi, 1) })}>↓</button>
+              <button type="button" className="hrms-icon-btn" title="Move up"
+                onClick={() => setSection(si, { questions: move(s.questions, qi, -1) })}>
+                <HrmsIcon name="chevronDown" size={13} style={upArrow} />
+              </button>
+              <button type="button" className="hrms-icon-btn" title="Move down"
+                onClick={() => setSection(si, { questions: move(s.questions, qi, 1) })}>
+                <HrmsIcon name="chevronDown" size={13} />
+              </button>
               {!isLocked(q) && (hasApplications
                 ? <button type="button" className="hrms-btn-sm btn-print" onClick={() => setQ(si, qi, { hidden: !q.hidden })}>{q.hidden ? 'Show' : 'Hide'}</button>
-                : <button type="button" className="hrms-btn-sm btn-print" title="Delete question" onClick={() => removeQ(si, qi)}>✕</button>)}
+                : <button type="button" className="hrms-icon-btn hrms-icon-btn-danger" title="Delete question" onClick={() => removeQ(si, qi)}>
+                    <HrmsIcon name="trash" size={13} />
+                  </button>)}
             </div>
           ))}
 

@@ -15,7 +15,7 @@ export const DEFAULT_THEME = {
 export const themeOf = (form) => ({ ...DEFAULT_THEME, ...Object.fromEntries(
   Object.entries(form?.theme || {}).filter(([, v]) => v !== '' && v != null)) });
 
-const STACK = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 };
+const STACK = { display: 'flex', flexDirection: 'column', gap: 6 };
 
 export default function FormTheme({ theme = {}, onChange }) {
   const t = { ...DEFAULT_THEME, ...theme };
@@ -38,32 +38,34 @@ export default function FormTheme({ theme = {}, onChange }) {
 
   const image = (key, label, hint) => (
     <div style={STACK}>
-      <span>{label} <small className="hrms-cell-muted">{hint}</small></span>
-      {t[key] && <img src={t[key]} alt="" style={{ maxHeight: 60, maxWidth: 220, objectFit: 'contain', border: '1px solid #e2e8f0', borderRadius: 6 }} />}
-      <div className="hrms-job-actions">
-        <input type="file" accept="image/*" aria-label={label} onChange={(e) => upload(key, e.target.files[0])} disabled={!!busy} />
-        {busy === key && <span className="hrms-cell-muted">Uploading…</span>}
-        {t[key] && <button type="button" className="hrms-btn-sm btn-undo" onClick={() => set({ [key]: '' })}>Remove</button>}
+      <span className="hrms-theme-field-label">{label} <small className="hrms-cell-muted">{hint}</small></span>
+      <div className="hrms-theme-upload">
+        {t[key] && <img src={t[key]} alt="" className="hrms-theme-preview" />}
+        <div className="hrms-job-actions">
+          <input type="file" accept="image/*" aria-label={label} onChange={(e) => upload(key, e.target.files[0])} disabled={!!busy} />
+          {busy === key && <span className="hrms-cell-muted">Uploading…</span>}
+          {t[key] && <button type="button" className="hrms-btn-sm btn-undo" onClick={() => set({ [key]: '' })}>Remove</button>}
+        </div>
       </div>
     </div>
   );
 
   const text = (key, label) => (
-    <label key={key} style={STACK}>{label}
+    <label key={key} style={STACK} className="hrms-theme-field-label">{label}
       <input className="hrms-cell-input" value={theme[key] ?? ''} placeholder={DEFAULT_THEME[key]} aria-label={label}
         onChange={(e) => set({ [key]: e.target.value })} />
     </label>
   );
 
   return (
-    <div className="hrms-mod-stack" data-testid="form-theme">
+    <div className="hrms-mod-stack hrms-theme-editor" data-testid="form-theme">
       <div className="hrms-grid-4">
-        {image('logoUrl', 'Logo', '(square, shown in the header)')}
-        {image('bannerUrl', 'Banner image', '(wide, e.g. 1600 × 400)')}
-        <label style={STACK}>Theme colour
+        {image('logoUrl', 'Logo', '(PNG or JPG, square, under 5 MB, shown in the header)')}
+        {image('bannerUrl', 'Banner image', '(PNG or JPG, wide e.g. 1600 × 400, under 5 MB)')}
+        <label style={STACK} className="hrms-theme-field-label">Theme colour
           <input type="color" value={t.color} aria-label="Theme colour" onChange={(e) => set({ color: e.target.value })} />
         </label>
-        <label style={STACK}>Page background
+        <label style={STACK} className="hrms-theme-field-label">Page background
           <input type="color" value={t.background} aria-label="Page background" onChange={(e) => set({ background: e.target.value })} />
         </label>
       </div>
