@@ -269,7 +269,9 @@ class AttendanceService {
       if (dk > todayKey) {
         map[dk] = [];
       } else {
-        const recs = this.getCachedRecords(dk);
+        const ageMs = new Date(todayKey).getTime() - new Date(dk).getTime();
+        const isRecent = ageMs <= 7 * 86400000;
+        const recs = isRecent ? null : this.getCachedRecords(dk);
         if (recs) {
           map[dk] = recs;
           hasAny = true;
@@ -836,17 +838,15 @@ class AttendanceService {
       if (dk > todayKey) {
         map[dk] = [];
       } else if (dk < todayKey) {
-        const cached = this.getCachedRecords(dk);
-        // An empty cached result is never trusted as final — a day fetched
-        // before that day's data existed (e.g. a re-seeded emulator, or a
-        // late correction) would otherwise cache "nothing here" permanently
-        // and the date picker would look stuck no matter how often you
-        // change it. Only a non-empty cache short-circuits the refetch.
+        // Don't trust cache for the last 7 days — biometric corrections and
+        // late Hikvision punches can change recent data after the first fetch.
+        const ageMs = new Date(todayKey).getTime() - new Date(dk).getTime();
+        const isRecent = ageMs <= 7 * 86400000;
+        const cached = isRecent ? null : this.getCachedRecords(dk);
         if (cached && cached.length > 0) {
           map[dk] = cached;
         } else {
           missingDays.push(dk);
-        }
       } else {
         // Today
         if (this._todayRecordsCache[dk]) {

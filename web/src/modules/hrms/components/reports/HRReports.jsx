@@ -132,9 +132,15 @@ export default function HRReports({
 
         const daily = recordsMap[dk] || [];
         const rec = daily.find((r) => {
-          const rId = String(r.employeeId || r.userId || r.id || '').toLowerCase();
-          const targetId = String(emp.employeeId || emp.id || '').toLowerCase();
-          return targetId && rId === targetId;
+          const rEmpId = String(r.employeeId || '').toLowerCase();
+          const rUid   = String(r.userId || r.id || '').toLowerCase();
+          const rHik   = String(r.hikvisionId || '');
+          const tEmpId = String(emp.employeeId || '').toLowerCase();
+          const tUid   = String(emp.id || emp.attendanceUid || '').toLowerCase();
+          const tHik   = String(emp.hikvisionId || '');
+          return (tEmpId && /^amb-/i.test(rEmpId) && rEmpId === tEmpId) ||
+                 (tUid   && (rUid === tUid)) ||
+                 (tHik   && rHik && rHik === tHik);
         });
 
         if (rec) {

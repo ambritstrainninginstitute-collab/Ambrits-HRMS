@@ -1659,7 +1659,10 @@ export default function AttendanceManagement({
                           <span>Schedule: <strong style={{ color: '#004AAD' }}>{summaryStr}</strong></span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', borderTop: '1px solid #E2E8F0', paddingTop: '4px' }}>
-                          <span>Today: <strong>{item.inTime !== '—' ? `IN: ${item.inTime}${item.lateFormatted ? ` (${item.lateFormatted})` : ''}` : 'No Punch'}</strong></span>
+                          <span>Today: <strong>
+                            {item.inTime !== '—' ? `IN: ${item.inTime}${item.lateFormatted ? ` (${item.lateFormatted})` : ''}` : 'No Punch'}
+                            {item.checkOutTime ? ` · OUT: ${formatTime(item.checkOutTime)}` : ''}
+                          </strong></span>
                           <span>Biometric Device: <code>#{item.emp.hikvisionId || '—'}</code></span>
                         </div>
                       </div>

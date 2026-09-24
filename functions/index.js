@@ -1193,7 +1193,8 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
         : (hour * 60 + minute) > (daySchedule.startHour * 60 + daySchedule.startMinute + daySchedule.grace);
 
       await recordRef.set({
-        userId, employeeId: userData.employeeId || userId.slice(0, 8).toUpperCase(),
+        userId, employeeId: userData.employeeId || null,
+        hikvisionId: userData.hikvisionId ? String(userData.hikvisionId) : null,
         employeeName: userData.name || 'Unknown', date: dateKey,
         checkInTime: eventDate.toISOString(), checkInTimeMs: eventDate.getTime(),
         checkOutTime: null, checkOutTimeMs: null,
