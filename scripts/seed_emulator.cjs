@@ -187,6 +187,7 @@ function buildRecord(staff, date, kind) {
 // name says. Add a collection here whenever a new suite starts writing to one.
 const TEST_WRITTEN_COLLECTIONS = ['hrms_payroll', 'leaveRequests', 'hrms_documents', 'hrms_expenses', 'hrms_appraisals', 'hrms_notifications', 'hrms_job_postings',
   'hrms_candidates', 'hrms_application_answers', 'hrms_application_files', 'hrms_interviews', 'hrms_helpdesk', 'hrms_assets', 'hrms_letters', 'hrms_performance_goals', 'hrms_onboarding', 'hrms_offboarding',
+  'hrms_announcements',
   'hrms_employees']; // a hire adds an employee; the seed below rewrites the real five
 async function clearCollection(name) {
   const snap = await db.collection(name).get();
@@ -367,6 +368,16 @@ async function main() {
   });
   await batch.commit();
   console.log('  demo applications: 2 (JOB-DEMO-01)');
+
+  // Announcements
+  const annRef = db.collection('hrms_announcements');
+  await annRef.doc('ANN-DEMO-01').set({
+    title: 'Welcome to Ambrits HRMS', body: 'All leave requests, payslips and helpdesk tickets are now managed here.', author: 'HR', pinned: true, active: true, createdAt: new Date(),
+  });
+  await annRef.doc('ANN-DEMO-02').set({
+    title: 'Reminder: Submit timesheets by Friday', body: '', author: 'HR', pinned: false, active: true, createdAt: new Date(Date.now() - 86400000),
+  });
+  console.log('  announcements: 2 (ANN-DEMO-01, ANN-DEMO-02)');
 
   console.log('\nDone. Logins (emulator only):');
   console.log('  admin@ambrits.test / TestAdmin123!');

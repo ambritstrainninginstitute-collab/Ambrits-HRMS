@@ -2092,6 +2092,40 @@ async function submitSalaryAppraisal({
   return { id: docRef.id, ...payload };
 }
 
+// ── Announcements (hrms_announcements) ────────────────────────────────────
+// Shape: { title, body, author, pinned, active, createdAt }
+// `active` is toggled by HR; no automatic expiry to keep it simple.
+function subscribeToAnnouncements(callback) {
+  try {
+    const q = query(
+      collection(fs, 'hrms_announcements'),
+      where('active', '==', true),
+      orderBy('pinned', 'desc'),
+      orderBy('createdAt', 'desc'),
+    );
+    return onSnapshot(q,
+      (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+      (err) => { console.warn('[HrmsFirestoreAdapter] subscribeToAnnouncements:', err); callback([]); },
+    );
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeToAnnouncements:', err);
+    return () => {};
+  }
+}
+
+async function addAnnouncement(data) {
+  assertSafeWriteTarget('hrms_announcements');
+  const payload = { ...data, active: true, createdAt: serverTimestamp() };
+  const ref = await addDoc(collection(fs, 'hrms_announcements'), payload);
+  await logAudit('ADD_ANNOUNCEMENT', null, 'hrms_announcements', ref.id, payload);
+  return { id: ref.id, ...payload };
+}
+
+async function updateAnnouncement(id, patch) {
+  assertSafeWriteTarget('hrms_announcements');
+  await updateDoc(doc(fs, 'hrms_announcements', id), patch);
+}
+
 // ── Identical interface to HrmsMockAdapter.db ──────────────────────────────
 export const db = {
   getEmployees,
@@ -2165,5 +2199,8 @@ export const db = {
   submitAppraisalReview,
   getSalaryAppraisals,
   submitSalaryAppraisal,
+  subscribeToAnnouncements,
+  addAnnouncement,
+  updateAnnouncement,
 };
 

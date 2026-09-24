@@ -430,6 +430,15 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /hrms_announcements/{id} {
+      // All signed-in staff can read active announcements; HR posts and archives.
+      allow read:   if isAuthenticated() && resource.data.active == true || isAttendanceAdmin();
+      allow create: if isAttendanceAdmin();
+      allow update: if isAttendanceAdmin() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'pinned', 'title', 'body']);
+      allow delete: if false;
+    }
+
     match /hrms_documents/{id} {
       // KYC/ID documents with download URLs — staff read only their own.
       allow read:  if isAttendanceAdmin() || isOwner(resource.data);

@@ -312,4 +312,19 @@ export const db = {
 
   submitSalaryAppraisal: async (data) =>
     isFirestoreMode() ? firestoreDb.submitSalaryAppraisal(data) : mockDb.submitSalaryAppraisal(data),
+
+  // ── Announcements ────────────────────────────────────────────────────
+  subscribeToAnnouncements: (callback) => {
+    if (isFirestoreMode() && typeof firestoreDb.subscribeToAnnouncements === 'function') {
+      return firestoreDb.subscribeToAnnouncements(callback);
+    }
+    callback([]);
+    return () => {};
+  },
+
+  addAnnouncement: async (data) =>
+    isFirestoreMode() ? firestoreDb.addAnnouncement(data) : Promise.resolve({ id: `local-${Date.now()}`, ...data }),
+
+  updateAnnouncement: async (id, patch) =>
+    isFirestoreMode() ? firestoreDb.updateAnnouncement(id, patch) : Promise.resolve(),
 };

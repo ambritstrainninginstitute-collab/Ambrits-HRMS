@@ -2,6 +2,8 @@ import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { computeAttendanceState } from '../../services/hrmsAccountUtils';
+import { db } from '../../services/HrmsDataAdapter';
+import { toast } from '../../../../components/Toast';
 
 /**
  * HR Dashboard — quick overview of the workforce and important HR activities.
@@ -80,6 +82,29 @@ export default function HRDashboard({
   const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
   const handleEmpClick = (e) => (typeof onOpenProfile === 'function' ? onOpenProfile(e) : go('employees'));
   const [expandedKpi, setExpandedKpi] = useState(null);
+
+  // ── Announcements ──
+  const [announcements, setAnnouncements] = useState([]);
+  const [annForm, setAnnForm] = useState({ title: '', body: '', pinned: false });
+  const [annSaving, setAnnSaving] = useState(false);
+  useEffect(() => {
+    if (typeof db.subscribeToAnnouncements !== 'function') return;
+    return db.subscribeToAnnouncements(setAnnouncements);
+  }, []);
+  const postAnnouncement = async () => {
+    if (!annForm.title.trim()) return;
+    setAnnSaving(true);
+    try {
+      await db.addAnnouncement({ ...annForm, author: 'HR' });
+      setAnnForm({ title: '', body: '', pinned: false });
+      toast.success('Posted', 'Announcement visible to all staff');
+    } catch (err) {
+      toast.error('Failed', err?.message || 'Could not post announcement');
+    } finally {
+      setAnnSaving(false);
+    }
+  };
+  const archiveAnnouncement = (id) => db.updateAnnouncement(id, { active: false });
 
   // ── Dynamic Holiday Sync ──
   const [holidayRev, setHolidayRev] = useState(0);
@@ -779,6 +804,50 @@ export default function HRDashboard({
                 <span className={`hrms-hrdash-state ${r.status === 'Paid' ? 'st-present' : 'st-leave'}`}>
                   {r.status === 'Paid' ? `Paid ${r.paidDate || ''}` : r.status}
                 </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* ── Announcements ── */}
+        <section className="hrms-card" style={{ marginTop: '1.5rem' }}>
+          <h3 className="hrms-card-title"><HrmsIcon name="clipboard" size={16} /> Announcements</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginBottom: '1rem' }}>
+            <input
+              style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--hrms-border)', borderRadius: 4, width: '100%', background: 'var(--hrms-input-bg, var(--hrms-bg))', color: 'var(--hrms-text)' }}
+              placeholder="Title"
+              value={annForm.title}
+              onChange={(e) => setAnnForm((f) => ({ ...f, title: e.target.value }))}
+            />
+            <textarea
+              style={{ padding: '0.4rem 0.6rem', border: '1px solid var(--hrms-border)', borderRadius: 4, width: '100%', resize: 'vertical', background: 'var(--hrms-input-bg, var(--hrms-bg))', color: 'var(--hrms-text)' }}
+              placeholder="Body (optional)"
+              rows={2}
+              value={annForm.body}
+              onChange={(e) => setAnnForm((f) => ({ ...f, body: e.target.value }))}
+            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+              <label style={{ fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <input type="checkbox" checked={annForm.pinned} onChange={(e) => setAnnForm((f) => ({ ...f, pinned: e.target.checked }))} />
+                Pin to top
+              </label>
+              <button className="hrms-btn-sm btn-pay" onClick={postAnnouncement} disabled={annSaving || !annForm.title.trim()}>
+                {annSaving ? 'Posting…' : 'Post'}
+              </button>
+            </div>
+          </div>
+          {announcements.length === 0 && <p style={{ color: 'var(--hrms-text-secondary)', fontSize: '0.875rem' }}>No active announcements.</p>}
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {announcements.map((a) => (
+              <li key={a.id} style={{ padding: '0.6rem 0.8rem', background: 'var(--hrms-bg-secondary)', borderRadius: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <strong>
+                    {a.pinned && <span className="hrms-badge badge-draft" style={{ marginRight: 6 }}>Pinned</span>}
+                    {a.title}
+                  </strong>
+                  <button className="hrms-btn-sm" onClick={() => archiveAnnouncement(a.id)} title="Archive">×</button>
+                </div>
+                {a.body && <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem' }}>{a.body}</p>}
               </li>
             ))}
           </ul>

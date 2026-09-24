@@ -10,7 +10,7 @@ import { toast } from '../../../../components/Toast';
 import AttendanceService from '../../../../services/AttendanceService';
 import {
   initialLeaveTypes,
-  initialAnnouncements,
+
   HELPDESK_CATEGORIES,
 } from '../../mockData';
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
@@ -106,6 +106,12 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   const [ticketForm, setTicketForm] = useState({ category: HELPDESK_CATEGORIES[0], subject: '', detail: '' });
   const [myTickets, setMyTickets] = useState([]);
   const [docRows, setDocRows] = useState([]);
+  const [announcements, setAnnouncements] = useState([]);
+
+  useEffect(() => {
+    if (typeof db.subscribeToAnnouncements !== 'function') return;
+    return db.subscribeToAnnouncements(setAnnouncements);
+  }, []);
 
   // Dynamic Holidays
   const [holidays, setHolidays] = useState(() => getDynamicHolidays());
@@ -794,7 +800,8 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       <div className="hrms-card">
         <h3 className="hrms-card-title"><HrmsIcon name="clipboard" size={16} /> Announcements</h3>
         <div className="hrms-announce-list">
-          {initialAnnouncements.map((a) => (
+          {announcements.length === 0 && <p style={{ color: 'var(--hrms-text-secondary)', fontSize: '0.875rem' }}>No announcements right now.</p>}
+          {announcements.map((a) => (
             <div key={a.id} className={`hrms-announce-row ${a.pinned ? 'pinned' : ''}`}>
               <div className="hrms-announce-title">
                 {a.pinned && <span className="hrms-badge badge-draft">Pinned</span>}

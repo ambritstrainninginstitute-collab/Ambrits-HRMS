@@ -7,8 +7,6 @@ import AttendanceService from '../../../../services/AttendanceService';
 import {
   MANAGER_ID,
   initialLeaveTypes,
-  initialTeamGoals,
-  initialFeedback,
   initialApprovals,
   initialDepartments,
 } from '../../mockData';
@@ -142,18 +140,17 @@ export default function TeamManagement({
     setAttendanceReview(rows.map(withReviewedFlag));
   }, [attendanceRegister, teamIds]);
 
-  const teamGoals = initialTeamGoals.filter((g) => g.team === 'IELTS Instruction Pod');
-  const [goals, setGoals] = useState(teamGoals);
+  const [goals, setGoals] = useState([]);
 
   useEffect(() => {
     if (typeof db.subscribeToPerformanceGoals !== 'function') return;
     const unsubscribe = db.subscribeToPerformanceGoals((liveGoals) => {
-      if (Array.isArray(liveGoals) && liveGoals.length > 0) setGoals(liveGoals);
+      if (Array.isArray(liveGoals)) setGoals(liveGoals);
     });
     return () => unsubscribe && unsubscribe();
   }, []);
 
-  const [feedback, setFeedback] = useState(initialFeedback);
+  const [feedback, setFeedback] = useState([]);
   const [fbForm, setFbForm] = useState({ employeeId: '', note: '', rating: 4 });
   const [flash, setFlash] = useState(null); // transient action confirmation
 
