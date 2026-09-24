@@ -228,6 +228,10 @@ async function getEmployees() {
     // the caller's own profile. Never fall back to a sessionStorage list: it
     // can hold every employee's record cached by an earlier admin session in
     // the same tab.
+    // Logged loudly: for an admin this denial silently empties the whole staff
+    // list (their own profile is then dropped by isExcludedAccount), which
+    // looks like "no data" rather than "permission denied".
+    console.error('[HRMS] users list denied — staff list will be empty:', err.code || err.message);
     isScopedToSelf = true;
     const uid = fbAuth.currentUser?.uid;
     if (uid) {

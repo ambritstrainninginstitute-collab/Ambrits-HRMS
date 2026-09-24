@@ -138,7 +138,12 @@ const blankJob = () => ({
 
 // Templates in hrms_screening_sets (seeded from scripts/screening_sets.cjs) —
 // only used to start a new form, never edited through a form.
-const SCREENING_SET_LABELS = { trainer: 'Trainer / Faculty', admin_counselor: 'Admin / Counselor' };
+const SCREENING_SET_LABELS = {
+  trainer: 'Trainer / Faculty',
+  counselor: 'Counselor',
+  admin: 'Admin Executive',
+  admin_counselor: 'Admin / Counselor (combined)',
+};
 const FORM_META_FIELDS = ['id', 'status', 'publishedAt', 'createdAt', 'updatedAt', 'applicants'];
 
 // Self-hosted apply page — /apply/<vacancyId>, no login, embeddable in an

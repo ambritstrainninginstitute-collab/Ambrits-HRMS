@@ -847,6 +847,7 @@ class AttendanceService {
           map[dk] = cached;
         } else {
           missingDays.push(dk);
+        }
       } else {
         // Today
         if (this._todayRecordsCache[dk]) {

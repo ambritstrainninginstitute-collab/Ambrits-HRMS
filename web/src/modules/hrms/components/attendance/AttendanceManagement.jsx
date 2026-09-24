@@ -272,7 +272,7 @@ export default function AttendanceManagement({
           const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
           if (list.length > 0) setInternalEmps(list);
         })
-        .catch(() => {});
+        .catch((err) => console.error('[Attendance] users fallback read failed:', err.code || err.message));
     }
   }, [employees]);
 
