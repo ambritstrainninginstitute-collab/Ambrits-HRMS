@@ -7,10 +7,21 @@ vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({ currentUser: { uid: 'admin123', role: 'admin' }, logout: vi.fn() })
 }));
 vi.mock('../../services/AttendanceService', () => ({
-  default: { subscribeToTodayAll: vi.fn(() => () => {}) }
+  default: {
+    subscribeToTodayAll: vi.fn(() => () => {}),
+    subscribeToDate: vi.fn(() => () => {}),
+    getCachedRecords: vi.fn(() => []),
+    getRecordsInRange: vi.fn(() => Promise.resolve({})),
+  },
+  getTodayKey: vi.fn(() => '2026-09-24'),
+  fmtMins: vi.fn((m) => `${m}m`),
 }));
 vi.mock('../../services/LeaveService', () => ({
-  default: { subscribeUnreadAlerts: vi.fn(() => () => {}) }
+  default: {
+    subscribeUnreadAlerts: vi.fn(() => () => {}),
+    subscribeUnreadAlertsCount: vi.fn(() => () => {}),
+    cleanOldAlerts: vi.fn(() => Promise.resolve()),
+  },
 }));
 
 describe('AdminDashboard', () => {

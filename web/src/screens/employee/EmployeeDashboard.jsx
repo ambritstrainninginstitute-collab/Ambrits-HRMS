@@ -251,6 +251,7 @@ export default function EmployeeDashboard() {
   const handleSubmitMissedCheckout = async () => {
     const rec = missedRecords[missedIdx];
     if (!rec || !missedReason.trim()) { toast.error('Enter a reason.'); return; }
+    if (!profile?.id) return;
     setSubmittingMissed(true);
     try {
       const hr = parseInt(missedHour, 10);

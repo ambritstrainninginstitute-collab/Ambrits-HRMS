@@ -8,6 +8,7 @@ export function getSafeErrorMessage(err) {
     switch (code) {
       case 'auth/user-not-found':
       case 'auth/wrong-password':
+      case 'auth/invalid-credential':
         return 'Invalid email or password.';
       case 'auth/email-already-in-use':
         return 'This email is already registered.';
