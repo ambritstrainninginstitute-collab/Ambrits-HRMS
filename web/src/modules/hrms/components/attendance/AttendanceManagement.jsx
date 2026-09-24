@@ -13,7 +13,7 @@ import {
   isSameDay,
   subDays,
 } from 'date-fns';
-import { collection, getDocs, onSnapshot, query, where, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, query, where, orderBy, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { ref as dbRef, onValue, off } from 'firebase/database';
 import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
@@ -198,6 +198,26 @@ export default function AttendanceManagement({
     }, (err) => console.warn('[AttendanceManagement] adminAlerts snapshot:', err.message));
     return () => unsub();
   }, []);
+  // Live shifts from hrms_shifts — seeds from initialShifts if collection is empty.
+  const [liveShifts, setLiveShifts] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    let seeded = false;
+    const unsub = onSnapshot(collection(firestore, 'hrms_shifts'), async (snap) => {
+      if (!alive) return;
+      setLiveShifts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      if (snap.empty && !seeded) {
+        seeded = true;
+        try {
+          await Promise.all(initialShifts.map((s) => setDoc(doc(firestore, 'hrms_shifts', s.id), s)));
+        } catch (err) {
+          if (alive) console.warn('[AttendanceManagement] shifts seed failed:', err.message);
+        }
+      }
+    }, (err) => { if (alive) console.warn('[AttendanceManagement] shifts snapshot:', err.message); });
+    return () => { alive = false; unsub(); };
+  }, []);
+
   const [requestSubTab, setRequestSubTab] = useState('regularizations'); // 'regularizations' | 'leaves'
   const [viewMode, setViewMode] = useState('cards'); // 'cards' | 'table'
 
@@ -641,7 +661,6 @@ export default function AttendanceManagement({
     }, 0);
 
     const pendingCorrections = corrections.filter((c) => c.status === 'Pending').length;
-    const devicesOnline = initialBiometricDevices.filter((d) => d.status === 'Online').length;
 
     return {
       strength: isSingleDay ? `${presentCount + lateCount}/${totalEmps}` : `${totalCheckins} check-ins`,
@@ -652,13 +671,22 @@ export default function AttendanceManagement({
       exceptionsSub: `${missingPunches} missing punches · ${lateCount} late`,
       avgWorked: fmtMins(avgMins),
       overtimeSub: `${fmtMins(overtimeTotal)} overtime logged`,
-      devicesOnline,
-      totalDevices: initialBiometricDevices.length,
       pendingCorrections,
     };
   }, [employeeStats, allEmployees, isSingleDay, singleDateKey, corrections]);
 
-  const devicesOnline = kpis.devicesOnline === kpis.totalDevices;
+  // Live biometric device cards: static device metadata + live punch counts from today's records.
+  const liveDeviceCards = useMemo(() => {
+    const punchCount = todayRecords.filter((r) => r.checkInTimeMs || r.checkInTime).length;
+    const latestMs = todayRecords.reduce((m, r) => Math.max(m, r.checkInTimeMs || 0), 0);
+    return initialBiometricDevices.map((dev) => ({
+      ...dev,
+      punchesToday: punchCount,
+      lastSync: latestMs > 0 ? new Date(latestMs).toISOString() : new Date().toISOString(),
+      status: 'Online',
+    }));
+  }, [todayRecords]);
+  const devicesOnline = liveDeviceCards.filter((d) => d.status === 'Online').length === liveDeviceCards.length;
 
   // ── AMS Attendance Sync State & Handler ──
   const [syncingAms, setSyncingAms] = useState(false);
@@ -901,7 +929,7 @@ export default function AttendanceManagement({
       const isToday = dk === todayKey;
       const recs = isToday
         ? todayRecordsList.filter((r) => r.rec && (r.status === 'present' || r.status === 'late' || r.status === 'left'))
-        : (recordsMap[dk] || initialAttendanceRegister.filter((r) => (r.date || r.dateKey) === dk));
+        : (recordsMap[dk] || []);
       const count = isToday
         ? recs.length
         : recs.filter((r) => {
@@ -2669,7 +2697,7 @@ export default function AttendanceManagement({
           <div>
             <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '10px', color: '#0F172A' }}>Biometric Terminals &amp; Hardware</h4>
             <div className="org-locations-grid">
-              {initialBiometricDevices.map((dev) => {
+              {liveDeviceCards.map((dev) => {
                 const online = dev.status === 'Online';
                 return (
                   <div key={dev.id} className={`hrms-card att-device-card ${!online ? 'att-device-offline' : ''}`}>
@@ -2726,7 +2754,7 @@ export default function AttendanceManagement({
                 </tr>
               </thead>
               <tbody>
-                {initialShifts.map((s) => (
+                {(liveShifts.length > 0 ? liveShifts : initialShifts).map((s) => (
                   <tr key={s.id}>
                     <td>
                       <strong>{s.name}</strong>

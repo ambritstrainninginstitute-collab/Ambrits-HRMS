@@ -15,13 +15,7 @@ import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import {
-  initialDepartments,
-  initialOpenPositions,
-  initialJoinersExitLog,
-  initialHeadcountHistory,
-  initialPayrollComponents,
-} from '../../mockData';
+import { initialDepartments, initialOpenPositions, initialPayrollComponents } from '../../mockData';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
@@ -224,8 +218,14 @@ export default function HRReports({
     }));
   }, [employees]);
 
-  const joiners = initialJoinersExitLog.filter((m) => m.type === 'Joiner');
-  const exits = initialJoinersExitLog.filter((m) => m.type === 'Exit' || m.type === 'Resignation');
+  // Derive joiners/exits from real employee data, not a static mock log.
+  const currentYear = new Date().getFullYear();
+  const joiners = (employees || []).filter((e) => {
+    const d = e.joiningDate || e.createdAt?.toDate?.()?.toISOString() || e.createdAt;
+    if (!d) return false;
+    return new Date(d).getFullYear() === currentYear;
+  });
+  const exits = (employees || []).filter((e) => e.status === 'Relieved');
   const turnoverDenominator = activeEmployees.length + exits.length;
   const turnoverPct = turnoverDenominator > 0 ? ((exits.length / turnoverDenominator) * 100).toFixed(1) : '0.0';
 
@@ -324,10 +324,11 @@ export default function HRReports({
             <div className="hrms-card">
               <h3 className="hrms-card-title"><HrmsIcon name="trendUp" size={16} /> Headcount Trend</h3>
               <div className="hrms-bar-chart" style={{ height: '200px' }}>
-                {initialHeadcountHistory.map((h) => (
+                {/* Show current headcount as a single bar until historical data is available */}
+                {[{ month: format(new Date(), 'MMM yyyy'), headcount: activeEmployees.length }].map((h) => (
                   <div key={h.month} className="hrms-bar-col">
                     <span className="hrms-bar-val">{h.headcount}</span>
-                    <div className="hrms-bar" style={{ height: `${(h.headcount / Math.max(...initialHeadcountHistory.map(x=>x.headcount))) * 100}%`, background: '#1e40af' }} />
+                    <div className="hrms-bar" style={{ height: '80%', background: '#1e40af' }} />
                     <span className="hrms-bar-label">{h.month.split(' ')[0]}</span>
                   </div>
                 ))}
@@ -559,8 +560,10 @@ export default function HRReports({
             <div className="hrms-table-container">
               <table className="hrms-table">
                 <tbody>
-                  {initialJoinersExitLog.map(m => (
-                    <tr key={m.id}>
+                  {[...joiners.map(e => ({ ...e, type: 'Joiner', date: e.joiningDate || '' })),
+                    ...exits.map(e => ({ ...e, type: 'Exit', date: e.relievingDate || '' }))
+                  ].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 10).map((m, i) => (
+                    <tr key={m.employeeId || m.id || i}>
                       <td>
                         <strong>{m.name}</strong><br/>
                         <span style={{ fontSize: '11px', color: '#64748b' }}>{m.date}</span>

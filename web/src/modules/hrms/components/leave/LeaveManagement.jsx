@@ -2,10 +2,7 @@ import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import {
-  initialLeaveTypes,
-  initialLeaveRequests,
-} from '../../mockData';
+import { initialLeaveTypes } from '../../mockData';
 import {
   getDynamicHolidays,
   addDynamicHoliday,
