@@ -127,7 +127,13 @@ terminal-state immutability · transitions never mutate the caller's record
 ---
 
 ## Bugs found & fixed
-_(none yet this phase — Phase 2 onward)_
+
+**2026-09-24 — tester-reported Attendance & Time bugs, all fixed and regression-tested:**
+1. **Out Time showing the shift's scheduled end time instead of the real punch** — root cause was in the emulator seed generator (`scripts/seed_emulator.cjs`), not the app: its checkout-time math went negative for shifts ending on the hour, producing malformed timestamps (e.g. `"22:-4"`), and several fixtures never varied checkout at all so it always matched shift-end exactly. Fixed the generator so checkout is always realistic and never invalid.
+2. **Date picker in Attendance & Time not updating** — real app bug in `AttendanceService.getRecordsInRange`: once a past date returned zero records, that empty result was cached to `localStorage` permanently, so re-seeding or switching dates never re-checked Firestore for that day again. Fixed to only trust non-empty cached results.
+3. **Form not submitting** — ran the full 17-test forms suite (create → public apply → save → hiring-board display → hide/duplicate/close) against a freshly-seeded emulator; all pass. No app bug found — points to the tester's local emulator having stale/empty data (same root cause as #2).
+
+Verified: attendance greybox suite 13/13, forms greybox suite 17/17, vitest unit suite 150/150 — all after the fixes.
 
 ## Regression tests pinned
 - `web/src/modules/hrms/components/attendance/__tests__/attendance-rules.test.js` (12)

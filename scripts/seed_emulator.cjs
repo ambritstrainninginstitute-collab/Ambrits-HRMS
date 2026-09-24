@@ -125,7 +125,12 @@ const TODAY_BY_EMPLOYEE = {
 
 function buildRecord(staff, date, kind) {
   const { startHour, startMinute, endHour, endMinute, lateGraceMinutes } = staff.shift;
-  let inH = startHour, inM = startMinute, outH = endHour, outM = endMinute;
+  // A real biometric punch essentially never lands exactly on the shift
+  // boundary. Defaulting checkout a few minutes short (rather than to
+  // endMinute verbatim) is what most fixtures below want anyway, and keeps
+  // "grace period" fixtures — which only mean to vary check-IN — from
+  // looking auto-assigned by stamping checkout at the exact scheduled end.
+  let inH = startHour, inM = startMinute, outH = endHour, outM = endMinute - 4;
   let checkOut = true;
 
   switch (kind) {
@@ -133,14 +138,20 @@ function buildRecord(staff, date, kind) {
     case 'atGraceLimit':  inM = startMinute + lateGraceMinutes; break;
     case 'justPastGrace': inM = startMinute + lateGraceMinutes + 1; break;
     case 'forgotCheckout': checkOut = false; break;
-    case 'normalDay':     outM = endMinute - 4; break;   // a few minutes short of a full shift
-    case 'realOvertime':  outH = endHour + 2; break;     // two genuine extra hours
+    case 'normalDay':     break;                          // a few minutes short of a full shift (the default above)
+    case 'realOvertime':  outH = endHour + 2; outM = endMinute; break;     // two genuine extra hours
     case 'stillWorking':  checkOut = false; break;       // mid-shift right now
-    case 'leftEarly':     outH = endHour - 1; break;
-    case 'onTime':        break;                         // exactly on schedule
+    case 'leftEarly':     outH = endHour - 1; outM = endMinute; break;
+    case 'onTime':        outM = endMinute; break;       // exactly on schedule
     default: break;
   }
   while (inM >= 60) { inM -= 60; inH += 1; }
+  while (outM < 0) { outM += 60; outH -= 1; }
+  while (outM >= 60) { outM -= 60; outH += 1; }
+  // 'realOvertime' can push outH to 24+ (endHour + 2 on a late shift) — an
+  // hour value a Date parser doesn't accept. Records are single-calendar-day,
+  // so clamp to the last minute of that day instead of rolling into tomorrow.
+  if (outH >= 24) { outH = 23; outM = 59; }
 
   // The device stamps 'late' on ANY punch after shift start — it knows nothing
   // about grace. The app is what must re-derive lateness. Seeding the raw

@@ -837,8 +837,13 @@ class AttendanceService {
         map[dk] = [];
       } else if (dk < todayKey) {
         const cached = this.getCachedRecords(dk);
-        if (cached !== null) {
-          if (cached.length > 0) map[dk] = cached;
+        // An empty cached result is never trusted as final — a day fetched
+        // before that day's data existed (e.g. a re-seeded emulator, or a
+        // late correction) would otherwise cache "nothing here" permanently
+        // and the date picker would look stuck no matter how often you
+        // change it. Only a non-empty cache short-circuits the refetch.
+        if (cached && cached.length > 0) {
+          map[dk] = cached;
         } else {
           missingDays.push(dk);
         }
