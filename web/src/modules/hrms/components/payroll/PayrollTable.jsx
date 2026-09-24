@@ -242,8 +242,10 @@ export default function PayrollTable({
                       <small className="hrms-ot-note">{c.overtimeHours}h OT</small>
                     )}
                   </td>
-                  <td>
-                    {row.daysPresent} / {row.workingDays}
+                  <td title={row.leavesTaken > 0 ? `Present: ${row.daysPresent ?? '—'} | Leave: ${row.leavesTaken} | Working Days: ${row.workingDays}` : undefined}>
+                    {row.daysPresent != null ? row.daysPresent : '—'}
+                    {row.leavesTaken > 0 && <small style={{ color: '#64748b', marginLeft: 3 }}>+{row.leavesTaken}L</small>}
+                    {' / '}{row.workingDays}
                   </td>
 
                   {/* Editable LOP — light red border */}

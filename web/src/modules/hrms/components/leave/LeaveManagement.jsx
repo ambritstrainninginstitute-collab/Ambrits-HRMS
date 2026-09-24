@@ -181,7 +181,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
     };
   }, [liveLeaves]);
 
-  // Approved days per employee per type this cycle → leave balances.
+  // Approved days per employee per type — scoped to current year so prior-year
+  // leaves don't inflate this year's "Used" tally.
+  const currentYear = String(new Date().getFullYear());
   const balances = useMemo(() => {
     const map = {};
     staff.forEach((e) => {
@@ -194,12 +196,14 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
     requests.forEach((r) => {
       const isApproved = r.status === 'Approved' || (r.status && r.status.toLowerCase() === 'approved');
       if (!isApproved) return;
+      const leaveDate = r.fromDate || r.startDate || r.date || '';
+      if (!String(leaveDate).startsWith(currentYear)) return;
       const eid = r.employeeId || r.userId;
       const b = map[eid] && map[eid][r.type];
       if (b) b.used += (Number(r.days) || Number(r.totalDays) || 1);
     });
     return map;
-  }, [requests, staff]);
+  }, [requests, staff, currentYear]);
 
   const pending = useMemo(() => requests.filter((r) => {
     const s = (r.status || '').toLowerCase();

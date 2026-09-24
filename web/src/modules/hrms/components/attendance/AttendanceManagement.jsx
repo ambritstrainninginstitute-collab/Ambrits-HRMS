@@ -421,19 +421,15 @@ export default function AttendanceManagement({
     return () => { active = false; };
   }, [startDate, endDate]);
 
-  // ── Live Leave Requests ──
+  // ── Live Leave Requests (subscription — new approvals reflect without reload) ──
   const [liveLeaves, setLiveLeaves] = useState([]);
   useEffect(() => {
-    let active = true;
-    getDocs(collection(firestore, 'leaveRequests'))
-      .then((snap) => {
-        if (active && !snap.empty) {
-          const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-          setLiveLeaves(list);
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
+    const unsub = onSnapshot(
+      collection(firestore, 'leaveRequests'),
+      (snap) => setLiveLeaves(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      () => {}
+    );
+    return () => unsub();
   }, []);
 
   // ── Aggregate Attendance Stats per Employee across the range ──
