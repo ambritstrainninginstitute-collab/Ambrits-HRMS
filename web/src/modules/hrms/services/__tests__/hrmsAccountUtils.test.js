@@ -1,0 +1,177 @@
+import { describe, it, expect } from 'vitest';
+import {
+  isExcludedAccount,
+  computeAttendanceState,
+  getEmployeeIdentityTokens,
+  assertSafeWriteTarget,
+  areEmployeesSamePerson
+} from '../hrmsAccountUtils';
+
+describe('hrmsAccountUtils', () => {
+  describe('computeAttendanceState', () => {
+    it('returns on_leave if hasApprovedLeaveToday is true', () => {
+      expect(computeAttendanceState(null, true)).toBe('on_leave');
+      expect(computeAttendanceState({ status: 'present' }, true)).toBe('on_leave');
+    });
+
+    it('returns absent if record is null and no leave', () => {
+      expect(computeAttendanceState(null, false)).toBe('absent');
+    });
+
+    it('returns left if checkOutTime exists', () => {
+      expect(computeAttendanceState({ checkOutTime: '17:00' }, false)).toBe('left');
+      expect(computeAttendanceState({ checkOutTimeMs: 12345 }, false)).toBe('left');
+      expect(computeAttendanceState({ outTimeStr: '17:00' }, false)).toBe('left');
+    });
+
+    it('returns late if status is late', () => {
+      expect(computeAttendanceState({ status: 'Late' }, false)).toBe('late');
+      expect(computeAttendanceState({ state: 'late' }, false)).toBe('late');
+    });
+
+    it('returns present if status is present or workStatus indicates working', () => {
+      expect(computeAttendanceState({ status: 'present' }, false)).toBe('present');
+      expect(computeAttendanceState({ workStatus: 'client_visit' }, false)).toBe('present');
+      expect(computeAttendanceState({ checkInTime: '09:00' }, false)).toBe('present');
+      expect(computeAttendanceState({ checkIn: true }, false)).toBe('present');
+    });
+
+    it('returns absent for empty or unknown status with no check-in', () => {
+      expect(computeAttendanceState({ status: 'unknown' }, false)).toBe('absent');
+      expect(computeAttendanceState({}, false)).toBe('absent');
+    });
+  });
+
+  describe('getEmployeeIdentityTokens', () => {
+    it('handles null/undefined gracefully', () => {
+      const { idSet, nameTokens, emailSet, matchesRecord } = getEmployeeIdentityTokens(null);
+      expect(idSet.size).toBe(0);
+      expect(nameTokens.size).toBe(0);
+      expect(emailSet.size).toBe(0);
+      expect(matchesRecord(null)).toBe(false);
+      expect(matchesRecord({ id: '123' })).toBe(false);
+    });
+
+    it('extracts tokens from object correctly', () => {
+      const emp = {
+        id: '123',
+        employeeId: 'AMB-05',
+        name: 'John Doe',
+        email: 'john@ambrits.com',
+        hikvisionId: '99'
+      };
+      const { idSet, nameTokens, emailSet, matchesRecord } = getEmployeeIdentityTokens(emp);
+      expect(idSet.has('123')).toBe(true);
+      expect(idSet.has('AMB-05')).toBe(true);
+      expect(idSet.has('99')).toBe(true);
+      expect(emailSet.has('john@ambrits.com')).toBe(true);
+      expect(nameTokens.has('john doe')).toBe(true);
+      expect(nameTokens.has('johndoe')).toBe(true);
+      expect(nameTokens.has('john')).toBe(true);
+      
+      expect(matchesRecord({ id: '123' })).toBe(true);
+      expect(matchesRecord({ employeeId: 'amb-05' })).toBe(true);
+      expect(matchesRecord({ name: 'John' })).toBe(true);
+      expect(matchesRecord({ hikvisionId: '99' })).toBe(true);
+      expect(matchesRecord({ email: 'john@ambrits.com' })).toBe(true);
+    });
+
+    it('handles Habiba and Hannan strictly', () => {
+      const habiba = getEmployeeIdentityTokens({ name: 'Habiba', employeeId: 'AMB-001' });
+      const hannan = getEmployeeIdentityTokens({ name: 'Al Hannan', employeeId: 'AMB-01' });
+
+      // Habiba should not match Hannan's IDs
+      expect(habiba.matchesRecord({ employeeId: 'AMB-01' })).toBe(false);
+      expect(habiba.matchesRecord({ name: 'Hannan' })).toBe(false);
+
+      // Hannan should not match Habiba's IDs
+      expect(hannan.matchesRecord({ employeeId: 'AMB-001' })).toBe(false);
+      expect(hannan.matchesRecord({ name: 'Habiba' })).toBe(false);
+    });
+  });
+
+  describe('areEmployeesSamePerson', () => {
+    it('matches by exact ID or UID', () => {
+      expect(areEmployeesSamePerson({ id: '123' }, { id: '123' })).toBe(true);
+      expect(areEmployeesSamePerson({ uid: '456' }, { uid: '456' })).toBe(true);
+    });
+
+    it('matches by canonical employeeId properly', () => {
+      expect(areEmployeesSamePerson({ employeeId: 'AMB-003' }, { employeeId: 'AMB-03' })).toBe(true);
+      // Hannan AMB-01 vs Habiba AMB-001 is prevented if names conflict.
+      expect(areEmployeesSamePerson(
+        { employeeId: 'AMB-01', name: 'Hannan' },
+        { employeeId: 'AMB-001', name: 'Habiba' }
+      )).toBe(false);
+    });
+
+    it('matches by email', () => {
+      expect(areEmployeesSamePerson({ email: 'test@ambrits.com' }, { email: 'TEST@ambrits.com' })).toBe(true);
+    });
+
+    it('matches by ambrits.com domain alias prefix', () => {
+      expect(areEmployeesSamePerson({ email: 'john22@ambrits.com' }, { email: 'john@ambrits.com' })).toBe(true);
+      expect(areEmployeesSamePerson({ name: 'Jane', email: 'jane@ambrits.com' }, { name: 'John', email: 'john@ambrits.com' })).toBe(false);
+    });
+  });
+
+  describe('assertSafeWriteTarget', () => {
+    it('allows permitted collections', () => {
+      expect(() => assertSafeWriteTarget('hrms_employees')).not.toThrow();
+      expect(() => assertSafeWriteTarget('hrms_payroll')).not.toThrow();
+      expect(() => assertSafeWriteTarget('hrms_leave_requests')).not.toThrow();
+    });
+
+    it('blocks forbidden collections', () => {
+      expect(() => assertSafeWriteTarget('users')).toThrow(/CRITICAL SECURITY VIOLATION/);
+      expect(() => assertSafeWriteTarget('attendance')).toThrow(/CRITICAL SECURITY VIOLATION/);
+      expect(() => assertSafeWriteTarget('config')).toThrow(/CRITICAL SECURITY VIOLATION/);
+      expect(() => assertSafeWriteTarget('expenses')).toThrow(/CRITICAL SECURITY VIOLATION/);
+      expect(() => assertSafeWriteTarget('reports')).toThrow(/CRITICAL SECURITY VIOLATION/);
+      expect(() => assertSafeWriteTarget('settings')).toThrow(/CRITICAL SECURITY VIOLATION/);
+    });
+
+    it('blocks subcollections of forbidden collections', () => {
+      expect(() => assertSafeWriteTarget('attendance/2026-09-24/records')).toThrow(/CRITICAL SECURITY VIOLATION/);
+      expect(() => assertSafeWriteTarget('users/123/profile')).toThrow(/CRITICAL SECURITY VIOLATION/);
+    });
+  });
+
+  describe('Legacy Seed Handling', () => {
+    it('uses legacy seed for missing canonical ID', () => {
+      // Habiba
+      const habiba = getEmployeeIdentityTokens({ name: 'Habiba' });
+      expect(habiba.idSet.has('AMB-001')).toBe(true);
+    });
+
+    it('falls back to provided ID if no legacy seed', () => {
+      const tokens = getEmployeeIdentityTokens({ id: 'custom-id', name: 'Unknown Employee' });
+      expect(tokens.idSet.has('custom-id')).toBe(true);
+    });
+  });
+
+  describe('isExcludedAccount', () => {
+    it('excludes rashad ahmed (owner)', () => {
+      expect(isExcludedAccount({ email: 'rashad123@gmail.com' })).toBe(true);
+      expect(isExcludedAccount({ name: 'Rashad Ahmed' })).toBe(true);
+      expect(isExcludedAccount({ employeeId: 'AMB-KEAR' })).toBe(true);
+      expect(isExcludedAccount({ role: 'owner' })).toBe(true);
+    });
+
+    it('excludes ambrits system account', () => {
+      expect(isExcludedAccount({ email: 'aim12@gmail.com' })).toBe(true);
+      expect(isExcludedAccount({ name: 'ambrits' })).toBe(true);
+    });
+
+    it('excludes generic admins', () => {
+      expect(isExcludedAccount({ name: 'seed admin' })).toBe(true);
+      expect(isExcludedAccount({ role: 'admin' })).toBe(true);
+      expect(isExcludedAccount({ email: 'admin@system.local' })).toBe(true);
+    });
+
+    it('does not exclude regular employees', () => {
+      expect(isExcludedAccount({ name: 'John Doe', email: 'john@ambrits.com', role: 'Faculty' })).toBe(false);
+      expect(isExcludedAccount({ employeeId: 'AMB-005', name: 'Sabita' })).toBe(false);
+    });
+  });
+});
