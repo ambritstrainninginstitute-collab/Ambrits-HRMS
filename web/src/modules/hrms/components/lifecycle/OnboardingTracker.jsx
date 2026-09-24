@@ -2,10 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import {
-  initialNewHires,
-  ONBOARDING_STEPS,
-} from '../../mockData';
+import { ONBOARDING_STEPS } from '../../mockData';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>

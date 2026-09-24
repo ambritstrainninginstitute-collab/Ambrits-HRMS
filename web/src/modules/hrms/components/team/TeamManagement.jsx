@@ -7,8 +7,6 @@ import AttendanceService from '../../../../services/AttendanceService';
 import {
   MANAGER_ID,
   initialLeaveTypes,
-  initialApprovals,
-  initialDepartments,
 } from '../../mockData';
 
 const fmtDate = (d) =>
@@ -98,10 +96,7 @@ export default function TeamManagement({
   const [requests, setRequests] = useState([]);
 
   useEffect(() => {
-    if (!db.subscribeToExpenses) {
-      setRequests((initialApprovals || []).filter((a) => !a.type?.toLowerCase().includes('leave')));
-      return;
-    }
+    if (!db.subscribeToExpenses) return;
     const unsubscribe = db.subscribeToExpenses((allExp) => {
       const teamExp = (allExp || [])
         .filter((e) => teamIds.has(e.employeeId) && (e.status === 'Pending' || e.status === 'Pending_Manager'))
