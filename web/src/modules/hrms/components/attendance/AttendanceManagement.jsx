@@ -28,7 +28,6 @@ import {
   initialShifts,
   initialBiometricDevices,
   initialCorrections,
-  initialAttendanceRegister,
 } from '../../mockData';
 import HrmsIcon from '../common/HrmsIcon';
 import EmployeeAttendanceModal from './EmployeeAttendanceModal';
