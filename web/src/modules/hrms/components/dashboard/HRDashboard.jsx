@@ -117,7 +117,7 @@ export default function HRDashboard({
   const todayHoliday = useMemo(() => getDynamicHolidayDetails(TODAY), [holidayRev]);
 
   const active = useMemo(
-    () => employees.filter((e) => e.status !== 'Relieved'),
+    () => employees.filter((e) => e.status !== 'Relieved' && e.status !== 'Withdrawn'),
     [employees]
   );
 
@@ -320,6 +320,7 @@ export default function HRDashboard({
   const kpis = [
     { label: 'Total Employees', value: active.length, icon: 'users', tone: 'blue', sub: `${employees.length} incl. relieved`, tab: 'employees', roster: active, rosterType: 'employee' },
     { label: 'Present Today', value: present.length, icon: 'shieldCheck', tone: 'green', sub: todayHoliday ? 'Holiday observed' : `of ${active.length} expected`, tab: 'dashboard', roster: present, rosterType: 'employee' },
+    { label: 'Left for the Day', value: left.length, icon: 'logout', tone: 'slate', sub: 'Checked out already', tab: 'dashboard', roster: left, rosterType: 'employee' },
     { label: 'On Leave', value: onLeave.length, icon: 'calendar', tone: 'amber', sub: 'Approved time off', tab: 'dashboard', roster: onLeave, rosterType: 'employee' },
     {
       label: todayHoliday ? 'Today Status' : 'Absent',

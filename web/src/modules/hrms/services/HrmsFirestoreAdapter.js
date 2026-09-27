@@ -1138,9 +1138,27 @@ async function addCandidate(candidateData) {
 async function updateCandidateStage(id, stage) {
   assertSafeWriteTarget(C.candidates);
   const docRef = doc(fs, C.candidates, id);
+  const prev = (await getDoc(docRef)).data() || {};
   await setDoc(docRef, { status: stage, stage, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_CANDIDATE_STAGE', 'admin', C.candidates, id, { stage });
+  if (stage === 'Rejected' && prev.status !== 'Rejected') {
+    await notify(HR_INBOX, { type: 'recruitment', title: 'Candidate rejected', body: `${prev.name || prev.candidateName || id} marked as Rejected`, link: '/hrms/recruitment' });
+  }
+  if ((stage === 'Hired' || stage === 'Joined') && prev.employeeId) {
+    await notify(prev.employeeId, { type: 'recruitment', title: 'Offer extended', body: 'Congratulations! HR has moved your application to the hiring stage.', link: '/hrms/portal/ess' });
+  }
   return { success: true, id, stage };
+}
+
+// Rating survives rejection — lets HR revisit a good-but-unaffordable
+// candidate later without re-interviewing. Lives on the candidate doc itself,
+// not a subcollection: it's one HR judgment about the person, not per-interview.
+async function updateCandidateRating(id, rating, note) {
+  assertSafeWriteTarget(C.candidates);
+  const docRef = doc(fs, C.candidates, id);
+  await setDoc(docRef, { rating, ratingNote: note || '', ratedAt: serverTimestamp(), updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_CANDIDATE_RATING', 'admin', C.candidates, id, { rating, note });
+  return { success: true, id, rating };
 }
 
 // Question set a careers application was answered against — HR groups the
@@ -1263,6 +1281,9 @@ async function updateAsset(id, patch) {
   const docRef = doc(fs, C.assets, id);
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_ASSET', 'admin', C.assets, id, patch);
+  if (patch.assignedTo) {
+    await notify(patch.assignedTo, { type: 'asset', title: 'Asset assigned to you', body: `${patch.name || patch.assetName || 'An asset'} has been assigned to you.`, link: '/hrms/portal/ess' });
+  }
   return { success: true, id, patch };
 }
 
@@ -1663,6 +1684,7 @@ async function addOnboardingHire(hireData) {
   if (id && (await getDoc(docRef)).exists()) return { id, ...data, existed: true };
   await setDoc(docRef, { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
   await logAudit('CREATE_ONBOARDING_HIRE', null, C.onboarding, docRef.id, data);
+  await notify(HR_INBOX, { type: 'onboarding', title: 'New hire onboarding started', body: `${data.employeeName || data.name || 'A new hire'} onboarding checklist created.`, link: '/hrms/onboarding' });
   return { id: docRef.id, ...data };
 }
 
@@ -1671,6 +1693,9 @@ async function updateOnboardingHire(id, patch) {
   const docRef = doc(fs, C.onboarding, id);
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_ONBOARDING_HIRE', null, C.onboarding, id, patch);
+  if (patch.status === 'Completed' && patch.employeeId) {
+    await notify(patch.employeeId, { type: 'onboarding', title: 'Onboarding complete', body: 'Your onboarding checklist is complete. Welcome aboard!', link: '/hrms/portal/ess' });
+  }
   return { success: true, id, patch };
 }
 
@@ -1709,6 +1734,7 @@ async function addOffboardingCase(caseData) {
     updatedAt: serverTimestamp(),
   });
   await logAudit('CREATE_OFFBOARDING_CASE', null, C.offboarding, docRef.id, caseData);
+  await notify(HR_INBOX, { type: 'offboarding', title: 'Exit process started', body: `${caseData.employeeName || caseData.employeeId || 'An employee'} exit checklist created.`, link: '/hrms/offboarding' });
   return { id: docRef.id, ...caseData };
 }
 
@@ -1717,6 +1743,9 @@ async function updateOffboardingCase(id, patch) {
   const docRef = doc(fs, C.offboarding, id);
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_OFFBOARDING_CASE', null, C.offboarding, id, patch);
+  if (patch.status === 'Completed' && patch.employeeId) {
+    await notify(patch.employeeId, { type: 'offboarding', title: 'Exit process completed', body: 'Your offboarding checklist is complete. Best wishes for your next journey!', link: '/hrms/portal/ess' });
+  }
   return { success: true, id, patch };
 }
 
@@ -1764,6 +1793,9 @@ async function uploadDocument(fileOrBlob, metadata) {
 
   const docRef = await addDoc(collection(fs, C.documents), docPayload);
   await logAudit('UPLOAD_DOCUMENT', null, C.documents, docRef.id, { name: metadata.name, category: metadata.category });
+  if (metadata.employeeId) {
+    await notify(metadata.employeeId, { type: 'document', title: 'Document uploaded', body: `${metadata.name || 'A document'} has been added to your profile.`, link: '/hrms/portal/ess' });
+  }
   return { id: docRef.id, ...docPayload };
 }
 
@@ -1804,6 +1836,7 @@ async function addInterview(interviewData) {
     updatedAt: serverTimestamp(),
   });
   await logAudit('CREATE_INTERVIEW', null, C.interviews, docRef.id, interviewData);
+  await notify(HR_INBOX, { type: 'interview', title: 'Interview scheduled', body: `${interviewData.candidateName || interviewData.candidateId || 'Candidate'} — ${interviewData.date || ''}${interviewData.time ? ' at ' + interviewData.time : ''}`, link: '/hrms/recruitment' });
   return { id: docRef.id, ...interviewData };
 }
 
@@ -1996,6 +2029,9 @@ async function submitAppraisalReview(reviewData) {
     updatedAt: serverTimestamp(),
   });
   await logAudit('SUBMIT_APPRAISAL_REVIEW', null, C.appraisals, docRef.id, reviewData);
+  if (reviewData.employeeId) {
+    await notify(reviewData.employeeId, { type: 'appraisal', title: 'Performance review submitted', body: `Your ${reviewData.period || 'performance'} review has been recorded.`, link: '/hrms/portal/ess' });
+  }
   return { id: docRef.id, ...reviewData };
 }
 
@@ -2142,6 +2178,7 @@ export const db = {
   getCandidates,
   addCandidate,
   updateCandidateStage,
+  updateCandidateRating,
   getScreeningSet,
   getCareersFileUrl,
   getApplicationDetails,

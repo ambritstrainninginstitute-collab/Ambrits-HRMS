@@ -107,6 +107,10 @@ export default defineConfig(({ mode }) => {
     sourcemap: false,
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
+      // jsPDF's optional SVG support imports canvg, which we never install
+      // since only plain text PDFs are generated — mark it external so the
+      // build doesn't fail trying to resolve a dependency nothing calls.
+      external: ['canvg'],
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {

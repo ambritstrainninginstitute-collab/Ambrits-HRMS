@@ -456,7 +456,9 @@ export default function LoginScreen() {
               />
             </div>
 
-            <div className="od-form-app-name pro-app-title">Attendance App</div>
+            <div className="od-form-app-name pro-app-title">
+              {window.location.hostname.startsWith('hrms.') ? 'Ambrits HRMS' : 'Attendance App'}
+            </div>
             <h1 className="od-heading">Sign In</h1>
             <p className="od-subheading pro-app-sub">Enter your credentials to access your account.</p>
 

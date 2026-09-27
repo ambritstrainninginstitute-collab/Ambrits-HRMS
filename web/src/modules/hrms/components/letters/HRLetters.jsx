@@ -1,17 +1,33 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { collection, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc, query, orderBy } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
+import { jsPDF } from 'jspdf';
 import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import { LETTER_TEMPLATES } from '../../mockData';
 
 const COMPANY = 'Ambrits IELTS & PTE Training Institute';
+const LH_NAVY = '#1e3a5c';
+const LH_GREEN = '#76b72a';
+const LH_FOOTER_BG = '#f0f0f0';
 
 // LETTER_TEMPLATES ids ('LT-SAL') never matched the renderer's keys ('salary'),
 // so every letter rendered "No template selected". Map once, here.
 const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary' };
 const kindOf = (id) => KIND[id] || id;
+// Human-readable letter type for downloaded filenames — "Ambrits_<Employee>_<Type>.pdf"
+const KIND_FILE_LABEL = { offer: 'Offer_Letter', appointment: 'Appointment_Letter', increment: 'Increment_Letter', experience: 'Experience_Certificate', relieving: 'Relieving_Letter', salary: 'Salary_Certificate' };
+const letterHeaderLines = (kind, data, today) => {
+  switch (kind) {
+    case 'offer': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Offer of Employment']];
+    case 'appointment': return [['Date:', today], ['To:', data.employeeName], ['Emp ID:', data.employeeId], ['Subject:', 'Appointment Letter']];
+    case 'increment': return [['Date:', today], ['To:', data.employeeName], ['Emp ID:', data.employeeId], ['Subject:', 'Salary Revision']];
+    case 'relieving': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Relieving Letter']];
+    case 'experience': case 'salary': return [['Date:', today], [null, 'TO WHOMSOEVER IT MAY CONCERN']];
+    default: return [['Date:', today]];
+  }
+};
 const STACK = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 };
 
 const formatCurrency = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
@@ -90,7 +106,6 @@ export default function HRLetters({ employees = [] }) {
   
   // View State for history
   const [viewLetter, setViewLetter] = useState(null);
-  const printRef = useRef(null);
 
   // Subscribe to letters history
   useEffect(() => {
@@ -227,8 +242,112 @@ export default function HRLetters({ employees = [] }) {
     }
   };
 
-  const printLetter = () => {
-    window.print();
+  // Builds the real letterhead PDF — the 300dpi letterhead image as a true
+  // full-page background (avoids Chrome's print-dialog margins clipping a
+  // CSS/@media-print full-bleed layout) with text positioned to match the
+  // on-screen preview. Shared by the Print/PDF button and the email-attach flow.
+  const generateLetterPDF = async (letter) => {
+    const kind = kindOf(letter.templateId);
+    const data = letter.contentData || {};
+    const today = new Date(data.date || new Date()).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+    // jsPDF's built-in Times font has no ₹ glyph — it prints as a stray mark.
+    // Screen preview keeps ₹ (browser fonts render it fine); only the PDF text swaps it.
+    const bodyText = (data.letterBody || defaultLetterBody(kind, data)).replace(/₹/g, 'Rs. ');
+
+    const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    const img = new Image();
+    img.src = '/ambrits_letterhead.png';
+    await new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; });
+    const addLetterhead = () => pdf.addImage(img, 'PNG', 0, 0, 210, 297);
+    addLetterhead();
+
+    const left = 17;
+    let y = 72;
+    pdf.setFont('times', 'normal');
+    pdf.setFontSize(11.5);
+
+    letterHeaderLines(kind, data, today).forEach(([label, value]) => {
+      if (label) {
+        pdf.setFont('times', 'bold');
+        pdf.setTextColor(30, 58, 92);
+        pdf.text(label, left, y);
+        pdf.setFont('times', 'normal');
+        pdf.setTextColor(26, 26, 26);
+        pdf.text(String(value ?? ''), left + pdf.getTextWidth(label + ' '), y);
+      } else {
+        pdf.setFont('times', 'bold');
+        pdf.setTextColor(26, 26, 26);
+        pdf.text(String(value), left, y);
+      }
+      y += 8;
+    });
+    y += 4;
+
+    pdf.setFont('times', 'normal');
+    pdf.setTextColor(26, 26, 26);
+    bodyText.split('\n\n').filter(Boolean).forEach((para) => {
+      pdf.splitTextToSize(para, 176).forEach((line) => {
+        if (y > 250) { pdf.addPage(); addLetterhead(); y = 72; }
+        pdf.text(line, left, y);
+        y += 6.5;
+      });
+      y += 4;
+    });
+
+    y += 14;
+    pdf.text(`For ${COMPANY},`, left, y);
+    y += 22;
+    pdf.setFont('times', 'bold');
+    pdf.setTextColor(30, 58, 92);
+    pdf.text('Authorized Signatory', left, y);
+    y += 6;
+    pdf.setFont('times', 'normal');
+    pdf.setFontSize(10);
+    pdf.setTextColor(85, 85, 85);
+    pdf.text('Human Resources', left, y);
+
+    const empName = (letter.employeeName || 'Employee').replace(/[^a-z0-9]+/gi, '_');
+    const fileName = `Ambrits_${empName}_${KIND_FILE_LABEL[kind] || 'Letter'}.pdf`;
+    return { pdf, fileName };
+  };
+
+  const printLetter = async () => {
+    const { pdf, fileName } = await generateLetterPDF(viewLetter);
+    pdf.save(fileName);
+  };
+
+  // Subject/intro line varies by letter type — congratulatory for good news,
+  // neutral for administrative letters.
+  const LETTER_EMAIL_COPY = {
+    offer: { subject: 'Congratulations! Your Offer Letter', intro: 'Congratulations! Please find your offer letter attached.' },
+    increment: { subject: 'Your Increment Letter', intro: 'Congratulations! Please find your increment letter attached.' },
+    appointment: { subject: 'Your Appointment Letter', intro: 'Please find your appointment letter attached.' },
+    experience: { subject: 'Your Experience Letter', intro: 'Please find your experience letter attached.' },
+    relieving: { subject: 'Your Relieving Letter', intro: 'Please find your relieving letter attached.' },
+    salary: { subject: 'Your Salary Certificate', intro: 'Please find your salary certificate attached.' },
+  };
+
+  // A website cannot pre-attach a file to Gmail's compose window — that's a
+  // Google security restriction, not fixable from here. So this downloads a
+  // real PDF of the letter AND opens Gmail compose pre-filled at the same
+  // time; HR drags the just-downloaded file into the email before sending.
+  const handleSendEmail = async (letter) => {
+    const emp = employees.find((e) => e.id === letter.employeeId || e.employeeId === letter.employeeId);
+    const recipientEmail = (emp?.personalEmail || emp?.email || '').trim();
+    if (!recipientEmail) {
+      toast.error('No Email On File', `Add a Personal Email or Email on ${letter.employeeName}'s profile first.`);
+      return;
+    }
+    const kind = kindOf(letter.templateId);
+    const copy = LETTER_EMAIL_COPY[kind] || { subject: 'A Letter from Ambrits', intro: 'Please find your letter attached.' };
+
+    const { pdf, fileName } = await generateLetterPDF(letter);
+    pdf.save(fileName);
+
+    const emailBody = `Hello ${letter.employeeName || ''},\n\n${copy.intro}\n\n— ${COMPANY}`;
+    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipientEmail)}&su=${encodeURIComponent(copy.subject)}&body=${encodeURIComponent(emailBody)}`;
+    window.open(url, '_blank', 'noopener');
+    toast.success('PDF Downloaded', `${fileName} saved — attach it to the Gmail draft that just opened, then hit Send.`);
   };
 
   // Render Letter Content
@@ -316,33 +435,23 @@ export default function HRLetters({ employees = [] }) {
 
     return (
       <div className="letter-a4" style={a4Styles}>
-        {/* Letterhead */}
-        <div style={headerStyles}>
-          <img src="/ambrits_logo.png" alt={COMPANY} style={{ height: 56, margin: '0 auto 10px', display: 'block' }}
-            onError={(e) => { e.target.onerror = null; e.target.src = '/logo.png'; }} />
-          <h2>{COMPANY}</h2>
-          {/* ponytail: locality from the client's own hiring form; full postal
-              address, phone and email go here once the client confirms them. */}
-          <p style={{ fontSize: '12px', color: '#64748b' }}>Mehdipatnam, Hyderabad</p>
-        </div>
-        
-        <hr style={{ margin: '20px 0', borderColor: '#e2e8f0' }} />
-        
-        {/* Body */}
-        <div style={{ minHeight: '600px', lineHeight: '1.6', fontSize: '14px', color: '#1e293b' }}>
+        {/* 300dpi letterhead as background — pixel-perfect from CDR export */}
+        <img src="/ambrits_letterhead.png" alt="" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none' }} />
+
+        {/* Content overlay — positioned below header/navy band, above footer */}
+        <div style={{ position: 'relative', zIndex: 1, padding: '24% 7% 16% 8%', fontFamily: 'Georgia, "Times New Roman", Times, serif', fontSize: 14, lineHeight: 1.85, color: '#1a1a1a' }}>
           {content}
-        </div>
-        
-        {/* Footer / Signature */}
-        <div style={{ marginTop: '50px', display: 'flex', justifyContent: 'space-between' }}>
-          <div>
-            <p>For {COMPANY}</p>
-            <br /><br /><br />
-            <p><strong>Authorized Signatory</strong></p>
-            <p>Human Resources</p>
-          </div>
-          <div style={{ width: '150px', height: '150px', border: '2px dashed #cbd5e1', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: '12px', textAlign: 'center' }}>
-            Company Seal
+
+          <div style={{ marginTop: 64, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
+            <div>
+              <p style={{ margin: 0 }}>For {COMPANY},</p>
+              <div style={{ height: 52 }} />
+              <p style={{ margin: 0, fontWeight: 700, color: LH_NAVY }}>Authorized Signatory</p>
+              <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#555' }}>Human Resources</p>
+            </div>
+            <div style={{ width: 110, height: 110, border: '1.5px dashed #aaa', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: 11, textAlign: 'center' }}>
+              Company<br />Seal
+            </div>
           </div>
         </div>
       </div>
@@ -352,16 +461,12 @@ export default function HRLetters({ employees = [] }) {
   const a4Styles = {
     background: 'white',
     width: '100%',
-    maxWidth: '800px',
+    maxWidth: '794px',
+    aspectRatio: '2480 / 3508',
     margin: '0 auto',
-    padding: '40px 60px',
-    boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
-    fontFamily: '"Times New Roman", Times, serif'
-  };
-
-  const headerStyles = {
-    textAlign: 'center',
-    color: '#1e40af'
+    overflow: 'hidden',
+    position: 'relative',
+    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
   };
 
   if (loading) {
@@ -428,12 +533,13 @@ export default function HRLetters({ employees = [] }) {
                   <td><span className={`hrms-badge ${letter.status === 'Draft' ? 'badge-draft' : 'badge-paid'}`}>{letter.status}</span></td>
                   <td>
                     <div className="hrms-btn-group">
-                      <button type="button" className="hrms-btn-sm btn-undo" title="View" onClick={() => setViewLetter(letter)}><HrmsIcon name="search" size={14} /></button>
-                      <button type="button" className="hrms-btn-sm btn-print" title="Print" onClick={() => { setViewLetter(letter); setTimeout(() => window.print(), 500); }}><HrmsIcon name="download" size={14} /></button>
+                      <button type="button" className="hrms-letter-action-btn view" title="View letter" onClick={() => setViewLetter(letter)}><HrmsIcon name="search" size={16} /> View</button>
+                      <button type="button" className="hrms-letter-action-btn download" title="Download PDF" onClick={async () => { const { pdf, fileName } = await generateLetterPDF(letter); pdf.save(fileName); }}><HrmsIcon name="download" size={16} /> PDF</button>
+                      <button type="button" className="hrms-letter-action-btn email" title="Send to Email" onClick={() => handleSendEmail(letter)}><HrmsIcon name="mail" size={16} /> Email</button>
                       {letter.status === 'Draft' && (
-                        <button type="button" className="hrms-btn-sm btn-pay" title="Mark as Sent" onClick={() => handleUpdateStatus(letter.id, 'Sent')}><HrmsIcon name="check" size={14} /></button>
+                        <button type="button" className="hrms-letter-action-btn sent icon-only" title="Mark as Sent manually" onClick={() => handleUpdateStatus(letter.id, 'Sent')}><HrmsIcon name="check" size={17} /></button>
                       )}
-                      <button type="button" className="hrms-btn-sm btn-undo" title="Delete" onClick={() => handleDeleteLetter(letter.id)}><HrmsIcon name="trash" size={14} /></button>
+                      <button type="button" className="hrms-letter-action-btn delete icon-only" title="Delete letter" onClick={() => handleDeleteLetter(letter.id)}><HrmsIcon name="trash" size={17} /></button>
                     </div>
                   </td>
                 </tr>
@@ -510,56 +616,27 @@ export default function HRLetters({ employees = [] }) {
       )}
 
       {viewLetter && (
-        <div className="hrms-modal-overlay print-modal" onClick={() => setViewLetter(null)}>
+        <div className="hrms-modal-overlay" onClick={() => setViewLetter(null)}>
           <div className="hrms-modal-content" style={{ maxWidth: '900px', width: '95vw' }} onClick={(e) => e.stopPropagation()}>
-            <div className="hrms-card-head-row no-print">
+            <div className="hrms-card-head-row">
               <h3 className="hrms-card-title">{viewLetter.templateName} — {viewLetter.employeeName}</h3>
-              <div className="hrms-btn-group">
-                <button type="button" className="hrms-btn-sm btn-pay" onClick={printLetter}><HrmsIcon name="download" size={14} /> Print/PDF</button>
-                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setViewLetter(null)}><HrmsIcon name="x" size={14} /></button>
+              <div className="hrms-letter-modal-actions">
+                <button type="button" className="hrms-letter-pill-btn download" onClick={printLetter}><HrmsIcon name="download" size={18} /> Download PDF</button>
+                <button type="button" className="hrms-letter-pill-btn email" onClick={() => handleSendEmail(viewLetter)}><HrmsIcon name="mail" size={18} /> Send to Email</button>
+                <button type="button" className="hrms-letter-modal-close" title="Close" onClick={() => setViewLetter(null)}><HrmsIcon name="x" size={18} /></button>
               </div>
             </div>
-            <div className="print-area" ref={printRef} style={{ maxHeight: '75vh', overflow: 'auto' }}>
+            <div style={{ maxHeight: '75vh', overflow: 'auto' }}>
               {renderLetterContent(viewLetter.templateId, viewLetter.contentData)}
             </div>
           </div>
         </div>
       )}
 
-      {/* Add print styles globally for this component */}
+      {/* Professional letter typography */}
       <style dangerouslySetInnerHTML={{__html: `
-        @media print {
-          body * {
-            visibility: hidden;
-          }
-          .print-area, .print-area * {
-            visibility: visible;
-          }
-          .print-area {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            margin: 0;
-            padding: 0;
-            box-shadow: none !important;
-          }
-          .print-modal {
-            position: absolute;
-            left: 0;
-            top: 0;
-            margin: 0;
-            padding: 0;
-            background: white !important;
-          }
-          .no-print {
-            display: none !important;
-          }
-          .letter-a4 {
-            box-shadow: none !important;
-            padding: 20px !important;
-          }
-        }
+        .letter-body p { margin: 0 0 12px; }
+        .letter-body strong { color: ${LH_NAVY}; font-weight: 700; }
       `}} />
     </div>
   );

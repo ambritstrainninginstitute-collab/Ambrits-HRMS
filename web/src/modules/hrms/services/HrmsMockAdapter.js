@@ -79,6 +79,11 @@ export const db = {
     return Promise.resolve();
   },
 
+  updateCandidateRating: (id, rating, note) => {
+    _candidates = _candidates.map(c => c.id === id ? { ...c, rating, ratingNote: note || '' } : c);
+    return Promise.resolve();
+  },
+
   getScreeningSet: () => Promise.resolve(null),
   getApplicationDetails: () => Promise.resolve(null),
   uploadFormAsset: () => Promise.reject(new Error('Image upload needs the live database.')),

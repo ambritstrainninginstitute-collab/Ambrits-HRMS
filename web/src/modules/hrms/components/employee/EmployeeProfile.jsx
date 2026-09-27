@@ -60,6 +60,7 @@ export default function EmployeeProfile({
     name: d.name || '',
     phone: cleanField(d.phone),
     email: d.email || '',
+    personalEmail: d.personalEmail || '',
     dateOfBirth: d.dateOfBirth || '',
     panNumber: d.panNumber || '',
     address: cleanField(d.address),
@@ -91,6 +92,7 @@ export default function EmployeeProfile({
         name: employee.name || '',
         phone: cleanField(employee.phone),
         email: employee.email || '',
+        personalEmail: employee.personalEmail || '',
         dateOfBirth: employee.dateOfBirth || '',
         panNumber: employee.panNumber || '',
         address: cleanField(employee.address),
@@ -158,6 +160,7 @@ export default function EmployeeProfile({
       name: formData.name,
       phone: formData.phone,
       email: formData.email,
+      personalEmail: formData.personalEmail ? formData.personalEmail.trim() : '',
       dateOfBirth: formData.dateOfBirth,
       panNumber: formData.panNumber ? formData.panNumber.trim().toUpperCase() : '',
       address: formData.address,
@@ -359,6 +362,7 @@ export default function EmployeeProfile({
                   <EditableField icon="idCard" label="PAN Number" value={formData.panNumber} error={formErrors.panNumber} onChange={(v) => handleChange('panNumber', v.toUpperCase())} />
                   <EditableField icon="phone" label="Phone" value={formData.phone} error={formErrors.phone} onChange={(v) => handleChange('phone', v)} />
                   <EditableField icon="mail" label="Email" type="email" value={formData.email} error={formErrors.email} onChange={(v) => handleChange('email', v)} />
+                  <EditableField icon="mail" label="Personal Email" type="email" value={formData.personalEmail} error={formErrors.personalEmail} onChange={(v) => handleChange('personalEmail', v)} />
                   <EditableField icon="mapPin" label="Address" value={formData.address} full error={formErrors.address} onChange={(v) => handleChange('address', v)} />
                   <EditableField icon="user" label="Emergency Contact Name" value={formData.emergencyName} error={formErrors.emergencyName} onChange={(v) => handleChange('emergencyName', v)} />
                   <EditableField icon="phone" label="Emergency Contact Phone" value={formData.emergencyPhone} error={formErrors.emergencyPhone} onChange={(v) => handleChange('emergencyPhone', v)} />
@@ -370,6 +374,7 @@ export default function EmployeeProfile({
                   <Field icon="idCard" label="PAN Number" value={d.panNumber || '—'} />
                   <Field icon="phone" label="Phone" value={d.phone} />
                   <Field icon="mail" label="Email" value={d.email} />
+                  <Field icon="mail" label="Personal Email" value={d.personalEmail || '— not set —'} />
                   <Field icon="mapPin" label="Address" value={d.address} full />
                   <Field
                     icon="phone"

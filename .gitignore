@@ -66,6 +66,10 @@ yarn-error.log
 google-services.json
 GoogleService-Info.plist
 
+# Admin SDK service account keys — full production access, never commit
+*firebase-adminsdk*.json
+*-service-account*.json
+
 # Admin/seed utility scripts (may contain credentials)
 seed_production.cjs
 change_password.cjs

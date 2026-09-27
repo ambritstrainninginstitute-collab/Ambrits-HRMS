@@ -22,7 +22,7 @@ const uid = () => `q_${Date.now().toString(36)}${Math.random().toString(36).slic
 
 export const newQuestion = (type = 'short') => ({
   id: uid(), label: '', type, required: true,
-  ...(type === 'choice' || type === 'multi' ? { options: [] } : {}),
+  ...(type === 'choice' || type === 'multi' ? { options: ['Option 1'] } : {}),
   ...(type === 'scale' ? { min: 1, max: 5, lowLabel: '', highLabel: '' } : {}),
 });
 

@@ -45,7 +45,7 @@ export default function HRReports({
   candidates = [],
 }) {
   const activeEmployees = useMemo(
-    () => (employees || []).filter((e) => e.status !== 'Relieved'),
+    () => (employees || []).filter((e) => e.status !== 'Relieved' && e.status !== 'Withdrawn'),
     [employees],
   );
 
@@ -211,14 +211,14 @@ export default function HRReports({
     if (depts.size === 0) {
       return initialDepartments.map((d) => ({
         name: d.name,
-        headcount: list.filter((e) => e.department === d.name && e.status !== 'Relieved').length,
+        headcount: list.filter((e) => e.department === d.name && e.status !== 'Relieved' && e.status !== 'Withdrawn').length,
         budget: d.budget,
         head: list.find((e) => e.employeeId === d.head)?.name || '—',
       }));
     }
     return Array.from(depts).map((deptName) => ({
       name: deptName,
-      headcount: list.filter((e) => e.department === deptName && e.status !== 'Relieved').length,
+      headcount: list.filter((e) => e.department === deptName && e.status !== 'Relieved' && e.status !== 'Withdrawn').length,
       budget: '₹12,00,000',
       head: list.find((e) => e.department === deptName)?.name || 'Lead',
     }));

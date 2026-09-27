@@ -12,6 +12,12 @@ export const employeeProfileSchema = z.object({
     .string()
     .email('Please enter a valid email address')
     .max(100, 'Email must not exceed 100 characters'),
+  personalEmail: z
+    .string()
+    .email('Please enter a valid personal email address')
+    .max(100, 'Email must not exceed 100 characters')
+    .optional()
+    .or(z.literal('')),
   phone: z
     .string()
     .refine((val) => !val || !val.trim() || val.trim() === '—' || val.trim() === '-' || /^(\+91[\s-]?)?[0-9]{10}$/.test(val.trim()), 'Phone must be empty or a valid 10-digit number (e.g. 9391993919 or +91 9391993919)')

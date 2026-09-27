@@ -299,6 +299,10 @@ export default function AttendanceManagement({
 
     (src || []).forEach((emp) => {
       if (isExcluded(emp)) return;
+      // Relieved/Withdrawn staff still exist in the roster for payroll/audit
+      // history, but must not show up as "not punched" staff to check in
+      // today — Reports and HR Dashboard already apply this same guard.
+      if (emp.status === 'Relieved' || emp.status === 'Withdrawn') return;
       const norm = normalizeEmployeeData(emp);
       const canonicalEid = norm.employeeId || emp.employeeId || emp.id;
       if (!uniqueMap.has(canonicalEid)) {
@@ -886,7 +890,16 @@ export default function AttendanceManagement({
         inTime: inTimeFormatted,
         checkInTime: rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null),
         checkOutTime: rec?.checkOutTime || rec?.checkOutTimeMs || (rec?.outTimeStr ? `${todayKey}T${rec.outTimeStr}` : null),
-        totalHours: rec?.totalHours || rec?.grossHours || (rec ? 8.2 : 0),
+        // Never invent a duration. Prefer what the device/webhook stored, else
+        // derive it from the real punches; a record with no usable times shows
+        // '—' rather than a plausible-looking number.
+        totalHours: (() => {
+          if (!rec) return 0;
+          const stored = Number(rec.totalHours ?? rec.grossHours);
+          if (Number.isFinite(stored) && stored > 0) return Number(stored.toFixed(2));
+          const { workMins } = computeWorkBreak(rec);
+          return workMins > 0 ? Number((workMins / 60).toFixed(2)) : 0;
+        })(),
         source: rec?.source || (rec?.hikvisionId ? 'Hikvision Terminal' : (rec ? 'Biometric' : '—')),
         rec,
       };

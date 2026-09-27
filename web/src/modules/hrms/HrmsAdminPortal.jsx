@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import {
   initialOfficeSettings,
   initialPayrollComponents,
@@ -144,6 +145,8 @@ const applyEmployeeOverrides = (list) => {
 export default function HrmsPortal() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { logout } = useAuth();
+  const handleSignOut = () => { logout().catch(() => {}); };
 
   // ── URL-driven tab: derive activeTab from /hrms/{tab} ──
   const VALID_TABS = new Set([
@@ -1341,6 +1344,27 @@ export default function HrmsPortal() {
   const handleCandidateStageChange = (id, newStage) => {
     const prevCandidates = [...candidates];
     const prevEmployees = [...employees];
+
+    // Undo the one-way auto-hire: a candidate dragged back from Hired/Joined
+    // to an earlier stage must not leave a phantom Active employee behind
+    // (they'd still show up in Attendance/Reports/HR Dashboard, which all
+    // skip only 'Relieved'). Withdraw, never delete — they may already have
+    // real attendance or payroll history attached.
+    const prevCandidate = candidates.find(c => c.id === id);
+    const wasHired = prevCandidate && (prevCandidate.status === 'Hired' || prevCandidate.status === 'Joined');
+    const rollingBack = wasHired && newStage !== 'Hired' && newStage !== 'Joined';
+    if (rollingBack) {
+      const matched = employees.find(e => e.name?.toLowerCase().trim() === prevCandidate.name?.toLowerCase().trim());
+      if (matched && typeof db.updateEmployee === 'function') {
+        setEmployees(existing => existing.map(e => (e.id === matched.id ? { ...e, status: 'Withdrawn' } : e)));
+        db.updateEmployee(matched.employeeId || matched.id, { status: 'Withdrawn' }).catch(err => {
+          setEmployees(prevEmployees);
+          console.warn('[HRMS] Withdraw employee on ATS rollback error:', err);
+          toast.error('Rollback Incomplete', err?.message || 'Could not withdraw the auto-created employee');
+        });
+      }
+    }
+
     setCandidates(prev => {
       const candidate = prev.find(c => c.id === id);
       if (candidate && (newStage === 'Hired' || newStage === 'Joined')) {
@@ -1394,6 +1418,21 @@ export default function HrmsPortal() {
           console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
           setCandidates(prevCandidates);
           toast.error('Stage Update Failed', err?.message || 'Could not persist stage change');
+        });
+    }
+  };
+
+  // Rating survives rejection so a strong candidate isn't lost — see Talent Pool tab.
+  const handleCandidateRatingChange = (id, rating, note) => {
+    const prevCandidates = [...candidates];
+    setCandidates(prev => prev.map(c => (c.id === id ? { ...c, rating, ratingNote: note } : c)));
+    if (typeof db.updateCandidateRating === 'function') {
+      db.updateCandidateRating(id, rating, note)
+        .then(() => toast.success('Rating Saved', 'Candidate rating updated'))
+        .catch(err => {
+          console.warn('[HRMS] Candidate rating update notice:', err?.message || err);
+          setCandidates(prevCandidates);
+          toast.error('Save Failed', err?.message || 'Could not save rating');
         });
     }
   };
@@ -1524,7 +1563,14 @@ export default function HrmsPortal() {
             <Link to="/hrms/portal" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#2563eb', color: '#fff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
               <HrmsIcon name="user" size={14} /> Open Employee Portal (ESS)
             </Link>
-            <Link to="/admin" className="hrms-back-btn">← Back to Legacy Attendance</Link>
+            <button
+              type="button"
+              className="hrms-back-btn"
+              onClick={handleSignOut}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: '1px solid #cbd5e1', color: '#334155', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+            >
+              <HrmsIcon name="logout" size={14} /> Sign Out
+            </button>
           </div>
         </header>
 
@@ -2964,7 +3010,7 @@ export default function HrmsPortal() {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} />
+            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} />
           </div>
         )}
 

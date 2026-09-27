@@ -3335,3 +3335,145 @@ button.hrms-flow-step.active svg { color: #fff; }
 .hrms-bell-item.unread { background: #eff6ff; }
 .hrms-bell-item strong { color: #0f172a; font-size: 13px; }
 .hrms-bell-item small { color: #94a3b8; font-size: 11px; }
+
+/* ── HR Letters: history-table action buttons & view-modal action bar ──
+   Labeled (icon + text) so the action is clear at a glance, not just an
+   icon a client has to guess at. */
+.hrms-letter-action-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 12px; border-radius: 8px; border: 1px solid transparent;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.1px; white-space: nowrap;
+  cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  background: #f1f5f9; color: #475569;
+}
+.hrms-letter-action-btn:hover { transform: translateY(-1px); box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12); }
+.hrms-letter-action-btn.view { background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; }
+.hrms-letter-action-btn.view:hover { background: #dbeafe; }
+.hrms-letter-action-btn.download { background: #f0fdf4; color: #15803d; border-color: #bbf7d0; }
+.hrms-letter-action-btn.download:hover { background: #dcfce7; }
+.hrms-letter-action-btn.email { background: #eef2ff; color: #4338ca; border-color: #c7d2fe; }
+.hrms-letter-action-btn.email:hover { background: #e0e7ff; }
+.hrms-letter-action-btn.sent { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+.hrms-letter-action-btn.sent:hover { background: #d1fae5; }
+.hrms-letter-action-btn.delete { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+.hrms-letter-action-btn.delete:hover { background: #fee2e2; }
+/* Icon-only variant (Delete / Sent / Close) stays compact and round */
+.hrms-letter-action-btn.icon-only { padding: 8px; border-radius: 50%; }
+
+.hrms-letter-modal-actions { display: flex; align-items: center; gap: 10px; }
+.hrms-letter-pill-btn {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 11px 22px; border-radius: 999px; border: none;
+  font-size: 14.5px; font-weight: 700; letter-spacing: 0.2px; cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+.hrms-letter-pill-btn:hover { transform: translateY(-2px); filter: brightness(1.05); }
+.hrms-letter-pill-btn.download {
+  background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff;
+  box-shadow: 0 4px 10px rgba(22, 163, 74, 0.35);
+}
+.hrms-letter-pill-btn.email {
+  background: linear-gradient(135deg, #6366f1, #4f46e5); color: #fff;
+  box-shadow: 0 4px 10px rgba(79, 70, 229, 0.35);
+}
+.hrms-letter-modal-close {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid #e2e8f0;
+  background: #fff; color: #64748b; cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+}
+.hrms-letter-modal-close:hover { background: #fee2e2; color: #dc2626; }
+
+/* ── Recruitment form builder — Google-Forms-style question editor ──
+   Same interaction model (move up/down, delete, hide), restyled only. */
+.gform-section-card {
+  background: #fff; border: 1px solid #e5e7eb; border-radius: 12px;
+  border-top: 6px solid #6d28d9; padding: 20px 22px 16px; margin-bottom: 18px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+.gform-section-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #f1f5f9; }
+.gform-section-num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: 50%; background: #ede9fe; color: #6d28d9;
+  font-size: 12.5px; font-weight: 800; flex-shrink: 0;
+}
+.gform-section-title-input {
+  flex: 1; border: none; border-bottom: 2px solid transparent; background: transparent;
+  font-size: 17px; font-weight: 700; color: #1e1b3a; padding: 4px 2px; border-radius: 0;
+  transition: border-color 0.15s ease;
+}
+.gform-section-title-input:focus { outline: none; border-bottom-color: #6d28d9; }
+
+.gform-q-card {
+  position: relative; background: #fafafa; border: 1px solid #eef0f3; border-radius: 10px;
+  padding: 16px 18px 14px 20px; margin-bottom: 12px; transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.gform-q-card::before {
+  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px;
+  border-radius: 4px; background: #d8d3ee;
+}
+.gform-q-card:focus-within { border-color: #c4b5fd; box-shadow: 0 2px 10px rgba(109, 40, 217, 0.1); }
+.gform-q-card:focus-within::before { background: #6d28d9; }
+.gform-q-label-input {
+  width: 100%; border: none; border-bottom: 1.5px solid #e2e8f0; background: transparent;
+  font-size: 14.5px; font-weight: 600; color: #1e1b3a; padding: 6px 2px; margin-bottom: 10px;
+  transition: border-color 0.15s ease;
+}
+.gform-q-label-input:focus { outline: none; border-bottom-color: #6d28d9; }
+.gform-q-meta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.gform-type-select {
+  border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 10px; font-size: 12.5px;
+  font-weight: 600; color: #334155; background: #fff; cursor: pointer;
+}
+.gform-type-select:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+.gform-checkbox-label { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #475569; font-weight: 500; cursor: pointer; }
+.gform-q-toolbar {
+  display: flex; align-items: center; gap: 4px; margin-left: auto; padding-top: 2px;
+  border-top: none;
+}
+.gform-icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 8px; border: none; background: transparent;
+  color: #64748b; cursor: pointer; transition: background 0.15s ease, color 0.15s ease;
+}
+.gform-icon-btn:hover { background: #ede9fe; color: #6d28d9; }
+.gform-icon-btn.danger:hover { background: #fee2e2; color: #dc2626; }
+.gform-add-q-btn {
+  display: inline-flex; align-items: center; gap: 7px; margin-top: 6px;
+  padding: 9px 16px; border-radius: 8px; border: 1.5px dashed #c4b5fd; background: #faf9ff;
+  color: #6d28d9; font-size: 13px; font-weight: 700; cursor: pointer; transition: background 0.15s ease;
+}
+.gform-add-q-btn:hover { background: #f3f0ff; }
+.gform-add-section-btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 10px;
+  border: 1.5px dashed #cbd5e1; background: #f8fafc; color: #475569; font-size: 13.5px;
+  font-weight: 700; cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; width: 100%;
+  justify-content: center;
+}
+.gform-add-section-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+
+/* Per-type live preview — matches what the applicant actually sees */
+.gform-options-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.gform-option-row { display: flex; align-items: center; gap: 10px; }
+.gform-option-mark { width: 17px; height: 17px; border: 1.5px solid #9ca3af; border-radius: 3px; flex-shrink: 0; }
+.gform-option-mark.round { border-radius: 50%; }
+.gform-option-input {
+  flex: 1; border: none; border-bottom: 1px solid #e2e8f0; background: transparent;
+  font-size: 13.5px; color: #334155; padding: 3px 2px;
+}
+.gform-option-input:focus { outline: none; border-bottom-color: #6d28d9; }
+.gform-option-other { font-size: 13.5px; color: #94a3b8; font-style: italic; }
+.gform-add-option-btn {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  border: none; background: transparent; color: #6d28d9; font-size: 12.5px; font-weight: 700;
+  cursor: pointer; padding: 4px 2px;
+}
+.gform-add-option-btn:hover { text-decoration: underline; }
+.gform-preview-field {
+  width: 100%; border: none; border-bottom: 1.5px solid #e2e8f0; background: transparent;
+  font-size: 13px; color: #94a3b8; padding: 6px 2px; margin-bottom: 10px; resize: none;
+}
+.gform-preview-field.paragraph { border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; }
+.gform-file-preview {
+  display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; margin-bottom: 10px;
+  border: 1.5px dashed #cbd5e1; border-radius: 8px; background: #fafafa; color: #94a3b8; font-size: 13px;
+}

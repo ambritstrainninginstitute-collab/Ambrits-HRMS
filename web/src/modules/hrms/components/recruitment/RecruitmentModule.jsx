@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import AtsPipeline, { STAGES, stageOf } from './AtsPipeline';
+import TalentPool from './TalentPool';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialJobDescriptions } from '../../mockData';
@@ -23,7 +24,98 @@ const showAnswer = (q, v) => {
 
 // One careers-site application: answers grouped by the form's own sections,
 // uploads opened on demand, stage set by HR.
-function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
+// wa.me needs a country code and digits only; applicants from the careers site
+// type a bare 10-digit Indian mobile, so prefix 91 when that is what we got.
+const waLink = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  return `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`;
+};
+
+const contactLinkStyle = { display: 'inline-flex', alignItems: 'center', gap: 4, color: '#004AAD', textDecoration: 'none' };
+
+const actionIconStyle = (color) => ({
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  width: 38, height: 38, borderRadius: 9, marginLeft: 8,
+  color, background: `${color}1A`, border: `1px solid ${color}40`,
+  textDecoration: 'none', verticalAlign: 'middle',
+});
+
+// Click-to-reach actions beside a contact answer. Keyed on the locked question
+// ids (formRules.LOCKED), which are stable across every form, so a renamed
+// label never breaks the buttons.
+function ContactActions({ questionId, value }) {
+  const v = String(value ?? '').trim();
+  if (!v) return null;
+
+  if (questionId === 'email') {
+    return (
+      <a href={`mailto:${v}`} style={actionIconStyle('#004AAD')} title={`Email ${v}`} aria-label={`Email ${v}`}>
+        <HrmsIcon name="mail" size={22} />
+      </a>
+    );
+  }
+
+  if (questionId === 'whatsapp' || questionId === 'mobile') {
+    const wa = waLink(v);
+    return (
+      <>
+        <a href={`tel:${v.replace(/[^\d+]/g, '')}`} style={actionIconStyle('#475569')} title={`Call ${v}`} aria-label={`Call ${v}`}>
+          <HrmsIcon name="phone" size={20} />
+        </a>
+        {wa && (
+          <a href={wa} target="_blank" rel="noopener noreferrer"
+            style={actionIconStyle('#25D366')} title={`WhatsApp ${v}`} aria-label={`WhatsApp ${v}`}>
+            <HrmsIcon name="whatsapp" size={24} />
+          </a>
+        )}
+      </>
+    );
+  }
+
+  return null;
+}
+
+// 1-5 star rating survives rejection — see Talent Pool tab. Saved as one
+// explicit action (not per-click) so deciding between 3 and 5 stars doesn't
+// spam Firestore writes.
+function RatingControl({ candidate: c, onRatingChange }) {
+  const [rating, setRating] = useState(c.rating || 0);
+  const [note, setNote] = useState(c.ratingNote || '');
+  useEffect(() => { setRating(c.rating || 0); setNote(c.ratingNote || ''); }, [c.id]);
+  const dirty = rating !== (c.rating || 0) || note !== (c.ratingNote || '');
+
+  return (
+    <div className="hrms-mt" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <span style={{ fontSize: 13, fontWeight: 600, color: '#475569' }}>Rating:</span>
+      <div>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => setRating(n === rating ? 0 : n)}
+            title={`${n} star${n > 1 ? 's' : ''}`}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, color: n <= rating ? '#F59E0B' : '#CBD5E1', padding: '0 2px' }}
+          >★</button>
+        ))}
+      </div>
+      <input
+        type="text"
+        placeholder="Note — e.g. Excellent, but wants ₹5k more"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        style={{ flex: 1, minWidth: 200, padding: '6px 10px', border: '1px solid #E2E8F0', borderRadius: 8, fontSize: 13 }}
+      />
+      {dirty && (
+        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => onRatingChange(c.id, rating, note)}>
+          Save Rating
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRatingChange }) {
   // A form that owns its questions answers directly; older forms and seeded
   // demo applications still point at a shared template.
   const [tpl, setTpl] = useState(null);
@@ -66,7 +158,27 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
             <p className="hrms-card-desc">
               {c.position} · {c.source || '—'} · Applied {fmtDate(c.submittedAt || c.createdAt)}
             </p>
-            <p className="hrms-card-desc">{c.email || '—'} · {c.phone || '—'}</p>
+            <p className="hrms-card-desc" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              {c.email ? (
+                <a href={`mailto:${c.email}`} style={contactLinkStyle} title={`Email ${c.email}`}>
+                  <HrmsIcon name="mail" size={14} /> {c.email}
+                </a>
+              ) : '—'}
+              <span style={{ color: '#CBD5E1' }}>·</span>
+              {c.phone ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <a href={`tel:${String(c.phone).replace(/\s/g, '')}`} style={contactLinkStyle} title={`Call ${c.phone}`}>
+                    <HrmsIcon name="phone" size={14} /> {c.phone}
+                  </a>
+                  {waLink(c.phone) && (
+                    <a href={waLink(c.phone)} target="_blank" rel="noopener noreferrer"
+                      style={{ ...contactLinkStyle, color: '#25D366' }} title={`WhatsApp ${c.phone}`}>
+                      <HrmsIcon name="whatsapp" size={15} />
+                    </a>
+                  )}
+                </span>
+              ) : '—'}
+            </p>
           </div>
           <label>Stage
             <select className="hrms-stage-select" value={stageOf(c)} data-testid="stage-select"
@@ -75,6 +187,8 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
             </select>
           </label>
         </div>
+
+        <RatingControl candidate={c} onRatingChange={onRatingChange} />
 
         {Object.keys(files).length > 0 && (
           <div className="hrms-job-actions">
@@ -94,7 +208,13 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange }) {
               <h4>{s.title}</h4>
               <table className="hrms-table"><tbody>
                 {rows.map((q) => (
-                  <tr key={q.id}><td>{q.label}{q.hidden ? ' (retired)' : ''}</td><td><strong>{showAnswer(q, answers[q.id])}</strong></td></tr>
+                  <tr key={q.id}>
+                    <td>{q.label}{q.hidden ? ' (retired)' : ''}</td>
+                    <td>
+                      <strong>{showAnswer(q, answers[q.id])}</strong>
+                      <ContactActions questionId={q.id} value={answers[q.id]} />
+                    </td>
+                  </tr>
                 ))}
               </tbody></table>
             </div>
@@ -159,9 +279,10 @@ const embedCodeFor = (jobId) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
+  const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool'
   const openCand = candidates.find((c) => c.id === openId);
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);
@@ -522,7 +643,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </div>
       </div>
 
-      {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} />}
+      {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} onRatingChange={onRatingChange} />}
 
       {/* ── New / edit vacancy ── */}
       {jobForm && (
@@ -696,17 +817,25 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </form>
       </div>
 
-      {/* ── 7-stage pipeline board ── */}
-      <div className="hrms-card">
-        <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
-        <p className="hrms-card-desc">
-          Advance (→) or move back (←) candidates through the seven hiring
-          stages. Offered/Hired legacy states are shown as Offer/Joined.
-        </p>
-        <div className="hrms-ats-scroll">
-          <AtsPipeline candidates={candidates} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
-        </div>
+      {/* ── 7-stage pipeline board / Talent Pool ── */}
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
+        <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Talent Pool</button>
       </div>
+      {pipelineView === 'pipeline' ? (
+        <div className="hrms-card">
+          <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
+          <p className="hrms-card-desc">
+            Advance (→) or move back (←) candidates through the seven hiring
+            stages. Offered/Hired legacy states are shown as Offer/Joined.
+          </p>
+          <div className="hrms-ats-scroll">
+            <AtsPipeline candidates={candidates} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+          </div>
+        </div>
+      ) : (
+        <TalentPool candidates={candidates} onOpen={(c) => setOpenId(c.id)} />
+      )}
     </div>
   );
 }
