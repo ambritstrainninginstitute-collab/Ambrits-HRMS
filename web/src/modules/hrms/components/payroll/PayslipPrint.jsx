@@ -1,6 +1,8 @@
 import React from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 
+const PAYSLIP_COMPANY = 'Ambrits Training Hub';
+
 const formatINR = (amount) =>
   `₹${(Number(amount) || 0).toLocaleString('en-IN')}`;
 
@@ -39,7 +41,7 @@ function convertINRToWords(amount) {
 
 /**
  * File 5: PayslipPrint — Official Form XIX Government Standard Salary Slip
- * Configured specifically for Ambrits IELTS & PTE Training Institute.
+ * Configured specifically for Ambrits Training Hub.
  *
  * Salary Structure:
  * - Gross Earnings = Base Salary + Performance Incentive (+ Attendance Bonus if any)
@@ -139,7 +141,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <div>
                   <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em', textTransform: 'uppercase' }}>
-                    Ambrits IELTS &amp; PTE Training Institute
+                    {PAYSLIP_COMPANY}
                   </h2>
                   <p style={{ margin: '3px 0 0 0', fontSize: 11.5, color: '#475569', fontWeight: 500 }}>
                     Official Academic &amp; Test Preparation Centre • Hyderabad, Telangana — 500029
@@ -323,7 +325,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
               }}
             >
               <div style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                AMBRITS IELTS &amp; PTE ACADEMY
+                {PAYSLIP_COMPANY.toUpperCase()}
               </div>
               <div style={{ fontSize: 11, fontWeight: 900, color: '#2563eb', margin: '2px 0' }}>
                 ★ VERIFIED PAYSLIP ★
@@ -340,7 +342,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
           </div>
 
           <div style={{ marginTop: 20, paddingTop: 10, borderTop: '1px solid #f1f5f9', fontSize: 10, color: '#94a3b8', textAlign: 'center' }}>
-            This is a computer-generated salary slip issued by Ambrits IELTS &amp; PTE Training Institute pursuant to Form XIX requirements. No alteration permitted.
+            This is a computer-generated salary slip issued by {PAYSLIP_COMPANY} pursuant to Form XIX requirements. No alteration permitted.
           </div>
 
           {/* Action Buttons (Hidden during print) */}

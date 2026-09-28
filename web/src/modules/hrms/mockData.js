@@ -478,7 +478,9 @@ export const ONBOARDING_STEPS = [
   { id: 'OB-11', label: 'Manager Assigned', category: 'HR', key: 'manager' },
   { id: 'OB-12', label: 'Orientation Completed', category: 'HR', key: 'orientation' },
   { id: 'OB-13', label: 'Teaching Demo & Training Assigned', category: 'Training', key: 'training' },
-  { id: 'OB-14', label: 'Ready to Start Batches', category: 'Final', key: 'ready' },
+  { id: 'OB-14', label: 'Code of Conduct Acknowledged', category: 'Documents', key: 'codeOfConduct' },
+  { id: 'OB-15', label: 'Background Verification', category: 'HR', key: 'bgv' },
+  { id: 'OB-16', label: 'Ready to Start Batches', category: 'Final', key: 'ready' },
 ];
 
 export const initialNewHires = [
@@ -569,6 +571,8 @@ export const LETTER_TEMPLATES = [
   { id: 'LT-EXP', name: 'Experience Letter', icon: 'fileText', fields: ['employeeId', 'joiningDate', 'lastWorkingDate', 'position'] },
   { id: 'LT-REL', name: 'Relieving Letter', icon: 'logout', fields: ['employeeId', 'joiningDate', 'lastWorkingDate', 'position'] },
   { id: 'LT-SAL', name: 'Salary Certificate', icon: 'wallet', fields: ['employeeId', 'position', 'salary', 'panNumber', 'purpose'] },
+  { id: 'LT-COC', name: 'Code of Conduct', icon: 'shield', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
+  { id: 'LT-RNR', name: 'Roles & Responsibilities', icon: 'clipboardList', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
 ];
 
 // ═══════════════════════════════════════════════════════════

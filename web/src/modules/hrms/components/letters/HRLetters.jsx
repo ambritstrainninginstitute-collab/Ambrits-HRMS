@@ -14,10 +14,10 @@ const LH_FOOTER_BG = '#f0f0f0';
 
 // LETTER_TEMPLATES ids ('LT-SAL') never matched the renderer's keys ('salary'),
 // so every letter rendered "No template selected". Map once, here.
-const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary' };
+const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary', 'LT-COC': 'coc', 'LT-RNR': 'rnr' };
 const kindOf = (id) => KIND[id] || id;
 // Human-readable letter type for downloaded filenames — "Ambrits_<Employee>_<Type>.pdf"
-const KIND_FILE_LABEL = { offer: 'Offer_Letter', appointment: 'Appointment_Letter', increment: 'Increment_Letter', experience: 'Experience_Certificate', relieving: 'Relieving_Letter', salary: 'Salary_Certificate' };
+const KIND_FILE_LABEL = { offer: 'Offer_Letter', appointment: 'Appointment_Letter', increment: 'Increment_Letter', experience: 'Experience_Certificate', relieving: 'Relieving_Letter', salary: 'Salary_Certificate', coc: 'Code_of_Conduct', rnr: 'Roles_and_Responsibilities' };
 const letterHeaderLines = (kind, data, today) => {
   switch (kind) {
     case 'offer': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Offer of Employment']];
@@ -25,6 +25,8 @@ const letterHeaderLines = (kind, data, today) => {
     case 'increment': return [['Date:', today], ['To:', data.employeeName], ['Emp ID:', data.employeeId], ['Subject:', 'Salary Revision']];
     case 'relieving': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Relieving Letter']];
     case 'experience': case 'salary': return [['Date:', today], [null, 'TO WHOMSOEVER IT MAY CONCERN']];
+    case 'coc': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Code of Conduct']];
+    case 'rnr': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Roles & Responsibilities']];
     default: return [['Date:', today]];
   }
 };
@@ -84,6 +86,23 @@ const defaultLetterBody = (kind, data) => {
         `This is to certify that ${data.employeeName || '[Employee Name]'} (PAN: ${data.panNumber || 'Not on file'}) is a bonafide employee of ${COMPANY}, working as ${data.designation || '[Designation]'} since ${fmtDate(data.joiningDate)}.`,
         `Their current annual CTC is ${formatCurrency(data.salary)}.`,
         'This certificate is issued at the specific request of the employee and does not carry any financial liability on the part of the company.',
+      ].join('\n\n');
+    case 'coc':
+      return [
+        `Dear ${data.employeeName || '[Employee Name]'},`,
+        `As an employee of ${COMPANY}, you are expected to conduct yourself with professionalism, integrity, and respect at all times. This document outlines the standard code of conduct applicable to all employees.`,
+        `1. Punctuality & Attendance: Maintain regular attendance and adhere to your scheduled working hours.\n2. Professional Behaviour: Treat colleagues, students, and visitors with courtesy and respect.\n3. Confidentiality: Do not disclose proprietary or confidential information of the company.\n4. Use of Resources: Company resources (equipment, internet, facilities) are for official use only.\n5. Dress Code: Follow the prescribed dress code as per company policy.\n6. Workplace Safety: Comply with all safety regulations and report any hazards.\n7. Anti-Harassment: Any form of harassment, discrimination, or bullying is strictly prohibited.\n8. Conflict of Interest: Avoid situations that may create a conflict between personal interests and company interests.\n9. Compliance: Adhere to all applicable laws, regulations, and company policies.`,
+        `Violation of any of the above may result in disciplinary action, up to and including termination of employment.`,
+        `I, ${data.employeeName || '[Employee Name]'}, acknowledge that I have read, understood, and agree to abide by the above code of conduct.`,
+      ].join('\n\n');
+    case 'rnr':
+      return [
+        `Dear ${data.employeeName || '[Employee Name]'},`,
+        `This document outlines your roles, responsibilities, and duties as ${data.designation || '[Designation]'} in the ${data.department || '[Department]'} department at ${COMPANY}.`,
+        `Role: ${data.designation || '[Designation]'}`,
+        `Key Responsibilities:\n- [Responsibility 1]\n- [Responsibility 2]\n- [Responsibility 3]\n- [Responsibility 4]\n- [Responsibility 5]`,
+        `Duties:\n- [Duty 1]\n- [Duty 2]\n- [Duty 3]`,
+        `You are expected to perform the above duties diligently and contribute to the overall goals of the organization. Your reporting manager will review your performance periodically.`,
       ].join('\n\n');
     default:
       return '';
@@ -178,10 +197,9 @@ export default function HRLetters({ employees = [] }) {
           location: emp.location || emp.workLocation || 'Main Campus',
           probationPeriod: '3',
           employmentType: emp.type || 'Full Time',
-          // HR decides the raise; a pre-filled 10% ends up printed unread.
-          incrementPercentage: '',
-          newSalary: '',
-          effectiveDate: new Date().toISOString().split('T')[0],
+          incrementPercentage: emp.appraisalPercentage || '',
+          newSalary: emp.revisedBaseSalary ? (Number(emp.revisedBaseSalary) || 0) * 12 : '',
+          effectiveDate: emp.appraisalDate || new Date().toISOString().split('T')[0],
           lastWorkingDay: new Date().toISOString().split('T')[0],
         };
         initialData.letterBody = defaultLetterBody(kindOf(selectedTemplate?.id), initialData);
@@ -295,6 +313,7 @@ export default function HRLetters({ employees = [] }) {
     });
 
     y += 14;
+    const sigY = y; // anchor for stamp positioning
     pdf.text(`For ${COMPANY},`, left, y);
     y += 22;
     pdf.setFont('times', 'bold');
@@ -305,6 +324,30 @@ export default function HRLetters({ employees = [] }) {
     pdf.setFontSize(10);
     pdf.setTextColor(85, 85, 85);
     pdf.text('Human Resources', left, y);
+
+    // Company stamp — process on a canvas to strip the white background,
+    // then embed as a transparent PNG so the blue ink sits naturally on the letterhead.
+    try {
+      const stampEl = new Image();
+      stampEl.src = '/ambrits_stamp.png';
+      await new Promise((res) => { stampEl.onload = res; stampEl.onerror = res; });
+      if (stampEl.naturalWidth > 0) {
+        const sz = 300;
+        const cv = document.createElement('canvas');
+        cv.width = sz; cv.height = sz;
+        const ctx = cv.getContext('2d');
+        ctx.drawImage(stampEl, 0, 0, sz, sz);
+        const id = ctx.getImageData(0, 0, sz, sz);
+        const d = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          // Make near-white pixels transparent so the ink blends on the letterhead
+          if (d[i] > 210 && d[i + 1] > 210 && d[i + 2] > 210) d[i + 3] = 0;
+        }
+        ctx.putImageData(id, 0, 0);
+        // 35×35 mm stamp, right-aligned in the signature row
+        pdf.addImage(cv.toDataURL('image/png'), 'PNG', 155, sigY - 12, 35, 35);
+      }
+    } catch (_) { /* stamp optional — never break the PDF */ }
 
     const empName = (letter.employeeName || 'Employee').replace(/[^a-z0-9]+/gi, '_');
     const fileName = `Ambrits_${empName}_${KIND_FILE_LABEL[kind] || 'Letter'}.pdf`;
@@ -429,6 +472,26 @@ export default function HRLetters({ employees = [] }) {
           </div>
         );
         break;
+      case 'coc':
+        content = (
+          <div className="letter-body">
+            <p><strong>Date:</strong> {today}</p>
+            <p><strong>To:</strong> {data.employeeName}</p>
+            <p><strong>Subject: Code of Conduct</strong></p>
+            {paragraphs}
+          </div>
+        );
+        break;
+      case 'rnr':
+        content = (
+          <div className="letter-body">
+            <p><strong>Date:</strong> {today}</p>
+            <p><strong>To:</strong> {data.employeeName}</p>
+            <p><strong>Subject: Roles &amp; Responsibilities</strong></p>
+            {paragraphs}
+          </div>
+        );
+        break;
       default:
         content = <p>No template selected.</p>;
     }
@@ -442,16 +505,12 @@ export default function HRLetters({ employees = [] }) {
         <div style={{ position: 'relative', zIndex: 1, padding: '24% 7% 16% 8%', fontFamily: 'Georgia, "Times New Roman", Times, serif', fontSize: 14, lineHeight: 1.85, color: '#1a1a1a' }}>
           {content}
 
-          <div style={{ marginTop: 64, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-            <div>
-              <p style={{ margin: 0 }}>For {COMPANY},</p>
-              <div style={{ height: 52 }} />
-              <p style={{ margin: 0, fontWeight: 700, color: LH_NAVY }}>Authorized Signatory</p>
-              <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#555' }}>Human Resources</p>
-            </div>
-            <div style={{ width: 110, height: 110, border: '1.5px dashed #aaa', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999', fontSize: 11, textAlign: 'center' }}>
-              Company<br />Seal
-            </div>
+          <div style={{ marginTop: 32, position: 'relative' }}>
+            <p style={{ margin: 0 }}>For {COMPANY},</p>
+            <div style={{ height: 48 }} />
+            <p style={{ margin: 0, fontWeight: 700, color: LH_NAVY }}>Authorized Signatory</p>
+            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#555' }}>Human Resources</p>
+            <img src="/ambrits_stamp.png" alt="Company Seal" style={{ position: 'absolute', right: 0, top: -10, width: 100, height: 100, mixBlendMode: 'multiply', opacity: 0.92, objectFit: 'contain' }} />
           </div>
         </div>
       </div>
@@ -583,6 +642,11 @@ export default function HRLetters({ employees = [] }) {
                     {is('appointment') && field('Probation Period (Months)', 'probationPeriod', 'number')}
                     {is('appointment') && field('Location', 'location')}
                     {is('experience', 'relieving') && field('Last Working Day', 'lastWorkingDay', 'date')}
+                    {is('increment') && !formData.incrementPercentage && selectedEmployeeId && (
+                      <div style={{ padding: '8px 12px', background: '#fef3c7', border: '1px solid #f59e0b', borderRadius: 6, fontSize: 11, color: '#92400e', marginBottom: 8 }}>
+                        ⚠ No appraisal on record for this employee — fill increment details manually.
+                      </div>
+                    )}
                     {is('increment') && field('Increment %', 'incrementPercentage', 'number')}
                     {is('increment') && field('New Annual Salary (₹)', 'newSalary', 'number', Number)}
                     {is('increment') && field('Effective Date', 'effectiveDate', 'date')}

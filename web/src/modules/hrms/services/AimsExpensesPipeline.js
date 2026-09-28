@@ -85,7 +85,7 @@ export function reconcilePayrollVsAimsExpenses(payrollRecords = [], aimsExpenses
       aimsBudgetedAmount: aimsAmount,
       aimsVariance: variance,
       aimsSyncStatus: matchedAims ? matchedAims.status : 'Not_In_AIMS',
-      isReconciled: matchedAims ? Math.abs(variance) === 0 : false,
+      isReconciled: matchedAims ? Math.abs(variance) < 1 : false,
     };
   });
 }

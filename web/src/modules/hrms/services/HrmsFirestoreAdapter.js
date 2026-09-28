@@ -1693,8 +1693,31 @@ async function updateOnboardingHire(id, patch) {
   const docRef = doc(fs, C.onboarding, id);
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_ONBOARDING_HIRE', null, C.onboarding, id, patch);
-  if (patch.status === 'Completed' && patch.employeeId) {
-    await notify(patch.employeeId, { type: 'onboarding', title: 'Onboarding complete', body: 'Your onboarding checklist is complete. Welcome aboard!', link: '/hrms/portal/ess' });
+  if (patch.status === 'Completed') {
+    if (patch.employeeId) {
+      await notify(patch.employeeId, { type: 'onboarding', title: 'Onboarding complete', body: 'Your onboarding checklist is complete. Welcome aboard!', link: '/hrms/portal/ess' });
+    }
+    // Auto-create employee from onboarding data
+    const hireSnap = await getDoc(docRef);
+    const hire = hireSnap.exists() ? hireSnap.data() : patch;
+    const empName = hire.employeeName || hire.name || patch.employeeName || '';
+    if (empName) {
+      try {
+        await addEmployee({
+          name: empName,
+          email: hire.email || '',
+          phone: hire.phone || '',
+          department: hire.department || '',
+          designation: hire.designation || hire.role || '',
+          joiningDate: hire.joiningDate || new Date().toISOString().split('T')[0],
+          status: 'Active',
+          employmentType: hire.employmentType || 'Full-Time',
+          onboardingId: id,
+        });
+      } catch (empErr) {
+        console.warn('[HrmsFirestoreAdapter] auto-create employee from onboarding:', empErr?.message || empErr);
+      }
+    }
   }
   return { success: true, id, patch };
 }
@@ -1743,8 +1766,12 @@ async function updateOffboardingCase(id, patch) {
   const docRef = doc(fs, C.offboarding, id);
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_OFFBOARDING_CASE', null, C.offboarding, id, patch);
-  if (patch.status === 'Completed' && patch.employeeId) {
-    await notify(patch.employeeId, { type: 'offboarding', title: 'Exit process completed', body: 'Your offboarding checklist is complete. Best wishes for your next journey!', link: '/hrms/portal/ess' });
+  if (patch.status === 'Completed') {
+    const empId = patch.employeeId || patch.empDocId;
+    if (empId) {
+      await notify(empId, { type: 'offboarding', title: 'Exit process completed', body: 'Your offboarding checklist is complete. Best wishes for your next journey!', link: '/hrms/portal/ess' });
+      try { await updateEmployee(empId, { status: 'Relieved' }); } catch (e) { console.warn('[HrmsFirestoreAdapter] auto-relieve:', e?.message); }
+    }
   }
   return { success: true, id, patch };
 }
@@ -2166,6 +2193,52 @@ async function updateAnnouncement(id, patch) {
   await updateDoc(doc(fs, 'hrms_announcements', id), patch);
 }
 
+// ── Probation & Appraisal Due Notifications (daily, deduplicated) ────────
+async function checkDueNotifications(employees) {
+  const today = new Date();
+  const todayKey = today.toISOString().slice(0, 10);
+  const dedupKey = `hrms_due_notif_${todayKey}`;
+  if (typeof window !== 'undefined' && window[dedupKey]) return;
+  if (typeof window !== 'undefined') window[dedupKey] = true;
+
+  const settings = await getSettings();
+  const probationDays = settings?.probationDays ?? 90;
+  const appraisalMonths = settings?.appraisalIntervalMonths ?? 12;
+
+  for (const emp of (employees || [])) {
+    if (emp.status !== 'Active') continue;
+    // Probation check
+    if (emp.joiningDate) {
+      const join = new Date(emp.joiningDate);
+      const probEnd = new Date(join);
+      probEnd.setDate(probEnd.getDate() + probationDays);
+      const daysUntil = Math.ceil((probEnd - today) / 86400000);
+      if (daysUntil >= 0 && daysUntil <= 7) {
+        await notify(HR_INBOX, {
+          type: 'probation',
+          title: `${emp.name}'s probation ends ${daysUntil === 0 ? 'today' : `in ${daysUntil} day(s)`}`,
+          body: `Probation completion: ${emp.name} (${emp.designation || ''}). Convert to permanent?`,
+          link: '/hrms/employees',
+        });
+      }
+    }
+    // Appraisal check
+    const lastAppraisal = emp.lastAppraisalDate || emp.joiningDate;
+    if (lastAppraisal) {
+      const lastDate = new Date(lastAppraisal);
+      const monthsSince = (today.getFullYear() - lastDate.getFullYear()) * 12 + (today.getMonth() - lastDate.getMonth());
+      if (monthsSince >= appraisalMonths) {
+        await notify(HR_INBOX, {
+          type: 'appraisal',
+          title: `${emp.name}'s appraisal is due`,
+          body: `Last appraisal: ${monthsSince} months ago on ${lastDate.toLocaleDateString('en-IN')}`,
+          link: '/hrms/performance',
+        });
+      }
+    }
+  }
+}
+
 // ── Identical interface to HrmsMockAdapter.db ──────────────────────────────
 export const db = {
   getEmployees,
@@ -2243,5 +2316,6 @@ export const db = {
   subscribeToAnnouncements,
   addAnnouncement,
   updateAnnouncement,
+  checkDueNotifications,
 };
 

@@ -222,6 +222,7 @@ export default function AttendanceManagement({
 
   // ── Date Range Controls (same as Report Section) ──
   const [dateRangeType, setDateRangeType] = useState('today'); // 'today' | 'this_week' | 'this_month' | 'salary_cycle' | 'custom'
+  const [cycleMonthOffset, setCycleMonthOffset] = useState(0);
   const [startDate, setStartDate] = useState(() => (registerDate ? parseISO(registerDate) : startOfDay(new Date())));
   const [endDate, setEndDate] = useState(() => (registerDate ? parseISO(registerDate) : endOfDay(new Date())));
 
@@ -249,6 +250,7 @@ export default function AttendanceManagement({
       setStartDate(startOfMonth(now));
       setEndDate(endOfDay(now));
     } else if (type === 'salary_cycle') {
+      setCycleMonthOffset(0);
       const cycle = getSalaryCycle(10, now);
       setStartDate(cycle.start);
       setEndDate(cycle.end);
@@ -478,10 +480,12 @@ export default function AttendanceManagement({
             const isLate = statusNorm === 'late' && isLateBeyondGrace(emp, rec, dk, dayObj);
             const isPresent = statusNorm === 'present' || (statusNorm === 'late' && !isLate);
             const isLeave = statusNorm === 'leave' || statusNorm === 'approved leave';
+            const isHalfDayLate = isLate && Boolean(emp.lateCutsHalfDay);
 
             if (isLate) st.totalLate++;
             else if (isPresent) st.totalPresent++;
             else if (isLeave) st.totalLeave++;
+            if (isHalfDayLate) st.totalHalfDayLate = (st.totalHalfDayLate || 0) + 1;
 
             const recItem = {
               dateKey: dk,
@@ -489,7 +493,7 @@ export default function AttendanceManagement({
               ...rec,
               workMins,
               breakMins,
-              status: isLate ? 'Late' : isPresent ? 'Present' : isLeave ? 'On Leave' : rec.status || 'Present',
+              status: isHalfDayLate ? 'Half Day (Late)' : isLate ? 'Late' : isPresent ? 'Present' : isLeave ? 'On Leave' : rec.status || 'Present',
             };
             st.records.push(recItem);
             st.dateMap[dk] = recItem;
@@ -1868,48 +1872,71 @@ export default function AttendanceManagement({
             </div>
 
             {/* Dynamic Employee 30-Day Salary Cycle Quick Selector */}
-            {dateRangeType === 'salary_cycle' && (
-              <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #E2E8F0', display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-                <span style={{ fontSize: '11px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-                  👥 30-Day Cycles:
-                </span>
-                {allEmployees.map((emp) => {
-                  const sDay = Number(emp.salaryDay || emp.workSchedule?.salaryDay || 10);
-                  const cyc = getSalaryCycle(sDay, new Date());
-                  const isSelected = format(startDate, 'yyyy-MM-dd') === format(cyc.start, 'yyyy-MM-dd') && format(endDate, 'yyyy-MM-dd') === format(cyc.end, 'yyyy-MM-dd');
-                  return (
-                    <button
-                      key={emp.id}
-                      type="button"
-                      onClick={() => {
-                        setStartDate(cyc.start);
-                        setEndDate(cyc.end);
-                      }}
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '16px',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        border: isSelected ? '1.5px solid #004AAD' : '1px solid #CBD5E1',
-                        background: isSelected ? '#EFF6FF' : '#FFF',
-                        color: isSelected ? '#004AAD' : '#334155',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      <span>👤 {emp.name}</span>
-                      <span style={{ fontSize: '9px', background: isSelected ? '#004AAD' : '#F1F5F9', color: isSelected ? '#FFF' : '#64748B', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
-                        Day {sDay} ({format(cyc.start, 'dd MMM')} – {format(cyc.end, 'dd MMM')})
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            {dateRangeType === 'salary_cycle' && (() => {
+              const cycleRef = new Date();
+              cycleRef.setMonth(cycleRef.getMonth() + cycleMonthOffset);
+              const navCycle = (dir) => {
+                const next = cycleMonthOffset + dir;
+                setCycleMonthOffset(next);
+                const ref = new Date();
+                ref.setMonth(ref.getMonth() + next);
+                const cyc = getSalaryCycle(10, ref);
+                setStartDate(cyc.start);
+                setEndDate(cyc.end);
+              };
+              return (
+                <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #E2E8F0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                    <button type="button" onClick={() => navCycle(-1)} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', fontSize: '13px', fontWeight: 700 }}>←</button>
+                    <span style={{ fontSize: '12px', fontWeight: 700, color: '#0369A1' }}>
+                      {format(cycleRef, 'MMMM yyyy')} cycle
+                    </span>
+                    <button type="button" onClick={() => navCycle(1)} disabled={cycleMonthOffset >= 0} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', background: cycleMonthOffset >= 0 ? '#F1F5F9' : '#FFF', cursor: cycleMonthOffset >= 0 ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 700, opacity: cycleMonthOffset >= 0 ? 0.4 : 1 }}>→</button>
+                    {cycleMonthOffset !== 0 && <button type="button" onClick={() => navCycle(-cycleMonthOffset)} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', fontSize: '10px', fontWeight: 600, color: '#64748B' }}>Today</button>}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                      👥 30-Day Cycles:
+                    </span>
+                    {allEmployees.map((emp) => {
+                      const sDay = Number(emp.salaryDay || emp.workSchedule?.salaryDay || 10);
+                      const cyc = getSalaryCycle(sDay, cycleRef);
+                      const isSelected = format(startDate, 'yyyy-MM-dd') === format(cyc.start, 'yyyy-MM-dd') && format(endDate, 'yyyy-MM-dd') === format(cyc.end, 'yyyy-MM-dd');
+                      return (
+                        <button
+                          key={emp.id}
+                          type="button"
+                          onClick={() => {
+                            setStartDate(cyc.start);
+                            setEndDate(cyc.end);
+                          }}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: '16px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            border: isSelected ? '1.5px solid #004AAD' : '1px solid #CBD5E1',
+                            background: isSelected ? '#EFF6FF' : '#FFF',
+                            color: isSelected ? '#004AAD' : '#334155',
+                            cursor: 'pointer',
+                            whiteSpace: 'nowrap',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <span>👤 {emp.name}</span>
+                          <span style={{ fontSize: '9px', background: isSelected ? '#004AAD' : '#F1F5F9', color: isSelected ? '#FFF' : '#64748B', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
+                            Day {sDay} ({format(cyc.start, 'dd MMM')} – {format(cyc.end, 'dd MMM')})
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* ── Search, Department and Status Filter Bar ── */}

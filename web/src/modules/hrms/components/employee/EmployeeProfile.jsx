@@ -75,6 +75,7 @@ export default function EmployeeProfile({
     employmentType: d.employmentType || 'Full-Time',
     workLocation: d.workLocation || 'Main Campus — Hyderabad',
     allowWFH: Boolean(d.allowWFH),
+    lateCutsHalfDay: Boolean(d.lateCutsHalfDay),
     baseSalary: d.baseSalary ?? d.salary?.baseSalary ?? 0,
     salaryStructure: d.salary?.structure || d.salary?.type || 'Monthly Fixed Base',
     cycleCutoffDay: Number(d.salaryDay || d.workSchedule?.salaryDay || d.salary?.cycleCutoffDay || d.cycleCutoffDay || 10),
@@ -107,6 +108,7 @@ export default function EmployeeProfile({
         employmentType: employee.employmentType || 'Full-Time',
         workLocation: employee.workLocation || 'Main Campus — Hyderabad',
         allowWFH: Boolean(employee.allowWFH),
+        lateCutsHalfDay: Boolean(employee.lateCutsHalfDay),
         baseSalary: employee.baseSalary ?? employee.salary?.baseSalary ?? 0,
         salaryStructure: employee.salary?.structure || employee.salary?.type || 'Monthly Fixed Base',
         cycleCutoffDay: Number(employee.salaryDay || employee.workSchedule?.salaryDay || employee.salary?.cycleCutoffDay || employee.cycleCutoffDay || 10),
@@ -178,6 +180,7 @@ export default function EmployeeProfile({
       employmentType: formData.employmentType,
       workLocation: formData.workLocation,
       allowWFH: Boolean(formData.allowWFH),
+      lateCutsHalfDay: Boolean(formData.lateCutsHalfDay),
       baseSalary: Number(formData.baseSalary) || 0,
       salaryDay: Math.max(1, Math.min(28, Number(formData.cycleCutoffDay) || 10)),
       cycleCutoffDay: Math.max(1, Math.min(28, Number(formData.cycleCutoffDay) || 10)),
@@ -419,6 +422,14 @@ export default function EmployeeProfile({
                     error={formErrors.allowWFH}
                     onChange={(v) => handleChange('allowWFH', v === 'true')}
                   />
+                  <EditableField
+                    icon="clock"
+                    label="Late Deducts Half-Day"
+                    value={formData.lateCutsHalfDay ? 'On' : 'Off'}
+                    options={[{ label: 'On', value: 'true' }, { label: 'Off', value: 'false' }]}
+                    error={formErrors.lateCutsHalfDay}
+                    onChange={(v) => handleChange('lateCutsHalfDay', v === 'true')}
+                  />
                 </>
               ) : (
                 <>
@@ -430,6 +441,7 @@ export default function EmployeeProfile({
                   <Field icon="fileText" label="Employment Type" value={d.employmentType} />
                   <Field icon="mapPin" label="Work Location" value={d.workLocation} />
                   <Field icon="shieldCheck" label="WFH Permission" value={d.allowWFH ? 'Granted' : 'Revoked'} />
+                  <Field icon="clock" label="Late Deducts Half-Day" value={d.lateCutsHalfDay ? 'On' : 'Off'} />
                 </>
               )}
             </div>

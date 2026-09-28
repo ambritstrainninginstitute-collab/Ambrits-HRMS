@@ -73,7 +73,10 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // Exclude large assets (letterhead, stamp) from SW precache — they are
+        // fetched on demand and don't need to be cached for offline use.
+        globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
+        globIgnores: ['ambrits_letterhead.png', 'ambrits_stamp.png'],
         // Pull Firebase messaging code into the single active SW so background
         // notifications work even when the app is killed / closed.
         importScripts: ['/firebase-messaging-sw.js'],

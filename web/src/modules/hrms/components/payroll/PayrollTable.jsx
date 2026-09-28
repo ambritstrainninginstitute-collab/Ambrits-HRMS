@@ -35,7 +35,7 @@ const defaultNetPay = (row) => {
     (Number(row.customPt != null ? row.customPt : (c.pt || 0)) || 0) +
     loanEmi +
     advance;
-  return Math.max(0, earnings - deductions);
+  return Math.round(Math.max(0, earnings - deductions));
 };
 
 const getAppraisalIncrement = (row) => {

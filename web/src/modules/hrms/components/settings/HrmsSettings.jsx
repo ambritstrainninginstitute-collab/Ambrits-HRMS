@@ -160,6 +160,7 @@ export default function HrmsSettings({ employees = [] }) {
 
     // Lifecycle
     probationDays: config?.lifecycleRules?.probationDays ?? 90,
+    appraisalIntervalMonths: config?.lifecycleRules?.appraisalIntervalMonths ?? 12,
     noticePeriodDays: config?.exitPolicy?.noticePeriodDays ?? 60,
     bgvRequired: config?.lifecycleRules?.bgvRequired ?? true,
     docChecklist: config?.lifecycleRules?.docChecklist ?? 'ID, Address, Pan, Bank',
@@ -270,8 +271,9 @@ export default function HrmsSettings({ employees = [] }) {
           leaveApprovalChain: form.leaveApprovalChain
         },
         exitPolicy: { noticePeriodDays: form.noticePeriodDays },
-        lifecycleRules: { 
+        lifecycleRules: {
           probationDays: form.probationDays,
+          appraisalIntervalMonths: Number(form.appraisalIntervalMonths) || 12,
           bgvRequired: form.bgvRequired,
           docChecklist: form.docChecklist,
           confirmationAutoTrigger: form.confirmationAutoTrigger
@@ -334,7 +336,7 @@ export default function HrmsSettings({ employees = [] }) {
       leaveApprovalChain: 'Manager -> HR', salaryCycleDay: 1, minimumSalaryINR: 32000,
       pfContributionPercent: 12, esiThresholdINR: 21000, professionalTaxSlab: 'Standard',
       tdsRules: 'Old Regime', bonusPolicy: 'Performance Based', overtimeMultiplier: 1.5,
-      probationDays: 90, noticePeriodDays: 60, bgvRequired: true,
+      probationDays: 90, noticePeriodDays: 60, appraisalIntervalMonths: 12, bgvRequired: true,
       docChecklist: 'ID, Address, Pan, Bank', confirmationAutoTrigger: true,
       assetPenaltyCapPercent: 50, assetDepreciationRate: 10, annualAuditReminder: true,
       insuranceCoverage: true, notifyLateArrivals: true, notifyAbsent: true,
@@ -438,12 +440,13 @@ export default function HrmsSettings({ employees = [] }) {
         icon="lifecycle"
         isExpanded={expandedSection === 'lifecycle'}
         onToggle={() => setExpandedSection(expandedSection === 'lifecycle' ? '' : 'lifecycle')}
-        hasChanges={hasUnsavedChanges(['probationDays', 'noticePeriodDays', 'bgvRequired', 'docChecklist', 'confirmationAutoTrigger'])}
+        hasChanges={hasUnsavedChanges(['probationDays', 'appraisalIntervalMonths', 'noticePeriodDays', 'bgvRequired', 'docChecklist', 'confirmationAutoTrigger'])}
         onSave={handleGlobalSave}
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
           <Field label="Probation Period (Days)" value={form.probationDays} min={0} max={365} onChange={v => set('probationDays', v)} />
           <Field label="Notice Period (Days)" value={form.noticePeriodDays} min={0} max={180} onChange={v => set('noticePeriodDays', v)} />
+          <Field label="Appraisal Interval (Months)" value={form.appraisalIntervalMonths} min={1} max={24} onChange={v => set('appraisalIntervalMonths', v)} />
           <Field label="Document Checklist" type="text" hint="Comma separated requirements" value={form.docChecklist} onChange={v => set('docChecklist', v)} />
         </div>
         <div style={{ marginTop: '16px' }}>

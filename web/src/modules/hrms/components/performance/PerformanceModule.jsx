@@ -48,7 +48,7 @@ function KpiBar({ label, value, target, unit = '%', color = '#2563eb', note }) {
 }
 
 export default function PerformanceModule({ employees = [], currentEmployee = null, userRole = 'admin', attendanceRegister = [] }) {
-  const [activeTab, setActiveTab] = useState('goals'); // 'goals' | 'kpis' | 'appraisals'
+  const [activeTab, setActiveTab] = useState('goals'); // 'goals' | 'kpis' | 'appraisals' | 'attendance'
   const [goals, setGoals] = useState([]);
   const [appraisals, setAppraisals] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -517,13 +517,16 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, flexWrap: 'wrap', gap: 12 }}>
         <div style={{ display: 'flex', gap: 6 }}>
           <button type="button" className={`hrms-filter-btn ${activeTab === 'goals' ? 'active' : ''}`} onClick={() => setActiveTab('goals')}>
-            Goals &amp; OKRs ({visibleGoals.length})
+            Roles &amp; Responsibilities ({visibleGoals.length})
           </button>
           <button type="button" className={`hrms-filter-btn ${activeTab === 'kpis' ? 'active' : ''}`} onClick={() => setActiveTab('kpis')}>
             Departmental KPIs
           </button>
           <button type="button" className={`hrms-filter-btn ${activeTab === 'appraisals' ? 'active' : ''}`} onClick={() => setActiveTab('appraisals')}>
             Appraisal Cycles ({visibleAppraisals.length})
+          </button>
+          <button type="button" className={`hrms-filter-btn ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => setActiveTab('attendance')}>
+            Attendance
           </button>
         </div>
 
@@ -536,7 +539,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               onClick={() => setShowGoalModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
             >
-              <HrmsIcon name="plus" size={14} /> Establish New Goal
+              <HrmsIcon name="plus" size={14} /> Add Role / Responsibility
             </button>
           )}
           {activeTab === 'appraisals' && userRole !== 'employee' && (
@@ -557,10 +560,10 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         <DataTable
           data={visibleGoals}
           columns={goalColumns}
-          searchPlaceholder="Search performance goals or staff..."
+          searchPlaceholder="Search roles, responsibilities, or staff..."
           pageSize={8}
           isLoading={loading}
-          emptyMessage="No active performance goals found."
+          emptyMessage="No roles or responsibilities defined yet."
         />
       )}
 
@@ -645,6 +648,34 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
           isLoading={loading}
           emptyMessage="No appraisal reviews conducted yet."
         />
+      )}
+
+      {/* Attendance Performance Summary */}
+      {activeTab === 'attendance' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+          {employees.filter(e => e.status === 'Active').map((emp) => {
+            const empRecs = attendanceRegister.filter(r => (r.employeeId || r.uid) === (emp.employeeId || emp.id));
+            const total = empRecs.length;
+            const present = empRecs.filter(r => r.status?.toLowerCase() === 'present').length;
+            const late = empRecs.filter(r => r.status?.toLowerCase() === 'late').length;
+            const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+            return (
+              <div key={emp.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a', marginBottom: 8 }}>{emp.name}</div>
+                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>{emp.designation || emp.role || '—'} · {emp.department || '—'}</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8, fontSize: 11, textAlign: 'center' }}>
+                  <div><div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>{total}</div>Days</div>
+                  <div><div style={{ fontWeight: 800, fontSize: 18, color: '#16a34a' }}>{present}</div>Present</div>
+                  <div><div style={{ fontWeight: 800, fontSize: 18, color: '#ea580c' }}>{late}</div>Late</div>
+                  <div><div style={{ fontWeight: 800, fontSize: 18, color: pct >= 90 ? '#16a34a' : pct >= 75 ? '#ea580c' : '#dc2626' }}>{pct}%</div>Punctuality</div>
+                </div>
+              </div>
+            );
+          })}
+          {employees.filter(e => e.status === 'Active').length === 0 && (
+            <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8', fontSize: 13 }}>No active employees found.</div>
+          )}
+        </div>
       )}
 
       {/* Establish Goal Modal */}

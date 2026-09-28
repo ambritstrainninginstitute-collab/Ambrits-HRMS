@@ -167,7 +167,11 @@ export default function HrmsPortal() {
   const { employees: contextEmployees, loading: contextEmployeesLoading } = useEmployees();
   const [employees, setEmployees] = useState([]);
   useEffect(() => {
-    if (contextEmployees.length > 0) setEmployees(applyEmployeeOverrides(contextEmployees));
+    if (contextEmployees.length > 0) {
+      const overridden = applyEmployeeOverrides(contextEmployees);
+      setEmployees(overridden);
+      db.checkDueNotifications?.(overridden);
+    }
   }, [contextEmployees]);
   const [payroll, setPayroll] = useState([]);
   const [candidates, setCandidates] = useState([]);

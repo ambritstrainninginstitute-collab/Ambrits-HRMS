@@ -34,10 +34,10 @@ export default function AssetManagement({ employees = [] }) {
   const [transferData, setTransferData] = useState({ newCustodian: '', transferNote: '' });
 
   const categories = [
-    'Hardware', 'Furniture', 'Pedagogy Tools', 'Lab Equipment',
+    'IT Equipment', 'Hardware', 'Furniture', 'Pedagogy Tools', 'Lab Equipment',
     'Stationery', 'Software Licenses', 'Vehicles'
   ];
-  const conditions = ['Good', 'Under Maintenance', 'Damaged', 'Lost'];
+  const conditions = ['New', 'Good', 'Fair', 'Needs Repair', 'Under Maintenance', 'Damaged', 'Decommissioned', 'Lost'];
 
   useEffect(() => {
     const assetsRef = collection(firestore, 'hrms_assets');
