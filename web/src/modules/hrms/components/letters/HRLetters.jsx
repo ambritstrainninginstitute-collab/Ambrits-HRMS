@@ -312,6 +312,12 @@ export default function HRLetters({ employees = [] }) {
       y += 4;
     });
 
+    // The body loop above page-breaks at y > 250, but the signature block +
+    // stamp that follows needs its own ~42mm of room. A long letter can end
+    // its body right at that 250mm limit, which then pushed the signature
+    // block and stamp straight into the letterhead's printed footer band —
+    // reproduce with a long letter body; short letters never hit this.
+    if (y + 14 + 28 > 249) { pdf.addPage(); addLetterhead(); y = 72; }
     y += 14;
     const sigY = y; // anchor for stamp positioning
     pdf.text(`For ${COMPANY},`, left, y);
