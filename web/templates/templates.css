@@ -1,0 +1,87 @@
+/*
+ * UI Design System — Tailwind v4 entry for /templates only.
+ *
+ * Scoped to `.ds-root` so nothing here can leak into the existing app's
+ * pages: every template mounts inside <div class="ds-root">. The existing
+ * screens never import this file, so production CSS is untouched.
+ *
+ * Design tokens use the EXACT values from the design-system spec:
+ *   Primary          #0A4CA3
+ *   Gradient         #0A4CA3 → #083A7D
+ *   Active indicator #7ED957
+ *   Background       #F5F7FA
+ *   Card             #FFFFFF
+ *   Text             #1F2937
+ *   Muted            #6B7280
+ *   Border           #E5E7EB
+ */
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+
+@theme {
+  /* Brand */
+  --color-primary: #0a4ca3;
+  --color-primary-dark: #083a7d;
+  --color-accent: #7ed957;
+
+  /* Surfaces */
+  --color-surface: #f5f7fa;
+  --color-card: #ffffff;
+
+  /* Type */
+  --color-ink: #1f2937;
+  --color-muted: #6b7280;
+
+  /* Lines */
+  --color-line: #e5e7eb;
+
+  /* Font */
+  --font-sans: 'Poppins', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Motion */
+  --ease-sidebar: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Scope base resets to templates only. MUST live in @layer base — unlayered
+   rules would beat Tailwind utilities like `border-transparent` and paint
+   unwanted borders on nav items. */
+@layer base {
+  .ds-root {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-surface);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  .ds-root *,
+  .ds-root ::before,
+  .ds-root ::after {
+    border-color: var(--color-line);
+  }
+
+  .ds-root :focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+/* Signature brand gradient — used by the sidebar, mobile bottom sheet and
+   primary buttons. Defined once so the ramp stays identical everywhere. */
+.ds-gradient {
+  background-image: linear-gradient(180deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+}
+
+/* Sidebar nav scrolls (20 items exceed short viewports) but never shows an
+   ugly scrollbar over the gradient — scroll behavior is preserved. */
+.ds-sidebar-scroll {
+  scrollbar-width: none;          /* Firefox */
+  -ms-overflow-style: none;       /* legacy Edge */
+}
+.ds-sidebar-scroll::-webkit-scrollbar {
+  display: none;                  /* Chromium / WebKit */
+}

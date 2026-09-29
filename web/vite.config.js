@@ -1,6 +1,9 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+// Tailwind v4 Vite plugin — powers ONLY the /templates UI system for now.
+// The existing app's CSS never imports tailwindcss, so production pages are untouched.
+import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -26,6 +29,7 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [
     react(),
+    tailwindcss(),
     // Emulator mode only: the page's CSP allows connect-src to Google domains
     // and 'self', but the emulator is a different origin (localhost:8080 vs the
     // dev server's port), so every Firestore request was blocked by the browser
@@ -34,12 +38,34 @@ export default defineConfig(({ mode }) => {
     mode === 'emulator' && {
       name: 'csp-allow-local-emulator',
       transformIndexHtml(html) {
-        return html.replace(
+        // Anyone who previously opened the app against the production-mode dev
+        // server has a Workbox service worker cached for this origin. That SW
+        // keeps serving the old HTML (with the old CSP) and intercepts fetches,
+        // which surfaces as auth/network-request-failed on login. Emulator mode
+        // registers no SW, so unregister leftovers and clear caches once.
+        const swPurge = `<script>
+  (function () {
+    if (!('serviceWorker' in navigator) || sessionStorage.getItem('__emulatorSwPurged')) return;
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+      return Promise.all(regs.map(function (r) { return r.unregister(); })).then(function (results) {
+        return caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); })).then(function () { return results; });
+        });
+      });
+    }).then(function (results) {
+      sessionStorage.setItem('__emulatorSwPurged', '1');
+      if (results.some(Boolean)) location.reload();
+    }).catch(function () {});
+  })();
+</script>`;
+        return html
+          .replace(
           /(connect-src[^;]*)/,
           '$1 http://localhost:8080 http://127.0.0.1:8080 http://localhost:9099 http://127.0.0.1:9099 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:9000 http://127.0.0.1:9000 ws://localhost:9000 ws://127.0.0.1:9000 http://localhost:9199 http://127.0.0.1:9199'
         // Form logos/banners are <img> from the Storage emulator; production
         // img-src already allows firebasestorage.googleapis.com.
-        ).replace(/(img-src[^;]*)/, '$1 http://localhost:9199 http://127.0.0.1:9199');
+        ).replace(/(img-src[^;]*)/, '$1 http://localhost:9199 http://127.0.0.1:9199')
+          .replace('</head>', swPurge + '</head>');
       },
     },
     /* istanbul({
@@ -129,5 +155,16 @@ export default defineConfig(({ mode }) => {
       }
     }
   },
+  // Templates preview: `vite --page templates` serves the /templates design
+  // system at localhost:3000 without touching the production app entry.
+  ...(process.env.TEMPLATE_PREVIEW === '1'
+    ? {
+        appType: 'mpa',
+        build: {
+          outDir: 'dist-templates',
+          rollupOptions: { input: 'templates-preview.html' },
+        },
+      }
+    : {}),
 };
 });
