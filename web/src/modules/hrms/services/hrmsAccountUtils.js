@@ -43,7 +43,9 @@ export function isExcludedAccount(emp) {
     return true;
   }
 
-  // 3. Generic system/admin seeds
+  // 3. Generic system/admin seeds. Word-boundary checks, not bare substring
+  // matches — a real hire named "Ecosystem Manager" or emailed
+  // sysadmin@ambrits.com must not silently vanish from payroll/roster.
   if (
     name === 'seed admin' ||
     name === 'admin system' ||
@@ -51,9 +53,9 @@ export function isExcludedAccount(emp) {
     name === 'admin' ||
     name === 'administrator' ||
     name.startsWith('admin ') ||
-    name.includes('system') ||
+    /\bsystem\b/.test(name) ||
     email.includes('seed_admin') ||
-    email.includes('admin@') ||
+    email.startsWith('admin@') ||
     email.endsWith('@system.internal') ||
     role === 'super_admin' ||
     role === 'admin'

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { calculateStatutoryBreakdown } from '../StatutoryPayrollCalculator';
-import { transitionApproval } from '../ApprovalWorkflowEngine';
+import { calculateStatutoryBreakdown, calculatePF } from '../StatutoryPayrollCalculator';
+import { transitionApproval, canUserActOnRecord } from '../ApprovalWorkflowEngine';
 import { calculateLeaveDaysWithSandwich, calculateSalaryWithInvariants, convertCandidateToEmployee, validateCandidateAgainstBlacklist } from '../HrmsEngine';
 import { isLateBeyondGrace } from '../attendanceRules';
 import { computeAttendanceState } from '../hrmsAccountUtils';
@@ -183,9 +183,87 @@ describe('5. Employee data edge cases', () => {
   it('Duplicate employee email -> should be caught by dedupe', () => {
     const duplicate = { email: 'john@ambrits.com', phone: '1234567890' };
     const existing = [{ name: 'John', email: 'john@ambrits.com', phone: '1234567890' }];
-    
+
     const result = validateCandidateAgainstBlacklist(duplicate, existing);
     expect(result.allowed).toBe(false);
     expect(result.reason).toContain('Applicant matches blacklisted record');
+  });
+});
+
+describe('6. Malicious/hostile input — negative-user simulation', () => {
+  it('garbage date string in leave dates does not silently corrupt the count', () => {
+    // A user pasting junk into a date field must not fabricate sandwich days.
+    const result = calculateLeaveDaysWithSandwich(['not-a-date', '2026-10-01']);
+    expect(Number.isFinite(result.totalDeductionDays)).toBe(true);
+    expect(result.penalizedDates.every(d => d !== 'Invalid Date')).toBe(true);
+  });
+
+  it('negative baseSalary must not produce a payout larger than gross (LOP inversion bug)', () => {
+    // FINDING: perDayRate goes negative, so lopAmount goes negative too,
+    // and subtracting a negative deduction INCREASES netPay. An attacker who
+    // can submit a negative salary field gets paid more for being absent.
+    const res = calculateSalaryWithInvariants({
+      baseSalary: -20000,
+      workingDays: 26,
+      unpaidAbsentDays: 10,
+      presentDays: 16,
+      zeroLeaveBonusActive: false,
+    });
+    expect(res.netPay).toBeLessThanOrEqual(0);
+  });
+
+  it('negative expectedSalary on a candidate flows straight into baseSalary unguarded', () => {
+    // FINDING: convertCandidateToEmployee only replaces NaN with 50000 (`Number(x) || 50000`),
+    // a negative number is truthy and passes through untouched.
+    const result = convertCandidateToEmployee({ name: 'Attacker', expectedSalary: -99999 }, []);
+    expect(result.baseSalary).toBeGreaterThanOrEqual(0);
+  });
+
+  it('PF opt-out (capAtCeiling=false) with an absurd basic does not emit Infinity/NaN on a payslip', () => {
+    // FINDING: calculatePF(x, false) skips the ceiling entirely — a huge or
+    // Infinity basic (typo, scientific-notation paste, or scripted payload)
+    // produces Infinity, which would render literally on a payslip PDF.
+    expect(Number.isFinite(calculatePF(Number.MAX_SAFE_INTEGER, false).employeePf)).toBe(true);
+    expect(Number.isFinite(calculatePF(Infinity, false).employeePf)).toBe(true);
+  });
+
+  it('a non-owner, non-admin cannot submit a colleague\'s Draft expense for approval', () => {
+    // FINDING: canUserActOnRecord's expense/'Draft' branch returns `true`
+    // unconditionally ("Owner or creator can submit") without checking that
+    // the caller IS the owner — any authenticated non-admin can push someone
+    // else's draft expense into the approval pipeline.
+    const someoneElsesDraft = { employeeId: 'AMB-010', status: 'Draft', module: 'expense' };
+    const canAct = canUserActOnRecord({
+      userRole: 'staff',
+      currentStatus: 'Draft',
+      module: 'expense',
+      record: someoneElsesDraft,
+      currentEmployeeId: 'AMB-999', // a different employee, not the draft's owner
+    });
+    expect(canAct).toBe(false);
+  });
+
+  it('script-tag / injection string in a candidate name is stored inert, not executed or dropped', () => {
+    const candidate = { name: '<script>alert(1)</script>', expectedSalary: 40000 };
+    const result = convertCandidateToEmployee(candidate, []);
+    expect(result.name).toBe('<script>alert(1)</script>'); // stored as plain text; render layer must escape it
+    expect(result.email).not.toContain('<'); // email slug strips it rather than leaking markup into an email address
+  });
+
+  it('a hijacked employeeId with 20 digits does not overflow the next AMB-## sequence into garbage', () => {
+    const hostile = [{ employeeId: `AMB-${'9'.repeat(20)}` }];
+    const result = convertCandidateToEmployee({ name: 'Next Hire' }, hostile);
+    expect(Number.isFinite(Number(result.employeeId.replace('AMB-', '')))).toBe(true);
+  });
+
+  it('rejecting a Draft expense (not yet submitted) does not throw', () => {
+    const draft = { id: 'exp-1', status: 'Draft', module: 'expense' };
+    expect(() => transitionApproval({ record: draft, action: 'reject', module: 'expense' })).not.toThrow();
+  });
+
+  it('an unknown/garbage action string does not advance the workflow', () => {
+    const record = { id: 'LV-9', status: 'Pending_HR', module: 'leave' };
+    const out = transitionApproval({ record, action: 'DROP TABLE leave_requests;', module: 'leave' });
+    expect(out.status).toBe('Pending_HR'); // unchanged — unrecognised action is a no-op, not a crash
   });
 });

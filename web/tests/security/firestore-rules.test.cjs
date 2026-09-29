@@ -3,9 +3,11 @@ const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@fir
 const { readFileSync } = require('fs');
 const { resolve } = require('path');
 const assert = require('assert');
-const { assertSafeWriteTarget } = require('../../src/modules/hrms/services/hrmsAccountUtils.js');
 
 async function runTests() {
+  // hrmsAccountUtils.js is an ES module; this file is loaded as CommonJS
+  // (.cjs) so it needs a dynamic import rather than require().
+  const { assertSafeWriteTarget } = await import('../../src/modules/hrms/services/hrmsAccountUtils.js');
   console.log('=== RUNNING FIRESTORE RULES & SECURITY INVARIANTS ===');
   
   const rules = readFileSync(resolve(__dirname, '../../../firestore.rules'), 'utf8');

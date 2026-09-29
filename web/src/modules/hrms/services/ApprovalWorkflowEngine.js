@@ -35,8 +35,10 @@ export function canUserActOnRecord({ userRole, isDirectManager = false, currentS
   const role = (userRole || '').toLowerCase().trim();
   const isAdmin = role === 'admin' || role === 'director' || role === 'owner' || role === 'super_admin';
 
-  // Prevent self-approval: non-admin employees/managers cannot approve or reimburse their own claims
-  if (!isAdmin && record && currentEmployeeId && (record.employeeId === currentEmployeeId || record.empId === currentEmployeeId)) {
+  // Prevent self-approval: non-admin employees/managers cannot approve or
+  // reimburse their own claims. Draft is exempt — submitting your OWN draft
+  // is normal authorship, not self-approval, and is checked separately below.
+  if (!isAdmin && currentStatus !== 'Draft' && record && currentEmployeeId && (record.employeeId === currentEmployeeId || record.empId === currentEmployeeId)) {
     return false;
   }
 
@@ -55,7 +57,11 @@ export function canUserActOnRecord({ userRole, isDirectManager = false, currentS
 
   if (module === 'expense') {
     if (currentStatus === 'Draft') {
-      return true; // Owner or creator can submit
+      // Only the creator can submit their own draft — self-approval guard
+      // above already blocks acting on records you don't own for every
+      // other status; Draft needs the same check, inverted (must be own).
+      if (!record || !currentEmployeeId) return false;
+      return record.employeeId === currentEmployeeId || record.empId === currentEmployeeId;
     }
     if (currentStatus === 'Pending_Manager') {
       return isDirectManager || role === 'manager' || role === 'lead';
@@ -152,6 +158,14 @@ export function transitionApproval({
       approvalHistory: updatedHistory,
       updatedAt: now,
     };
+  }
+
+  // Anything past this point advances a status — require a recognised
+  // approve action so a garbage/unknown action string can't fall through
+  // and get treated as an approval.
+  if (action !== 'approve' && action !== 'reimburse') {
+    console.warn(`[ApprovalEngine] Ignored unrecognised action '${action}' on ${record.id || 'record'}`);
+    return record;
   }
 
   if (module === 'leave') {

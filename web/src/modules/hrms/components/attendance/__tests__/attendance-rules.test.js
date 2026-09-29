@@ -74,6 +74,28 @@ describe('late arrival vs grace period', () => {
   });
 });
 
+// ── mirrors isHalfDayLate (AttendanceManagement.jsx L483) ──────────────────
+export function isHalfDayLate(isLate, lateCutsHalfDay) {
+  return isLate && Boolean(lateCutsHalfDay);
+}
+
+describe('late half-day toggle (T4.6)', () => {
+  it('toggle OFF never triggers half-day, even when late', () => {
+    expect(isHalfDayLate(true, false)).toBe(false);
+    expect(isHalfDayLate(true, undefined)).toBe(false);
+  });
+
+  it('toggle ON + within grace (not late) does not trigger half-day', () => {
+    const late = isLateBeyondGrace({ punchHour: 8, punchMin: 7 }, HABIBA_SHIFT); // within 10m grace
+    expect(isHalfDayLate(late, true)).toBe(false);
+  });
+
+  it('toggle ON + past grace triggers half-day', () => {
+    const late = isLateBeyondGrace({ punchHour: 8, punchMin: 11 }, HABIBA_SHIFT); // past 10m grace
+    expect(isHalfDayLate(late, true)).toBe(true);
+  });
+});
+
 describe('overtime baseline', () => {
   it('uses the real shift span, so a 9h shift reports no OT for 8h56m', () => {
     const expected = expectedWorkMinutes(SHIFT_8_TO_5); // 540

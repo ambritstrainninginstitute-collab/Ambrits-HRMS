@@ -134,7 +134,7 @@ export function convertCandidateToEmployee(candidate, existingEmployees = []) {
     email: candidate.email || `${emailSlug}@ambrits.com`,
     phone: candidate.phone || '',
     joiningDate: new Date().toISOString().split('T')[0],
-    baseSalary: Number(candidate.expectedSalary) || 50000,
+    baseSalary: Math.max(0, Number(candidate.expectedSalary) || 50000),
     status: 'Probation',
     avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
     assignedAssets: [],

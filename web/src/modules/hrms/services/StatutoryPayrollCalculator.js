@@ -51,7 +51,8 @@ export const STATUTORY_CONFIG = {
  * Calculates Employee Provident Fund (EPF).
  */
 export function calculatePF(basicSalary, capAtCeiling = true) {
-  const basic = Math.max(0, Number(basicSalary) || 0);
+  const raw = Number(basicSalary);
+  const basic = Number.isFinite(raw) ? Math.max(0, raw) : 0;
   if (basic === 0) return { employeePf: 0, employerPf: 0 };
 
   const eligibleBasic = capAtCeiling ? Math.min(basic, STATUTORY_CONFIG.pfWageCeiling) : basic;

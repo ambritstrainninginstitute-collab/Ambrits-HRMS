@@ -379,6 +379,20 @@ async function main() {
   });
   console.log('  announcements: 2 (ANN-DEMO-01, ANN-DEMO-02)');
 
+  // One pending leave request + one unread alert, so the Requests screen
+  // (approve/reject buttons, alert dismiss button) has something real to
+  // render instead of an empty list — e2e specs assert against these.
+  await db.collection('leaveRequests').doc('LV-DEMO-01').set({
+    employeeId: 'AMB-001', employeeName: 'Habiba', leaveType: 'Casual Leave',
+    status: 'pending', fromDate: '2026-10-06', toDate: '2026-10-06', totalDays: 1,
+    reason: 'Personal work (demo)', createdAt: new Date(),
+  });
+  await db.collection('adminAlerts').doc('ALT-DEMO-01').set({
+    type: 'forgot_checkout', message: 'Habiba forgot to check out yesterday.',
+    employeeId: 'AMB-001', read: false, createdAt: new Date(),
+  });
+  console.log('  requests screen fixtures: 1 pending leave request, 1 unread alert');
+
   console.log('\nDone. Logins (emulator only):');
   console.log('  admin@ambrits.test / TestAdmin123!');
   console.log('  habiba@ambrits.test / TestEmp123!   (10-min grace)');

@@ -272,6 +272,7 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
     <div className="schedule-editor-overlay" onClick={onClose} data-testid="schedule-overlay">
       <div
         className="schedule-editor-modal"
+        data-testid="schedule-editor-modal"
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',

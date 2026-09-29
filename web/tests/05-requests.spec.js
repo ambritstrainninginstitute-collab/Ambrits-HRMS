@@ -3,9 +3,9 @@ import { adminLogin } from './helpers/auth.js';
 
 test.describe('Requests Screen', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('https://ambrits-attendance.web.app/login');
+    await page.goto('/login');
     await adminLogin(page);
-    await page.goto('https://ambrits-attendance.web.app/requests');
+    await page.goto('/requests');
   });
 
   test('Screen loads with Alerts tab active', async ({ page }) => {

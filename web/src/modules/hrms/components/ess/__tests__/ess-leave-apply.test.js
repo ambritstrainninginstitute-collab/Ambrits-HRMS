@@ -122,6 +122,14 @@ describe('ESS leave balance ledger', () => {
       [{ type: 'AL', days: 4, status: 'Approved', startDate: '2026-06-01' }], Y);
     expect(row(rows, 'AL').remaining).toBe(11);
   });
+
+  it('a corrupted stored balance (non-numeric) falls back to quota-minus-used instead of showing NaN', () => {
+    // FINDING: a garbage value in Firestore's leaveBalance.casual (bad import,
+    // manual edit, legacy string field) used to flow straight through
+    // Number()/Math.max into a literal "NaN days remaining" on the ESS screen.
+    const rows = buildLeaveBalanceRows(TYPES, { casual: 'corrupted' }, [], Y);
+    expect(Number.isFinite(row(rows, 'CL').remaining)).toBe(true);
+  });
 });
 
 describe('approval badge counting', () => {

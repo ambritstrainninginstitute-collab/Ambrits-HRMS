@@ -19,8 +19,9 @@ export function buildLeaveBalanceRows(types, storedBalance = {}, leaves = [], ye
     const quota = t.totalPerYear ?? t.quota ?? null;
     const used = sumDays(approved, t.id);
     const field = STORED_REMAINING_FIELD[t.id];
-    const remaining = field && stored[field] != null
-      ? Math.max(0, Number(stored[field]))
+    const storedVal = field ? Number(stored[field]) : NaN;
+    const remaining = field && stored[field] != null && Number.isFinite(storedVal)
+      ? Math.max(0, storedVal)
       : quota != null ? Math.max(0, quota - used) : null;
     const pct = quota ? Math.min(100, Math.round((used / quota) * 100)) : 0;
     return { ...t, quota, used, pendingDays: sumDays(pending, t.id), remaining, pct };

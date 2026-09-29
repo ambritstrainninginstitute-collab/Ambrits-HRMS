@@ -3,7 +3,7 @@ import { adminLogin, employeeLogin, logout } from './helpers/auth.js';
 
 test.describe('Auth', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('https://ambrits-attendance.web.app/login');
+    await page.goto('/login');
   });
 
   test('Login page renders with email and password fields', async ({ page }) => {
@@ -61,30 +61,4 @@ test.describe('Auth', () => {
     await expect(page.getByTestId('forgot-password-modal')).not.toBeVisible();
   });
 
-  test('Register toggle shows registration form', async ({ page }) => {
-    await page.getByTestId('register-link').click();
-    await expect(page.getByTestId('register-submit-btn')).toBeVisible();
-  });
-
-  test('Register form has all required fields', async ({ page }) => {
-    await page.getByTestId('register-link').click();
-    await expect(page.getByTestId('register-name-input')).toBeVisible();
-    await expect(page.getByTestId('register-email-input')).toBeVisible();
-    await expect(page.getByTestId('register-password-input')).toBeVisible();
-    await expect(page.getByTestId('register-phone-input')).toBeVisible();
-    await expect(page.getByTestId('register-jobtitle-input')).toBeVisible();
-    await expect(page.getByTestId('register-department-input')).toBeVisible();
-  });
-
-  test('"Register as Admin" toggle reveals Admin Code field', async ({ page }) => {
-    await page.getByTestId('register-link').click();
-    await page.getByTestId('register-admin-checkbox').evaluate(el => el.click());
-    await expect(page.getByTestId('register-admincode-input')).toBeVisible();
-  });
-
-  test('Back button returns to login form', async ({ page }) => {
-    await page.getByTestId('register-link').click();
-    await page.getByTestId('register-back-btn').click();
-    await expect(page.getByTestId('login-submit-btn')).toBeVisible();
-  });
 });

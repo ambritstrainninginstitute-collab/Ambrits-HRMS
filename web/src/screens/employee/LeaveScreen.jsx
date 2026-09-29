@@ -192,7 +192,7 @@ export default function LeaveScreen() {
                   data-testid="leave-half-day-toggle"
                   label="Half Day Request"
                   isOn={form.halfDay} 
-                  onToggle={(e) => setForm({...form, halfDay: e.target.checked})} 
+                  onToggle={(val) => setForm({...form, halfDay: val})}
                 />
                 {form.halfDay && (
                   <select 

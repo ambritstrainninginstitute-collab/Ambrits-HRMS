@@ -125,6 +125,35 @@ describe('Payroll and Leave Sandbox Rules (HrmsEngine & StatutoryPayrollCalculat
     });
   });
 
+  describe('calculateSalaryWithInvariants precision (T3.4)', () => {
+    it('rounds a non-terminating per-day rate instead of leaking a float', () => {
+      // 26000 / 27 = 962.9629... — every output must be an integer rupee.
+      const res = calculateSalaryWithInvariants({
+        baseSalary: 26000,
+        workingDays: 27,
+        presentDays: 27,
+        unpaidAbsentDays: 0,
+        zeroLeaveBonusActive: false
+      });
+      for (const v of [res.perDayRate, res.grossEarnings, res.netPay]) {
+        expect(Number.isInteger(v)).toBe(true);
+      }
+    });
+
+    it('LOP on a fractional per-day rate still nets to a whole rupee', () => {
+      const res = calculateSalaryWithInvariants({
+        baseSalary: 10000,
+        workingDays: 3, // per-day = 3333.33...
+        presentDays: 2,
+        unpaidAbsentDays: 1,
+        zeroLeaveBonusActive: false
+      });
+      expect(Number.isInteger(res.lopAmount)).toBe(true);
+      expect(Number.isInteger(res.netPay)).toBe(true);
+      expect(res.netPay).toBe(res.grossEarnings - res.totalDeductions);
+    });
+  });
+
   describe('StatutoryPayrollCalculator Extended', () => {
     it('calculates ESI with overtime excluded from eligibility ceiling but included in deduction if eligible', () => {
       // ESI: ceiling 21000.

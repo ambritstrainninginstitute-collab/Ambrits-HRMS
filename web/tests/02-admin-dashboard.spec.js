@@ -3,7 +3,7 @@ import { adminLogin } from './helpers/auth.js';
 
 test.describe('Admin Dashboard', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('https://ambrits-attendance.web.app/login');
+    await page.goto('/login');
     await adminLogin(page);
     await expect(page).toHaveURL(/.*\/admin/);
   });

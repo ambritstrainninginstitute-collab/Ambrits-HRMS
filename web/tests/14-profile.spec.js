@@ -70,10 +70,14 @@ test.describe('ProfileScreen', () => {
   });
 
   test('11. Sign Out button is visible', async ({ page }) => {
+    // .btn-sign-out is deliberately display:none above 600px (mobile-only
+    // logout row; desktop signs out elsewhere) — assert at a mobile viewport.
+    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByTestId('sign-out-btn').or(page.locator('.btn-sign-out'))).toBeVisible();
   });
 
   test('12. Sign Out button triggers confirmation or logs out', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
     page.on('dialog', dialog => dialog.accept().catch(() => {}));
     const signOutBtn = page.getByTestId('sign-out-btn').or(page.locator('.btn-sign-out'));
     if (await signOutBtn.isVisible()) {

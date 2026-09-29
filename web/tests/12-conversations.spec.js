@@ -5,7 +5,7 @@ test.describe('ConversationsScreen', () => {
   test.describe('Admin Tests', () => {
     test.beforeEach(async ({ page }) => {
       await adminLogin(page);
-      await page.goto('https://ambrits-attendance.web.app/conversations');
+      await page.goto('/conversations');
     });
 
     test.afterEach(async ({ page }) => {

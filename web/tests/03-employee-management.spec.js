@@ -3,9 +3,9 @@ import { adminLogin } from './helpers/auth.js';
 
 test.describe('Employee Management', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('https://ambrits-attendance.web.app/login');
+    await page.goto('/login');
     await adminLogin(page);
-    await page.goto('https://ambrits-attendance.web.app/employees');
+    await page.goto('/employees');
   });
 
   test('Screen loads with employee list', async ({ page }) => {
@@ -61,7 +61,7 @@ test.describe('Employee Management', () => {
 
   test('Schedule Editor modal can be closed', async ({ page }) => {
     await page.getByTestId('employee-card').first().getByTestId('schedule-editor-btn').click();
-    await page.getByTestId('close-schedule-modal-btn').click();
+    await page.getByTestId('cancel-btn').click();
     await expect(page.getByTestId('schedule-editor-modal')).not.toBeVisible();
   });
 

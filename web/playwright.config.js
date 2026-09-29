@@ -4,6 +4,19 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   globalSetup: './tests/helpers/global-setup.js',
   testDir: './tests',
+  // These hardcode their OWN https://ambrits-attendance.web.app URL, bypassing
+  // the safe-by-default `use.baseURL` below entirely — a plain `npx playwright
+  // test` must never touch them. Run explicitly (`playwright test tests/16-...`)
+  // only when testing prod on purpose. tests/security/*.cjs are plain Node
+  // scripts (run via `node`), not Playwright specs — excluded so a syntax
+  // difference there can't abort the whole suite's collection.
+  testIgnore: [
+    '**/16-uat-live-production.spec.js',
+    '**/17-hardcore-uat.spec.js',
+    '**/18-monthly-calendar.spec.js',
+    '**/19-absent-to-leave.spec.js',
+    '**/security/**',
+  ],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: 0,

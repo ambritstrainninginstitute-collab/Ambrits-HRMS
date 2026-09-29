@@ -57,13 +57,13 @@ The "30-Day Cycles" selector shows per-employee cycles but only for the current 
 - ✅ T3.1: Audit current payroll math — fixed `defaultNetPay` missing Math.round, fixed float equality in reconciliation
 - ✅ T3.2: AIMS incentive uses `getDocs` (one-time) for batch payroll — correct for point-in-time run
 - ✅ T3.3: Live `onSnapshot` already exists for ESS dashboards; batch payroll stays one-time (correct)
-- ⬜ T3.4: Add unit test for payroll precision edge cases
+- ✅ T3.4: Unit test for payroll precision edge cases — `payrollAndLeave.test.js`
 
 ### #10 Provident Fund calculation
 - ✅ T3.5: PF rules confirmed — keep dynamic, client hasn't started PF yet. Config in STATUTORY_CONFIG.
 - ✅ T3.6: PF already in `StatutoryPayrollCalculator` (12% employee, 12% employer, ₹15k ceiling)
 - ✅ T3.7: PF already shown on payslip when > 0
-- ⬜ T3.8: Add unit test for PF calculation
+- ✅ T3.8: Unit test for PF calculation — already covered in `statutoryPayroll.test.js`
 - ✅ T3.9: Build passes
 
 ---
@@ -76,7 +76,7 @@ The "30-Day Cycles" selector shows per-employee cycles but only for the current 
 - ✅ T4.3: In attendance processing: if late + toggle ON → mark "Half Day (Late)" + count
 - ⬜ T4.4: Deduct 0.5 from leave balance (use existing leave deduction path) — deferred to payroll run
 - ✅ T4.5: Show the deduction clearly on the attendance record status column
-- ⬜ T4.6: Add unit test for the rule (on/off, within grace, past grace)
+- ✅ T4.6: Unit test for the rule (on/off, within grace, past grace) — `attendance-rules.test.js`
 - ✅ T4.7: Build + verify
 
 ### #16 Auto-checkout fix + notification + admin edit
@@ -172,7 +172,7 @@ The "30-Day Cycles" selector shows per-employee cycles but only for the current 
 
 ### Full chain mapping
 - ✅ T9.13: onboardingId stored on auto-created employee; offboarding links via employeeId
-- ⬜ T9.14: Add greybox test for the full chain (deferred to test batch)
+- ✅ T9.14: Greybox test for the full chain (onboarding->employee->offboarding link) — `regression.test.js` #15. Mocked db calls, not a live Firestore emulator run — add that when an emulator harness exists in this repo.
 
 ---
 

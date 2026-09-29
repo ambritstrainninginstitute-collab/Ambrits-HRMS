@@ -173,5 +173,14 @@ describe('hrmsAccountUtils', () => {
       expect(isExcludedAccount({ name: 'John Doe', email: 'john@ambrits.com', role: 'Faculty' })).toBe(false);
       expect(isExcludedAccount({ employeeId: 'AMB-005', name: 'Sabita' })).toBe(false);
     });
+
+    it('does not vanish a real hire whose email or title merely contains "admin"/"system"', () => {
+      // FINDING: a bare .includes('system') / .includes('admin@') dropped any
+      // real employee whose name/email happened to contain that substring —
+      // e.g. an IT hire emailed sysadmin@ambrits.com, or titled "Ecosystem
+      // Manager" — silently out of payroll and the roster, no error shown.
+      expect(isExcludedAccount({ name: 'Priya Nair', email: 'sysadmin@ambrits.com', role: 'Faculty' })).toBe(false);
+      expect(isExcludedAccount({ name: 'Ecosystem Manager', email: 'x@ambrits.com', role: 'Manager' })).toBe(false);
+    });
   });
 });

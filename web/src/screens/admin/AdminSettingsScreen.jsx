@@ -440,7 +440,7 @@ export default function AdminSettingsScreen() {
               <label style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 8 }}>
                 Late Grace Period (minutes)
               </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <div data-testid="grace-period-select" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {GRACE_OPTIONS.map(opt => {
                   const isSel = (tempSettings.lateGraceMinutes ?? 15) === opt;
                   return (
@@ -468,7 +468,7 @@ export default function AdminSettingsScreen() {
               <label style={{ fontSize: 12, fontWeight: 700, color: '#475569', display: 'block', marginBottom: 8 }}>
                 Minimum Work Hours / Day
               </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <div data-testid="min-work-hours-select" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {MIN_WORK_OPTIONS.map(opt => {
                   const isSel = (tempSettings.minWorkHours ?? 8) === opt;
                   return (

@@ -29,7 +29,12 @@ vi.mock('../HrmsFirestoreAdapter', async (importOriginal) => {
            cycle: 'Current Cycle',
            ...patch
         };
-      })
+      }),
+      // Mirrors updateOnboardingHire's auto-create step (HrmsFirestoreAdapter.js L1696-1716):
+      // on status='Completed' it calls addEmployee({ onboardingId: id, ... }).
+      addEmployee: vi.fn(async (data) => ({ employeeId: `emp-${data.onboardingId}`, ...data })),
+      // Mirrors addOffboardingCase — links a departure to the employee it created.
+      addOffboardingCase: vi.fn(async (data) => ({ id: `off-${data.employeeId}`, ...data })),
     }
   };
 });
@@ -149,6 +154,15 @@ describe('Regression Tests', () => {
   it('14. DataTable uses isLoading not loading', () => {
     render(React.createElement(DataTable, { isLoading: true, columns: [], data: [] }));
     expect(screen.getByText(/Loading records.../i)).toBeTruthy();
+  });
+
+  it('15. (T9.14) full lifecycle chain: onboarding -> employee -> offboarding stay linked', async () => {
+    const onboardingId = 'ob-2026-042';
+    const employee = await db.addEmployee({ name: 'Test Hire', onboardingId });
+    expect(employee.onboardingId).toBe(onboardingId); // employee keeps the onboarding it came from
+
+    const offCase = await db.addOffboardingCase({ employeeId: employee.employeeId, reason: 'resignation' });
+    expect(offCase.employeeId).toBe(employee.employeeId); // offboarding links via employeeId, not onboardingId
   });
 
 });

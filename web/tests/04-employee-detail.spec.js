@@ -3,9 +3,9 @@ import { adminLogin } from './helpers/auth.js';
 
 test.describe('Employee Detail', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('https://ambrits-attendance.web.app/login');
+    await page.goto('/login');
     await adminLogin(page);
-    await page.goto('https://ambrits-attendance.web.app/employees');
+    await page.goto('/employees');
     await page.locator('.employee-card').first().click();
   });
 
