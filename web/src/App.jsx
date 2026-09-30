@@ -40,7 +40,7 @@ function LoadingScreen() {
       height: '100vh', flexDirection: 'column', gap: 16,
       background: '#F6F5F1',
     }}>
-      <img src={isHrms ? '/ambrits_mark.png' : '/ambrits_logo.png'} alt="Ambrits" style={{ width: 80, height: 80, objectFit: 'contain', borderRadius: 16 }} />
+      <img src={isHrms ? '/ambrits_mark.png' : '/logo.jpeg'} alt="Ambrits" style={{ width: 80, height: 80, objectFit: isHrms ? 'contain' : 'cover', borderRadius: 16 }} />
       <div style={{ fontSize: 18, fontWeight: 800, color: '#0E0E10', letterSpacing: -0.3 }}>{isHrms ? 'Ambrits HRMS' : 'Ambrits Attendance'}</div>
       <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
     </div>

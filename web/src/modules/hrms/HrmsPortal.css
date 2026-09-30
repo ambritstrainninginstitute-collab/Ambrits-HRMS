@@ -304,8 +304,8 @@
   transition: all 0.2s;
 }
 
-.btn-primary { background: #0a4ca3; color: white; }
-.btn-primary:hover { background: #083a7d; }
+.btn-primary { background: #2563eb; color: white; }
+.btn-primary:hover { background: #1d4ed8; }
 .btn-danger { background: #dc2626; color: white; }
 .btn-danger:hover { background: #dc2626; }
 
@@ -3572,15 +3572,15 @@ button.hrms-flow-step.active svg { color: #fff; }
 }
 
 /* Buttons */
-.btn-primary, .btn-danger, .btn-pay, .btn-undo, .btn-print, .hrms-export-btn, .hrms-submit-btn, .hrms-filter-btn {
+:is(.hrms-container, .hrms-modal-overlay) .btn-primary, .btn-danger, .btn-pay, .btn-undo, .btn-print, .hrms-export-btn, .hrms-submit-btn, .hrms-filter-btn {
   border-radius: 8px;
   font-weight: 600;
   letter-spacing: 0.005em;
   transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
 }
-.btn-primary { background: linear-gradient(180deg, #0a4ca3, #083a7d); box-shadow: 0 1px 2px rgba(8, 58, 125, 0.35); }
-.btn-primary:hover { background: #083a7d; box-shadow: 0 4px 12px rgba(8, 58, 125, 0.3); }
-.btn-primary:active { transform: translateY(1px); }
+:is(.hrms-container, .hrms-modal-overlay) .btn-primary { background: linear-gradient(180deg, #0a4ca3, #083a7d); box-shadow: 0 1px 2px rgba(8, 58, 125, 0.35); }
+:is(.hrms-container, .hrms-modal-overlay) .btn-primary:hover { background: #083a7d; box-shadow: 0 4px 12px rgba(8, 58, 125, 0.3); }
+:is(.hrms-container, .hrms-modal-overlay) .btn-primary:active { transform: translateY(1px); }
 
 /* Tabs */
 .hrms-ob-tabs, .org-section-tabs { background: #eef1f6; border-radius: 10px; padding: 3px; }
