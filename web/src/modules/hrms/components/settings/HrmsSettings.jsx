@@ -6,7 +6,7 @@ import HrmsIcon from '../common/HrmsIcon';
 
 const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, placeholder }) => (
   <div style={{ marginBottom: '16px' }}>
-    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#334155', marginBottom: '6px' }}>
+    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '6px' }}>
       {label}
     </label>
     {type === 'select' ? (
@@ -14,7 +14,7 @@ const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, 
         value={value}
         onChange={e => onChange(e.target.value)}
         className="hrms-stage-select"
-        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '14px', background: '#fff' }}
+        style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '14px', background: '#fff' }}
       >
         {placeholder && placeholder.map(opt => (
           <option key={opt.value || opt} value={opt.value || opt}>{opt.label || opt}</option>
@@ -37,27 +37,27 @@ const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, 
           onChange(val);
         }}
         style={{
-          width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1',
+          width: '100%', padding: '8px 12px', border: '1px solid #d1d5db',
           borderRadius: '6px', fontSize: '14px', outline: 'none',
           background: '#fff',
         }}
       />
     )}
-    {hint && <div style={{ color: '#64748b', fontSize: '11px', marginTop: '4px' }}>{hint}</div>}
+    {hint && <div style={{ color: '#6b7280', fontSize: '11px', marginTop: '4px' }}>{hint}</div>}
   </div>
 );
 
 const Toggle = ({ label, hint, value, onChange }) => (
-  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', padding: '12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', padding: '12px', background: '#f9fafb', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
     <div>
-      <div style={{ fontSize: '13px', fontWeight: 600, color: '#334155' }}>{label}</div>
-      {hint && <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>{hint}</div>}
+      <div style={{ fontSize: '13px', fontWeight: 600, color: '#374151' }}>{label}</div>
+      {hint && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>{hint}</div>}
     </div>
     <button
       onClick={() => onChange(!value)}
       style={{
         width: '44px', height: '24px', borderRadius: '12px', border: 'none',
-        background: value ? '#16a34a' : '#cbd5e1', cursor: 'pointer',
+        background: value ? '#16a34a' : '#d1d5db', cursor: 'pointer',
         position: 'relative', transition: 'background 0.2s', flexShrink: 0
       }}
     >
@@ -72,7 +72,7 @@ const Toggle = ({ label, hint, value, onChange }) => (
 );
 
 const SectionCard = ({ title, description, icon, isExpanded, onToggle, onSave, hasChanges, children }) => (
-  <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', marginBottom: '16px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
+  <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '8px', marginBottom: '16px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.02)' }}>
     <div 
       onClick={onToggle}
       style={{ 
@@ -81,17 +81,17 @@ const SectionCard = ({ title, description, icon, isExpanded, onToggle, onSave, h
         alignItems: 'center', 
         justifyContent: 'space-between', 
         cursor: 'pointer',
-        background: isExpanded ? '#f8fafc' : '#fff',
-        borderBottom: isExpanded ? '1px solid #e2e8f0' : 'none'
+        background: isExpanded ? '#f9fafb' : '#fff',
+        borderBottom: isExpanded ? '1px solid #e5e7eb' : 'none'
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-        <div style={{ padding: '8px', background: '#eff6ff', color: '#1e40af', borderRadius: '8px' }}>
+        <div style={{ padding: '8px', background: '#eaf1fa', color: '#083a7d', borderRadius: '8px' }}>
           <HrmsIcon name={icon} size={20} />
         </div>
         <div>
-          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#1e293b' }}>{title}</h3>
-          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>{description}</p>
+          <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 600, color: '#1f2937' }}>{title}</h3>
+          <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>{description}</p>
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -105,12 +105,12 @@ const SectionCard = ({ title, description, icon, isExpanded, onToggle, onSave, h
           <button
             onClick={(e) => { e.stopPropagation(); onSave(); }}
             className="hrms-btn-sm"
-            style={{ background: '#1e40af', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '4px' }}
+            style={{ background: '#083a7d', color: '#fff', border: 'none', padding: '6px 12px', borderRadius: '4px' }}
           >
             Save Section
           </button>
         )}
-        <HrmsIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={18} color="#94a3b8" />
+        <HrmsIcon name={isExpanded ? 'chevronDown' : 'chevronRight'} size={18} color="#9ca3af" />
       </div>
     </div>
     {isExpanded && (
@@ -353,8 +353,8 @@ export default function HrmsSettings({ employees = [] }) {
     <div className="hrms-settings-container" style={{ paddingBottom: '80px', maxWidth: '900px', margin: '0 auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
         <div>
-          <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 8px 0', color: '#0f172a' }}>Policy Rules & Settings</h1>
-          <p style={{ color: '#64748b', margin: 0, fontSize: '14px' }}>
+          <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 8px 0', color: '#1f2937' }}>Policy Rules & Settings</h1>
+          <p style={{ color: '#6b7280', margin: 0, fontSize: '14px' }}>
             Configure institute-wide attendance, leave, payroll, and compliance policies.
           </p>
         </div>
@@ -510,7 +510,7 @@ export default function HrmsSettings({ employees = [] }) {
           </button>
           <button
             onClick={handleExportSettings}
-            style={{ background: '#fff', border: '1px solid #cbd5e1', color: '#475569', padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
+            style={{ background: '#fff', border: '1px solid #d1d5db', color: '#4b5563', padding: '8px 16px', borderRadius: '6px', fontSize: '13px', fontWeight: 600, cursor: 'pointer' }}
           >
             Export Settings Data
           </button>
@@ -519,10 +519,10 @@ export default function HrmsSettings({ employees = [] }) {
 
       {/* Floating Save Bar */}
       {isGlobalDirty && (
-        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid #e2e8f0', padding: '16px 24px', display: 'flex', justifyContent: 'center', gap: '16px', boxShadow: '0 -4px 12px rgba(0,0,0,0.05)', zIndex: 100 }}>
+        <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, background: '#fff', borderTop: '1px solid #e5e7eb', padding: '16px 24px', display: 'flex', justifyContent: 'center', gap: '16px', boxShadow: '0 -4px 12px rgba(0,0,0,0.05)', zIndex: 100 }}>
           <button
             onClick={() => { setForm(initialForm); toast.success('Changes discarded'); }}
-            style={{ background: '#f1f5f9', color: '#475569', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
+            style={{ background: '#f3f4f6', color: '#4b5563', border: 'none', padding: '10px 24px', borderRadius: '6px', fontWeight: 600, fontSize: '14px', cursor: 'pointer' }}
           >
             Discard Changes
           </button>
@@ -530,7 +530,7 @@ export default function HrmsSettings({ employees = [] }) {
             onClick={handleGlobalSave}
             disabled={saving}
             style={{
-              background: saving ? '#94a3b8' : '#1e40af', color: '#fff',
+              background: saving ? '#9ca3af' : '#083a7d', color: '#fff',
               border: 'none', padding: '10px 32px', borderRadius: '6px',
               fontWeight: 700, fontSize: '14px', cursor: saving ? 'wait' : 'pointer',
               display: 'flex', alignItems: 'center', gap: '8px', boxShadow: '0 2px 4px rgba(30,64,175,0.3)'
@@ -545,14 +545,14 @@ export default function HrmsSettings({ employees = [] }) {
       {showResetModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 200 }}>
           <div style={{ background: '#fff', padding: '24px', borderRadius: '12px', width: '100%', maxWidth: '400px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
-            <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', color: '#0f172a' }}>Reset to Defaults?</h3>
-            <p style={{ margin: '0 0 24px 0', fontSize: '14px', color: '#64748b', lineHeight: '1.5' }}>
+            <h3 style={{ margin: '0 0 12px 0', fontSize: '18px', color: '#1f2937' }}>Reset to Defaults?</h3>
+            <p style={{ margin: '0 0 24px 0', fontSize: '14px', color: '#6b7280', lineHeight: '1.5' }}>
               This will overwrite all your configured policies with standard factory defaults. You must click "Save" afterwards to apply these changes. Are you sure?
             </p>
             <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
               <button 
                 onClick={() => setShowResetModal(false)}
-                style={{ background: '#f1f5f9', border: 'none', color: '#475569', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
+                style={{ background: '#f3f4f6', border: 'none', color: '#4b5563', padding: '8px 16px', borderRadius: '6px', fontWeight: 600, cursor: 'pointer' }}
               >
                 Cancel
               </button>

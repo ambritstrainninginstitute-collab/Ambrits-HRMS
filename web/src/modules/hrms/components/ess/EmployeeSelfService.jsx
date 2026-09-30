@@ -304,10 +304,10 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     // the read failed (e.g. denied rules), which is what testers reported.
     if (loading) {
       return (
-        <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
+        <div style={{ padding: '40px 20px', textAlign: 'center', background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
           <div style={{ fontSize: '32px', marginBottom: '8px' }}>⏳</div>
-          <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#1e293b', margin: '0 0 4px' }}>Loading Employee Profile...</h3>
-          <p style={{ fontSize: '13px', color: '#64748b', margin: 0 }}>Connecting to Ambrits staff repository.</p>
+          <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#1f2937', margin: '0 0 4px' }}>Loading Employee Profile...</h3>
+          <p style={{ fontSize: '13px', color: '#6b7280', margin: 0 }}>Connecting to Ambrits staff repository.</p>
         </div>
       );
     }
@@ -451,8 +451,8 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
     <div className="hrms-mod-grid">
       {/* ── Admin Switcher Strip if multi-staff (ADMIN ONLY) ── */}
       {isAdmin && staff.length > 1 && (
-        <div className="hrms-card hrms-span-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#475569' }}>
+        <div className="hrms-card hrms-span-2" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 16px', background: '#f9fafb', border: '1px solid #e5e7eb' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#4b5563' }}>
             <HrmsIcon name="user" size={16} />
             <span>Viewing Employee Self-Service as: <strong>{emp.name}</strong> (<code>{emp.employeeId}</code>)</span>
           </div>
@@ -474,7 +474,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
         {emp.avatar ? (
           <img className="hrms-ess-avatar" src={emp.avatar} alt={emp.name} />
         ) : (
-          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '20px', flexShrink: 0 }}>
+          <div style={{ width: 64, height: 64, borderRadius: '50%', background: '#0a4ca3', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '20px', flexShrink: 0 }}>
             {emp.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) || 'EM'}
           </div>
         )}
@@ -774,7 +774,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
         <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Institute Holiday Calendar</h3>
         <div className="hrms-holiday-list">
           {holidays.length === 0 ? (
-            <div style={{ color: '#64748B', fontSize: 13, padding: '12px 0' }}>
+            <div style={{ color: '#6b7280', fontSize: 13, padding: '12px 0' }}>
               🌴 No holidays currently declared by the institute.
             </div>
           ) : (

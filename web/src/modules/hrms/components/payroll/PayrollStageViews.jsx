@@ -277,7 +277,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
           <span className="hrms-kpi-sub">{pending.length} employee{pending.length === 1 ? '' : 's'}</span>
         </div>
         <div className="hrms-kpi-card">
-          <span className="hrms-hrdash-kpi-ic" style={{ background: '#dbeafe', color: '#2563eb' }}>
+          <span className="hrms-hrdash-kpi-ic" style={{ background: '#dbe7f5', color: '#0a4ca3' }}>
             <HrmsIcon name="creditCard" size={20} />
           </span>
           <span className="hrms-kpi-label">Total Payout</span>
@@ -308,7 +308,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                     <td><EmployeeCell row={row} /></td>
                     <td>
                       <code>{bank ? bank.accountNumber : '—'}</code>
-                      <small style={{ display: 'block', color: '#64748b', fontSize: 11 }}>{bank ? bank.bankName : ''}</small>
+                      <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>{bank ? bank.bankName : ''}</small>
                     </td>
                     <td><strong>{inr(netOf(row))}</strong></td>
                     <td>

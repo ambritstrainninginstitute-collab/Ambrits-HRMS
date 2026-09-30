@@ -256,7 +256,7 @@ export default function EmployeeProfile({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
             {/* Status Dropdown Switcher (Active / Not Active / Stages) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#64748B' }}>Status:</span>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: '#6b7280' }}>Status:</span>
               <select
                 className="hrms-stage-select"
                 value={currentStatus}
@@ -266,9 +266,9 @@ export default function EmployeeProfile({
                   fontSize: '12px',
                   padding: '5px 10px',
                   borderRadius: '6px',
-                  border: '1px solid #CBD5E1',
-                  background: currentStatus === 'Active' ? '#DCFCE7' : currentStatus === 'Probation' ? '#FEF3C7' : '#F1F5F9',
-                  color: currentStatus === 'Active' ? '#166534' : currentStatus === 'Probation' ? '#92400E' : '#334155',
+                  border: '1px solid #d1d5db',
+                  background: currentStatus === 'Active' ? '#DCFCE7' : currentStatus === 'Probation' ? '#FEF3C7' : '#f3f4f6',
+                  color: currentStatus === 'Active' ? '#166534' : currentStatus === 'Probation' ? '#92400E' : '#374151',
                   cursor: 'pointer',
                 }}
                 title="Change lifecycle status"
@@ -330,7 +330,7 @@ export default function EmployeeProfile({
           </div>
         )}
         {isEditing && !flashMsg && (
-          <div style={{ background: '#EFF6FF', color: '#1E40AF', padding: '8px 20px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid #BFDBFE' }}>
+          <div style={{ background: '#eaf1fa', color: '#083a7d', padding: '8px 20px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '6px', borderBottom: '1px solid #c5d8ee' }}>
             <HrmsIcon name="lightbulb" size={14} />
             <span><strong>Edit Mode:</strong> Changes are saved to HRMS overlay. Original employee records remain protected.</span>
           </div>
@@ -542,7 +542,7 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
             marginTop: '4px',
             fontSize: '13px',
             padding: '6px 8px',
-            border: error ? '1px solid #dc2626' : '1px solid #cbd5e1',
+            border: error ? '1px solid #dc2626' : '1px solid #d1d5db',
           }}
         >
           {options.map((opt) => {
@@ -562,7 +562,7 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
             marginTop: '4px',
             fontSize: '13px',
             background: '#FFFFFF',
-            border: error ? '1px solid #dc2626' : '1px solid #CBD5E1',
+            border: error ? '1px solid #dc2626' : '1px solid #d1d5db',
             borderRadius: '6px',
             padding: '6px 10px',
             outline: 'none',

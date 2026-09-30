@@ -437,17 +437,17 @@ export default function TeamManagement({
       {/* ── Manager Switcher Header ── */}
       <div className="hrms-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', gap: '16px', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>
+          <div style={{ width: 40, height: 40, borderRadius: '50%', background: '#0a4ca3', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '15px' }}>
             {getInitialsSafe(manager?.name)}
           </div>
           <div>
-            <h4 style={{ margin: 0, fontSize: '15px', color: '#0f172a' }}>{manager.name} — Manager / Lead</h4>
-            <span style={{ fontSize: '12px', color: '#64748b' }}><code>{manager.employeeId}</code> • {manager.designation} • {manager.department}</span>
+            <h4 style={{ margin: 0, fontSize: '15px', color: '#1f2937' }}>{manager.name} — Manager / Lead</h4>
+            <span style={{ fontSize: '12px', color: '#6b7280' }}><code>{manager.employeeId}</code> • {manager.designation} • {manager.department}</span>
           </div>
         </div>
         {isAdmin && (
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <label style={{ fontSize: '12px', fontWeight: 600, color: '#475569' }}>Inspect Manager Pod:</label>
+            <label style={{ fontSize: '12px', fontWeight: 600, color: '#4b5563' }}>Inspect Manager Pod:</label>
             <select
               className="hrms-stage-select"
               value={selectedManagerId}
@@ -528,7 +528,7 @@ export default function TeamManagement({
             <tbody>
               {team.length === 0 && (
                 <tr>
-                  <td colSpan="6" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                  <td colSpan="6" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#6b7280' }}>
                     No team members reporting to this manager.
                   </td>
                 </tr>
@@ -556,7 +556,7 @@ export default function TeamManagement({
                           <HrmsIcon name="edit" size={12} /> Reassign
                         </button>
                       ) : (
-                        <span style={{ fontSize: '11.5px', color: '#64748b', fontWeight: 500 }}>Active</span>
+                        <span style={{ fontSize: '11.5px', color: '#6b7280', fontWeight: 500 }}>Active</span>
                       )}
                     </td>
                   </tr>
@@ -583,7 +583,7 @@ export default function TeamManagement({
             <tbody>
               {teamLeave.length === 0 && (
                 <tr>
-                  <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                  <td colSpan="7" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#6b7280' }}>
                     No leave requests submitted by team members.
                   </td>
                 </tr>
@@ -592,7 +592,7 @@ export default function TeamManagement({
                 <tr key={l.id}>
                   <td><strong>{l.name}</strong></td>
                   <td>
-                    <span className="hrms-leave-type" style={{ color: LEAVE_COLORS[l.type] || '#475569' }}>
+                    <span className="hrms-leave-type" style={{ color: LEAVE_COLORS[l.type] || '#4b5563' }}>
                       {LEAVE_NAMES[l.type] || l.type}
                     </span>
                   </td>
@@ -807,10 +807,10 @@ export default function TeamManagement({
           <div className="hrms-modal-content hrms-modal-slim" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, padding: 24 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 16, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <h3 style={{ margin: 0, fontSize: 16, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 7 }}>
                   <HrmsIcon name="sitemap" size={16} /> Assign Department &amp; Reporting Line
                 </h3>
-                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#6b7280' }}>
                   Update organizational reporting structure and pod assignment.
                 </p>
               </div>

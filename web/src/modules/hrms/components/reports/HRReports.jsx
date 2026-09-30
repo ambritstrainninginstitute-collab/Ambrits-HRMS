@@ -276,7 +276,7 @@ export default function HRReports({
   return (
     <div className="hrms-mod-stack">
       {/* ── Report Categories ── */}
-      <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px', borderBottom: '1px solid #E2E8F0' }}>
+      <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '8px', borderBottom: '1px solid #e5e7eb' }}>
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -284,9 +284,9 @@ export default function HRReports({
             style={{
               padding: '8px 16px',
               borderRadius: '20px',
-              border: activeTab === t.id ? 'none' : '1px solid #E2E8F0',
-              background: activeTab === t.id ? '#1e40af' : '#fff',
-              color: activeTab === t.id ? '#fff' : '#475569',
+              border: activeTab === t.id ? 'none' : '1px solid #e5e7eb',
+              background: activeTab === t.id ? '#083a7d' : '#fff',
+              color: activeTab === t.id ? '#fff' : '#4b5563',
               fontWeight: 600,
               fontSize: '13px',
               display: 'flex',
@@ -334,7 +334,7 @@ export default function HRReports({
                 {[{ month: format(new Date(), 'MMM yyyy'), headcount: activeEmployees.length }].map((h) => (
                   <div key={h.month} className="hrms-bar-col">
                     <span className="hrms-bar-val">{h.headcount}</span>
-                    <div className="hrms-bar" style={{ height: '80%', background: '#1e40af' }} />
+                    <div className="hrms-bar" style={{ height: '80%', background: '#083a7d' }} />
                     <span className="hrms-bar-label">{h.month.split(' ')[0]}</span>
                   </div>
                 ))}
@@ -349,8 +349,8 @@ export default function HRReports({
                       <span>{d.name}</span>
                       <span>{d.headcount} EMP</span>
                     </div>
-                    <div style={{ width: '100%', height: '8px', background: '#F1F5F9', borderRadius: '4px', overflow: 'hidden' }}>
-                      <div style={{ height: '100%', background: '#3b82f6', width: `${(d.headcount / Math.max(1, activeEmployees.length)) * 100}%` }} />
+                    <div style={{ width: '100%', height: '8px', background: '#f3f4f6', borderRadius: '4px', overflow: 'hidden' }}>
+                      <div style={{ height: '100%', background: '#0a4ca3', width: `${(d.headcount / Math.max(1, activeEmployees.length)) * 100}%` }} />
                     </div>
                   </div>
                 ))}
@@ -364,7 +364,7 @@ export default function HRReports({
       {activeTab === 'attendance' && (
         <div className="hrms-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-            <div style={{ display: 'flex', gap: '4px', background: '#F1F5F9', padding: '4px', borderRadius: '8px' }}>
+            <div style={{ display: 'flex', gap: '4px', background: '#f3f4f6', padding: '4px', borderRadius: '8px' }}>
               {['today', 'this_week', 'this_month', 'salary_cycle'].map(type => (
                 <button
                   key={type}
@@ -376,8 +376,8 @@ export default function HRReports({
                     fontSize: '12px',
                     fontWeight: 600,
                     cursor: 'pointer',
-                    background: rangeType === type ? '#1e40af' : 'transparent',
-                    color: rangeType === type ? '#fff' : '#64748B',
+                    background: rangeType === type ? '#083a7d' : 'transparent',
+                    color: rangeType === type ? '#fff' : '#6b7280',
                   }}
                 >
                   {type.replace('_', ' ').toUpperCase()}
@@ -390,7 +390,7 @@ export default function HRReports({
           </div>
           
           {loadingAtt ? (
-            <div style={{ padding: '40px', textAlign: 'center', color: '#64748b' }}>Loading attendance matrix...</div>
+            <div style={{ padding: '40px', textAlign: 'center', color: '#6b7280' }}>Loading attendance matrix...</div>
           ) : (
             <div className="hrms-table-container">
               <table className="hrms-table">
@@ -414,9 +414,9 @@ export default function HRReports({
                         <span className="hrms-dept-pill">{st.emp.department || 'Gen'}</span>
                       </td>
                       <td><span style={{ color: '#16a34a', fontWeight: 600 }}>{st.present}</span></td>
-                      <td><span style={{ color: st.absent > 0 ? '#dc2626' : '#94a3b8' }}>{st.absent}</span></td>
-                      <td><span style={{ color: st.leaves > 0 ? '#2563eb' : '#94a3b8' }}>{st.leaves}</span></td>
-                      <td><span style={{ color: st.late > 0 ? '#d97706' : '#94a3b8' }}>{st.late}</span></td>
+                      <td><span style={{ color: st.absent > 0 ? '#dc2626' : '#9ca3af' }}>{st.absent}</span></td>
+                      <td><span style={{ color: st.leaves > 0 ? '#0a4ca3' : '#9ca3af' }}>{st.leaves}</span></td>
+                      <td><span style={{ color: st.late > 0 ? '#d97706' : '#9ca3af' }}>{st.late}</span></td>
                       <td>{st.avgHours}h</td>
                       <td>
                         <span className={`hrms-badge ${st.ratePct >= 80 ? 'badge-paid' : st.ratePct >= 60 ? 'badge-draft' : 'badge-danger'}`}>
@@ -450,9 +450,9 @@ export default function HRReports({
             {['CL', 'SL', 'EL', 'COMP'].map(type => {
               const count = leaves.filter(l => l.type === type).reduce((sum, l) => sum + Number(l.days), 0);
               return (
-                <div key={type} style={{ padding: '16px', background: '#F8FAFC', borderRadius: '8px', border: '1px solid #E2E8F0', textAlign: 'center' }}>
-                  <div style={{ fontSize: '24px', fontWeight: 700, color: '#1e40af' }}>{count}</div>
-                  <div style={{ fontSize: '12px', color: '#64748B', fontWeight: 600 }}>TOTAL {type} (Days)</div>
+                <div key={type} style={{ padding: '16px', background: '#f9fafb', borderRadius: '8px', border: '1px solid #e5e7eb', textAlign: 'center' }}>
+                  <div style={{ fontSize: '24px', fontWeight: 700, color: '#083a7d' }}>{count}</div>
+                  <div style={{ fontSize: '12px', color: '#6b7280', fontWeight: 600 }}>TOTAL {type} (Days)</div>
                 </div>
               );
             })}
@@ -572,7 +572,7 @@ export default function HRReports({
                     <tr key={m.employeeId || m.id || i}>
                       <td>
                         <strong>{m.name}</strong><br/>
-                        <span style={{ fontSize: '11px', color: '#64748b' }}>{m.date}</span>
+                        <span style={{ fontSize: '11px', color: '#6b7280' }}>{m.date}</span>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <span className={`hrms-badge ${m.type === 'Joiner' ? 'badge-paid' : 'badge-danger'}`}>
@@ -594,23 +594,23 @@ export default function HRReports({
           {deptRows.map(d => (
             <div key={d.name} className="hrms-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h4 style={{ margin: 0, color: '#1e293b' }}>{d.name}</h4>
+                <h4 style={{ margin: 0, color: '#1f2937' }}>{d.name}</h4>
                 <span className="hrms-badge badge-draft">{d.headcount} EMP</span>
               </div>
-              <div style={{ fontSize: '13px', color: '#475569' }}>
+              <div style={{ fontSize: '13px', color: '#4b5563' }}>
                 <strong>Head:</strong> {d.head}
               </div>
-              <div style={{ fontSize: '13px', color: '#475569' }}>
+              <div style={{ fontSize: '13px', color: '#4b5563' }}>
                 <strong>Budget:</strong> {d.budget}
               </div>
-              <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ marginTop: 'auto', paddingTop: '12px', borderTop: '1px solid #e5e7eb' }}>
                 {payrollSummary.deptTotals[d.name] ? (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
                     <span>Monthly Payroll:</span>
                     <strong>{inr(payrollSummary.deptTotals[d.name].net)}</strong>
                   </div>
                 ) : (
-                  <div style={{ fontSize: '12px', color: '#94a3b8' }}>No payroll data</div>
+                  <div style={{ fontSize: '12px', color: '#9ca3af' }}>No payroll data</div>
                 )}
               </div>
             </div>

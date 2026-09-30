@@ -90,8 +90,8 @@ export default function DataTable({
           alignItems: 'center',
           gap: '12px',
           padding: '14px 18px',
-          borderBottom: '1px solid #e2e8f0',
-          background: '#f8fafc',
+          borderBottom: '1px solid #e5e7eb',
+          background: '#f9fafb',
           flexWrap: 'wrap',
         }}
       >
@@ -105,7 +105,7 @@ export default function DataTable({
               setCurrentPage(1);
             }}
             placeholder={searchPlaceholder}
-            style={{ width: '100%', paddingLeft: '32px', boxSizing: 'border-box' }}
+            style={{ width: '100%', paddingLeft: '32px', boxSizing: 'border-box', textAlign: 'left' }}
           />
           <span
             style={{
@@ -113,7 +113,7 @@ export default function DataTable({
               left: '10px',
               top: '50%',
               transform: 'translateY(-50%)',
-              color: '#94a3b8',
+              color: '#9ca3af',
               pointerEvents: 'none',
               display: 'flex',
               alignItems: 'center',
@@ -135,7 +135,7 @@ export default function DataTable({
                 transform: 'translateY(-50%)',
                 background: 'transparent',
                 border: 'none',
-                color: '#94a3b8',
+                color: '#9ca3af',
                 cursor: 'pointer',
                 fontSize: '12px',
               }}
@@ -154,7 +154,7 @@ export default function DataTable({
       </div>
 
       {/* ── Table Container ── */}
-      <div className="hrms-table-container hrms-table-flush" style={{ margin: 0 }}>
+      <div className="hrms-table-container hrms-table-flush hrms-datatable" style={{ margin: 0 }}>
         <table className="hrms-table">
           <thead>
             <tr>
@@ -181,7 +181,7 @@ export default function DataTable({
                     >
                       {col.header}
                       {col.sortable !== false && (
-                        <span style={{ color: isCurrentSort ? '#2563eb' : '#94a3b8', fontSize: '11px' }}>
+                        <span style={{ color: isCurrentSort ? '#0a4ca3' : '#9ca3af', fontSize: '11px' }}>
                           {isCurrentSort ? (sortConfig.direction === 'asc' ? '▲' : '▼') : '⇅'}
                         </span>
                       )}
@@ -194,14 +194,14 @@ export default function DataTable({
           <tbody>
             {isLoading ? (
               <tr>
-                <td colSpan={columns.length} style={{ textAlign: 'center', padding: '36px', color: '#64748b' }}>
+                <td colSpan={columns.length} style={{ textAlign: 'center', padding: '36px', color: '#6b7280' }}>
                   <div style={{ fontSize: '20px', marginBottom: '8px' }}>⏳</div>
                   Loading records...
                 </td>
               </tr>
             ) : paginatedData.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} style={{ textAlign: 'center', padding: '36px', color: '#64748b' }}>
+                <td colSpan={columns.length} style={{ textAlign: 'center', padding: '36px', color: '#6b7280' }}>
                   <div style={{ fontSize: '20px', marginBottom: '8px' }}>📂</div>
                   {emptyMessage}
                 </td>
@@ -231,10 +231,10 @@ export default function DataTable({
             justifyContent: 'space-between',
             alignItems: 'center',
             padding: '10px 18px',
-            borderTop: '1px solid #e2e8f0',
-            background: '#f8fafc',
+            borderTop: '1px solid #e5e7eb',
+            background: '#f9fafb',
             fontSize: '12px',
-            color: '#64748b',
+            color: '#6b7280',
           }}
         >
           <div>

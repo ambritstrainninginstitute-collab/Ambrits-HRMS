@@ -3,7 +3,7 @@ import { initialOrgHierarchy } from '../../mockData';
 import HrmsIcon from '../common/HrmsIcon';
 import { isExcludedAccount } from '../../services/hrmsAccountUtils';
 
-const AVATAR_FALLBACK_COLORS = ['#dbeafe', '#dcfce7', '#fef3c7', '#ede9fe', '#cffafe', '#ffedd5'];
+const AVATAR_FALLBACK_COLORS = ['#dbe7f5', '#dcfce7', '#fef3c7', '#ede9fe', '#cffafe', '#ffedd5'];
 
 const initialsOf = (name) =>
   (name || '?')
@@ -27,7 +27,7 @@ const initialsStyle = (employeeId) => {
     ? employeeId.split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 0) %
       AVATAR_FALLBACK_COLORS.length
     : 0;
-  return { background: AVATAR_FALLBACK_COLORS[index], color: '#1e293b' };
+  return { background: AVATAR_FALLBACK_COLORS[index], color: '#1f2937' };
 };
 
 const nodeCount = (node) =>
@@ -458,18 +458,18 @@ export default function OrgChart({ hierarchy, employees = [] }) {
       </div>
 
       {selectedNode && (
-        <div className="hrms-card" style={{ marginTop: 14, padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+        <div className="hrms-card" style={{ marginTop: 14, padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, background: '#f9fafb', border: '1px solid #d1d5db' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <span className="org-node-avatar" style={{ width: 40, height: 40, fontSize: 15, ...initialsStyle(selectedNode.employeeId || selectedNode.id) }}>
               {initialsOf(selectedNode.name)}
             </span>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <strong style={{ fontSize: 15, color: '#0f172a' }}>{selectedNode.name}</strong>
+                <strong style={{ fontSize: 15, color: '#1f2937' }}>{selectedNode.name}</strong>
                 <code>{selectedNode.employeeId || selectedNode.id}</code>
                 <span className={`org-tag ${tagTone(selectedNode.tag)}`}>{selectedNode.tag || 'Staff'}</span>
               </div>
-              <p style={{ margin: '3px 0 0', fontSize: 12, color: '#475569' }}>
+              <p style={{ margin: '3px 0 0', fontSize: 12, color: '#4b5563' }}>
                 {selectedNode.title || selectedNode.role} • <strong>{selectedNode.department}</strong>
                 {selectedNode.children?.length > 0 && ` • ${selectedNode.children.length} direct report(s)`}
               </p>

@@ -97,20 +97,20 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
     }}>
       <div style={{
         background: '#fff', borderRadius: '12px', width: '480px', maxWidth: '90%',
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)', border: '1px solid #e2e8f0',
+        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)', border: '1px solid #e5e7eb',
         overflow: 'hidden',
       }}>
         <div style={{
-          padding: '16px 20px', background: '#0f172a', color: '#fff',
+          padding: '16px 20px', background: '#1f2937', color: '#fff',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
           <div>
             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>📅 Apply for Faculty Leave</h3>
-            <small style={{ color: '#94a3b8' }}>Remaining: {casualBal} Casual | {sickBal} Sick</small>
+            <small style={{ color: '#9ca3af' }}>Remaining: {casualBal} Casual | {sickBal} Sick</small>
           </div>
           <button
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', color: '#94a3b8', fontSize: '20px', cursor: 'pointer' }}
+            style={{ background: 'transparent', border: 'none', color: '#9ca3af', fontSize: '20px', cursor: 'pointer' }}
           >
             ✕
           </button>
@@ -119,7 +119,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
         <form onSubmit={handleSubmit} style={{ padding: '20px' }}>
           {/* Leave Type Selector */}
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
               LEAVE CATEGORY
             </label>
             <div style={{ display: 'flex', gap: '10px' }}>
@@ -128,9 +128,9 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
                 onClick={() => setLeaveType('casual')}
                 style={{
                   flex: 1, padding: '8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600,
-                  border: leaveType === 'casual' ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                  background: leaveType === 'casual' ? '#eff6ff' : '#f8fafc',
-                  color: leaveType === 'casual' ? '#2563eb' : '#475569',
+                  border: leaveType === 'casual' ? '1.5px solid #0a4ca3' : '1px solid #e5e7eb',
+                  background: leaveType === 'casual' ? '#eaf1fa' : '#f9fafb',
+                  color: leaveType === 'casual' ? '#0a4ca3' : '#4b5563',
                   cursor: 'pointer',
                 }}
               >
@@ -141,9 +141,9 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
                 onClick={() => setLeaveType('sick')}
                 style={{
                   flex: 1, padding: '8px', borderRadius: '6px', fontSize: '12px', fontWeight: 600,
-                  border: leaveType === 'sick' ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                  background: leaveType === 'sick' ? '#eff6ff' : '#f8fafc',
-                  color: leaveType === 'sick' ? '#2563eb' : '#475569',
+                  border: leaveType === 'sick' ? '1.5px solid #0a4ca3' : '1px solid #e5e7eb',
+                  background: leaveType === 'sick' ? '#eaf1fa' : '#f9fafb',
+                  color: leaveType === 'sick' ? '#0a4ca3' : '#4b5563',
                   cursor: 'pointer',
                 }}
               >
@@ -155,7 +155,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
           {/* Dates */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4b5563', marginBottom: '4px' }}>
                 START DATE
               </label>
               <input
@@ -170,7 +170,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
                 style={{
                   width: '100%',
                   padding: '8px',
-                  border: errors.startDate ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                  border: errors.startDate ? '1.5px solid #dc2626' : '1px solid #d1d5db',
                   borderRadius: '6px',
                   fontSize: '13px',
                   boxSizing: 'border-box'
@@ -183,7 +183,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               )}
             </div>
             <div>
-              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>
+              <label style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4b5563', marginBottom: '4px' }}>
                 END DATE
               </label>
               <input
@@ -198,7 +198,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
                 style={{
                   width: '100%',
                   padding: '8px',
-                  border: errors.endDate ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                  border: errors.endDate ? '1.5px solid #dc2626' : '1px solid #d1d5db',
                   borderRadius: '6px',
                   fontSize: '13px',
                   boxSizing: 'border-box'
@@ -239,7 +239,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
 
           {/* Reason */}
           <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
               REASON FOR LEAVE
             </label>
             <textarea
@@ -254,7 +254,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               style={{
                 width: '100%',
                 padding: '8px 12px',
-                border: errors.reason ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                border: errors.reason ? '1.5px solid #dc2626' : '1px solid #d1d5db',
                 borderRadius: '6px',
                 fontSize: '13px',
                 boxSizing: 'border-box'
@@ -271,7 +271,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
             <button
               type="button"
               onClick={onClose}
-              style={{ padding: '9px 16px', background: '#f1f5f9', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: '#475569', cursor: 'pointer' }}
+              style={{ padding: '9px 16px', background: '#f3f4f6', border: 'none', borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: '#4b5563', cursor: 'pointer' }}
             >
               Cancel
             </button>
@@ -280,7 +280,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               disabled={dateList.length === 0 || isSubmitting}
               style={{
                 padding: '9px 20px',
-                background: (dateList.length === 0 || isSubmitting) ? '#94a3b8' : '#2563eb',
+                background: (dateList.length === 0 || isSubmitting) ? '#9ca3af' : '#0a4ca3',
                 border: 'none',
                 borderRadius: '6px',
                 fontSize: '13px',

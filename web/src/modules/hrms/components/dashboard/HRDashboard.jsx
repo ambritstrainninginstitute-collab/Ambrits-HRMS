@@ -383,7 +383,7 @@ export default function HRDashboard({
               const parsed = parseDateParts(e.joiningDate);
               const years = parsed ? Math.max(1, TODAY.getFullYear() - parsed.y) : 1;
               return (
-                <span key={e.id} style={{ fontSize: 13, fontWeight: 700, color: '#1e40af', marginRight: 12 }}>
+                <span key={e.id} style={{ fontSize: 13, fontWeight: 700, color: '#083a7d', marginRight: 12 }}>
                   🏅 <strong>{e.name}</strong> completes {years} year{years !== 1 ? 's' : ''} today!
                 </span>
               );
@@ -395,10 +395,10 @@ export default function HRDashboard({
       {/* ── Quick Actions Row ── */}
       <div className="hrms-card" style={{ padding: '12px 18px', background: '#ffffff' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 8 }}>
-          <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#334155', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: '12px', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px', color: '#374151', display: 'flex', alignItems: 'center', gap: 6 }}>
             <HrmsIcon name="grid" size={14} /> Quick HR Actions
           </span>
-          <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+          <span style={{ fontSize: '11.5px', color: '#6b7280' }}>
             Instant pipeline shortcuts across HR modules
           </span>
         </div>
@@ -452,14 +452,14 @@ export default function HRDashboard({
         return (
           <div className="hrms-card" style={{ padding: '14px 18px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <h4 style={{ margin: 0, fontSize: '13.5px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <h4 style={{ margin: 0, fontSize: '13.5px', color: '#1f2937', display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#16a34a', display: 'inline-block' }} />
                 {expandedKpi} — Live
               </h4>
-              <button type="button" onClick={() => setExpandedKpi(null)} style={{ background: 'none', border: 'none', color: '#64748b', cursor: 'pointer', fontSize: 12 }}>✕ Close</button>
+              <button type="button" onClick={() => setExpandedKpi(null)} style={{ background: 'none', border: 'none', color: '#6b7280', cursor: 'pointer', fontSize: 12 }}>✕ Close</button>
             </div>
             {kpi.roster.length === 0 ? (
-              <p style={{ margin: 0, fontSize: 12.5, color: '#64748b' }}>Nothing in this list right now.</p>
+              <p style={{ margin: 0, fontSize: 12.5, color: '#6b7280' }}>Nothing in this list right now.</p>
             ) : (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {kpi.roster.map((item, idx) => {
@@ -470,11 +470,11 @@ export default function HRDashboard({
                         key={item.id || item.employeeId}
                         type="button"
                         onClick={() => handleEmpClick(item)}
-                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#f9fafb', cursor: 'pointer', textAlign: 'left' }}
                         title="Open profile"
                       >
-                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.name}</span>
-                        <span style={{ fontSize: 11, color: '#64748b' }}>{att?.label || item.department || '—'}</span>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1f2937' }}>{item.name}</span>
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>{att?.label || item.department || '—'}</span>
                       </button>
                     );
                   }
@@ -485,11 +485,11 @@ export default function HRDashboard({
                         key={item.id || idx}
                         type="button"
                         onClick={() => go(isExp ? 'expenses' : 'leave')}
-                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', textAlign: 'left' }}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#f9fafb', cursor: 'pointer', textAlign: 'left' }}
                         title={`Review in ${isExp ? 'Expenses' : 'Leave Management'}`}
                       >
-                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.type} — {item.employee}</span>
-                        <span style={{ fontSize: 11, color: '#64748b' }}>{item.detail || fmtDate(item.submittedAt)}</span>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1f2937' }}>{item.type} — {item.employee}</span>
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>{item.detail || fmtDate(item.submittedAt)}</span>
                       </button>
                     );
                   }
@@ -497,10 +497,10 @@ export default function HRDashboard({
                     return (
                       <div
                         key={item.id || idx}
-                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc' }}
+                        style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#f9fafb' }}
                       >
-                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.title || item.role}</span>
-                        <span style={{ fontSize: 11, color: '#64748b' }}>{item.department || '—'} · {item.openings || 1} opening{(item.openings || 1) !== 1 ? 's' : ''}</span>
+                        <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1f2937' }}>{item.title || item.role}</span>
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>{item.department || '—'} · {item.openings || 1} opening{(item.openings || 1) !== 1 ? 's' : ''}</span>
                       </div>
                     );
                   }
@@ -508,9 +508,9 @@ export default function HRDashboard({
                   return (
                     <div
                       key={item.id || idx}
-                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e2e8f0', background: '#f8fafc' }}
+                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '6px 10px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#f9fafb' }}
                     >
-                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a' }}>{item.name || item.employeeId}</span>
+                      <span style={{ fontSize: 12.5, fontWeight: 700, color: '#1f2937' }}>{item.name || item.employeeId}</span>
                       <span style={{ fontSize: 11, color: item.status === 'Paid' ? '#16a34a' : '#b45309' }}>{item.status || 'Draft'}</span>
                     </div>
                   );
@@ -524,11 +524,11 @@ export default function HRDashboard({
       {/* ── Workforce Distribution & Analytics Bar ── */}
       <div className="hrms-card" style={{ padding: '16px 20px', background: '#ffffff' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-          <h4 style={{ margin: 0, fontSize: '14px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <h4 style={{ margin: 0, fontSize: '14px', color: '#1f2937', display: 'flex', alignItems: 'center', gap: 6 }}>
             <HrmsIcon name="layers" size={15} /> Workforce Composition &amp; Department Breakdown
           </h4>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ fontSize: '12px', color: '#475569', fontWeight: 600 }}>
+            <span style={{ fontSize: '12px', color: '#4b5563', fontWeight: 600 }}>
               Attendance Health: <strong style={{ color: attendanceRate >= 80 ? '#16a34a' : '#d97706' }}>{attendanceRate}%</strong>
             </span>
             <button type="button" className="hrms-hrdash-link" onClick={() => go('employees')}>
@@ -540,7 +540,7 @@ export default function HRDashboard({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px' }}>
           {/* Department Headcounts */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
               Headcount by Department
             </span>
             {deptDistribution.map(([dept, count]) => {
@@ -548,11 +548,11 @@ export default function HRDashboard({
               return (
                 <div key={dept} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px' }}>
-                    <span style={{ fontWeight: 600, color: '#334155' }}>{dept}</span>
-                    <span style={{ color: '#64748b', fontWeight: 700 }}>{count} ({pct}%)</span>
+                    <span style={{ fontWeight: 600, color: '#374151' }}>{dept}</span>
+                    <span style={{ color: '#6b7280', fontWeight: 700 }}>{count} ({pct}%)</span>
                   </div>
-                  <div style={{ height: 6, width: '100%', background: '#f1f5f9', borderRadius: 3, overflow: 'hidden' }}>
-                    <div style={{ height: '100%', width: `${pct}%`, background: '#3b82f6', borderRadius: 3 }} />
+                  <div style={{ height: 6, width: '100%', background: '#f3f4f6', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${pct}%`, background: '#0a4ca3', borderRadius: 3 }} />
                   </div>
                 </div>
               );
@@ -561,24 +561,24 @@ export default function HRDashboard({
 
           {/* Lifecycle & Statuses */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
               Employee Lifecycle Stages
             </span>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Active Staff</span>
+              <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>Active Staff</span>
                 <div style={{ fontSize: '18px', fontWeight: 800, color: '#16a34a' }}>{lifecycleDistribution.Active}</div>
               </div>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Confirmed</span>
-                <div style={{ fontSize: '18px', fontWeight: 800, color: '#2563eb' }}>{lifecycleDistribution.Confirmed}</div>
+              <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>Confirmed</span>
+                <div style={{ fontSize: '18px', fontWeight: 800, color: '#0a4ca3' }}>{lifecycleDistribution.Confirmed}</div>
               </div>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>On Probation</span>
+              <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>On Probation</span>
                 <div style={{ fontSize: '18px', fontWeight: 800, color: '#d97706' }}>{lifecycleDistribution.Probation}</div>
               </div>
-              <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '10px 12px' }}>
-                <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600 }}>Notice Period</span>
+              <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 12px' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>Notice Period</span>
                 <div style={{ fontSize: '18px', fontWeight: 800, color: '#dc2626' }}>{lifecycleDistribution['Notice Period']}</div>
               </div>
             </div>

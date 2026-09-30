@@ -1180,7 +1180,7 @@ export default function AttendanceManagement({
   return (
     <div className="att-page">
       {/* ── 5-Section Navigation (Replicating Attendance Admin Mobile App) ── */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px', borderBottom: '1px solid #e2e8f0', paddingBottom: '14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px', borderBottom: '1px solid #e5e7eb', paddingBottom: '14px' }}>
         <div className="org-section-tabs" role="tablist" aria-label="Attendance sections">
           {SECTION_TABS.map((tab) => {
             return (
@@ -1219,7 +1219,7 @@ export default function AttendanceManagement({
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: '8px', padding: '3px' }}>
+              <div style={{ display: 'inline-flex', background: '#f3f4f6', borderRadius: '8px', padding: '3px' }}>
                 <button
                   type="button"
                   onClick={() => setViewMode('cards')}
@@ -1229,8 +1229,8 @@ export default function AttendanceManagement({
                     fontSize: '12px',
                     fontWeight: 700,
                     border: 'none',
-                    background: viewMode === 'cards' ? '#004AAD' : 'transparent',
-                    color: viewMode === 'cards' ? '#fff' : '#64748B',
+                    background: viewMode === 'cards' ? '#0a4ca3' : 'transparent',
+                    color: viewMode === 'cards' ? '#fff' : '#6b7280',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -1248,8 +1248,8 @@ export default function AttendanceManagement({
                     fontSize: '12px',
                     fontWeight: 700,
                     border: 'none',
-                    background: viewMode === 'table' ? '#004AAD' : 'transparent',
-                    color: viewMode === 'table' ? '#fff' : '#64748B',
+                    background: viewMode === 'table' ? '#0a4ca3' : 'transparent',
+                    color: viewMode === 'table' ? '#fff' : '#6b7280',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -1437,9 +1437,9 @@ export default function AttendanceManagement({
                               type="button"
                               onClick={() => handleOpenHistory(item.emp)}
                               style={{
-                                background: '#EFF6FF',
-                                color: '#004AAD',
-                                border: '1px solid #BFDBFE',
+                                background: '#eaf1fa',
+                                color: '#0a4ca3',
+                                border: '1px solid #c5d8ee',
                                 borderRadius: '6px',
                                 padding: '4px 8px',
                                 fontSize: '11px',
@@ -1519,13 +1519,13 @@ export default function AttendanceManagement({
       {/* ── 2. EMPLOYEES DIRECTORY TAB ── */}
       {section === 'employees' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
               <div>
-                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#1f2937', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <HrmsIcon name="users" size={16} /> Faculty &amp; Staff Attendance Directory
                 </h3>
-                <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                <p style={{ fontSize: '12px', color: '#6b7280', margin: '2px 0 0 0' }}>
                   Live faculty &amp; staff roster from attendance database ({allEmployees.length} total staff). Click any member to inspect 90-day calendar &amp; timecard.
                 </p>
               </div>
@@ -1539,9 +1539,9 @@ export default function AttendanceManagement({
                 style={{
                   padding: '7px 14px',
                   borderRadius: '8px',
-                  background: '#F1F5F9',
-                  color: '#475569',
-                  border: '1px solid #CBD5E1',
+                  background: '#f3f4f6',
+                  color: '#4b5563',
+                  border: '1px solid #d1d5db',
                   fontSize: '12px',
                   fontWeight: 600,
                   cursor: 'pointer',
@@ -1566,7 +1566,7 @@ export default function AttendanceManagement({
                   flex: '1 1 240px',
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
+                  border: '1px solid #d1d5db',
                   fontSize: '12px',
                 }}
               />
@@ -1576,7 +1576,7 @@ export default function AttendanceManagement({
                 style={{
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  border: '1px solid #CBD5E1',
+                  border: '1px solid #d1d5db',
                   fontSize: '12px',
                   background: '#fff',
                 }}
@@ -1601,8 +1601,8 @@ export default function AttendanceManagement({
                       fontSize: '11.5px',
                       fontWeight: 600,
                       border: 'none',
-                      background: empDirectoryStatus === f.id ? '#004AAD' : '#F1F5F9',
-                      color: empDirectoryStatus === f.id ? '#fff' : '#475569',
+                      background: empDirectoryStatus === f.id ? '#0a4ca3' : '#f3f4f6',
+                      color: empDirectoryStatus === f.id ? '#fff' : '#4b5563',
                       cursor: 'pointer',
                     }}
                   >
@@ -1621,7 +1621,7 @@ export default function AttendanceManagement({
                 style={{
                   background: '#fff',
                   borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid #e5e7eb',
                   padding: '16px',
                   boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
                   display: 'flex',
@@ -1632,11 +1632,11 @@ export default function AttendanceManagement({
               >
                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
                   <div>
-                    <h4 style={{ fontSize: '14px', fontWeight: 700, margin: '0 0 2px 0', color: '#0F172A' }}>
+                    <h4 style={{ fontSize: '14px', fontWeight: 700, margin: '0 0 2px 0', color: '#1f2937' }}>
                       {item.emp.name}
                     </h4>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '11px', color: '#004AAD', fontWeight: 700, background: '#EFF6FF', padding: '2px 6px', borderRadius: '4px' }}>
+                      <span style={{ fontSize: '11px', color: '#0a4ca3', fontWeight: 700, background: '#eaf1fa', padding: '2px 6px', borderRadius: '4px' }}>
                         {item.emp.employeeId}
                       </span>
                       {item.emp.hikvisionId && (
@@ -1644,7 +1644,7 @@ export default function AttendanceManagement({
                           Biometric #{item.emp.hikvisionId}
                         </span>
                       )}
-                      <span style={{ fontSize: '11px', color: '#64748B' }}>
+                      <span style={{ fontSize: '11px', color: '#6b7280' }}>
                         {item.emp.department}
                       </span>
                     </div>
@@ -1664,18 +1664,18 @@ export default function AttendanceManagement({
                   const summaryStr = SettingsService.getShiftSummary(item.emp);
                   return (
                     <>
-                      <div style={{ fontSize: '12px', color: '#475569', background: '#F8FAFC', padding: '10px 12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <div style={{ fontSize: '12px', color: '#4b5563', background: '#f9fafb', padding: '10px 12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span>Shift: <strong>{timingStr}</strong></span>
                           <span className={`hrms-badge ${isCustom ? 'badge-type-flexible' : 'badge-draft'}`} style={{ fontSize: '10px' }}>
                             {isCustom ? 'Custom Schedule' : 'Standard Shift'}
                           </span>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#64748B' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#6b7280' }}>
                           <span>Grace: <strong>{sched.lateGraceMinutes ?? 15}m</strong> · Min: <strong>{sched.minWorkHours ?? 8}h</strong></span>
-                          <span>Schedule: <strong style={{ color: '#004AAD' }}>{summaryStr}</strong></span>
+                          <span>Schedule: <strong style={{ color: '#0a4ca3' }}>{summaryStr}</strong></span>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', borderTop: '1px solid #E2E8F0', paddingTop: '4px' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', borderTop: '1px solid #e5e7eb', paddingTop: '4px' }}>
                           <span>Today: <strong>
                             {item.inTime !== '—' ? `IN: ${item.inTime}${item.lateFormatted ? ` (${item.lateFormatted})` : ''}` : 'No Punch'}
                             {item.checkOutTime ? ` · OUT: ${formatTime(item.checkOutTime)}` : ''}
@@ -1715,9 +1715,9 @@ export default function AttendanceManagement({
                             display: 'flex',
                             alignItems: 'center',
                             gap: '4px',
-                            background: '#F1F5F9',
-                            color: '#004AAD',
-                            border: '1px solid #CBD5E1',
+                            background: '#f3f4f6',
+                            color: '#0a4ca3',
+                            border: '1px solid #d1d5db',
                             borderRadius: '8px',
                           }}
                         >
@@ -1737,7 +1737,7 @@ export default function AttendanceManagement({
       {section === 'reports' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* ── Date Range Navigator (Report Section Header) ── */}
-          <div style={{ background: '#fff', borderRadius: '12px', padding: '14px 18px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '14px 18px', border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
               {/* Quick Range Chips */}
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -1758,8 +1758,8 @@ export default function AttendanceManagement({
                       fontSize: '12px',
                       fontWeight: 700,
                       border: 'none',
-                      background: dateRangeType === t.id ? '#004AAD' : '#F1F5F9',
-                      color: dateRangeType === t.id ? '#fff' : '#475569',
+                      background: dateRangeType === t.id ? '#0a4ca3' : '#f3f4f6',
+                      color: dateRangeType === t.id ? '#fff' : '#4b5563',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
                     }}
@@ -1779,9 +1779,9 @@ export default function AttendanceManagement({
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
-                    background: '#EFF6FF',
-                    color: '#004AAD',
-                    border: '1px solid #BFDBFE',
+                    background: '#eaf1fa',
+                    color: '#0a4ca3',
+                    border: '1px solid #c5d8ee',
                     borderRadius: '8px',
                     padding: '6px 12px',
                     fontSize: '12px',
@@ -1800,9 +1800,9 @@ export default function AttendanceManagement({
                     display: 'flex',
                     alignItems: 'center',
                     gap: '6px',
-                    background: '#F8FAFC',
-                    color: '#334155',
-                    border: '1px solid #CBD5E1',
+                    background: '#f9fafb',
+                    color: '#374151',
+                    border: '1px solid #d1d5db',
                     borderRadius: '8px',
                     padding: '6px 12px',
                     fontSize: '12px',
@@ -1842,7 +1842,7 @@ export default function AttendanceManagement({
             {/* Date Pickers */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '1', minWidth: '160px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>From:</span>
+                <span style={{ fontSize: '12px', fontWeight: 600, color: '#6b7280' }}>From:</span>
                 <input
                   type="date"
                   value={format(startDate, 'yyyy-MM-dd')}
@@ -1850,12 +1850,12 @@ export default function AttendanceManagement({
                     setStartDate(startOfDay(parseISO(e.target.value)));
                     setDateRangeType('custom');
                   }}
-                  style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', fontWeight: 600, color: '#0F172A', outline: 'none' }}
+                  style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', fontWeight: 600, color: '#1f2937', outline: 'none' }}
                 />
               </div>
-              <span style={{ color: '#94A3B8', fontWeight: 800 }}>→</span>
+              <span style={{ color: '#9ca3af', fontWeight: 800 }}>→</span>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flex: '1', minWidth: '160px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 600, color: '#64748B' }}>To:</span>
+                <span style={{ fontSize: '12px', fontWeight: 600, color: '#6b7280' }}>To:</span>
                 <input
                   type="date"
                   value={format(endDate, 'yyyy-MM-dd')}
@@ -1863,7 +1863,7 @@ export default function AttendanceManagement({
                     setEndDate(endOfDay(parseISO(e.target.value)));
                     setDateRangeType('custom');
                   }}
-                  style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', fontSize: '13px', fontWeight: 600, color: '#0F172A', outline: 'none' }}
+                  style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', fontWeight: 600, color: '#1f2937', outline: 'none' }}
                 />
               </div>
               <span style={{ fontSize: '12px', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', padding: '6px 12px', borderRadius: '6px', whiteSpace: 'nowrap' }}>
@@ -1885,17 +1885,17 @@ export default function AttendanceManagement({
                 setEndDate(cyc.end);
               };
               return (
-                <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #E2E8F0' }}>
+                <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px dashed #e5e7eb' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                    <button type="button" onClick={() => navCycle(-1)} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', fontSize: '13px', fontWeight: 700 }}>←</button>
+                    <button type="button" onClick={() => navCycle(-1)} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #d1d5db', background: '#FFF', cursor: 'pointer', fontSize: '13px', fontWeight: 700 }}>←</button>
                     <span style={{ fontSize: '12px', fontWeight: 700, color: '#0369A1' }}>
                       {format(cycleRef, 'MMMM yyyy')} cycle
                     </span>
-                    <button type="button" onClick={() => navCycle(1)} disabled={cycleMonthOffset >= 0} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #CBD5E1', background: cycleMonthOffset >= 0 ? '#F1F5F9' : '#FFF', cursor: cycleMonthOffset >= 0 ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 700, opacity: cycleMonthOffset >= 0 ? 0.4 : 1 }}>→</button>
-                    {cycleMonthOffset !== 0 && <button type="button" onClick={() => navCycle(-cycleMonthOffset)} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #CBD5E1', background: '#FFF', cursor: 'pointer', fontSize: '10px', fontWeight: 600, color: '#64748B' }}>Today</button>}
+                    <button type="button" onClick={() => navCycle(1)} disabled={cycleMonthOffset >= 0} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #d1d5db', background: cycleMonthOffset >= 0 ? '#f3f4f6' : '#FFF', cursor: cycleMonthOffset >= 0 ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 700, opacity: cycleMonthOffset >= 0 ? 0.4 : 1 }}>→</button>
+                    {cycleMonthOffset !== 0 && <button type="button" onClick={() => navCycle(-cycleMonthOffset)} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #d1d5db', background: '#FFF', cursor: 'pointer', fontSize: '10px', fontWeight: 600, color: '#6b7280' }}>Today</button>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 800, color: '#4b5563', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
                       👥 30-Day Cycles:
                     </span>
                     {allEmployees.map((emp) => {
@@ -1915,9 +1915,9 @@ export default function AttendanceManagement({
                             borderRadius: '16px',
                             fontSize: '11px',
                             fontWeight: 700,
-                            border: isSelected ? '1.5px solid #004AAD' : '1px solid #CBD5E1',
-                            background: isSelected ? '#EFF6FF' : '#FFF',
-                            color: isSelected ? '#004AAD' : '#334155',
+                            border: isSelected ? '1.5px solid #0a4ca3' : '1px solid #d1d5db',
+                            background: isSelected ? '#eaf1fa' : '#FFF',
+                            color: isSelected ? '#0a4ca3' : '#374151',
                             cursor: 'pointer',
                             whiteSpace: 'nowrap',
                             display: 'inline-flex',
@@ -1927,7 +1927,7 @@ export default function AttendanceManagement({
                           }}
                         >
                           <span>👤 {emp.name}</span>
-                          <span style={{ fontSize: '9px', background: isSelected ? '#004AAD' : '#F1F5F9', color: isSelected ? '#FFF' : '#64748B', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
+                          <span style={{ fontSize: '9px', background: isSelected ? '#0a4ca3' : '#f3f4f6', color: isSelected ? '#FFF' : '#6b7280', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
                             Day {sDay} ({format(cyc.start, 'dd MMM')} – {format(cyc.end, 'dd MMM')})
                           </span>
                         </button>
@@ -1940,19 +1940,19 @@ export default function AttendanceManagement({
           </div>
 
           {/* ── Search, Department and Status Filter Bar ── */}
-          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', background: '#fff', borderRadius: '12px', padding: '12px 16px', border: '1px solid #e2e8f0' }}>
+          <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', background: '#fff', borderRadius: '12px', padding: '12px 16px', border: '1px solid #e5e7eb' }}>
             {/* Search Input */}
-            <div style={{ flex: '1', minWidth: '220px', display: 'flex', alignItems: 'center', gap: '8px', background: '#F8FAFC', border: '1px solid #CBD5E1', borderRadius: '8px', padding: '6px 12px' }}>
-              <HrmsIcon name="search" size={14} style={{ color: '#64748B' }} />
+            <div style={{ flex: '1', minWidth: '220px', display: 'flex', alignItems: 'center', gap: '8px', background: '#f9fafb', border: '1px solid #d1d5db', borderRadius: '8px', padding: '6px 12px' }}>
+              <HrmsIcon name="search" size={14} style={{ color: '#6b7280' }} />
               <input
                 type="text"
                 placeholder="Search employees by name, ID, or department..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%', fontSize: '13px', color: '#0F172A' }}
+                style={{ border: 'none', background: 'transparent', outline: 'none', width: '100%', fontSize: '13px', color: '#1f2937' }}
               />
               {searchQuery && (
-                <button type="button" onClick={() => setSearchQuery('')} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#94A3B8' }}>×</button>
+                <button type="button" onClick={() => setSearchQuery('')} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#9ca3af' }}>×</button>
               )}
             </div>
 
@@ -1960,7 +1960,7 @@ export default function AttendanceManagement({
             <select
               value={selectedDept}
               onChange={(e) => setSelectedDept(e.target.value)}
-              style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #CBD5E1', fontSize: '13px', fontWeight: 600, color: '#334155', background: '#fff', outline: 'none' }}
+              style={{ padding: '7px 12px', borderRadius: '8px', border: '1px solid #d1d5db', fontSize: '13px', fontWeight: 600, color: '#374151', background: '#fff', outline: 'none' }}
             >
               {availableDepts.map((d) => (
                 <option key={d} value={d}>{d === 'All' ? 'All Departments' : d}</option>
@@ -1986,8 +1986,8 @@ export default function AttendanceManagement({
                     fontSize: '12px',
                     fontWeight: 700,
                     border: 'none',
-                    background: activeFilter === f.id ? '#0F172A' : '#F1F5F9',
-                    color: activeFilter === f.id ? '#fff' : '#64748B',
+                    background: activeFilter === f.id ? '#1f2937' : '#f3f4f6',
+                    color: activeFilter === f.id ? '#fff' : '#6b7280',
                     cursor: 'pointer',
                   }}
                 >
@@ -1996,7 +1996,7 @@ export default function AttendanceManagement({
               ))}
             </div>
 
-            <div style={{ fontSize: '12px', fontWeight: 700, color: '#64748B', marginLeft: 'auto' }}>
+            <div style={{ fontSize: '12px', fontWeight: 700, color: '#6b7280', marginLeft: 'auto' }}>
               {filteredStats.length} Employee{filteredStats.length !== 1 ? 's' : ''} in view
             </div>
           </div>
@@ -2004,13 +2004,13 @@ export default function AttendanceManagement({
           {/* ── Table Container ── */}
           <div className="hrms-table-container">
             {loading && (
-              <div style={{ textAlign: 'center', padding: '24px', color: '#64748B', fontSize: '13px', fontWeight: 600 }}>
+              <div style={{ textAlign: 'center', padding: '24px', color: '#6b7280', fontSize: '13px', fontWeight: 600 }}>
                 Loading live attendance data from biometric records...
               </div>
             )}
 
             {!loading && filteredStats.length === 0 && (
-              <div style={{ textAlign: 'center', padding: '40px', color: '#64748B' }}>
+              <div style={{ textAlign: 'center', padding: '40px', color: '#6b7280' }}>
                 <p style={{ fontSize: '15px', fontWeight: 700 }}>No employees match your search or filters.</p>
                 <button
                   type="button"
@@ -2074,7 +2074,7 @@ export default function AttendanceManagement({
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                               <span className="hrms-avatar-fallback">{initials}</span>
                               <div>
-                                <strong style={{ color: '#004AAD', fontSize: '13.5px' }}>{emp.name}</strong>
+                                <strong style={{ color: '#0a4ca3', fontSize: '13.5px' }}>{emp.name}</strong>
                                 <br />
                                 <small className="org-sub-text">
                                   <code>{emp.employeeId}</code>{emp.hikvisionId ? ` · Biometric #${emp.hikvisionId}` : ''} · {emp.department}
@@ -2099,14 +2099,14 @@ export default function AttendanceManagement({
 
                         {/* In time */}
                         <td>
-                          <strong style={{ color: inStr !== '—' ? '#0F172A' : '#94A3B8', fontSize: '13px' }}>
+                          <strong style={{ color: inStr !== '—' ? '#1f2937' : '#9ca3af', fontSize: '13px' }}>
                             {inStr}
                           </strong>
                         </td>
 
                         {/* Out time */}
                         <td>
-                          <strong style={{ color: outStr !== '—' ? '#0F172A' : '#94A3B8', fontSize: '13px' }}>
+                          <strong style={{ color: outStr !== '—' ? '#1f2937' : '#9ca3af', fontSize: '13px' }}>
                             {outStr}
                           </strong>
                         </td>
@@ -2196,7 +2196,7 @@ export default function AttendanceManagement({
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <span className="hrms-avatar-fallback">{initials}</span>
                             <div>
-                              <strong style={{ color: '#004AAD', fontSize: '13.5px' }}>{emp.name}</strong>
+                              <strong style={{ color: '#0a4ca3', fontSize: '13.5px' }}>{emp.name}</strong>
                               <br />
                               <small className="org-sub-text">
                                 <code>{emp.employeeId}</code>{emp.hikvisionId ? ` · Biometric #${emp.hikvisionId}` : ''} · {emp.department}
@@ -2227,7 +2227,7 @@ export default function AttendanceManagement({
                         </td>
 
                         <td>
-                          <span style={{ color: '#2563EB', fontWeight: 800, background: '#DBEAFE', padding: '3px 8px', borderRadius: '4px', fontSize: '12px' }}>
+                          <span style={{ color: '#0a4ca3', fontWeight: 800, background: '#dbe7f5', padding: '3px 8px', borderRadius: '4px', fontSize: '12px' }}>
                             {st.totalLeave}
                           </span>
                         </td>
@@ -2265,13 +2265,13 @@ export default function AttendanceManagement({
       {section === 'requests' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* Header Card */}
-          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
               <div>
-                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#1f2937', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <HrmsIcon name="checkSquare" size={16} /> Requests &amp; Regularizations Queue
                 </h3>
-                <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                <p style={{ fontSize: '12px', color: '#6b7280', margin: '2px 0 0 0' }}>
                   Review and approve faculty biometric missed punches, attendance regularizations, and leave applications.
                 </p>
               </div>
@@ -2279,8 +2279,8 @@ export default function AttendanceManagement({
             </div>
 
             {/* Segment Controls: Regularizations vs Leave Requests */}
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid #F1F5F9', paddingTop: '12px' }}>
-              <div style={{ display: 'inline-flex', background: '#F1F5F9', borderRadius: '10px', padding: '4px', gap: '4px' }}>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid #f3f4f6', paddingTop: '12px' }}>
+              <div style={{ display: 'inline-flex', background: '#f3f4f6', borderRadius: '10px', padding: '4px', gap: '4px' }}>
                 <button
                   type="button"
                   onClick={() => { setRequestSubTab('regularizations'); setRequestFilter('all'); }}
@@ -2290,8 +2290,8 @@ export default function AttendanceManagement({
                     fontSize: '12.5px',
                     fontWeight: 700,
                     border: 'none',
-                    background: requestSubTab === 'regularizations' ? '#004AAD' : 'transparent',
-                    color: requestSubTab === 'regularizations' ? '#fff' : '#64748B',
+                    background: requestSubTab === 'regularizations' ? '#0a4ca3' : 'transparent',
+                    color: requestSubTab === 'regularizations' ? '#fff' : '#6b7280',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -2304,7 +2304,7 @@ export default function AttendanceManagement({
                     <span
                       style={{
                         background: requestSubTab === 'regularizations' ? '#fff' : '#D97706',
-                        color: requestSubTab === 'regularizations' ? '#004AAD' : '#fff',
+                        color: requestSubTab === 'regularizations' ? '#0a4ca3' : '#fff',
                         fontSize: '10px',
                         fontWeight: 800,
                         padding: '1px 6px',
@@ -2324,8 +2324,8 @@ export default function AttendanceManagement({
                     fontSize: '12.5px',
                     fontWeight: 700,
                     border: 'none',
-                    background: requestSubTab === 'leaves' ? '#004AAD' : 'transparent',
-                    color: requestSubTab === 'leaves' ? '#fff' : '#64748B',
+                    background: requestSubTab === 'leaves' ? '#0a4ca3' : 'transparent',
+                    color: requestSubTab === 'leaves' ? '#fff' : '#6b7280',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -2338,7 +2338,7 @@ export default function AttendanceManagement({
                     <span
                       style={{
                         background: requestSubTab === 'leaves' ? '#fff' : '#D97706',
-                        color: requestSubTab === 'leaves' ? '#004AAD' : '#fff',
+                        color: requestSubTab === 'leaves' ? '#0a4ca3' : '#fff',
                         fontSize: '10px',
                         fontWeight: 800,
                         padding: '1px 6px',
@@ -2369,8 +2369,8 @@ export default function AttendanceManagement({
                       fontSize: '11.5px',
                       fontWeight: 700,
                       border: 'none',
-                      background: requestFilter === f.id ? '#0F172A' : '#F1F5F9',
-                      color: requestFilter === f.id ? '#fff' : '#64748B',
+                      background: requestFilter === f.id ? '#1f2937' : '#f3f4f6',
+                      color: requestFilter === f.id ? '#fff' : '#6b7280',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',
                     }}
@@ -2384,17 +2384,17 @@ export default function AttendanceManagement({
 
           {/* Sub-tab 1: Regularizations Table */}
           {requestSubTab === 'regularizations' && (
-            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e2e8f0' }}>
-                <h4 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
+            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e5e7eb' }}>
+                <h4 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: '#1f2937' }}>
                   Biometric Punch Regularizations ({filteredCorrections.length} total)
                 </h4>
                 <span className="hrms-badge badge-draft">Hikvision Terminal Sync Queue</span>
               </div>
               {filteredCorrections.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748B' }}>
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#6b7280' }}>
                   <p style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>No regularization requests found for this filter.</p>
-                  <small style={{ color: '#94A3B8' }}>Requests submitted by staff via ESS will appear here immediately.</small>
+                  <small style={{ color: '#9ca3af' }}>Requests submitted by staff via ESS will appear here immediately.</small>
                 </div>
               ) : (
                 <table className="hrms-table">
@@ -2423,16 +2423,16 @@ export default function AttendanceManagement({
                           </td>
                           <td><span className="hrms-dept-pill">{c.date}</span></td>
                           <td>
-                            <span style={{ fontWeight: 600, fontSize: '12px', color: '#004AAD' }}>
+                            <span style={{ fontWeight: 600, fontSize: '12px', color: '#0a4ca3' }}>
                               {c.type}
                             </span>
                           </td>
                           <td>
-                            <strong style={{ fontSize: '12.5px', color: '#0F172A' }}>
+                            <strong style={{ fontSize: '12.5px', color: '#1f2937' }}>
                               {c.checkInTime || c.requestedIn || '—'} → {c.checkOutTime || c.requestedOut || '—'}
                             </strong>
                           </td>
-                          <td style={{ maxWidth: '280px', fontSize: '12px', color: '#334155' }}>
+                          <td style={{ maxWidth: '280px', fontSize: '12px', color: '#374151' }}>
                             {c.reason || c.detail || '—'}
                           </td>
                           <td>
@@ -2448,7 +2448,7 @@ export default function AttendanceManagement({
                               {c.status}
                             </span>
                             {c.decidedBy && (
-                              <div style={{ fontSize: '10px', color: '#64748B', marginTop: '3px' }}>
+                              <div style={{ fontSize: '10px', color: '#6b7280', marginTop: '3px' }}>
                                 by {c.decidedBy}
                               </div>
                             )}
@@ -2488,17 +2488,17 @@ export default function AttendanceManagement({
 
           {/* Sub-tab 2: Faculty Leave Requests Table */}
           {requestSubTab === 'leaves' && (
-            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e2e8f0' }}>
-                <h4 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: '#0F172A' }}>
+            <div className="hrms-table-container" style={{ background: '#fff', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 18px', borderBottom: '1px solid #e5e7eb' }}>
+                <h4 style={{ fontSize: '13.5px', fontWeight: 700, margin: 0, color: '#1f2937' }}>
                   Faculty Leave Requests ({filteredLeaves.length} total)
                 </h4>
                 <span className="hrms-badge badge-paid">Academic Schedule Protection</span>
               </div>
               {filteredLeaves.length === 0 ? (
-                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748B' }}>
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: '#6b7280' }}>
                   <p style={{ fontSize: '14px', fontWeight: 700, margin: 0 }}>No leave applications found for this filter.</p>
-                  <small style={{ color: '#94A3B8' }}>Staff leave applications submitted via ESS will appear here.</small>
+                  <small style={{ color: '#9ca3af' }}>Staff leave applications submitted via ESS will appear here.</small>
                 </div>
               ) : (
                 <table className="hrms-table">
@@ -2528,21 +2528,21 @@ export default function AttendanceManagement({
                             </small>
                           </td>
                           <td>
-                            <span style={{ fontWeight: 700, fontSize: '12px', color: '#004AAD', background: '#EFF6FF', padding: '2px 8px', borderRadius: '6px' }}>
+                            <span style={{ fontWeight: 700, fontSize: '12px', color: '#0a4ca3', background: '#eaf1fa', padding: '2px 8px', borderRadius: '6px' }}>
                               {l.leaveType || 'Casual Leave'}
                             </span>
                           </td>
                           <td>
-                            <strong style={{ fontSize: '12.5px', color: '#0F172A' }}>
+                            <strong style={{ fontSize: '12.5px', color: '#1f2937' }}>
                               {from} {to !== from ? `→ ${to}` : ''}
                             </strong>
                           </td>
                           <td>
-                            <span style={{ fontWeight: 800, fontSize: '12px', color: '#475569' }}>
+                            <span style={{ fontWeight: 800, fontSize: '12px', color: '#4b5563' }}>
                               {l.days || 1} day{(l.days || 1) > 1 ? 's' : ''}
                             </span>
                           </td>
-                          <td style={{ maxWidth: '280px', fontSize: '12px', color: '#334155' }}>
+                          <td style={{ maxWidth: '280px', fontSize: '12px', color: '#374151' }}>
                             {l.reason || 'Personal emergency / leave'}
                           </td>
                           <td>
@@ -2558,7 +2558,7 @@ export default function AttendanceManagement({
                               {l.status}
                             </span>
                             {l.approvedBy && (
-                              <div style={{ fontSize: '10px', color: '#64748B', marginTop: '3px' }}>
+                              <div style={{ fontSize: '10px', color: '#6b7280', marginTop: '3px' }}>
                                 by {l.approvedBy}
                               </div>
                             )}
@@ -2601,13 +2601,13 @@ export default function AttendanceManagement({
       {/* ── 5. MESSAGES TAB (LIVE RTDB ANNOUNCEMENTS FEED) ── */}
       {section === 'messages' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
               <div>
-                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#1f2937', display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <HrmsIcon name="bell" size={16} /> Announcements &amp; Broadcast Feed
                 </h3>
-                <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+                <p style={{ fontSize: '12px', color: '#6b7280', margin: '2px 0 0 0' }}>
                   Real-time communication feed synced from Firebase Realtime Database (/chats/broadcast).
                 </p>
               </div>
@@ -2623,29 +2623,29 @@ export default function AttendanceManagement({
                   background: '#fff',
                   borderRadius: '12px',
                   padding: '16px 20px',
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid #e5e7eb',
                   boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontWeight: 700, fontSize: '13px', color: '#0F172A' }}>{msg.senderName || 'Institute Notice'}</span>
+                    <span style={{ fontWeight: 700, fontSize: '13px', color: '#1f2937' }}>{msg.senderName || 'Institute Notice'}</span>
                     <span className="hrms-badge badge-paid" style={{ fontSize: '10px' }}>{msg.senderRole || 'Admin'}</span>
                   </div>
-                  <span style={{ fontSize: '11px', color: '#94A3B8' }}>
+                  <span style={{ fontSize: '11px', color: '#9ca3af' }}>
                     {msg.timestamp ? new Date(msg.timestamp).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Recent'}
                   </span>
                 </div>
-                <p style={{ fontSize: '13px', color: '#334155', margin: 0, lineHeight: 1.5 }}>
+                <p style={{ fontSize: '13px', color: '#374151', margin: 0, lineHeight: 1.5 }}>
                   {msg.text}
                 </p>
               </div>
             ))}
           </div>
 
-          <div style={{ background: '#F8FAFC', borderRadius: '12px', padding: '16px 20px', border: '1px dashed #CBD5E1', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ background: '#f9fafb', borderRadius: '12px', padding: '16px 20px', border: '1px dashed #d1d5db', display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: '#475569' }}>📢 Post New Broadcast Announcement</span>
+              <span style={{ fontSize: '13px', fontWeight: 600, color: '#4b5563' }}>📢 Post New Broadcast Announcement</span>
               <span style={{ fontSize: '11px', color: '#166534', background: '#DCFCE7', padding: '3px 10px', borderRadius: '12px', fontWeight: 600 }}>🔒 Protected Broadcast Channel</span>
             </div>
             <textarea
@@ -2656,7 +2656,7 @@ export default function AttendanceManagement({
                 width: '100%',
                 height: '70px',
                 borderRadius: '8px',
-                border: '1px solid #CBD5E1',
+                border: '1px solid #d1d5db',
                 padding: '10px',
                 fontSize: '12px',
                 background: '#fff',
@@ -2671,7 +2671,7 @@ export default function AttendanceManagement({
                 alignSelf: 'flex-start',
                 padding: '7px 16px',
                 borderRadius: '6px',
-                background: newBroadcastText.trim() ? '#2563EB' : '#CBD5E1',
+                background: newBroadcastText.trim() ? '#0a4ca3' : '#d1d5db',
                 color: '#fff',
                 border: 'none',
                 fontSize: '12px',
@@ -2690,12 +2690,12 @@ export default function AttendanceManagement({
       {section === 'settings' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           {/* Header Banner */}
-          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+          <div style={{ background: '#fff', borderRadius: '12px', padding: '16px 20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 3px rgba(0,0,0,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
             <div>
-              <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#0F172A', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <h3 style={{ fontSize: '15px', fontWeight: 700, margin: 0, color: '#1f2937', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <HrmsIcon name="settings" size={16} /> Attendance &amp; Shift Settings
               </h3>
-              <p style={{ fontSize: '12px', color: '#64748B', margin: '2px 0 0 0' }}>
+              <p style={{ fontSize: '12px', color: '#6b7280', margin: '2px 0 0 0' }}>
                 Configured office working hours, late arrival grace threshold, and biometric terminals.
               </p>
             </div>
@@ -2708,32 +2708,32 @@ export default function AttendanceManagement({
           <div className="hrms-card" style={{ padding: '18px 20px' }}>
             <h4 className="hrms-card-title" style={{ fontSize: '14px', marginBottom: '12px' }}>Standard Institute Timings</h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
-              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>SHIFT HOURS</span>
-                <p style={{ fontSize: '14px', fontWeight: 700, color: '#0F172A', margin: '4px 0 0 0' }}>09:00 AM – 06:00 PM</p>
-                <small style={{ color: '#64748B', fontSize: '11px' }}>9 hours window (1h lunch/break)</small>
+              <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>SHIFT HOURS</span>
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#1f2937', margin: '4px 0 0 0' }}>09:00 AM – 06:00 PM</p>
+                <small style={{ color: '#6b7280', fontSize: '11px' }}>9 hours window (1h lunch/break)</small>
               </div>
-              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>LATE GRACE THRESHOLD</span>
+              <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>LATE GRACE THRESHOLD</span>
                 <p style={{ fontSize: '14px', fontWeight: 700, color: '#D97706', margin: '4px 0 0 0' }}>15 Minutes</p>
-                <small style={{ color: '#64748B', fontSize: '11px' }}>Arrival after 09:15 AM = Late Arrival</small>
+                <small style={{ color: '#6b7280', fontSize: '11px' }}>Arrival after 09:15 AM = Late Arrival</small>
               </div>
-              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>FULL-DAY MINIMUM</span>
+              <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>FULL-DAY MINIMUM</span>
                 <p style={{ fontSize: '14px', fontWeight: 700, color: '#16A34A', margin: '4px 0 0 0' }}>8 Hours Required</p>
-                <small style={{ color: '#64748B', fontSize: '11px' }}>Under 8 hours = Short Hours</small>
+                <small style={{ color: '#6b7280', fontSize: '11px' }}>Under 8 hours = Short Hours</small>
               </div>
-              <div style={{ background: '#F8FAFC', padding: '12px', borderRadius: '8px', border: '1px solid #E2E8F0' }}>
-                <span style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>HALF-DAY THRESHOLD</span>
-                <p style={{ fontSize: '14px', fontWeight: 700, color: '#2563EB', margin: '4px 0 0 0' }}>4 Hours Required</p>
-                <small style={{ color: '#64748B', fontSize: '11px' }}>Under 4 hours = Absent</small>
+              <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+                <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>HALF-DAY THRESHOLD</span>
+                <p style={{ fontSize: '14px', fontWeight: 700, color: '#0a4ca3', margin: '4px 0 0 0' }}>4 Hours Required</p>
+                <small style={{ color: '#6b7280', fontSize: '11px' }}>Under 4 hours = Absent</small>
               </div>
             </div>
           </div>
 
           {/* Biometric Devices Health */}
           <div>
-            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '10px', color: '#0F172A' }}>Biometric Terminals &amp; Hardware</h4>
+            <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '10px', color: '#1f2937' }}>Biometric Terminals &amp; Hardware</h4>
             <div className="org-locations-grid">
               {liveDeviceCards.map((dev) => {
                 const online = dev.status === 'Online';
@@ -2779,7 +2779,7 @@ export default function AttendanceManagement({
 
           {/* Shift Roster Table */}
           <div className="hrms-table-container">
-            <h4 style={{ fontSize: '14px', fontWeight: 700, padding: '14px 16px 0 16px', margin: 0, color: '#0F172A' }}>Configured Shifts</h4>
+            <h4 style={{ fontSize: '14px', fontWeight: 700, padding: '14px 16px 0 16px', margin: 0, color: '#1f2937' }}>Configured Shifts</h4>
             <table className="hrms-table">
               <thead>
                 <tr>
@@ -2796,8 +2796,8 @@ export default function AttendanceManagement({
                   <tr key={s.id}>
                     <td>
                       <strong>{s.name}</strong>
-                      {s.saturdayShift && <div style={{ fontSize: '11px', color: '#64748B' }}>Sat: {s.saturdayShift}</div>}
-                      {s.weeklyOff && <div style={{ fontSize: '10px', color: '#94A3B8' }}>Weekly Off: {s.weeklyOff}</div>}
+                      {s.saturdayShift && <div style={{ fontSize: '11px', color: '#6b7280' }}>Sat: {s.saturdayShift}</div>}
+                      {s.weeklyOff && <div style={{ fontSize: '10px', color: '#9ca3af' }}>Weekly Off: {s.weeklyOff}</div>}
                     </td>
                     <td>{fmt12h(s.start)}</td>
                     <td>{fmt12h(s.end)}</td>
@@ -2816,8 +2816,8 @@ export default function AttendanceManagement({
 
           {/* Missed Punch & Correction Requests — live from adminAlerts */}
           <div className="hrms-table-container">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid #e2e8f0' }}>
-              <h4 style={{ fontSize: '14px', fontWeight: 700, margin: 0, color: '#0F172A' }}>Missed Punch &amp; Correction Requests</h4>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid #e5e7eb' }}>
+              <h4 style={{ fontSize: '14px', fontWeight: 700, margin: 0, color: '#1f2937' }}>Missed Punch &amp; Correction Requests</h4>
               <span className="hrms-badge badge-draft">{corrections.filter(c => !c.read).length} pending</span>
             </div>
             <table className="hrms-table">
@@ -2833,7 +2833,7 @@ export default function AttendanceManagement({
               </thead>
               <tbody>
                 {corrections.length === 0 && (
-                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: '#64748b' }}>No missed punches or correction requests.</td></tr>
+                  <tr><td colSpan={6} style={{ textAlign: 'center', padding: 20, color: '#6b7280' }}>No missed punches or correction requests.</td></tr>
                 )}
                 {corrections.map((c) => {
                   const status = c.resolvedStatus || (c.read ? 'Approved' : 'Pending');

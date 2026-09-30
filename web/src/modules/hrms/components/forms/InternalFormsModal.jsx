@@ -37,20 +37,20 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
     }}>
       <div style={{
         background: '#fff', borderRadius: '12px', width: '480px', maxWidth: '90%',
-        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)', border: '1px solid #e2e8f0',
+        boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)', border: '1px solid #e5e7eb',
         overflow: 'hidden',
       }}>
         <div style={{
-          padding: '16px 20px', background: '#0f172a', color: '#fff',
+          padding: '16px 20px', background: '#1f2937', color: '#fff',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
           <div>
             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>📝 Submit Internal HR Form</h3>
-            <small style={{ color: '#94a3b8' }}>Zero Google Forms • Official Institute Operations</small>
+            <small style={{ color: '#9ca3af' }}>Zero Google Forms • Official Institute Operations</small>
           </div>
           <button
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', color: '#94a3b8', fontSize: '20px', cursor: 'pointer' }}
+            style={{ background: 'transparent', border: 'none', color: '#9ca3af', fontSize: '20px', cursor: 'pointer' }}
           >
             ✕
           </button>
@@ -58,7 +58,7 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
 
         <form onSubmit={handleSubmit} style={{ padding: '20px' }}>
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
               FORM TYPE
             </label>
             <div style={{ display: 'flex', gap: '8px' }}>
@@ -69,9 +69,9 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
                   onClick={() => setFormType(t)}
                   style={{
                     flex: 1, padding: '8px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 600,
-                    border: formType === t ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                    background: formType === t ? '#eff6ff' : '#f8fafc',
-                    color: formType === t ? '#2563eb' : '#475569',
+                    border: formType === t ? '1.5px solid #0a4ca3' : '1px solid #e5e7eb',
+                    background: formType === t ? '#eaf1fa' : '#f9fafb',
+                    color: formType === t ? '#0a4ca3' : '#4b5563',
                     cursor: 'pointer',
                   }}
                 >
@@ -82,7 +82,7 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
               REQUEST SUBJECT / TITLE
             </label>
             <input
@@ -92,14 +92,14 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
               value={title}
               onChange={e => setTitle(e.target.value)}
               style={{
-                width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1',
+                width: '100%', padding: '9px 12px', border: '1px solid #d1d5db',
                 borderRadius: '6px', fontSize: '13px', outline: 'none', boxSizing: 'border-box',
               }}
             />
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
               DETAILED DESCRIPTION
             </label>
             <textarea
@@ -109,7 +109,7 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
               value={description}
               onChange={e => setDescription(e.target.value)}
               style={{
-                width: '100%', padding: '9px 12px', border: '1px solid #cbd5e1',
+                width: '100%', padding: '9px 12px', border: '1px solid #d1d5db',
                 borderRadius: '6px', fontSize: '13px', outline: 'none', boxSizing: 'border-box',
                 resize: 'vertical',
               }}
@@ -117,14 +117,14 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
           </div>
 
           <div style={{ marginBottom: '20px' }}>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#334155', marginBottom: '6px' }}>
+            <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
               PRIORITY LEVEL
             </label>
             <select
               value={priority}
               onChange={e => setPriority(e.target.value)}
               style={{
-                width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1',
+                width: '100%', padding: '8px 12px', border: '1px solid #d1d5db',
                 borderRadius: '6px', fontSize: '13px', background: '#fff',
               }}
             >
@@ -139,8 +139,8 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
               type="button"
               onClick={onClose}
               style={{
-                padding: '9px 16px', background: '#f1f5f9', border: 'none',
-                borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: '#475569', cursor: 'pointer',
+                padding: '9px 16px', background: '#f3f4f6', border: 'none',
+                borderRadius: '6px', fontSize: '13px', fontWeight: 600, color: '#4b5563', cursor: 'pointer',
               }}
             >
               Cancel
@@ -148,7 +148,7 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
             <button
               type="submit"
               style={{
-                padding: '9px 20px', background: '#2563eb', border: 'none',
+                padding: '9px 20px', background: '#0a4ca3', border: 'none',
                 borderRadius: '6px', fontSize: '13px', fontWeight: 700, color: '#fff', cursor: 'pointer',
                 display: 'inline-flex', alignItems: 'center', gap: 6
               }}

@@ -61,7 +61,7 @@ function SummaryCard({ value, label, color, onClick }) {
         borderRadius: 10,
         padding: '12px 6px 10px',
         textAlign: 'center',
-        border: '1px solid #E2E8F0',
+        border: '1px solid #e5e7eb',
         borderTopWidth: 3,
         borderTopColor: color,
         boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
@@ -72,7 +72,7 @@ function SummaryCard({ value, label, color, onClick }) {
       <div style={{ fontSize: 20, fontWeight: 800, color, lineHeight: 1.1, marginBottom: 4 }}>
         {value}
       </div>
-      <div style={{ fontSize: 10, color: '#94A3B8', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase' }}>
+      <div style={{ fontSize: 10, color: '#9ca3af', fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase' }}>
         {label}
       </div>
     </div>
@@ -592,8 +592,8 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     } else if (type === 'leave') {
       title = 'Approved Leaves Breakdown';
       description = `Showing all ${items.length} days with approved leave status (CL / SL / Comp-Off).`;
-      badgeColor = '#2563EB';
-      badgeBg = '#DBEAFE';
+      badgeColor = '#0a4ca3';
+      badgeBg = '#dbe7f5';
     } else if (type === 'late') {
       title = 'Late Arrivals Breakdown';
       description = `Showing all ${items.length} days ${employee.name} arrived after scheduled shift start time.`;
@@ -653,7 +653,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid #E2E8F0',
+            borderBottom: '1px solid #e5e7eb',
             paddingBottom: '16px',
             marginBottom: '16px',
           }}
@@ -664,7 +664,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 width: 46,
                 height: 46,
                 borderRadius: '50%',
-                background: '#EFF6FF',
+                background: '#eaf1fa',
                 color: '#0284C7',
                 display: 'flex',
                 alignItems: 'center',
@@ -678,17 +678,17 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', margin: 0 }}>
+                <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#1f2937', margin: 0 }}>
                   {employee.name}
                 </h2>
                 <code
                   style={{
-                    background: '#F1F5F9',
+                    background: '#f3f4f6',
                     padding: '2px 6px',
                     borderRadius: 4,
                     fontSize: 12,
                     fontWeight: 700,
-                    color: '#004AAD',
+                    color: '#0a4ca3',
                   }}
                 >
                   {employee.employeeId || 'ID N/A'}
@@ -727,7 +727,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   ⏰ Shift: {SettingsService.getShiftSummary(employee)}
                 </span>
               </div>
-              <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748B' }}>
+              <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>
                 {employee.role || employee.designation || 'Faculty Member'} · {employee.department || 'Academic'} · {employee.email || 'No email registered'}
               </p>
             </div>
@@ -745,14 +745,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               type="button"
               onClick={onClose}
               style={{
-                background: '#F1F5F9',
+                background: '#f3f4f6',
                 border: 'none',
                 width: 32,
                 height: 32,
                 borderRadius: '50%',
                 fontSize: 16,
                 fontWeight: 700,
-                color: '#64748B',
+                color: '#6b7280',
                 cursor: 'pointer',
               }}
             >
@@ -772,7 +772,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             marginBottom: 16,
           }}
         >
-          <div style={{ display: 'flex', gap: 6, background: '#F8FAFC', padding: '4px', borderRadius: 8 }}>
+          <div style={{ display: 'flex', gap: 6, background: '#f9fafb', padding: '4px', borderRadius: 8 }}>
             {[
               { id: 'last_30', label: 'Last 30 Days' },
               { id: 'salary_cycle', label: 'Salary Cycle (11th-10th)' },
@@ -790,8 +790,8 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: 'pointer',
-                  background: dateRangeType === tab.id ? '#004AAD' : 'transparent',
-                  color: dateRangeType === tab.id ? '#fff' : '#64748B',
+                  background: dateRangeType === tab.id ? '#0a4ca3' : 'transparent',
+                  color: dateRangeType === tab.id ? '#fff' : '#6b7280',
                 }}
               >
                 {tab.label}
@@ -804,14 +804,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               type="button"
               onClick={() => setActiveView('calendar')}
               style={{
-                border: '1px solid #E2E8F0',
+                border: '1px solid #e5e7eb',
                 padding: '6px 12px',
                 borderRadius: 6,
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
-                background: activeView === 'calendar' ? '#EFF6FF' : '#fff',
-                color: activeView === 'calendar' ? '#004AAD' : '#64748B',
+                background: activeView === 'calendar' ? '#eaf1fa' : '#fff',
+                color: activeView === 'calendar' ? '#0a4ca3' : '#6b7280',
               }}
             >
               📅 Calendar Grid
@@ -820,14 +820,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               type="button"
               onClick={() => setActiveView('table')}
               style={{
-                border: '1px solid #E2E8F0',
+                border: '1px solid #e5e7eb',
                 padding: '6px 12px',
                 borderRadius: 6,
                 fontSize: 12,
                 fontWeight: 700,
                 cursor: 'pointer',
-                background: activeView === 'table' ? '#EFF6FF' : '#fff',
-                color: activeView === 'table' ? '#004AAD' : '#64748B',
+                background: activeView === 'table' ? '#eaf1fa' : '#fff',
+                color: activeView === 'table' ? '#0a4ca3' : '#6b7280',
               }}
             >
               📋 Detailed Log
@@ -837,7 +837,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
 
         {/* ── Dynamic Attendance Summary (Reactive to Range Selection) ── */}
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #64748B)', marginBottom: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #6b7280)', marginBottom: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>
             {dateRangeType === 'last_30'
               ? 'Last 30 Days Summary (14 Aug – 14 Sep)'
               : dateRangeType === 'salary_cycle'
@@ -852,7 +852,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           }}>
             <SummaryCard value={activeRangeStats.presentDays} label="Present Days" color="#7ED957" onClick={() => handleOpenKpiBreakdown('present')} />
             <SummaryCard value={activeRangeStats.absentDays} label="Absent Days" color="#DC2626" onClick={() => handleOpenKpiBreakdown('absent')} />
-            <SummaryCard value={activeRangeStats.leaveDays} label="Total Leaves" color="#004AAD" onClick={() => handleOpenKpiBreakdown('leave')} />
+            <SummaryCard value={activeRangeStats.leaveDays} label="Total Leaves" color="#0a4ca3" onClick={() => handleOpenKpiBreakdown('leave')} />
             <SummaryCard value={`${activeRangeStats.lateCount} times`} label="Late Arrivals" color="#D97706" onClick={() => handleOpenKpiBreakdown('late')} />
             <SummaryCard
               value={activeRangeStats.avgLateMin > 0 ? fmtMins(activeRangeStats.avgLateMin) : '—'}
@@ -870,7 +870,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
         {/* ── Scrollable Body ── */}
         <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px', color: '#94A3B8' }}>
+            <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>
               Fetching live biometric punches and records...
             </div>
           ) : activeView === 'calendar' ? (
@@ -966,12 +966,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                         </td>
                         <td>{format(d, 'EEE')}</td>
                         <td>
-                          <span style={{ color: checkIn !== '—' ? '#16A34A' : '#94A3B8', fontWeight: 600 }}>
+                          <span style={{ color: checkIn !== '—' ? '#16A34A' : '#9ca3af', fontWeight: 600 }}>
                             {checkIn}
                           </span>
                         </td>
                         <td>
-                          <span style={{ color: checkOut !== '—' ? '#0F172A' : '#94A3B8', fontWeight: 600 }}>
+                          <span style={{ color: checkOut !== '—' ? '#1f2937' : '#9ca3af', fontWeight: 600 }}>
                             {checkOut}
                           </span>
                         </td>
@@ -982,7 +982,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                               {lateStr}
                             </span>
                           ) : (
-                            <span style={{ color: '#CBD5E1' }}>—</span>
+                            <span style={{ color: '#d1d5db' }}>—</span>
                           )}
                         </td>
                         <td>
@@ -1031,7 +1031,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 display: 'flex',
                 flexDirection: 'column',
                 overflow: 'hidden',
-                border: '1px solid #E2E8F0',
+                border: '1px solid #e5e7eb',
               }}
               onClick={(e) => e.stopPropagation()}
             >
@@ -1039,11 +1039,11 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               <div
                 style={{
                   padding: '16px 20px',
-                  borderBottom: '1px solid #E2E8F0',
+                  borderBottom: '1px solid #e5e7eb',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'flex-start',
-                  background: '#F8FAFC',
+                  background: '#f9fafb',
                 }}
               >
                 <div>
@@ -1060,11 +1060,11 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                     >
                       {kpiModal.items.length} {kpiModal.items.length === 1 ? 'Day' : 'Days'}
                     </span>
-                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
+                    <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#1f2937' }}>
                       {kpiModal.title}
                     </h3>
                   </div>
-                  <p style={{ margin: 0, fontSize: 12, color: '#64748B' }}>
+                  <p style={{ margin: 0, fontSize: 12, color: '#6b7280' }}>
                     {kpiModal.description}
                   </p>
                 </div>
@@ -1073,13 +1073,13 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   data-testid="close-kpi-breakdown-btn"
                   onClick={() => setKpiModal(null)}
                   style={{
-                    background: '#F1F5F9',
+                    background: '#f3f4f6',
                     border: 'none',
                     width: 32,
                     height: 32,
                     borderRadius: 16,
                     fontSize: 15,
-                    color: '#64748B',
+                    color: '#6b7280',
                     cursor: 'pointer',
                     fontWeight: 800,
                     display: 'flex',
@@ -1105,12 +1105,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 }}
               >
                 {kpiModal.items.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94A3B8' }}>
+                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#9ca3af' }}>
                     <div style={{ fontSize: 32, marginBottom: 8 }}>📋</div>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: '#64748B' }}>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: '#6b7280' }}>
                       No {kpiModal.type} days found
                     </div>
-                    <div style={{ fontSize: 12, color: '#94A3B8', marginTop: 4 }}>
+                    <div style={{ fontSize: 12, color: '#9ca3af', marginTop: 4 }}>
                       There are no dates in this selected period matching this attendance status.
                     </div>
                   </div>
@@ -1121,7 +1121,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                       data-testid={`kpi-breakdown-item-${idx}`}
                       style={{
                         background: '#FFFFFF',
-                        border: '1px solid #E2E8F0',
+                        border: '1px solid #e5e7eb',
                         borderRadius: 12,
                         padding: '14px 16px',
                         boxShadow: '0 1px 3px rgba(0,0,0,0.03)',
@@ -1132,7 +1132,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                     >
                       {/* Top Row: Date & Status Badge */}
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                        <span style={{ fontSize: 14, fontWeight: 800, color: '#0F172A' }}>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: '#1f2937' }}>
                           📅 {item.formattedDate}
                         </span>
                         <span
@@ -1147,7 +1147,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                                 : item.statusTone === 'late'
                                 ? '#FEF3C7'
                                 : item.statusTone === 'leave'
-                                ? '#DBEAFE'
+                                ? '#dbe7f5'
                                 : '#DCFCE7',
                             color:
                               item.statusTone === 'absent'
@@ -1155,7 +1155,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                                 : item.statusTone === 'late'
                                 ? '#D97706'
                                 : item.statusTone === 'leave'
-                                ? '#2563EB'
+                                ? '#0a4ca3'
                                 : '#16A34A',
                             border: `1px solid ${
                               item.statusTone === 'absent'
@@ -1163,7 +1163,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                                 : item.statusTone === 'late'
                                 ? '#FCD34D'
                                 : item.statusTone === 'leave'
-                                ? '#BFDBFE'
+                                ? '#c5d8ee'
                                 : '#86EFAC'
                             }`,
                           }}
@@ -1193,12 +1193,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                       ) : item.statusTone === 'leave' ? (
                         <div
                           style={{
-                            background: '#EFF6FF',
-                            border: '1px solid #DBEAFE',
+                            background: '#eaf1fa',
+                            border: '1px solid #dbe7f5',
                             borderRadius: 8,
                             padding: '10px 12px',
                             fontSize: 12,
-                            color: '#1E40AF',
+                            color: '#083a7d',
                             display: 'flex',
                             flexDirection: 'column',
                             gap: 4,
@@ -1213,27 +1213,27 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                             display: 'grid',
                             gridTemplateColumns: 'repeat(4, 1fr)',
                             gap: 10,
-                            background: '#F8FAFC',
+                            background: '#f9fafb',
                             padding: '10px 12px',
                             borderRadius: 8,
-                            border: '1px solid #E2E8F0',
+                            border: '1px solid #e5e7eb',
                             fontSize: 12,
                           }}
                         >
                           <div>
-                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Check In</span>
-                            <strong style={{ color: item.checkIn !== '—' ? '#16A34A' : '#94A3B8' }}>{item.checkIn}</strong>
+                            <span style={{ color: '#6b7280', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Check In</span>
+                            <strong style={{ color: item.checkIn !== '—' ? '#16A34A' : '#9ca3af' }}>{item.checkIn}</strong>
                           </div>
                           <div>
-                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Check Out</span>
-                            <strong style={{ color: item.checkOut !== '—' ? '#0F172A' : '#94A3B8' }}>{item.checkOut}</strong>
+                            <span style={{ color: '#6b7280', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Check Out</span>
+                            <strong style={{ color: item.checkOut !== '—' ? '#1f2937' : '#9ca3af' }}>{item.checkOut}</strong>
                           </div>
                           <div>
-                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Duration</span>
+                            <span style={{ color: '#6b7280', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Duration</span>
                             <strong>{item.workedFormatted}</strong>
                           </div>
                           <div>
-                            <span style={{ color: '#64748B', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Late Arrival</span>
+                            <span style={{ color: '#6b7280', fontSize: 10, fontWeight: 700, display: 'block', textTransform: 'uppercase' }}>Late Arrival</span>
                             {item.isLate ? (
                               <strong style={{ color: '#D97706' }}>{item.lateFormatted}</strong>
                             ) : (
@@ -1276,12 +1276,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                           onClick={() => handleJumpToCalendarDay(item)}
                           style={{
                             background: '#FFFFFF',
-                            border: '1px solid #CBD5E1',
+                            border: '1px solid #d1d5db',
                             borderRadius: 6,
                             padding: '5px 12px',
                             fontSize: 11,
                             fontWeight: 700,
-                            color: '#004AAD',
+                            color: '#0a4ca3',
                             cursor: 'pointer',
                             display: 'flex',
                             alignItems: 'center',

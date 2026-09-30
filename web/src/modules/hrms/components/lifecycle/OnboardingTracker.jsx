@@ -251,7 +251,7 @@ const getDaysAway = (dateStr) => {
             <h3 className="hrms-card-title"><HrmsIcon name="trendUp" size={16} /> Onboarding Progress</h3>
             <div className="hrms-ob-progress-list">
               {hires.length === 0 && (
-                <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#6b7280' }}>
                   No candidates currently in onboarding. New hires moved from ATS will appear here.
                 </div>
               )}
@@ -285,7 +285,7 @@ const getDaysAway = (dateStr) => {
             <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Upcoming Joining Dates</h3>
             <div className="hrms-ob-upcoming-list">
               {upcoming.length === 0 && (
-                <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '24px', color: '#6b7280' }}>
                   No upcoming joining dates scheduled.
                 </div>
               )}
@@ -314,11 +314,11 @@ const getDaysAway = (dateStr) => {
       {view === 'hires' && (
         <div className="hrms-ob-cards">
           {hires.length === 0 && (
-            <div className="hrms-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
+            <div className="hrms-card" style={{ textAlign: 'center', padding: '40px 20px', color: '#6b7280' }}>
               <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
                 <HrmsIcon name="users" size={32} />
               </div>
-              <h4 style={{ margin: '8px 0 4px', color: '#1e293b' }}>No New Hires in Onboarding</h4>
+              <h4 style={{ margin: '8px 0 4px', color: '#1f2937' }}>No New Hires in Onboarding</h4>
               <p style={{ margin: 0, fontSize: '13px' }}>Candidates marked &quot;Hired&quot; in ATS will automatically flow here to initiate onboarding workflows.</p>
             </div>
           )}

@@ -23,12 +23,12 @@ class HrmsErrorBoundary extends React.Component {
         <div style={{ padding: '40px 20px', maxWidth: '600px', margin: '40px auto', textAlign: 'center', background: '#fff', borderRadius: '12px', boxShadow: '0 4px 12px rgba(0,0,0,0.08)', border: '1px solid #fee2e2' }}>
           <div style={{ fontSize: '32px', marginBottom: '12px' }}>⚠️</div>
           <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#dc2626', margin: '0 0 8px' }}>HRMS Module Encountered an Issue</h2>
-          <p style={{ fontSize: '14px', color: '#64748b', margin: '0 0 20px' }}>
+          <p style={{ fontSize: '14px', color: '#6b7280', margin: '0 0 20px' }}>
             {this.state.error?.message || 'An unexpected rendering error occurred in this view.'}
           </p>
           <button
             type="button"
-            style={{ padding: '8px 20px', background: '#1e293b', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 600, fontSize: '14px' }}
+            style={{ padding: '8px 20px', background: '#1f2937', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 600, fontSize: '14px' }}
             onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}
           >
             Reload HRMS
@@ -48,6 +48,12 @@ class HrmsErrorBoundary extends React.Component {
 export default function HrmsPortal() {
   const location = useLocation();
   const { user, profile, loading } = useAuth();
+
+  React.useEffect(() => {
+    const prev = document.title;
+    document.title = 'Ambrits HRMS';
+    return () => { document.title = prev; };
+  }, []);
 
   // ── Auth Gate: Block unauthenticated access to entire /hrms/* ──
   if (loading) {

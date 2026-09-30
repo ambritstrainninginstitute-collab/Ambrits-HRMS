@@ -1455,7 +1455,7 @@ export default function HrmsPortal() {
           <HrmsIcon name="menu" size={20} />
         </button>
         <span className="hrms-mobile-title">
-          <span className="hrms-logo-box">AM</span>
+          <span className="hrms-logo-box" role="img" aria-label="Ambrits" />
           Ambrits HRMS
         </span>
       </header>
@@ -1463,10 +1463,9 @@ export default function HrmsPortal() {
       {/* ── Sidebar Navigation ── */}
       <aside className={`hrms-sidebar ${navOpen ? 'open' : ''}`}>
         <div className="hrms-brand">
-          <div className="hrms-logo-box">AM</div>
+          <div className="hrms-logo-box" role="img" aria-label="Ambrits" />
           <div>
             <h2 className="hrms-brand-title">Ambrits HRMS</h2>
-            <span className="hrms-brand-badge">Enterprise v3.0</span>
           </div>
         </div>
 
@@ -1564,14 +1563,14 @@ export default function HrmsPortal() {
                 </button>
               </>
             )}
-            <Link to="/hrms/portal" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#2563eb', color: '#fff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
+            <Link to="/hrms/portal" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#0a4ca3', color: '#fff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
               <HrmsIcon name="user" size={14} /> Open Employee Portal (ESS)
             </Link>
             <button
               type="button"
               className="hrms-back-btn"
               onClick={handleSignOut}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: '1px solid #cbd5e1', color: '#334155', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: '1px solid #d1d5db', color: '#374151', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
             >
               <HrmsIcon name="logout" size={14} /> Sign Out
             </button>
@@ -1630,12 +1629,12 @@ export default function HrmsPortal() {
               <div className="hrms-hikvision-widget">
                 <div className="hrms-hikvision-header">
                   <div className="hrms-hikvision-brand">
-                    <HrmsIcon name="fingerPrint" size={24} style={{ color: '#2563eb' }} />
+                    <HrmsIcon name="fingerPrint" size={24} style={{ color: '#0a4ca3' }} />
                     <div>
-                      <div style={{ fontSize: '15px', fontWeight: 800, color: '#0f172a' }}>
+                      <div style={{ fontSize: '15px', fontWeight: 800, color: '#1f2937' }}>
                         Hikvision DS-K1T Series Biometric Hardware Terminal
                       </div>
-                      <div style={{ fontSize: '12px', color: '#64748b' }}>
+                      <div style={{ fontSize: '12px', color: '#6b7280' }}>
                         Local LAN Biometric Integration • ISAPI Port 8000 • Continuous Hardware Auto-Provisioning Loop
                       </div>
                     </div>
@@ -1676,7 +1675,7 @@ export default function HrmsPortal() {
                   </div>
                   <div className="hrms-hikvision-stat-box">
                     <div className="hrms-hikvision-stat-label">Pending Hardware Joiners</div>
-                    <div className="hrms-hikvision-stat-val" style={{ color: pendingHardwareJoiners.length > 0 ? '#d97706' : '#64748b' }}>
+                    <div className="hrms-hikvision-stat-val" style={{ color: pendingHardwareJoiners.length > 0 ? '#d97706' : '#6b7280' }}>
                       {pendingHardwareJoiners.length} Pending HR
                     </div>
                   </div>
@@ -1719,10 +1718,10 @@ export default function HrmsPortal() {
               <div className="hrms-live-pulse-card">
                 <div className="hrms-live-pulse-head">
                   <div className="hrms-live-pulse-title">
-                    <HrmsIcon name="clock" size={18} style={{ color: '#2563eb' }} />
+                    <HrmsIcon name="clock" size={18} style={{ color: '#0a4ca3' }} />
                     Today's Real-Time Attendance Pulse ({registerDate})
                   </div>
-                  <Link to="/hrms/attendance" style={{ fontSize: '12.5px', fontWeight: 700, color: '#2563eb', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Link to="/hrms/attendance" style={{ fontSize: '12.5px', fontWeight: 700, color: '#0a4ca3', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     View Live Punch Register →
                   </Link>
                 </div>
@@ -1742,7 +1741,7 @@ export default function HrmsPortal() {
                   </div>
                   <div className="hrms-pulse-pill leave">
                     <div className="hrms-pulse-pill-lbl">Attendance Rate</div>
-                    <div className="hrms-pulse-pill-val" style={{ color: '#1d4ed8' }}>{todayPercent}%</div>
+                    <div className="hrms-pulse-pill-val" style={{ color: '#083a7d' }}>{todayPercent}%</div>
                   </div>
                 </div>
 
@@ -1750,7 +1749,7 @@ export default function HrmsPortal() {
                   <div className="hrms-pulse-bar-fill present" style={{ width: `${Math.round((todayPresentCount / (activeEmployeesList.length || 1)) * 100)}%` }}></div>
                   <div className="hrms-pulse-bar-fill late" style={{ width: `${Math.round((todayLateCount / (activeEmployeesList.length || 1)) * 100)}%` }}></div>
                 </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: '#64748b' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11.5px', color: '#6b7280' }}>
                   <span>{todayPunchedTotal} of {activeEmployeesList.length} staff clocked in today</span>
                   <span>{todayAbsentCount} staff pending arrival</span>
                 </div>
@@ -1865,7 +1864,7 @@ export default function HrmsPortal() {
                 <div className="hrms-calc-metric-pills">
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Total Active Staff</div>
-                    <div className="hrms-calc-pill-val" style={{ color: '#2563eb' }}>{employees.filter(e => e.status !== 'Relieved').length}</div>
+                    <div className="hrms-calc-pill-val" style={{ color: '#0a4ca3' }}>{employees.filter(e => e.status !== 'Relieved').length}</div>
                   </div>
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Academic & PTE Faculty</div>
@@ -1995,7 +1994,7 @@ export default function HrmsPortal() {
                     </div>
                     <div className="hrms-calc-pill">
                       <div className="hrms-calc-pill-label">Total Base Salary</div>
-                      <div className="hrms-calc-pill-val" style={{ color: '#64748b' }}>₹{baseSalaryTotal.toLocaleString('en-IN')}</div>
+                      <div className="hrms-calc-pill-val" style={{ color: '#6b7280' }}>₹{baseSalaryTotal.toLocaleString('en-IN')}</div>
                     </div>
                     <div className="hrms-calc-pill">
                       <div className="hrms-calc-pill-label">Total Deductions (LOP)</div>
@@ -2056,12 +2055,12 @@ export default function HrmsPortal() {
                                 )}
                               </td>
                               <td>
-                                <strong style={{ color: '#0f172a', fontSize: 14 }}>
+                                <strong style={{ color: '#1f2937', fontSize: 14 }}>
                                   ₹{net.toLocaleString('en-IN')}
                                 </strong>
                               </td>
                               <td>
-                                <span style={{ fontSize: 12, color: '#334155', fontFamily: 'monospace' }}>
+                                <span style={{ fontSize: 12, color: '#374151', fontFamily: 'monospace' }}>
                                   ₹{base} Base + ₹{inc.toLocaleString('en-IN')} (Incentive) − ₹{ded} = ₹{net.toLocaleString('en-IN')}
                                 </span>
                               </td>
@@ -2080,7 +2079,7 @@ export default function HrmsPortal() {
                         })}
                       </tbody>
                       <tfoot>
-                        <tr style={{ fontWeight: 800, background: '#f8fafc', borderTop: '2px solid #cbd5e1' }}>
+                        <tr style={{ fontWeight: 800, background: '#f9fafb', borderTop: '2px solid #d1d5db' }}>
                           <td colSpan={2}>Cycle Grand Total</td>
                           <td>₹{baseSalaryTotal.toLocaleString('en-IN')}</td>
                           <td>
@@ -2131,10 +2130,10 @@ export default function HrmsPortal() {
                 </div>
 
                 {candidates.length === 0 ? (
-                  <div style={{ padding: '32px 24px', textAlign: 'center', background: '#f8fafc', borderRadius: '8px', border: '1px dashed #cbd5e1' }}>
+                  <div style={{ padding: '32px 24px', textAlign: 'center', background: '#f9fafb', borderRadius: '8px', border: '1px dashed #d1d5db' }}>
                     <div style={{ fontSize: '28px', marginBottom: '8px' }}>📋</div>
-                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#1e293b' }}>0 Active Applicants in Pipeline</div>
-                    <p style={{ fontSize: '13px', color: '#64748b', maxWidth: '520px', margin: '6px auto 16px' }}>
+                    <div style={{ fontSize: '15px', fontWeight: 700, color: '#1f2937' }}>0 Active Applicants in Pipeline</div>
+                    <p style={{ fontSize: '13px', color: '#6b7280', maxWidth: '520px', margin: '6px auto 16px' }}>
                       No candidate applications are currently pending evaluation. When prospective teaching faculty and counselors submit the Ambrits Careers Google Form, their resumes, qualifications, and applied positions will automatically sync here.
                     </p>
                     <Link
@@ -2272,8 +2271,8 @@ export default function HrmsPortal() {
             <div className="hrms-quick-hub-grid">
               <Link to="/hrms/attendance" className="hrms-quick-tile">
                 <div className="hrms-quick-tile-head">
-                  <HrmsIcon name="fingerPrint" size={20} style={{ color: '#2563eb' }} />
-                  <span style={{ fontSize: '11px', color: '#2563eb', fontWeight: 700 }}>Open Tab →</span>
+                  <HrmsIcon name="fingerPrint" size={20} style={{ color: '#0a4ca3' }} />
+                  <span style={{ fontSize: '11px', color: '#0a4ca3', fontWeight: 700 }}>Open Tab →</span>
                 </div>
                 <div className="hrms-quick-tile-title">Biometric Attendance &amp; Time</div>
                 <div className="hrms-quick-tile-sub">Daily punches, shifts, 90-day history calendar &amp; live biometric sync.</div>
@@ -2506,7 +2505,7 @@ export default function HrmsPortal() {
                   >
                     {payroll.filter((r) => Number(r.appraisalPercentage || 0) > 0).length} of {payroll.length} Employees Appraised
                   </span>
-                  <span style={{ fontSize: 12, color: '#475569' }}>
+                  <span style={{ fontSize: 12, color: '#4b5563' }}>
                     Set effective date & percentage hike (% hike) with live base/gross recalculation.
                   </span>
                 </div>
@@ -2610,14 +2609,14 @@ export default function HrmsPortal() {
                                 Missing AIMS Salary
                               </span>
                             ) : (row.baseSalary > 0 && (row.isCustomSalary || !row.aimsWarning)) ? (
-                              <span style={{ fontSize: 10, background: '#EFF6FF', color: '#1D4ED8', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
+                              <span style={{ fontSize: 10, background: '#eaf1fa', color: '#083a7d', padding: '1px 5px', borderRadius: 4, fontWeight: 600 }}>
                                 Dynamic Salary
                               </span>
                             ) : null}
                           </div>
                           {/* Dynamic 30-Day Custom Salary Cycle Window */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 10, color: '#475569', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            <span style={{ fontSize: 10, color: '#4b5563', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                               📅 {row.cycleWindowLabel || (row.cycleStartDate && row.cycleEndDate ? `${row.cycleStartDate.slice(5)} – ${row.cycleEndDate.slice(5)}` : '30-Day Cycle')}
                             </span>
                             <span style={{ fontSize: 9, color: '#0369A1', background: '#E0F2FE', padding: '1px 5px', borderRadius: 3, fontWeight: 800 }}>
@@ -2649,7 +2648,7 @@ export default function HrmsPortal() {
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 125 }}>
                             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                              <span style={{ position: 'absolute', left: 7, fontSize: 11, color: '#64748B', fontWeight: 700 }}>₹</span>
+                              <span style={{ position: 'absolute', left: 7, fontSize: 11, color: '#6b7280', fontWeight: 700 }}>₹</span>
                               <input
                                 type="number"
                                 className="hrms-cell-input salary-input"
@@ -2657,8 +2656,8 @@ export default function HrmsPortal() {
                                   paddingLeft: 19,
                                   width: '100%',
                                   fontWeight: 700,
-                                  borderColor: isSalaryDirty ? '#2563EB' : row.baseSalary > 0 ? '#CBD5E1' : '#FCA5A5',
-                                  backgroundColor: isSalaryDirty ? '#EFF6FF' : row.baseSalary > 0 ? '#FFFFFF' : '#FFF1F2',
+                                  borderColor: isSalaryDirty ? '#0a4ca3' : row.baseSalary > 0 ? '#d1d5db' : '#FCA5A5',
+                                  backgroundColor: isSalaryDirty ? '#eaf1fa' : row.baseSalary > 0 ? '#FFFFFF' : '#FFF1F2',
                                   boxShadow: isSalaryDirty ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : 'none',
                                   transition: 'all 0.15s ease',
                                 }}
@@ -2702,9 +2701,9 @@ export default function HrmsPortal() {
                                   type="button"
                                   onClick={() => handleCancelSalaryDraft(row.id)}
                                   style={{
-                                    background: '#F1F5F9',
-                                    color: '#64748B',
-                                    border: '1px solid #CBD5E1',
+                                    background: '#f3f4f6',
+                                    color: '#6b7280',
+                                    border: '1px solid #d1d5db',
                                     borderRadius: 4,
                                     padding: '2px 6px',
                                     fontSize: 10,
@@ -2715,7 +2714,7 @@ export default function HrmsPortal() {
                                 >
                                   ✕
                                 </button>
-                                <span style={{ fontSize: 9, color: '#2563EB', fontWeight: 600 }}>
+                                <span style={{ fontSize: 9, color: '#0a4ca3', fontWeight: 600 }}>
                                   Enter ↵
                                 </span>
                               </div>
@@ -2760,7 +2759,7 @@ export default function HrmsPortal() {
                                   style={{
                                     background: 'none',
                                     border: 'none',
-                                    color: '#2563EB',
+                                    color: '#0a4ca3',
                                     cursor: 'pointer',
                                     fontSize: 11,
                                     padding: 0,
@@ -2772,14 +2771,14 @@ export default function HrmsPortal() {
                                   Edit
                                 </button>
                               </div>
-                              <span style={{ fontSize: 10, color: '#475569', fontWeight: 600 }}>
+                              <span style={{ fontSize: 10, color: '#4b5563', fontWeight: 600 }}>
                                 📅 {row.appraisalDate || 'Effective'}
                               </span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: 10.5, color: '#059669', fontWeight: 800 }}>
                                   +₹{getAppraisalIncrement(row).toLocaleString('en-IN')}
                                 </span>
-                                <span style={{ fontSize: 9.5, color: '#64748B', fontWeight: 600 }}>
+                                <span style={{ fontSize: 9.5, color: '#6b7280', fontWeight: 600 }}>
                                   (Total: ₹{getRevisedBaseSalary(row).toLocaleString('en-IN')})
                                 </span>
                               </div>
@@ -2789,9 +2788,9 @@ export default function HrmsPortal() {
                               type="button"
                               onClick={() => setSelectedAppraisalRow(row)}
                               style={{
-                                background: '#F8FAFC',
-                                border: '1px dashed #94A3B8',
-                                color: '#475569',
+                                background: '#f9fafb',
+                                border: '1px dashed #9ca3af',
+                                color: '#4b5563',
                                 borderRadius: 6,
                                 fontSize: 11,
                                 fontWeight: 700,
@@ -2852,9 +2851,9 @@ export default function HrmsPortal() {
                                 setIncentiveTab(row.cycleIncentiveCount > 0 ? 'cycle' : 'all');
                               }}
                               style={{
-                                background: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#E0F2FE' : '#F1F5F9',
-                                border: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '1px solid #BAE6FD' : '1px solid #E2E8F0',
-                                color: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#0369A1' : '#64748B',
+                                background: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#E0F2FE' : '#f3f4f6',
+                                border: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '1px solid #BAE6FD' : '1px solid #e5e7eb',
+                                color: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#0369A1' : '#6b7280',
                                 fontSize: 10,
                                 fontWeight: 700,
                                 borderRadius: 4,
@@ -3143,15 +3142,15 @@ export default function HrmsPortal() {
           <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
             <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '820px', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', borderRadius: 14 }}>
               {/* Header */}
-              <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #E2E8F0', padding: '16px 24px', background: '#FFFFFF' }}>
+              <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e5e7eb', padding: '16px 24px', background: '#FFFFFF' }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0F172A' }}>AIMS Live Counselor Incentives</h3>
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#1f2937' }}>AIMS Live Counselor Incentives</h3>
                     <span style={{ fontSize: 10, fontWeight: 800, background: '#DCFCE7', color: '#15803D', padding: '2px 8px', borderRadius: 99, border: '1px solid #BBF7D0' }}>
                       🟢 Live AIMS Synchronized
                     </span>
                   </div>
-                  <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748B' }}>
+                  <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6b7280' }}>
                     <strong>{selectedIncentiveStaff.name}</strong> ({selectedIncentiveStaff.department || 'Counseling'}) • Cycle: {selectedIncentiveStaff.cycleStartDate || 'Cycle Start'} to {selectedIncentiveStaff.cycleEndDate || 'Cycle End'}
                   </p>
                 </div>
@@ -3159,25 +3158,25 @@ export default function HrmsPortal() {
               </div>
 
               {/* AIMS Lifetime Metric Bar (Exact 1:1 match with AIMS Counselor Card) */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, padding: '14px 24px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Regular</span>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#1E293B', marginTop: 2 }}>{regularCount}</div>
-                  <span style={{ fontSize: 9.5, color: '#94A3B8' }}>₹200 / student</span>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, padding: '14px 24px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #e5e7eb', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase' }}>Regular</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#1f2937', marginTop: 2 }}>{regularCount}</div>
+                  <span style={{ fontSize: 9.5, color: '#9ca3af' }}>₹200 / student</span>
                 </div>
-                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Fast Track</span>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #e5e7eb', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase' }}>Fast Track</span>
                   <div style={{ fontSize: 18, fontWeight: 800, color: '#B45309', marginTop: 2 }}>{fastTrackCount}</div>
-                  <span style={{ fontSize: 9.5, color: '#94A3B8' }}>₹500 / student</span>
+                  <span style={{ fontSize: 9.5, color: '#9ca3af' }}>₹500 / student</span>
                 </div>
-                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Reviews</span>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #e5e7eb', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase' }}>Reviews</span>
                   <div style={{ fontSize: 18, fontWeight: 800, color: '#0369A1', marginTop: 2 }}>{reviewCount}</div>
-                  <span style={{ fontSize: 9.5, color: '#94A3B8' }}>₹25 / review</span>
+                  <span style={{ fontSize: 9.5, color: '#9ca3af' }}>₹25 / review</span>
                 </div>
-                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #E2E8F0', textAlign: 'center' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>This Cycle</span>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: '#2563EB', marginTop: 2 }}>₹{cycleTotal.toLocaleString('en-IN')}</div>
+                <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #e5e7eb', textAlign: 'center' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase' }}>This Cycle</span>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: '#0a4ca3', marginTop: 2 }}>₹{cycleTotal.toLocaleString('en-IN')}</div>
                   <span style={{ fontSize: 9.5, color: '#60A5FA' }}>{cycleList.length} students</span>
                 </div>
                 <div style={{ background: '#ECFDF5', padding: '10px 12px', borderRadius: 8, border: '1px solid #A7F3D0', textAlign: 'center' }}>
@@ -3188,18 +3187,18 @@ export default function HrmsPortal() {
               </div>
 
               {/* Filter Tabs */}
-              <div style={{ display: 'flex', gap: 8, padding: '10px 24px 0', borderBottom: '1px solid #E2E8F0', background: '#FFFFFF' }}>
+              <div style={{ display: 'flex', gap: 8, padding: '10px 24px 0', borderBottom: '1px solid #e5e7eb', background: '#FFFFFF' }}>
                 <button
                   type="button"
                   onClick={() => setIncentiveTab('cycle')}
                   style={{
                     padding: '8px 16px',
                     border: 'none',
-                    borderBottom: incentiveTab === 'cycle' ? '2.5px solid #2563EB' : '2.5px solid transparent',
+                    borderBottom: incentiveTab === 'cycle' ? '2.5px solid #0a4ca3' : '2.5px solid transparent',
                     background: 'transparent',
                     fontWeight: 700,
                     fontSize: 13,
-                    color: incentiveTab === 'cycle' ? '#2563EB' : '#64748B',
+                    color: incentiveTab === 'cycle' ? '#0a4ca3' : '#6b7280',
                     cursor: 'pointer',
                   }}
                 >
@@ -3211,11 +3210,11 @@ export default function HrmsPortal() {
                   style={{
                     padding: '8px 16px',
                     border: 'none',
-                    borderBottom: incentiveTab === 'all' ? '2.5px solid #2563EB' : '2.5px solid transparent',
+                    borderBottom: incentiveTab === 'all' ? '2.5px solid #0a4ca3' : '2.5px solid transparent',
                     background: 'transparent',
                     fontWeight: 700,
                     fontSize: 13,
-                    color: incentiveTab === 'all' ? '#2563EB' : '#64748B',
+                    color: incentiveTab === 'all' ? '#0a4ca3' : '#6b7280',
                     cursor: 'pointer',
                   }}
                 >
@@ -3227,11 +3226,11 @@ export default function HrmsPortal() {
                   style={{
                     padding: '8px 16px',
                     border: 'none',
-                    borderBottom: incentiveTab === 'history' ? '2.5px solid #2563EB' : '2.5px solid transparent',
+                    borderBottom: incentiveTab === 'history' ? '2.5px solid #0a4ca3' : '2.5px solid transparent',
                     background: 'transparent',
                     fontWeight: 700,
                     fontSize: 13,
-                    color: incentiveTab === 'history' ? '#2563EB' : '#64748B',
+                    color: incentiveTab === 'history' ? '#0a4ca3' : '#6b7280',
                     cursor: 'pointer',
                   }}
                 >
@@ -3241,16 +3240,16 @@ export default function HrmsPortal() {
 
               {incentiveTab === 'history' ? (
                 <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
-                  <p style={{ fontSize: 12, color: '#64748B', marginTop: 0, marginBottom: 14 }}>
+                  <p style={{ fontSize: 12, color: '#6b7280', marginTop: 0, marginBottom: 14 }}>
                     Each cycle runs from day {historySalaryDay} of a month to day {historySalaryDay - 1 || 1} of the next — {selectedIncentiveStaff.name}'s own salary day, same window payroll applies incentives against.
                   </p>
                   {historyCycles.length === 0 && (
-                    <p style={{ textAlign: 'center', color: '#94A3B8', padding: '32px 0' }}>No completed cycles with enrollments yet.</p>
+                    <p style={{ textAlign: 'center', color: '#9ca3af', padding: '32px 0' }}>No completed cycles with enrollments yet.</p>
                   )}
                   {historyCycles.map((cyc) => (
-                    <div key={cyc.key} style={{ border: '1px solid #E2E8F0', borderRadius: 8, marginBottom: 12, overflow: 'hidden' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                        <strong style={{ fontSize: 12.5, color: '#0F172A' }}>📅 {cyc.label}</strong>
+                    <div key={cyc.key} style={{ border: '1px solid #e5e7eb', borderRadius: 8, marginBottom: 12, overflow: 'hidden' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+                        <strong style={{ fontSize: 12.5, color: '#1f2937' }}>📅 {cyc.label}</strong>
                         <span style={{ fontSize: 12.5, fontWeight: 700, color: '#059669' }}>{cyc.items.length} student{cyc.items.length === 1 ? '' : 's'} • ₹{cyc.total.toLocaleString('en-IN')}</span>
                       </div>
                       <table className="hrms-table" style={{ width: '100%', fontSize: 11.5 }}>
@@ -3267,7 +3266,7 @@ export default function HrmsPortal() {
                             <tr key={st.id || idx}>
                               <td>{st.studentName || 'Student'}</td>
                               <td>{st.course} • {st.track}</td>
-                              <td style={{ textAlign: 'center', color: '#475569' }}>{st.date || '—'}</td>
+                              <td style={{ textAlign: 'center', color: '#4b5563' }}>{st.date || '—'}</td>
                               <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>+₹{(st.amount || 0).toLocaleString('en-IN')}</td>
                             </tr>
                           ))}
@@ -3279,17 +3278,17 @@ export default function HrmsPortal() {
               ) : (
               <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
+                  <span style={{ fontSize: 12, color: '#6b7280', fontWeight: 600 }}>
                     Showing {activeList.length} enrolled student{activeList.length === 1 ? '' : 's'} (Sorted: Newest First)
                   </span>
-                  <span style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#1f2937' }}>
                     Selected Tab Subtotal: <span style={{ color: '#059669' }}>₹{activeTotal.toLocaleString('en-IN')}</span>
                   </span>
                 </div>
 
                 <table className="hrms-table" style={{ width: '100%', fontSize: 12 }}>
                   <thead>
-                    <tr style={{ background: '#F8FAFC' }}>
+                    <tr style={{ background: '#f9fafb' }}>
                       <th style={{ width: 40, textAlign: 'center' }}>#</th>
                       <th style={{ textAlign: 'left' }}>Student Name</th>
                       <th style={{ textAlign: 'left' }}>Course & Track</th>
@@ -3304,15 +3303,15 @@ export default function HrmsPortal() {
                         const isFast = st.track?.includes('Fast');
                         return (
                           <tr key={st.id || idx}>
-                            <td style={{ textAlign: 'center', color: '#94A3B8', fontSize: 11 }}>{idx + 1}</td>
+                            <td style={{ textAlign: 'center', color: '#9ca3af', fontSize: 11 }}>{idx + 1}</td>
                             <td>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                                 <div style={{
                                   width: 28,
                                   height: 28,
                                   borderRadius: '50%',
-                                  background: isFast ? '#FEF3C7' : '#EFF6FF',
-                                  color: isFast ? '#B45309' : '#1D4ED8',
+                                  background: isFast ? '#FEF3C7' : '#eaf1fa',
+                                  color: isFast ? '#B45309' : '#083a7d',
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
@@ -3323,7 +3322,7 @@ export default function HrmsPortal() {
                                   {initial}
                                 </div>
                                 <div>
-                                  <strong style={{ color: '#0F172A', display: 'block' }}>{st.studentName || 'Student'}</strong>
+                                  <strong style={{ color: '#1f2937', display: 'block' }}>{st.studentName || 'Student'}</strong>
                                   {st.googleReviewDone && (
                                     <span style={{ fontSize: 9.5, color: '#D97706', fontWeight: 600 }}>⭐ Google Review</span>
                                   )}
@@ -3336,14 +3335,14 @@ export default function HrmsPortal() {
                                 borderRadius: 4,
                                 fontSize: 10.5,
                                 fontWeight: 700,
-                                background: isFast ? '#FEF3C7' : '#EFF6FF',
-                                color: isFast ? '#B45309' : '#1D4ED8',
-                                border: isFast ? '1px solid #FDE68A' : '1px solid #BFDBFE',
+                                background: isFast ? '#FEF3C7' : '#eaf1fa',
+                                color: isFast ? '#B45309' : '#083a7d',
+                                border: isFast ? '1px solid #FDE68A' : '1px solid #c5d8ee',
                               }}>
                                 {st.course} • {st.track}
                               </span>
                             </td>
-                            <td style={{ textAlign: 'center', color: '#475569', fontWeight: 600 }}>
+                            <td style={{ textAlign: 'center', color: '#4b5563', fontWeight: 600 }}>
                               {st.date || '—'}
                             </td>
                             <td style={{ textAlign: 'right', fontWeight: 800, color: '#059669', fontSize: 13 }}>
@@ -3357,7 +3356,7 @@ export default function HrmsPortal() {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={5} style={{ textAlign: 'center', color: '#94A3B8', padding: '32px 0' }}>
+                        <td colSpan={5} style={{ textAlign: 'center', color: '#9ca3af', padding: '32px 0' }}>
                           No student enrollments found for this view.
                         </td>
                       </tr>
@@ -3368,15 +3367,15 @@ export default function HrmsPortal() {
               )}
 
               {/* Modal Footer */}
-              <div style={{ padding: '14px 24px', borderTop: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#F8FAFC' }}>
-                <div style={{ fontSize: 12, color: '#64748B' }}>
+              <div style={{ padding: '14px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f9fafb' }}>
+                <div style={{ fontSize: 12, color: '#6b7280' }}>
                   Payroll applying: <strong>₹{cycleTotal.toLocaleString('en-IN')}</strong> (Cycle window) • Lifetime total: <strong>₹{lifetimeTotal.toLocaleString('en-IN')}</strong>
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button
                     type="button"
                     className="hrms-btn-sm"
-                    style={{ background: '#2563EB', color: '#FFFFFF', fontWeight: 700, border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+                    style={{ background: '#0a4ca3', color: '#FFFFFF', fontWeight: 700, border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
                     onClick={() => {
                       handlePayrollChange(selectedIncentiveStaff.id, 'customIncentive', cycleTotal);
                       toast.success('Incentives Applied', `Applied ₹${cycleTotal.toLocaleString('en-IN')} cycle incentive to ${selectedIncentiveStaff.name}`);
@@ -3388,7 +3387,7 @@ export default function HrmsPortal() {
                   <button
                     type="button"
                     className="hrms-btn-sm"
-                    style={{ background: '#E2E8F0', color: '#334155', fontWeight: 700, border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
+                    style={{ background: '#e5e7eb', color: '#374151', fontWeight: 700, border: 'none', padding: '8px 16px', borderRadius: 6, cursor: 'pointer' }}
                     onClick={() => setSelectedIncentiveStaff(null)}
                   >
                     Close
@@ -3426,14 +3425,14 @@ export default function HrmsPortal() {
               <button
                 type="button"
                 onClick={() => setIsAssetModalOpen(false)}
-                style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '18px', color: '#64748b' }}
+                style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '18px', color: '#6b7280' }}
               >
                 ✕
               </button>
             </div>
             <form onSubmit={handleCreateAsset}>
               <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
                   Asset / Equipment Name *
                 </label>
                 <input
@@ -3442,18 +3441,18 @@ export default function HrmsPortal() {
                   placeholder="e.g. Dell Latitude 5430 or Audio Pod Microphone"
                   value={newAssetForm.name}
                   onChange={(e) => setNewAssetForm({ ...newAssetForm, name: e.target.value })}
-                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
                 />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '14px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
                     Category
                   </label>
                   <select
                     value={newAssetForm.category}
                     onChange={(e) => setNewAssetForm({ ...newAssetForm, category: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
                   >
                     <option value="Hardware">Hardware / Laptops</option>
                     <option value="Peripherals">Peripherals / A/V</option>
@@ -3462,7 +3461,7 @@ export default function HrmsPortal() {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
                     Value (₹ INR)
                   </label>
                   <input
@@ -3470,19 +3469,19 @@ export default function HrmsPortal() {
                     placeholder="e.g. 45000"
                     value={newAssetForm.cost}
                     onChange={(e) => setNewAssetForm({ ...newAssetForm, cost: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
                   />
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '20px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
                     Assigned Custodian
                   </label>
                   <select
                     value={newAssetForm.assignedTo}
                     onChange={(e) => setNewAssetForm({ ...newAssetForm, assignedTo: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
                   >
                     <option value="">Unassigned (Office Pool)</option>
                     {employees.map(e => (
@@ -3493,13 +3492,13 @@ export default function HrmsPortal() {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#334155', marginBottom: '4px' }}>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
                     Initial Condition
                   </label>
                   <select
                     value={newAssetForm.condition}
                     onChange={(e) => setNewAssetForm({ ...newAssetForm, condition: e.target.value })}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
                   >
                     <option value="Good (Working)">Good (Working)</option>
                     <option value="Brand New">Brand New</option>
@@ -3569,16 +3568,16 @@ export default function HrmsPortal() {
                 {settings.allowManualWebPunch ? '🛡️' : '⚠️'}
               </div>
               <div>
-                <h3 className="hrms-emergency-modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                <h3 className="hrms-emergency-modal-title" style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#1f2937' }}>
                   {settings.allowManualWebPunch ? 'Revert to Strict Hardware Attendance?' : 'Enable Emergency Web Clock-in Override?'}
                 </h3>
-                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#6b7280' }}>
                   Institute Biometric Access Control Safeguard
                 </p>
               </div>
             </div>
 
-            <p style={{ fontSize: 13, color: '#334155', lineHeight: 1.5, margin: '0 0 20px' }}>
+            <p style={{ fontSize: 13, color: '#374151', lineHeight: 1.5, margin: '0 0 20px' }}>
               {settings.allowManualWebPunch
                 ? 'Switching back to Normal Hardware Attendance will enforce strict biometric machine scanning on the Hikvision terminal. Manual web clock-in/out buttons will be disabled for all faculty & staff.'
                 : 'Enabling Emergency Web Mode allows faculty and counselors to clock in/out using browser buttons. Use this only during biometric machine outages, power failures, or LAN interruptions.'}

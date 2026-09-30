@@ -97,7 +97,7 @@ export default function HrmsEmployeePortal() {
           <HrmsIcon name="menu" size={20} />
         </button>
         <span className="hrms-mobile-title">
-          <span className="hrms-logo-box">AM</span>
+          <span className="hrms-logo-box" role="img" aria-label="Ambrits" />
           Ambrits Faculty Portal
         </span>
       </header>
@@ -105,7 +105,7 @@ export default function HrmsEmployeePortal() {
       {/* Sidebar for Employee */}
       <aside className={`hrms-sidebar ${navOpen ? 'open' : ''}`}>
         <div className="hrms-brand">
-          <div className="hrms-logo-box">AM</div>
+          <div className="hrms-logo-box" role="img" aria-label="Ambrits" />
           <div>
             <h2 className="hrms-brand-title">Faculty Portal</h2>
             <span className="hrms-brand-badge" style={{ background: '#10b981', color: '#fff' }}>
@@ -117,14 +117,14 @@ export default function HrmsEmployeePortal() {
         {/* Current Employee Profile Card in Sidebar */}
         <div style={{ padding: '16px 14px', margin: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#2563eb', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '13px' }}>
+            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#0a4ca3', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '13px' }}>
               {currentFaculty?.name?.split(' ').map(n => n[0]).join('').slice(0, 2) || 'FA'}
             </div>
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ color: '#f8fafc', fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ color: '#f9fafb', fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {currentFaculty?.name || 'Faculty Member'}
               </div>
-              <div style={{ color: '#94a3b8', fontSize: '11px' }}>
+              <div style={{ color: '#9ca3af', fontSize: '11px' }}>
                 <code>{currentFaculty?.employeeId || 'AMB-001'}</code> • {currentFaculty?.role || currentFaculty?.designation || 'Academic Staff'}
               </div>
             </div>
@@ -133,8 +133,8 @@ export default function HrmsEmployeePortal() {
             <span style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', padding: '2px 6px', borderRadius: '4px' }}>
               {currentFaculty?.status || 'Active'}
             </span>
-            <span style={{ color: '#64748b' }}>•</span>
-            <span style={{ color: '#94a3b8' }}>{currentFaculty?.department || 'Academic Faculty'}</span>
+            <span style={{ color: '#6b7280' }}>•</span>
+            <span style={{ color: '#9ca3af' }}>{currentFaculty?.department || 'Academic Faculty'}</span>
           </div>
         </div>
 
@@ -227,12 +227,12 @@ export default function HrmsEmployeePortal() {
           <div className="hrms-header-actions">
             <NotificationBell recipientIds={ownIds(currentFaculty)} />
             {isAdmin && employees.length > 0 && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#64748b' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#6b7280' }}>
                 <span style={{ fontWeight: 600 }}>Viewing Persona:</span>
                 <select
                   value={currentFaculty?.employeeId || ''}
                   onChange={(e) => setSelectedPersonaId(e.target.value)}
-                  style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#fff', color: '#0f172a', fontWeight: 600 }}
+                  style={{ padding: '6px 10px', fontSize: '12px', borderRadius: '6px', border: '1px solid #d1d5db', background: '#fff', color: '#1f2937', fontWeight: 600 }}
                 >
                   {employees.map((emp) => (
                     <option key={emp.employeeId || emp.id} value={emp.employeeId || emp.id}>
@@ -244,7 +244,7 @@ export default function HrmsEmployeePortal() {
             )}
             {/* Switch to Admin link (ONLY available for admin accounts) */}
             {isAdmin && (
-              <Link to="/hrms/admin" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#0f172a', color: '#f8fafc', border: '1px solid #334155', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
+              <Link to="/hrms/admin" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', color: '#f9fafb', border: '1px solid #374151', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
                 <HrmsIcon name="shieldCheck" size={14} /> Switch to Admin Portal
               </Link>
             )}

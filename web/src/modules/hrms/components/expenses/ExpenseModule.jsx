@@ -303,15 +303,15 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       sortable: true,
       render: (_, r) => (
         <div>
-          <strong style={{ color: '#0f172a', display: 'block', fontSize: 13 }}>
+          <strong style={{ color: '#1f2937', display: 'block', fontSize: 13 }}>
             {r.title}{' '}
             {r.receiptUrl && (
-              <a href={r.receiptUrl} target="_blank" rel="noopener noreferrer" title="View Receipt" onClick={(e) => e.stopPropagation()} style={{ color: '#2563eb' }}>
+              <a href={r.receiptUrl} target="_blank" rel="noopener noreferrer" title="View Receipt" onClick={(e) => e.stopPropagation()} style={{ color: '#0a4ca3' }}>
                 <HrmsIcon name="fileText" size={12} />
               </a>
             )}
           </strong>
-          <span style={{ fontSize: 11, color: '#64748b' }}>
+          <span style={{ fontSize: 11, color: '#6b7280' }}>
             {r.merchant} • {r.category}
           </span>
         </div>
@@ -323,8 +323,8 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       sortable: true,
       render: (_, r) => (
         <div>
-          <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 12 }}>{r.employeeName}</span>
-          <div style={{ fontSize: 10, color: '#94a3b8' }}>{r.employeeId} • {r.department}</div>
+          <span style={{ fontWeight: 600, color: '#1f2937', fontSize: 12 }}>{r.employeeName}</span>
+          <div style={{ fontSize: 10, color: '#9ca3af' }}>{r.employeeId} • {r.department}</div>
         </div>
       ),
     },
@@ -334,7 +334,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       sortable: true,
       align: 'right',
       render: (amt) => (
-        <span style={{ fontWeight: 700, color: '#0f172a', fontSize: 13 }}>
+        <span style={{ fontWeight: 700, color: '#1f2937', fontSize: 13 }}>
           {formatINR(amt)}
         </span>
       ),
@@ -344,7 +344,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       header: 'Date Incurred',
       sortable: true,
       render: (d) => (
-        <span style={{ fontSize: 12, color: '#475569' }}>
+        <span style={{ fontSize: 12, color: '#4b5563' }}>
           {d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
         </span>
       ),
@@ -390,7 +390,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 type="button"
                 onClick={() => handleDraftSubmit(r)}
                 className="hrms-btn-sm btn-pay"
-                style={{ padding: '4px 8px', fontSize: 11, background: '#2563eb', color: '#fff' }}
+                style={{ padding: '4px 8px', fontSize: 11, background: '#0a4ca3', color: '#fff' }}
                 disabled={actionProcessing}
                 title="Submit Draft Claim for Approval"
               >
@@ -398,13 +398,13 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               </button>
             );
           }
-          return <span style={{ fontSize: 11, color: '#94a3b8' }}>Draft</span>;
+          return <span style={{ fontSize: 11, color: '#9ca3af' }}>Draft</span>;
         }
 
         // If user cannot act on this record, display role/status reason
         if (!canAct) {
           return (
-            <span style={{ fontSize: 11, color: '#94a3b8', fontStyle: 'italic' }}>
+            <span style={{ fontSize: 11, color: '#9ca3af', fontStyle: 'italic' }}>
               {isOwner ? 'Your Claim (In Review)' : 'Read-only'}
             </span>
           );
@@ -497,7 +497,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       {/* Metrics Row — reuses the portal's standard KPI card system */}
       <div className="hrms-grid-4">
         <div className="hrms-kpi-card">
-          <div className="hrms-hrdash-kpi-ic" style={{ background: '#eff6ff', color: '#2563eb' }}>
+          <div className="hrms-hrdash-kpi-ic" style={{ background: '#eaf1fa', color: '#0a4ca3' }}>
             <HrmsIcon name="banknote" size={18} />
           </div>
           <span className="hrms-kpi-label">Total Expense Claims</span>
@@ -564,13 +564,13 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
             style={{ maxWidth: 520, borderRadius: 10, padding: 24 }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1f2937' }}>
                 Submit New Expense Claim
               </h3>
               <button
                 type="button"
                 onClick={() => !submitting && setShowSubmitModal(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}
               >
                 <HrmsIcon name="x" size={18} />
               </button>
@@ -578,18 +578,18 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
 
             <form onSubmit={handleSubmitClaim}>
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Employee Claimant
                 </label>
                 {userRole === 'employee' ? (
-                  <div style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #e2e8f0', background: '#f8fafc', color: '#1e293b', fontWeight: 600 }}>
+                  <div style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #e5e7eb', background: '#f9fafb', color: '#1f2937', fontWeight: 600 }}>
                     {currentEmployee?.name || 'My Account'} ({currentEmployee?.employeeId || formData.employeeId})
                   </div>
                 ) : (
                   <select
                     value={formData.employeeId}
                     onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={submitting}
                   >
                     {employees.map((emp) => (
@@ -602,7 +602,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               </div>
 
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Expense Title *
                 </label>
                 <input
@@ -615,7 +615,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                     padding: '8px 10px',
                     fontSize: 12,
                     borderRadius: 6,
-                    border: formErrors.title ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                    border: formErrors.title ? '1.5px solid #dc2626' : '1px solid #d1d5db',
                   }}
                   disabled={submitting}
                 />
@@ -624,13 +624,13 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                     Category *
                   </label>
                   <select
                     value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={submitting}
                   >
                     {EXPENSE_CATEGORIES.map((cat) => (
@@ -640,7 +640,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                     Amount (₹) *
                   </label>
                   <input
@@ -653,7 +653,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                       padding: '8px 10px',
                       fontSize: 12,
                       borderRadius: 6,
-                      border: formErrors.amount ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                      border: formErrors.amount ? '1.5px solid #dc2626' : '1px solid #d1d5db',
                     }}
                     disabled={submitting}
                   />
@@ -663,20 +663,20 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                     Date Incurred *
                   </label>
                   <input
                     type="date"
                     value={formData.incurredDate}
                     onChange={(e) => setFormData({ ...formData, incurredDate: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={submitting}
                   />
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                     Merchant / Vendor *
                   </label>
                   <input
@@ -689,7 +689,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                       padding: '8px 10px',
                       fontSize: 12,
                       borderRadius: 6,
-                      border: formErrors.merchant ? '1.5px solid #dc2626' : '1px solid #cbd5e1',
+                      border: formErrors.merchant ? '1.5px solid #dc2626' : '1px solid #d1d5db',
                     }}
                     disabled={submitting}
                   />
@@ -698,7 +698,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               </div>
 
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Description / Justification
                 </label>
                 <textarea
@@ -706,13 +706,13 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                   placeholder="Additional context or purpose for this institute expense..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1', resize: 'vertical' }}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db', resize: 'vertical' }}
                   disabled={submitting}
                 />
               </div>
 
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Receipt / Bill (image or PDF, max 5MB)
                 </label>
                 <input
@@ -777,7 +777,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
             onClick={(e) => e.stopPropagation()}
             style={{ maxWidth: 460, borderRadius: 10, padding: 24 }}
           >
-            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+            <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700, color: '#1f2937' }}>
               {reviewAction === 'reimburse'
                 ? 'Settle & Reimburse Expense'
                 : reviewAction === 'approve'
@@ -785,17 +785,17 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 : 'Reject Expense Claim'}
             </h3>
 
-            <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 6, marginBottom: 14, fontSize: 12 }}>
-              <div style={{ fontWeight: 600, color: '#0f172a' }}>{reviewTarget.title}</div>
-              <div style={{ color: '#64748b', marginTop: 2 }}>
+            <div style={{ background: '#f9fafb', padding: '12px 14px', borderRadius: 6, marginBottom: 14, fontSize: 12 }}>
+              <div style={{ fontWeight: 600, color: '#1f2937' }}>{reviewTarget.title}</div>
+              <div style={{ color: '#6b7280', marginTop: 2 }}>
                 Claimant: {reviewTarget.employeeName} ({reviewTarget.employeeId}) • {formatINR(reviewTarget.amount)}
               </div>
-              <div style={{ color: '#64748b', marginTop: 2 }}>
+              <div style={{ color: '#6b7280', marginTop: 2 }}>
                 Current Stage: <span style={{ fontWeight: 600 }}>{reviewTarget.status}</span>
               </div>
               <div style={{ marginTop: 6 }}>
                 {reviewTarget.receiptUrl ? (
-                  <a href={reviewTarget.receiptUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#2563eb', fontWeight: 600, fontSize: 11 }}>
+                  <a href={reviewTarget.receiptUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0a4ca3', fontWeight: 600, fontSize: 11 }}>
                     View Receipt →
                   </a>
                 ) : (
@@ -805,7 +805,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
             </div>
 
             <div style={{ marginBottom: 16 }}>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                 {reviewAction === 'reimburse' ? 'Payment Reference / Transaction ID' : 'Reviewer Remarks'}
               </label>
               <input
@@ -813,7 +813,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
                 placeholder={reviewAction === 'reimburse' ? 'e.g. TXN-UPI-9848123' : 'Optional notes for audit log'}
                 value={reviewComments}
                 onChange={(e) => setReviewComments(e.target.value)}
-                style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                 disabled={actionProcessing}
               />
             </div>

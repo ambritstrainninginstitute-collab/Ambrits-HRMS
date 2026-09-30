@@ -26,7 +26,7 @@ const ENROLLMENT_TARGET = 40;
 
 // One KPI bar. value === null means the source has no data yet — we show "—"
 // rather than inventing a number.
-function KpiBar({ label, value, target, unit = '%', color = '#2563eb', note }) {
+function KpiBar({ label, value, target, unit = '%', color = '#0a4ca3', note }) {
   const hasValue = value !== null && value !== undefined;
   const pct = hasValue ? Math.max(0, Math.min(100, unit === '%' ? value : (target ? (value / target) * 100 : 0))) : 0;
   return (
@@ -39,10 +39,10 @@ function KpiBar({ label, value, target, unit = '%', color = '#2563eb', note }) {
             : '—'}
         </strong>
       </div>
-      <div style={{ height: 6, background: '#e2e8f0', borderRadius: 4, overflow: 'hidden' }}>
-        <div style={{ width: `${pct}%`, height: '100%', background: hasValue ? color : '#cbd5e1' }} />
+      <div style={{ height: 6, background: '#e5e7eb', borderRadius: 4, overflow: 'hidden' }}>
+        <div style={{ width: `${pct}%`, height: '100%', background: hasValue ? color : '#d1d5db' }} />
       </div>
-      {!hasValue && note && <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>{note}</div>}
+      {!hasValue && note && <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 2 }}>{note}</div>}
     </div>
   );
 }
@@ -372,8 +372,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       sortable: true,
       render: (_, g) => (
         <div>
-          <strong style={{ color: '#0f172a', display: 'block', fontSize: 13 }}>{g.title}</strong>
-          <span style={{ fontSize: 11, color: '#64748b' }}>
+          <strong style={{ color: '#1f2937', display: 'block', fontSize: 13 }}>{g.title}</strong>
+          <span style={{ fontSize: 11, color: '#6b7280' }}>
             Target: <strong>{g.targetMetric}</strong> • Category: {g.category}
           </span>
         </div>
@@ -385,8 +385,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       sortable: true,
       render: (_, g) => (
         <div>
-          <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 12 }}>{g.employeeName}</span>
-          <div style={{ fontSize: 10, color: '#94a3b8' }}>{g.employeeId}</div>
+          <span style={{ fontWeight: 600, color: '#1f2937', fontSize: 12 }}>{g.employeeName}</span>
+          <div style={{ fontSize: 10, color: '#9ca3af' }}>{g.employeeId}</div>
         </div>
       ),
     },
@@ -398,14 +398,14 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         <div style={{ minWidth: 120 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, marginBottom: 3 }}>
             <span>{val}%</span>
-            <span style={{ color: '#64748b', fontWeight: 500 }}>Weight: {g.weightage}%</span>
+            <span style={{ color: '#6b7280', fontWeight: 500 }}>Weight: {g.weightage}%</span>
           </div>
-          <div style={{ background: '#e2e8f0', borderRadius: 4, height: 6, overflow: 'hidden' }}>
+          <div style={{ background: '#e5e7eb', borderRadius: 4, height: 6, overflow: 'hidden' }}>
             <div
               style={{
                 width: `${Math.min(100, val)}%`,
                 height: '100%',
-                background: val >= 100 ? '#16a34a' : val >= 70 ? '#2563eb' : val >= 40 ? '#f59e0b' : '#dc2626',
+                background: val >= 100 ? '#16a34a' : val >= 70 ? '#0a4ca3' : val >= 40 ? '#f59e0b' : '#dc2626',
               }}
             />
           </div>
@@ -417,8 +417,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       header: 'Status',
       sortable: true,
       render: (s) => {
-        const bg = s === 'Completed' ? '#dcfce7' : s === 'Ahead' ? '#dbeafe' : s === 'On Track' ? '#fef3c7' : '#fee2e2';
-        const fg = s === 'Completed' ? '#16a34a' : s === 'Ahead' ? '#2563eb' : s === 'On Track' ? '#d97706' : '#dc2626';
+        const bg = s === 'Completed' ? '#dcfce7' : s === 'Ahead' ? '#dbe7f5' : s === 'On Track' ? '#fef3c7' : '#fee2e2';
+        const fg = s === 'Completed' ? '#16a34a' : s === 'Ahead' ? '#0a4ca3' : s === 'On Track' ? '#d97706' : '#dc2626';
         return (
           <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 8px', borderRadius: 6, background: bg, color: fg }}>
             {s}
@@ -431,7 +431,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       header: 'Target Date',
       sortable: true,
       render: (d) => (
-        <span style={{ fontSize: 11, color: '#64748b' }}>
+        <span style={{ fontSize: 11, color: '#6b7280' }}>
           {d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
         </span>
       ),
@@ -464,8 +464,8 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       sortable: true,
       render: (_, a) => (
         <div>
-          <strong style={{ color: '#0f172a', display: 'block', fontSize: 13 }}>{a.employeeName}</strong>
-          <span style={{ fontSize: 11, color: '#64748b' }}>{a.designation} • {a.employeeId}</span>
+          <strong style={{ color: '#1f2937', display: 'block', fontSize: 13 }}>{a.employeeName}</strong>
+          <span style={{ fontSize: 11, color: '#6b7280' }}>{a.designation} • {a.employeeId}</span>
         </div>
       ),
     },
@@ -473,7 +473,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       key: 'cycle',
       header: 'Review Cycle',
       sortable: true,
-      render: (c) => <span style={{ fontSize: 12, fontWeight: 600, color: '#334155' }}>{c}</span>,
+      render: (c) => <span style={{ fontSize: 12, fontWeight: 600, color: '#374151' }}>{c}</span>,
     },
     {
       key: 'finalScore',
@@ -481,10 +481,10 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       sortable: true,
       render: (score, a) => (
         <div>
-          <div style={{ fontSize: 14, fontWeight: 800, color: score >= 90 ? '#16a34a' : score >= 75 ? '#2563eb' : '#d97706' }}>
+          <div style={{ fontSize: 14, fontWeight: 800, color: score >= 90 ? '#16a34a' : score >= 75 ? '#0a4ca3' : '#d97706' }}>
             {score} / 100
           </div>
-          <div style={{ fontSize: 10, color: '#64748b' }}>
+          <div style={{ fontSize: 10, color: '#6b7280' }}>
             Self: {a.selfRating != null ? `${a.selfRating}★` : '—'} • Mgr: {a.managerRating}★
           </div>
         </div>
@@ -504,7 +504,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       key: 'feedback',
       header: 'Reviewer Feedback',
       render: (fb) => (
-        <span style={{ fontSize: 11, color: '#475569', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+        <span style={{ fontSize: 11, color: '#4b5563', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
           {fb}
         </span>
       ),
@@ -572,12 +572,12 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
           <div className="hrms-card" style={{ padding: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <div style={{ width: 32, height: 32, borderRadius: 6, background: '#dbeafe', color: '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ width: 32, height: 32, borderRadius: 6, background: '#dbe7f5', color: '#0a4ca3', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <HrmsIcon name="bookOpen" size={16} />
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Academic Faculty</h4>
-                <span style={{ fontSize: 11, color: '#64748b' }}>Punctuality this month</span>
+                <span style={{ fontSize: 11, color: '#6b7280' }}>Punctuality this month</span>
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
@@ -585,7 +585,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                 label="On-time check-in rate"
                 value={punctuality}
                 target={95}
-                color={punctuality !== null && punctuality >= 95 ? '#16a34a' : '#2563eb'}
+                color={punctuality !== null && punctuality >= 95 ? '#16a34a' : '#0a4ca3'}
                 note="No attendance recorded this month yet"
               />
             </div>
@@ -598,7 +598,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Admissions &amp; Counseling</h4>
-                <span style={{ fontSize: 11, color: '#64748b' }}>Enrollments this month (live from AIMS)</span>
+                <span style={{ fontSize: 11, color: '#6b7280' }}>Enrollments this month (live from AIMS)</span>
               </div>
             </div>
             <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, fontSize: 12 }}>
@@ -620,7 +620,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
               <div>
                 <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Campus Operations</h4>
-                <span style={{ fontSize: 11, color: '#64748b' }}>
+                <span style={{ fontSize: 11, color: '#6b7280' }}>
                   {kpiData ? `${kpiData.assetWorking} of ${kpiData.assetTotal} assets in working order` : 'Asset condition'}
                 </span>
               </div>
@@ -660,11 +660,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
             const late = empRecs.filter(r => r.status?.toLowerCase() === 'late').length;
             const pct = total > 0 ? Math.round((present / total) * 100) : 0;
             return (
-              <div key={emp.id} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: 16 }}>
-                <div style={{ fontWeight: 700, fontSize: 14, color: '#0f172a', marginBottom: 8 }}>{emp.name}</div>
-                <div style={{ fontSize: 12, color: '#64748b', marginBottom: 12 }}>{emp.designation || emp.role || '—'} · {emp.department || '—'}</div>
+              <div key={emp.id} style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, padding: 16 }}>
+                <div style={{ fontWeight: 700, fontSize: 14, color: '#1f2937', marginBottom: 8 }}>{emp.name}</div>
+                <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 12 }}>{emp.designation || emp.role || '—'} · {emp.department || '—'}</div>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 8, fontSize: 11, textAlign: 'center' }}>
-                  <div><div style={{ fontWeight: 800, fontSize: 18, color: '#0f172a' }}>{total}</div>Days</div>
+                  <div><div style={{ fontWeight: 800, fontSize: 18, color: '#1f2937' }}>{total}</div>Days</div>
                   <div><div style={{ fontWeight: 800, fontSize: 18, color: '#16a34a' }}>{present}</div>Present</div>
                   <div><div style={{ fontWeight: 800, fontSize: 18, color: '#ea580c' }}>{late}</div>Late</div>
                   <div><div style={{ fontWeight: 800, fontSize: 18, color: pct >= 90 ? '#16a34a' : pct >= 75 ? '#ea580c' : '#dc2626' }}>{pct}%</div>Punctuality</div>
@@ -673,7 +673,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
             );
           })}
           {employees.filter(e => e.status === 'Active').length === 0 && (
-            <div style={{ textAlign: 'center', padding: 40, color: '#94a3b8', fontSize: 13 }}>No active employees found.</div>
+            <div style={{ textAlign: 'center', padding: 40, color: '#9ca3af', fontSize: 13 }}>No active employees found.</div>
           )}
         </div>
       )}
@@ -682,19 +682,19 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       {showGoalModal && (
         <div className="hrms-modal-overlay" onClick={() => !isSubmittingGoal && setShowGoalModal(false)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480, padding: 24, borderRadius: 10 }}>
-            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>Establish New Performance Goal</h3>
+            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: '#1f2937' }}>Establish New Performance Goal</h3>
             <form onSubmit={handleSaveGoal}>
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Assignee</label>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Assignee</label>
                 {userRole === 'employee' ? (
-                  <div style={{ padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1', background: '#f8fafc', fontWeight: 600, color: '#0f172a' }}>
+                  <div style={{ padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db', background: '#f9fafb', fontWeight: 600, color: '#1f2937' }}>
                     {currentEmployee?.name || 'Self'} ({currentEmployee?.employeeId || goalForm.employeeId}) {currentEmployee?.department ? `— ${currentEmployee.department}` : ''}
                   </div>
                 ) : (
                   <select
                     value={goalForm.employeeId}
                     onChange={(e) => setGoalForm({ ...goalForm, employeeId: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingGoal}
                   >
                     {employees.map((emp) => (
@@ -707,13 +707,13 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
 
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Goal Title *</label>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Goal Title *</label>
                 <input
                   type="text"
                   placeholder="e.g. Deliver 90% student pass rate in IELTS Speaking"
                   value={goalForm.title}
                   onChange={(e) => setGoalForm({ ...goalForm, title: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: goalErrors.title ? '1.5px solid #dc2626' : '1px solid #cbd5e1' }}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: goalErrors.title ? '1.5px solid #dc2626' : '1px solid #d1d5db' }}
                   disabled={isSubmittingGoal}
                 />
                 {goalErrors.title && <div style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{goalErrors.title}</div>}
@@ -721,11 +721,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Category</label>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Category</label>
                   <select
                     value={goalForm.category}
                     onChange={(e) => setGoalForm({ ...goalForm, category: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingGoal}
                   >
                     <option value="Academic Excellence">Academic Excellence</option>
@@ -736,13 +736,13 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Target Metric *</label>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Target Metric *</label>
                   <input
                     type="text"
                     placeholder="e.g. 90% Pass Rate"
                     value={goalForm.targetMetric}
                     onChange={(e) => setGoalForm({ ...goalForm, targetMetric: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: goalErrors.targetMetric ? '1.5px solid #dc2626' : '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: goalErrors.targetMetric ? '1.5px solid #dc2626' : '1px solid #d1d5db' }}
                     disabled={isSubmittingGoal}
                   />
                   {goalErrors.targetMetric && <div style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{goalErrors.targetMetric}</div>}
@@ -751,24 +751,24 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 16 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Weightage (%)</label>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Weightage (%)</label>
                   <input
                     type="number"
                     min="1"
                     max="100"
                     value={goalForm.weightage}
                     onChange={(e) => setGoalForm({ ...goalForm, weightage: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingGoal}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Target Due Date</label>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Target Due Date</label>
                   <input
                     type="date"
                     value={goalForm.dueDate}
                     onChange={(e) => setGoalForm({ ...goalForm, dueDate: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingGoal}
                   />
                 </div>
@@ -788,11 +788,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
         <div className="hrms-modal-overlay" onClick={() => setProgressTarget(null)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380, padding: 20, borderRadius: 10 }}>
             <h4 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 700 }}>Update Goal Progress</h4>
-            <div style={{ fontSize: 12, color: '#64748b', marginBottom: 14 }}>{progressTarget.title} ({progressTarget.employeeName})</div>
+            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 14 }}>{progressTarget.title} ({progressTarget.employeeName})</div>
             <div style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, marginBottom: 6 }}>
                 <span>Progress:</span>
-                <span style={{ color: '#2563eb' }}>{newProgress}%</span>
+                <span style={{ color: '#0a4ca3' }}>{newProgress}%</span>
               </div>
               <input
                 type="range"
@@ -815,14 +815,14 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       {showAppraisalModal && (
         <div className="hrms-modal-overlay" onClick={() => !isSubmittingAppraisal && setShowAppraisalModal(false)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500, padding: 24, borderRadius: 10 }}>
-            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: '#0f172a' }}>Conduct Performance Appraisal Review</h3>
+            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: '#1f2937' }}>Conduct Performance Appraisal Review</h3>
             <form onSubmit={handleSubmitAppraisal}>
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Employee under Review</label>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Employee under Review</label>
                 <select
                   value={appraisalForm.employeeId}
                   onChange={(e) => setAppraisalForm({ ...appraisalForm, employeeId: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                   disabled={isSubmittingAppraisal}
                 >
                   {employees.map((emp) => (
@@ -835,11 +835,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Appraisal Cycle</label>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Appraisal Cycle</label>
                   <select
                     value={appraisalForm.cycle}
                     onChange={(e) => setAppraisalForm({ ...appraisalForm, cycle: e.target.value })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingAppraisal}
                   >
                     <option value="Annual Appraisal 2026">Annual Appraisal 2026</option>
@@ -848,11 +848,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Manager Rating (1-5★)</label>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Manager Rating (1-5★)</label>
                   <select
                     value={appraisalForm.rating}
                     onChange={(e) => setAppraisalForm({ ...appraisalForm, rating: Number(e.target.value) })}
-                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                    style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingAppraisal}
                   >
                     <option value={5}>5★ — Outstanding / Exceeds Expectations</option>
@@ -865,11 +865,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
 
               <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Outcome Recommendation</label>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Outcome Recommendation</label>
                 <select
                   value={appraisalForm.recommendation}
                   onChange={(e) => setAppraisalForm({ ...appraisalForm, recommendation: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #cbd5e1' }}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                   disabled={isSubmittingAppraisal}
                 >
                   <option value="Increment">Salary Increment & Merit Bonus</option>
@@ -881,13 +881,13 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
 
               <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Review Feedback & Strengths *</label>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Review Feedback & Strengths *</label>
                 <textarea
                   rows={3}
                   placeholder="Detailed appraisal notes on contributions, teaching excellence, and goals for next cycle..."
                   value={appraisalForm.feedback}
                   onChange={(e) => setAppraisalForm({ ...appraisalForm, feedback: e.target.value })}
-                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: appraisalErrors.feedback ? '1.5px solid #dc2626' : '1px solid #cbd5e1', resize: 'vertical' }}
+                  style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: appraisalErrors.feedback ? '1.5px solid #dc2626' : '1px solid #d1d5db', resize: 'vertical' }}
                   disabled={isSubmittingAppraisal}
                 />
                 {appraisalErrors.feedback && <div style={{ fontSize: 11, color: '#dc2626', marginTop: 2 }}>{appraisalErrors.feedback}</div>}

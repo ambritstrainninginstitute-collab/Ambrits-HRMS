@@ -33,14 +33,15 @@ import HrmsPortal from './modules/hrms/HrmsPortal';
 import ApplyPage from './modules/hrms/components/recruitment/ApplyPage';
 
 function LoadingScreen() {
+  const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       height: '100vh', flexDirection: 'column', gap: 16,
       background: '#F6F5F1',
     }}>
-      <img src="/logo.jpeg" alt="Ambrits" style={{ width: 80, height: 80, objectFit: 'cover', borderRadius: 16 }} />
-      <div style={{ fontSize: 18, fontWeight: 800, color: '#0E0E10', letterSpacing: -0.3 }}>Ambrits Attendance</div>
+      <img src={isHrms ? '/ambrits_mark.png' : '/ambrits_logo.png'} alt="Ambrits" style={{ width: 80, height: 80, objectFit: 'contain', borderRadius: 16 }} />
+      <div style={{ fontSize: 18, fontWeight: 800, color: '#0E0E10', letterSpacing: -0.3 }}>{isHrms ? 'Ambrits HRMS' : 'Ambrits Attendance'}</div>
       <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
     </div>
   );

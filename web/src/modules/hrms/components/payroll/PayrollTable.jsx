@@ -164,7 +164,7 @@ export default function PayrollTable({
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan="10" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '28px', color: '#64748b' }}>
+                <td colSpan="10" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '28px', color: '#6b7280' }}>
                   No payroll records calculated for this cycle. Generate payroll from active attendance records.
                 </td>
               </tr>
@@ -209,7 +209,7 @@ export default function PayrollTable({
                   </td>
                   <td>
                     <div style={{ position: 'relative', display: 'flex', alignItems: 'center', minWidth: 90 }}>
-                      <span style={{ position: 'absolute', left: 6, fontSize: 11, color: '#64748B', fontWeight: 600 }}>₹</span>
+                      <span style={{ position: 'absolute', left: 6, fontSize: 11, color: '#6b7280', fontWeight: 600 }}>₹</span>
                       <input
                         type="number"
                         className="hrms-cell-input salary-input"
@@ -232,7 +232,7 @@ export default function PayrollTable({
                         </span>
                       </div>
                     ) : (
-                      <span style={{ color: '#94A3B8', fontSize: 11 }}>—</span>
+                      <span style={{ color: '#9ca3af', fontSize: 11 }}>—</span>
                     )}
                   </td>
                   <td>{formatINR((Number(c.hra) || 0) + (Number(c.allowances) || 0))}</td>
@@ -244,7 +244,7 @@ export default function PayrollTable({
                   </td>
                   <td title={row.leavesTaken > 0 ? `Present: ${row.daysPresent ?? '—'} | Leave: ${row.leavesTaken} | Working Days: ${row.workingDays}` : undefined}>
                     {row.daysPresent != null ? row.daysPresent : '—'}
-                    {row.leavesTaken > 0 && <small style={{ color: '#64748b', marginLeft: 3 }}>+{row.leavesTaken}L</small>}
+                    {row.leavesTaken > 0 && <small style={{ color: '#6b7280', marginLeft: 3 }}>+{row.leavesTaken}L</small>}
                     {' / '}{row.workingDays}
                   </td>
 
@@ -288,7 +288,7 @@ export default function PayrollTable({
                   <td>
                     <span
                       title={`Statutory Breakdown: PF: ₹${statBreakdown.employeePf} | ESI: ₹${statBreakdown.employeeEsi} | PT: ₹${statBreakdown.professionalTax} | TDS: ₹${statBreakdown.tds}${c.loanEmi ? ` | Loan EMI: ₹${c.loanEmi}` : ''}`}
-                      style={{ cursor: 'help', borderBottom: '1px dotted #94a3b8' }}
+                      style={{ cursor: 'help', borderBottom: '1px dotted #9ca3af' }}
                     >
                       {formatINR(statutory)}
                     </span>

@@ -21,7 +21,7 @@ const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
 
 const TYPE_META = {
-  CL:   { id: 'CL',   name: 'Casual Leave',     color: '#2563eb', quota: 12,  paid: true,  carryForward: false },
+  CL:   { id: 'CL',   name: 'Casual Leave',     color: '#0a4ca3', quota: 12,  paid: true,  carryForward: false },
   SL:   { id: 'SL',   name: 'Sick Leave',       color: '#dc2626', quota: 8,   paid: true,  carryForward: false },
   EL:   { id: 'EL',   name: 'Earned Leave',     color: '#16a34a', quota: 10,  paid: true,  carryForward: true  },
   AL:   { id: 'AL',   name: 'Annual Leave',     color: '#0d9488', quota: 15,  paid: true,  carryForward: true  },
@@ -477,7 +477,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           background: '#ffffff',
           borderRadius: 12,
           padding: '18px 24px',
-          border: '1px solid #e2e8f0',
+          border: '1px solid #e5e7eb',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -493,7 +493,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 width: 36,
                 height: 36,
                 borderRadius: 8,
-                background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                background: 'linear-gradient(135deg, #0a4ca3, #083a7d)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -503,10 +503,10 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               <HrmsIcon name="clipboard" size={20} />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.3px' }}>
+              <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: '#1f2937', letterSpacing: '-0.3px' }}>
                 Leave Management &amp; Approvals
               </h2>
-              <span style={{ fontSize: 12.5, color: '#64748b' }}>
+              <span style={{ fontSize: 12.5, color: '#6b7280' }}>
                 Staff Leave Authorizations, Statutory Allocations &amp; Institutional Holiday Calendar
               </span>
             </div>
@@ -515,13 +515,13 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           {/* View toggle */}
-          <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: 8, padding: 3, gap: 2 }}>
+          <div style={{ display: 'flex', background: '#f3f4f6', borderRadius: 8, padding: 3, gap: 2 }}>
             <button type="button" onClick={() => setCalView(false)}
-              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: !calView ? '#ffffff' : 'transparent', color: !calView ? '#1e293b' : '#64748b', boxShadow: !calView ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: !calView ? '#ffffff' : 'transparent', color: !calView ? '#1f2937' : '#6b7280', boxShadow: !calView ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>
               Queue
             </button>
             <button type="button" onClick={() => setCalView(true)}
-              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: calView ? '#ffffff' : 'transparent', color: calView ? '#1e293b' : '#64748b', boxShadow: calView ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', fontSize: 12, fontWeight: 600, cursor: 'pointer', background: calView ? '#ffffff' : 'transparent', color: calView ? '#1f2937' : '#6b7280', boxShadow: calView ? '0 1px 3px rgba(0,0,0,0.1)' : 'none' }}>
               📅 Calendar
             </button>
           </div>
@@ -535,9 +535,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               borderRadius: 8,
               fontSize: 13,
               fontWeight: 600,
-              color: '#475569',
-              background: '#f8fafc',
-              border: '1px solid #cbd5e1',
+              color: '#4b5563',
+              background: '#f9fafb',
+              border: '1px solid #d1d5db',
               textDecoration: 'none',
             }}
           >
@@ -556,7 +556,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               fontSize: 13,
               fontWeight: 700,
               color: '#ffffff',
-              background: '#2563eb',
+              background: '#0a4ca3',
               border: 'none',
               cursor: 'pointer',
               boxShadow: '0 2px 4px rgba(37,99,235,0.25)',
@@ -570,12 +570,12 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
 
       {/* ── Executive Leave KPIs ── */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
-        <div style={{ background: '#ffffff', borderRadius: 10, padding: '16px 20px', border: '1px solid #e2e8f0', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-          <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#64748b', letterSpacing: 0.5 }}>
+        <div style={{ background: '#ffffff', borderRadius: 10, padding: '16px 20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+          <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#6b7280', letterSpacing: 0.5 }}>
             Total Requests
           </span>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#0f172a', marginTop: 4 }}>{requests.length}</div>
-          <span style={{ fontSize: 11.5, color: '#94a3b8' }}>All historical records</span>
+          <div style={{ fontSize: 26, fontWeight: 800, color: '#1f2937', marginTop: 4 }}>{requests.length}</div>
+          <span style={{ fontSize: 11.5, color: '#9ca3af' }}>All historical records</span>
         </div>
 
         <div style={{ background: '#fefce8', borderRadius: 10, padding: '16px 20px', border: '1px solid #fef08a', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
@@ -594,12 +594,12 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           <span style={{ fontSize: 11.5, color: '#15803d' }}>Confirmed granted leaves</span>
         </div>
 
-        <div style={{ background: '#eff6ff', borderRadius: 10, padding: '16px 20px', border: '1px solid #bfdbfe', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
-          <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#1e40af', letterSpacing: 0.5 }}>
+        <div style={{ background: '#eaf1fa', borderRadius: 10, padding: '16px 20px', border: '1px solid #c5d8ee', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
+          <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#083a7d', letterSpacing: 0.5 }}>
             On Leave Today
           </span>
-          <div style={{ fontSize: 26, fontWeight: 800, color: '#2563eb', marginTop: 4 }}>{onLeaveToday.length}</div>
-          <span style={{ fontSize: 11.5, color: '#3b82f6' }}>Active off-duty staff</span>
+          <div style={{ fontSize: 26, fontWeight: 800, color: '#0a4ca3', marginTop: 4 }}>{onLeaveToday.length}</div>
+          <span style={{ fontSize: 11.5, color: '#0a4ca3' }}>Active off-duty staff</span>
         </div>
       </div>
 
@@ -617,7 +617,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           const to = new Date(r.toDate || r.fromDate);
           const emp = staff.find(e => e.employeeId === r.employeeId);
           const name = emp ? (emp.firstName || emp.name || r.employeeId) : (r.employeeName || r.employeeId);
-          const meta = TYPE_META[r.leaveType] || { color: '#64748b' };
+          const meta = TYPE_META[r.leaveType] || { color: '#6b7280' };
           for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
             const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
             if (!dayMap[key]) dayMap[key] = [];
@@ -631,23 +631,23 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         for (let d = 1; d <= daysInMonth; d++) cells.push(d);
 
         return (
-          <div style={{ background: '#fff', borderRadius: 12, border: '1px solid #e2e8f0', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
+          <div style={{ background: '#fff', borderRadius: 12, border: '1px solid #e5e7eb', padding: 20, boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
             {/* Nav header */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <button type="button" onClick={() => setCalMonth(prev => {
                 const d = new Date(prev.y, prev.m - 1, 1);
                 return { y: d.getFullYear(), m: d.getMonth() };
-              })} style={{ background: '#f1f5f9', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontWeight: 700, fontSize: 16 }}>‹</button>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>{monthName}</h3>
+              })} style={{ background: '#f3f4f6', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontWeight: 700, fontSize: 16 }}>‹</button>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1f2937' }}>{monthName}</h3>
               <button type="button" onClick={() => setCalMonth(prev => {
                 const d = new Date(prev.y, prev.m + 1, 1);
                 return { y: d.getFullYear(), m: d.getMonth() };
-              })} style={{ background: '#f1f5f9', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontWeight: 700, fontSize: 16 }}>›</button>
+              })} style={{ background: '#f3f4f6', border: 'none', borderRadius: 8, padding: '6px 12px', cursor: 'pointer', fontWeight: 700, fontSize: 16 }}>›</button>
             </div>
             {/* Day-of-week headers */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
               {['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => (
-                <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#94a3b8', padding: '4px 0' }}>{d}</div>
+                <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 700, color: '#9ca3af', padding: '4px 0' }}>{d}</div>
               ))}
             </div>
             {/* Day cells */}
@@ -658,14 +658,14 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 const leaves = dayMap[key] || [];
                 const isToday = key === todayKey;
                 return (
-                  <div key={key} style={{ minHeight: 64, borderRadius: 8, background: isToday ? '#eff6ff' : '#fafafa', border: isToday ? '2px solid #2563eb' : '1px solid #e2e8f0', padding: '4px 6px' }}>
-                    <div style={{ fontSize: 12, fontWeight: isToday ? 800 : 600, color: isToday ? '#2563eb' : '#334155', marginBottom: 3 }}>{day}</div>
+                  <div key={key} style={{ minHeight: 64, borderRadius: 8, background: isToday ? '#eaf1fa' : '#fafafa', border: isToday ? '2px solid #0a4ca3' : '1px solid #e5e7eb', padding: '4px 6px' }}>
+                    <div style={{ fontSize: 12, fontWeight: isToday ? 800 : 600, color: isToday ? '#0a4ca3' : '#374151', marginBottom: 3 }}>{day}</div>
                     {leaves.slice(0, 3).map((l, li) => (
                       <div key={li} title={`${l.name} — ${l.type} (${l.status})`} style={{ fontSize: 10, fontWeight: 600, color: '#fff', background: l.color, borderRadius: 4, padding: '1px 5px', marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', opacity: l.status === 'pending' ? 0.7 : 1 }}>
                         {l.name}
                       </div>
                     ))}
-                    {leaves.length > 3 && <div style={{ fontSize: 9, color: '#64748b' }}>+{leaves.length - 3} more</div>}
+                    {leaves.length > 3 && <div style={{ fontSize: 9, color: '#6b7280' }}>+{leaves.length - 3} more</div>}
                   </div>
                 );
               })}
@@ -675,12 +675,12 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               {Object.values(TYPE_META).map(t => (
                 <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
                   <div style={{ width: 10, height: 10, borderRadius: 3, background: t.color }} />
-                  <span style={{ color: '#475569' }}>{t.id}</span>
+                  <span style={{ color: '#4b5563' }}>{t.id}</span>
                 </div>
               ))}
               <div style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
-                <div style={{ width: 10, height: 10, borderRadius: 3, background: '#94a3b8', opacity: 0.6 }} />
-                <span style={{ color: '#475569' }}>Pending (dimmed)</span>
+                <div style={{ width: 10, height: 10, borderRadius: 3, background: '#9ca3af', opacity: 0.6 }} />
+                <span style={{ color: '#4b5563' }}>Pending (dimmed)</span>
               </div>
             </div>
           </div>
@@ -694,7 +694,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           style={{
             background: '#ffffff',
             borderRadius: 12,
-            border: '1px solid #e2e8f0',
+            border: '1px solid #e5e7eb',
             padding: 20,
             display: 'flex',
             flexDirection: 'column',
@@ -702,7 +702,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#0f172a' }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937' }}>
               <HrmsIcon name="clipboard" size={18} /> Pending Approval Queue
               {pending.length > 0 && (
                 <span
@@ -720,19 +720,19 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 </span>
               )}
             </h3>
-            <span style={{ fontSize: 11.5, color: '#64748b' }}>Multi-Tier Review Pipeline</span>
+            <span style={{ fontSize: 11.5, color: '#6b7280' }}>Multi-Tier Review Pipeline</span>
           </div>
 
           {/* Bulk action bar */}
           {pending.length > 1 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, padding: '8px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, padding: '8px 12px', background: '#f9fafb', borderRadius: 8, border: '1px solid #e5e7eb' }}>
               <input
                 type="checkbox"
                 checked={selectedIds.size === pending.length}
                 onChange={() => toggleAll(pending.map(r => r.id))}
                 style={{ width: 15, height: 15, cursor: 'pointer' }}
               />
-              <span style={{ fontSize: 12, color: '#475569', flex: 1 }}>
+              <span style={{ fontSize: 12, color: '#4b5563', flex: 1 }}>
                 {selectedIds.size > 0 ? `${selectedIds.size} selected` : 'Select all'}
               </span>
               {selectedIds.size > 0 && (
@@ -764,16 +764,16 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               const isManagerStage = r.status === 'Pending_Manager' || r.status === 'Pending';
               const emp = staff.find((x) => x.employeeId === r.employeeId || x.id === r.employeeId || x.attendanceUid === r.employeeId);
               const empBadge = emp?.employeeId || r.employeeId || '—';
-              const meta = TYPE_META[r.type] || { name: r.type, color: '#3b82f6' };
+              const meta = TYPE_META[r.type] || { name: r.type, color: '#0a4ca3' };
 
               return (
                 <div
                   key={r.id}
                   data-testid={`leave-request-${r.id}`}
                   style={{
-                    background: '#f8fafc',
+                    background: '#f9fafb',
                     borderRadius: 10,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid #e5e7eb',
                     borderLeft: `4px solid ${meta.color}`,
                     padding: '14px 16px',
                     display: 'flex',
@@ -791,15 +791,15 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                       />
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                        <strong style={{ fontSize: 14, color: '#0f172a' }}>{r.name}</strong>
+                        <strong style={{ fontSize: 14, color: '#1f2937' }}>{r.name}</strong>
                         <span
                           style={{
                             fontSize: 10.5,
                             padding: '1px 6px',
                             fontWeight: 700,
                             borderRadius: 4,
-                            background: '#e2e8f0',
-                            color: '#334155',
+                            background: '#e5e7eb',
+                            color: '#374151',
                           }}
                         >
                           {empBadge}
@@ -817,7 +817,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                           {badge.label}
                         </span>
                       </div>
-                      <span style={{ fontSize: 11.5, color: '#64748b' }}>
+                      <span style={{ fontSize: 11.5, color: '#6b7280' }}>
                         {emp?.designation || emp?.role || 'Staff Member'}
                       </span>
                     </div>
@@ -831,7 +831,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                         background: '#ffffff',
                         padding: '3px 8px',
                         borderRadius: 6,
-                        border: '1px solid #e2e8f0',
+                        border: '1px solid #e5e7eb',
                         whiteSpace: 'nowrap',
                       }}
                     >
@@ -839,12 +839,12 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     </span>
                   </div>
 
-                  <div style={{ fontSize: 12, color: '#475569', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 600, color: '#0f172a' }}>
+                  <div style={{ fontSize: 12, color: '#4b5563', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 600, color: '#1f2937' }}>
                       {fmtDate(r.fromDate)} → {fmtDate(r.toDate)}
                     </span>
                     {r.appliedAt && (
-                      <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                      <span style={{ fontSize: 11, color: '#9ca3af' }}>
                         · Applied on {fmtDate(r.appliedAt)}
                       </span>
                     )}
@@ -854,11 +854,11 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     <div
                       style={{
                         fontSize: 12,
-                        color: '#334155',
+                        color: '#374151',
                         background: '#ffffff',
                         padding: '6px 10px',
                         borderRadius: 6,
-                        border: '1px solid #e2e8f0',
+                        border: '1px solid #e5e7eb',
                         fontStyle: 'italic',
                       }}
                     >
@@ -873,7 +873,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                           type="button"
                           onClick={() => decide(r.id, 'approve')}
                           style={{
-                            background: '#2563eb',
+                            background: '#0a4ca3',
                             color: '#ffffff',
                             border: 'none',
                             borderRadius: 6,
@@ -890,7 +890,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                           type="button"
                           onClick={() => decide(r.id, 'direct_approve')}
                           style={{
-                            background: '#0f172a',
+                            background: '#1f2937',
                             color: '#ffffff',
                             border: 'none',
                             borderRadius: 6,
@@ -951,14 +951,14 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 style={{
                   textAlign: 'center',
                   padding: '48px 16px',
-                  background: '#f8fafc',
+                  background: '#f9fafb',
                   borderRadius: 10,
-                  border: '1px dashed #cbd5e1',
-                  color: '#64748b',
+                  border: '1px dashed #d1d5db',
+                  color: '#6b7280',
                 }}
               >
                 <div style={{ fontSize: 28, marginBottom: 8 }}>✅</div>
-                <strong style={{ display: 'block', fontSize: 14, color: '#0f172a' }}>Approval Queue Clear</strong>
+                <strong style={{ display: 'block', fontSize: 14, color: '#1f2937' }}>Approval Queue Clear</strong>
                 <span style={{ fontSize: 12 }}>All staff leave applications have been reviewed and finalized.</span>
               </div>
             )}
@@ -970,7 +970,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           style={{
             background: '#ffffff',
             borderRadius: 12,
-            border: '1px solid #e2e8f0',
+            border: '1px solid #e5e7eb',
             padding: 20,
             display: 'flex',
             flexDirection: 'column',
@@ -979,10 +979,10 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
             <div>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#0f172a' }}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937' }}>
                 <HrmsIcon name="wallet" size={18} /> Staff Quota Balances
               </h3>
-              <span style={{ fontSize: 11.5, color: '#64748b' }}>
+              <span style={{ fontSize: 11.5, color: '#6b7280' }}>
                 Click any staff member to filter leave records below
               </span>
             </div>
@@ -996,7 +996,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 padding: '5px 10px',
                 fontSize: 12,
                 borderRadius: 6,
-                border: '1px solid #cbd5e1',
+                border: '1px solid #d1d5db',
                 width: 160,
               }}
             />
@@ -1013,9 +1013,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                   key={x.employeeId || x.id}
                   onClick={() => setSelectedEmpFilter(isSelected ? null : x.employeeId)}
                   style={{
-                    background: isSelected ? '#eff6ff' : '#f8fafc',
+                    background: isSelected ? '#eaf1fa' : '#f9fafb',
                     borderRadius: 10,
-                    border: isSelected ? '2px solid #2563eb' : '1px solid #e2e8f0',
+                    border: isSelected ? '2px solid #0a4ca3' : '1px solid #e5e7eb',
                     padding: '12px 14px',
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
@@ -1024,17 +1024,17 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <strong style={{ fontSize: 13, color: isSelected ? '#1e40af' : '#0f172a' }}>{x.name}</strong>
-                        <span style={{ fontSize: 10.5, padding: '1px 5px', fontWeight: 700, borderRadius: 4, background: '#e2e8f0', color: '#475569' }}>
+                        <strong style={{ fontSize: 13, color: isSelected ? '#083a7d' : '#1f2937' }}>{x.name}</strong>
+                        <span style={{ fontSize: 10.5, padding: '1px 5px', fontWeight: 700, borderRadius: 4, background: '#e5e7eb', color: '#4b5563' }}>
                           {x.employeeId}
                         </span>
                         {isSelected && (
-                          <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: '#2563eb', color: '#ffffff' }}>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: '#0a4ca3', color: '#ffffff' }}>
                             Active Filter
                           </span>
                         )}
                       </div>
-                      <span style={{ fontSize: 11, color: '#64748b' }}>
+                      <span style={{ fontSize: 11, color: '#6b7280' }}>
                         {x.designation || x.role || 'Staff Member'}
                       </span>
                     </div>
@@ -1046,9 +1046,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                         handleOpenRecordModal(x.employeeId);
                       }}
                       style={{
-                        border: '1px solid #bfdbfe',
+                        border: '1px solid #c5d8ee',
                         background: '#ffffff',
-                        color: '#2563eb',
+                        color: '#0a4ca3',
                         borderRadius: 6,
                         padding: '4px 8px',
                         fontSize: 11,
@@ -1070,12 +1070,12 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     const used = b[t]?.used || 0;
                     const remaining = Math.max(0, quota - used);
                     const pct = Math.min(100, Math.round((used / Math.max(1, quota)) * 100));
-                    const meta = TYPE_META[t] || { color: '#3b82f6' };
+                    const meta = TYPE_META[t] || { color: '#0a4ca3' };
 
                     return (
                       <div key={t} style={{ display: 'grid', gridTemplateColumns: '32px 1fr 54px', alignItems: 'center', gap: 8, margin: '3px 0' }}>
-                        <span style={{ fontSize: 10.5, fontWeight: 800, color: '#475569' }}>{t}</span>
-                        <div style={{ height: 6, background: '#e2e8f0', borderRadius: 3, overflow: 'hidden' }}>
+                        <span style={{ fontSize: 10.5, fontWeight: 800, color: '#4b5563' }}>{t}</span>
+                        <div style={{ height: 6, background: '#e5e7eb', borderRadius: 3, overflow: 'hidden' }}>
                           <div
                             style={{
                               width: `${pct}%`,
@@ -1085,7 +1085,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                             }}
                           />
                         </div>
-                        <span style={{ fontSize: 10.5, color: '#64748b', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                        <span style={{ fontSize: 10.5, color: '#6b7280', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
                           {remaining} left
                         </span>
                       </div>
@@ -1096,7 +1096,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             })}
 
             {filteredStaffBalances.length === 0 && (
-              <div style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b', fontSize: 12.5 }}>
+              <div style={{ textAlign: 'center', padding: '24px 12px', color: '#6b7280', fontSize: 12.5 }}>
                 No staff members match the search query.
               </div>
             )}
@@ -1109,16 +1109,16 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         style={{
           background: '#ffffff',
           borderRadius: 12,
-          border: '1px solid #e2e8f0',
+          border: '1px solid #e5e7eb',
           padding: 20,
           boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
         }}
       >
         <div style={{ marginBottom: 14 }}>
-          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#0f172a' }}>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937' }}>
             <HrmsIcon name="layers" size={18} /> Statutory Leave Policies &amp; Quotas
           </h3>
-          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#64748b' }}>
+          <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#6b7280' }}>
             Eight institutional leave categories: Casual, Sick, Earned, Annual, Maternity and Paternity are paid; Loss of Pay is unpaid; Compensatory Off is awarded for weekend/extra duties.
           </p>
         </div>
@@ -1128,8 +1128,8 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             <div
               key={id}
               style={{
-                background: '#f8fafc',
-                border: '1px solid #e2e8f0',
+                background: '#f9fafb',
+                border: '1px solid #e5e7eb',
                 borderLeft: `4px solid ${meta.color}`,
                 borderRadius: 10,
                 padding: '12px 14px',
@@ -1138,8 +1138,8 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 gap: 6,
               }}
             >
-              <div style={{ fontWeight: 800, fontSize: 13.5, color: '#0f172a' }}>{meta.name}</div>
-              <div style={{ fontSize: 12.5, color: '#475569', fontWeight: 600 }}>
+              <div style={{ fontWeight: 800, fontSize: 13.5, color: '#1f2937' }}>{meta.name}</div>
+              <div style={{ fontSize: 12.5, color: '#4b5563', fontWeight: 600 }}>
                 {meta.quota} days / year
               </div>
               <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
@@ -1180,24 +1180,24 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         style={{
           background: '#ffffff',
           borderRadius: 12,
-          border: '1px solid #e2e8f0',
+          border: '1px solid #e5e7eb',
           padding: 20,
           boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#0f172a' }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937' }}>
               <HrmsIcon name="clock" size={18} /> Leave History &amp; Audit Trail
             </h3>
-            <span style={{ fontSize: 12, color: '#64748b' }}>
+            <span style={{ fontSize: 12, color: '#6b7280' }}>
               Showing {filteredHistory.length} of {requests.length} leave records
             </span>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {/* Status Tabs */}
-            <div style={{ display: 'flex', background: '#f1f5f9', borderRadius: 8, padding: 3 }}>
+            <div style={{ display: 'flex', background: '#f3f4f6', borderRadius: 8, padding: 3 }}>
               {['all', 'pending', 'approved', 'rejected'].map((f) => {
                 const count =
                   f === 'all' ? requests.length :
@@ -1214,7 +1214,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     style={{
                       border: 'none',
                       background: active ? '#ffffff' : 'transparent',
-                      color: active ? '#0f172a' : '#64748b',
+                      color: active ? '#1f2937' : '#6b7280',
                       fontWeight: active ? 700 : 500,
                       fontSize: 12,
                       padding: '5px 12px',
@@ -1248,9 +1248,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 6,
-                background: '#f8fafc',
-                color: '#334155',
-                border: '1px solid #cbd5e1',
+                background: '#f9fafb',
+                color: '#374151',
+                border: '1px solid #d1d5db',
                 borderRadius: 6,
                 padding: '6px 12px',
                 fontSize: 12,
@@ -1272,13 +1272,13 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              background: '#eff6ff',
-              border: '1px solid #bfdbfe',
+              background: '#eaf1fa',
+              border: '1px solid #c5d8ee',
               borderRadius: 8,
               padding: '8px 14px',
               marginBottom: 14,
               fontSize: 12.5,
-              color: '#1e40af',
+              color: '#083a7d',
             }}
           >
             <span>
@@ -1290,7 +1290,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#1e40af',
+                color: '#083a7d',
                 fontWeight: 700,
                 cursor: 'pointer',
                 fontSize: 12,
@@ -1317,7 +1317,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             <tbody>
               {filteredHistory.length === 0 && (
                 <tr>
-                  <td colSpan="7" style={{ textAlign: 'center', padding: '36px 16px', color: '#64748b' }}>
+                  <td colSpan="7" style={{ textAlign: 'center', padding: '36px 16px', color: '#6b7280' }}>
                     No leave requests match the selected filter.
                   </td>
                 </tr>
@@ -1326,7 +1326,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 const emp = staff.find((x) => x.employeeId === r.employeeId || x.id === r.employeeId || x.attendanceUid === r.employeeId);
                 const empId = emp?.employeeId || r.employeeId || '—';
                 const badge = getApprovalBadgeProps(r.status);
-                const meta = TYPE_META[r.type] || { name: r.type, color: '#3b82f6' };
+                const meta = TYPE_META[r.type] || { name: r.type, color: '#0a4ca3' };
 
                 return (
                   <tr key={r.id}>
@@ -1338,7 +1338,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                             {empId}
                           </span>
                         </div>
-                        <span style={{ fontSize: 11, color: '#64748b' }}>
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>
                           {emp?.designation || emp?.role || 'Staff'}
                         </span>
                       </div>
@@ -1379,7 +1379,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                       <div style={{ display: 'flex', flexDirection: 'column' }}>
                         <span style={{ fontSize: 12, fontWeight: 600 }}>{r.approver || '—'}</span>
                         {r.adminRemark && (
-                          <span style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic' }}>
+                          <span style={{ fontSize: 11, color: '#6b7280', fontStyle: 'italic' }}>
                             "{r.adminRemark}"
                           </span>
                         )}
@@ -1399,17 +1399,17 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         style={{
           background: '#ffffff',
           borderRadius: 12,
-          border: '1px solid #e2e8f0',
+          border: '1px solid #e5e7eb',
           padding: 20,
           boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#0f172a' }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937' }}>
               <HrmsIcon name="calendar" size={18} /> Institute Holiday Calendar
             </h3>
-            <p style={{ marginTop: 4, marginBottom: 0, fontSize: 12.5, color: '#64748b' }}>
+            <p style={{ marginTop: 4, marginBottom: 0, fontSize: 12.5, color: '#6b7280' }}>
               No fixed holidays. Dynamically declare institute holidays below. Marked dates reflect across the calendar, ESS portal, and attendance registers.
             </p>
           </div>
@@ -1440,9 +1440,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 style={{
                   fontSize: 12,
                   padding: '5px 12px',
-                  color: '#475569',
+                  color: '#4b5563',
                   background: '#ffffff',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid #d1d5db',
                   borderRadius: 6,
                   cursor: 'pointer',
                   fontWeight: 600,
@@ -1461,9 +1461,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           style={{
             margin: '16px 0',
             padding: '14px 16px',
-            background: '#f8fafc',
+            background: '#f9fafb',
             borderRadius: 8,
-            border: '1px solid #e2e8f0',
+            border: '1px solid #e5e7eb',
             display: 'flex',
             alignItems: 'center',
             gap: 12,
@@ -1471,7 +1471,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Select Date</label>
+            <label style={{ fontSize: 11, fontWeight: 700, color: '#4b5563', textTransform: 'uppercase' }}>Select Date</label>
             <input
               type="date"
               className="hrms-input"
@@ -1483,7 +1483,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 260px' }}>
-            <label style={{ fontSize: 11, fontWeight: 700, color: '#475569', textTransform: 'uppercase' }}>Holiday Occasion / Reason</label>
+            <label style={{ fontSize: 11, fontWeight: 700, color: '#4b5563', textTransform: 'uppercase' }}>Holiday Occasion / Reason</label>
             <input
               type="text"
               className="hrms-input"
@@ -1505,7 +1505,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 display: 'flex',
                 alignItems: 'center',
                 gap: 6,
-                background: '#2563eb',
+                background: '#0a4ca3',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: 6,
@@ -1525,9 +1525,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               borderRadius: 6,
               fontSize: 12,
               fontWeight: 600,
-              background: holidayMsg.type === 'success' ? '#dcfce7' : '#f1f5f9',
-              color: holidayMsg.type === 'success' ? '#166534' : '#334155',
-              border: `1px solid ${holidayMsg.type === 'success' ? '#86efac' : '#cbd5e1'}`,
+              background: holidayMsg.type === 'success' ? '#dcfce7' : '#f3f4f6',
+              color: holidayMsg.type === 'success' ? '#166534' : '#374151',
+              border: `1px solid ${holidayMsg.type === 'success' ? '#86efac' : '#d1d5db'}`,
             }}
           >
             {holidayMsg.text}
@@ -1537,7 +1537,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         {/* Holiday list display */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
           {holidays.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '24px 12px', color: '#64748b', fontSize: 13, background: '#f8fafc', borderRadius: 6, border: '1px dashed #cbd5e1' }}>
+            <div style={{ textAlign: 'center', padding: '24px 12px', color: '#6b7280', fontSize: 13, background: '#f9fafb', borderRadius: 6, border: '1px dashed #d1d5db' }}>
               🌴 No institute holidays declared. Pick a date and enter an occasion above to mark it as an official holiday.
             </div>
           ) : (
@@ -1552,15 +1552,15 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     justifyContent: 'space-between',
                     padding: '9px 14px',
                     borderRadius: 8,
-                    background: '#f8fafc',
-                    border: '1px solid #e2e8f0',
+                    background: '#f9fafb',
+                    border: '1px solid #e5e7eb',
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 700, minWidth: 140, color: '#1d4ed8', fontSize: 12.5 }}>
-                      {fmtDate(h.date)} {dayName && <span style={{ color: '#64748b', fontWeight: 500 }}>({dayName})</span>}
+                    <span style={{ fontWeight: 700, minWidth: 140, color: '#083a7d', fontSize: 12.5 }}>
+                      {fmtDate(h.date)} {dayName && <span style={{ color: '#6b7280', fontWeight: 500 }}>({dayName})</span>}
                     </span>
-                    <span style={{ fontWeight: 600, color: '#1e293b', fontSize: 13 }}>{h.name}</span>
+                    <span style={{ fontWeight: 600, color: '#1f2937', fontSize: 13 }}>{h.name}</span>
                     <span style={{ fontSize: 10, padding: '2px 6px', background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 4, fontWeight: 700 }}>
                       Declared Holiday
                     </span>
@@ -1614,7 +1614,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               width: 520,
               maxWidth: '100%',
               boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-              border: '1px solid #e2e8f0',
+              border: '1px solid #e5e7eb',
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
@@ -1625,7 +1625,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             <div
               style={{
                 padding: '16px 20px',
-                background: '#0f172a',
+                background: '#1f2937',
                 color: '#ffffff',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1636,7 +1636,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <HrmsIcon name="clipboard" size={18} /> Record / Grant Staff Leave
                 </h3>
-                <small style={{ color: '#94a3b8', fontSize: 11.5 }}>
+                <small style={{ color: '#9ca3af', fontSize: 11.5 }}>
                   Direct Administrative Authorization on Behalf of Employee
                 </small>
               </div>
@@ -1647,7 +1647,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 style={{
                   background: 'transparent',
                   border: 'none',
-                  color: '#94a3b8',
+                  color: '#9ca3af',
                   fontSize: 20,
                   cursor: 'pointer',
                 }}
@@ -1660,7 +1660,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             <form onSubmit={handleSaveRecordLeave} style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 14 }}>
               {/* Employee Selector */}
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                   Select Employee
                 </label>
                 <select
@@ -1670,7 +1670,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: 6,
-                    border: recordErrors.employeeId ? '1px solid #dc2626' : '1px solid #cbd5e1',
+                    border: recordErrors.employeeId ? '1px solid #dc2626' : '1px solid #d1d5db',
                     fontSize: 13,
                     background: '#ffffff',
                   }}
@@ -1683,7 +1683,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                   ))}
                 </select>
                 {recordSelectedBal && (
-                  <div style={{ marginTop: 6, fontSize: 11.5, color: '#1e40af', background: '#eff6ff', padding: '5px 10px', borderRadius: 6, border: '1px solid #bfdbfe' }}>
+                  <div style={{ marginTop: 6, fontSize: 11.5, color: '#083a7d', background: '#eaf1fa', padding: '5px 10px', borderRadius: 6, border: '1px solid #c5d8ee' }}>
                     Available: CL: {Math.max(0, recordSelectedBal.CL.quota - recordSelectedBal.CL.used)} left · SL: {Math.max(0, recordSelectedBal.SL.quota - recordSelectedBal.SL.used)} left · EL: {Math.max(0, recordSelectedBal.EL.quota - recordSelectedBal.EL.used)} left
                   </div>
                 )}
@@ -1691,7 +1691,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
 
               {/* Leave Type */}
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                   Leave Type
                 </label>
                 <select
@@ -1701,7 +1701,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: 6,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #d1d5db',
                     fontSize: 13,
                     background: '#ffffff',
                   }}
@@ -1717,7 +1717,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               {/* Date Range */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                     From Date
                   </label>
                   <input
@@ -1728,7 +1728,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                       width: '100%',
                       padding: '8px 10px',
                       borderRadius: 6,
-                      border: recordErrors.fromDate ? '1px solid #dc2626' : '1px solid #cbd5e1',
+                      border: recordErrors.fromDate ? '1px solid #dc2626' : '1px solid #d1d5db',
                       fontSize: 13,
                     }}
                     required
@@ -1739,7 +1739,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                  <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                     To Date
                   </label>
                   <input
@@ -1750,7 +1750,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                       width: '100%',
                       padding: '8px 10px',
                       borderRadius: 6,
-                      border: recordErrors.toDate ? '1px solid #dc2626' : '1px solid #cbd5e1',
+                      border: recordErrors.toDate ? '1px solid #dc2626' : '1px solid #d1d5db',
                       fontSize: 13,
                     }}
                     required
@@ -1763,14 +1763,14 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
 
               {/* Calculated Days Preview */}
               {recordForm.fromDate && recordForm.toDate && (
-                <div style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: '#4b5563' }}>
                   Duration: {Math.max(1, Math.round((new Date(recordForm.toDate) - new Date(recordForm.fromDate)) / 86400000) + 1)} calendar day(s)
                 </div>
               )}
 
               {/* Reason */}
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                   Official Reason / Justification
                 </label>
                 <input
@@ -1782,7 +1782,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: 6,
-                    border: recordErrors.reason ? '1px solid #dc2626' : '1px solid #cbd5e1',
+                    border: recordErrors.reason ? '1px solid #dc2626' : '1px solid #d1d5db',
                     fontSize: 13,
                   }}
                   required
@@ -1794,7 +1794,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
 
               {/* Administrative Authorization Mode */}
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                   Authorization Action
                 </label>
                 <div style={{ display: 'flex', gap: 12 }}>
@@ -1806,7 +1806,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                       gap: 8,
                       padding: '8px 12px',
                       borderRadius: 6,
-                      border: recordForm.authorizationMode === 'approved' ? '2px solid #16a34a' : '1px solid #cbd5e1',
+                      border: recordForm.authorizationMode === 'approved' ? '2px solid #16a34a' : '1px solid #d1d5db',
                       background: recordForm.authorizationMode === 'approved' ? '#f0fdf4' : '#ffffff',
                       cursor: 'pointer',
                       fontSize: 12.5,
@@ -1830,7 +1830,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                       gap: 8,
                       padding: '8px 12px',
                       borderRadius: 6,
-                      border: recordForm.authorizationMode === 'pending' ? '2px solid #ca8a04' : '1px solid #cbd5e1',
+                      border: recordForm.authorizationMode === 'pending' ? '2px solid #ca8a04' : '1px solid #d1d5db',
                       background: recordForm.authorizationMode === 'pending' ? '#fefce8' : '#ffffff',
                       cursor: 'pointer',
                       fontSize: 12.5,
@@ -1850,7 +1850,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
 
               {/* Admin Notes */}
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                   Admin Notes / Remarks
                 </label>
                 <input
@@ -1862,7 +1862,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: 6,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #d1d5db',
                     fontSize: 12.5,
                   }}
                 />
@@ -1877,9 +1877,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                   style={{
                     padding: '8px 16px',
                     borderRadius: 6,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #d1d5db',
                     background: '#ffffff',
-                    color: '#475569',
+                    color: '#4b5563',
                     fontSize: 13,
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -1894,7 +1894,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     padding: '8px 20px',
                     borderRadius: 6,
                     border: 'none',
-                    background: '#2563eb',
+                    background: '#0a4ca3',
                     color: '#ffffff',
                     fontSize: 13,
                     fontWeight: 700,
@@ -1935,7 +1935,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               width: 480,
               maxWidth: '100%',
               boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-              border: '1px solid #e2e8f0',
+              border: '1px solid #e5e7eb',
               overflow: 'hidden',
               display: 'flex',
               flexDirection: 'column',
@@ -1977,14 +1977,14 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             </div>
 
             <div style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ background: '#f8fafc', padding: '10px 14px', borderRadius: 8, border: '1px solid #e2e8f0', fontSize: 12.5 }}>
+              <div style={{ background: '#f9fafb', padding: '10px 14px', borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 12.5 }}>
                 <div><strong>Employee:</strong> {rejectingRequest.name} ({rejectingRequest.employeeId})</div>
                 <div><strong>Leave:</strong> {rejectingRequest.type} · {rejectingRequest.days} day(s) ({fmtDate(rejectingRequest.fromDate)} → {fmtDate(rejectingRequest.toDate)})</div>
                 {rejectingRequest.reason && <div><strong>Applicant Reason:</strong> "{rejectingRequest.reason}"</div>}
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 6, textTransform: 'uppercase' }}>
                   Quick Rejection Reasons
                 </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -2002,9 +2002,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                         fontSize: 11,
                         padding: '4px 8px',
                         borderRadius: 4,
-                        border: '1px solid #cbd5e1',
-                        background: rejectionRemark === preset ? '#eff6ff' : '#ffffff',
-                        color: rejectionRemark === preset ? '#2563eb' : '#475569',
+                        border: '1px solid #d1d5db',
+                        background: rejectionRemark === preset ? '#eaf1fa' : '#ffffff',
+                        color: rejectionRemark === preset ? '#0a4ca3' : '#4b5563',
                         cursor: 'pointer',
                         fontWeight: 600,
                       }}
@@ -2016,7 +2016,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 4, textTransform: 'uppercase' }}>
+                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 4, textTransform: 'uppercase' }}>
                   Administrative Remark
                 </label>
                 <textarea
@@ -2028,7 +2028,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: 6,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #d1d5db',
                     fontSize: 12.5,
                     fontFamily: 'inherit',
                   }}
@@ -2043,9 +2043,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                   style={{
                     padding: '8px 16px',
                     borderRadius: 6,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid #d1d5db',
                     background: '#ffffff',
-                    color: '#475569',
+                    color: '#4b5563',
                     fontSize: 13,
                     fontWeight: 600,
                     cursor: 'pointer',

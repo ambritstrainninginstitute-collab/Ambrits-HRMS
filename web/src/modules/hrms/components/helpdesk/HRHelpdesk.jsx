@@ -167,15 +167,15 @@ export default function HRHelpdesk({ employees = [] }) {
   const getPriorityColor = (p) => {
     if(p==='Critical') return '#dc2626';
     if(p==='High') return '#ea580c';
-    if(p==='Medium') return '#3b82f6';
-    return '#64748b';
+    if(p==='Medium') return '#0a4ca3';
+    return '#6b7280';
   };
 
   const renderKanbanCol = (status) => {
     const colTickets = filtered.filter(t => t.status === status);
     return (
-      <div className="hrms-kanban-col" style={{ flex: 1, minWidth: '300px', background: '#f8fafc', padding: '16px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-        <h4 style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', fontSize: '14px', color: '#1e293b' }}>
+      <div className="hrms-kanban-col" style={{ flex: 1, minWidth: '300px', background: '#f9fafb', padding: '16px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
+        <h4 style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', fontSize: '14px', color: '#1f2937' }}>
           {status}
           <span className="hrms-badge badge-draft">{colTickets.length}</span>
         </h4>
@@ -188,7 +188,7 @@ export default function HRHelpdesk({ employees = [] }) {
                   <strong style={{ fontSize: '13px', lineHeight: 1.3 }}>{t.subject}</strong>
                   <span className={`hrms-badge ${getPriorityBadgeClass(t.priority)}`} style={{ zoom: 0.8 }}>{t.priority}</span>
                 </div>
-                <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px' }}>
+                <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '8px' }}>
                   {t.employeeName} <br />
                   <span className="hrms-dept-pill" style={{ zoom: 0.8, marginTop: '4px', display: 'inline-block' }}>{t.category}</span>
                 </div>
@@ -212,7 +212,7 @@ export default function HRHelpdesk({ employees = [] }) {
         <div className="hrms-kpi-card">
           <span className="hrms-kpi-label">Open Tickets</span>
           <span className="hrms-kpi-val">{openCount}</span>
-          <span className="hrms-kpi-sub" style={{ color: openCount > 10 ? '#d97706' : '#64748b' }}>Needs assignment</span>
+          <span className="hrms-kpi-sub" style={{ color: openCount > 10 ? '#d97706' : '#6b7280' }}>Needs assignment</span>
         </div>
         <div className="hrms-kpi-card">
           <span className="hrms-kpi-label">In Progress</span>
@@ -250,12 +250,12 @@ export default function HRHelpdesk({ employees = [] }) {
           {employees.map(e => <option key={e.employeeId} value={e.employeeId}>{e.name}</option>)}
         </select>
         <div style={{ flex: 1, position: 'relative', minWidth: '200px' }}>
-          <div style={{ position: 'absolute', left: '10px', top: '8px', color: '#94a3b8' }}><HrmsIcon name="search" size={14}/></div>
+          <div style={{ position: 'absolute', left: '10px', top: '8px', color: '#9ca3af' }}><HrmsIcon name="search" size={14}/></div>
           <input type="text" className="hrms-cell-input" placeholder="Search subject or ID..." style={{ paddingLeft: '32px', margin: 0 }} value={filters.search} onChange={e => setFilters(p => ({...p, search: e.target.value}))}/>
         </div>
         
         <div className="hrms-btn-group" style={{ marginLeft: 'auto' }}>
-          <div style={{ display: 'flex', background: '#f1f5f9', padding: '4px', borderRadius: '6px', marginRight: '8px' }}>
+          <div style={{ display: 'flex', background: '#f3f4f6', padding: '4px', borderRadius: '6px', marginRight: '8px' }}>
             <button type="button" className={`hrms-btn-sm ${viewMode==='kanban' ? 'btn-pay' : 'btn-undo'}`} style={{ margin:0 }} onClick={() => setViewMode('kanban')} title="Kanban View"><HrmsIcon name="layout" size={14} /></button>
             <button type="button" className={`hrms-btn-sm ${viewMode==='table' ? 'btn-pay' : 'btn-undo'}`} style={{ margin:0 }} onClick={() => setViewMode('table')} title="List View"><HrmsIcon name="list" size={14} /></button>
           </div>
@@ -289,8 +289,8 @@ export default function HRHelpdesk({ employees = [] }) {
                 const sla = getSLAInfo(t);
                 return (
                   <tr key={t.id} onClick={() => setSelectedTicket(t)} style={{ cursor: 'pointer' }}>
-                    <td><strong>{t.subject}</strong><div style={{ fontSize: '11px', color: '#64748b' }}>{t.id?.slice(0, 8)} • {fmtDate(t.openedAt || t.createdAt)}</div></td>
-                    <td>{t.employeeName}<div style={{ fontSize: '11px', color: '#64748b' }}>{t.employeeId}</div></td>
+                    <td><strong>{t.subject}</strong><div style={{ fontSize: '11px', color: '#6b7280' }}>{t.id?.slice(0, 8)} • {fmtDate(t.openedAt || t.createdAt)}</div></td>
+                    <td>{t.employeeName}<div style={{ fontSize: '11px', color: '#6b7280' }}>{t.employeeId}</div></td>
                     <td><span className="hrms-dept-pill">{t.category}</span></td>
                     <td>
                       <div style={{ display: 'flex', gap: '4px', flexDirection: 'column', alignItems: 'flex-start' }}>
@@ -382,22 +382,22 @@ export default function HRHelpdesk({ employees = [] }) {
       {selectedTicket && (
         <div className="hrms-modal-overlay" onClick={() => setSelectedTicket(null)}>
           <div className="hrms-modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px', padding: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px', marginBottom: '16px' }}>
               <div>
                 <h3 className="hrms-card-title" style={{ margin: 0, fontSize: '18px' }}>{selectedTicket.subject}</h3>
-                <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>Ticket ID: {selectedTicket.id} • Opened {fmtDate(selectedTicket.openedAt || selectedTicket.createdAt)}</div>
+                <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>Ticket ID: {selectedTicket.id} • Opened {fmtDate(selectedTicket.openedAt || selectedTicket.createdAt)}</div>
               </div>
               <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setSelectedTicket(null)}><HrmsIcon name="x" size={14}/></button>
             </div>
 
             <div className="hrms-grid-2" style={{ marginBottom: '16px' }}>
               <div>
-                <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Requester</div>
+                <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Requester</div>
                 <div style={{ fontWeight: 500 }}>{selectedTicket.employeeName}</div>
-                <div style={{ fontSize: '12px', color: '#64748b' }}>{selectedTicket.employeeId}</div>
+                <div style={{ fontSize: '12px', color: '#6b7280' }}>{selectedTicket.employeeId}</div>
               </div>
               <div>
-                <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Category & Priority</div>
+                <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Category & Priority</div>
                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                   <span className="hrms-dept-pill">{selectedTicket.category}</span>
                   <span className={`hrms-badge ${getPriorityBadgeClass(selectedTicket.priority)}`}>{selectedTicket.priority}</span>
@@ -406,15 +406,15 @@ export default function HRHelpdesk({ employees = [] }) {
             </div>
 
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Description</div>
-              <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', fontSize: '13px', whiteSpace: 'pre-wrap', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Description</div>
+              <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '6px', fontSize: '13px', whiteSpace: 'pre-wrap', border: '1px solid #e5e7eb' }}>
                 {selectedTicket.detail || 'No description provided.'}
               </div>
             </div>
 
             {selectedTicket.resolution && (
               <div style={{ marginBottom: '16px' }}>
-                <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '4px' }}>Resolution Notes</div>
+                <div style={{ fontSize: '12px', color: '#6b7280', marginBottom: '4px' }}>Resolution Notes</div>
                 <div style={{ background: '#f0fdf4', padding: '12px', borderRadius: '6px', fontSize: '13px', border: '1px solid #bbf7d0', color: '#166534' }}>
                   <HrmsIcon name="shieldCheck" size={14} /> <span style={{ marginLeft: '4px' }}>{selectedTicket.resolution}</span>
                   <div style={{ fontSize: '11px', marginTop: '4px', color: '#166534', opacity: 0.8 }}>Resolved at: {fmtDate(selectedTicket.resolvedAt)}</div>
@@ -422,9 +422,9 @@ export default function HRHelpdesk({ employees = [] }) {
               </div>
             )}
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #e5e7eb' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Status:</span>
+                <span style={{ fontSize: '12px', color: '#6b7280' }}>Status:</span>
                 <span className={`hrms-badge ${selectedTicket.status === 'Resolved' ? 'badge-paid' : 'badge-draft'}`}>{selectedTicket.status}</span>
               </div>
               
@@ -451,7 +451,7 @@ export default function HRHelpdesk({ employees = [] }) {
         <div className="hrms-modal-overlay" onClick={() => setResolutionFor(null)}>
           <div className="hrms-modal-content hrms-modal-slim hrms-theme-editor" onClick={e => e.stopPropagation()} style={{ padding: 24 }}>
             <h3 className="hrms-card-title"><HrmsIcon name="check" size={16} /> Resolve Ticket</h3>
-            <p style={{ fontSize: '13px', color: '#64748b', marginBottom: '12px' }}>Please provide final notes or actions taken to resolve this request.</p>
+            <p style={{ fontSize: '13px', color: '#6b7280', marginBottom: '12px' }}>Please provide final notes or actions taken to resolve this request.</p>
             <label className="hrms-theme-field-label">Resolution Notes
               <textarea
                 className="hrms-cell-input"

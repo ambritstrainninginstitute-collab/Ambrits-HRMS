@@ -81,14 +81,14 @@ export default function AppraisalModal({
           maxWidth: 520,
           boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2), 0 10px 10px -5px rgba(0, 0, 0, 0.1)',
           overflow: 'hidden',
-          border: '1px solid #E2E8F0',
+          border: '1px solid #e5e7eb',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
           style={{
-            background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)',
+            background: 'linear-gradient(135deg, #1f2937 0%, #1f2937 100%)',
             color: '#FFFFFF',
             padding: '16px 20px',
             display: 'flex',
@@ -111,7 +111,7 @@ export default function AppraisalModal({
               >
                 Dynamic Salary Hike
               </span>
-              <span style={{ fontSize: 12, color: '#94A3B8' }}>{row.employeeId}</span>
+              <span style={{ fontSize: 12, color: '#9ca3af' }}>{row.employeeId}</span>
             </div>
             <h3 style={{ margin: '4px 0 0 0', fontSize: 17, fontWeight: 800, color: '#FFFFFF' }}>
               📈 Grant / Adjust Appraisal: {row.name}
@@ -123,7 +123,7 @@ export default function AppraisalModal({
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#94A3B8',
+              color: '#9ca3af',
               fontSize: 20,
               cursor: 'pointer',
               lineHeight: 1,
@@ -143,22 +143,22 @@ export default function AppraisalModal({
               justifyContent: 'space-between',
               alignItems: 'center',
               padding: '8px 12px',
-              background: '#F8FAFC',
+              background: '#f9fafb',
               borderRadius: 8,
-              border: '1px solid #E2E8F0',
+              border: '1px solid #e5e7eb',
               marginBottom: 14,
             }}
           >
             <div>
-              <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600, display: 'block' }}>
+              <span style={{ fontSize: 11, color: '#6b7280', fontWeight: 600, display: 'block' }}>
                 Department & Role
               </span>
-              <strong style={{ fontSize: 13, color: '#334155' }}>
+              <strong style={{ fontSize: 13, color: '#374151' }}>
                 {row.department} {row.role ? `• ${row.role}` : ''}
               </strong>
             </div>
             <div style={{ textAlign: 'right' }}>
-              <span style={{ fontSize: 10, color: '#1D4ED8', background: '#EFF6FF', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>
+              <span style={{ fontSize: 10, color: '#083a7d', background: '#eaf1fa', padding: '2px 6px', borderRadius: 4, fontWeight: 700 }}>
                 Bidirectional Sync
               </span>
             </div>
@@ -166,14 +166,14 @@ export default function AppraisalModal({
 
           {/* Editable Base Salary */}
           <div style={{ marginBottom: 14 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 4 }}>
               💰 Base Salary (₹)
-              <span style={{ fontSize: 11, fontWeight: 400, color: '#64748B', marginLeft: 6 }}>
+              <span style={{ fontSize: 11, fontWeight: 400, color: '#6b7280', marginLeft: 6 }}>
                 (Base amount upon which appraisal is calculated — syncs back to payroll table)
               </span>
             </label>
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <span style={{ position: 'absolute', left: 10, fontSize: 13, fontWeight: 700, color: '#64748B' }}>₹</span>
+              <span style={{ position: 'absolute', left: 10, fontSize: 13, fontWeight: 700, color: '#6b7280' }}>₹</span>
               <input
                 type="number"
                 min="0"
@@ -183,10 +183,10 @@ export default function AppraisalModal({
                   width: '100%',
                   padding: '8px 12px 8px 24px',
                   borderRadius: 6,
-                  border: '1.5px solid #CBD5E1',
+                  border: '1.5px solid #d1d5db',
                   fontSize: 14,
                   fontWeight: 700,
-                  color: '#0F172A',
+                  color: '#1f2937',
                 }}
                 placeholder="10000"
                 required
@@ -197,7 +197,7 @@ export default function AppraisalModal({
           {/* Inputs grid */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 16 }}>
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 5 }}>
                 📅 Appraisal Date
               </label>
               <input
@@ -208,17 +208,17 @@ export default function AppraisalModal({
                   width: '100%',
                   padding: '8px 10px',
                   borderRadius: 6,
-                  border: '1.5px solid #CBD5E1',
+                  border: '1.5px solid #d1d5db',
                   fontSize: 13,
                   fontWeight: 600,
-                  color: '#0F172A',
+                  color: '#1f2937',
                 }}
                 required
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 5 }}>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#374151', marginBottom: 5 }}>
                 📈 Appraisal Percentage (%)
               </label>
               <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
@@ -249,7 +249,7 @@ export default function AppraisalModal({
 
           {/* Presets */}
           <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>Quick Presets:</span>
+            <span style={{ fontSize: 11, color: '#6b7280', fontWeight: 600 }}>Quick Presets:</span>
             {[5, 8, 10, 12, 15, 20, 25].map((p) => (
               <button
                 key={p}
@@ -260,10 +260,10 @@ export default function AppraisalModal({
                   borderRadius: 4,
                   fontSize: 11,
                   fontWeight: 700,
-                  background: pct === p ? '#10B981' : '#F1F5F9',
-                  color: pct === p ? '#FFFFFF' : '#475569',
+                  background: pct === p ? '#10B981' : '#f3f4f6',
+                  color: pct === p ? '#FFFFFF' : '#4b5563',
                   border: '1px solid',
-                  borderColor: pct === p ? '#059669' : '#E2E8F0',
+                  borderColor: pct === p ? '#059669' : '#e5e7eb',
                   cursor: 'pointer',
                 }}
               >
@@ -303,7 +303,7 @@ export default function AppraisalModal({
 
           {/* Notes */}
           <div style={{ marginBottom: 20 }}>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
               Appraisal Remarks / Justification:
             </label>
             <input
@@ -315,7 +315,7 @@ export default function AppraisalModal({
                 width: '100%',
                 padding: '7px 10px',
                 borderRadius: 6,
-                border: '1px solid #CBD5E1',
+                border: '1px solid #d1d5db',
                 fontSize: 13,
               }}
             />
@@ -329,9 +329,9 @@ export default function AppraisalModal({
               style={{
                 padding: '8px 16px',
                 borderRadius: 6,
-                border: '1px solid #CBD5E1',
+                border: '1px solid #d1d5db',
                 background: '#FFFFFF',
-                color: '#475569',
+                color: '#4b5563',
                 fontSize: 13,
                 fontWeight: 600,
                 cursor: 'pointer',

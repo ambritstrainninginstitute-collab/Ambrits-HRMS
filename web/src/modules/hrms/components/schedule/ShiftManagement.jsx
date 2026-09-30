@@ -261,7 +261,7 @@ export default function ShiftManagement({ employees = [] }) {
                       </span>
                     </td>
                     <td>
-                      <strong style={{ color: '#0F172A', fontSize: '13px' }}>{timingStr}</strong>
+                      <strong style={{ color: '#1f2937', fontSize: '13px' }}>{timingStr}</strong>
                     </td>
                     <td>
                       <span>{sched.lateGraceMinutes ?? 15}m grace</span>

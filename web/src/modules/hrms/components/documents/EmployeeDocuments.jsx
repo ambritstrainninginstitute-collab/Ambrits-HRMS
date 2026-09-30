@@ -248,12 +248,12 @@ export default function EmployeeDocuments({ employees = [] }) {
       {/* ── Dashboard KPI Cards ── */}
       <div className="hrms-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
         <div className="hrms-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ padding: '12px', background: '#e0e7ff', color: '#1e40af', borderRadius: '8px' }}>
+          <div style={{ padding: '12px', background: '#e0e7ff', color: '#083a7d', borderRadius: '8px' }}>
             <HrmsIcon name="folder" size={24} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', color: '#64748b' }}>Total Documents</div>
-            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>{docs.length}</div>
+            <div style={{ fontSize: '13px', color: '#6b7280' }}>Total Documents</div>
+            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1f2937' }}>{docs.length}</div>
           </div>
         </div>
         <div className="hrms-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -261,8 +261,8 @@ export default function EmployeeDocuments({ employees = [] }) {
             <HrmsIcon name="clock" size={24} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', color: '#64748b' }}>Expiring Soon (&lt;30d)</div>
-            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>{expiringDocs.length}</div>
+            <div style={{ fontSize: '13px', color: '#6b7280' }}>Expiring Soon (&lt;30d)</div>
+            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1f2937' }}>{expiringDocs.length}</div>
           </div>
         </div>
         <div className="hrms-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -270,8 +270,8 @@ export default function EmployeeDocuments({ employees = [] }) {
             <HrmsIcon name="layers" size={24} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', color: '#64748b' }}>Categories</div>
-            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>{Object.keys(catBreakdown).length}</div>
+            <div style={{ fontSize: '13px', color: '#6b7280' }}>Categories</div>
+            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1f2937' }}>{Object.keys(catBreakdown).length}</div>
           </div>
         </div>
         <div className="hrms-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
@@ -279,8 +279,8 @@ export default function EmployeeDocuments({ employees = [] }) {
             <HrmsIcon name="hardDrive" size={24} />
           </div>
           <div>
-            <div style={{ fontSize: '13px', color: '#64748b' }}>Storage Used</div>
-            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#0f172a' }}>{storageMb} MB</div>
+            <div style={{ fontSize: '13px', color: '#6b7280' }}>Storage Used</div>
+            <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#1f2937' }}>{storageMb} MB</div>
           </div>
         </div>
       </div>
@@ -303,7 +303,7 @@ export default function EmployeeDocuments({ employees = [] }) {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', gap: '12px', flex: 1, minWidth: '300px' }}>
             <div className="hrms-search-bar" style={{ flex: 1 }}>
-              <HrmsIcon name="search" size={16} color="#64748b" />
+              <HrmsIcon name="search" size={16} color="#6b7280" />
               <input 
                 type="text" 
                 placeholder="Search documents by name or category..." 
@@ -320,7 +320,7 @@ export default function EmployeeDocuments({ employees = [] }) {
           <div style={{ display: 'flex', gap: '8px' }}>
             {selectedDocs.length > 0 && (
               <>
-                <button className="hrms-btn-sm" onClick={handleBulkDownload} style={{ background: '#f1f5f9', color: '#0f172a' }}>
+                <button className="hrms-btn-sm" onClick={handleBulkDownload} style={{ background: '#f3f4f6', color: '#1f2937' }}>
                   <HrmsIcon name="download" size={14} /> Download ({selectedDocs.length})
                 </button>
                 <button className="hrms-btn-sm" onClick={handleBulkDelete} style={{ background: '#fee2e2', color: '#dc2626' }}>
@@ -373,8 +373,8 @@ export default function EmployeeDocuments({ employees = [] }) {
               {filteredDocs.length === 0 && (
                 <tr>
                   <td colSpan="8" className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '32px' }}>
-                    <HrmsIcon name="folder" size={32} color="#cbd5e1" />
-                    <p style={{ marginTop: '8px', color: '#64748b' }}>No documents found matching criteria.</p>
+                    <HrmsIcon name="folder" size={32} color="#d1d5db" />
+                    <p style={{ marginTop: '8px', color: '#6b7280' }}>No documents found matching criteria.</p>
                   </td>
                 </tr>
               )}
@@ -391,45 +391,45 @@ export default function EmployeeDocuments({ employees = [] }) {
                     </td>
                     <td onClick={() => setShowPreviewModal(d)} style={{ cursor: 'pointer' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ padding: '6px', background: '#f1f5f9', borderRadius: '4px', color: '#475569' }}>
+                        <div style={{ padding: '6px', background: '#f3f4f6', borderRadius: '4px', color: '#4b5563' }}>
                           <HrmsIcon name="fileText" size={16} />
                         </div>
                         <div>
-                          <div style={{ fontWeight: '500', color: '#1e293b' }}>{d.name}</div>
-                          <div style={{ fontSize: '11px', color: '#64748b' }}>{d.access}</div>
+                          <div style={{ fontWeight: '500', color: '#1f2937' }}>{d.name}</div>
+                          <div style={{ fontSize: '11px', color: '#6b7280' }}>{d.access}</div>
                         </div>
                       </div>
                     </td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div style={{ width: '24px', height: '24px', borderRadius: '50%', background: '#e2e8f0', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 'bold' }}>
+                        <div style={{ width: '24px', height: '24px', borderRadius: '50%', background: '#e5e7eb', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 'bold' }}>
                           {emp ? emp.name.charAt(0) : 'U'}
                         </div>
                         <div style={{ fontSize: '13px' }}>
                           <div>{emp ? emp.name : 'Unknown'}</div>
-                          <div style={{ fontSize: '11px', color: '#64748b' }}>{d.employeeId}</div>
+                          <div style={{ fontSize: '11px', color: '#6b7280' }}>{d.employeeId}</div>
                         </div>
                       </div>
                     </td>
                     <td><span className="hrms-dept-pill">{d.category}</span></td>
-                    <td style={{ color: '#475569', fontSize: '13px' }}>{fmtDate(d.uploadedAt)}</td>
+                    <td style={{ color: '#4b5563', fontSize: '13px' }}>{fmtDate(d.uploadedAt)}</td>
                     <td>
                       {d.expiryDate ? (
-                        <span className={`hrms-badge ${isExpired ? 'badge-draft' : isExpiring ? 'badge-paid' : ''}`} style={{ background: isExpired ? '#fee2e2' : isExpiring ? '#fef3c7' : '#f1f5f9', color: isExpired ? '#dc2626' : isExpiring ? '#d97706' : '#475569' }}>
+                        <span className={`hrms-badge ${isExpired ? 'badge-draft' : isExpiring ? 'badge-paid' : ''}`} style={{ background: isExpired ? '#fee2e2' : isExpiring ? '#fef3c7' : '#f3f4f6', color: isExpired ? '#dc2626' : isExpiring ? '#d97706' : '#4b5563' }}>
                           {isExpired ? 'Expired' : isExpiring ? `Exp in ${dts}d` : 'Valid'}
                           <span style={{ marginLeft: '4px', fontSize: '11px', opacity: 0.8 }}>({fmtDate(d.expiryDate)})</span>
                         </span>
                       ) : (
-                        <span style={{ color: '#94a3b8', fontSize: '12px' }}>Lifetime</span>
+                        <span style={{ color: '#9ca3af', fontSize: '12px' }}>Lifetime</span>
                       )}
                     </td>
-                    <td style={{ color: '#64748b', fontSize: '13px' }}>{d.sizeKb} KB</td>
+                    <td style={{ color: '#6b7280', fontSize: '13px' }}>{d.sizeKb} KB</td>
                     <td>
                       <div style={{ display: 'flex', gap: '6px' }}>
-                        <button type="button" className="hrms-btn-sm" style={{ background: '#f1f5f9', padding: '6px' }} onClick={() => setShowPreviewModal(d)} title="View Document">
+                        <button type="button" className="hrms-btn-sm" style={{ background: '#f3f4f6', padding: '6px' }} onClick={() => setShowPreviewModal(d)} title="View Document">
                           <HrmsIcon name="eye" size={14} />
                         </button>
-                        <button type="button" className="hrms-btn-sm" style={{ background: '#f1f5f9', padding: '6px' }} onClick={() => downloadFile(d)} title="Download Document">
+                        <button type="button" className="hrms-btn-sm" style={{ background: '#f3f4f6', padding: '6px' }} onClick={() => downloadFile(d)} title="Download Document">
                           <HrmsIcon name="download" size={14} />
                         </button>
                         <button type="button" className="hrms-btn-sm" style={{ background: '#fee2e2', color: '#dc2626', padding: '6px' }} onClick={() => handleDelete(d.id, d.storagePath, d.name)} title="Delete Document">
@@ -453,7 +453,7 @@ export default function EmployeeDocuments({ employees = [] }) {
               <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <HrmsIcon name="upload" size={20} /> Upload Document
               </h3>
-              <button onClick={() => setShowUploadModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+              <button onClick={() => setShowUploadModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
                 <HrmsIcon name="x" size={20} />
               </button>
             </div>
@@ -461,11 +461,11 @@ export default function EmployeeDocuments({ employees = [] }) {
             <form onSubmit={handleUploadSubmit}>
               <div 
                 style={{ 
-                  border: '2px dashed #cbd5e1', 
+                  border: '2px dashed #d1d5db', 
                   borderRadius: '8px', 
                   padding: '32px 16px', 
                   textAlign: 'center',
-                  background: '#f8fafc',
+                  background: '#f9fafb',
                   marginBottom: '20px',
                   cursor: 'pointer',
                   position: 'relative'
@@ -476,9 +476,9 @@ export default function EmployeeDocuments({ employees = [] }) {
               >
                 {uploadData.file ? (
                   <div>
-                    <HrmsIcon name="fileText" size={32} color="#1e40af" />
+                    <HrmsIcon name="fileText" size={32} color="#083a7d" />
                     <div style={{ marginTop: '12px', fontWeight: '500' }}>{uploadData.file.name}</div>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>{(uploadData.file.size / 1024 / 1024).toFixed(2)} MB</div>
+                    <div style={{ fontSize: '12px', color: '#6b7280' }}>{(uploadData.file.size / 1024 / 1024).toFixed(2)} MB</div>
                     <button type="button" onClick={(e) => { e.stopPropagation(); setUploadData(prev => ({...prev, file: null, name: ''})) }} style={{ marginTop: '8px', background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: '12px' }}>
                       Remove File
                     </button>
@@ -486,10 +486,10 @@ export default function EmployeeDocuments({ employees = [] }) {
                 ) : (
                   <div>
                     <div style={{ background: '#e0e7ff', width: '48px', height: '48px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px' }}>
-                      <HrmsIcon name="upload" size={24} color="#1e40af" />
+                      <HrmsIcon name="upload" size={24} color="#083a7d" />
                     </div>
-                    <div style={{ fontWeight: '500', color: '#334155' }}>Click to upload or drag and drop</div>
-                    <div style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>PDF, DOCX, JPG, PNG (Max. 10MB)</div>
+                    <div style={{ fontWeight: '500', color: '#374151' }}>Click to upload or drag and drop</div>
+                    <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>PDF, DOCX, JPG, PNG (Max. 10MB)</div>
                   </div>
                 )}
                 <input 
@@ -503,10 +503,10 @@ export default function EmployeeDocuments({ employees = [] }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#475569' }}>Employee *</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#4b5563' }}>Employee *</label>
                   <select 
                     className="hrms-stage-select" 
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}
+                    style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                     value={uploadData.employeeId}
                     onChange={e => setUploadData(prev => ({...prev, employeeId: e.target.value}))}
                     required
@@ -516,10 +516,10 @@ export default function EmployeeDocuments({ employees = [] }) {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#475569' }}>Category *</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#4b5563' }}>Category *</label>
                   <select 
                     className="hrms-stage-select" 
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}
+                    style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                     value={uploadData.category}
                     onChange={e => setUploadData(prev => ({...prev, category: e.target.value}))}
                   >
@@ -529,11 +529,11 @@ export default function EmployeeDocuments({ employees = [] }) {
               </div>
 
               <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#475569' }}>Document Name *</label>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#4b5563' }}>Document Name *</label>
                 <input 
                   type="text" 
                   className="hrms-cell-input" 
-                  style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}
+                  style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                   value={uploadData.name}
                   onChange={e => setUploadData(prev => ({...prev, name: e.target.value}))}
                   placeholder="e.g. B.Tech Degree Certificate"
@@ -543,20 +543,20 @@ export default function EmployeeDocuments({ employees = [] }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#475569' }}>Expiry Date (Optional)</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#4b5563' }}>Expiry Date (Optional)</label>
                   <input 
                     type="date" 
                     className="hrms-cell-input" 
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}
+                    style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                     value={uploadData.expiryDate}
                     onChange={e => setUploadData(prev => ({...prev, expiryDate: e.target.value}))}
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#475569' }}>Access Level</label>
+                  <label style={{ display: 'block', fontSize: '12px', fontWeight: '500', marginBottom: '6px', color: '#4b5563' }}>Access Level</label>
                   <select 
                     className="hrms-stage-select" 
-                    style={{ width: '100%', padding: '8px', border: '1px solid #cbd5e1', borderRadius: '6px' }}
+                    style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px' }}
                     value={uploadData.access}
                     onChange={e => setUploadData(prev => ({...prev, access: e.target.value}))}
                   >
@@ -568,7 +568,7 @@ export default function EmployeeDocuments({ employees = [] }) {
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-                <button type="button" className="hrms-btn-sm" style={{ background: '#f1f5f9', color: '#475569', padding: '8px 16px' }} onClick={() => setShowUploadModal(false)}>
+                <button type="button" className="hrms-btn-sm" style={{ background: '#f3f4f6', color: '#4b5563', padding: '8px 16px' }} onClick={() => setShowUploadModal(false)}>
                   Cancel
                 </button>
                 <button type="submit" className="hrms-btn-sm btn-pay" style={{ padding: '8px 24px', opacity: isUploading ? 0.7 : 1 }} disabled={isUploading}>
@@ -586,12 +586,12 @@ export default function EmployeeDocuments({ employees = [] }) {
           <div className="hrms-modal-content" style={{ background: '#fff', borderRadius: '12px', width: '100%', maxWidth: '600px', padding: '24px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
               <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                <div style={{ background: '#f1f5f9', padding: '12px', borderRadius: '8px', color: '#1e40af' }}>
+                <div style={{ background: '#f3f4f6', padding: '12px', borderRadius: '8px', color: '#083a7d' }}>
                   <HrmsIcon name="fileText" size={32} />
                 </div>
                 <div>
                   <h3 style={{ margin: '0 0 4px 0', fontSize: '18px' }}>{showPreviewModal.name}</h3>
-                  <div style={{ fontSize: '13px', color: '#64748b', display: 'flex', gap: '12px' }}>
+                  <div style={{ fontSize: '13px', color: '#6b7280', display: 'flex', gap: '12px' }}>
                     <span>{showPreviewModal.employeeId}</span>
                     <span>•</span>
                     <span>{showPreviewModal.category}</span>
@@ -600,26 +600,26 @@ export default function EmployeeDocuments({ employees = [] }) {
                   </div>
                 </div>
               </div>
-              <button onClick={() => setShowPreviewModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}>
+              <button onClick={() => setShowPreviewModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
                 <HrmsIcon name="x" size={20} />
               </button>
             </div>
 
-            <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px', marginBottom: '24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '13px' }}>
+            <div style={{ background: '#f9fafb', padding: '16px', borderRadius: '8px', marginBottom: '24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '13px' }}>
               <div>
-                <div style={{ color: '#64748b', marginBottom: '4px' }}>Uploaded On</div>
+                <div style={{ color: '#6b7280', marginBottom: '4px' }}>Uploaded On</div>
                 <div style={{ fontWeight: '500' }}>{fmtDate(showPreviewModal.uploadedAt)}</div>
               </div>
               <div>
-                <div style={{ color: '#64748b', marginBottom: '4px' }}>Expiry Date</div>
+                <div style={{ color: '#6b7280', marginBottom: '4px' }}>Expiry Date</div>
                 <div style={{ fontWeight: '500' }}>{fmtDate(showPreviewModal.expiryDate)}</div>
               </div>
               <div>
-                <div style={{ color: '#64748b', marginBottom: '4px' }}>Access Level</div>
+                <div style={{ color: '#6b7280', marginBottom: '4px' }}>Access Level</div>
                 <div style={{ fontWeight: '500' }}>{showPreviewModal.access}</div>
               </div>
               <div>
-                <div style={{ color: '#64748b', marginBottom: '4px' }}>Storage Path</div>
+                <div style={{ color: '#6b7280', marginBottom: '4px' }}>Storage Path</div>
                 <div style={{ fontWeight: '500', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={showPreviewModal.storagePath}>
                   {showPreviewModal.storagePath || '—'}
                 </div>
@@ -627,7 +627,7 @@ export default function EmployeeDocuments({ employees = [] }) {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-              <button type="button" className="hrms-btn-sm" style={{ background: '#f1f5f9', color: '#475569', padding: '8px 16px' }} onClick={() => setShowPreviewModal(null)}>
+              <button type="button" className="hrms-btn-sm" style={{ background: '#f3f4f6', color: '#4b5563', padding: '8px 16px' }} onClick={() => setShowPreviewModal(null)}>
                 Close
               </button>
               <button 

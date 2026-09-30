@@ -7,7 +7,7 @@ import React from 'react';
  *
  * Usage:
  *   <HrmsIcon name="users" size={16} />
- *   <HrmsIcon name="shieldCheck" size={30} style={{ color: '#2563eb' }} />
+ *   <HrmsIcon name="shieldCheck" size={30} style={{ color: '#0a4ca3' }} />
  */
 const PATHS = {
   /* Sidebar / module navigation */

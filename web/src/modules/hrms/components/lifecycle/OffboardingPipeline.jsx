@@ -209,11 +209,11 @@ export default function OffboardingPipeline({ employees = [] }) {
       )}
 
       {cases.length === 0 && (
-        <div className="hrms-card" style={{ textAlign: 'center', padding: '48px 24px', color: '#64748b' }}>
+        <div className="hrms-card" style={{ textAlign: 'center', padding: '48px 24px', color: '#6b7280' }}>
           <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
             <HrmsIcon name="logout" size={36} />
           </div>
-          <h3 style={{ margin: '0 0 6px', color: '#1e293b', fontSize: '16px' }}>No Active Exit or Offboarding Cases</h3>
+          <h3 style={{ margin: '0 0 6px', color: '#1f2937', fontSize: '16px' }}>No Active Exit or Offboarding Cases</h3>
           <p style={{ margin: 0, fontSize: '13px', maxWidth: '420px', marginInline: 'auto' }}>
             When an employee resigns or enters notice period, their exit clearances, asset returns, and full &amp; final (F&amp;F) settlement pipeline will appear here.
           </p>

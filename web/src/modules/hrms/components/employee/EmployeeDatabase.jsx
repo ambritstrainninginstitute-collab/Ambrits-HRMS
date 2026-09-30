@@ -358,7 +358,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         const salary = emp.baseSalary ?? emp.salary?.baseSalary;
         return emp.notInAims || (salary == null && !emp.salary?.baseSalary) ? (
           <span style={{ color: '#DC2626', fontWeight: 700, background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            ₹0 <small style={{ fontSize: 10 }}>⚠️ Salary not set — set in Payroll</small>
+            ₹0 <small style={{ fontSize: 10 }}>⚠️ Set in Payroll</small>
           </span>
         ) : (
           <strong className="hrms-net-val">{formatINR(salary)}</strong>
@@ -506,7 +506,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           <strong>{counts.confirmed}</strong> Confirmed
         </div>
         <div className="hrms-emp-summary-chip">
-          <strong>{counts.notice}</strong> On Notice
+          <strong>{counts.noticeperiod}</strong> On Notice
         </div>
         <div className="hrms-emp-summary-chip">
           <strong>{counts.relieved}</strong> Relieved
@@ -549,10 +549,10 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           <div className="hrms-modal-content hrms-modal-slim" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 580, padding: 24 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 17, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 7 }}>
+                <h3 style={{ margin: 0, fontSize: 17, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 7 }}>
                   <HrmsIcon name="user" size={16} /> Enroll New Employee
                 </h3>
-                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#64748b' }}>
+                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#6b7280' }}>
                   Register staff directly into the Ambrits HRMS isolated database.
                 </p>
               </div>
