@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Calendar, CheckCircle2, ClipboardList, Layers, Plus, Wallet } from 'lucide-react';
+import { Calendar, CheckCircle2, ClipboardList, Layers, Plus, Wallet, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Button } from '../components/ui/button';
@@ -383,12 +383,14 @@ export function LeaveManagementTemplate() {
       {isRecordModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setIsRecordModalOpen(false)}>
           <div className="max-h-[92vh] w-130 max-w-full overflow-y-auto rounded-2xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between bg-slate-900 px-5 py-4 text-white">
+            {/* DS modal header: primary→primary-dark gradient (matches ApplyLeaveModal),
+                lucide X close — not the real portal's dark slate chrome. */}
+            <div className="ds-gradient flex items-center justify-between px-5 py-4 text-white">
               <div>
                 <h3 className="flex items-center gap-2 text-base font-bold"><ClipboardList className="size-4.5" /> Record / Grant Staff Leave</h3>
                 <p className="text-[11.5px] text-slate-400">Direct Administrative Authorization on Behalf of Employee</p>
               </div>
-              <button type="button" onClick={() => setIsRecordModalOpen(false)} className="text-xl leading-none text-slate-400">✕</button>
+              <button type="button" aria-label="Close" onClick={() => setIsRecordModalOpen(false)} className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
             </div>
             <div className="flex flex-col gap-3.5 p-6">
               <div>

@@ -21,14 +21,20 @@ import { useLayoutContext } from './LayoutContext';
  * Standalone usage still works:
  *   <HeaderTemplate title="Attendance & Time" actions={<>…</>} />
  */
-/** Global header actions the real portal shows on every module. */
+/** Global header actions the real portal shows on every module — DS button
+ * variants (primary + outline), like the rest of the design system. */
 const GLOBAL_ACTIONS = (
   <>
-    <Button variant="default" size="sm">
-      <User className="size-4" /> Open Employee Portal (ESS)
+    <Button
+      variant="default"
+      size="sm"
+      className="font-semibold"
+      onClick={() => window.dispatchEvent(new CustomEvent('template-navigate', { detail: { key: 'ess' } }))}
+    >
+      <User className="size-3.5" /> Open Employee Portal (ESS)
     </Button>
-    <Button variant="outline" size="sm">
-      <LogOut className="size-4" /> Sign Out
+    <Button variant="outline" size="sm" className="font-semibold">
+      <LogOut className="size-3.5" /> Sign Out
     </Button>
   </>
 );
@@ -40,6 +46,9 @@ export function HeaderTemplate({
   actions,
   notificationCount,
   onMenuClick,
+  /** ESS portal pages render their own persona/switch actions instead of the
+   * admin portal's global ESS + Sign Out pair (matches the real portals). */
+  showGlobalActions = true,
   className,
 }) {
   const layout = useLayoutContext();
@@ -68,8 +77,14 @@ export function HeaderTemplate({
         className,
       )}
     >
-      {/* Left: single title + subtitle (the only heading on the screen) */}
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Left: single title + subtitle (the only heading on the screen).
+          flex-auto (basis = content, not 0) puts the title block's natural
+          width into the flex-shrink math: when the hover-expanded sidebar
+          narrows the column, BOTH sides donate proportionally — the wide
+          action cluster gives most, the title block only a sliver, so the
+          title/subtitle keep their natural size (a basis-0 flex-1 here would
+          instead just GROW into whatever crumbs remain and get crushed). */}
+      <div className="flex min-w-0 flex-auto items-center gap-2">
         {/* Mobile: opens the bottom-sheet nav */}
         <Button
           variant="ghost"
@@ -80,21 +95,26 @@ export function HeaderTemplate({
         >
           <Menu className="size-5" />
         </Button>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-ink line-clamp-2 text-[18px] leading-tight font-bold sm:truncate">{resolvedTitle}</h1>
+            <h1 className="text-ink line-clamp-2 text-[18px] leading-tight font-bold">{resolvedTitle}</h1>
             {badges.map((b, i) => (
               <Badge key={i} variant={b.variant || 'secondary'}>
                 {b.label}
               </Badge>
             ))}
           </div>
-          <p className="text-muted mt-0.5 truncate text-sm">{resolvedDescription}</p>
+          {/* Real portal subtitle (12px #64748b) never clips — only the title shrinks */}
+          <p className="text-muted mt-0.5 text-xs break-words">{resolvedDescription}</p>
         </div>
       </div>
 
-      {/* Right: bell + global/per-page actions — the real header has no search box */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* Right: bell + global/per-page actions — the real header has no search box.
+          min-w-0 makes this the ELASTIC side: when the hover-expanded sidebar
+          squeezes the column (≥sm), the ESS persona select shrinks with an
+          ellipsis instead of the title. flex-wrap stays for narrow (<640px)
+          widths, where the sidebar is hidden and there is no squeeze. */}
+      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap">
         <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
           <Bell className="size-5" />
           {resolvedCount > 0 && (
@@ -105,7 +125,7 @@ export function HeaderTemplate({
         </Button>
 
         {/* Real portal header actions on every module, plus any per-page extras */}
-        {GLOBAL_ACTIONS}
+        {showGlobalActions && GLOBAL_ACTIONS}
         {actions}
       </div>
     </header>

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { BadgeCheck, CalendarDays, Clock, FileText, LogOut, Plus, Wallet } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Clock, FileText, LogOut, Plus, Wallet, X } from 'lucide-react';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -41,6 +41,7 @@ export function HRLettersTemplate() {
   const [tab, setTab] = React.useState('gallery');
   const [selectedTemplate, setSelectedTemplate] = React.useState(TEMPLATES[0]);
   const [empSelected, setEmpSelected] = React.useState(true);
+  const [showGenerator, setShowGenerator] = React.useState(false);
 
   const total = LETTERS.length;
   const thisMonth = LETTERS.length; // all fixture letters fall in this month window
@@ -73,7 +74,10 @@ export function HRLettersTemplate() {
             <div key={template.id} className="bg-card border-line rounded-xl border p-5 shadow-sm">
               <h3 className="text-ink flex items-center gap-2 text-sm font-bold"><template.icon className="text-primary size-4" /> {template.name}</h3>
               <p className="text-muted mt-1.5 text-xs">{template.description}</p>
-              <Button variant="default" size="sm" className="mt-4 font-bold" onClick={() => { setSelectedTemplate(template); setTab('gallery'); }}><Plus /> Generate</Button>
+              {/* Real HRLetters card button: green btn-pay + plus icon (hrms-btn-sm
+                  5×10px 11.5px/600) — mirrored with the established DS-template
+                  green action pattern (same as ESS Apply for Leave / Upload). */}
+              <Button size="sm" className="mt-4 h-7 gap-1.5 rounded-md bg-[#16a34a] px-2.5 text-[11.5px] font-semibold text-white hover:bg-[#15803d]" onClick={() => { setSelectedTemplate(template); setEmpSelected(false); setShowGenerator(true); }}><Plus className="size-3" /> Generate</Button>
             </div>
           ))}
         </div>
@@ -111,16 +115,22 @@ export function HRLettersTemplate() {
         </div>
       )}
 
-      {/* Generate modal (content, inline as template) */}
-      <div className="bg-card border-line rounded-xl border p-6 shadow-sm">
-        <div className="flex items-center gap-3">
-          <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-lg"><FileText className="size-4.5" /></span>
-          <div>
-            <h3 className="text-ink text-base font-bold">Generate {selectedTemplate.name}</h3>
-            <p className="text-muted text-xs">Fill in the employee details — the letter preview updates live on the right.</p>
+      {/* Generate OVERLAY modal — the real HRLetters opens hrms-modal-overlay +
+          hrms-job-form-modal (dark header w/ icon + sub + ✕, form left, live A4
+          preview right, footer Cancel / green Save & Generate) — DS styling. */}
+      {showGenerator && (
+      <div className="bg-slate-900/60 fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4" onClick={() => setShowGenerator(false)}>
+      <div className="bg-card flex max-h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded-xl shadow-xl" onClick={(e) => e.stopPropagation()}>
+        {/* DS modal header: primary→primary-dark gradient + lucide X close */}
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><FileText className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Generate {selectedTemplate.name}</h3>
+            <p className="text-xs text-white/75">Fill in the employee details — the letter preview updates live on the right.</p>
           </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowGenerator(false)}><X className="size-4.5" /></button>
         </div>
-        <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-3">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-y-auto p-6 lg:grid-cols-3">
           <div className="flex flex-col gap-3">
             <label className="block">
               <span className="text-ink mb-1 block text-xs font-semibold">Select Employee / Candidate</span>
@@ -189,11 +199,16 @@ export function HRLettersTemplate() {
             </div>
           </div>
         </div>
-        <div className="mt-5 flex justify-end gap-2.5">
-          <Button variant="outline" size="sm">Cancel</Button>
-          <Button variant="default" size="sm" className="font-bold">Save &amp; Generate</Button>
+        {/* Footer bar: bordered, padded, shrink-0 — buttons aligned right at
+            matching h-8 (the old unpadded mt-5 row overflowed the card edge). */}
+        <div className="border-line flex shrink-0 items-center justify-end gap-2.5 border-t bg-card px-6 py-4">
+          <Button variant="outline" size="sm" onClick={() => setShowGenerator(false)}>Cancel</Button>
+          {/* Real modal footer button: green btn-pay, no icon */}
+          <Button size="sm" className="rounded-md bg-[#16a34a] font-semibold text-white hover:bg-[#15803d]">Save &amp; Generate</Button>
         </div>
       </div>
+      </div>
+      )}
 
       {/* View modal actions row (content, inline as template) */}
       <div className="bg-card border-line flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 shadow-sm">
