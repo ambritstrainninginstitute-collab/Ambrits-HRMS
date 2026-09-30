@@ -159,13 +159,15 @@ export function RecruitmentATSTemplate() {
       {showJobForm && (
       <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/60 p-4" onClick={() => setShowJobForm(false)}>
       <div className="bg-card w-full max-w-3xl rounded-xl shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="bg-slate-900 flex items-center gap-3 rounded-t-xl p-5 text-white">
+        {/* DS modal header: primary→primary-dark gradient (matches ApplyLeaveModal),
+            lucide X close — not the real portal's dark slate chrome. */}
+        <div className="ds-gradient flex items-center gap-3 rounded-t-xl p-5 text-white">
           <span className="bg-primary flex size-9 items-center justify-center rounded-lg"><Briefcase className="size-4.5" /></span>
           <div className="flex-1">
             <h3 className="text-base font-bold">New Application Form</h3>
             <p className="text-xs text-slate-300">One form per role — HR fills the details, applicants see a clean public page.</p>
           </div>
-          <button type="button" aria-label="Close" className="text-slate-300 hover:text-white" onClick={() => setShowJobForm(false)}>✕</button>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowJobForm(false)}><X className="size-4.5" /></button>
         </div>
         <div className="flex max-h-[75vh] flex-col gap-5 overflow-y-auto p-6">
           <section>

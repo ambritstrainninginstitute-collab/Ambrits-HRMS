@@ -212,12 +212,12 @@ export function PayrollTemplate() {
               <p className="text-emerald-800 text-xs font-bold tracking-wide uppercase">Gross Salary</p>
               <p className="text-2xl font-extrabold text-emerald-700">{inr(totalGross)}</p>
             </div>
-            <span className="text-2xl font-extrabold text-slate-400">−</span>
+            <span className="text-muted text-2xl font-extrabold">−</span>
             <div className="border-red-200 bg-red-50 flex-1 rounded-xl border p-4 text-center">
               <p className="text-red-800 text-xs font-bold tracking-wide uppercase">Deductions</p>
               <p className="text-2xl font-extrabold text-red-600">{inr(totalDed)}</p>
             </div>
-            <span className="text-2xl font-extrabold text-slate-400">=</span>
+            <span className="text-muted text-2xl font-extrabold">=</span>
             <div className="border-primary/30 bg-primary/5 flex-1 rounded-xl border p-4 text-center">
               <p className="text-primary text-xs font-bold tracking-wide uppercase">Net Salary</p>
               <p className="text-primary text-2xl font-extrabold">{inr(totalNet)}</p>
@@ -552,8 +552,8 @@ function AppraisalStage({ rows, onBack }) {
 
   return (
     <>
-      {/* Dark header banner */}
-      <div className="bg-slate-900 flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 text-white shadow-md md:px-6" style={{ background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)' }}>
+      {/* Stage banner — DS primary gradient (was the real portal's slate #0F172A→#1E293B) */}
+      <div className="ds-gradient flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 text-white shadow-md md:px-6">
         <div>
           <div className="mb-1 flex items-center gap-2.5">
             <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-[11px] font-extrabold tracking-wide uppercase">Dynamic Appraisal Engine</span>
@@ -567,25 +567,25 @@ function AppraisalStage({ rows, onBack }) {
 
       {/* 4 KPI cards */}
       <div className="grid grid-cols-1 gap-3.5 md:grid-cols-4">
-        <div className="bg-card border-emerald-500 rounded-xl border border-l-4 p-4 shadow-sm">
+        <div className="bg-card border-primary rounded-xl border border-l-4 p-4 shadow-sm">
           <p className="text-muted text-[11px] font-bold tracking-wide uppercase">Appraised Staff</p>
           <p className="text-ink mt-1 text-2xl font-extrabold">{appraisedRows.length} <span className="text-muted text-[13px] font-semibold">/ {rows.length} Employees</span></p>
-          <p className="mt-1 text-[11.5px] font-semibold text-emerald-600">Active salary hikes recorded</p>
+          <p className="text-primary mt-1 text-[11.5px] font-semibold">Active salary hikes recorded</p>
         </div>
-        <div className="bg-card border-blue-500 rounded-xl border border-l-4 p-4 shadow-sm">
+        <div className="bg-card border-accent rounded-xl border border-l-4 p-4 shadow-sm">
           <p className="text-muted text-[11px] font-bold tracking-wide uppercase">Avg Appraisal Hike</p>
-          <p className="mt-1 text-2xl font-extrabold text-blue-600">+{appraisedRows.length ? (appraisedRows.reduce((s, r) => s + r.appraisalPercentage, 0) / appraisedRows.length).toFixed(1) : '0.0'}%</p>
+          <p className="mt-1 text-2xl font-extrabold text-[#4d8f22]">+{appraisedRows.length ? (appraisedRows.reduce((s, r) => s + r.appraisalPercentage, 0) / appraisedRows.length).toFixed(1) : '0.0'}%</p>
           <p className="text-muted mt-1 text-[11.5px] font-semibold">mean increment</p>
         </div>
-        <div className="bg-card border-violet-500 rounded-xl border border-l-4 p-4 shadow-sm">
+        <div className="bg-card border-primary-dark rounded-xl border border-l-4 p-4 shadow-sm">
           <p className="text-muted text-[11px] font-bold tracking-wide uppercase">Monthly Outlay Addition</p>
-          <p className="mt-1 text-2xl font-extrabold text-violet-600">+₹{totalIncrement.toLocaleString('en-IN')} <span className="text-muted text-xs font-semibold">/ month</span></p>
-          <p className="mt-1 text-[11.5px] font-semibold text-violet-600">Dynamic gross impact</p>
+          <p className="text-primary-dark mt-1 text-2xl font-extrabold">+₹{totalIncrement.toLocaleString('en-IN')} <span className="text-muted text-xs font-semibold">/ month</span></p>
+          <p className="text-primary-dark mt-1 text-[11.5px] font-semibold">Dynamic gross impact</p>
         </div>
-        <div className="bg-card border-amber-500 rounded-xl border border-l-4 p-4 shadow-sm">
+        <div className="bg-card border-accent rounded-xl border border-l-4 p-4 shadow-sm">
           <p className="text-muted text-[11px] font-bold tracking-wide uppercase">Latest Effective Date</p>
-          <p className="mt-1 text-xl font-extrabold text-amber-600">{appraisedRows.some((r) => r.appraisalDate) ? appraisedRows.map((r) => r.appraisalDate).filter(Boolean).sort().reverse()[0] : 'Current Cycle'}</p>
-          <p className="mt-1 text-[11.5px] font-semibold text-amber-600">Appraisal grant schedule</p>
+          <p className="mt-1 text-xl font-extrabold text-[#4d8f22]">{appraisedRows.some((r) => r.appraisalDate) ? appraisedRows.map((r) => r.appraisalDate).filter(Boolean).sort().reverse()[0] : 'Current Cycle'}</p>
+          <p className="mt-1 text-[11.5px] font-semibold text-[#4d8f22]">Appraisal grant schedule</p>
         </div>
       </div>
 

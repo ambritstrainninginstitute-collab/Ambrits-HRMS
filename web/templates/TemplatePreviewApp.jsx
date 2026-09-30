@@ -27,6 +27,7 @@ import { HRHelpdeskTemplate } from './pages/HRHelpdeskTemplate';
 import { InstituteAssetsTemplate } from './pages/InstituteAssetsTemplate';
 import { HRReportsTemplate } from './pages/HRReportsTemplate';
 import { PolicyRulesSettingsTemplate } from './pages/PolicySettingsTemplate';
+import { EssPortalTemplate } from './pages/EssPortalTemplate';
 
 /**
  * NAV_SECTIONS — exact structure of HrmsAdminPortal.jsx sidebar:
@@ -102,6 +103,9 @@ const PAGES = {
   assets: { title: 'Institute Assets', node: <InstituteAssetsTemplate /> },
   reports: { title: 'HR Reports', node: <HRReportsTemplate /> },
   settings: { title: 'Policy Rules & Settings', node: <PolicyRulesSettingsTemplate /> },
+  // The screen behind the header's "Open Employee Portal (ESS)" button —
+  // rendered WITHOUT the admin layout (it has its own Faculty Portal shell).
+  ess: { title: 'Employee Self-Service (ESS) — Faculty Portal', node: <EssPortalTemplate />, bare: true },
 };
 
 /**
@@ -113,6 +117,22 @@ const PAGES = {
 export default function TemplatePreviewApp() {
   const [activeKey, setActiveKey] = React.useState('dashboard');
   const page = PAGES[activeKey] || PAGES.dashboard;
+
+  // HeaderTemplate's ESS button (and any in-page deep link) dispatches
+  // 'template-navigate' — the preview shell's stand-in for the real router.
+  React.useEffect(() => {
+    const onNavigate = (e) => {
+      if (e.detail?.key && PAGES[e.detail.key]) setActiveKey(e.detail.key);
+    };
+    window.addEventListener('template-navigate', onNavigate);
+    return () => window.removeEventListener('template-navigate', onNavigate);
+  }, []);
+
+  // ESS renders bare (own Faculty Portal shell); everything else sits in the
+  // admin layout exactly like the real admin portal.
+  if (page.bare) {
+    return <div className="ds-root min-h-dvh">{page.node}</div>;
+  }
 
   return (
     <div className="ds-root min-h-dvh">
