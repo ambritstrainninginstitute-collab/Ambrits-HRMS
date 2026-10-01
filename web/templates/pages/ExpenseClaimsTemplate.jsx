@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Banknote, Clock, Search, ShieldCheck, Plus, Paperclip } from 'lucide-react';
+import { Banknote, Clock, Search, ShieldCheck, Plus, Paperclip, X } from 'lucide-react';
 import { AvatarTemplate } from '../components/PageHeaderTemplate';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
@@ -176,12 +176,16 @@ export function ExpenseClaimsTemplate() {
       {/* Submit New Expense Claim — overlay modal, opens from the toolbar button (real anatomy: Employee Claimant → Expense Title → Category/Amount → Date/Merchant → Description → Receipt ≤5MB) */}
       {showSubmitModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowSubmitModal(false)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-ink text-base font-bold">Submit New Expense Claim</h3>
-          <button type="button" aria-label="Close" className="text-muted hover:text-ink" onClick={() => setShowSubmitModal(false)}>✕</button>
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Banknote className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Submit New Expense Claim</h3>
+            <p className="text-xs text-white/75">Two-tier approval — manager review, then finance/admin reimbursement.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowSubmitModal(false)}><X className="size-4.5" /></button>
         </div>
-        <div className="flex flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
           <label className="block">
             <span className="text-ink mb-1 block text-xs font-semibold">Employee Claimant</span>
             <select className="border-line w-full rounded-lg border px-3 py-2 text-xs">
@@ -218,10 +222,10 @@ export function ExpenseClaimsTemplate() {
             <span className="text-ink mb-1 block text-xs font-semibold">Receipt / Bill (image or PDF, max 5MB)</span>
             <input type="file" className="border-line w-full rounded-lg border px-3 py-1.5 text-xs" />
           </label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2.5">
-          <Button variant="outline" size="sm" onClick={() => setShowSubmitModal(false)}>Cancel</Button>
-          <Button variant="default" size="sm">Submit Claim</Button>
+          <div className="mt-2 flex justify-end gap-2.5">
+            <Button variant="outline" size="sm" onClick={() => setShowSubmitModal(false)}>Cancel</Button>
+            <Button variant="default" size="sm">Submit Claim</Button>
+          </div>
         </div>
       </div>
       </div>

@@ -91,22 +91,22 @@ export function EmployeeProfileModal({ employee, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={onClose}>
       <div className="flex max-h-[92vh] w-212.5 max-w-full flex-col overflow-hidden rounded-xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        {/* ── Dark gradient profile header (real hrms-profile-header) ── */}
-        <div className="flex flex-wrap items-center gap-3 bg-gradient-to-br from-slate-900 to-slate-800 px-5 py-4 text-white">
-          <span className="bg-primary flex size-13 shrink-0 items-center justify-center rounded-full text-base font-extrabold">{initials}</span>
+        {/* ── DS gradient profile header (primary→primary-dark, matches all DS modals) ── */}
+        <div className="ds-gradient flex flex-wrap items-center gap-3 px-5 py-4 text-white">
+          <span className="flex size-13 shrink-0 items-center justify-center rounded-full bg-white/15 text-base font-extrabold">{initials}</span>
           <div className="min-w-0">
             <h3 className="text-[17px] font-bold">{d.employeeName || d.name}</h3>
-            <p className="mt-0.5 text-[13px] text-slate-300">
-              {designation} <span className="text-blue-300">• {empId}</span>
+            <p className="mt-0.5 text-[13px] text-white/75">
+              {designation} <span className="text-white/60">• {empId}</span>
             </p>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
-            <span className="text-[11px] font-semibold text-slate-400">Status:</span>
+            <span className="text-[11px] font-semibold text-white/70">Status:</span>
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
               title="Change lifecycle status"
-              className={cn('cursor-pointer rounded-md border border-slate-300 px-2.5 py-1.5 text-xs font-extrabold', STATUS_TONE[status] || 'bg-slate-100 text-slate-700')}
+              className={cn('cursor-pointer rounded-md border border-white/25 px-2.5 py-1.5 text-xs font-extrabold', STATUS_TONE[status] || 'bg-white/15 text-white')}
             >
               {LIFECYCLE_STAGES.map((st) => <option key={st} value={st}>{st}</option>)}
             </select>
@@ -117,7 +117,7 @@ export function EmployeeProfileModal({ employee, onClose }) {
             >
               <Pencil className="size-3" /> {isEditing ? 'Editing…' : 'Edit Details'}
             </button>
-            <button type="button" aria-label="Close profile" onClick={onClose} className="text-xl leading-none text-slate-300 hover:text-white">✕</button>
+            <button type="button" aria-label="Close profile" onClick={onClose} className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
           </div>
         </div>
 

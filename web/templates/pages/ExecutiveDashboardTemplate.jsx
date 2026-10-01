@@ -137,7 +137,7 @@ function StaffDrawer({ onClose, onOpenProfile }) {
                     <Badge variant={emp.status === 'Active' ? 'accent' : 'secondary'}>{emp.status || 'Active'}</Badge>
                   </TableCell>
                   <TableCell>
-                    <Button size="sm" className="h-7 px-2.5 text-[11px] font-semibold" onClick={() => onOpenProfile(emp)}>Manage / Edit ✏️</Button>
+                    <Button size="sm" className="h-7 px-2.5 text-[11px] font-semibold" onClick={() => onOpenProfile(emp)}><Pencil className="size-3" /> Manage / Edit</Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -523,7 +523,7 @@ export function ExecutiveDashboardTemplate() {
               {hardwareJoiners.map((emp) => (
                 <span key={emp.employeeId} className="border-line bg-card flex items-center gap-2 rounded-full border py-1 pr-1 pl-3 text-xs">
                   <span><strong>{emp.employeeName}</strong> (<code className={codeChip}>{emp.employeeId}</code>)</span>
-                  <Button size="sm" className="h-6 rounded-full px-2.5 text-[11px]">Complete Profile ✏️</Button>
+                  <Button size="sm" className="h-6 rounded-full px-2.5 text-[11px]"><Pencil className="size-3" /> Complete Profile</Button>
                 </span>
               ))}
             </div>

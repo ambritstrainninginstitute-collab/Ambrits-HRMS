@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { BookOpen, Building, Plus, Search, Star, Target, Users } from 'lucide-react';
+import { BookOpen, Building, Plus, Search, Star, Target, Users, X } from 'lucide-react';
 import { AvatarTemplate } from '../components/PageHeaderTemplate';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
@@ -241,9 +241,16 @@ export function PerformanceTemplate() {
       {/* Establish New Performance Goal — overlay modal, opens from "Establish New Goal" */}
       {showGoalModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowGoalModal(false)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border p-6 shadow-sm" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-ink text-base font-bold">Establish New Performance Goal</h3>
-        <div className="mt-4 flex flex-col gap-3">
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border shadow-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Target className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Establish New Performance Goal</h3>
+            <p className="text-xs text-white/75">Set a measurable goal with a target metric and weightage.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowGoalModal(false)}><X className="size-4.5" /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
           <label className="block">
             <span className="text-ink mb-1 block text-xs font-semibold">Assignee</span>
             <select className="border-line w-full rounded-lg border px-3 py-2 text-xs">
@@ -274,10 +281,10 @@ export function PerformanceTemplate() {
               <input type="date" className="border-line w-full rounded-lg border px-3 py-2 text-xs" />
             </label>
           </div>
-        </div>
-        <div className="mt-5 flex justify-end gap-2.5">
-          <Button variant="outline" size="sm" onClick={() => setShowGoalModal(false)}>Cancel</Button>
-          <Button variant="default" size="sm">Establish Goal</Button>
+          <div className="mt-2 flex justify-end gap-2.5">
+            <Button variant="outline" size="sm" onClick={() => setShowGoalModal(false)}>Cancel</Button>
+            <Button variant="default" size="sm">Establish Goal</Button>
+          </div>
         </div>
       </div>
       </div>
@@ -286,19 +293,25 @@ export function PerformanceTemplate() {
       {/* Update Goal Progress — overlay modal, opens from a row's "Update %" */}
       {progressTarget && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setProgressTarget(null)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-sm overflow-y-auto rounded-xl border p-5 shadow-sm" onClick={(e) => e.stopPropagation()}>
-        <h4 className="text-ink text-[15px] font-bold">Update Goal Progress</h4>
-        <p className="text-muted mt-1 text-xs">{progressTarget.title} ({progressTarget.employeeName})</p>
-        <div className="mt-4">
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-sm flex-col overflow-hidden rounded-xl border shadow-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Target className="size-4.5" /></span>
+          <div className="flex-1 min-w-0">
+            <h4 className="text-base font-bold">Update Goal Progress</h4>
+            <p className="truncate text-xs text-white/75">{progressTarget.title} ({progressTarget.employeeName})</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setProgressTarget(null)}><X className="size-4.5" /></button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
           <div className="mb-1.5 flex justify-between text-sm font-bold">
             <span className="text-ink">Progress:</span>
             <span className="text-primary">{progressTarget.progress}%</span>
           </div>
           <input type="range" min="0" max="100" defaultValue={progressTarget.progress} className="w-full" />
-        </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setProgressTarget(null)}>Cancel</Button>
-          <Button variant="default" size="sm">Save Progress</Button>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setProgressTarget(null)}>Cancel</Button>
+            <Button variant="default" size="sm">Save Progress</Button>
+          </div>
         </div>
       </div>
       </div>
@@ -307,9 +320,16 @@ export function PerformanceTemplate() {
       {/* Conduct Performance Appraisal Review — overlay modal, opens from "Conduct Appraisal Review" */}
       {showAppraisalModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowAppraisalModal(false)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border p-6 shadow-sm" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-ink text-base font-bold">Conduct Performance Appraisal Review</h3>
-        <div className="mt-4 flex flex-col gap-3">
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border shadow-sm" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Star className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Conduct Performance Appraisal Review</h3>
+            <p className="text-xs text-white/75">Cycle review — rating, outcome recommendation and manager notes.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowAppraisalModal(false)}><X className="size-4.5" /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
           <label className="block">
             <span className="text-ink mb-1 block text-xs font-semibold">Employee under Review</span>
             <select className="border-line w-full rounded-lg border px-3 py-2 text-xs">
@@ -340,10 +360,10 @@ export function PerformanceTemplate() {
             <span className="text-ink mb-1 block text-xs font-semibold">Review Feedback &amp; Strengths *</span>
             <textarea rows={3} placeholder="Detailed appraisal notes on contributions, teaching excellence, and goals for next cycle..." className="border-line w-full rounded-lg border px-3 py-2 text-xs" />
           </label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2.5">
-          <Button variant="outline" size="sm" onClick={() => setShowAppraisalModal(false)}>Cancel</Button>
-          <Button variant="default" size="sm">Finalize Appraisal</Button>
+          <div className="mt-2 flex justify-end gap-2.5">
+            <Button variant="outline" size="sm" onClick={() => setShowAppraisalModal(false)}>Cancel</Button>
+            <Button variant="default" size="sm">Finalize Appraisal</Button>
+          </div>
         </div>
       </div>
       </div>

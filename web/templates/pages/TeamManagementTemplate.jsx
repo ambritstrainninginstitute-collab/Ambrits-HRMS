@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Calendar, ClipboardList, Fingerprint, MessageCircle, Pencil, ShieldCheck, TrendingUp, Users } from 'lucide-react';
+import { Calendar, ClipboardList, Fingerprint, MessageCircle, Pencil, ShieldCheck, TrendingUp, Users, X } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Button } from '../components/ui/button';
@@ -302,15 +302,16 @@ export function TeamManagementTemplate() {
       {/* Assign Department & Reporting Line modal (real form, opens from "Assign Lead / Department" or a row's Reassign) */}
       {assignOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setAssignOpen(false)}>
-          <div className="bg-card border-line max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-ink flex items-center gap-2 text-base font-bold"><Users className="size-4" /> Assign Department &amp; Reporting Line</h3>
-                <p className="text-muted mt-0.5 text-xs">Update organizational reporting structure and pod assignment.</p>
+          <div className="bg-card border-line flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Users className="size-4.5" /></span>
+              <div className="flex-1">
+                <h3 className="text-base font-bold">Assign Department &amp; Reporting Line</h3>
+                <p className="text-xs text-white/75">Update organizational reporting structure and pod assignment.</p>
               </div>
-              <button type="button" className="text-muted hover:text-ink text-lg leading-none" onClick={() => setAssignOpen(false)}>✕</button>
+              <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setAssignOpen(false)}><X className="size-4.5" /></button>
             </div>
-            <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); setAssignOpen(false); }}>
+            <form className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-6" onSubmit={(e) => { e.preventDefault(); setAssignOpen(false); }}>
               <label className="block">
                 <span className="text-ink mb-1.5 block text-xs font-semibold">Team Member</span>
                 <select required value={assignForm.employeeId} onChange={(e) => setAssignForm((p) => ({ ...p, employeeId: e.target.value }))} className="border-line w-full rounded-lg border px-3 py-2 text-[13px]">
