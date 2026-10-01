@@ -328,7 +328,7 @@ export default function EmployeeDocuments({ employees = [] }) {
                 </button>
               </>
             )}
-            <button className="hrms-btn-sm btn-pay" onClick={() => setShowUploadModal(true)}>
+            <button className="hrms-btn-sm btn-primary" onClick={() => setShowUploadModal(true)}>
               <HrmsIcon name="upload" size={14} /> Upload Document
             </button>
           </div>
@@ -571,7 +571,7 @@ export default function EmployeeDocuments({ employees = [] }) {
                 <button type="button" className="hrms-btn-sm" style={{ background: '#f3f4f6', color: '#4b5563', padding: '8px 16px' }} onClick={() => setShowUploadModal(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="hrms-btn-sm btn-pay" style={{ padding: '8px 24px', opacity: isUploading ? 0.7 : 1 }} disabled={isUploading}>
+                <button type="submit" className="hrms-btn-sm btn-primary" style={{ padding: '8px 24px', opacity: isUploading ? 0.7 : 1 }} disabled={isUploading}>
                   {isUploading ? 'Uploading...' : 'Save Document'}
                 </button>
               </div>
@@ -632,7 +632,7 @@ export default function EmployeeDocuments({ employees = [] }) {
               </button>
               <button 
                 type="button" 
-                className="hrms-btn-sm btn-pay" 
+                className="hrms-btn-sm btn-primary" 
                 style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', gap: '6px' }}
                 onClick={() => downloadFile(showPreviewModal)}
               >

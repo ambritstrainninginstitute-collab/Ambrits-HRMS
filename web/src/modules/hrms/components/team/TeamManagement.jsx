@@ -512,7 +512,7 @@ export default function TeamManagement({
           {isAdmin && (
             <button
               type="button"
-              className="hrms-btn-sm btn-pay"
+              className="hrms-btn-sm btn-primary"
               onClick={() => handleOpenAssignModal()}
               style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 12px', fontWeight: 700 }}
             >
@@ -767,7 +767,7 @@ export default function TeamManagement({
         <form className="hrms-apply-form hrms-mt" onSubmit={addGoal}>
           <input type="text" name="title" className="hrms-cell-input" placeholder="New goal title" />
           <input type="date" name="dueDate" className="hrms-cell-input" />
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Set Goal</button>
+          <button type="submit" className="hrms-btn-sm btn-primary hrms-submit-btn">Set Goal</button>
         </form>
       </div>
 
@@ -797,7 +797,7 @@ export default function TeamManagement({
           </select>
           <input type="text" className="hrms-cell-input" placeholder="Feedback note" value={fbForm.note}
             onChange={(e) => setFbForm({ ...fbForm, note: e.target.value })} />
-          <button type="submit" className="hrms-btn-sm btn-pay hrms-submit-btn">Give Feedback</button>
+          <button type="submit" className="hrms-btn-sm btn-primary hrms-submit-btn">Give Feedback</button>
         </form>
       </div>
 
@@ -891,7 +891,7 @@ export default function TeamManagement({
                 </button>
                 <button
                   type="submit"
-                  className="hrms-btn-sm btn-pay"
+                  className="hrms-btn-sm btn-primary"
                   disabled={isSavingAssignment}
                   style={{ fontWeight: 700, padding: '7px 18px', opacity: isSavingAssignment ? 0.7 : 1 }}
                 >

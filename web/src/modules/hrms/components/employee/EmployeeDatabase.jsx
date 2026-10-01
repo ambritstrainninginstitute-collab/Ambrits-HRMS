@@ -479,7 +479,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         </button>
         <button
           type="button"
-          className="hrms-btn-sm btn-pay"
+          className="hrms-btn-sm btn-primary"
           onClick={() => setIsAddModalOpen(true)}
           style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '7px 14px', fontWeight: 700 }}
         >
@@ -726,7 +726,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                 </button>
                 <button
                   type="submit"
-                  className="hrms-btn-sm btn-pay"
+                  className="hrms-btn-sm btn-primary"
                   disabled={isSubmitting}
                   style={{ fontWeight: 700, padding: '7px 16px', opacity: isSubmitting ? 0.7 : 1 }}
                 >

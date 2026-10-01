@@ -389,7 +389,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               <button
                 type="button"
                 onClick={() => handleDraftSubmit(r)}
-                className="hrms-btn-sm btn-pay"
+                className="hrms-btn-sm btn-primary"
                 style={{ padding: '4px 8px', fontSize: 11, background: '#0a4ca3', color: '#fff' }}
                 disabled={actionProcessing}
                 title="Submit Draft Claim for Approval"
@@ -545,7 +545,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
 
             <button
               type="button"
-              className="hrms-btn-sm btn-pay"
+              className="hrms-btn-sm btn-primary"
               onClick={() => setShowSubmitModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700, padding: '7px 14px' }}
             >

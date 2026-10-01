@@ -259,7 +259,7 @@ export default function HRHelpdesk({ employees = [] }) {
             <button type="button" className={`hrms-btn-sm ${viewMode==='kanban' ? 'btn-pay' : 'btn-undo'}`} style={{ margin:0 }} onClick={() => setViewMode('kanban')} title="Kanban View"><HrmsIcon name="layout" size={14} /></button>
             <button type="button" className={`hrms-btn-sm ${viewMode==='table' ? 'btn-pay' : 'btn-undo'}`} style={{ margin:0 }} onClick={() => setViewMode('table')} title="List View"><HrmsIcon name="list" size={14} /></button>
           </div>
-          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setNewTicketOpen(true)}>
+          <button type="button" className="hrms-btn-sm btn-primary" onClick={() => setNewTicketOpen(true)}>
             <HrmsIcon name="plus" size={14} /> Raise Request
           </button>
         </div>
@@ -369,7 +369,7 @@ export default function HRHelpdesk({ employees = [] }) {
 
               <div className="hrms-btn-group hrms-mt" style={{ justifyContent: 'flex-end' }}>
                 <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setNewTicketOpen(false)}>Cancel</button>
-                <button type="submit" disabled={isSubmitting} className="hrms-btn-sm btn-pay">
+                <button type="submit" disabled={isSubmitting} className="hrms-btn-sm btn-primary">
                   {isSubmitting ? 'Creating...' : 'Create Ticket'}
                 </button>
               </div>

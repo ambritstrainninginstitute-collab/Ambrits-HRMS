@@ -492,7 +492,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
             <span><HrmsIcon name="mapPin" size={13} /> {emp.workLocation}</span>
           </div>
         </div>
-        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setEditOpen(!editOpen)}>
+        <button type="button" className="hrms-btn-sm btn-primary" onClick={() => setEditOpen(!editOpen)}>
           {editOpen ? 'Close Editor' : 'Update Permitted Info'}
         </button>
       </div>
@@ -555,7 +555,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
               </span>
             )}
           </label>
-          <button type="button" className="hrms-btn-sm btn-pay hrms-submit-btn" onClick={handleSaveProfile}>Save Changes</button>
+          <button type="button" className="hrms-btn-sm btn-primary hrms-submit-btn" onClick={handleSaveProfile}>Save Changes</button>
         </div>
       )}
 
@@ -639,7 +639,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       <div className="hrms-card">
         <h3 className="hrms-card-title">
           <HrmsIcon name="calendar" size={16} /> My Leave
-          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setIsLeaveModalOpen(true)}>
+          <button type="button" className="hrms-btn-sm btn-primary" onClick={() => setIsLeaveModalOpen(true)}>
             <HrmsIcon name="calendar" size={12} /> Apply for Leave
           </button>
         </h3>
@@ -659,7 +659,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       <div className="hrms-card">
         <h3 className="hrms-card-title">
           <HrmsIcon name="folder" size={16} /> My Documents
-          <button type="button" className="hrms-btn-sm btn-pay" disabled={isUploadingDoc} onClick={() => docInputRef.current?.click()}>
+          <button type="button" className="hrms-btn-sm btn-primary" disabled={isUploadingDoc} onClick={() => docInputRef.current?.click()}>
             <HrmsIcon name="downloadIn" size={12} /> {isUploadingDoc ? 'Uploading…' : 'Upload'}
           </button>
           <input
@@ -752,7 +752,7 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
           <button
             type="submit"
             disabled={isSubmittingTicket}
-            className="hrms-btn-sm btn-pay hrms-submit-btn"
+            className="hrms-btn-sm btn-primary hrms-submit-btn"
             style={{ opacity: isSubmittingTicket ? 0.7 : 1, cursor: isSubmittingTicket ? 'not-allowed' : 'pointer' }}
           >
             {isSubmittingTicket ? 'Submitting...' : 'Submit Request'}

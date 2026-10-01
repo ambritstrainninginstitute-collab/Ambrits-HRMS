@@ -535,7 +535,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
           {activeTab === 'goals' && userRole !== 'employee' && (
             <button
               type="button"
-              className="hrms-btn-sm btn-pay"
+              className="hrms-btn-sm btn-primary"
               onClick={() => setShowGoalModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
             >
@@ -545,7 +545,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
           {activeTab === 'appraisals' && userRole !== 'employee' && (
             <button
               type="button"
-              className="hrms-btn-sm btn-pay"
+              className="hrms-btn-sm btn-primary"
               onClick={() => setShowAppraisalModal(true)}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '7px 14px' }}
             >
@@ -776,7 +776,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button type="button" onClick={() => setShowGoalModal(false)} disabled={isSubmittingGoal} className="hrms-btn-sm btn-print" style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
-                <button type="submit" disabled={isSubmittingGoal} className="hrms-btn-sm btn-pay" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingGoal ? 'Saving...' : 'Establish Goal'}</button>
+                <button type="submit" disabled={isSubmittingGoal} className="hrms-btn-sm btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingGoal ? 'Saving...' : 'Establish Goal'}</button>
               </div>
             </form>
           </div>
@@ -805,7 +805,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" onClick={() => setProgressTarget(null)} className="hrms-btn-sm btn-print" style={{ padding: '6px 12px', fontSize: 12 }}>Cancel</button>
-              <button type="button" onClick={handleUpdateProgress} className="hrms-btn-sm btn-pay" style={{ padding: '6px 14px', fontSize: 12 }}>Save Progress</button>
+              <button type="button" onClick={handleUpdateProgress} className="hrms-btn-sm btn-primary" style={{ padding: '6px 14px', fontSize: 12 }}>Save Progress</button>
             </div>
           </div>
         </div>
@@ -895,7 +895,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button type="button" onClick={() => setShowAppraisalModal(false)} disabled={isSubmittingAppraisal} className="hrms-btn-sm btn-print" style={{ padding: '8px 14px', fontSize: 12 }}>Cancel</button>
-                <button type="submit" disabled={isSubmittingAppraisal} className="hrms-btn-sm btn-pay" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingAppraisal ? 'Finalizing...' : 'Finalize Appraisal'}</button>
+                <button type="submit" disabled={isSubmittingAppraisal} className="hrms-btn-sm btn-primary" style={{ padding: '8px 16px', fontSize: 12 }}>{isSubmittingAppraisal ? 'Finalizing...' : 'Finalize Appraisal'}</button>
               </div>
             </form>
           </div>

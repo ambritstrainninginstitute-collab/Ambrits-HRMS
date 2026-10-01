@@ -165,7 +165,7 @@ export default function OffboardingPipeline({ employees = [] }) {
     <div className="hrms-mod-stack">
       <div className="hrms-card hrms-card-head-row">
         <p className="hrms-card-desc">Resignation → Notice → Handover → Clearance → Asset Return → F&amp;F → Relieving Letter</p>
-        <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setExitForm({ ...BLANK_EXIT })}>
+        <button type="button" className="hrms-btn-sm btn-primary" onClick={() => setExitForm({ ...BLANK_EXIT })}>
           <HrmsIcon name="plus" size={14} /> Start Exit
         </button>
       </div>
@@ -200,7 +200,7 @@ export default function OffboardingPipeline({ employees = [] }) {
               </label>
               <p className="hrms-cell-muted">Last working day: {fmtDate(addDays(exitForm.resignationDate, exitForm.noticeDays))}</p>
               <div className="hrms-job-actions">
-                <button type="submit" className="hrms-btn-sm btn-pay" disabled={saving}>{saving ? 'Saving…' : 'Start exit'}</button>
+                <button type="submit" className="hrms-btn-sm btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Start exit'}</button>
                 <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setExitForm(null)}>Cancel</button>
               </div>
             </form>
