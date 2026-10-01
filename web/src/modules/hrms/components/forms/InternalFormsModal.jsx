@@ -41,16 +41,16 @@ export default function InternalFormsModal({ isOpen, onClose, onSubmit, employee
         overflow: 'hidden',
       }}>
         <div style={{
-          padding: '16px 20px', background: '#1f2937', color: '#fff',
+          padding: '16px 20px', background: 'linear-gradient(135deg, #0a4ca3 0%, #083a7d 100%)', color: '#fff',
           display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         }}>
           <div>
             <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>📝 Submit Internal HR Form</h3>
-            <small style={{ color: '#9ca3af' }}>Zero Google Forms • Official Institute Operations</small>
+            <small style={{ color: 'rgba(255, 255, 255, 0.75)' }}>Zero Google Forms • Official Institute Operations</small>
           </div>
           <button
             onClick={onClose}
-            style={{ background: 'transparent', border: 'none', color: '#9ca3af', fontSize: '20px', cursor: 'pointer' }}
+            style={{ background: 'transparent', border: 'none', color: 'rgba(255, 255, 255, 0.75)', fontSize: '20px', cursor: 'pointer' }}
           >
             ✕
           </button>

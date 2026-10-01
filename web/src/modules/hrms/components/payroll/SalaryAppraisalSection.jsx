@@ -181,7 +181,7 @@ export default function SalaryAppraisalSection({
       <div
         className="hrms-card"
         style={{
-          background: 'linear-gradient(135deg, #1f2937 0%, #1f2937 100%)',
+          background: 'linear-gradient(135deg, #0a4ca3 0%, #083a7d 100%)',
           color: '#FFFFFF',
           padding: '20px 24px',
           borderRadius: 12,
@@ -253,7 +253,7 @@ export default function SalaryAppraisalSection({
           className="hrms-card"
           style={{
             padding: '16px 20px',
-            borderLeft: '4px solid #10B981',
+            borderLeft: '4px solid #0a4ca3',
             background: '#FFFFFF',
             borderRadius: 10,
             boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
@@ -266,7 +266,7 @@ export default function SalaryAppraisalSection({
             <span style={{ fontSize: 26, fontWeight: 800, color: '#1f2937' }}>{totalAppraised}</span>
             <span style={{ fontSize: 13, color: '#6b7280' }}>/ {payroll.length} Employees</span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#059669', marginTop: 4, fontWeight: 600 }}>
+          <div style={{ fontSize: 11.5, color: '#0a4ca3', marginTop: 4, fontWeight: 600 }}>
             Active salary hikes recorded
           </div>
         </div>
@@ -275,7 +275,7 @@ export default function SalaryAppraisalSection({
           className="hrms-card"
           style={{
             padding: '16px 20px',
-            borderLeft: '4px solid #0a4ca3',
+            borderLeft: '4px solid #4d8f22',
             background: '#FFFFFF',
             borderRadius: 10,
             boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
@@ -285,10 +285,10 @@ export default function SalaryAppraisalSection({
             Avg Appraisal Hike
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
-            <span style={{ fontSize: 26, fontWeight: 800, color: '#0a4ca3' }}>+{avgHikePct}%</span>
+            <span style={{ fontSize: 26, fontWeight: 800, color: '#4d8f22' }}>+{avgHikePct}%</span>
             <span style={{ fontSize: 13, color: '#6b7280' }}>mean increment</span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#0a4ca3', marginTop: 4, fontWeight: 600 }}>
+          <div style={{ fontSize: 11.5, color: '#4d8f22', marginTop: 4, fontWeight: 600 }}>
             Across all appraised faculty
           </div>
         </div>
@@ -297,7 +297,7 @@ export default function SalaryAppraisalSection({
           className="hrms-card"
           style={{
             padding: '16px 20px',
-            borderLeft: '4px solid #8B5CF6',
+            borderLeft: '4px solid #083a7d',
             background: '#FFFFFF',
             borderRadius: 10,
             boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
@@ -307,10 +307,10 @@ export default function SalaryAppraisalSection({
             Monthly Outlay Addition
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
-            <span style={{ fontSize: 24, fontWeight: 800, color: '#7C3AED' }}>+₹{fmtINR(totalIncrementImpact)}</span>
+            <span style={{ fontSize: 24, fontWeight: 800, color: '#083a7d' }}>+₹{fmtINR(totalIncrementImpact)}</span>
             <span style={{ fontSize: 12, color: '#6b7280' }}>/ month</span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#7C3AED', marginTop: 4, fontWeight: 600 }}>
+          <div style={{ fontSize: 11.5, color: '#083a7d', marginTop: 4, fontWeight: 600 }}>
             Dynamic gross impact
           </div>
         </div>
@@ -319,7 +319,7 @@ export default function SalaryAppraisalSection({
           className="hrms-card"
           style={{
             padding: '16px 20px',
-            borderLeft: '4px solid #F59E0B',
+            borderLeft: '4px solid #4d8f22',
             background: '#FFFFFF',
             borderRadius: 10,
             boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
@@ -329,11 +329,11 @@ export default function SalaryAppraisalSection({
             Latest Effective Date
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 4 }}>
-            <span style={{ fontSize: 20, fontWeight: 800, color: '#D97706' }}>
+            <span style={{ fontSize: 20, fontWeight: 800, color: '#4d8f22' }}>
               {latestAppraisalDate !== 'None recorded' ? latestAppraisalDate : 'Current Cycle'}
             </span>
           </div>
-          <div style={{ fontSize: 11.5, color: '#D97706', marginTop: 4, fontWeight: 600 }}>
+          <div style={{ fontSize: 11.5, color: '#4d8f22', marginTop: 4, fontWeight: 600 }}>
             Appraisal grant schedule
           </div>
         </div>

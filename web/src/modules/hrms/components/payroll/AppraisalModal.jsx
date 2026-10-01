@@ -88,7 +88,7 @@ export default function AppraisalModal({
         {/* Header */}
         <div
           style={{
-            background: 'linear-gradient(135deg, #1f2937 0%, #1f2937 100%)',
+            background: 'linear-gradient(135deg, #0a4ca3 0%, #083a7d 100%)',
             color: '#FFFFFF',
             padding: '16px 20px',
             display: 'flex',

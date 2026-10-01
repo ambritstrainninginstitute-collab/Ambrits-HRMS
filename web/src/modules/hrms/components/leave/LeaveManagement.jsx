@@ -1625,7 +1625,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             <div
               style={{
                 padding: '16px 20px',
-                background: '#1f2937',
+                background: 'linear-gradient(135deg, #0a4ca3 0%, #083a7d 100%)',
                 color: '#ffffff',
                 display: 'flex',
                 justifyContent: 'space-between',
@@ -1636,7 +1636,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8 }}>
                   <HrmsIcon name="clipboard" size={18} /> Record / Grant Staff Leave
                 </h3>
-                <small style={{ color: '#9ca3af', fontSize: 11.5 }}>
+                <small style={{ color: 'rgba(255, 255, 255, 0.75)', fontSize: 11.5 }}>
                   Direct Administrative Authorization on Behalf of Employee
                 </small>
               </div>
@@ -1647,7 +1647,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                 style={{
                   background: 'transparent',
                   border: 'none',
-                  color: '#9ca3af',
+                  color: 'rgba(255, 255, 255, 0.75)',
                   fontSize: 20,
                   cursor: 'pointer',
                 }}
