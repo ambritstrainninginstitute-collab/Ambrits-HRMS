@@ -3,6 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
+import { gracePolicyRows } from '../../services/gracePolicy';
 import { initialShifts, initialShiftAssignments } from '../../mockData';
 import SettingsService from '../../../../services/SettingsService';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -300,43 +301,46 @@ export default function ShiftManagement({ employees = [] }) {
       </div>
 
       {/* ── Swap queue ── */}
-      <div className="hrms-card">
-        <h3 className="hrms-card-title">
-          <HrmsIcon name="lifecycle" size={16} /> Shift Swaps
-          {pendingSwaps.length > 0 && (
-            <span className="hrms-count-chip">{pendingSwaps.length} pending</span>
-          )}
-        </h3>
-        <div className="hrms-swap-list">
-          {swaps.map((s) => (
-            <div key={s.id} className={`hrms-swap-row swap-${s.status.toLowerCase()}`}>
-              <div className="hrms-swap-main">
-                <strong>{s.requesterName}</strong>
-                <span className="hrms-swap-arrow">⇄ {s.targetName}</span>
-                <small>{s.date} — {s.reason}</small>
-              </div>
-              {s.status === 'Pending' ? (
-                <div className="hrms-swap-actions">
-                  <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleSwapDecision(s.id, 'Approved')}>Approve</button>
-                  <button type="button" className="hrms-btn-sm btn-undo" onClick={() => handleSwapDecision(s.id, 'Rejected')}>Reject</button>
+      {/* No swaps -> no card. An empty titled card read as broken. */}
+      {swaps.length > 0 && (
+        <div className="hrms-card">
+          <h3 className="hrms-card-title">
+            <HrmsIcon name="lifecycle" size={16} /> Shift Swaps
+            {pendingSwaps.length > 0 && (
+              <span className="hrms-count-chip">{pendingSwaps.length} pending</span>
+            )}
+          </h3>
+          <div className="hrms-swap-list">
+            {swaps.map((s) => (
+              <div key={s.id} className={`hrms-swap-row swap-${s.status.toLowerCase()}`}>
+                <div className="hrms-swap-main">
+                  <strong>{s.requesterName}</strong>
+                  <span className="hrms-swap-arrow">⇄ {s.targetName}</span>
+                  <small>{s.date} — {s.reason}</small>
                 </div>
-              ) : (
-                <span className={`hrms-badge ${s.status === 'Approved' ? 'badge-paid' : 'badge-danger'}`}>
-                  {s.status}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-        {pendingDecision && (
-          <div className="hrms-swap-confirm">
-            <HrmsIcon name="alertTriangle" size={14} />
-            Confirm {pendingDecision.decision.toLowerCase()}?
-            <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleSwapDecision(pendingDecision.id, pendingDecision.decision)}>Yes</button>
-            <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setPendingDecision(null)}>Cancel</button>
+                {s.status === 'Pending' ? (
+                  <div className="hrms-swap-actions">
+                    <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleSwapDecision(s.id, 'Approved')}>Approve</button>
+                    <button type="button" className="hrms-btn-sm btn-undo" onClick={() => handleSwapDecision(s.id, 'Rejected')}>Reject</button>
+                  </div>
+                ) : (
+                  <span className={`hrms-badge ${s.status === 'Approved' ? 'badge-paid' : 'badge-danger'}`}>
+                    {s.status}
+                  </span>
+                )}
+              </div>
+            ))}
           </div>
-        )}
-      </div>
+          {pendingDecision && (
+            <div className="hrms-swap-confirm">
+              <HrmsIcon name="alertTriangle" size={14} />
+              Confirm {pendingDecision.decision.toLowerCase()}?
+              <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleSwapDecision(pendingDecision.id, pendingDecision.decision)}>Yes</button>
+              <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setPendingDecision(null)}>Cancel</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ── Grace period policy ── */}
       <div className="hrms-card">
@@ -348,11 +352,13 @@ export default function ShiftManagement({ employees = [] }) {
           grace, the punch is flagged <strong>Late</strong> and flows into the
           attendance exceptions queue for regularization.
         </p>
+        {/* Per person, from each employee's real schedule (the same one attendance uses),
+            not from the shift catalogue, whose seeded times can drift from reality. */}
         <div className="hrms-grace-list">
-          {shifts.filter((s) => s.start).map((s) => (
-            <div key={s.id} className="hrms-grace-row">
-              <span>{s.name}</span>
-              <span>until <strong>{s.start}</strong> +{s.graceMinutes}m</span>
+          {gracePolicyRows(staff).map((r) => (
+            <div key={r.id} className="hrms-grace-row">
+              <span>{r.name}</span>
+              <span>until <strong>{r.start}</strong> +{r.graceMinutes}m</span>
             </div>
           ))}
         </div>

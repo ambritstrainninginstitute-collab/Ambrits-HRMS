@@ -12,7 +12,7 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
-import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, HR_INBOX } from './hrmsAccountUtils';
+import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 
 export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
@@ -302,7 +302,7 @@ async function getEmployees() {
     if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
     const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
     if (matchIdx >= 0) {
-      rawList[matchIdx] = { ...rawList[matchIdx], ...hrmsEmp };
+      rawList[matchIdx] = layerHrmsOverride(rawList[matchIdx], hrmsEmp);
     } else {
       rawList.push(hrmsEmp);
     }
@@ -494,7 +494,7 @@ function subscribeEmployees(callback) {
         if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
         const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
         if (matchIdx >= 0) {
-          rawList[matchIdx] = { ...rawList[matchIdx], ...hrmsEmp };
+          rawList[matchIdx] = layerHrmsOverride(rawList[matchIdx], hrmsEmp);
         } else {
           rawList.push(hrmsEmp);
         }
@@ -889,23 +889,22 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
     const startKey = queryStartDate.toISOString().split('T')[0];
     const endKey = queryEndDate.toISOString().split('T')[0];
 
-    let attendanceMap = {};
-    try {
-      attendanceMap = await AttendanceService.getRecordsInRange(startKey, endKey);
-    } catch (attErr) {
-      console.warn('[HrmsFirestoreAdapter] getRecordsInRange error:', attErr);
-    }
-
-    let aimsSalaries = {};
-    let aimsIncentives = {};
-    try {
-      [aimsSalaries, aimsIncentives] = await Promise.all([
-        getAimsStaffSalaries(),
-        getAimsIncentivesSummary(),
-      ]);
-    } catch (aimsErr) {
-      console.warn('[HrmsFirestoreAdapter] AIMS sync read warning:', aimsErr);
-    }
+    // Three independent reads: run them together instead of one after the other. Each one
+    // fails on its own, so a slow or failing AIMS read no longer discards the attendance read.
+    const [attendanceMap, aimsSalaries, aimsIncentives] = await Promise.all([
+      AttendanceService.getRecordsInRange(startKey, endKey).catch((attErr) => {
+        console.warn('[HrmsFirestoreAdapter] getRecordsInRange error:', attErr);
+        return {};
+      }),
+      getAimsStaffSalaries().catch((aimsErr) => {
+        console.warn('[HrmsFirestoreAdapter] AIMS salary read warning:', aimsErr);
+        return {};
+      }),
+      getAimsIncentivesSummary().catch((aimsErr) => {
+        console.warn('[HrmsFirestoreAdapter] AIMS incentive read warning:', aimsErr);
+        return {};
+      }),
+    ]);
 
     const synthesizedRecords = employees.map((emp) => {
       // Check if this employee already has a saved record in savedRecords

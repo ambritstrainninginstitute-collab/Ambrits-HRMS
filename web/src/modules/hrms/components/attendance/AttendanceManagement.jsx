@@ -226,15 +226,19 @@ export default function AttendanceManagement({
   const [startDate, setStartDate] = useState(() => (registerDate ? parseISO(registerDate) : startOfDay(new Date())));
   const [endDate, setEndDate] = useState(() => (registerDate ? parseISO(registerDate) : endOfDay(new Date())));
 
-  // Synchronize when registerDate changes from external portal header
+  // Synchronize when registerDate changes from external portal header. A changed header date
+  // is an explicit choice of one day, so it wins even after a custom range was picked here.
+  const prevRegisterDate = useRef(registerDate);
   useEffect(() => {
-    if (registerDate && dateRangeType === 'today') {
-      const d = parseISO(registerDate);
-      if (!isNaN(d.getTime())) {
-        setStartDate(startOfDay(d));
-        setEndDate(endOfDay(d));
-      }
-    }
+    if (!registerDate) return;
+    const changed = prevRegisterDate.current !== registerDate;
+    prevRegisterDate.current = registerDate;
+    if (!changed && dateRangeType !== 'today') return;
+    const d = parseISO(registerDate);
+    if (isNaN(d.getTime())) return;
+    setStartDate(startOfDay(d));
+    setEndDate(endOfDay(d));
+    if (dateRangeType !== 'today') setDateRangeType('today');
   }, [registerDate, dateRangeType]);
 
   const handleRangeChange = (type) => {
@@ -405,6 +409,7 @@ export default function AttendanceManagement({
       if (cached && Object.keys(cached).length > 0) {
         setRecordsMap(cached);
       } else {
+        setRecordsMap({}); // else the KPI chips keep showing the previous date's numbers while this one loads
         setLoading(true);
       }
 
@@ -1199,11 +1204,6 @@ export default function AttendanceManagement({
             );
           })}
         </div>
-
-        {/* Global Read-Only Testing Mode Badge */}
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#FEF3C7', color: '#92400E', padding: '6px 14px', borderRadius: '20px', fontSize: '12px', fontWeight: 600, border: '1px solid #FDE68A' }}>
-          <span>🔒 Read-Only Testing Safeguard Active</span>
-        </div>
       </div>
 
       {/* ── 1. TODAY'S ATTENDANCE TAB (EXACT MATCH TO AdminDashboard.jsx) ── */}
@@ -1847,7 +1847,10 @@ export default function AttendanceManagement({
                   type="date"
                   value={format(startDate, 'yyyy-MM-dd')}
                   onChange={(e) => {
-                    setStartDate(startOfDay(parseISO(e.target.value)));
+                    if (!e.target.value) return;
+                    const picked = startOfDay(parseISO(e.target.value));
+                    setStartDate(picked);
+                    if (picked > endDate) setEndDate(endOfDay(picked));
                     setDateRangeType('custom');
                   }}
                   style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', fontWeight: 600, color: '#1f2937', outline: 'none' }}
@@ -1860,7 +1863,10 @@ export default function AttendanceManagement({
                   type="date"
                   value={format(endDate, 'yyyy-MM-dd')}
                   onChange={(e) => {
-                    setEndDate(endOfDay(parseISO(e.target.value)));
+                    if (!e.target.value) return;
+                    const picked = endOfDay(parseISO(e.target.value));
+                    setEndDate(picked);
+                    if (picked < startDate) setStartDate(startOfDay(picked));
                     setDateRangeType('custom');
                   }}
                   style={{ flex: 1, padding: '6px 10px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '13px', fontWeight: 600, color: '#1f2937', outline: 'none' }}
@@ -2977,7 +2983,7 @@ export default function AttendanceManagement({
           employee={selectedEmpForSchedule}
           isOpen={Boolean(selectedEmpForSchedule)}
           onClose={() => setSelectedEmpForSchedule(null)}
-          readOnly={true}
+          readOnly={false}
         />
       )}
     </div>

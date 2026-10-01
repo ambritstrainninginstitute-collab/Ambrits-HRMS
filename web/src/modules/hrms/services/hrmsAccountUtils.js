@@ -616,3 +616,16 @@ export function assertSafeWriteTarget(collectionName) {
   }
 }
 
+/**
+ * Layers an hrms_employees record over the users/ record for the same person.
+ * The record in hrms_employees wins for HR fields, but NOT for workSchedule: that
+ * is written to users/{uid} by the schedule editor and is what the Attendance app
+ * reads too. A stale copy of it in hrms_employees (saved by an earlier assign-shift
+ * or profile edit that spread the whole employee) would otherwise overwrite every
+ * schedule change, so the saved grace period and timings never showed up.
+ */
+export function layerHrmsOverride(base, hrmsRecord) {
+  const merged = { ...base, ...hrmsRecord };
+  if (base && base.workSchedule) merged.workSchedule = base.workSchedule;
+  return merged;
+}

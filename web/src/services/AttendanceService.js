@@ -842,9 +842,14 @@ class AttendanceService {
         // late Hikvision punches can change recent data after the first fetch.
         const ageMs = new Date(todayKey).getTime() - new Date(dk).getTime();
         const isRecent = ageMs <= 7 * 86400000;
+        const entry = isRecent ? null : this._dateRecordsCache.get(dk);
         const cached = isRecent ? null : this.getCachedRecords(dk);
         if (cached && cached.length > 0) {
           map[dk] = cached;
+        } else if (entry && entry.records.length === 0 && Date.now() - entry.fetchedAt < 15 * 60 * 1000) {
+          // Known-empty day (Sunday, holiday, before go-live), fetched this session. Re-querying
+          // these is what made a 90-day range slow every time; the short TTL still lets a
+          // backfilled record show up.
         } else {
           missingDays.push(dk);
         }

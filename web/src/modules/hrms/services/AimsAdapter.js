@@ -18,6 +18,26 @@ const AIMS_CONFIG = {
 
 export const isAimsConfigured = Boolean(AIMS_CONFIG.apiKey && AIMS_CONFIG.projectId);
 
+// The three big AIMS reads (staff, salaries, incentives) were each re-run by every payroll and
+// employee-list refresh, 3-4 times over. One shared result for 60s, with concurrent callers
+// awaiting the same in-flight request. listenAimsChanges() clears it the moment AIMS data
+// actually changes, so a new student still shows up straight away. Read-only, as before.
+const AIMS_CACHE_TTL_MS = 60 * 1000;
+const _aimsCache = new Map();
+function cachedRead(key, read) {
+  const hit = _aimsCache.get(key);
+  if (hit && Date.now() - hit.at < AIMS_CACHE_TTL_MS) return hit.promise;
+  const promise = read().then((value) => {
+    // These reads swallow their own errors and return an empty result; never keep one of those.
+    const empty = value == null || (Array.isArray(value) ? value.length === 0 : Object.keys(value).length === 0);
+    if (empty) _aimsCache.delete(key);
+    return value;
+  }, (err) => { _aimsCache.delete(key); throw err; });
+  _aimsCache.set(key, { at: Date.now(), promise });
+  return promise;
+}
+export function invalidateAimsCache() { _aimsCache.clear(); }
+
 function getAimsApp() {
   if (!isAimsConfigured) return null;
   const existing = getApps().find(app => app.name === 'aimsApp');
@@ -67,7 +87,7 @@ export async function ensureAimsAuth() {
  * Fetch all active AIMS staff profiles and salaries.
  * Returns map keyed by lowercase email and name.
  */
-export async function getAimsStaffSalaries() {
+async function _getAimsStaffSalaries() {
   if (!isAimsConfigured) return {};
   try {
     await ensureAimsAuth();
@@ -150,7 +170,7 @@ export async function getAimsStaffSalaries() {
  * Fetch real active faculty & staff directly from live AIMS (ambrits-training-hub) users collection.
  * Strict read-only. Zero mock data.
  */
-export async function getAimsStaffUsers() {
+async function _getAimsStaffUsers() {
   if (!isAimsConfigured) return [];
   try {
     await ensureAimsAuth();
@@ -301,7 +321,7 @@ export function listenAimsChanges(onChange) {
         collection(db, name),
         snap => {
           if (!primed) { primed = true; return; }
-          if (snap.docChanges().length) onChange();
+          if (snap.docChanges().length) { invalidateAimsCache(); onChange(); }
         },
         err => console.warn(`[AIMS Sync] ${name} change listener:`, err?.message || err)
       ));
@@ -361,7 +381,7 @@ const KNOWN_STAFF_ALIASES = {
  * Fetch all active/pending AIMS incentives grouped by user ID and email.
  * STRICT READ-ONLY.
  */
-export async function getAimsIncentivesSummary() {
+async function _getAimsIncentivesSummary() {
   if (!isAimsConfigured) return {};
   try {
     await ensureAimsAuth();
@@ -555,3 +575,6 @@ export async function postAimsSalaryExpense() {
   console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
   return Promise.resolve();
 }
+export const getAimsStaffUsers = () => cachedRead('users', _getAimsStaffUsers);
+export const getAimsStaffSalaries = () => cachedRead('salaries', _getAimsStaffSalaries);
+export const getAimsIncentivesSummary = () => cachedRead('incentives', _getAimsIncentivesSummary);

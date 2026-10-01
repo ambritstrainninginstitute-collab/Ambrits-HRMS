@@ -1,8 +1,24 @@
 import { chromium } from '@playwright/test';
 import { ADMIN_EMAIL, ADMIN_PASSWORD, EMPLOYEE_EMAIL, EMPLOYEE_PASSWORD, BASE_URL } from './credentials.js';
 import path from 'path';
+import net from 'net';
+
+// These specs submit real leave requests and punches. 23 "Automated E2E" leave requests ended up in the
+// client's live Firestore because the app under test was pointed at it. Refuse to start unless the Firestore
+// emulator is up (the app must also be running with `npm run dev:emulator`), or prod was asked for explicitly.
+function emulatorUp(host = '127.0.0.1', port = 8080) {
+  return new Promise((resolve) => {
+    const sock = net.connect({ host, port, timeout: 1500 });
+    sock.once('connect', () => { sock.destroy(); resolve(true); });
+    sock.once('error', () => resolve(false));
+    sock.once('timeout', () => { sock.destroy(); resolve(false); });
+  });
+}
 
 export default async function globalSetup() {
+  if (process.env.PW_TARGET !== 'prod' && !(await emulatorUp())) {
+    throw new Error('Firestore emulator is not running on 127.0.0.1:8080. Start it (`npm run emulator` in the repo root) and run the app with `npm run dev:emulator`; refusing to run e2e against live data.');
+  }
   console.log('🚀 Running global setup: Pre-authenticating Admin and Employee sessions...');
 
   const browser = await chromium.launch({ headless: true });

@@ -1469,11 +1469,6 @@ export default function HrmsPortal() {
             </div>
           ))}
         </nav>
-
-        <div className="hrms-sidebar-footer">
-          <div className="hrms-status-dot"></div>
-          <span>Client App: <strong>Active & Isolated</strong></span>
-        </div>
       </aside>
 
       {/* ── Mobile drawer overlay ── */}
@@ -1595,54 +1590,6 @@ export default function HrmsPortal() {
                   </div>
                 </div>
               )}
-
-              {/* 2. Hikvision Hardware Operations & Sync Status Widget */}
-              <div className="hrms-hikvision-widget">
-                <div className="hrms-hikvision-header">
-                  <div className="hrms-hikvision-brand">
-                    <HrmsIcon name="fingerPrint" size={24} style={{ color: '#0a4ca3' }} />
-                    <div>
-                      <div style={{ fontSize: '15px', fontWeight: 800, color: '#1f2937' }}>
-                        Hikvision DS-K1T Series Biometric Hardware Terminal
-                      </div>
-                      <div style={{ fontSize: '12px', color: '#6b7280' }}>
-                        Local LAN Biometric Integration • ISAPI Port 8000 • Continuous Hardware Auto-Provisioning Loop
-                      </div>
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span className="hrms-hikvision-badge online">
-                      <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#16a34a', display: 'inline-block' }}></span>
-                      Hardware Machine Synced
-                    </span>
-                  </div>
-                </div>
-
-                <div className="hrms-hikvision-stats-grid">
-                  <div className="hrms-hikvision-stat-box">
-                    <div className="hrms-hikvision-stat-label">Device IP &amp; Port</div>
-                    <div className="hrms-hikvision-stat-val">192.168.1.201 : 8000</div>
-                  </div>
-                  <div className="hrms-hikvision-stat-box">
-                    <div className="hrms-hikvision-stat-label">Today's Hardware Punches</div>
-                    <div className="hrms-hikvision-stat-val">
-                      {attendance.filter(r => (r.punchSource || r.source || '').toLowerCase().includes('biometric') || r.hikvisionId).length} Scans
-                    </div>
-                  </div>
-                  <div className="hrms-hikvision-stat-box">
-                    <div className="hrms-hikvision-stat-label">Hardware Auto-Pilot</div>
-                    <div className="hrms-hikvision-stat-val" style={{ color: '#16a34a' }}>
-                      ⚡ Active &amp; Listening
-                    </div>
-                  </div>
-                  <div className="hrms-hikvision-stat-box">
-                    <div className="hrms-hikvision-stat-label">Pending Hardware Joiners</div>
-                    <div className="hrms-hikvision-stat-val" style={{ color: pendingHardwareJoiners.length > 0 ? '#d97706' : '#6b7280' }}>
-                      {pendingHardwareJoiners.length} Pending HR
-                    </div>
-                  </div>
-                </div>
-              </div>
 
               {/* 3. Biometric Hardware Fallback Control (with safety confirmation) */}
               <div className={`hrms-emergency-card ${settings.allowManualWebPunch ? 'warning-active' : ''}`}>
