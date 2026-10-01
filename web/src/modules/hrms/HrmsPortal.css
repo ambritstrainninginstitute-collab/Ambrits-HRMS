@@ -3620,7 +3620,10 @@ button.hrms-flow-step.active svg { color: #fff; }
     radial-gradient(360px 240px at 0% 0%, rgba(126, 217, 87, 0.10), transparent 65%),
     linear-gradient(180deg, #0a4ca3 0%, #083a7d 100%);
   box-shadow: 4px 0 24px -8px rgba(8, 40, 90, 0.35);
-  position: relative; z-index: 2;
+  /* No `position` here: on phones the sidebar is position:fixed inside the
+     max-width:900px block above, and an unscoped position would put it back in
+     flow and push the whole page off-screen. z-index works on a flex item. */
+  z-index: 2;
 }
 .hrms-nav-label {
   font-size: 11px; font-weight: 600; letter-spacing: 0.04em;
@@ -3885,3 +3888,15 @@ button.hrms-flow-step.active svg { color: #fff; }
 /* ═══ Design polish layer 9 ═══ */
 .hrms-container button[style*="background: rgb(14, 14, 16)"] { background: #083a7d !important; }
 .hrms-shift-card-head .hrms-badge { background: #f3f4f6; color: #4b5563; border-radius: 999px; }
+
+/* ═══ Phones: the polish layers above are desktop-first; restore the drawer and header behaviour ═══
+   Placed last so it wins over them. Original rules: the @media (max-width: 900px) block near the nav-toggle styles. */
+@media (max-width: 900px) {
+  .hrms-sidebar { position: fixed; z-index: 80; box-shadow: none; }
+  .hrms-sidebar.open { box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); }
+  .hrms-mobile-bar { background: linear-gradient(90deg, #0a4ca3, #083a7d); }
+  .hrms-header { position: relative; padding: 14px 16px; gap: 10px; min-height: 0; }
+  .hrms-header-actions { flex-wrap: wrap; flex-shrink: 1; min-width: 0; gap: 8px; }
+  .hrms-page-title { font-size: 15.5px; }
+}
+@media (max-width: 480px) { .hrms-page-title { font-size: 14.5px; } }
