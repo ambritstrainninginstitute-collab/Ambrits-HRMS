@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useTodayKey } from '../../hooks/useTodayKey';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   format,
@@ -174,6 +175,9 @@ const SECTION_TABS = [
  *   5. Settings: Shift rules, biometric devices & locked config
  *   6. Messages: Real-time RTDB broadcast announcements feed
  */
+const nowKey = () => (getTodayKey ? getTodayKey() : format(new Date(), 'yyyy-MM-dd'));
+const EMPTY_RECORDS = []; // stable identity, so a memo keyed on it does not recompute every render
+
 export default function AttendanceManagement({
   registerDate,
   employees = [],
@@ -362,7 +366,8 @@ export default function AttendanceManagement({
   }, [targetEmpId, allEmployees]);
 
   // ── Today's Live Biometric Records (Exact match to AdminDashboard.jsx) ──
-  const todayKey = useMemo(() => (getTodayKey ? getTodayKey() : format(new Date(), 'yyyy-MM-dd')), []);
+  // Rolls over at midnight; computed once at mount, a tab left open overnight kept showing yesterday as "today".
+  const todayKey = useTodayKey(nowKey);
   const [todayRecords, setTodayRecords] = useState(() => {
     try {
       const cached = AttendanceService.getCachedRecords ? AttendanceService.getCachedRecords(todayKey) : null;
@@ -372,7 +377,11 @@ export default function AttendanceManagement({
   });
 
   // Real-time subscription to today's date in Firestore
+  const subscribedKey = useRef(todayKey);
   useEffect(() => {
+    // New day: the subscription below ignores empty snapshots, so without this yesterday's rows would
+    // stay on screen as "today" until the first punch arrived.
+    if (subscribedKey.current !== todayKey) { subscribedKey.current = todayKey; setTodayRecords([]); }
     let unsub = () => {};
     try {
       unsub = AttendanceService.subscribeToDate(
@@ -396,6 +405,11 @@ export default function AttendanceManagement({
 
   // ── Real attendance records loading across [startDate, endDate] ──
   const [recordsMap, setRecordsMap] = useState({});
+  // The day the main "Today" view shows: the header date when one is set, else today. Until now this view was
+  // hard-wired to today, so changing the date did nothing here.
+  const viewKey = /^\d{4}-\d{2}-\d{2}$/.test(registerDate || '') ? registerDate : todayKey;
+  const isViewingToday = viewKey === todayKey;
+  const viewRecords = isViewingToday ? todayRecords : (recordsMap[viewKey] || EMPTY_RECORDS);
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
 
@@ -814,10 +828,11 @@ export default function AttendanceManagement({
   const isLeave = (r) => (r?.status || '').toLowerCase() === 'leave' || r?.workStatus === 'on_leave';
 
   // Today Records List mapped strictly to real faculty members
+  // The viewed day's per-employee list (today unless the header date says otherwise).
   const todayRecordsList = useMemo(() => {
     return allEmployees.map((emp) => {
       const tokens = getEmployeeIdentityTokens(emp);
-      const rec = todayRecords.find((r) => tokens.matchesRecord(r));
+      const rec = viewRecords.find((r) => tokens.matchesRecord(r));
       const rawStatus = (rec?.status || '').toLowerCase();
       const isOut = rec ? isCheckedOut(rec) : false;
       let workStatus = rec?.workStatus || (rec ? 'working' : 'absent');
@@ -825,7 +840,7 @@ export default function AttendanceManagement({
 
       const hasLeave = liveLeaves.some((l) => {
         const lId = l.employeeId || l.userId;
-        return (lId === emp.employeeId || lId === emp.id) && (l.status || '').toLowerCase() === 'approved' && l.fromDate <= todayKey && l.toDate >= todayKey;
+        return (lId === emp.employeeId || lId === emp.id) && (l.status || '').toLowerCase() === 'approved' && l.fromDate <= viewKey && l.toDate >= viewKey;
       });
       if (hasLeave) workStatus = 'on_leave';
 
@@ -833,7 +848,7 @@ export default function AttendanceManagement({
       const sharedState = computeAttendanceState(rec, hasLeave);
       const computedStatus = sharedState === 'on_leave' ? 'leave' : sharedState;
       const inTimeFormatted = (rec?.checkInTime || rec?.checkInTimeMs || rec?.inTimeStr)
-        ? formatTime(rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null))
+        ? formatTime(rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${viewKey}T${rec.inTimeStr}` : null))
         : '—';
 
       // Late is decided against the configured grace period, not the raw
@@ -853,8 +868,8 @@ export default function AttendanceManagement({
           ? rec.checkInTime.toDate()
           : rec.checkInTime
           ? new Date(rec.checkInTime)
-          : (rec.inTimeStr ? new Date(`${todayKey}T${rec.inTimeStr}`) : null);
-        isLateAfterGrace = isLateBeyondGrace(emp, rec, todayKey, new Date());
+          : (rec.inTimeStr ? new Date(`${viewKey}T${rec.inTimeStr}`) : null);
+        isLateAfterGrace = isLateBeyondGrace(emp, rec, viewKey, new Date());
         if (cit && !isNaN(cit.getTime())) {
           const punchMins = cit.getHours() * 60 + cit.getMinutes();
           // Minutes past the END of the grace window; 0 while within grace.
@@ -897,8 +912,8 @@ export default function AttendanceManagement({
         isOffDay: false,
         isWFH: Boolean(rec?.isWFH),
         inTime: inTimeFormatted,
-        checkInTime: rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${todayKey}T${rec.inTimeStr}` : null),
-        checkOutTime: rec?.checkOutTime || rec?.checkOutTimeMs || (rec?.outTimeStr ? `${todayKey}T${rec.outTimeStr}` : null),
+        checkInTime: rec?.checkInTime || rec?.checkInTimeMs || (rec?.inTimeStr ? `${viewKey}T${rec.inTimeStr}` : null),
+        checkOutTime: rec?.checkOutTime || rec?.checkOutTimeMs || (rec?.outTimeStr ? `${viewKey}T${rec.outTimeStr}` : null),
         // Never invent a duration. Prefer what the device/webhook stored, else
         // derive it from the real punches; a record with no usable times shows
         // '—' rather than a plausible-looking number.
@@ -913,7 +928,7 @@ export default function AttendanceManagement({
         rec,
       };
     });
-  }, [allEmployees, todayRecords, liveLeaves, todayKey]);
+  }, [allEmployees, viewRecords, liveLeaves, viewKey]);
 
   // Exact Disjoint Metrics (Every faculty member belongs to exactly 1 partition)
   const totalScheduled = allEmployees.length || 5;
@@ -945,7 +960,9 @@ export default function AttendanceManagement({
       const dk = format(d, 'yyyy-MM-dd');
       const isToday = dk === todayKey;
       const recs = isToday
-        ? todayRecordsList.filter((r) => r.rec && (r.status === 'present' || r.status === 'late' || r.status === 'left'))
+        ? (isViewingToday
+            ? todayRecordsList.filter((r) => r.rec && (r.status === 'present' || r.status === 'late' || r.status === 'left'))
+            : todayRecords.filter((r) => r.checkInTimeMs || r.checkInTime))
         : (recordsMap[dk] || []);
       const count = isToday
         ? recs.length
@@ -959,7 +976,7 @@ export default function AttendanceManagement({
         value: count,
       };
     });
-  }, [todayRecordsList, recordsMap, todayKey]);
+  }, [todayRecordsList, todayRecords, isViewingToday, recordsMap, todayKey]);
 
   const weeklyPulseMax = Math.max(1, ...weeklyTrend.map((d) => d.value));
 
@@ -992,7 +1009,7 @@ export default function AttendanceManagement({
         checkInTime: r.checkInTime,
         checkOutTime: null,
         status: r.status === 'late' ? 'Late' : (r.workStatus || 'working'),
-        date: todayKey,
+        date: viewKey,
       }));
     } else if (type === 'late') {
       title = '🟠 Late Check-Ins Today';
@@ -1004,7 +1021,7 @@ export default function AttendanceManagement({
         status: 'late',
         lateMins: r.lateMins,
         lateFormatted: r.lateFormatted,
-        date: todayKey,
+        date: viewKey,
       }));
     } else if (type === 'left') {
       title = '🔴 Checked Out Today';
@@ -1014,7 +1031,7 @@ export default function AttendanceManagement({
         checkInTime: r.checkInTime,
         checkOutTime: r.checkOutTime,
         status: 'checked_out',
-        date: todayKey,
+        date: viewKey,
       }));
     } else if (type === 'leave') {
       title = '⚪ On Leave Today';
@@ -1024,7 +1041,7 @@ export default function AttendanceManagement({
         checkInTime: null,
         checkOutTime: null,
         status: 'on_leave',
-        date: todayKey,
+        date: viewKey,
       }));
     } else if (type === 'pending' || type === 'absent') {
       title = '❌ Today Absences (Scheduled but Not Checked In)';
@@ -1034,7 +1051,7 @@ export default function AttendanceManagement({
         checkInTime: null,
         checkOutTime: null,
         status: 'absent',
-        date: todayKey,
+        date: viewKey,
       }));
     } else if (type === 'off') {
       title = '🟣 Weekend / Scheduled Off Staff';
@@ -1259,7 +1276,7 @@ export default function AttendanceManagement({
                   <HrmsIcon name="fileText" size={13} /> Table Register
                 </button>
               </div>
-              <div className="header-date-badge">{format(new Date(), 'EEEE · dd-MM-yyyy')}</div>
+              <div className="header-date-badge">{format(parseISO(viewKey), 'EEEE · dd-MM-yyyy')}{!isViewingToday && loading ? ' · loading…' : ''}</div>
             </div>
           </div>
 
@@ -2932,7 +2949,7 @@ export default function AttendanceManagement({
             <div className="web-breakdown-header">
               <div>
                 <h3 className="web-breakdown-title">{breakdownModal.title}</h3>
-                <div className="web-breakdown-date">📅 {format(new Date(), 'EEEE, dd-MM-yyyy')}</div>
+                <div className="web-breakdown-date">📅 {format(parseISO(viewKey), 'EEEE, dd-MM-yyyy')}</div>
               </div>
               <button type="button" className="web-breakdown-close" onClick={() => setBreakdownModal(null)}>✕</button>
             </div>
@@ -2958,7 +2975,7 @@ export default function AttendanceManagement({
                       {it.checkOutTime && <span>OUT: <strong>{formatTime(it.checkOutTime)}</strong></span>}
                     </div>
                     <div className="web-b-date-row">
-                      📅 Date: {format(new Date(), 'EEEE, dd-MM-yyyy')}
+                      📅 Date: {format(parseISO(viewKey), 'EEEE, dd-MM-yyyy')}
                     </div>
                   </div>
                 ))

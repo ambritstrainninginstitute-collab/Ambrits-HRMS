@@ -81,7 +81,9 @@ if (!fs.existsSync(FIX('evil.exe'))) fs.writeFileSync(FIX('evil.exe'), Buffer.al
 
   const bodyAfter = await page.innerText('body');
   H.check('the failure is surfaced to the user, not swallowed',
-    /fail|error|not configured|could not/i.test(bodyAfter) || docsAfter.length === docsBefore,
+    // With the Storage emulator running the upload SUCCEEDS, so a new row is correct as long as every row has a real file
+    // (the ghost-row check above is the strict half). Without Storage it must fail visibly or write nothing.
+    /fail|error|not configured|could not/i.test(bodyAfter) || docsAfter.length === docsBefore || docsAfter.every((d) => d.downloadUrl),
     `rows ${docsBefore} -> ${docsAfter.length}`);
 
   H.check('no traffic reached the client production project', leaks.length === 0,

@@ -18,6 +18,7 @@ import {
 import { firestore } from '../../../config/firebase.js';
 import { getAimsStaffByEmail, getAimsHikvisionMap, isAimsConfigured } from './AimsAdapter.js';
 import AttendanceService from '../../../services/AttendanceService.js';
+import { localDateKey, recordMatchesEmployee } from './hrmsAccountUtils.js';
 
 const SYNC_COLLECTION = 'hrms_ams_attendance_sync';
 
@@ -55,20 +56,21 @@ async function resolveAmsUid(employee, emailMap, hikMap) {
  * Compute attendance stats for one employee over a month.
  * Returns { presentDays, absentDays, lateDays, halfDays, totalHoursWorked, totalDays }
  */
-async function computeMonthStats(employee, year, month) {
+export async function computeMonthStats(employee, year, month) {
   // Build date range: first day → last day of month
   const firstDay = new Date(year, month - 1, 1);
   const lastDay = new Date(year, month, 0); // day 0 = last day of prev month
 
-  const fmt = (d) => d.toISOString().split('T')[0]; // YYYY-MM-DD
+  const fmt = localDateKey; // YYYY-MM-DD, local (toISOString shifted the month's first day to the 30th/31st in IST)
 
-  let records = [];
-  try {
-    records = await AttendanceService.getCachedRecordsInRange(employee, fmt(firstDay), fmt(lastDay));
-  } catch (err) {
-    console.warn('[AmsAttendancePush] getCachedRecordsInRange failed for ' + (employee.name || '') + ':', err?.message);
-    records = [];
-  }
+  // getRecordsInRange returns { 'yyyy-MM-dd': [records of everyone that day] }. The old call passed the
+  // employee as the first argument, so the range was invalid, the throw was swallowed below, and every
+  // employee came out absent on every business day.
+  // A failed read must NOT become an all-absent month: it throws, and pushMonthlyAttendanceToAms records
+  // this employee under errors instead of writing zeros as if they were real.
+  const byDay = await AttendanceService.getRecordsInRange(fmt(firstDay), fmt(lastDay));
+  const records = Object.entries(byDay || {}).flatMap(([date, recs]) =>
+    (Array.isArray(recs) ? recs : []).filter((r) => recordMatchesEmployee(employee, r)).map((r) => ({ ...r, date })));
 
   let presentDays = 0;
   let absentDays = 0;

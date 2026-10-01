@@ -12,7 +12,7 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
-import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, HR_INBOX } from './hrmsAccountUtils';
+import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 
 export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
@@ -762,12 +762,26 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
 // Exported so the UI can compute past cycles for incentive history the same
 // way payroll computes the current one — two copies of this math would drift.
 export function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
-  const day = Number(salaryDay) || 10;
-  const ref = rDate instanceof Date ? rDate : new Date();
-  const start = new Date(ref.getFullYear(), ref.getMonth() - 1, day);
-  const end = new Date(ref.getFullYear(), ref.getMonth(), day - 1);
+  let day = Math.trunc(Number(salaryDay));
+  if (!(day >= 1 && day <= 31)) day = 10; // 0, negatives, NaN, 45... would shift the window by weeks
+  const ref = rDate instanceof Date && !isNaN(rDate) ? rDate : new Date();
+  const y = ref.getFullYear();
+  const m = ref.getMonth();
+  // Salary day 29/30/31 in a shorter month must clamp to that month's last day. new Date(y, m, 31)
+  // rolls into the next month instead (30 Apr became 1 May; 30 Feb became 2 Mar).
+  const anchor = (yy, mm) => new Date(yy, mm, Math.min(day, new Date(yy, mm + 1, 0).getDate()));
+  const start = anchor(y, m - 1);
+  const end = anchor(y, m);
+  end.setDate(end.getDate() - 1);
   end.setHours(23, 59, 59, 999);
   return { start, end };
+}
+
+// Payroll cycle keys as LOCAL dates (see localDateKey): the UTC version made every cycle start one day early,
+// so payroll counted attendance and incentives for an extra day.
+export function cycleDateKeys(salaryDay = 10, rDate = new Date()) {
+  const { start, end } = calcPayrollCycleWindow(salaryDay, rDate);
+  return { start, end, startKey: localDateKey(start), endKey: localDateKey(end) };
 }
 
 // { employeeIds } scopes the read to one employee's own docs (ESS). Without
@@ -807,9 +821,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           : (Number(data.revisedBaseSalary) || base);
 
         const empSalaryDay = Number(data.salaryDay || data.cycleCutoffDay || 10);
-        const { start: cStart, end: cEnd } = calcPayrollCycleWindow(empSalaryDay);
-        const empCycleStart = data.cycleStartDate || cStart.toISOString().split('T')[0];
-        const empCycleEnd = data.cycleEndDate || cEnd.toISOString().split('T')[0];
+        const { startKey: cStartKey, endKey: cEndKey } = cycleDateKeys(empSalaryDay);
+        const empCycleStart = data.cycleStartDate || cStartKey;
+        const empCycleEnd = data.cycleEndDate || cEndKey;
         const incentiveData = matchAimsIncentives(
           { id: data.empDocId || d.id, employeeId: data.employeeId, rawEmployeeId: data.rawEmployeeId || data.employeeId, email: data.email, name: data.name, aimsUid: data.aimsUid },
           aimsIncentives,
@@ -923,9 +937,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         10
       );
 
-      const { start: cStart, end: cEnd } = calcPayrollCycleWindow(empSalaryDay, refDate);
-      const empCycleStart = cStart.toISOString().split('T')[0];
-      const empCycleEnd = cEnd.toISOString().split('T')[0];
+      const { start: cStart, end: cEnd, startKey: empCycleStart, endKey: empCycleEnd } = cycleDateKeys(empSalaryDay, refDate);
 
       // Dynamic attendance aggregation strictly within this employee's custom 30-day window
       let empPresent = 0;
@@ -936,35 +948,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
 
       Object.entries(attendanceMap || {}).forEach(([dk, dayRecords]) => {
         if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
-          const rec = dayRecords.find(r => {
-            const rEid = (r.employeeId || '').toUpperCase().trim();
-            const rUid = (r.userId || r.id || '').trim();
-            const rEmail = (r.userEmail || '').toLowerCase().trim();
-            const rName = (r.employeeName || '').toLowerCase().trim();
-
-            const eEid = (emp.employeeId || '').toUpperCase().trim();
-            const eRawEid = (emp.rawEmployeeId || '').toUpperCase().trim();
-            const eId = (emp.id || '').trim();
-            const eEmail = (emp.email || '').toLowerCase().trim();
-            const eName = (emp.name || '').toLowerCase().trim();
-
-            // Exact identity keys — the only matches that are safe as headcount grows.
-            if (rEid && (rEid === eEid || rEid === eRawEid || rEid === eId)) return true;
-            if (rUid && (rUid === eId || rUid === eEid || rUid === eRawEid)) return true;
-            if (r.hikvisionId && emp.hikvisionId && String(r.hikvisionId) === String(emp.hikvisionId)) return true;
-            if (rEmail && eEmail && rEmail === eEmail) return true;
-            if (rName && eName && rName === eName) return true;
-
-            // Canonical-id resolution covers records that pre-date stored
-            // identity fields. Substring name matching is deliberately absent:
-            // it silently misattributes attendance once two staff share a
-            // name fragment.
-            const rCanonical = resolveCanonicalEmployeeId(r);
-            const eCanonical = resolveCanonicalEmployeeId(emp);
-            if (rCanonical && eCanonical && rCanonical === eCanonical) return true;
-
-            return false;
-          });
+          const rec = dayRecords.find(r => recordMatchesEmployee(emp, r));
           if (rec) {
             matchCount++;
             const st = (rec.status || '').toLowerCase();

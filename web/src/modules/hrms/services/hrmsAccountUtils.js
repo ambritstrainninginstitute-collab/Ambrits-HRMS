@@ -337,6 +337,39 @@ const KNOWN_FACULTY_ALIASES = [
  * that is not provably the caller's own.
  */
 /** Recipient id for notifications addressed to the HR team, not one person. */
+// Local yyyy-MM-dd. toISOString() is UTC: local midnight in IST (UTC+5:30) is still the PREVIOUS day there.
+export const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Does this attendance record belong to this employee? Exact identity keys only: the only matches that
+ * stay safe as headcount grows. Substring name matching is deliberately absent, it silently misattributes
+ * attendance once two staff share a name fragment. One rule, used by payroll and the AMS push so the
+ * two cannot disagree about whose punch it is.
+ */
+export function recordMatchesEmployee(emp, r) {
+  const rEid = (r.employeeId || '').toUpperCase().trim();
+  const rUid = (r.userId || r.id || '').trim();
+  const rEmail = (r.userEmail || '').toLowerCase().trim();
+  const rName = (r.employeeName || '').toLowerCase().trim();
+
+  const eEid = (emp.employeeId || '').toUpperCase().trim();
+  const eRawEid = (emp.rawEmployeeId || '').toUpperCase().trim();
+  const eId = (emp.id || '').trim();
+  const eEmail = (emp.email || '').toLowerCase().trim();
+  const eName = (emp.name || '').toLowerCase().trim();
+
+  if (rEid && (rEid === eEid || rEid === eRawEid || rEid === eId)) return true;
+  if (rUid && (rUid === eId || rUid === eEid || rUid === eRawEid)) return true;
+  if (r.hikvisionId && emp.hikvisionId && String(r.hikvisionId) === String(emp.hikvisionId)) return true;
+  if (rEmail && eEmail && rEmail === eEmail) return true;
+  if (rName && eName && rName === eName) return true;
+
+  // Canonical-id resolution covers records that pre-date stored identity fields.
+  const rCanonical = resolveCanonicalEmployeeId(r);
+  const eCanonical = resolveCanonicalEmployeeId(emp);
+  return Boolean(rCanonical && eCanonical && rCanonical === eCanonical);
+}
+
 export const HR_INBOX = 'HR';
 
 export const ownIds = (emp) =>

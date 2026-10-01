@@ -13,7 +13,8 @@ async function run() {
     await H.go(page, '/hrms/performance', 8000);
 
     // 1. Open goal modal — real button text is "Establish New Goal"
-    const addGoalBtn = page.locator('button:has-text("Establish New Goal")').first();
+    // The client renamed it to "Add Role / Responsibility" (de4503d); the old label is kept so the suite works on either build.
+    const addGoalBtn = page.locator('button:has-text("Add Role / Responsibility"), button:has-text("Establish New Goal")').first();
     H.check('Establish New Goal button exists', await addGoalBtn.count() > 0);
     if (await addGoalBtn.count() === 0) {
       H.check('suite aborted: goal button missing', false, 'UI changed');

@@ -29,13 +29,16 @@ async function run() {
     await page.waitForTimeout(800);
     const m = page.locator('.hrms-modal-overlay');
     await type(m.locator('label:has-text("Role / form title") input'), TITLE);
-    await m.locator('button:has-text("+ Question")').first().click();
+    await m.locator('button:has-text("Add question")').first().click(); // was "+ Question" before the Google-Forms-style builder (9df6ce5)
     await type(m.locator('input[aria-label="Question text"]').last(), 'Preferred shift');
     await m.locator('select[aria-label="Question type"]').last().selectOption('choice');
-    const opts = m.locator('textarea[aria-label="Options"]').last();
-    await type(opts, 'Morning');
-    await opts.press('Enter');
-    await type(opts, 'Evening');
+    // The builder now edits options one per input ("Add option"), not in a single textarea.
+    // A new choice question starts with one pre-filled "Option 1": overwrite it, then add the second.
+    const first = m.locator('input.gform-option-input').last();
+    await first.fill('');
+    await type(first, 'Morning');
+    await m.locator('button:has-text("Add option")').last().click();
+    await type(m.locator('input.gform-option-input').last(), 'Evening');
     await m.locator('button:has-text("Create as draft")').click();
     await page.waitForTimeout(3500);
 

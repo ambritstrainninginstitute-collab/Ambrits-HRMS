@@ -37,7 +37,9 @@ const money = (s) => Number(String(s || '').replace(/[^\d.-]/g, '')) || 0;
 
   const { browser, page, leaks } = await H.openApp({ as: 'employee' });
   const denied = [];
-  page.on('console', m => { if (/permission|insufficient/i.test(m.text())) denied.push(m.text().slice(0, 140)); });
+  // One refusal is expected and handled: getEmployees() first tries to list every user, is refused for a
+  // non-admin, logs it loudly on purpose, and falls back to the person's own profile. Any OTHER refused read still fails.
+  page.on('console', m => { if (/permission|insufficient/i.test(m.text()) && !/users list denied — staff list will be empty/.test(m.text())) denied.push(m.text().slice(0, 140)); });
 
   // ── 1. ESS renders her profile, with no refused reads ──────────────────
   await H.go(page, '/hrms/portal/ess', 9000);

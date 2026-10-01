@@ -77,7 +77,8 @@ const openBell = async (page) => {
   await submit.click();
   await emp.page.waitForTimeout(7000);
 
-  const filed = (await getDocs(query(collection(admin, 'leaveRequests'), where('employeeId', '==', 'AMB-001')))).docs;
+  // The seed already contains one pending leave for AMB-001 (LV-DEMO-01, for the Requests screen); count only the new one.
+  const filed = (await getDocs(query(collection(admin, 'leaveRequests'), where('employeeId', '==', 'AMB-001')))).docs.filter((d) => d.id !== 'LV-DEMO-01');
   H.check('the leave request reached Firestore', filed.length === 1, `${filed.length} rows`);
   const leaveId = filed[0]?.id;
 

@@ -33,7 +33,7 @@ import HrmsSettings from './components/settings/HrmsSettings';
 import AssetManagement from './components/assets/AssetManagement';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
-import { calcPayrollCycleWindow } from './services/HrmsFirestoreAdapter';
+import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
@@ -46,6 +46,7 @@ import NotificationBell from './components/common/NotificationBell';
 
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
 import { useEmployees } from './context/EmployeeContext';
+import { useTodayKey } from './hooks/useTodayKey';
 import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
 import { syncHardwareAttendanceLoop } from './services/HikvisionAutoProvisioningService';
@@ -203,7 +204,7 @@ export default function HrmsPortal() {
   const initialUrlDate = new URLSearchParams(location.search).get('date');
   const [registerDate, setRegisterDate] = useState(() => {
     if (initialUrlDate && /^\d{4}-\d{2}-\d{2}$/.test(initialUrlDate)) return initialUrlDate;
-    return new Date().toISOString().split('T')[0];
+    return getTodayKey();
   });
 
   useEffect(() => {
@@ -276,10 +277,14 @@ export default function HrmsPortal() {
     return () => { if (typeof unsub === 'function') unsub(); };
   }, []);
 
+  // Today's key, rolling over at midnight. The subscription below used to be bound to the day the portal was opened.
+  const todayKeyLive = useTodayKey(getTodayKey);
+
   // Live real-time subscription to today's biometric / web punches
   useEffect(() => {
     let active = true;
-    const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
+    const todayKey = todayKeyLive;
+    setAttendance((prev) => (prev.length && prev.some((r) => r.date && r.date !== todayKey) ? [] : prev)); // new day: drop yesterday's rows
     const unsub = AttendanceService.subscribeToDate ? AttendanceService.subscribeToDate(
       todayKey,
       (liveRecords) => {
@@ -294,7 +299,7 @@ export default function HrmsPortal() {
       active = false;
       if (typeof unsub === 'function') unsub();
     };
-  }, []);
+  }, [todayKeyLive]);
 
   useEffect(() => {
     let active = true;
@@ -1159,12 +1164,7 @@ export default function HrmsPortal() {
           row.id === empId ||
           row.id === `pay-${empId}`
         ) {
-          const now = new Date();
-          const start = new Date(now.getFullYear(), now.getMonth() - 1, numDay);
-          const end = new Date(now.getFullYear(), now.getMonth(), numDay - 1);
-          end.setHours(23, 59, 59, 999);
-          const startKey = start.toISOString().split('T')[0];
-          const endKey = end.toISOString().split('T')[0];
+          const { start, end, startKey, endKey } = cycleDateKeys(numDay, new Date());
           const fmtShort = (d) =>
             d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
 
@@ -1628,7 +1628,7 @@ export default function HrmsPortal() {
                 <div className="hrms-live-pulse-head">
                   <div className="hrms-live-pulse-title">
                     <HrmsIcon name="clock" size={18} style={{ color: '#0a4ca3' }} />
-                    Today's Real-Time Attendance Pulse ({registerDate})
+                    Today's Real-Time Attendance Pulse ({todayKeyLive})
                   </div>
                   <Link to="/hrms/attendance" style={{ fontSize: '12.5px', fontWeight: 700, color: '#0a4ca3', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     View Live Punch Register →
@@ -3032,11 +3032,10 @@ export default function HrmsPortal() {
         const fmtCycleDate = (d) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
         const historySalaryDay = selectedIncentiveStaff.salaryDay || 10;
         const historyCycles = Array.from({ length: 12 }, (_, i) => {
-          const refDate = new Date();
-          refDate.setMonth(refDate.getMonth() - i);
-          const { start, end } = calcPayrollCycleWindow(historySalaryDay, refDate);
-          const startKey = start.toISOString().split('T')[0];
-          const endKey = end.toISOString().split('T')[0];
+          const now = new Date();
+          // day 15 of month -i: setMonth() on the 31st overflowed, skipping and repeating months
+          const refDate = new Date(now.getFullYear(), now.getMonth() - i, 15);
+          const { start, end, startKey, endKey } = cycleDateKeys(historySalaryDay, refDate);
           const items = allList.filter((it) => it.date && it.date >= startKey && it.date <= endKey);
           return {
             key: startKey,

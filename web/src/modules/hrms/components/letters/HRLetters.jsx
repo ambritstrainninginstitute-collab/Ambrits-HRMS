@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { collection, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc, query, orderBy } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import { jsPDF } from 'jspdf';
@@ -210,12 +210,17 @@ export default function HRLetters({ employees = [] }) {
     }
   };
 
+  // A double-click on "Save & Generate" used to create two letters: the second click ran before the first
+  // addDoc resolved. A ref (not state) so the guard holds within the same tick.
+  const generatingLetter = useRef(false);
   const handleGenerateLetter = async () => {
     if (!selectedEmployeeId || !selectedTemplate) {
       toast.error('Please select an employee');
       return;
     }
-    
+    if (generatingLetter.current) return;
+    generatingLetter.current = true;
+
     const emp = employees.find(e => e.id === selectedEmployeeId);
     
     try {
@@ -236,6 +241,8 @@ export default function HRLetters({ employees = [] }) {
     } catch (error) {
       console.warn("Error generating letter:", error);
       toast.error('Failed to generate letter');
+    } finally {
+      generatingLetter.current = false;
     }
   };
 
