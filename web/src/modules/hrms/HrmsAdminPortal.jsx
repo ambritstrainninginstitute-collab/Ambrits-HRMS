@@ -1537,9 +1537,6 @@ export default function HrmsPortal() {
                 </button>
               </>
             )}
-            <Link to="/hrms/portal" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#0a4ca3', color: '#fff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
-              <HrmsIcon name="user" size={14} /> Open Employee Portal (ESS)
-            </Link>
             <button
               type="button"
               className="hrms-back-btn"

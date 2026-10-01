@@ -242,12 +242,6 @@ export default function HrmsEmployeePortal() {
                 </select>
               </div>
             )}
-            {/* Switch to Admin link (ONLY available for admin accounts) */}
-            {isAdmin && (
-              <Link to="/hrms/admin" className="hrms-portal-switch-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#1f2937', color: '#f9fafb', border: '1px solid #374151', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, textDecoration: 'none' }}>
-                <HrmsIcon name="shieldCheck" size={14} /> Switch to Admin Portal
-              </Link>
-            )}
             <Link to={isAdmin ? '/admin' : '/dashboard'} className="hrms-back-btn">← Back to App</Link>
           </div>
         </header>
