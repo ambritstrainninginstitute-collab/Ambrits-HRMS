@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Briefcase, Eye, Plus } from 'lucide-react';
+import { Briefcase, Download, Eye, Package, Plus, X } from 'lucide-react';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -59,8 +59,8 @@ export function InstituteAssetsTemplate() {
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-5">
-        <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Total Assets</p><p className="text-xl font-bold text-blue-700">{totalAssets}</p></div>
-        <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Total Value</p><p className="text-xl font-bold text-blue-700">{inr(totalValue)}</p></div>
+        <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Total Assets</p><p className="text-primary text-xl font-bold">{totalAssets}</p></div>
+        <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Total Value</p><p className="text-primary text-xl font-bold">{inr(totalValue)}</p></div>
         <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Under Maintenance</p><p className="text-xl font-bold text-amber-600">{underMaintenance}</p></div>
         <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Unassigned</p><p className="text-xl font-bold text-red-600">{unassigned}</p></div>
         <div className="bg-card border-line rounded-xl border p-4 shadow-sm"><p className="text-muted text-xs">Recently Added</p><p className="text-xl font-bold text-emerald-600">{recentlyAdded}</p></div>
@@ -80,7 +80,7 @@ export function InstituteAssetsTemplate() {
           </select>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">⬇ Export</Button>
+          <Button variant="outline" size="sm"><Download className="size-3.5" /> Export</Button>
           <Button variant="default" size="sm" className="font-bold" onClick={() => setShowRegister(true)}><Plus /> Register Asset</Button>
         </div>
       </div>
@@ -106,7 +106,7 @@ export function InstituteAssetsTemplate() {
                   <td className="text-muted px-4 py-3">{a.location}</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
-                      <button type="button" title="View Details" onClick={() => setSelected(a)} className="text-blue-700"><Eye className="size-4" /></button>
+                      <button type="button" title="View Details" onClick={() => setSelected(a)} className="text-primary"><Eye className="size-4" /></button>
                       <button type="button" title="Transfer Custodian" onClick={() => setTransferTarget(a)} className="text-amber-600"><Briefcase className="size-4" /></button>
                     </div>
                   </td>
@@ -121,12 +121,16 @@ export function InstituteAssetsTemplate() {
       {/* Register New Asset — overlay modal (real: centered white modal + X) */}
       {showRegister && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowRegister(false)}>
-      <div className="max-h-[90vh] w-125 max-w-full overflow-y-auto rounded-lg bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-ink text-lg font-bold">Register New Asset</h3>
-          <button type="button" aria-label="Close" onClick={() => setShowRegister(false)} className="text-muted hover:text-ink text-xl leading-none">✕</button>
+      <div className="flex max-h-[90vh] w-125 max-w-full flex-col overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Package className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Register New Asset</h3>
+            <p className="text-xs text-white/75">Add hardware, furniture or lab equipment to the institute register.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowRegister(false)}><X className="size-4.5" /></button>
         </div>
-        <div className="mt-4 flex flex-col gap-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
           <label className="block"><span className="text-ink mb-1 block text-[13px]">Item Name *</span><input className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block"><span className="text-ink mb-1 block text-[13px]">Category *</span><select className="border-line w-full rounded-lg border px-3 py-2 text-xs">{CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -139,10 +143,10 @@ export function InstituteAssetsTemplate() {
             <label className="block"><span className="text-ink mb-1 block text-[13px]">Warranty Expiry</span><input type="date" className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
           </div>
           <label className="block"><span className="text-ink mb-1 block text-[13px]">Notes</span><textarea rows={2} className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => setShowRegister(false)}>Cancel</Button>
-          <Button variant="default" size="sm" className="font-bold">Register Asset</Button>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShowRegister(false)}>Cancel</Button>
+            <Button variant="default" size="sm" className="font-bold">Register Asset</Button>
+          </div>
         </div>
       </div>
       </div>
@@ -151,12 +155,17 @@ export function InstituteAssetsTemplate() {
       {/* Asset Details — overlay modal (real: centered white modal + X) */}
       {selected && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setSelected(null)}>
-      <div className="max-h-[90vh] w-125 max-w-full overflow-y-auto rounded-lg bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-ink text-lg font-bold">Asset Details: {selected.assetId}</h3>
-          <button type="button" aria-label="Close" onClick={() => setSelected(null)} className="text-muted hover:text-ink text-xl leading-none">✕</button>
+      <div className="flex max-h-[90vh] w-125 max-w-full flex-col overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Package className="size-4.5" /></span>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-base font-bold">Asset Details: {selected.assetId}</h3>
+            <p className="truncate text-xs text-white/75">{selected.name}</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setSelected(null)}><X className="size-4.5" /></button>
         </div>
-          <div className="bg-surface mt-4 grid grid-cols-2 gap-3 rounded-lg p-4 text-xs">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <div className="bg-surface grid grid-cols-2 gap-3 rounded-lg p-4 text-xs">
             <div><p className="text-muted text-[11px]">Item Name</p><p className="text-ink font-medium">{selected.name}</p></div>
             <div><p className="text-muted text-[11px]">Category</p><p className="text-ink font-medium">{selected.category}</p></div>
             <div><p className="text-muted text-[11px]">Serial Number</p><p className="text-ink font-medium">{selected.serialNumber || '-'}</p></div>
@@ -177,6 +186,7 @@ export function InstituteAssetsTemplate() {
               <div className="text-xs"><span className="text-muted block text-[11px]">{new Date(selected.purchaseDate).toLocaleString('en-IN')}</span><strong className="text-ink">Registered:</strong> <span className="text-muted">Asset added to the institute register.</span></div>
             </div>
           </div>
+          </div>
       </div>
       </div>
       )}
@@ -184,17 +194,23 @@ export function InstituteAssetsTemplate() {
       {/* Transfer Asset — overlay modal (real: centered white modal + X) */}
       {transferTarget && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setTransferTarget(null)}>
-      <div className="w-100 max-w-full rounded-lg bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-ink text-lg font-bold">Transfer Asset</h3>
-          <button type="button" aria-label="Close" onClick={() => setTransferTarget(null)} className="text-muted hover:text-ink text-xl leading-none">✕</button>
+      <div className="flex w-100 max-w-full flex-col overflow-hidden rounded-xl bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Briefcase className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Transfer Asset</h3>
+            <p className="text-xs text-white/75">Reassign custodianship of an institute asset.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setTransferTarget(null)}><X className="size-4.5" /></button>
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
         <div className="bg-surface rounded-lg p-3 text-[13px]"><strong className="text-ink">Asset:</strong> {transferTarget.name} ({transferTarget.assetId})<br /><strong className="text-ink">Current Custodian:</strong> {transferTarget.assignedName || 'Unassigned'}</div>
         <label className="mt-3 block"><span className="text-ink mb-1 block text-[13px]">New Custodian *</span><select className="border-line w-full rounded border px-3 py-2 text-xs"><option value="">Select Employee...</option>{Object.entries(STAFF).filter(([id]) => id !== transferTarget.assignedToId).map(([id, n]) => <option key={id}>{n}</option>)}</select></label>
         <label className="mt-3 block"><span className="text-ink mb-1 block text-[13px]">Transfer Note / Reason</span><textarea rows={2} className="border-line w-full rounded border px-3 py-2 text-xs" /></label>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={() => setTransferTarget(null)}>Cancel</Button>
           <Button variant="default" size="sm" className="font-bold">Transfer Asset</Button>
+        </div>
         </div>
       </div>
       </div>

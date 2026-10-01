@@ -465,7 +465,7 @@ function MyExpensesTab({ emp }) {
                 {label}
               </button>
             ))}
-            <Button size="sm" className="bg-[#16a34a] font-bold text-white hover:bg-[#15803d]" onClick={() => setSubmitOpen(true)}>
+            <Button size="sm" className="font-bold" onClick={() => setSubmitOpen(true)}>
               <Plus className="size-3.5" /> Submit Expense Claim
             </Button>
           </div>
@@ -517,12 +517,16 @@ function SubmitClaimModal({ emp, open, onClose }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={onClose}>
-      <div className="bg-card max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-line p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-ink text-base font-bold">Submit New Expense Claim</h3>
-          <button type="button" onClick={onClose} className="text-muted hover:text-ink cursor-pointer" aria-label="Close"><X className="size-4" /></button>
+      <div className="bg-card flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Banknote className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Submit New Expense Claim</h3>
+            <p className="text-xs text-white/75">Attach receipts and submit for two-tier approval.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
         </div>
-        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); onClose(); }}>
+        <form className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6" onSubmit={(e) => { e.preventDefault(); onClose(); }}>
           <div className="grid gap-1.5">
             <Label className="text-xs font-semibold text-slate-700">Employee Claimant</Label>
             <div className="bg-surface text-ink rounded-md border border-line px-2.5 py-2 text-xs font-semibold">
@@ -881,7 +885,7 @@ function TeamTab({ emp }) {
         icon={Users}
         title="My Team"
         action={(
-          <Button size="sm" className="bg-[#16a34a] font-bold text-white hover:bg-[#15803d]" onClick={() => setAssignModal({ employeeId: '' })}>
+          <Button size="sm" className="font-bold" onClick={() => setAssignModal({ employeeId: '' })}>
             <Network className="size-3.5" /> Assign Lead / Department
           </Button>
         )}
@@ -907,7 +911,7 @@ function TeamTab({ emp }) {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 border-slate-200 px-2 text-[11.5px] font-semibold text-slate-600 hover:bg-surface"
+                        className="h-7 px-2.5 text-[11.5px] font-semibold text-ink hover:bg-surface"
                         title="Reassign team lead, reporting line, or department"
                         onClick={() => setAssignModal({ employeeId: m.employeeId })}
                       >
@@ -925,15 +929,16 @@ function TeamTab({ emp }) {
       {/* Assign Team Lead, Department & Reporting Line modal (real TeamManagement form) */}
       {assignModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setAssignModal(null)}>
-          <div className="bg-card w-full max-w-lg rounded-xl border border-line p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-ink flex items-center gap-2 text-base font-bold"><Network className="size-4" /> Assign Department & Reporting Line</h3>
-                <p className="text-muted mt-0.5 text-xs">Update organizational reporting structure and pod assignment.</p>
+          <div className="bg-card flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Network className="size-4.5" /></span>
+              <div className="flex-1">
+                <h3 className="text-base font-bold">Assign Department &amp; Reporting Line</h3>
+                <p className="text-xs text-white/75">Update organizational reporting structure and pod assignment.</p>
               </div>
-              <button type="button" onClick={() => setAssignModal(null)} className="text-muted hover:text-ink cursor-pointer" aria-label="Close"><X className="size-4" /></button>
+              <button type="button" onClick={() => setAssignModal(null)} aria-label="Close" className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
             </div>
-            <form className="flex flex-col gap-3.5" onSubmit={(e) => { e.preventDefault(); setAssignModal(null); }}>
+            <form className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-6" onSubmit={(e) => { e.preventDefault(); setAssignModal(null); }}>
               <div className="grid gap-1.5">
                 <Label className="text-xs font-semibold text-slate-700">Team Member</Label>
                 <Select defaultValue={assignModal.employeeId || ''} required>
@@ -968,7 +973,7 @@ function TeamTab({ emp }) {
               </div>
               <div className="mt-1.5 flex justify-end gap-2.5">
                 <Button type="button" variant="outline" onClick={() => setAssignModal(null)}>Cancel</Button>
-                <Button type="submit" className="bg-[#16a34a] font-bold text-white hover:bg-[#15803d]">Save Reporting Line</Button>
+                <Button type="submit" className="font-bold">Save Reporting Line</Button>
               </div>
             </form>
           </div>
@@ -1193,7 +1198,7 @@ function ExpenseApprovalsTab({ emp }) {
                 {label}
               </button>
             ))}
-            <Button size="sm" className="bg-[#16a34a] font-bold text-white hover:bg-[#15803d]" onClick={() => setSubmitOpen(true)}>
+            <Button size="sm" className="font-bold" onClick={() => setSubmitOpen(true)}>
               <Plus className="size-3.5" /> Submit Expense Claim
             </Button>
           </div>
@@ -1246,13 +1251,16 @@ function ExpenseApprovalsTab({ emp }) {
       {/* Manager review modal */}
       {reviewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setReviewOpen(null)}>
-          <div className="bg-card w-full max-w-md rounded-xl border border-line p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-ink text-base font-bold">
-                {reviewAction === 'reimburse' ? 'Reimburse Claim' : 'Review Expense Claim'}
-              </h3>
-              <button type="button" onClick={() => setReviewOpen(null)} className="text-muted hover:text-ink cursor-pointer" aria-label="Close"><X className="size-4" /></button>
+          <div className="bg-card flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-line shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Banknote className="size-4.5" /></span>
+              <div className="flex-1">
+                <h3 className="text-base font-bold">{reviewAction === 'reimburse' ? 'Reimburse Claim' : 'Review Expense Claim'}</h3>
+                <p className="text-xs text-white/75">Manager review — approve or reimburse with notes.</p>
+              </div>
+              <button type="button" onClick={() => setReviewOpen(null)} aria-label="Close" className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
             </div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-6">
             <div className="bg-surface rounded-lg border border-line p-3 text-[13px]">
               <div className="font-bold text-slate-800">{reviewOpen.title}</div>
               <div className="text-muted mt-0.5 text-xs">{reviewOpen.employeeName} ({reviewOpen.employeeId}) · {reviewOpen.merchant} · {inr(reviewOpen.amount)}</div>
@@ -1264,6 +1272,7 @@ function ExpenseApprovalsTab({ emp }) {
             <div className="mt-4 flex justify-end gap-2.5">
               <Button variant="outline" onClick={() => setReviewOpen(null)}>Cancel</Button>
               <Button className="font-bold" onClick={() => setReviewOpen(null)}>{reviewAction === 'reimburse' ? 'Confirm Reimbursement' : 'Confirm Approval'}</Button>
+            </div>
             </div>
           </div>
         </div>
@@ -1310,12 +1319,12 @@ function TeamPerformanceTab({ emp }) {
           </button>
         ))}
         {tab === 'goals' && (
-          <Button size="sm" className="ml-auto bg-[#16a34a] font-bold text-white hover:bg-[#15803d]" onClick={() => setShowGoalModal(true)}>
+          <Button size="sm" className="ml-auto font-bold" onClick={() => setShowGoalModal(true)}>
             <Plus className="size-3.5" /> Establish New Goal
           </Button>
         )}
         {tab === 'appraisals' && (
-          <Button size="sm" className="ml-auto bg-[#16a34a] font-bold text-white hover:bg-[#15803d]" onClick={() => { setAppraisalForm({ employeeId: '', cycle: 'Annual Appraisal 2026', rating: 5, recommendation: 'Increment', feedback: '' }); setShowAppraisalModal(true); }}>
+          <Button size="sm" className="ml-auto font-bold" onClick={() => { setAppraisalForm({ employeeId: '', cycle: 'Annual Appraisal 2026', rating: 5, recommendation: 'Increment', feedback: '' }); setShowAppraisalModal(true); }}>
             <Star className="size-3.5" /> Conduct Appraisal Review
           </Button>
         )}
@@ -1428,12 +1437,16 @@ function TeamPerformanceTab({ emp }) {
       {/* Establish New Goal modal (manager form) */}
       {showGoalModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowGoalModal(false)}>
-          <div className="bg-card w-full max-w-md rounded-xl border border-line p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-center justify-between">
-              <h3 className="text-ink text-base font-bold">Establish New Performance Goal</h3>
-              <button type="button" onClick={() => setShowGoalModal(false)} className="text-muted hover:text-ink cursor-pointer" aria-label="Close"><X className="size-4" /></button>
+          <div className="bg-card flex w-full max-w-md flex-col overflow-hidden rounded-xl border border-line shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Target className="size-4.5" /></span>
+              <div className="flex-1">
+                <h3 className="text-base font-bold">Establish New Performance Goal</h3>
+                <p className="text-xs text-white/75">Set a measurable goal with a target metric and weightage.</p>
+              </div>
+              <button type="button" onClick={() => setShowGoalModal(false)} aria-label="Close" className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
             </div>
-            <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); setShowGoalModal(false); }}>
+            <form className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6" onSubmit={(e) => { e.preventDefault(); setShowGoalModal(false); }}>
               <div className="grid gap-1.5">
                 <Label className="text-xs font-semibold text-slate-700">Assignee</Label>
                 <Select defaultValue="AMB-003">
@@ -1470,7 +1483,7 @@ function TeamPerformanceTab({ emp }) {
               </div>
               <div className="mt-1 flex justify-end gap-2.5">
                 <Button type="button" variant="outline" onClick={() => setShowGoalModal(false)}>Cancel</Button>
-                <Button type="submit" className="bg-[#16a34a] font-bold text-white hover:bg-[#15803d]">Create Goal</Button>
+                <Button type="submit" className="font-bold">Create Goal</Button>
               </div>
             </form>
           </div>
@@ -1480,9 +1493,16 @@ function TeamPerformanceTab({ emp }) {
       {/* Conduct Appraisal modal (real PerformanceModule fields) */}
       {showAppraisalModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowAppraisalModal(false)}>
-          <div className="bg-card w-full max-w-lg rounded-xl border border-line p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-ink mb-4 text-base font-bold">Conduct Performance Appraisal Review</h3>
-            <form className="flex flex-col gap-3" onSubmit={submitAppraisal}>
+          <div className="bg-card flex w-full max-w-lg flex-col overflow-hidden rounded-xl border border-line shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Star className="size-4.5" /></span>
+              <div className="flex-1">
+                <h3 className="text-base font-bold">Conduct Performance Appraisal Review</h3>
+                <p className="text-xs text-white/75">Cycle review — rating, outcome recommendation and manager notes.</p>
+              </div>
+              <button type="button" onClick={() => setShowAppraisalModal(false)} aria-label="Close" className="text-white/70 transition-colors hover:text-white"><X className="size-4.5" /></button>
+            </div>
+            <form className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6" onSubmit={submitAppraisal}>
               <div className="grid gap-1.5">
                 <Label className="text-xs font-semibold text-slate-700">Employee under Review</Label>
                 <Select
@@ -1498,19 +1518,19 @@ function TeamPerformanceTab({ emp }) {
                 </Select>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label className="text-xs font-semibold text-slate-700">Appraisal Cycle</Label>
                   <Select value={appraisalForm.cycle} onValueChange={(v) => setAppraisalForm((f) => ({ ...f, cycle: v }))}>
-                    <SelectTrigger className="h-9 text-[13px]"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-9 min-w-0 text-[13px] [&>span]:truncate"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {['Annual Appraisal 2026', 'Mid-Year Review Q2 2026', 'Probation Confirmation Review'].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="grid gap-1.5">
+                <div className="grid min-w-0 gap-1.5">
                   <Label className="text-xs font-semibold text-slate-700">Manager Rating (1-5★)</Label>
                   <Select value={String(appraisalForm.rating)} onValueChange={(v) => setAppraisalForm((f) => ({ ...f, rating: Number(v) }))}>
-                    <SelectTrigger className="h-9 text-[13px]"><SelectValue /></SelectTrigger>
+                    <SelectTrigger className="h-9 min-w-0 text-[13px] [&>span]:truncate"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {[
                         [5, '5★ — Outstanding / Exceeds Expectations'],
@@ -1551,7 +1571,7 @@ function TeamPerformanceTab({ emp }) {
               </div>
               <div className="mt-1 flex justify-end gap-2.5">
                 <Button type="button" variant="outline" onClick={() => setShowAppraisalModal(false)}>Cancel</Button>
-                <Button type="submit" className="bg-[#16a34a] font-bold text-white hover:bg-[#15803d]">Finalize Appraisal</Button>
+                <Button type="submit" className="font-bold">Finalize Appraisal</Button>
               </div>
             </form>
           </div>

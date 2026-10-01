@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { AlertTriangle, Clock, Eye, Folder, HardDrive, Layers, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, Clock, Download, Eye, FileText, Folder, HardDrive, Layers, Trash2, Upload, X } from 'lucide-react';
 import { AvatarTemplate } from '../components/PageHeaderTemplate';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
@@ -114,7 +114,7 @@ export function EmployeeDocumentsTemplate() {
           <div className="flex gap-2">
             {selectedDocs.length > 0 && (
               <>
-                <Button variant="outline" size="sm">⬇ Download ({selectedDocs.length})</Button>
+                <Button variant="outline" size="sm"><Download className="size-3.5" /> Download ({selectedDocs.length})</Button>
                 <Button variant="outline" size="sm" className="bg-red-50 text-red-600"><Trash2 className="size-3.5" /> Delete ({selectedDocs.length})</Button>
               </>
             )}
@@ -186,8 +186,8 @@ export function EmployeeDocumentsTemplate() {
                     <td className="text-muted px-3 py-2.5">{d.size}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex gap-1.5">
-                        <Button variant="outline" size="sm" className="h-7 px-2" title="View Document" onClick={() => setPreviewDoc(d)}><Eye className="size-3.5" /></Button>
-                        <Button variant="outline" size="sm" className="h-7 px-2" title="Download Document">⬇</Button>
+                        <Button variant="outline" size="sm" className="text-primary h-7 px-2" title="View Document" onClick={() => setPreviewDoc(d)}><Eye className="size-3.5" /></Button>
+                        <Button variant="outline" size="sm" className="h-7 px-2" title="Download Document"><Download className="size-3.5" /></Button>
                         <Button variant="outline" size="sm" className="h-7 bg-red-50 px-2 text-red-600" title="Delete Document"><Trash2 className="size-3.5" /></Button>
                       </div>
                     </td>
@@ -205,13 +205,18 @@ export function EmployeeDocumentsTemplate() {
       {/* Upload Document — overlay modal, opens from the toolbar button (real: drop zone, Employee + Category, Document Name, Expiry + Access) */}
       {showUploadModal && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowUploadModal(false)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-5 flex items-center justify-between">
-          <h3 className="text-ink flex items-center gap-2 text-base font-bold"><Upload className="text-primary size-4.5" /> Upload Document</h3>
-          <button type="button" aria-label="Close" className="text-muted hover:text-ink" onClick={() => setShowUploadModal(false)}>✕</button>
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><Upload className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Upload Document</h3>
+            <p className="text-xs text-white/75">Add a file to the employee document vault.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowUploadModal(false)}><X className="size-4.5" /></button>
         </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
         <div className="border-line bg-surface/60 cursor-pointer rounded-xl border-2 border-dashed px-4 py-8 text-center">
-          <span className="bg-blue-100 text-blue-700 mx-auto flex size-12 items-center justify-center rounded-full"><Upload className="size-5" /></span>
+          <span className="bg-primary/10 text-primary mx-auto flex size-12 items-center justify-center rounded-full"><Upload className="size-5" /></span>
           <p className="text-ink mt-3 text-[13px] font-medium">Click to upload or drag and drop</p>
           <p className="text-muted mt-0.5 text-xs">PDF, DOCX, JPG, PNG (Max. 10MB)</p>
         </div>
@@ -228,6 +233,7 @@ export function EmployeeDocumentsTemplate() {
           <Button variant="outline" size="sm" onClick={() => setShowUploadModal(false)}>Cancel</Button>
           <Button variant="default" size="sm">Save Document</Button>
         </div>
+        </div>
       </div>
       </div>
       )}
@@ -235,18 +241,17 @@ export function EmployeeDocumentsTemplate() {
       {/* Document preview — overlay modal, opens from a row's eye icon (real: Uploaded On / Expiry Date / Access Level / Storage Path) */}
       {previewDoc && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setPreviewDoc(null)}>
-      <div className="bg-card border-line w-full max-w-xl rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <span className="bg-surface text-blue-700 flex size-12 items-center justify-center rounded-lg text-lg">📄</span>
-            <div>
-              <h3 className="text-ink text-lg font-bold">{previewDoc.name}</h3>
-              <p className="text-muted mt-0.5 flex gap-3 text-[13px]"><span>{previewDoc.employeeId}</span><span>•</span><span>{previewDoc.category}</span><span>•</span><span>{previewDoc.size}</span></p>
-            </div>
+      <div className="bg-card border-line flex w-full max-w-xl flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><FileText className="size-4.5" /></span>
+          <div className="min-w-0 flex-1">
+            <h3 className="truncate text-base font-bold">{previewDoc.name}</h3>
+            <p className="mt-0.5 flex gap-2 text-xs text-white/75"><span>{previewDoc.employeeId}</span><span>•</span><span>{previewDoc.category}</span><span>•</span><span>{previewDoc.size}</span></p>
           </div>
-          <button type="button" aria-label="Close" className="text-muted hover:text-ink" onClick={() => setPreviewDoc(null)}>✕</button>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setPreviewDoc(null)}><X className="size-4.5" /></button>
         </div>
-        <div className="bg-surface mt-4 grid grid-cols-2 gap-3 rounded-lg p-4 text-[13px]">
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <div className="bg-surface grid grid-cols-2 gap-3 rounded-lg p-4 text-[13px]">
           <div><p className="text-muted mb-1">Uploaded On</p><p className="text-ink font-medium">{fmtDate(previewDoc.uploadedOn)}</p></div>
           <div><p className="text-muted mb-1">Expiry Date</p><p className="text-ink font-medium">{previewDoc.expiryDate ? fmtDate(previewDoc.expiryDate) : '—'}</p></div>
           <div><p className="text-muted mb-1">Access Level</p><p className="text-ink font-medium">{previewDoc.access}</p></div>
@@ -254,7 +259,8 @@ export function EmployeeDocumentsTemplate() {
         </div>
         <div className="mt-5 flex justify-end gap-3">
           <Button variant="outline" size="sm" onClick={() => setPreviewDoc(null)}>Close</Button>
-          <Button variant="default" size="sm">⬇ Download File</Button>
+          <Button variant="default" size="sm"><Download className="size-3.5" /> Download File</Button>
+        </div>
         </div>
       </div>
       </div>

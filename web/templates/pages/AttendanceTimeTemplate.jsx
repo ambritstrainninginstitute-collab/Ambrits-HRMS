@@ -254,7 +254,7 @@ export function AttendanceTimeTemplate() {
                 onClick={() => setActiveFilter(f)}
                 className={cn(
                   'rounded-full px-3.5 py-1.5 text-xs font-bold transition-colors',
-                  activeFilter === f ? 'bg-ink text-white' : 'bg-surface text-muted hover:text-ink',
+                  activeFilter === f ? 'bg-primary text-white' : 'bg-surface text-muted hover:text-ink',
                 )}
               >
                 {f}
@@ -397,7 +397,7 @@ export function AttendanceTimeTemplate() {
             <select className="border-line bg-card rounded-lg border px-3 py-2 text-xs font-semibold"><option>All Departments</option></select>
             <div className="flex gap-1.5">
               {['All', 'Present', 'Late', 'Absent', 'On Leave'].map((f, i) => (
-                <button key={f} className={cn('rounded-full px-3 py-1 text-xs font-bold', i === 0 ? 'bg-ink text-white' : 'bg-surface text-muted')}>{f}</button>
+                <button key={f} className={cn('rounded-full px-3 py-1 text-xs font-bold', i === 0 ? 'bg-primary text-white' : 'bg-surface text-muted')}>{f}</button>
               ))}
             </div>
             <span className="text-muted ml-auto text-xs font-bold">5 Employees in view</span>
@@ -465,7 +465,7 @@ export function AttendanceTimeTemplate() {
               </div>
               <div className="ml-auto flex gap-1.5">
                 {['all', 'pending', 'approved', 'rejected'].map((f) => (
-                  <button key={f} onClick={() => setRequestFilter(f)} className={cn('rounded-full px-3 py-1 text-[11.5px] font-bold capitalize', requestFilter === f ? 'bg-ink text-white' : 'bg-surface text-muted')}>{f}</button>
+                  <button key={f} onClick={() => setRequestFilter(f)} className={cn('rounded-full px-3 py-1 text-[11.5px] font-bold capitalize', requestFilter === f ? 'bg-primary text-white' : 'bg-surface text-muted')}>{f}</button>
                 ))}
               </div>
             </div>

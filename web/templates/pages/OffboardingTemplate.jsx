@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { LogOut, TrendingUp } from 'lucide-react';
+import { LogOut, Plus, TrendingUp, X } from 'lucide-react';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -51,16 +51,23 @@ export function OffboardingTemplate() {
       {/* Card head row: tagline + Start Exit */}
       <div className="bg-card border-line flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 shadow-sm">
         <p className="text-muted text-xs">Resignation → Notice → Handover → Clearance → Asset Return → F&amp;F → Relieving Letter</p>
-        <Button variant="default" size="sm" className="font-bold" onClick={() => setShowExitForm(true)}>+ Start Exit</Button>
+        <Button variant="default" size="sm" className="font-bold" onClick={() => setShowExitForm(true)}><Plus /> Start Exit</Button>
       </div>
 
       {/* Start Exit — overlay modal (real: Employee* / Resignation date* /
           Notice days (60 default) / Handover to / Reason + live last-working-day) */}
       {showExitForm && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowExitForm(false)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-ink flex items-center gap-2 text-base font-bold"><LogOut className="text-primary size-4" /> Start Exit</h3>
-        <div className="mt-4 flex flex-col gap-3">
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><LogOut className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Start Exit</h3>
+            <p className="text-xs text-white/75">Initiate resignation — notice period, handover and clearance tracking.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowExitForm(false)}><X className="size-4.5" /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Employee*</span><select className="border-line w-full rounded-lg border px-3 py-2 text-xs"><option>— Select —</option>{['Habiba', 'AL Hannan', 'Safa Mahveen', 'SYID', 'Sabita'].map((n) => <option key={n}>{n}</option>)}</select></label>
             <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Resignation date*</span><input type="date" className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
@@ -70,7 +77,7 @@ export function OffboardingTemplate() {
           <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Reason</span><input className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
           <p className="text-muted text-xs">Last working day: {fmtDate(new Date(Date.now() + 60 * 86400000))}</p>
           <div className="flex gap-2.5">
-            <Button variant="default" size="sm">Start exit</Button>
+            <Button variant="default" size="sm">Start Exit</Button>
             <Button variant="outline" size="sm" onClick={() => setShowExitForm(false)}>Cancel</Button>
           </div>
         </div>

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { MessageCircle } from 'lucide-react';
+import { CheckCircle2, MessageCircle, Plus, X } from 'lucide-react';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -84,7 +84,7 @@ export function HRHelpdeskTemplate() {
           <button type="button" onClick={() => setViewMode('kanban')} className={cn('rounded px-2.5 py-1 text-xs font-bold', viewMode === 'kanban' ? 'bg-card text-ink shadow-sm' : 'text-muted')} title="Kanban View">▦</button>
           <button type="button" onClick={() => setViewMode('table')} className={cn('rounded px-2.5 py-1 text-xs font-bold', viewMode === 'table' ? 'bg-card text-ink shadow-sm' : 'text-muted')} title="List View">☰</button>
         </div>
-        <Button variant="default" size="sm" className="font-bold" onClick={() => setNewTicketOpen(true)}>+ Raise Request</Button>
+        <Button variant="default" size="sm" className="font-bold" onClick={() => setNewTicketOpen(true)}><Plus /> Raise Request</Button>
       </div>
 
       {viewMode === 'kanban' ? (
@@ -163,9 +163,16 @@ export function HRHelpdeskTemplate() {
       {/* New Helpdesk Ticket — overlay modal, opens from Raise Request (real: Requester → Category/Priority → Subject → Description) */}
       {newTicketOpen && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setNewTicketOpen(false)}>
-      <div className="bg-card border-line max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-ink flex items-center gap-2 text-base font-bold"><MessageCircle className="text-primary size-4" /> New Helpdesk Ticket</h3>
-        <div className="mt-4 flex flex-col gap-3">
+      <div className="bg-card border-line flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><MessageCircle className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">New Helpdesk Ticket</h3>
+            <p className="text-xs text-white/75">Raise an HR request — routed to the right owner with SLA tracking.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setNewTicketOpen(false)}><X className="size-4.5" /></button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-6">
           <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Requester</span><select className="border-line w-full rounded-lg border px-3 py-2 text-xs"><option disabled>Select Employee</option>{['Habiba (AMB-001)', 'AL Hannan (AMB-002)', 'Safa Mahveen (AMB-003)', 'SYID (AMB-004)', 'Sabita (AMB-005)'].map((o) => <option key={o}>{o}</option>)}</select></label>
           <div className="grid grid-cols-2 gap-3">
             <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Category</span><select className="border-line w-full rounded-lg border px-3 py-2 text-xs">{HELPDESK_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</select></label>
@@ -173,10 +180,10 @@ export function HRHelpdeskTemplate() {
           </div>
           <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Subject</span><input placeholder="Brief summary of the issue..." className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
           <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Description</span><textarea rows={4} placeholder="Full details, rationale, or context..." className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
-        </div>
-        <div className="mt-5 flex justify-end gap-2.5">
-          <Button variant="outline" size="sm" onClick={() => setNewTicketOpen(false)}>Cancel</Button>
-          <Button variant="default" size="sm">Create Ticket</Button>
+          <div className="mt-2 flex justify-end gap-2.5">
+            <Button variant="outline" size="sm" onClick={() => setNewTicketOpen(false)}>Cancel</Button>
+            <Button variant="default" size="sm">Create Ticket</Button>
+          </div>
         </div>
       </div>
       </div>
@@ -185,15 +192,16 @@ export function HRHelpdeskTemplate() {
       {/* Ticket detail — overlay modal, opens from a ticket card/row click */}
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setSelected(null)}>
-        <div className="bg-card border-line max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-          <div className="border-line flex items-start justify-between gap-3 border-b pb-3">
-            <div>
-              <h3 className="text-ink text-lg font-bold">{selected.subject}</h3>
-              <p className="text-muted mt-1 text-xs">Ticket ID: {selected.id} • Opened {new Date(selected.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
+        <div className="bg-card border-line flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="ds-gradient flex shrink-0 items-start justify-between gap-3 rounded-t-xl p-5 text-white">
+            <div className="min-w-0 flex-1">
+              <h3 className="text-base font-bold">{selected.subject}</h3>
+              <p className="mt-1 text-xs text-white/75">Ticket ID: {selected.id} • Opened {new Date(selected.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setSelected(null)}>✕</Button>
+            <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setSelected(null)}><X className="size-4.5" /></button>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-4">
+          <div className="min-h-0 flex-1 overflow-y-auto p-6">
+          <div className="grid grid-cols-2 gap-4">
             <div><p className="text-muted mb-1 text-xs">Requester</p><p className="text-ink text-sm font-medium">{selected.employeeName}</p><p className="text-muted text-xs">{selected.employeeId}</p></div>
             <div><p className="text-muted mb-1 text-xs">Category &amp; Priority</p><div className="flex items-center gap-2"><span className="bg-primary/10 text-primary rounded px-2 py-0.5 text-[10px] font-bold">{selected.category}</span><Badge className={cn('text-[10px]', PRI_CLS[selected.priority])}>{selected.priority}</Badge></div></div>
           </div>
@@ -209,6 +217,7 @@ export function HRHelpdeskTemplate() {
               {selected.status !== 'Resolved' && <select className="border-line rounded-lg border px-2 py-1.5 text-xs">{PRIORITIES.map((p) => <option key={p}>Set {p}</option>)}</select>}
             </div>
           </div>
+          </div>
         </div>
         </div>
       )}
@@ -216,13 +225,21 @@ export function HRHelpdeskTemplate() {
       {/* Resolve Ticket — overlay modal, opens from a ticket's Resolve action */}
       {resolutionFor && (
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setResolutionFor(null)}>
-      <div className="bg-card border-line w-full max-w-md rounded-xl border p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-ink flex items-center gap-2 text-base font-bold">✓ Resolve Ticket</h3>
-        <p className="text-muted mt-1 text-[13px]">Please provide final notes or actions taken to resolve this request.</p>
-        <label className="mt-3 block"><span className="text-ink mb-1 block text-xs font-semibold">Resolution Notes</span><textarea rows={3} placeholder="e.g. Generated salary certificate and emailed to employee." className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
+      <div className="bg-card border-line flex w-full max-w-md flex-col overflow-hidden rounded-xl border shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><CheckCircle2 className="size-4.5" /></span>
+          <div className="flex-1">
+            <h3 className="text-base font-bold">Resolve Ticket</h3>
+            <p className="text-xs text-white/75">Provide final notes or actions taken to resolve this request.</p>
+          </div>
+          <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setResolutionFor(null)}><X className="size-4.5" /></button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-6">
+        <label className="block"><span className="text-ink mb-1 block text-xs font-semibold">Resolution Notes</span><textarea rows={3} placeholder="e.g. Generated salary certificate and emailed to employee." className="border-line w-full rounded-lg border px-3 py-2 text-xs" /></label>
         <div className="mt-4 flex justify-end gap-2.5">
           <Button variant="outline" size="sm" onClick={() => setResolutionFor(null)}>Cancel</Button>
           <Button variant="default" size="sm" onClick={() => setResolutionFor(null)}>Confirm Resolution</Button>
+        </div>
         </div>
       </div>
       </div>

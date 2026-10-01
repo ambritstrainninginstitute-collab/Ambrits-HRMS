@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Download, Phone, Plus, Search, UserPlus, Zap } from 'lucide-react';
+import { Download, Pencil, Phone, Plus, Search, UserPlus, X, Zap } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { EmployeeAttendanceModalTemplate } from './EmployeeAttendanceModalTemplate';
@@ -99,7 +99,7 @@ export function EmployeeManagementTemplate() {
               {['All', 'Counseling', 'Trainer', 'Overseas', 'Housekeeping'].map((d) => <option key={d}>{d === 'All' ? 'All Departments' : d}</option>)}
             </select>
             <Button variant="outline" size="sm"><Download /> Export CSV</Button>
-            <Button variant="default" size="sm" className="font-bold" onClick={() => setShowAdd((v) => !v)}><UserPlus /> + Add Employee</Button>
+            <Button variant="default" size="sm" className="font-bold" onClick={() => setShowAdd((v) => !v)}><UserPlus /> Add Employee</Button>
           </div>
         </div>
 
@@ -140,7 +140,7 @@ export function EmployeeManagementTemplate() {
                   <td className="px-4 py-3">
                     <div className="flex gap-1.5">
                       <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => setAttendanceEmp(e)}>📅 Attendance</Button>
-                      <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => setProfileEmp(e)}>✏️ Edit / Profile</Button>
+                      <Button variant="outline" size="sm" className="h-7 text-[11px]" onClick={() => setProfileEmp(e)}><Pencil className="size-3" /> Edit / Profile</Button>
                     </div>
                   </td>
                 </tr>
@@ -160,15 +160,16 @@ export function EmployeeManagementTemplate() {
       {/* Add Employee modal (rendered on demand) */}
       {showAdd && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4" onClick={() => setShowAdd(false)}>
-          <div className="bg-card max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-xl p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-start justify-between">
-              <div>
-                <h3 className="text-ink flex items-center gap-2 text-[17px] font-bold"><UserPlus className="size-4" /> Enroll New Employee</h3>
-                <p className="text-muted mt-0.5 text-xs">Register staff directly into the Ambrits HRMS isolated database.</p>
+          <div className="bg-card flex max-h-[90dvh] w-full max-w-xl flex-col overflow-hidden rounded-xl shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><UserPlus className="size-4.5" /></span>
+              <div className="flex-1">
+                <h3 className="text-base font-bold">Enroll New Employee</h3>
+                <p className="text-xs text-white/75">Register staff directly into the Ambrits HRMS isolated database.</p>
               </div>
-              <button onClick={() => setShowAdd(false)} className="border-line text-muted hover:text-ink rounded border px-2">✕</button>
+              <button type="button" aria-label="Close" className="text-white/70 transition-colors hover:text-white" onClick={() => setShowAdd(false)}><X className="size-4.5" /></button>
             </div>
-            <form className="grid grid-cols-1 gap-3 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setShowAdd(false); }}>
+            <form className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto p-6 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); setShowAdd(false); }}>
               <label className="text-muted flex flex-col gap-1 text-xs font-semibold">Full Name *<input required placeholder="e.g. Farhan Siddiqui" className="border-line bg-surface rounded-md border px-2.5 py-2 text-sm text-ink" /></label>
               <label className="text-muted flex flex-col gap-1 text-xs font-semibold">Employee ID<input placeholder="e.g. AMB-006" className="border-line bg-surface rounded-md border px-2.5 py-2 text-sm text-ink" /></label>
               <label className="text-muted flex flex-col gap-1 text-xs font-semibold">Email Address *<input required type="email" placeholder="e.g. farhan@ambrits.com" className="border-line bg-surface rounded-md border px-2.5 py-2 text-sm text-ink" /></label>

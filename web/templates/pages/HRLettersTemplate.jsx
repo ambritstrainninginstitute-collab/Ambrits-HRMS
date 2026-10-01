@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { BadgeCheck, CalendarDays, Clock, FileText, LogOut, Plus, Wallet, X } from 'lucide-react';
+import { BadgeCheck, CalendarDays, Clock, Download, Eye, FileText, LogOut, Mail, Plus, Trash2, Wallet, X } from 'lucide-react';
 import { HeaderTemplate } from '../layout/HeaderTemplate';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -99,11 +99,11 @@ export function HRLettersTemplate() {
                     <td className="px-4 py-3"><Badge className={letter.status === 'Draft' ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}>{letter.status}</Badge></td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1.5">
-                        <Button variant="outline" size="sm" className="h-7 text-[11px]">🔍 View</Button>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px]">⬇ PDF</Button>
-                        <Button variant="outline" size="sm" className="h-7 text-[11px]">✉ Email</Button>
+                        <Button variant="outline" size="sm" className="text-primary h-7 text-[11px]"><Eye className="size-3.5" /> View</Button>
+                        <Button variant="outline" size="sm" className="h-7 text-[11px]"><Download className="size-3.5" /> PDF</Button>
+                        <Button variant="outline" size="sm" className="h-7 text-[11px]"><Mail className="size-3.5" /> Email</Button>
                         {letter.status === 'Draft' && <Button variant="outline" size="sm" className="h-7 text-[11px]">✓</Button>}
-                        <Button variant="outline" size="sm" className="h-7 bg-red-50 text-[11px] text-red-600">🗑</Button>
+                        <Button variant="outline" size="sm" className="h-7 bg-red-50 text-[11px] text-red-600" aria-label="Delete"><Trash2 className="size-3.5" /></Button>
                       </div>
                     </td>
                   </tr>
@@ -120,7 +120,7 @@ export function HRLettersTemplate() {
           preview right, footer Cancel / green Save & Generate) — DS styling. */}
       {showGenerator && (
       <div className="bg-slate-900/60 fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4" onClick={() => setShowGenerator(false)}>
-      <div className="bg-card flex max-h-[90dvh] w-full max-w-6xl flex-col overflow-hidden rounded-xl shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-card flex max-h-[88dvh] w-full max-w-4xl flex-col overflow-hidden rounded-xl shadow-xl" onClick={(e) => e.stopPropagation()}>
         {/* DS modal header: primary→primary-dark gradient + lucide X close */}
         <div className="ds-gradient flex shrink-0 items-center gap-3 rounded-t-xl p-5 text-white">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/15"><FileText className="size-4.5" /></span>
@@ -214,8 +214,8 @@ export function HRLettersTemplate() {
       <div className="bg-card border-line flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 shadow-sm">
         <p className="text-ink text-sm font-bold">{LETTERS[0]?.templateName} — {LETTERS[0]?.employeeName}</p>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" className="font-bold">⬇ Download PDF</Button>
-          <Button variant="outline" size="sm" className="font-bold">✉ Send to Email</Button>
+          <Button variant="outline" size="sm" className="font-bold"><Download className="size-3.5" /> Download PDF</Button>
+          <Button variant="outline" size="sm" className="font-bold"><Mail className="size-3.5" /> Send to Email</Button>
         </div>
       </div>
 
