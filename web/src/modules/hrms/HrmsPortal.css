@@ -3900,3 +3900,30 @@ button.hrms-flow-step.active svg { color: #fff; }
   .hrms-page-title { font-size: 15.5px; }
 }
 @media (max-width: 480px) { .hrms-page-title { font-size: 14.5px; } }
+
+/* ═══ Incentive cycle modal on phones ═══
+   Its layout is inline (a fixed 5-column metric grid with 24px side padding), which left each
+   tile ~55px wide on a 390px screen. !important is needed to beat those inline styles. */
+@media (max-width: 640px) {
+  .hrms-inc-modal { max-height: 96dvh !important; border-radius: 12px !important; width: 100%; }
+  .hrms-inc-modal .hrms-modal-header { padding: 12px 14px !important; gap: 8px; align-items: flex-start !important; }
+  .hrms-inc-modal .hrms-modal-header h3 { font-size: 15px !important; }
+  .hrms-inc-modal .hrms-modal-header p { font-size: 11.5px !important; line-height: 1.4; }
+
+  /* 5 tiles -> 2 per row, the "Total Earned" tile spans the full width */
+  .hrms-inc-metrics { grid-template-columns: repeat(2, 1fr) !important; gap: 8px !important; padding: 10px 14px !important; }
+  .hrms-inc-metrics > :last-child { grid-column: 1 / -1; }
+  .hrms-inc-metrics > div { padding: 8px 10px !important; }
+  .hrms-inc-metrics > div > div { font-size: 16px !important; }
+
+  /* tabs scroll sideways instead of squeezing or wrapping */
+  .hrms-inc-tabs { padding: 8px 14px 0 !important; gap: 4px !important; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; }
+  .hrms-inc-tabs button { padding: 8px 10px !important; font-size: 12px !important; white-space: nowrap; flex-shrink: 0; }
+
+  /* the lists are wide tables: scroll inside the card, smaller type */
+  .hrms-inc-body { padding: 10px 14px !important; overflow-x: auto !important; }
+  .hrms-inc-body .hrms-table { font-size: 11px !important; min-width: 460px; }
+  .hrms-inc-body .hrms-table th, .hrms-inc-body .hrms-table td { padding: 6px 8px !important; }
+
+  .hrms-inc-foot { padding: 10px 14px !important; flex-wrap: wrap; gap: 8px; }
+}

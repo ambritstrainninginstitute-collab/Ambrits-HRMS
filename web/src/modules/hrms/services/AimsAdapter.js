@@ -282,6 +282,34 @@ export function listenAimsIncentives(staffUid, callback) {
   );
 }
 
+/**
+ * Fires onChange whenever a student enrolment or incentive document changes in AIMS,
+ * so payroll can re-derive incentives the moment a new student is added.
+ * READ-ONLY listener. The first snapshot of each collection is the data that already
+ * exists, not a change, so it is skipped. Listeners bill one read per changed doc.
+ */
+export function listenAimsChanges(onChange) {
+  if (!isAimsConfigured) return () => {};
+  let dead = false;
+  const unsubs = [];
+  ensureAimsAuth().then(() => {
+    const db = getAimsDb();
+    if (dead || !db) return;
+    ['students', 'incentives'].forEach(name => {
+      let primed = false;
+      unsubs.push(onSnapshot(
+        collection(db, name),
+        snap => {
+          if (!primed) { primed = true; return; }
+          if (snap.docChanges().length) onChange();
+        },
+        err => console.warn(`[AIMS Sync] ${name} change listener:`, err?.message || err)
+      ));
+    });
+  }).catch(err => console.warn('[AIMS Sync] change listener auth:', err?.message || err));
+  return () => { dead = true; unsubs.forEach(u => u()); };
+}
+
 const KNOWN_STAFF_ALIASES = {
   // Al Hannan (UID in AIMS: bl8mMKOiOcapZn40zCJcjVJ61iI2)
   'bl8mmkoiocapzn40zcjcjvj61ii2': ['alhannan@ambrits.com', 'alhannan2327@gmail.com', 'al hannan', 'hannan', 'amb-01', 'amb-1', 'amb-002', 'amb-02', 'amb-2'],

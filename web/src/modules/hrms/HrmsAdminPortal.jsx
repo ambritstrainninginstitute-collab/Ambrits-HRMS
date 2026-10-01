@@ -34,6 +34,7 @@ import AssetManagement from './components/assets/AssetManagement';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { calcPayrollCycleWindow } from './services/HrmsFirestoreAdapter';
+import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
@@ -226,7 +227,6 @@ export default function HrmsPortal() {
 
   const [selectedProfileEmp, setSelectedProfileEmp] = useState(null);
   const [showEmergencyConfirmModal, setShowEmergencyConfirmModal] = useState(false);
-  const [isSyncingHardware, setIsSyncingHardware] = useState(false);
 
   // ── HIKVISION BIOMETRIC HARDWARE AUTO-PROVISIONING LOOP ──
   useEffect(() => {
@@ -250,43 +250,6 @@ export default function HrmsPortal() {
       }
     ).catch(err => console.warn('[HrmsAdminPortal] Hardware auto-provisioning warning:', err));
   }, [attendance, attendanceRegister, employees]);
-
-  const handleSyncHardwarePunches = async () => {
-    setIsSyncingHardware(true);
-    try {
-      const todayKey = getTodayKey ? getTodayKey() : new Date().toISOString().split('T')[0];
-      const liveRows = await db.getLiveAttendance(todayKey);
-      if (liveRows && liveRows.length > 0) {
-        setAttendance(liveRows);
-        setAttendanceRegister(prev => {
-          const others = prev.filter(r => r.date !== todayKey);
-          return [...liveRows, ...others];
-        });
-      }
-      const recordsToScan = liveRows && liveRows.length > 0 ? liveRows : attendance;
-      const provisioned = await syncHardwareAttendanceLoop(
-        recordsToScan,
-        employees,
-        (newEmp) => db.addEmployee(newEmp),
-        (provisionedEmp) => {
-          setEmployees(prev => {
-            if (prev.some(e => e.id === provisionedEmp.id || e.employeeId === provisionedEmp.employeeId)) return prev;
-            return applyEmployeeOverrides([provisionedEmp, ...prev]);
-          });
-        }
-      );
-      if (provisioned.length > 0) {
-        toast.success('Hikvision Sync Complete', `Discovered & provisioned ${provisioned.length} new hardware staff.`);
-      } else {
-        toast.success('Hikvision Terminal Synced', 'Biometric hardware online. All punches and staff mapped.');
-      }
-    } catch (err) {
-      console.warn('[HrmsAdminPortal] manual sync hardware error:', err);
-      toast.error('Sync Notice', err?.message || 'Biometric hardware sync completed.');
-    } finally {
-      setIsSyncingHardware(false);
-    }
-  };
 
   // ── STRICT READ-ONLY TAP: Real Biometric/Web Attendance, Leaves, Shifts & Employees ───
   useEffect(() => {
@@ -373,6 +336,15 @@ export default function HrmsPortal() {
     );
     const payrollRefreshTimer = setInterval(refreshPayroll, 60 * 60 * 1000);
 
+    // A new student / incentive in AIMS lands here without a reload. AIMS is a
+    // different Firebase project, so our hrms_payroll listener above never sees
+    // it. Burst writes are coalesced into a single refresh.
+    let aimsDebounce;
+    const unsubAims = listenAimsChanges(() => {
+      clearTimeout(aimsDebounce);
+      aimsDebounce = setTimeout(refreshPayroll, 1500);
+    });
+
     // Live candidates via onSnapshot — real-time ATS updates
     const unsubCandidates = fsOnSnapshot(
       collection(firestore, 'hrms_candidates'),
@@ -427,6 +399,8 @@ export default function HrmsPortal() {
     return () => {
       active = false;
       clearInterval(payrollRefreshTimer);
+      clearTimeout(aimsDebounce);
+      unsubAims();
       if (typeof unsubLeaves === 'function') unsubLeaves();
       if (typeof unsubExpenses === 'function') unsubExpenses();
       if (typeof unsubCandidates === 'function') unsubCandidates();
@@ -1644,15 +1618,6 @@ export default function HrmsPortal() {
                       <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#16a34a', display: 'inline-block' }}></span>
                       Hardware Machine Synced
                     </span>
-                    <button
-                      type="button"
-                      className="hrms-btn-sm"
-                      onClick={handleSyncHardwarePunches}
-                      disabled={isSyncingHardware}
-                      style={{ padding: '6px 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: isSyncingHardware ? 'not-allowed' : 'pointer' }}
-                    >
-                      <HrmsIcon name="refresh" size={13} /> {isSyncingHardware ? 'Scanning Hardware...' : 'Sync Biometric Punches'}
-                    </button>
                   </div>
                 </div>
 
@@ -3140,7 +3105,7 @@ export default function HrmsPortal() {
 
         return (
           <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
-            <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '820px', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', borderRadius: 14 }}>
+            <div className="hrms-modal-content hrms-inc-modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '820px', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column', borderRadius: 14 }}>
               {/* Header */}
               <div className="hrms-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e5e7eb', padding: '16px 24px', background: '#FFFFFF' }}>
                 <div>
@@ -3158,7 +3123,7 @@ export default function HrmsPortal() {
               </div>
 
               {/* AIMS Lifetime Metric Bar (Exact 1:1 match with AIMS Counselor Card) */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, padding: '14px 24px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+              <div className="hrms-inc-metrics" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, padding: '14px 24px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
                 <div style={{ background: '#FFFFFF', padding: '10px 12px', borderRadius: 8, border: '1px solid #e5e7eb', textAlign: 'center' }}>
                   <span style={{ fontSize: 10.5, fontWeight: 700, color: '#6b7280', textTransform: 'uppercase' }}>Regular</span>
                   <div style={{ fontSize: 18, fontWeight: 800, color: '#1f2937', marginTop: 2 }}>{regularCount}</div>
@@ -3187,7 +3152,7 @@ export default function HrmsPortal() {
               </div>
 
               {/* Filter Tabs */}
-              <div style={{ display: 'flex', gap: 8, padding: '10px 24px 0', borderBottom: '1px solid #e5e7eb', background: '#FFFFFF' }}>
+              <div className="hrms-inc-tabs" style={{ display: 'flex', gap: 8, padding: '10px 24px 0', borderBottom: '1px solid #e5e7eb', background: '#FFFFFF' }}>
                 <button
                   type="button"
                   onClick={() => setIncentiveTab('cycle')}
@@ -3239,7 +3204,7 @@ export default function HrmsPortal() {
               </div>
 
               {incentiveTab === 'history' ? (
-                <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
+                <div className="hrms-inc-body" style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
                   <p style={{ fontSize: 12, color: '#6b7280', marginTop: 0, marginBottom: 14 }}>
                     Each cycle runs from day {historySalaryDay} of a month to day {historySalaryDay - 1 || 1} of the next — {selectedIncentiveStaff.name}'s own salary day, same window payroll applies incentives against.
                   </p>
@@ -3276,7 +3241,7 @@ export default function HrmsPortal() {
                   ))}
                 </div>
               ) : (
-              <div style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
+              <div className="hrms-inc-body" style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                   <span style={{ fontSize: 12, color: '#6b7280', fontWeight: 600 }}>
                     Showing {activeList.length} enrolled student{activeList.length === 1 ? '' : 's'} (Sorted: Newest First)
@@ -3367,7 +3332,7 @@ export default function HrmsPortal() {
               )}
 
               {/* Modal Footer */}
-              <div style={{ padding: '14px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f9fafb' }}>
+              <div className="hrms-inc-foot" style={{ padding: '14px 24px', borderTop: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f9fafb' }}>
                 <div style={{ fontSize: 12, color: '#6b7280' }}>
                   Payroll applying: <strong>₹{cycleTotal.toLocaleString('en-IN')}</strong> (Cycle window) • Lifetime total: <strong>₹{lifetimeTotal.toLocaleString('en-IN')}</strong>
                 </div>
