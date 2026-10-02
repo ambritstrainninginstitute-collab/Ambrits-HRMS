@@ -518,7 +518,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         columns={columns}
         data={filteredEmployees}
         searchKeys={['employeeId']}
-        searchPlaceholder="Search employees by name, ID, department, designation, email..."
+        searchPlaceholder="Search name, ID, department, email..."
         pageSize={12}
         actionSlot={filterActions}
         emptyMessage={`No employees match “${statusFilter}”.`}

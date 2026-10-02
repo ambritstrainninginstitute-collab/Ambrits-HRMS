@@ -1748,13 +1748,10 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 
   .hrms-tab-content { padding: 16px; gap: 14px; }
 
-  /* Filter chips scroll in a row instead of wrapping tall */
-  .hrms-directory-filters {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 4px;
-  }
+  /* Filter chips wrap onto extra lines. They used to scroll sideways, which hid the toolbar's action buttons
+     (Add Employee, Submit Expense Claim) and half the status chips off the right edge. */
+  .hrms-directory-filters { flex-wrap: wrap; }
+  .hrms-directory-filters > div { flex-wrap: wrap; max-width: 100%; }
   .hrms-filter-btn { flex-shrink: 0; }
 
   /* Emergency card stacks */
@@ -3981,3 +3978,36 @@ button.hrms-flow-step.active svg { color: #fff; }
 
 /* Phones: the page subtitle ("Ambrits Training Institute • Production Isolated Portal") is internal wording that costs a line of screen. */
 @media (max-width: 640px) { .hrms-page-subtitle { display: none; } }
+
+/* Phones: every list table (employees, leave, team, expenses, performance, documents, recruitment...) becomes a stack of
+   cards. Each row is one card, each cell prints its column name beside the value (data-label, set by useTableLabels),
+   so nothing is hidden to the right and nobody has to swipe sideways to learn what a number is. The payroll sheet is a
+   spreadsheet and keeps its own horizontal scroll. */
+@media (max-width: 640px) {
+  .hrms-container .hrms-table-flush { overflow-x: visible !important; max-height: none !important; }
+  .hrms-container .hrms-table-flush table,
+  .hrms-container .hrms-table-flush tbody { display: block; width: 100%; min-width: 0 !important; }
+  .hrms-container .hrms-table-flush thead { display: none; }
+  .hrms-container .hrms-table-flush tbody tr { display: block; margin: 0 0 10px; padding: 4px 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
+  .hrms-container .hrms-table-flush tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 !important; border-bottom: 1px solid #f1f5f9 !important; white-space: normal !important; text-align: right; min-width: 0; }
+  .hrms-container .hrms-table-flush tbody td:last-child { border-bottom: none !important; }
+  .hrms-container .hrms-table-flush tbody td[data-label]:not([data-label=""])::before { content: attr(data-label); flex: 0 0 34%; font-size: 11px; font-weight: 700; color: #6b7280; text-align: left; }
+  /* the first cell is the card's title (the person or item): left-aligned, no label */
+  .hrms-container .hrms-table-flush tbody td:first-child { justify-content: flex-start; text-align: left; }
+  .hrms-container .hrms-table-flush tbody td:first-child::before { display: none !important; }
+  .hrms-container .hrms-table-flush tbody td[colspan] { justify-content: center; text-align: center; }
+}
+
+/* Phones: the Employees toolbar (status chips, department, Export, Add Employee) wraps onto several lines. As a sideways strip it
+   hid "Add Employee" and half the status chips off the right edge. */
+@media (max-width: 640px) {
+  .hrms-emp-db-page .hrms-directory-filters { flex-wrap: wrap !important; overflow: visible !important; }
+  .hrms-emp-db-page .hrms-directory-filters > div { flex-wrap: wrap; width: 100%; margin-left: 0 !important; }
+  .hrms-emp-db-page .hrms-directory-filters select { flex: 1 1 100%; min-width: 0 !important; }
+  .hrms-emp-db-page .hrms-directory-filters .hrms-btn-sm { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Phones: any row of filter chips / tab buttons wraps onto extra lines instead of running off the right edge. */
+@media (max-width: 640px) {
+  .hrms-container div:has(> .hrms-filter-btn) { flex-wrap: wrap; max-width: 100%; }
+}

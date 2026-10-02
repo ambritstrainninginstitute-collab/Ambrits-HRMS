@@ -47,6 +47,7 @@ import NotificationBell from './components/common/NotificationBell';
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
+import useTableLabels from './hooks/useTableLabels';
 import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
 import { syncHardwareAttendanceLoop } from './services/HikvisionAutoProvisioningService';
@@ -279,6 +280,7 @@ export default function HrmsPortal() {
 
   // Today's key, rolling over at midnight. The subscription below used to be bound to the day the portal was opened.
   const todayKeyLive = useTodayKey(getTodayKey);
+  useTableLabels();
 
   // Live real-time subscription to today's biometric / web punches
   useEffect(() => {

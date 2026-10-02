@@ -688,7 +688,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
       })()}
 
       {/* ── Main Workstation: Approval Queue & Interactive Staff Leave Balances ── */}
-      <div style={{ display: calView ? 'none' : 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 20 }}>
+      <div style={{ display: calView ? 'none' : 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(420px, 100%), 1fr))', gap: 20 }}>
         {/* Left: Approval Queue */}
         <div
           style={{

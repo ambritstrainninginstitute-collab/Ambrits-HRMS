@@ -145,7 +145,7 @@ export default function DataTable({
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', maxWidth: '100%' }}>
           <span className="hrms-count-chip" style={{ margin: 0 }}>
             {sortedData.length} records
           </span>

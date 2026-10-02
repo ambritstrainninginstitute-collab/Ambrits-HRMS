@@ -532,7 +532,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
         isLoading={loading}
         emptyMessage="No expense claims found matching this view."
         actionSlot={
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" className={`hrms-filter-btn ${activeTab === 'all' ? 'active' : ''}`} onClick={() => setActiveTab('all')}>
               All Claims ({expenses.length})
             </button>

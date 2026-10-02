@@ -71,6 +71,19 @@ const H = require('./harness.cjs');
     } else H.check('incentive student list renders', false, 'no .hrms-inc-students rows (AIMS unreachable?)');
   } else H.check('an incentive button exists on the payroll sheet', false, 'none found');
 
+  // ── 4. List screens: no table hides columns to the right, nothing clipped at the right edge ──
+  for (const tab of ['employees', 'leave', 'team', 'expenses', 'performance', 'documents']) {
+    await page.goto(`${H.APP_URL}/hrms/${tab}`, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000);
+    const m = await page.evaluate(() => {
+      const scrolls = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowX; if ((o === 'auto' || o === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true; } return false; };
+      const hiddenTables = [...document.querySelectorAll('.hrms-table-flush')].filter((c) => c.scrollWidth > c.clientWidth + 4).length;
+      const clipped = [...document.querySelectorAll('.hrms-container *')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > innerWidth + 1 && !scrolls(el); }).length;
+      return { hiddenTables, clipped };
+    });
+    H.check(`${tab}: list tables show every column on the phone (no sideways swipe)`, m.hiddenTables === 0, `tables scrolling sideways=${m.hiddenTables}`);
+    H.check(`${tab}: nothing is clipped at the right edge`, m.clipped === 0, `clipped elements=${m.clipped}`);
+  }
+
   await browser.close();
   process.exit(H.summary('phone-usability') ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

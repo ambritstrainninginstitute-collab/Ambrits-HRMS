@@ -10,10 +10,12 @@ import HrmsIcon from './components/common/HrmsIcon';
 import { useEmployees } from './context/EmployeeContext';
 import NotificationBell from './components/common/NotificationBell';
 import { ownIds } from './services/hrmsAccountUtils';
+import useTableLabels from './hooks/useTableLabels';
 import './HrmsPortal.css';
 
 export default function HrmsEmployeePortal() {
   const { user, profile } = useAuth();
+  useTableLabels();
   const isAdmin = profile?.role === 'admin' || user?.email === 'ambritstraininghub@gmail.com' || user?.email === 'ambritstrainninginstitute@gmail.com';
 
   // State for mobile navigation drawer

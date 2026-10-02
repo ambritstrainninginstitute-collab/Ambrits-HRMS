@@ -19,13 +19,7 @@ import AttendanceCalendar from '../../../../components/AttendanceCalendar';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import HrmsIcon from '../common/HrmsIcon';
 
-function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
-  const cutoff = Number(salaryDay) || 10;
-  // 11th of previous month to 10th of this month
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
-  return { start, end };
-}
+import { attendanceRange, RANGE_TABS } from '../../services/attendanceRange';
 
 function to12hTime(ts) {
   if (!ts) return '—';
@@ -128,29 +122,10 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   }, [historyRecords]);
 
   // Date range interval & active calendar month
-  const { rangeStart, rangeEnd, activeMonth } = useMemo(() => {
+  const { rangeStart, rangeEnd, rangeLabel, activeMonth } = useMemo(() => {
     const now = new Date();
-    if (dateRangeType === 'salary_cycle') {
-      const sDay = Number(employee.salaryDay || employee.workSchedule?.salaryDay || employee.cycleCutoffDay || 10);
-      const cycle = getSalaryCycle(sDay, now);
-      return { rangeStart: cycle.start, rangeEnd: cycle.end, activeMonth: now };
-    }
-    if (dateRangeType === 'this_month') {
-      // Current calendar month (September 2026)
-      return {
-        rangeStart: startOfMonth(now),
-        rangeEnd: endOfMonth(now),
-        activeMonth: now,
-      };
-    }
-    if (dateRangeType === 'last_30') {
-      // 14th of previous month to 14th of this month
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 14, 0, 0, 0, 0);
-      const end = new Date(now.getFullYear(), now.getMonth(), 14, 23, 59, 59, 999);
-      return { rangeStart: start, rangeEnd: end, activeMonth: now };
-    }
-    // all (Last 60 Days)
-    return { rangeStart: subDays(now, 60), rangeEnd: now, activeMonth: now };
+    const r = attendanceRange(dateRangeType, employee, now);
+    return { rangeStart: r.start, rangeEnd: r.end, rangeLabel: r.label, activeMonth: now };
   }, [dateRangeType, employee]);
 
   // Filtered days within selected range
@@ -774,12 +749,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           }}
         >
           <div style={{ display: 'flex', gap: 6, background: '#f9fafb', padding: '4px', borderRadius: 8 }}>
-            {[
-              { id: 'last_30', label: 'Last 30 Days' },
-              { id: 'salary_cycle', label: 'Salary Cycle (11th-10th)' },
-              { id: 'this_month', label: 'This Month' },
-              { id: 'all', label: 'Last 60 Days' },
-            ].map((tab) => (
+            {RANGE_TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
@@ -839,13 +809,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
         {/* ── Dynamic Attendance Summary (Reactive to Range Selection) ── */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #6b7280)', marginBottom: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>
-            {dateRangeType === 'last_30'
-              ? 'Last 30 Days Summary (14 Aug – 14 Sep)'
-              : dateRangeType === 'salary_cycle'
-              ? 'Salary Cycle Summary (11 Aug – 10 Sep)'
-              : dateRangeType === 'this_month'
-              ? `${format(new Date(), 'MMMM yyyy')} Attendance Summary`
-              : 'Last 60 Days Summary'}
+            {rangeLabel}
           </div>
           <div className="hrms-cal-stats" style={{
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)',
@@ -867,6 +831,13 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             />
           </div>
         </div>
+
+        {/* The counts above can cover two months while the grid below shows one; say so, or the numbers look wrong. */}
+        {activeView === 'calendar' && !isSameMonth(rangeStart, rangeEnd) && (
+          <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
+            The calendar shows one month at a time. Use ◀ Prev to see {format(rangeStart, 'MMMM')}.
+          </div>
+        )}
 
         {/* ── Scrollable Body ── */}
         <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
