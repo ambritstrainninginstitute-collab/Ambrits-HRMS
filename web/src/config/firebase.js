@@ -33,7 +33,7 @@ import { initializeAuth, browserLocalPersistence, connectAuthEmulator } from 'fi
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getDatabase, connectDatabaseEmulator } from 'firebase/database';
 import { getMessaging, isSupported } from 'firebase/messaging';
-import { getFunctions } from 'firebase/functions';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
@@ -116,6 +116,9 @@ if (USE_EMULATOR) {
   // is not enabled on the live project, so uploads must fail loudly rather
   // than half-succeed.
   connectStorageEmulator(storage, '127.0.0.1', 9199);
+  // Cloud Functions too: otherwise a callable (e.g. resetEmployeePassword) made during a test goes to the real project. Nothing
+  // listens on 5001 in the test setup, so such a call fails locally, which is the honest outcome.
+  connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   console.info('[firebase] EMULATOR MODE — Firestore :8080, Auth :9099, RTDB :9000. Production data is not reachable.');
 }
 
