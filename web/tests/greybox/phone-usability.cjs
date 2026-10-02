@@ -72,7 +72,7 @@ const H = require('./harness.cjs');
   } else H.check('an incentive button exists on the payroll sheet', false, 'none found');
 
   // ── 4. List screens: no table hides columns to the right, nothing clipped at the right edge ──
-  for (const tab of ['employees', 'leave', 'team', 'expenses', 'performance', 'documents']) {
+  for (const tab of ['employees', 'leave', 'team', 'expenses', 'performance', 'documents', 'assets']) {
     await page.goto(`${H.APP_URL}/hrms/${tab}`, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000);
     const m = await page.evaluate(() => {
       const scrolls = (el) => { for (let n = el.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowX; if ((o === 'auto' || o === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true; } return false; };

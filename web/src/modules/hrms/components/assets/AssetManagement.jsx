@@ -249,14 +249,14 @@ export default function AssetManagement({ employees = [] }) {
       </div>
 
       {/* Header Actions */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-        <div style={{ display: 'flex', gap: '12px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', maxWidth: '100%' }}>
           <input 
             type="text" 
             placeholder="Search by name or ID..." 
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            style={{ padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', width: '250px' }}
+            style={{ padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', width: '250px', maxWidth: '100%' }}
           />
           <select 
             value={filterCategory} 
@@ -275,7 +275,7 @@ export default function AssetManagement({ employees = [] }) {
             {conditions.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button onClick={exportCSV} className="hrms-btn-sm" style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#fff', border: '1px solid #d1d5db', cursor: 'pointer' }}>
             <HrmsIcon name="download" /> Export
           </button>
@@ -286,7 +286,7 @@ export default function AssetManagement({ employees = [] }) {
       </div>
 
       {/* Table */}
-      <div className="hrms-table-container">
+      <div className="hrms-table-container hrms-table-flush">
         {loading ? (
           <div style={{ padding: '24px', textAlign: 'center' }}>Loading assets...</div>
         ) : filteredAssets.length === 0 ? (
