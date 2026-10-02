@@ -35,6 +35,12 @@ const H = require('./harness.cjs');
   H.check('and has an Edit / Profile (or Complete Profile) button so HR can fill in their details',
     (await page.locator('tr:has-text("Zainab Qureshi") button:has-text("Profile"), tr:has-text("Zainab Qureshi") button:has-text("Edit")').count()) > 0);
 
+  // the yellow banner HR uses to finish a machine-added person's profile, with the shared-password button
+  await H.go(page, '/hrms/dashboard', 7000);
+  body = await page.innerText('body');
+  H.check('the New Hardware Joiner banner lists the new hire', /New Hardware Joiner/i.test(body) && /Zainab Qureshi/.test(body));
+  H.check('and offers Complete Profile and Set password', (await page.locator('.hrms-hardware-joiner-chip:has-text("Zainab") button:has-text("Complete Profile")').count()) > 0 && (await page.locator('.hrms-hardware-joiner-chip:has-text("Zainab") button:has-text("Set password")').count()) > 0);
+
   // ── today's attendance ──
   await H.go(page, '/hrms/attendance', 9000);
   body = await page.innerText('body');

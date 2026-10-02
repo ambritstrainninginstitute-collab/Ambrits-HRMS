@@ -392,6 +392,8 @@ async function getEmployees() {
       ...override,
       // the login record decides WFH (the employee app reads it); an old copy in hrms_employees must not hide or fake it
       allowWFH: typeof emp.allowWFH === 'boolean' ? emp.allowWFH : override.allowWFH,
+      // someone the biometric machine added on its own: flagged so HR sees the New Hardware Joiner banner until they save the profile
+      isHardwareDiscovered: Boolean(override.isHardwareDiscovered || emp.isHardwareDiscovered || emp.autoProvisionedFromHikvision),
       rawEmployeeId: emp.employeeId,
       employeeId: emp.employeeId || norm.employeeId || emp.id,
       name: emp.name || norm.name || emp.displayName || 'Faculty Member',

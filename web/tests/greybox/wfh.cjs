@@ -73,7 +73,8 @@ const H = require('./harness.cjs');
   H.check('the HRMS profile has a WFH Permission dropdown', hasSel);
   if (hasSel) {
     await sel.selectOption({ label: 'Revoked' });
-    await adm.page.locator('.hrms-profile-modal button:has-text("Save Changes")').first().click(); await adm.page.waitForTimeout(4000);
+    await adm.page.locator('.hrms-profile-modal button:has-text("Save Changes")').first().click();
+    for (let i = 0; i < 20 && (await wfhFlag()) !== false; i++) await adm.page.waitForTimeout(1000);
     H.check('HRMS profile "Revoked" also switches it off for the employee app (same login record)', (await wfhFlag()) === false, `users.allowWFH=${await wfhFlag()}`);
   }
 
@@ -117,7 +118,8 @@ const H = require('./harness.cjs');
   }
   await hire.browser.close();
   // leave nothing behind for the next suite (the seeder does not remove extra documents)
-  if (login) { await deleteDoc(doc(fs, 'users', login.id)).catch(() => {}); await deleteDoc(doc(fs, 'attendance', today, 'records', login.id)).catch(() => {}); }
+  if (login) await deleteDoc(doc(fs, 'users', login.id)).catch(() => {});
+  for (const r of await H.readAttendance(today)) if (/farhan/i.test(`${r.employeeName || ''}${r.userName || ''}`)) await deleteDoc(doc(fs, 'attendance', today, 'records', r.id));
   for (const r of hrmsRows) await deleteDoc(doc(fs, 'hrms_employees', r.id)).catch(() => {});
 
   await emp.browser.close(); await adm.browser.close();
