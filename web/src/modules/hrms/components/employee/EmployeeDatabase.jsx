@@ -6,6 +6,9 @@ import { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import DataTable from '../common/DataTable';
+import { useAuth } from '../../../../context/AuthContext';
+import { SHARED_EMPLOYEE_PASSWORD } from '../../hooks/useSharedPasswordForNewHires';
+import { syncWfhToLogin } from '../../services/loginAccountSync';
 
 const formatINR = (value) =>
   value == null || value === '' ? '—' : `₹${Number(value).toLocaleString('en-IN')}`;
@@ -58,7 +61,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
   const [selectedAttendanceEmp, setSelectedAttendanceEmp] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { adminCreateUser } = useAuth();
   const [newEmpForm, setNewEmpForm] = useState({
+    workFromHome: false,
     name: '',
     employeeId: '',
     email: '',
@@ -119,7 +124,25 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       toast.error('Duplicate Employee', `${dupe.name} (${dupe.employeeId}) already exists with this name or email.`);
       return;
     }
-    const empId = newEmpForm.employeeId.trim() || `AMB-${String(allEmployees.length + 1).padStart(3, '0')}`;
+    setIsSubmitting(true);
+    // Someone who works from home never scans on the machine, so nothing would ever create their login. Do it here, now, so
+    // they can sign in and check in / out themselves: an account with the standard password, an AMB id from the shared counter.
+    let login = null;
+    if (newEmpForm.workFromHome) {
+      try {
+        login = await adminCreateUser({
+          name: newEmpForm.name, email: newEmpForm.email, password: SHARED_EMPLOYEE_PASSWORD, role: 'employee',
+          employeeId: newEmpForm.employeeId.trim() || undefined, phone: newEmpForm.phone.trim(),
+          jobTitle: newEmpForm.designation, department: newEmpForm.department, allowWFH: true,
+          minCounter: Math.max(0, ...allEmployees.map((e) => Number(/^AMB-(\d+)$/i.exec(e.employeeId || '')?.[1]) || 0)),
+        });
+      } catch (err) {
+        setIsSubmitting(false);
+        toast.error('Login not created', err?.message || 'Could not create the login. Nothing was saved.');
+        return;
+      }
+    }
+    const empId = login?.employeeId || newEmpForm.employeeId.trim() || `AMB-${String(allEmployees.length + 1).padStart(3, '0')}`;
     const newEmp = {
       id: empId,
       employeeId: empId,
@@ -144,9 +167,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       dateOfBirth: newEmpForm.dateOfBirth || '',
       profileComplete: true,
       createdAt: new Date().toISOString(),
+      ...(login ? { attendanceUid: login.uid, allowWFH: true, workLocation: 'Work from home' } : {}),
     };
 
-    setIsSubmitting(true);
     try {
       if (typeof db.addEmployee === 'function') {
         await db.addEmployee(newEmp);
@@ -160,7 +183,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
         } catch (_) {}
       }
-      toast.success('Employee Enrolled', `${newEmp.name} (${newEmp.employeeId}) added successfully.`);
+      toast.success('Employee Enrolled', login
+        ? `${newEmp.name} (${newEmp.employeeId}) added. They can log in with their email and the standard employee password.`
+        : `${newEmp.name} (${newEmp.employeeId}) added successfully.`);
       setIsAddModalOpen(false);
       setNewEmpForm({
         name: '',
@@ -279,7 +304,11 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     }
 
     if (typeof db.updateEmployee === 'function' && targetId) {
+      const before = prevEmployees.find((emp) => emp.id === targetId || emp.employeeId === targetId);
+      const wfhChanged = before && Boolean(before.allowWFH) !== Boolean(updated.allowWFH);
       db.updateEmployee(targetId, updated)
+        // the employee app reads the WFH permission from the person's login record, so a change made here must reach it
+        .then(() => (wfhChanged ? syncWfhToLogin(updated, updated.allowWFH) : null))
         .then(() => toast.success('Profile Saved', `${updated.name || 'Employee'} profile persisted to Firestore`))
         .catch(err => {
           console.warn('Could not persist employee update to Firestore:', err?.message || err);
@@ -715,6 +744,21 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                   />
                 </label>
               </div>
+
+              <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 8, padding: '10px 12px', fontSize: 12.5, lineHeight: 1.4, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  data-testid="add-emp-wfh"
+                  checked={newEmpForm.workFromHome}
+                  onChange={(e) => setNewEmpForm({ ...newEmpForm, workFromHome: e.target.checked })}
+                  style={{ marginTop: 2 }}
+                />
+                <span>
+                  <strong>Works from home (no office, no biometric machine)</strong><br />
+                  Creates their login now, with the standard password, so they can check in and out themselves. Leave this off for office
+                  staff: they are added automatically when they first scan on the machine.
+                </span>
+              </label>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
                 <button

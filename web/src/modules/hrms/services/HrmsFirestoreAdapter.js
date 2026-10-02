@@ -390,6 +390,8 @@ async function getEmployees() {
       authUid: emp.authUid || emp.attendanceUid || emp.id,
       aimsUid: emp.aimsUid,
       ...override,
+      // the login record decides WFH (the employee app reads it); an old copy in hrms_employees must not hide or fake it
+      allowWFH: typeof emp.allowWFH === 'boolean' ? emp.allowWFH : override.allowWFH,
       rawEmployeeId: emp.employeeId,
       employeeId: emp.employeeId || norm.employeeId || emp.id,
       name: emp.name || norm.name || emp.displayName || 'Faculty Member',

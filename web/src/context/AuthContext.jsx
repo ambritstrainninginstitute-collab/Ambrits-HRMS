@@ -280,7 +280,8 @@ export const AuthProvider = ({ children }) => {
     });
   };
 
-  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule, hikvisionId }) => {
+  // Creates a login WITHOUT signing the admin in as the new person (REST sign-up, returnSecureToken false). Returns { uid, employeeId }.
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule, hikvisionId, allowWFH, minCounter }) => {
     const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY;
     if (!API_KEY) {
       throw new Error('Missing VITE_FIREBASE_API_KEY environment variable.');
@@ -288,7 +289,8 @@ export const AuthProvider = ({ children }) => {
     let response;
     try {
       response = await fetch(
-        `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`,
+        // in test mode this must hit the Auth emulator, never the real project
+        `${import.meta.env.VITE_USE_EMULATOR === 'true' ? 'http://127.0.0.1:9099/identitytoolkit.googleapis.com' : 'https://identitytoolkit.googleapis.com'}/v1/accounts:signUp?key=${API_KEY}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -311,7 +313,9 @@ export const AuthProvider = ({ children }) => {
       await runTransaction(firestore, async (tx) => {
         const counterDoc = await tx.get(counterRef);
         const current = counterDoc.exists() ? (counterDoc.data().count ?? 0) : 0;
-        const next = current + 1;
+        // minCounter = the highest AMB number already in use. The counter can be missing or behind, and would hand out an id
+        // that belongs to someone else (AMB-001 again); this also pulls it forward so the next one is right too.
+        const next = Math.max(current, Number(minCounter) || 0) + 1;
         tx.set(counterRef, { count: next }, { merge: true });
         resolvedEmployeeId = `AMB-${String(next).padStart(3, '0')}`;
       });
@@ -328,8 +332,10 @@ export const AuthProvider = ({ children }) => {
       fcmToken:     null,
       workSchedule: workSchedule ?? { useCustomSchedule: false },
       hikvisionId:  hikvisionId?.trim() || null,
+      ...(allowWFH ? { allowWFH: true } : {}),
       createdAt:    serverTimestamp(),
     });
+    return { uid, employeeId: resolvedEmployeeId || uid.slice(0, 8).toUpperCase() };
   };
 
   const isAdmin = profile?.role === 'admin';

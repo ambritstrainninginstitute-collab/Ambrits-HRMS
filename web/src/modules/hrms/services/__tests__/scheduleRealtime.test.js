@@ -53,3 +53,13 @@ describe('item 6: grace policy rows come from each person\'s real schedule', () 
     expect(gracePolicyRows([{ employeeId: 'E', name: 'E', status: 'Relieved', workSchedule: sched({}) }], TUE)).toEqual([]);
   });
 });
+
+describe('layerHrmsOverride: allowWFH comes from the login record [regression]', () => {
+  it('the login record wins: a stale HRMS copy must not hide or show the WFH button wrongly', () => {
+    expect(layerHrmsOverride({ id: 'u', allowWFH: true }, { id: 'u', allowWFH: false }).allowWFH).toBe(true);
+    expect(layerHrmsOverride({ id: 'u', allowWFH: false }, { id: 'u', allowWFH: true }).allowWFH).toBe(false);
+  });
+  it('when the login record has no value, the HRMS value is used', () => {
+    expect(layerHrmsOverride({ id: 'u' }, { id: 'u', allowWFH: true }).allowWFH).toBe(true);
+  });
+});

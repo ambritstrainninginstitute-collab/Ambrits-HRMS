@@ -58,7 +58,7 @@ const readAttendance = async (dateKey) => {
 };
 
 // ── Browser ──────────────────────────────────────────────────────────────
-async function openApp({ as = 'admin' } = {}) {
+async function openApp({ as = 'admin', creds = null } = {}) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
@@ -68,7 +68,7 @@ async function openApp({ as = 'admin' } = {}) {
     if (/ambrits-attendance/.test(u) && /googleapis|firebaseio/.test(u)) leaks.push(u.slice(0, 90));
   });
 
-  const who = as === 'admin' ? ADMIN : EMPLOYEE;
+  const who = creds || (as === 'admin' ? ADMIN : EMPLOYEE);
   await page.goto(APP_URL + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
   await page.waitForTimeout(3500);
   const body = await page.innerText('body');
