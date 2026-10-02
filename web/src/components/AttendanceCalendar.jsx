@@ -11,7 +11,7 @@ import './AttendanceCalendar.css';
 export default function AttendanceCalendar({
   records = [], employee, showAdminActions = true,
   onCorrect, onConvertToLeave, onVerify, onForce,
-  initialMonth
+  initialMonth, allowedActions
 }) {
   const [currentMonth, setCurrentMonth] = useState(initialMonth || new Date());
 
@@ -199,6 +199,7 @@ export default function AttendanceCalendar({
             record={selectedRecord} 
             expanded={true} 
             showAdminActions={showAdminActions}
+            {...(allowedActions ? { allowedActions } : {})}
             onCorrect={() => onCorrect?.(selectedRecord)}
             onConvertToLeave={() => onConvertToLeave?.(selectedRecord)}
             onVerify={() => onVerify?.(selectedRecord)}

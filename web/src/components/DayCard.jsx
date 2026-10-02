@@ -30,7 +30,9 @@ function getTs(v) {
   return new Date(v);
 }
 
-export default function DayCard({ record, expanded, onToggle, onVerify, onCorrect, onForce, onConvertToLeave, showAdminActions = true }) {
+export default function DayCard({ record, expanded, onToggle, onVerify, onCorrect, onForce, onConvertToLeave, showAdminActions = true, allowedActions = ['correct', 'verify', 'force', 'convert'] }) {
+  // which admin buttons to offer; the default is all of them, so the Attendance app is unchanged
+  const can = (a) => allowedActions.includes(a);
 
   const checkIn  = getTs(record.checkInTimeMs  ?? record.checkInTime);
   const checkOut = getTs(record.checkOutTimeMs ?? record.checkOutTime);
@@ -92,19 +94,19 @@ export default function DayCard({ record, expanded, onToggle, onVerify, onCorrec
                 style={{ flex: 1, minWidth: 120, padding: '8px 0', background: 'var(--bg)', border: '1.5px solid var(--border)', borderRadius: 8, fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', cursor: 'pointer' }}>
                 Correct
               </button>
-              {hasMissed && (
+              {can('verify') && hasMissed && (
                 <button data-testid="verify-missed-checkout-btn" onClick={e => { e.stopPropagation(); onVerify?.(); }}
                   style={{ flex: 1.5, minWidth: 140, padding: '8px 0', background: '#FFFBEB', color: '#D97706', border: '1.5px solid #FDE68A', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   Verify Missed Checkout
                 </button>
               )}
-              {isActive && (
+              {can('force') && isActive && (
                 <button data-testid="force-checkout-btn" onClick={e => { e.stopPropagation(); onForce?.(); }}
                   style={{ flex: 1, minWidth: 120, padding: '8px 0', background: '#FEF2F2', color: '#DC2626', border: '1.5px solid #FCA5A5', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   Force Checkout
                 </button>
               )}
-              {record.status === 'absent' && (
+              {can('convert') && record.status === 'absent' && (
                 <button data-testid="convert-to-leave-btn" onClick={e => { e.stopPropagation(); onConvertToLeave?.(); }}
                   style={{ flex: 1.5, minWidth: 140, padding: '8px 0', background: '#DBEAFE', color: '#1D4ED8', border: '1.5px solid #93C5FD', borderRadius: 8, fontWeight: 700, fontSize: 12, cursor: 'pointer' }}>
                   🏖️ Convert to Leave

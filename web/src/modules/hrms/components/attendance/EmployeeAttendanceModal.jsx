@@ -18,6 +18,7 @@ import SettingsService from '../../../../services/SettingsService';
 import AttendanceCalendar from '../../../../components/AttendanceCalendar';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import HrmsIcon from '../common/HrmsIcon';
+import EditAttendanceTimeModal from '../../../../components/admin/EditAttendanceTimeModal';
 
 import { attendanceRange, RANGE_TABS } from '../../services/attendanceRange';
 
@@ -84,6 +85,8 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   const [loading, setLoading] = useState(true);
   const [historyRecords, setHistoryRecords] = useState([]);
   const [holidayRev, setHolidayRev] = useState(0);
+  const [editRecord, setEditRecord] = useState(null); // the punch HR is correcting
+  const [reloadKey, setReloadKey] = useState(0);      // bumped after a correction so the numbers and calendar refresh
 
   useEffect(() => {
     const onHolidays = () => setHolidayRev(r => r + 1);
@@ -109,7 +112,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     return () => {
       active = false;
     };
-  }, [employee]);
+  }, [employee, reloadKey]);
 
   // Record lookup map by YYYY-MM-DD
   const recordMap = useMemo(() => {
@@ -850,9 +853,19 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               <AttendanceCalendar
                 records={dedupedRecords}
                 employee={employee}
-                showAdminActions={false}
+                showAdminActions
+                allowedActions={['correct']}
+                onCorrect={(rec) => setEditRecord(rec)}
                 initialMonth={activeMonth}
               />
+              {editRecord && (
+                <EditAttendanceTimeModal
+                  record={{ ...editRecord, employeeName: editRecord.employeeName || employee.name }}
+                  dateKey={editRecord.date}
+                  onClose={() => setEditRecord(null)}
+                  onSuccess={() => { setEditRecord(null); setReloadKey((k) => k + 1); }}
+                />
+              )}
             </div>
           ) : (
             /* Detailed Punch Log (Table View) */

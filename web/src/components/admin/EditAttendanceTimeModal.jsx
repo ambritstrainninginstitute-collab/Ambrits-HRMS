@@ -20,8 +20,10 @@ export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSu
     setError('');
 
     try {
-      const checkInIso = `${dateKey}T${inTimeStr}:00.000Z`;
-      const checkOutIso = `${dateKey}T${outTimeStr}:00.000Z`;
+      // The times typed here are local office times. Building them with a trailing Z made them UTC, so 09:00 was saved as
+      // 14:30 IST and every re-save of an unchanged record moved it another 5.5 hours.
+      const checkInIso = new Date(`${dateKey}T${inTimeStr}:00`).toISOString();
+      const checkOutIso = new Date(`${dateKey}T${outTimeStr}:00`).toISOString();
 
       await AttendanceService.updateAttendanceTimeByAdmin({
         dateKey,

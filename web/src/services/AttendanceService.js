@@ -1364,7 +1364,7 @@ class AttendanceService {
 
       const recordData = snap.data();
       const inDate = checkInTimeStr ? new Date(checkInTimeStr) : new Date(recordData.checkInTime);
-      const outDate = checkOutTimeStr ? new Date(checkOutTimeStr) : new Date(recordData.checkOutTime);
+      const outDate = checkOutTimeStr ? new Date(checkOutTimeStr) : (recordData.checkOutTime ? new Date(recordData.checkOutTime) : null);
 
       const inMs = inDate.getTime();
       const outMs = outDate ? outDate.getTime() : null;
@@ -1381,7 +1381,9 @@ class AttendanceService {
         checkOutTimeMs: outMs,
         grossHours,
         totalHours: grossHours,
-        workStatus: outDate ? WORK_STATUS.CHECKED_OUT : WORK_STATUS.WORKING,
+        // "checked out" is stored as OFFLINE. The member this used before does not exist, so the value was undefined, Firestore
+        // rejected the write, and this admin tool could never save a change.
+        workStatus: outDate ? WORK_STATUS.OFFLINE : WORK_STATUS.WORKING,
         autoCheckedOut: false,
         editedByAdmin: true,
         adminEditNote: adminNote,
