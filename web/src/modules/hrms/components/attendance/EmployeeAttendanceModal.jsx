@@ -632,7 +632,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   return (
     <div className="hrms-modal-overlay" onClick={onClose} style={{ zIndex: 9999 }}>
       <div
-        className="hrms-modal-content"
+        className="hrms-modal-content hrms-cal-modal"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '920px',
@@ -649,6 +649,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
       >
         {/* ── Modal Header ── */}
         <div
+          className="hrms-cal-head"
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -846,7 +847,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               ? `${format(new Date(), 'MMMM yyyy')} Attendance Summary`
               : 'Last 60 Days Summary'}
           </div>
-          <div style={{
+          <div className="hrms-cal-stats" style={{
             display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)',
             gap: 8,
           }}>

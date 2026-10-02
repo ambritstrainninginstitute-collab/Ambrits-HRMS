@@ -3194,7 +3194,7 @@ export default function HrmsPortal() {
                   </span>
                 </div>
 
-                <table className="hrms-table" style={{ width: '100%', fontSize: 12 }}>
+                <table className="hrms-table hrms-inc-students" style={{ width: '100%', fontSize: 12 }}>
                   <thead>
                     <tr style={{ background: '#f9fafb' }}>
                       <th style={{ width: 40, textAlign: 'center' }}>#</th>

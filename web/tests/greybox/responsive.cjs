@@ -6,7 +6,9 @@
  * A wide table that scrolls INSIDE its own container is fine; only the page itself scrolling sideways is a failure.
  * Emulator only: it logs in with the harness's seeded test admin against APP_URL (default http://localhost:3001).
  */
-const { chromium } = require('playwright');
+const { chromium, webkit, devices } = require('playwright');
+// RESP_ENGINE=webkit runs the same sweep in WebKit (the engine behind iPhone Safari) with a real iPhone profile.
+const WEBKIT = process.env.RESP_ENGINE === 'webkit';
 const H = require('./harness.cjs');
 
 const TABS = ['dashboard', 'attendance', 'shifts', 'leave', 'hrdashboard', 'employees', 'team', 'organization', 'payroll',
@@ -33,14 +35,18 @@ const probe = () => {
 
 (async () => {
   H.reseed();
-  const browser = await chromium.launch();
+  const browser = await (WEBKIT ? webkit : chromium).launch();
   let failed = 0;
 
   for (const size of SIZES) {
-    const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, serviceWorkers: 'block' });
+    const ctx = await browser.newContext(WEBKIT && size.w < 900
+      ? { ...devices['iPhone 13'], serviceWorkers: 'block' }
+      : { viewport: { width: size.w, height: size.h }, serviceWorkers: 'block' });
     const page = await ctx.newPage();
     const errors = [];
-    page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 100)));
+    // WebKit's Windows build drops Firestore's long-polling channel and reports it as a page error; that is the
+    // engine, not the app (Chromium shows none), so it is ignored in WebKit mode only.
+    page.on('pageerror', (e) => { const m = String(e.message); if (WEBKIT && /Listen\/channel|identitytoolkit|Load failed/.test(m)) return; errors.push(m.slice(0, 100)); });
 
     await page.goto(H.APP_URL + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(3500);
@@ -70,9 +76,11 @@ const probe = () => {
       if (await toggle.count()) {
         await toggle.click(); await page.waitForTimeout(600);
         H.check(`${size.label}: tapping the menu button opens the drawer`, await page.locator('.hrms-sidebar.open').count() > 0);
-        const overlay = page.locator('.hrms-nav-overlay').first();
-        if (await overlay.count()) { await overlay.click({ position: { x: size.w - 10, y: 200 } }); await page.waitForTimeout(600); }
-        H.check(`${size.label}: tapping outside closes the drawer`, await page.locator('.hrms-sidebar.open').count() === 0);
+        // Tap the visible strip right of the drawer by screen coordinates, the way a finger does (an element-relative
+        // click is unreliable in WebKit's mobile viewport).
+        await page.mouse.click(size.w - 12, 400);
+        const closed = await page.waitForFunction(() => !document.querySelector('.hrms-sidebar.open'), null, { timeout: 4000 }).then(() => true).catch(() => false);
+        H.check(`${size.label}: tapping outside closes the drawer`, closed);
       }
     }
     H.check(`${size.label}: no uncaught page errors while visiting every screen`, errors.length === 0, [...new Set(errors)].slice(0, 3).join(' | '));
@@ -80,5 +88,5 @@ const probe = () => {
   }
 
   await browser.close();
-  process.exit(H.summary('responsive') ? 0 : 1);
+  process.exit(H.summary(WEBKIT ? 'responsive (WebKit/iPhone)' : 'responsive') ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

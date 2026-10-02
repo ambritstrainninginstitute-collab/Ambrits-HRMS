@@ -3653,7 +3653,10 @@ button.hrms-flow-step.active svg { color: #fff; }
     radial-gradient(900px 320px at 50% -120px, rgba(10, 76, 163, 0.07), transparent 70%),
     #f5f7fa;
 }
-.hrms-tab-content { animation: hrms-rise 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+/* `backwards`, not `both`: a forwards-filled transform animation keeps this element the containing block for
+   position:fixed descendants, so every popup opened inside a tab was laid out against the whole (tall) tab instead of
+   the screen, e.g. the 90-day calendar landed far off screen on phones. */
+.hrms-tab-content { animation: hrms-rise 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 @keyframes hrms-rise { from { opacity: 0; transform: translateY(6px); } }
 
 /* Hikvision widget + live pulse */
@@ -3927,3 +3930,54 @@ button.hrms-flow-step.active svg { color: #fff; }
 
   .hrms-inc-foot { padding: 10px 14px !important; flex-wrap: wrap; gap: 8px; }
 }
+
+/* ═══ Phone layouts, round 2 (client feedback: incentive list showed one name at a time, calendar hard to read) ═══
+   Principle: on a phone, reflow instead of shrinking. Wide tables become stacked cards, secondary text is dropped,
+   and sideways scrolling is kept only where it is the right tool (the tab strip). */
+@media (max-width: 640px) {
+  /* Incentive modal: full screen, compact tiles, so more of the student list is on screen */
+  .hrms-modal-overlay:has(.hrms-inc-modal) { padding: 0 !important; align-items: stretch !important; }
+  .hrms-inc-modal { height: 100dvh !important; max-height: 100dvh !important; border-radius: 0 !important; }
+  .hrms-inc-metrics { grid-template-columns: repeat(6, 1fr) !important; gap: 6px !important; padding: 8px 12px !important; }
+  .hrms-inc-metrics > div { grid-column: span 2; padding: 6px 4px !important; }
+  .hrms-inc-metrics > div:nth-child(4), .hrms-inc-metrics > div:nth-child(5) { grid-column: span 3; }
+  .hrms-inc-metrics > div > span:last-child { display: none; }            /* "₹200 / student" captions */
+  .hrms-inc-metrics > div > div { font-size: 15px !important; margin-top: 0 !important; }
+
+  /* Student list: one card per student instead of a 5-column table that runs off the screen */
+  .hrms-inc-body .hrms-inc-students { min-width: 0 !important; width: 100%; }
+  .hrms-inc-body .hrms-inc-students thead { display: none; }
+  .hrms-inc-body .hrms-inc-students tbody tr { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "who amt" "course date"; gap: 6px 10px; padding: 9px 0; border-bottom: 1px solid #e5e7eb; }
+  .hrms-inc-body .hrms-inc-students td { display: block; padding: 0 !important; border: 0 !important; text-align: left; }
+  .hrms-inc-body .hrms-inc-students td:nth-child(1):not([colspan]) { display: none; }    /* row number */
+  .hrms-inc-body .hrms-inc-students td:nth-child(2) { grid-area: who; }
+  .hrms-inc-body .hrms-inc-students td:nth-child(3) { grid-area: course; }
+  .hrms-inc-body .hrms-inc-students td:nth-child(4) { grid-area: date; text-align: right !important; font-size: 11.5px; align-self: center; }
+  .hrms-inc-body .hrms-inc-students td:nth-child(5) { grid-area: amt; text-align: right !important; }
+  .hrms-inc-body .hrms-inc-students td[colspan] { grid-column: 1 / -1; }
+  .hrms-inc-foot .hrms-btn-sm { flex: 1; }
+
+  /* The six Attendance section tabs were a vertical stack taking half the screen: one swipeable strip */
+  .hrms-container .org-section-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; gap: 6px; }
+  .hrms-container .org-section-tabs::-webkit-scrollbar { display: none; }
+  .hrms-container .org-section-tab { flex-shrink: 0; white-space: nowrap; }
+}
+
+/* 90-day calendar modal on phones. The calendar component itself is shared with the Attendance app, so every
+   rule is scoped to this HRMS modal. */
+@media (max-width: 640px) {
+  .hrms-modal-overlay:has(.hrms-cal-modal) { padding: 0 !important; align-items: stretch !important; }
+  .hrms-cal-modal { width: 100% !important; max-width: 100% !important; height: 100dvh; max-height: 100dvh !important; border-radius: 0 !important; padding: 14px 12px !important; }
+  .hrms-cal-head { flex-wrap: wrap; gap: 8px; align-items: flex-start !important; }
+  .hrms-cal-head h2 { font-size: 16px !important; }
+  .hrms-cal-head button, .hrms-cal-head .hrms-btn-sm { white-space: nowrap; }
+  /* six summary cards in a 3 x 2 grid, no sideways scroll */
+  .hrms-cal-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+  /* seven equal day columns that always fit the card */
+  .hrms-cal-modal .calendar-grid { grid-template-columns: repeat(7, minmax(0, 1fr)) !important; gap: 3px !important; }
+  .hrms-cal-modal .weekday-header { font-size: 10px !important; text-align: center; padding: 4px 0 !important; overflow: hidden; }
+  .hrms-cal-modal .attendance-calendar-container { padding: 0 !important; }
+}
+
+/* Phones: the page subtitle ("Ambrits Training Institute • Production Isolated Portal") is internal wording that costs a line of screen. */
+@media (max-width: 640px) { .hrms-page-subtitle { display: none; } }
