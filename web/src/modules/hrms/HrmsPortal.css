@@ -4011,3 +4011,18 @@ button.hrms-flow-step.active svg { color: #fff; }
 @media (max-width: 640px) {
   .hrms-container div:has(> .hrms-filter-btn) { flex-wrap: wrap; max-width: 100%; }
 }
+
+/* Phones: date and time pickers take the full row, so "dd-mm-yyyy" is not cut to "dd-mr" (seen on Recruitment > Interview). */
+@media (max-width: 640px) {
+  .hrms-container input[type="date"], .hrms-container input[type="time"] { min-width: 0; max-width: 100%; }
+  .hrms-container .hrms-cell-input[type="date"], .hrms-container .hrms-cell-input[type="time"] { width: 100%; box-sizing: border-box; }
+}
+
+/* Phones: toolbars made of dropdowns + a search box + buttons (Helpdesk, Documents). The search box was squeezed to
+   "Searc" and the action buttons fell off the bottom edge. Dropdowns share rows, search and buttons get a full row. */
+@media (max-width: 640px) {
+  .hrms-container .hrms-doc-toolbar { flex-wrap: wrap; gap: 10px; }
+  .hrms-container .hrms-doc-toolbar > select { flex: 1 1 calc(50% - 10px); min-width: 0; max-width: 100%; }
+  .hrms-container .hrms-doc-toolbar > div { flex: 1 1 100% !important; min-width: 0 !important; margin-left: 0 !important; }
+  .hrms-container .hrms-doc-toolbar .hrms-btn-group { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+}

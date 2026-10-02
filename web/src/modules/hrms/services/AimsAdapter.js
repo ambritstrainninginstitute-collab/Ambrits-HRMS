@@ -3,7 +3,7 @@
 // Reads live salaries and incentives. ZERO WRITE OPERATIONS PERMITTED.
 
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, initializeAuth, browserLocalPersistence, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { isExcludedAccount, normalizeEmployeeData } from './hrmsAccountUtils';
 
@@ -50,12 +50,19 @@ export function getAimsDb() {
   return app ? getFirestore(app) : null;
 }
 
+// getAuth() also wires up Google popup sign-in, which makes the browser fetch apis.google.com/js/api.js on every page. The
+// site's security policy blocks that script (and nothing here uses popup sign-in), so it only produced a console error.
+// initializeAuth with just persistence skips it. If this app's auth already exists, getAuth returns that same instance.
+function getAimsAuth(app) {
+  try { return initializeAuth(app, { persistence: browserLocalPersistence }); } catch { return getAuth(app); }
+}
+
 let aimsAuthPromise = null;
 export async function ensureAimsAuth() {
   if (!isAimsConfigured) return null;
   const app = getAimsApp();
   if (!app) return null;
-  const auth = getAuth(app);
+  const auth = getAimsAuth(app);
   if (auth.currentUser) return auth.currentUser;
   if (aimsAuthPromise) return aimsAuthPromise;
 

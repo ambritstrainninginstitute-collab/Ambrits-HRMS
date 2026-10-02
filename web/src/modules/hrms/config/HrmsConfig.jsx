@@ -49,7 +49,9 @@ export function HrmsConfigProvider({ children }) {
       } catch (_) {}
     }
     try {
-      await setDoc(doc(firestore, 'hrms_settings', 'config'), next, { merge: true });
+      // Write only what changed. Writing the whole in-memory config put stale copies of every other field back, e.g. an
+      // old "Emergency Web Mode off" overwriting the switch HR had just turned on from the dashboard.
+      await setDoc(doc(firestore, 'hrms_settings', 'config'), patch, { merge: true });
     } catch (e) {
       console.warn('[HrmsConfig] Firestore save error:', e);
     }

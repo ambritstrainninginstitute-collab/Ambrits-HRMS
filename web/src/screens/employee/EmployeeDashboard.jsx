@@ -5,6 +5,7 @@ import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService, { getTodayKey, fmtMins } from '../../services/AttendanceService';
 import settingsService from '../../services/settingsService';
+import { subscribeWebPunch } from '../../services/emergencyWebPunch';
 import LeaveService from '../../services/LeaveService';
 import EmployeeHeader from '../../components/EmployeeHeader';
 import { COLLECTIONS, WORK_STATUS } from '../../config/constants';
@@ -19,6 +20,11 @@ export default function EmployeeDashboard() {
 
   const [breakType, setBreakType] = useState('Lunch');
   const [breakLoading, setBreakLoading] = useState(false);
+  const [webPunchOn, setWebPunchOn] = useState(false);
+  const [webPunching, setWebPunching] = useState(false);
+
+  // HR's Emergency Web Mode (biometric machine down): shows the check-in button below, live.
+  useEffect(() => subscribeWebPunch(setWebPunchOn), []);
 
   useEffect(() => {
     const tick = setInterval(() => setNow(new Date()), 1000);
@@ -371,7 +377,9 @@ export default function EmployeeDashboard() {
             </div>
           ) : (
             <div className="status-hint-text">
-              Check in via Biometric device or use WFH Check In below.
+              {webPunchOn
+                ? 'The biometric machine is down today. Tap Check In below.'
+                : 'Check in via Biometric device or use WFH Check In below.'}
             </div>
           )}
         </div>
@@ -421,6 +429,18 @@ export default function EmployeeDashboard() {
             </div>
             <div className="hik-desc">Biometric face recognition syncs with attendance automatically.</div>
           </div>
+
+          {/* Emergency Web Mode: HR turned it on because the biometric machine is down */}
+          {webPunchOn && !checkedIn && (
+            <button className="btn-scan green" data-testid="emergency-checkin-btn" style={{ marginTop: 12 }} disabled={webPunching} onClick={async () => {
+              setWebPunching(true);
+              try {
+                await AttendanceService.webPunchCheckIn(profile.id, profile.name || 'Employee', profile);
+                toast.success('Checked in. HR can see this was a web check-in.');
+              } catch (e) { toast.error(e?.message || 'Check-in failed. Try again.'); }
+              finally { setWebPunching(false); }
+            }}>{webPunching ? 'Checking in...' : '⬇ Check In (machine is down)'}</button>
+          )}
 
           {/* WFH Check-In */}
           {profile?.allowWFH && !checkedIn && (

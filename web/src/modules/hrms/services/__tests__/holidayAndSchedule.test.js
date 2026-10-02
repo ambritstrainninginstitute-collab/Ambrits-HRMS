@@ -3,14 +3,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../../../../config/firebase', () => ({ firestore: 'MOCK_FIRESTORE' }));
+// A tiny in-memory "cloud" holidays document, so the transaction the service runs can be observed
+const cloud = { list: undefined };
 vi.mock('firebase/firestore', () => ({
   doc: vi.fn(() => ({})),
   getDoc: vi.fn(() => Promise.resolve({ exists: () => false, data: () => ({}) })),
-  setDoc: vi.fn(() => Promise.resolve()),
+  runTransaction: vi.fn(async (_fs, fn) => fn({
+    get: async () => ({ exists: () => cloud.list !== undefined, data: () => ({ list: cloud.list }) }),
+    set: (_ref, data) => { cloud.list = data.list; },
+  })),
   onSnapshot: vi.fn(() => () => {}),
 }));
 
-import { setDoc } from 'firebase/firestore';
+import { runTransaction } from 'firebase/firestore';
 import {
   normalizeDateKey, getDynamicHolidays, addDynamicHoliday, deleteDynamicHoliday,
   isDynamicHoliday, getDynamicHolidayDetails, clearAllHolidays,
@@ -18,7 +23,8 @@ import {
 import SettingsService from '../../../../services/SettingsService';
 
 const KEY = 'ambrits_hrms_holidays';
-beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.clearAllMocks(); });
+// let any cloud write from the previous test finish before clearing, or it lands in the next test's storage
+beforeEach(async () => { await new Promise((r) => setTimeout(r, 0)); localStorage.clear(); sessionStorage.clear(); cloud.list = undefined; vi.clearAllMocks(); });
 
 describe('normalizeDateKey', () => {
   it.each([
@@ -26,6 +32,8 @@ describe('normalizeDateKey', () => {
     ['local Date', new Date(2026, 9, 6, 23, 30), '2026-10-06'],            // local components, not UTC
     ['Firestore-like timestamp', { toDate: () => new Date(2026, 9, 6) }, '2026-10-06'],
     ['a long format string', 'October 6, 2026', '2026-10-06'],
+    ['[regression] UTC timestamp late on 1 Oct is 2 Oct in India, not cut to 10-01', '2026-10-01T20:00:00.000Z', '2026-10-02'],
+    ['a timestamp without a zone', '2026-10-06T09:30:00', '2026-10-06'],
   ])('%s', (_, input, expected) => expect(normalizeDateKey(input)).toBe(expected));
   it.each([[null], [undefined], [''], [NaN], [{}], [new Date('nope')]])('returns empty for %s', (bad) => expect(normalizeDateKey(bad)).toBe(''));
 });
@@ -35,7 +43,7 @@ describe('holiday list: add / replace / delete / lookup', () => {
     addDynamicHoliday({ date: '2026-12-25', name: 'Christmas' });
     addDynamicHoliday({ date: '2026-10-02', name: 'Gandhi Jayanti' });
     expect(getDynamicHolidays().map((h) => h.date)).toEqual(['2026-10-02', '2026-12-25']);
-    expect(setDoc).toHaveBeenCalledTimes(2);
+    expect(runTransaction).toHaveBeenCalledTimes(2);
   });
   it('a second holiday on the same date replaces the first instead of duplicating it', () => {
     addDynamicHoliday({ date: '2026-10-02', name: 'A' });
@@ -47,7 +55,7 @@ describe('holiday list: add / replace / delete / lookup', () => {
     expect(addDynamicHoliday({ date: '', name: 'X' })).toBeNull();
     expect(addDynamicHoliday({ date: '2026-10-02', name: '   ' })).toBeNull();
     expect(getDynamicHolidays()).toEqual([]);
-    expect(setDoc).not.toHaveBeenCalled();
+    expect(runTransaction).not.toHaveBeenCalled();
   });
   it('deletes by id or by date, and ignores one that does not exist', () => {
     const h = addDynamicHoliday({ date: '2026-10-02', name: 'A' });
@@ -69,6 +77,36 @@ describe('holiday list: add / replace / delete / lookup', () => {
     expect(getDynamicHolidays()).toEqual([]);
   });
   it('clear empties the list', () => { addDynamicHoliday({ date: '2026-10-02', name: 'A' }); expect(clearAllHolidays()).toEqual([]); expect(getDynamicHolidays()).toEqual([]); });
+});
+
+describe('[regression] two admins editing the holiday list at once', () => {
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  it('an add made from a stale page does not erase a holiday another admin saved meanwhile', async () => {
+    // the cloud already holds a holiday this browser has never seen (another admin added it)
+    cloud.list = [{ id: 'other', date: '2026-11-01', name: "Other admin's holiday" }];
+    addDynamicHoliday({ date: '2026-12-25', name: 'Christmas' }); // this browser's list is empty/stale
+    await tick();
+    expect(cloud.list.map((h) => h.date)).toEqual(['2026-11-01', '2026-12-25']);
+    expect(getDynamicHolidays().map((h) => h.date)).toEqual(['2026-11-01', '2026-12-25']); // and this browser now sees both
+  });
+  it('a delete removes only that holiday from the cloud list', async () => {
+    cloud.list = [{ id: 'a', date: '2026-11-01', name: 'A' }, { id: 'b', date: '2026-12-25', name: 'B' }];
+    deleteDynamicHoliday('a');
+    await tick();
+    expect(cloud.list.map((h) => h.id)).toEqual(['b']);
+  });
+  it('the first ever save keeps holidays that existed only in this browser', async () => {
+    localStorage.setItem(KEY, JSON.stringify([{ id: 'l', date: '2026-10-20', name: 'Local only' }]));
+    addDynamicHoliday({ date: '2026-12-25', name: 'Christmas' });
+    await tick();
+    expect(cloud.list.map((h) => h.date)).toEqual(['2026-10-20', '2026-12-25']);
+  });
+  it('clear and template loads still overwrite the whole list (that is their purpose)', async () => {
+    cloud.list = [{ id: 'a', date: '2026-11-01', name: 'A' }];
+    clearAllHolidays();
+    await tick();
+    expect(cloud.list).toEqual([]);
+  });
 });
 
 describe('SettingsService.getSettingsForUser: the per-day schedule an employee is held to', () => {

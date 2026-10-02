@@ -527,7 +527,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
         data={filteredExpenses}
         columns={columns}
         searchKeys={['merchant', 'employeeId', 'department']}
-        searchPlaceholder="Search expense title, merchant, claimant..."
+        searchPlaceholder="Search title, merchant, claimant..."
         pageSize={8}
         isLoading={loading}
         emptyMessage="No expense claims found matching this view."

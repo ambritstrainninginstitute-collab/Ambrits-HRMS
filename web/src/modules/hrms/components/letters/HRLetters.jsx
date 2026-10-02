@@ -564,7 +564,7 @@ export default function HRLetters({ employees = [] }) {
         <div className="hrms-kpi-card"><span className="hrms-kpi-label">Pending Signatures</span><span className="hrms-kpi-val">{kpis.pending}</span></div>
         <div className="hrms-kpi-card">
           <span className="hrms-kpi-label">Most Common</span>
-          <span className="hrms-kpi-val">{Object.entries(kpis.byType).sort((a, b) => b[1] - a[1])[0]?.[0]?.toUpperCase() || 'None'}</span>
+          <span className="hrms-kpi-val">{(() => { const top = Object.entries(kpis.byType).sort((a, b) => b[1] - a[1])[0]?.[0]; return (templates.find((t) => t.id === top)?.name || top || 'None'); })()}</span>
         </div>
       </div>
 

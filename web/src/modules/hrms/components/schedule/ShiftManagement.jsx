@@ -8,6 +8,7 @@ import { initialShifts, initialShiftAssignments } from '../../mockData';
 import SettingsService from '../../../../services/SettingsService';
 import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
+import { deriveAssignments } from './shiftAssignment';
 
 const fmt12h = (h, m) => {
   if (h == null) return '—';
@@ -33,7 +34,6 @@ const typeAccent = {
  * weekly offs and the shift-swap queue.
  */
 export default function ShiftManagement({ employees = [] }) {
-  const [shifts, setShifts] = useState([]);
   const staff = useMemo(() => employees && employees.length > 0 ? employees : [], [employees]);
 
   const empMap = useMemo(() => {
@@ -44,30 +44,14 @@ export default function ShiftManagement({ employees = [] }) {
     return m;
   }, [staff]);
 
-  const [assignments, setAssignments] = useState(() => {
-    if (employees && employees.length > 0) {
-      return employees.filter(e => e.status !== 'Relieved').map((e, idx) => ({
-        id: `ASG-${e.employeeId || idx + 1}`,
-        employeeId: e.employeeId,
-        name: e.name,
-        shiftId: e.shiftId || 'SHF-01',
-        effectiveFrom: e.joiningDate || '2026-01-01',
-      }));
-    }
-    return initialShiftAssignments;
-  });
+  const [assignments, setAssignments] = useState(() => (employees && employees.length > 0 ? deriveAssignments(employees, []) : initialShiftAssignments));
 
+  // Re-derived when the staff list OR the shift catalogue changes. The catalogue loads after the staff, and every card
+  // read "0 assigned" because staff were pointed at a shift id ('SHF-01') that is not in the catalogue.
+  const [shifts, setShifts] = useState([]);
   useEffect(() => {
-    if (employees && employees.length > 0) {
-      setAssignments(employees.filter(e => e.status !== 'Relieved').map((e, idx) => ({
-        id: `ASG-${e.employeeId || idx + 1}`,
-        employeeId: e.employeeId,
-        name: e.name,
-        shiftId: e.shiftId || 'SHF-01',
-        effectiveFrom: e.joiningDate || '2026-01-01',
-      })));
-    }
-  }, [employees]);
+    if (employees && employees.length > 0) setAssignments(deriveAssignments(employees, shifts));
+  }, [employees, shifts]);
 
   const [swaps, setSwaps] = useState([]);
   const [pendingDecision, setPendingDecision] = useState(null);
@@ -120,7 +104,7 @@ export default function ShiftManagement({ employees = [] }) {
     const shift = shifts.find((s) => s.id === shiftId);
     const prevAssignments = [...assignments];
     setAssignments((prev) => [
-      ...prev,
+      ...prev.filter((a) => a.employeeId !== employeeId), // moving someone replaces their old shift, it does not add a second one
       {
         id: `ASG-${prev.length + 1}`,
         employeeId,

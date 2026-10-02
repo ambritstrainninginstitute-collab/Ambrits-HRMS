@@ -372,9 +372,10 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       sortable: true,
       render: (_, g) => (
         <div>
-          <strong style={{ color: '#1f2937', display: 'block', fontSize: 13 }}>{g.title}</strong>
+          <strong style={{ color: '#1f2937', display: 'block', fontSize: 13 }}>{g.title || g.goalTitle || g.name || 'Untitled goal'}</strong>
           <span style={{ fontSize: 11, color: '#6b7280' }}>
-            Target: <strong>{g.targetMetric}</strong> • Category: {g.category}
+            {[g.targetMetric && <span key="t">Target: <strong>{g.targetMetric}</strong></span>, g.category && <span key="c">Category: {g.category}</span>]
+              .filter(Boolean).reduce((acc, x, i) => (i ? [...acc, ' • ', x] : [x]), [])}
           </span>
         </div>
       ),
@@ -385,7 +386,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       sortable: true,
       render: (_, g) => (
         <div>
-          <span style={{ fontWeight: 600, color: '#1f2937', fontSize: 12 }}>{g.employeeName}</span>
+          <span style={{ fontWeight: 600, color: '#1f2937', fontSize: 12 }}>{g.employeeName || g.assignee || '—'}</span>
           <div style={{ fontSize: 10, color: '#9ca3af' }}>{g.employeeId}</div>
         </div>
       ),
@@ -394,11 +395,11 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       key: 'currentProgress',
       header: 'Progress',
       sortable: true,
-      render: (val, g) => (
+      render: (raw, g) => { const val = Number(raw) || 0; return (
         <div style={{ minWidth: 120 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 700, marginBottom: 3 }}>
             <span>{val}%</span>
-            <span style={{ color: '#6b7280', fontWeight: 500 }}>Weight: {g.weightage}%</span>
+            {g.weightage ? <span style={{ color: '#6b7280', fontWeight: 500 }}>Weight: {g.weightage}%</span> : null}
           </div>
           <div style={{ background: '#e5e7eb', borderRadius: 4, height: 6, overflow: 'hidden' }}>
             <div
@@ -410,7 +411,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
             />
           </div>
         </div>
-      ),
+      ); },
     },
     {
       key: 'status',

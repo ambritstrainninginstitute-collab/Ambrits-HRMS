@@ -133,7 +133,7 @@ export default function HrmsSettings({ employees = [] }) {
     halfDayThresholdHours: config?.calendarPolicy?.halfDayThresholdHours ?? 4,
     lateMarkThresholdMinutes: config?.calendarPolicy?.lateMarkThresholdMinutes ?? 30,
     autoCheckoutTime: config?.calendarPolicy?.autoCheckoutTime ?? '22:00',
-    allowManualWebPunch: config?.calendarPolicy?.allowManualWebPunch ?? false,
+    allowManualWebPunch: config?.allowManualWebPunch ?? config?.calendarPolicy?.allowManualWebPunch ?? false,
     geofenceRadiusMeters: config?.calendarPolicy?.geofenceRadiusMeters ?? 50,
     
     // Leave
@@ -192,7 +192,7 @@ export default function HrmsSettings({ employees = [] }) {
         halfDayThresholdHours: config?.calendarPolicy?.halfDayThresholdHours ?? form.halfDayThresholdHours,
         lateMarkThresholdMinutes: config?.calendarPolicy?.lateMarkThresholdMinutes ?? form.lateMarkThresholdMinutes,
         autoCheckoutTime: config?.calendarPolicy?.autoCheckoutTime ?? form.autoCheckoutTime,
-        allowManualWebPunch: config?.calendarPolicy?.allowManualWebPunch ?? form.allowManualWebPunch,
+        allowManualWebPunch: config?.allowManualWebPunch ?? config?.calendarPolicy?.allowManualWebPunch ?? form.allowManualWebPunch,
         geofenceRadiusMeters: config?.calendarPolicy?.geofenceRadiusMeters ?? form.geofenceRadiusMeters,
         
         clQuota: config?.leavePolicy?.clQuota ?? form.clQuota,
@@ -249,6 +249,9 @@ export default function HrmsSettings({ employees = [] }) {
     try {
       setSaving(true);
       await save({
+        // Emergency Web Mode is read from the top-level flag (the dashboard card writes it). Write it here only when this
+        // toggle was changed, so saving some other setting cannot put back a stale value over HR's dashboard switch.
+        ...(form.allowManualWebPunch !== initialForm.allowManualWebPunch ? { allowManualWebPunch: form.allowManualWebPunch } : {}),
         calendarPolicy: {
           workingDaysPerMonth: form.workingDaysPerMonth,
           gracePeriodMinutes: form.gracePeriodMinutes,

@@ -46,7 +46,7 @@ const probe = () => {
     const errors = [];
     // WebKit's Windows build drops Firestore's long-polling channel and reports it as a page error; that is the
     // engine, not the app (Chromium shows none), so it is ignored in WebKit mode only.
-    page.on('pageerror', (e) => { const m = String(e.message); if (WEBKIT && /Listen\/channel|identitytoolkit|Load failed/.test(m)) return; errors.push(m.slice(0, 100)); });
+    page.on('pageerror', (e) => { const m = String(e.message); if (WEBKIT && /(Listen|Write)\/channel|identitytoolkit|Load failed/.test(m)) return; errors.push(m.slice(0, 100)); });
 
     await page.goto(H.APP_URL + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForTimeout(3500);
@@ -78,7 +78,7 @@ const probe = () => {
         H.check(`${size.label}: tapping the menu button opens the drawer`, await page.locator('.hrms-sidebar.open').count() > 0);
         // Tap the visible strip right of the drawer by screen coordinates, the way a finger does (an element-relative
         // click is unreliable in WebKit's mobile viewport).
-        await page.mouse.click(size.w - 12, 400);
+        await page.mouse.click(page.viewportSize().width - 12, 400);
         const closed = await page.waitForFunction(() => !document.querySelector('.hrms-sidebar.open'), null, { timeout: 4000 }).then(() => true).catch(() => false);
         H.check(`${size.label}: tapping outside closes the drawer`, closed);
       }

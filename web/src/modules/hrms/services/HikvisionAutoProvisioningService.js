@@ -78,6 +78,9 @@ export function isEmployeeRegistered(punch, existingEmployees = []) {
   const punchRawName = punch.employeeName || punch.userName || punch.name;
   const punchCleanName = cleanName(punchRawName);
 
+  const punchWords = nameWords(punchRawName);
+  const partialMatches = new Set();
+
   for (const emp of existingEmployees) {
     if (!emp) continue;
 
@@ -92,15 +95,26 @@ export function isEmployeeRegistered(punch, existingEmployees = []) {
       if (empId === punchEmpId) return true;
     }
 
-    // 3. Normalized Name match
-    const empCleanName = cleanName(emp.name || emp.displayName);
-    if (punchCleanName && empCleanName && (punchCleanName === empCleanName || empCleanName.includes(punchCleanName) || punchCleanName.includes(empCleanName))) {
-      return true;
+    // 3. Same name once spaces, dots and a Mr/Dr prefix are ignored
+    const empRawName = emp.name || emp.displayName;
+    const empCleanName = cleanName(empRawName);
+    if (punchCleanName && empCleanName && punchCleanName === empCleanName) return true;
+
+    // 4. One name is a set of whole words of the other ("Hannan" vs "AL Hannan"). Plain substring matching hid real new
+    //    joiners ("Ali" sits inside "Khalid"), so only whole words count.
+    const empWords = nameWords(empRawName);
+    if (punchWords.length && empWords.length && (isSubset(punchWords, empWords) || isSubset(empWords, punchWords))) {
+      partialMatches.add(emp.employeeId || emp.id || empCleanName);
     }
   }
 
-  return false;
+  // A partial name that fits exactly one employee is that employee. If it fits several ("Ahmed" among two Ahmeds) it
+  // cannot identify anyone, so it is shown to HR as a possible new joiner rather than silently hidden.
+  return partialMatches.size === 1;
 }
+
+const nameWords = (s) => String(s || '').toLowerCase().replace(/^(mr|mrs|ms|dr|prof)\.?\s+/i, '').split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+const isSubset = (small, big) => small.every((w) => big.includes(w));
 
 /**
  * Extracts unregistered hardware employees from attendance records.

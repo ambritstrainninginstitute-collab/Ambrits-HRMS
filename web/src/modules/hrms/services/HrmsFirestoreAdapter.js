@@ -1279,7 +1279,8 @@ async function getSettings() {
     ]);
     const rulesData = rulesSnap.exists() ? rulesSnap.data() : {};
     const configData = configSnap.exists() ? configSnap.data() : {};
-    const merged = { ...configData, ...rulesData };
+    // config is the newer of the two: the Settings page writes only config, saveSettings writes both with the same payload
+    const merged = { ...rulesData, ...configData };
     return Object.keys(merged).length > 0 ? merged : null;
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getSettings notice:', err?.message || err);

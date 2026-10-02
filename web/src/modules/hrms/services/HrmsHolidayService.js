@@ -4,7 +4,7 @@
 
 import { initialHolidays } from '../mockData';
 import { firestore } from '../../../config/firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, runTransaction } from 'firebase/firestore';
 
 const STORAGE_KEY = 'ambrits_hrms_holidays';
 const EVENT_NAME = 'ambrits_holidays_updated';
@@ -35,7 +35,8 @@ if (typeof window !== 'undefined' && firestore) {
 export const normalizeDateKey = (d) => {
   if (!d) return '';
   if (typeof d === 'string') {
-    if (/^\d{4}-\d{2}-\d{2}/.test(d)) return d.slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    // A full timestamp ("2026-10-01T20:00:00.000Z" is 2 Oct in India) goes through the local calendar, not cut at 10 characters.
     const parsed = new Date(d);
     if (!isNaN(parsed.getTime())) {
       const year = parsed.getFullYear();
@@ -76,22 +77,38 @@ export const getDynamicHolidays = () => {
   return [];
 };
 
-export const saveDynamicHolidays = (holidays) => {
-  if (typeof window === 'undefined') return;
+const writeLocal = (holidays) => {
   try {
     const json = JSON.stringify(holidays);
     localStorage.setItem(STORAGE_KEY, json);
     sessionStorage.setItem(STORAGE_KEY, json);
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: holidays }));
-
-    if (firestore) {
-      const docRef = doc(firestore, 'hrms_settings', 'holidays');
-      setDoc(docRef, { list: holidays, updatedAt: new Date().toISOString() }, { merge: true })
-        .catch((e) => console.warn('[HrmsHolidayService] Cloud write notice:', e));
-    }
   } catch (err) {
     console.warn('[HrmsHolidayService] Failed to save holidays:', err);
   }
+};
+
+// Applies one edit (add / delete / replace) to the CLOUD list inside a transaction. The old code wrote this browser's whole
+// list over the cloud copy, so two admins saving at the same moment, or one with a stale page, silently erased the other's
+// holiday. Now each edit is applied to whatever the cloud holds at that instant, and this browser then shows the merged result.
+const applyToCloud = (edit) => {
+  if (!firestore) return;
+  const ref = doc(firestore, 'hrms_settings', 'holidays');
+  runTransaction(firestore, async (tx) => {
+    const snap = await tx.get(ref);
+    // First ever save: start from this browser's list so holidays kept only locally are not dropped
+    const current = snap.exists() && Array.isArray(snap.data()?.list) ? snap.data().list : getDynamicHolidays();
+    const next = edit(current);
+    tx.set(ref, { list: next, updatedAt: new Date().toISOString() }, { merge: true });
+    return next;
+  }).then(writeLocal).catch((e) => console.warn('[HrmsHolidayService] Cloud write notice:', e));
+};
+
+// Replaces the whole list (used by "clear" and "load gazette template", where overwriting is the intent)
+export const saveDynamicHolidays = (holidays) => {
+  if (typeof window === 'undefined') return;
+  writeLocal(holidays);
+  applyToCloud(() => holidays);
 };
 
 export const addDynamicHoliday = ({ date, name }) => {
@@ -99,26 +116,25 @@ export const addDynamicHoliday = ({ date, name }) => {
   const cleanName = (name || '').trim();
   if (!cleanDate || !cleanName) return null;
 
-  const current = getDynamicHolidays();
   // Replace existing holiday on same date or append
-  const filtered = current.filter(h => normalizeDateKey(h.date) !== cleanDate);
   const newHoliday = {
     id: `HOL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     date: cleanDate,
     name: cleanName,
     addedAt: new Date().toISOString(),
   };
-
-  const updated = [...filtered, newHoliday].sort((a, b) => a.date.localeCompare(b.date));
-  saveDynamicHolidays(updated);
+  const add = (list) => [...list.filter((h) => normalizeDateKey(h.date) !== cleanDate), newHoliday].sort((a, b) => a.date.localeCompare(b.date));
+  writeLocal(add(getDynamicHolidays()));
+  applyToCloud(add);
   return newHoliday;
 };
 
 export const deleteDynamicHoliday = (idOrDate) => {
-  const current = getDynamicHolidays();
   const cleanKey = normalizeDateKey(idOrDate);
-  const updated = current.filter(h => h.id !== idOrDate && normalizeDateKey(h.date) !== cleanKey && h.date !== idOrDate);
-  saveDynamicHolidays(updated);
+  const remove = (list) => list.filter((h) => h.id !== idOrDate && normalizeDateKey(h.date) !== cleanKey && h.date !== idOrDate);
+  const updated = remove(getDynamicHolidays());
+  writeLocal(updated);
+  applyToCloud(remove);
   return updated;
 };
 

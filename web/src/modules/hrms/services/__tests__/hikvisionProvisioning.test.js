@@ -29,9 +29,21 @@ describe('isEmployeeRegistered', () => {
   it('does not recognise a genuinely new person', () => {
     expect(isEmployeeRegistered({ employeeName: 'Zainab Qureshi', hikvisionId: '9' }, roster)).toBe(false);
   });
-  it('[characterization] a name that merely CONTAINS a registered name counts as registered (protects against duplicate staff, but can hide a new joiner)', () => {
+  it('a fuller or shorter version of a registered name (whole words) still counts as the same person', () => {
     expect(isEmployeeRegistered({ employeeName: 'Habiba Rahman Khan' }, roster)).toBe(true);
-    expect(isEmployeeRegistered({ employeeName: 'Al' }, [{ name: 'Alhannan' }])).toBe(true);
+    expect(isEmployeeRegistered({ employeeName: 'Imran' }, roster)).toBe(true);
+    expect(isEmployeeRegistered({ employeeName: 'Hannan' }, [{ name: 'AL Hannan' }])).toBe(true);
+  });
+  it('[regression] letters inside another name do not hide a new joiner ("Ali" in "Khalid", "Al" in "Alhannan")', () => {
+    expect(isEmployeeRegistered({ employeeName: 'Ali' }, [{ name: 'Khalid Noor' }])).toBe(false);
+    expect(isEmployeeRegistered({ employeeName: 'Al' }, [{ name: 'Alhannan' }])).toBe(false);
+    expect(isEmployeeRegistered({ employeeName: 'Sana Iqbal' }, [{ name: 'Hassana Iqbal' }])).toBe(false);
+  });
+  it('[regression] a first name that fits two employees identifies neither, so HR is shown the possible new joiner', () => {
+    const two = [{ employeeId: 'AMB-010', name: 'Ahmed Khan' }, { employeeId: 'AMB-011', name: 'Ahmed Siddiqui' }];
+    expect(isEmployeeRegistered({ employeeName: 'Ahmed' }, two)).toBe(false);
+    expect(isEmployeeRegistered({ employeeName: 'Ahmed Khan' }, two)).toBe(true); // an exact name is still exact
+    expect(isEmployeeRegistered({ employeeName: 'Ahmed', hikvisionId: '5' }, [{ ...two[0], hikvisionId: 5 }, two[1]])).toBe(true); // or the machine ID
   });
   it.each([[null, roster], [undefined, roster], [{}, null], [{ employeeName: 'X' }, undefined]])('[negative] bad input (%j) is "not registered", never a throw', (p, r) => {
     expect(() => isEmployeeRegistered(p, r)).not.toThrow();

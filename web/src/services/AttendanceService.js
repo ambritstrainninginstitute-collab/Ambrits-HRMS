@@ -342,6 +342,23 @@ class AttendanceService {
   }
 
   async wfhCheckIn(userId, userName, userProfile = null) {
+    return this.checkIn(userId, userName, await this._officeHoursFor(userProfile), {
+      isWFH: true,
+      workStatus: 'working',
+    });
+  }
+
+  // Browser check-in while HR has Emergency Web Mode on (biometric machine down). Marked so HR can tell these punches
+  // apart from machine punches in the Source column.
+  async webPunchCheckIn(userId, userName, userProfile = null) {
+    return this.checkIn(userId, userName, await this._officeHoursFor(userProfile), {
+      emergencyWebPunch: true,
+      source: 'Emergency Web Punch',
+      workStatus: 'working',
+    });
+  }
+
+  async _officeHoursFor(userProfile) {
     let officeHours = { startHour: 9, startMinute: 0, gracePeriod: 15 };
     if (userProfile && userProfile.workSchedule && userProfile.workSchedule.useCustomSchedule) {
       officeHours = {
@@ -358,14 +375,10 @@ class AttendanceService {
           gracePeriod: settings.lateGraceMinutes !== undefined ? settings.lateGraceMinutes : 15,
         };
       } catch (e) {
-        console.warn('Failed to load office settings for WFH check-in:', e);
+        console.warn('Failed to load office settings for check-in:', e);
       }
     }
-
-    return this.checkIn(userId, userName, officeHours, {
-      isWFH: true,
-      workStatus: 'working',
-    });
+    return officeHours;
   }
 
 

@@ -701,8 +701,8 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: '4px 12px' }}>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 8, color: '#1f2937', flexWrap: 'wrap' }}>
               <HrmsIcon name="clipboard" size={18} /> Pending Approval Queue
               {pending.length > 0 && (
                 <span

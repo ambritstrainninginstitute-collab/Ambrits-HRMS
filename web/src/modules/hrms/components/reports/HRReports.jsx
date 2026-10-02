@@ -311,9 +311,9 @@ export default function HRReports({
               <span className="hrms-kpi-sub">{exits.length} exits this year</span>
             </div>
             <div className="hrms-kpi-card">
-              <span className="hrms-kpi-label">Active Today</span>
+              <span className="hrms-kpi-label">Present Days (period)</span>
               <span className="hrms-kpi-val" style={{ color: '#16a34a' }}>{overallAttKpis.totPresent}</span>
-              <span className="hrms-kpi-sub">Avg Att %: {overallAttKpis.overallRate}%</span>
+              <span className="hrms-kpi-sub">All staff combined · attendance {overallAttKpis.overallRate}%</span>
             </div>
             <div className="hrms-kpi-card">
               <span className="hrms-kpi-label">Attrition Rate</span>
