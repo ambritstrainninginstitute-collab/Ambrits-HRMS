@@ -13,6 +13,9 @@ const { setGlobalOptions } = require('firebase-functions/v2');
 const xml2js = require('xml2js');
 
 const hikvisionWebhookSecret = defineSecret('HIKVISION_WEBHOOK_SECRET');
+// Password given to every employee account the system creates. Previously a new hire scanned on the biometric machine got a
+// different one built from their machine number (Amb<no>Pass!).
+const DEFAULT_EMPLOYEE_PASSWORD = 'Employee@123';
 
 /**
  * Constant-time secret comparison to avoid leaking match length/timing.
@@ -1097,7 +1100,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       } catch (e) {
         authUser = await getAdmin().auth().createUser({
           email: defaultEmail,
-          password: `Amb${employeeNo}Pass!`,
+          password: DEFAULT_EMPLOYEE_PASSWORD, // every employee shares one password (client's rule); they can change it after first login
           displayName: cleanName,
         });
       }
