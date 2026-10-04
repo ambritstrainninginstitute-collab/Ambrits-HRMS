@@ -2009,7 +2009,7 @@ export default function AttendanceManagement({
                     fontSize: '12px',
                     fontWeight: 700,
                     border: 'none',
-                    background: activeFilter === f.id ? '#1f2937' : '#f3f4f6',
+                    background: activeFilter === f.id ? '#0a4ca3' : '#f3f4f6',
                     color: activeFilter === f.id ? '#fff' : '#6b7280',
                     cursor: 'pointer',
                   }}
@@ -2392,7 +2392,7 @@ export default function AttendanceManagement({
                       fontSize: '11.5px',
                       fontWeight: 700,
                       border: 'none',
-                      background: requestFilter === f.id ? '#1f2937' : '#f3f4f6',
+                      background: requestFilter === f.id ? '#0a4ca3' : '#f3f4f6',
                       color: requestFilter === f.id ? '#fff' : '#6b7280',
                       cursor: 'pointer',
                       transition: 'all 0.15s ease',

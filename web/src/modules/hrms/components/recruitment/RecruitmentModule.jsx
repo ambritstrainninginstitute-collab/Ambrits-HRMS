@@ -151,7 +151,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
 
   return (
     <div className="hrms-modal-overlay" onClick={onClose}>
-      <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} data-testid="application-modal" style={{ maxWidth: 720, padding: 24 }}>
+      <div className="hrms-modal-content hrms-cand-modal" onClick={(e) => e.stopPropagation()} data-testid="application-modal" style={{ maxWidth: 720, padding: 24, overflow: 'hidden auto' }}>
         <div className="hrms-card-head-row">
           <div>
             <h3 className="hrms-card-title"><HrmsIcon name="user" size={16} /> {c.name}</h3>

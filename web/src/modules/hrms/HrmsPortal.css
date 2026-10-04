@@ -1165,22 +1165,22 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
   align-items: center;
   gap: 14px;
   padding: 18px 24px;
-  background: linear-gradient(135deg, #1f2937, #1f2937);
+  background: linear-gradient(180deg, #0a4ca3 0%, #083a7d 100%);
   color: #ffffff;
   border-radius: 10px 10px 0 0;
 }
 .hrms-profile-header .hrms-avatar {
   width: 58px;
   height: 58px;
-  border-color: #374151;
+  border-color: rgba(255, 255, 255, 0.4);
 }
 .hrms-profile-header .hrms-avatar-fallback {
-  background: #083a7d;
+  background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
   font-size: 18px;
 }
 .hrms-profile-name { margin: 0; font-size: 17px; font-weight: 600; color: #ffffff; }
-.hrms-profile-role { font-size: 12px; color: #6b7280; margin: 2px 0 0; }
+.hrms-profile-role { font-size: 12px; color: rgba(255, 255, 255, 0.78); margin: 2px 0 0; }
 .hrms-profile-id { color: #93c5fd; font-weight: 700; }
 .hrms-profile-header .hrms-badge { margin-left: auto; }
 
@@ -2290,24 +2290,24 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 }
 
 .hrms-job-form-head {
-  display: flex; align-items: flex-start; gap: 12px;
-  padding: 20px 24px; border-bottom: 1px solid var(--jf-color-border-soft);
-  background: linear-gradient(180deg, var(--jf-color-surface-sunken), #ffffff);
+  display: flex; align-items: center; gap: 12px;
+  padding: 20px 24px; border-bottom: none;
+  background: linear-gradient(180deg, #0a4ca3 0%, #083a7d 100%);
   border-radius: 10px 10px 0 0;
 }
 .hrms-job-form-head-icon {
   width: 36px; height: 36px; border-radius: var(--jf-radius); flex-shrink: 0;
-  background: var(--jf-color-primary-tint); color: var(--jf-color-primary);
+  background: rgba(255, 255, 255, 0.15); color: #fff;
   display: flex; align-items: center; justify-content: center;
 }
-.hrms-job-form-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: var(--jf-color-text); }
-.hrms-job-form-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--jf-color-muted); }
+.hrms-job-form-head h3 { margin: 0; font-size: 16px; font-weight: 700; color: #fff; }
+.hrms-job-form-head p { margin: 3px 0 0; font-size: 12.5px; color: rgba(255, 255, 255, 0.78); }
 .hrms-job-form-close {
   margin-left: auto; width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
-  border: 1px solid var(--jf-color-border-soft); background: #fff; color: var(--jf-color-muted);
+  border: none; background: rgba(255, 255, 255, 0.15); color: #fff;
   display: flex; align-items: center; justify-content: center; cursor: pointer;
 }
-.hrms-job-form-close:hover { background: var(--jf-color-surface-sunken); color: var(--jf-color-text); }
+.hrms-job-form-close:hover { background: rgba(255, 255, 255, 0.28); color: #fff; }
 
 .hrms-job-form { padding: 24px; }
 .hrms-job-form-block { display: flex; flex-direction: column; gap: 14px; }
@@ -4047,14 +4047,13 @@ button.hrms-flow-step.active svg { color: #fff; }
 
 /* ═══ Sidebar rail (designer's template): 64px icon rail that slides open to 224px on hover/focus ═══
    Mouse devices on desktop only. Touch/tablet keeps the original always-open 260px sidebar, phones keep the drawer.
-   The rail overlays the page (no content reflow while it slides). */
+   The page makes room as the rail slides open, so nothing is covered. Only keyboard focus (not a mouse click) keeps it open. */
 @media (min-width: 901px) and (hover: hover) {
-  .hrms-container { position: relative; padding-left: 64px; box-sizing: border-box; }
   .hrms-sidebar {
-    position: absolute; top: 0; bottom: 0; left: 0; width: 64px; z-index: 60; overflow: hidden;
-    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+    width: 64px; overflow: hidden;
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
-  .hrms-sidebar:hover, .hrms-sidebar:focus-within { width: 224px; box-shadow: 10px 0 32px -8px rgba(8, 40, 90, 0.5); }
+  .hrms-sidebar:hover, .hrms-sidebar:has(:focus-visible) { width: 224px; }
 
   .hrms-sidebar .hrms-brand { padding: 24px 13px; gap: 12px; }
   .hrms-sidebar .hrms-nav { padding: 16px 8px; }
@@ -4062,12 +4061,12 @@ button.hrms-flow-step.active svg { color: #fff; }
   .hrms-sidebar .hrms-nav-item > span, .hrms-sidebar .hrms-brand-title, .hrms-sidebar .hrms-sidebar-footer > span { transition: opacity 0.2s ease 0.05s; }
 
   /* collapsed look: icons only, section labels become a hairline, badges become a dot */
-  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-nav-item > span:not(.hrms-nav-badge),
-  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-brand-title,
-  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-sidebar-footer > span { opacity: 0; }
-  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-nav-label { height: 1px; width: 24px; padding: 0; margin: 8px 16px; overflow: hidden; color: transparent; background: rgba(255, 255, 255, 0.15); }
-  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-nav-badge { position: absolute; top: 5px; left: 30px; min-width: 8px; height: 8px; padding: 0; font-size: 0; }
-  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-sidebar-footer { padding-left: 28px; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-nav-item > span:not(.hrms-nav-badge),
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-brand-title,
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-sidebar-footer > span { opacity: 0; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-nav-label { height: 1px; width: 24px; padding: 0; margin: 8px 16px; overflow: hidden; color: transparent; background: rgba(255, 255, 255, 0.15); }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-nav-badge { position: absolute; top: 5px; left: 30px; min-width: 8px; height: 8px; padding: 0; font-size: 0; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-sidebar-footer { padding-left: 28px; }
 }
 @media (min-width: 901px) and (hover: hover) {
   .hrms-sidebar .hrms-logo-box, .hrms-sidebar .hrms-nav-item > svg { flex-shrink: 0; }
@@ -4108,4 +4107,88 @@ tr.hrms-table-row:hover { background: #f9fafb; }
 /* Blue header of the 90-day attendance popup on phones (its padding is 14px 12px there) */
 @media (max-width: 640px) {
   .hrms-cal-modal .hrms-cal-head { margin: -14px -12px 12px !important; padding: 12px !important; }
+}
+
+/* Candidate popup header: blue top like the other popups (name, role line, contact links, stage picker) */
+.hrms-cand-modal > .hrms-card-head-row { margin: -24px -24px 18px; padding: 18px 24px; background: linear-gradient(180deg, #0a4ca3 0%, #083a7d 100%); color: #fff; }
+.hrms-cand-modal > .hrms-card-head-row .hrms-card-title { color: #fff; }
+.hrms-cand-modal > .hrms-card-head-row .hrms-card-desc { color: rgba(255, 255, 255, 0.8); }
+.hrms-cand-modal > .hrms-card-head-row a { color: #fff !important; }
+.hrms-cand-modal > .hrms-card-head-row a[title^="WhatsApp"] { color: #7ee2a0 !important; }
+.hrms-cand-modal > .hrms-card-head-row label { color: rgba(255, 255, 255, 0.85); }
+
+
+/* ═══ Phone layout (≤900px): built for one-handed use ═══
+   1. Bottom tab bar for the four most-used sections; "More" opens the full menu drawer
+   2. 44px touch targets   3. Two stat tiles per row   4. Popups slide up as bottom sheets
+   5. Sign out lives in the menu drawer, so the page header keeps only what the page needs */
+.hrms-bottom-nav, .hrms-drawer-footer { display: none; }
+
+@media (max-width: 900px) {
+  .hrms-container { height: 100vh; height: 100dvh; }
+  .hrms-main { padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+
+  .hrms-bottom-nav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 65;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: #fff; border-top: 1px solid #e5e7eb; box-shadow: 0 -6px 18px -10px rgba(8, 40, 90, 0.35);
+  }
+  .hrms-bottom-item {
+    position: relative; flex: 1 1 0; min-width: 0; min-height: 60px; padding: 8px 2px 6px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    background: none; border: none; cursor: pointer; color: #6b7280;
+    font: inherit; font-size: 10.5px; font-weight: 600; letter-spacing: 0.01em;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .hrms-bottom-item > span:not(.hrms-bottom-badge) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hrms-bottom-item:active { background: #f3f6fb; }
+  .hrms-bottom-item.active { color: #0a4ca3; }
+  .hrms-bottom-item.active::before { content: ''; position: absolute; top: 0; left: 26%; right: 26%; height: 3px; border-radius: 0 0 3px 3px; background: #7ed957; }
+  .hrms-bottom-badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #ef4444; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+
+  /* Menu drawer: roomier rows, Sign out pinned at the bottom */
+  .hrms-nav-item { min-height: 46px; font-size: 14px; }
+  .hrms-drawer-footer { display: block; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid rgba(255, 255, 255, 0.12); }
+  .hrms-drawer-signout { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 10px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+
+  /* Touch targets: 44px for buttons and fields, 40px for filter chips */
+  .hrms-nav-toggle { width: 44px; height: 44px; }
+  .hrms-container :is(.hrms-btn-sm, .hrms-btn, .hrms-btn-primary, .hrms-btn-secondary, .hrms-btn-ghost, .hrms-export-btn, .hrms-submit-btn, .btn-primary, .btn-danger, .btn-pay, .btn-undo, .btn-print),
+  .hrms-modal-overlay :is(.hrms-btn-sm, .hrms-btn, .hrms-btn-primary, .hrms-btn-secondary, .hrms-btn-ghost, .hrms-submit-btn, .btn-primary, .btn-danger, .btn-pay, .btn-undo, .btn-print) { min-height: 44px; }
+  .hrms-container .hrms-filter-btn, .hrms-modal-overlay .hrms-filter-btn { min-height: 40px; }
+  .hrms-container :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])),
+  .hrms-modal-overlay :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])) { min-height: 44px; }
+  .hrms-modal-hero-close { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
+}
+
+@media (max-width: 640px) {
+  /* Page header: title + bell only (Sign out moved into the menu) */
+  .hrms-header-actions .hrms-back-btn { display: none !important; }
+  .hrms-header { padding: 12px 16px; }
+
+  /* Stat tiles: two per row instead of one tall card each */
+  .hrms-pulse-pills, .hrms-hrdash-kpis, .hrms-grid-4, .hrms-mgr-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+  /* Popups slide up from the bottom like a native sheet. Written with :where() (lowest specificity) so the
+     full-screen calendar and incentive popups keep their own rules. */
+  :where(.hrms-modal-overlay) { align-items: flex-end !important; padding: 0 !important; }
+  :where(.hrms-modal-overlay) > :where(.hrms-modal-content) { width: 100% !important; max-width: 100% !important; max-height: 92vh !important; max-height: 92dvh !important; border-radius: 18px 18px 0 0 !important; animation: hrms-sheet-up 0.24s ease-out; }
+}
+@keyframes hrms-sheet-up { from { transform: translateY(28px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { :where(.hrms-modal-overlay) > :where(.hrms-modal-content) { animation: none !important; } }
+
+/* Phone polish: no 300ms tap delay, scrolling inside the page or drawer never drags the page behind it,
+   and at least 8px between neighbouring tap targets */
+@media (max-width: 900px) {
+  .hrms-container button, .hrms-container a, .hrms-container select, .hrms-container label, .hrms-modal-overlay button { touch-action: manipulation; }
+  .hrms-main, .hrms-nav, .hrms-modal-overlay > * { overscroll-behavior: contain; }
+  .hrms-directory-filters, .hrms-directory-filters > div, .hrms-btn-group, .hrms-header-actions { gap: 8px; }
+}
+
+/* Phone: every remaining button gets at least 40px (the 44px rules above still win for the main action buttons) */
+@media (max-width: 900px) {
+  .hrms-container button:where(:not(.hrms-bottom-item, .hrms-status-badge, .hrms-nav-item)),
+  .hrms-modal-overlay button:where(:not(.hrms-status-badge)) { min-height: 40px; }
+  .hrms-container .org-section-tab, .hrms-container .hrms-filter-pill { min-height: 40px; }
+  .hrms-hrdash-link { display: inline-flex; align-items: center; min-height: 40px; }
 }

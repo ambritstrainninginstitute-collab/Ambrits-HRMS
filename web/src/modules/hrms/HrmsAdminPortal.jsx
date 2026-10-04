@@ -1477,6 +1477,11 @@ export default function HrmsPortal() {
             </div>
           ))}
         </nav>
+        <div className="hrms-drawer-footer">
+          <button type="button" className="hrms-drawer-signout" onClick={handleSignOut}>
+            <HrmsIcon name="logout" size={16} /> Sign out
+          </button>
+        </div>
       </aside>
 
       {/* ── Mobile drawer overlay ── */}
@@ -1487,6 +1492,41 @@ export default function HrmsPortal() {
           aria-hidden="true"
         />
       )}
+
+      {/* ── Phone bottom tab bar (CSS shows it on phones only): the four most-used sections + the full menu ── */}
+      <nav className="hrms-bottom-nav" aria-label="Main navigation">
+        {[
+          { key: 'dashboard', icon: 'grid', label: 'Home' },
+          { key: 'attendance', icon: 'fingerPrint', label: 'Attendance' },
+          { key: 'leave', icon: 'calendar', label: 'Leave' },
+          { key: 'employees', icon: 'users', label: 'People' },
+        ].map((item) => {
+          const badge = item.key === 'leave' ? approvals.filter((a) => a.module === 'leave').length : 0;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              className={`hrms-bottom-item ${activeTab === item.key ? 'active' : ''}`}
+              aria-current={activeTab === item.key ? 'page' : undefined}
+              onClick={() => { setActiveTab(item.key); closeNav(); }}
+            >
+              <HrmsIcon name={item.icon} size={20} />
+              <span>{item.label}</span>
+              {badge > 0 && <span className="hrms-bottom-badge">{badge}</span>}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className={`hrms-bottom-item ${navOpen || !['dashboard', 'attendance', 'leave', 'employees'].includes(activeTab) ? 'active' : ''}`}
+          onClick={() => setNavOpen(true)}
+          aria-label="Open all sections"
+          aria-expanded={navOpen}
+        >
+          <HrmsIcon name="menu" size={20} />
+          <span>More</span>
+        </button>
+      </nav>
 
       {/* ── Main Content Area ── */}
       <main className="hrms-main">

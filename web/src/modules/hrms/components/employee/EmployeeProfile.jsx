@@ -256,7 +256,7 @@ export default function EmployeeProfile({
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginLeft: 'auto' }}>
             {/* Status Dropdown Switcher (Active / Not Active / Stages) */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 600, color: '#6b7280' }}>Status:</span>
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'rgba(255, 255, 255, 0.8)' }}>Status:</span>
               <select
                 className="hrms-stage-select"
                 value={currentStatus}

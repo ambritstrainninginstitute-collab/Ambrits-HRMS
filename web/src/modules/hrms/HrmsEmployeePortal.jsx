@@ -14,7 +14,8 @@ import useTableLabels from './hooks/useTableLabels';
 import './HrmsPortal.css';
 
 export default function HrmsEmployeePortal() {
-  const { user, profile } = useAuth();
+  const { user, profile, logout } = useAuth();
+  const handleSignOut = () => { logout().catch(() => {}); };
   useTableLabels();
   const isAdmin = profile?.role === 'admin' || user?.email === 'ambritstraininghub@gmail.com' || user?.email === 'ambritstrainninginstitute@gmail.com';
 
@@ -201,6 +202,11 @@ export default function HrmsEmployeePortal() {
           )}
         </nav>
 
+        <div className="hrms-drawer-footer">
+          <button type="button" className="hrms-drawer-signout" onClick={handleSignOut}>
+            <HrmsIcon name="logout" size={16} /> Sign out
+          </button>
+        </div>
         <div className="hrms-sidebar-footer">
           <div className="hrms-status-dot" style={{ background: '#10b981' }}></div>
           <span>Role: <strong>{isManager ? 'Manager / Lead' : 'Employee'}</strong></span>
@@ -209,6 +215,37 @@ export default function HrmsEmployeePortal() {
 
       {/* Mobile Drawer Overlay */}
       {navOpen && <div className="hrms-nav-overlay" onClick={closeNav} aria-hidden="true" />}
+
+      {/* Phone bottom tab bar (CSS shows it on phones only) */}
+      <nav className="hrms-bottom-nav" aria-label="Main navigation">
+        {[
+          { key: 'ess', icon: 'grid', label: 'Home' },
+          { key: 'my_expenses', icon: 'creditCard', label: 'Expenses' },
+          { key: 'my_performance', icon: 'trendUp', label: 'Goals' },
+          isManager ? { key: 'team', icon: 'sitemap', label: 'Team' } : { key: 'directory', icon: 'users', label: 'Directory' },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={`hrms-bottom-item ${activeTab === item.key ? 'active' : ''}`}
+            aria-current={activeTab === item.key ? 'page' : undefined}
+            onClick={() => { setActiveTab(item.key); closeNav(); }}
+          >
+            <HrmsIcon name={item.icon} size={20} />
+            <span>{item.label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className={`hrms-bottom-item ${navOpen ? 'active' : ''}`}
+          onClick={() => setNavOpen(true)}
+          aria-label="Open all sections"
+          aria-expanded={navOpen}
+        >
+          <HrmsIcon name="menu" size={20} />
+          <span>More</span>
+        </button>
+      </nav>
 
       {/* Main Content Area */}
       <main className="hrms-main">
@@ -245,6 +282,9 @@ export default function HrmsEmployeePortal() {
               </div>
             )}
             <Link to={isAdmin ? '/admin' : '/dashboard'} className="hrms-back-btn">← Back to App</Link>
+            <button type="button" className="hrms-back-btn" onClick={handleSignOut} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', cursor: 'pointer' }}>
+              <HrmsIcon name="logout" size={14} /> Sign Out
+            </button>
           </div>
         </header>
 
