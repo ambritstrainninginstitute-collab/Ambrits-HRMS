@@ -53,12 +53,14 @@ const H = require('./harness.cjs');
     const days = await page.evaluate(() => {
       const m = document.querySelector('.hrms-cal-modal'); const head = m.querySelector('.hrms-cal-head'); const hh = head ? head.getBoundingClientRect().bottom : 0;
       const cells = [...m.querySelectorAll('.calendar-day-cell:not(.cell-other-month)')]; let ok = 0;
+      const atOpen = cells.filter((c) => { const r = c.getBoundingClientRect(); return r.height > 0 && r.top >= hh - 1 && r.bottom <= innerHeight + 1; }).length; // days on screen the moment the popup opens
       for (const c of cells) { c.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const mr = m.getBoundingClientRect(), r = c.getBoundingClientRect(); if (r.height > 0 && r.top >= Math.max(mr.top, 0, hh) - 1 && r.bottom <= Math.min(mr.bottom, innerHeight) + 1) ok++; }
       const title = (m.querySelector('[data-testid="calendar-month-title"]') || {}).innerText || '';
-      return { cells: cells.length, reachable: ok, title };
+      return { cells: cells.length, reachable: ok, atOpen, title };
     });
     H.check('"Last 30 Days" shows exactly its 30 days (not just one month)', days.cells === 30, `days=${days.cells} title="${days.title}"`);
     H.check('every one of those days can be scrolled into view on the phone', days.reachable === days.cells, `reachable=${days.reachable}/${days.cells}`);
+    H.check('at least two weeks of the calendar are on screen when the popup opens (not one row)', days.atOpen >= 14, `days on screen at open=${days.atOpen}`);
   }
   await page.keyboard.press('Escape'); await page.goto(H.APP_URL + '/hrms/payroll', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000);
 

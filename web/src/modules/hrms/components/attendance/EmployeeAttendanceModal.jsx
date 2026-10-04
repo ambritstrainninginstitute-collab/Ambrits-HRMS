@@ -638,7 +638,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             color: '#fff',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <div className="hrms-cal-who" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <div
               style={{
                 width: 46,
@@ -657,7 +657,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               {employee.name ? employee.name[0].toUpperCase() : '👤'}
             </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="hrms-cal-id-row" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: 0 }}>
                   {employee.name}
                 </h2>
@@ -707,12 +707,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   ⏰ Shift: {SettingsService.getShiftSummary(employee)}
                 </span>
               </div>
-              <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'rgba(255, 255, 255, 0.78)' }}>
+              <p className="hrms-cal-sub" style={{ margin: '2px 0 0', fontSize: '12px', color: 'rgba(255, 255, 255, 0.78)' }}>
                 {employee.role || employee.designation || 'Faculty Member'} · {employee.department || 'Academic'} · {employee.email || 'No email registered'}
               </p>
             </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div className="hrms-cal-actions" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button
               type="button"
               onClick={handleExportCSV}

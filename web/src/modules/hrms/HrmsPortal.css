@@ -4274,3 +4274,48 @@ tr.hrms-table-row:hover { background: #f9fafb; }
 @media (max-width: 340px) {
   .hrms-pulse-pills, .hrms-hrdash-kpis, .hrms-grid-4, .hrms-mgr-actions { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 90-day calendar on a phone: the calendar should be on screen when the popup opens, not after a long scroll.
+   Everything above it (name row, six summary cards, legend) shrinks; the header is pinned only on tall screens. */
+@media (max-width: 480px) {
+  .hrms-cal-modal .hrms-cal-id-row { flex-wrap: wrap; row-gap: 4px; }
+  .hrms-cal-modal .hrms-cal-sub { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .hrms-cal-modal .hrms-cal-stats > div { padding: 6px 4px 5px !important; }
+  .hrms-cal-modal .hrms-cal-stats > div > div:first-child { font-size: 16px !important; margin-bottom: 2px !important; }
+  .hrms-cal-modal .hrms-cal-stats > div > div:last-child { font-size: 9px !important; letter-spacing: 0 !important; }
+  .hrms-cal-modal .calendar-header { margin-bottom: 8px; padding-bottom: 8px; }
+  .hrms-cal-modal .calendar-title { font-size: 15px; }
+  .hrms-cal-modal .calendar-legend { gap: 4px 10px; padding: 6px 10px; margin-bottom: 8px; }
+  .hrms-cal-modal .legend-item { font-size: 11px; gap: 4px; }
+  .hrms-cal-modal .legend-badge { width: 10px; height: 10px; }
+}
+@media (min-width: 361px) and (max-width: 480px) { /* name block and the Export / close buttons share one row */
+  .hrms-cal-modal .hrms-cal-head { flex-wrap: nowrap; }
+  .hrms-cal-modal .hrms-cal-who { flex: 1 1 0; min-width: 0; align-items: flex-start !important; gap: 10px !important; }
+  .hrms-cal-modal .hrms-cal-who > div:last-child { min-width: 0; }
+  .hrms-cal-modal .hrms-cal-actions { flex-shrink: 0; }
+}
+@media (max-width: 340px) { /* folded phones: "PRESENT" no longer cut at the cell edge */
+  .hrms-cal-modal .calendar-day-cell { padding: 3px 1px; }
+  .hrms-cal-modal .day-status-label { font-size: 7px; letter-spacing: -0.2px; }
+}
+@media (max-height: 700px) { /* short screens: the header scrolls away so the whole screen is calendar */
+  .hrms-cal-modal .hrms-cal-head { position: static; }
+}
+
+/* Second pass after the live re-check */
+@media (max-width: 480px) {
+  /* Offboarding on a folded phone: the progress chip wraps under the name, the asset register scrolls inside its own block */
+  .hrms-ob-head { flex-wrap: wrap; }
+  .hrms-ob-progress-chip { white-space: normal; }
+  .hrms-exit-assets { overflow-x: auto; }
+}
+/* Tablets and landscape phones (641-900px) show "Back to App" and "Sign Out" at full size: make them easy to hit */
+@media (min-width: 641px) and (max-width: 900px) {
+  .hrms-container a.hrms-back-btn { display: inline-flex; align-items: center; }
+  .hrms-container .hrms-back-btn { min-height: 44px; }
+}
+@media (max-width: 900px), (pointer: coarse) {
+  .hrms-live-pulse-head a { display: inline-flex; align-items: center; min-height: 44px; }
+  .hrms-container :is(.btn-pay, .btn-undo) { min-width: 44px; }
+}
