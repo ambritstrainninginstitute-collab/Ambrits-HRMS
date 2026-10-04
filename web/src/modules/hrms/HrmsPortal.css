@@ -4026,3 +4026,18 @@ button.hrms-flow-step.active svg { color: #fff; }
   .hrms-container .hrms-doc-toolbar > div { flex: 1 1 100% !important; min-width: 0 !important; margin-left: 0 !important; }
   .hrms-container .hrms-doc-toolbar .hrms-btn-group { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 }
+
+/* Gradient modal header (designer's template: icon tile, title, subtitle, close) */
+.hrms-modal-hero { display: flex; align-items: center; gap: 12px; padding: 20px; color: #fff; background: linear-gradient(180deg, #0a4ca3 0%, #083a7d 100%); }
+.hrms-modal-hero-icon { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.15); }
+.hrms-modal-hero-text { flex: 1; min-width: 0; }
+.hrms-modal-hero-text h3 { margin: 0; font-size: 16px; font-weight: 700; color: #fff; }
+.hrms-modal-hero-text p { margin: 2px 0 0; font-size: 12px; color: rgba(255, 255, 255, 0.75); }
+.hrms-modal-hero-close { background: none; border: none; padding: 4px; cursor: pointer; color: rgba(255, 255, 255, 0.7); line-height: 0; }
+.hrms-modal-hero-close:hover { color: #fff; }
+.hrms-modal-body { padding: 24px; }
+
+/* .hrms-btn-primary was used by 5 screens but never styled (rendered as a grey default button) */
+.hrms-container .hrms-btn-primary, .hrms-modal-overlay .hrms-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 8px; color: #fff; font-weight: 600; cursor: pointer; background: linear-gradient(180deg, #0a4ca3, #083a7d); box-shadow: 0 1px 2px rgba(8, 58, 125, 0.35); transition: background-color 0.15s ease, box-shadow 0.15s ease; }
+.hrms-container .hrms-btn-primary:hover:not(:disabled), .hrms-modal-overlay .hrms-btn-primary:hover:not(:disabled) { background: #083a7d; box-shadow: 0 4px 12px rgba(8, 58, 125, 0.3); }
+.hrms-container .hrms-btn-primary:disabled, .hrms-modal-overlay .hrms-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }

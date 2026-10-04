@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { z } from 'zod';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import DataTable from '../common/DataTable';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds } from '../../services/hrmsAccountUtils';
@@ -561,22 +562,16 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
           <div
             className="hrms-modal-content"
             onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 520, borderRadius: 10, padding: 24 }}
+            style={{ maxWidth: 560, borderRadius: 12, padding: 0, overflow: 'hidden' }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#1f2937' }}>
-                Submit New Expense Claim
-              </h3>
-              <button
-                type="button"
-                onClick={() => !submitting && setShowSubmitModal(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}
-              >
-                <HrmsIcon name="x" size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmitClaim}>
+            <ModalHero
+              icon="banknote"
+              title="Submit New Expense Claim"
+              subtitle="Two-tier approval — manager review, then finance/admin reimbursement."
+              onClose={() => setShowSubmitModal(false)}
+              closeDisabled={submitting}
+            />
+            <form onSubmit={handleSubmitClaim} className="hrms-modal-body" style={{ maxHeight: 'calc(90vh - 90px)', overflowY: 'auto' }}>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Employee Claimant
