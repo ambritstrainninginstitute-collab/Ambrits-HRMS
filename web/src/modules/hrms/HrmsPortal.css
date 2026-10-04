@@ -4044,3 +4044,58 @@ button.hrms-flow-step.active svg { color: #fff; }
 
 /* Slim modals (Enroll Employee, Assign Reporting Line): fields fill their column like the designer's templates */
 .hrms-modal-slim form label .hrms-cell-input, .hrms-modal-slim form label input:not([type="checkbox"]):not([type="radio"]), .hrms-modal-slim form label select { width: 100%; box-sizing: border-box; text-align: left; }
+
+/* ═══ Sidebar rail (designer's template): 64px icon rail that slides open to 224px on hover/focus ═══
+   Mouse devices on desktop only. Touch/tablet keeps the original always-open 260px sidebar, phones keep the drawer.
+   The rail overlays the page (no content reflow while it slides). */
+@media (min-width: 901px) and (hover: hover) {
+  .hrms-container { position: relative; padding-left: 64px; box-sizing: border-box; }
+  .hrms-sidebar {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 64px; z-index: 60; overflow: hidden;
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.3s ease;
+  }
+  .hrms-sidebar:hover, .hrms-sidebar:focus-within { width: 224px; box-shadow: 10px 0 32px -8px rgba(8, 40, 90, 0.5); }
+
+  .hrms-sidebar .hrms-brand { padding: 24px 13px; gap: 12px; }
+  .hrms-sidebar .hrms-nav { padding: 16px 8px; }
+  .hrms-sidebar .hrms-nav-item { position: relative; padding-left: 16px; white-space: nowrap; }
+  .hrms-sidebar .hrms-nav-item > span, .hrms-sidebar .hrms-brand-title, .hrms-sidebar .hrms-sidebar-footer > span { transition: opacity 0.2s ease 0.05s; }
+
+  /* collapsed look: icons only, section labels become a hairline, badges become a dot */
+  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-nav-item > span:not(.hrms-nav-badge),
+  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-brand-title,
+  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-sidebar-footer > span { opacity: 0; }
+  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-nav-label { height: 1px; width: 24px; padding: 0; margin: 8px 16px; overflow: hidden; color: transparent; background: rgba(255, 255, 255, 0.15); }
+  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-nav-badge { position: absolute; top: 5px; left: 30px; min-width: 8px; height: 8px; padding: 0; font-size: 0; }
+  .hrms-sidebar:not(:hover):not(:focus-within) .hrms-sidebar-footer { padding-left: 28px; }
+}
+@media (min-width: 901px) and (hover: hover) {
+  .hrms-sidebar .hrms-logo-box, .hrms-sidebar .hrms-nav-item > svg { flex-shrink: 0; }
+}
+
+/* ═══ Classes the screens already use but that had no CSS (rendered as plain/unstyled) ═══
+   .hrms-grid (Documents KPI row stacked 1-per-line), .hrms-grid-2/-3 (Reports, Helpdesk detail),
+   .hrms-btn / -ghost / -secondary (Leave, Organization, Attendance), .hrms-form-stack (Helpdesk form),
+   .hrms-search-bar + .hrms-table-row + .hrms-banner-warn (Documents), badge-orange, inactive badge, .hrms-sub-email. */
+.hrms-grid { display: grid; gap: 16px; }
+.hrms-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.hrms-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 900px) { .hrms-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .hrms-grid-2, .hrms-grid-3 { grid-template-columns: minmax(0, 1fr); } }
+.hrms-form-stack { display: flex; flex-direction: column; gap: 12px; }
+
+.hrms-btn, .hrms-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 14px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; }
+.hrms-btn-primary { padding: 8px 14px; font-size: 12.5px; }
+.hrms-btn-ghost, .hrms-btn-secondary { background: #fff; color: #374151; border-color: #e5e7eb; }
+.hrms-btn-ghost:hover:not(:disabled), .hrms-btn-secondary:hover:not(:disabled) { background: #f9fafb; border-color: #d1d5db; }
+.hrms-btn:disabled, .hrms-btn-secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.hrms-search-bar { display: flex; align-items: center; gap: 8px; padding: 0 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.hrms-search-bar:focus-within { border-color: #0a4ca3; box-shadow: 0 0 0 3px rgba(10, 76, 163, 0.12); }
+.hrms-search-bar input { flex: 1; min-width: 0; padding: 9px 0; border: none; outline: none; background: transparent; font: inherit; font-size: 12.5px; }
+tr.hrms-table-row:hover { background: #f9fafb; }
+.hrms-banner-info.hrms-banner-warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+
+.hrms-badge.badge-orange { background: #ffedd5; color: #c2410c; }
+.hrms-status-badge.inactive { background: #f3f4f6; color: #6b7280; }
+.hrms-sub-email { font-size: 11px; font-weight: 400; color: #6b7280; }
