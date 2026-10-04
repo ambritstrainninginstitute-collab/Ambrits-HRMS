@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   format, parseISO, startOfMonth, endOfMonth, 
   startOfWeek, endOfWeek, eachDayOfInterval, 
-  isSameMonth, isSameDay, addMonths, subMonths 
+  isSameMonth, isSameDay, addMonths, subMonths, startOfDay, endOfDay
 } from 'date-fns';
 import DayCard from './DayCard';
 import SettingsService from '../services/SettingsService';
@@ -11,8 +11,9 @@ import './AttendanceCalendar.css';
 export default function AttendanceCalendar({
   records = [], employee, showAdminActions = true,
   onCorrect, onConvertToLeave, onVerify, onForce,
-  initialMonth, allowedActions
+  initialMonth, allowedActions, rangeStart, rangeEnd
 }) {
+  const hasRange = Boolean(rangeStart && rangeEnd);
   const [currentMonth, setCurrentMonth] = useState(initialMonth || new Date());
 
   React.useEffect(() => {
@@ -32,14 +33,19 @@ export default function AttendanceCalendar({
   }, [records]);
 
   // Compute full calendar days grid for the selected month
+  const rangeStartMs = hasRange ? rangeStart.getTime() : 0;
+  const rangeEndMs = hasRange ? rangeEnd.getTime() : 0;
   const calendarDays = useMemo(() => {
+    if (hasRange) {
+      return eachDayOfInterval({ start: startOfWeek(new Date(rangeStartMs), { weekStartsOn: 0 }), end: endOfWeek(new Date(rangeEndMs), { weekStartsOn: 0 }) });
+    }
     const monthStart = startOfMonth(currentMonth);
     const monthEnd = endOfMonth(monthStart);
     const startDate = startOfWeek(monthStart, { weekStartsOn: 0 }); // Sunday start
     const endDate = endOfWeek(monthEnd, { weekStartsOn: 0 });
 
     return eachDayOfInterval({ start: startDate, end: endDate });
-  }, [currentMonth]);
+  }, [currentMonth, hasRange, rangeStartMs, rangeEndMs]);
 
   const handlePrevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
   const handleNextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
@@ -123,16 +129,20 @@ export default function AttendanceCalendar({
   return (
     <div className="attendance-calendar-container" data-testid="attendance-calendar">
       {/* Calendar Header & Month Switcher */}
-      <div className="calendar-header">
-        <button onClick={handlePrevMonth} className="calendar-nav-btn" data-testid="prev-month-btn">
-          ◄ Prev
-        </button>
+      <div className="calendar-header" style={hasRange ? { justifyContent: 'center' } : undefined}>
+        {!hasRange && (
+          <button onClick={handlePrevMonth} className="calendar-nav-btn" data-testid="prev-month-btn">
+            ◄ Prev
+          </button>
+        )}
         <h2 className="calendar-title" data-testid="calendar-month-title">
-          {format(currentMonth, 'MMMM yyyy')}
+          {hasRange ? `${format(rangeStart, 'd MMM')} – ${format(rangeEnd, 'd MMM yyyy')}` : format(currentMonth, 'MMMM yyyy')}
         </h2>
-        <button onClick={handleNextMonth} className="calendar-nav-btn" data-testid="next-month-btn">
-          Next ►
-        </button>
+        {!hasRange && (
+          <button onClick={handleNextMonth} className="calendar-nav-btn" data-testid="next-month-btn">
+            Next ►
+          </button>
+        )}
       </div>
 
       {/* Color Status Legend */}
@@ -165,7 +175,9 @@ export default function AttendanceCalendar({
 
         {/* Days Cells */}
         {calendarDays.map((day) => {
-          const isCurrentMonth = isSameMonth(day, currentMonth);
+          const isCurrentMonth = hasRange
+            ? day >= startOfDay(rangeStart) && day <= endOfDay(rangeEnd)
+            : isSameMonth(day, currentMonth);
           const { label, colorClass, record } = getDayDetails(day);
           const isSelected = selectedRecord && isSameDay(parseISO(record?.date || format(day, 'yyyy-MM-dd')), selectedRecord.date ? parseISO(selectedRecord.date) : new Date());
 

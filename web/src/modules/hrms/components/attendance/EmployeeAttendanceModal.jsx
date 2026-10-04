@@ -837,14 +837,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
         </div>
 
         {/* The counts above can cover two months while the grid below shows one; say so, or the numbers look wrong. */}
-        {activeView === 'calendar' && !isSameMonth(rangeStart, rangeEnd) && (
+        {activeView === 'calendar' && dateRangeType === 'this_month' && !isSameMonth(rangeStart, rangeEnd) && (
           <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 8 }}>
             The calendar shows one month at a time. Use ◀ Prev to see {format(rangeStart, 'MMMM')}.
           </div>
         )}
 
         {/* ── Scrollable Body ── */}
-        <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
+        <div className="hrms-cal-body" style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
           {loading ? (
             <div style={{ textAlign: 'center', padding: '40px', color: '#9ca3af' }}>
               Fetching live biometric punches and records...
@@ -858,6 +858,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 allowedActions={['correct']}
                 onCorrect={(rec) => setEditRecord(rec)}
                 initialMonth={activeMonth}
+                {...(dateRangeType !== 'this_month' ? { rangeStart, rangeEnd } : {})}
               />
               {editRecord && (
                 <EditAttendanceTimeModal

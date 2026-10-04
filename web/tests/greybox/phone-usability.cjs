@@ -49,6 +49,16 @@ const H = require('./harness.cjs');
     H.check('all seven weekday columns are inside the screen', cal.weekdays === 7 && cal.maxRight <= VW, `columns=${cal.weekdays} rightmost edge=${cal.maxRight}px`);
     H.check('weekday columns are equal width', cal.widthSpread <= 2, `spread=${cal.widthSpread}px`);
     H.check('the six summary cards are not clipped at the right edge', cal.statCount === 6 && cal.statRight <= VW, `cards=${cal.statCount} rightmost=${cal.statRight}px`);
+    // The client could only see one row (6-7 days) of the calendar on a phone. Guard the real symptom: every day of the range is shown and can be scrolled to.
+    const days = await page.evaluate(() => {
+      const m = document.querySelector('.hrms-cal-modal'); const head = m.querySelector('.hrms-cal-head'); const hh = head ? head.getBoundingClientRect().bottom : 0;
+      const cells = [...m.querySelectorAll('.calendar-day-cell:not(.cell-other-month)')]; let ok = 0;
+      for (const c of cells) { c.scrollIntoView({ block: 'nearest', behavior: 'instant' }); const mr = m.getBoundingClientRect(), r = c.getBoundingClientRect(); if (r.height > 0 && r.top >= Math.max(mr.top, 0, hh) - 1 && r.bottom <= Math.min(mr.bottom, innerHeight) + 1) ok++; }
+      const title = (m.querySelector('[data-testid="calendar-month-title"]') || {}).innerText || '';
+      return { cells: cells.length, reachable: ok, title };
+    });
+    H.check('"Last 30 Days" shows exactly its 30 days (not just one month)', days.cells === 30, `days=${days.cells} title="${days.title}"`);
+    H.check('every one of those days can be scrolled into view on the phone', days.reachable === days.cells, `reachable=${days.reachable}/${days.cells}`);
   }
   await page.keyboard.press('Escape'); await page.goto(H.APP_URL + '/hrms/payroll', { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(9000);
 

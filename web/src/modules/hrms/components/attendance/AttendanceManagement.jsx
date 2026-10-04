@@ -1325,7 +1325,7 @@ export default function AttendanceManagement({
           </div>
 
           {/* Dual Widget Row: Attendance Rate Ring & 7-Day Pulse Trend */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '14px' }}>
             {/* Section 2: Attendance Rate Ring Card (Exact replica of AdminDashboard.jsx) */}
             <div className="mobile-ring-card attendance-rate-chart" data-testid="attendance-rate-chart" style={{ margin: 0 }}>
               <div className="ring-left">
@@ -1631,7 +1631,7 @@ export default function AttendanceManagement({
           </div>
 
           {/* Employees List Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(320px, 100%), 1fr))', gap: '14px' }}>
             {filteredEmployeesList.map(item => (
               <div
                 key={item.emp.id}
@@ -2730,7 +2730,7 @@ export default function AttendanceManagement({
           {/* General Office Timings Card */}
           <div className="hrms-card" style={{ padding: '18px 20px' }}>
             <h4 className="hrms-card-title" style={{ fontSize: '14px', marginBottom: '12px' }}>Standard Institute Timings</h4>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '14px' }}>
               <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
                 <span style={{ fontSize: '11px', color: '#6b7280', fontWeight: 600 }}>SHIFT HOURS</span>
                 <p style={{ fontSize: '14px', fontWeight: 700, color: '#1f2937', margin: '4px 0 0 0' }}>09:00 AM – 06:00 PM</p>

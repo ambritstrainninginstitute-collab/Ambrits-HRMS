@@ -569,7 +569,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
       </div>
 
       {/* ── Executive Leave KPIs ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(210px, 100%), 1fr))', gap: 14 }}>
         <div style={{ background: '#ffffff', borderRadius: 10, padding: '16px 20px', border: '1px solid #e5e7eb', boxShadow: '0 1px 2px rgba(0,0,0,0.03)' }}>
           <span style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: '#6b7280', letterSpacing: 0.5 }}>
             Total Requests
@@ -1123,7 +1123,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(210px, 100%), 1fr))', gap: 12 }}>
           {Object.entries(TYPE_META).map(([id, meta]) => (
             <div
               key={id}

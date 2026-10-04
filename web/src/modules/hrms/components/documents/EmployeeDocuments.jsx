@@ -247,7 +247,7 @@ export default function EmployeeDocuments({ employees = [] }) {
   return (
     <div className="hrms-mod-stack">
       {/* ── Dashboard KPI Cards ── */}
-      <div className="hrms-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+      <div className="hrms-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px' }}>
         <div className="hrms-card" style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
           <div style={{ padding: '12px', background: '#e0e7ff', color: '#083a7d', borderRadius: '8px' }}>
             <HrmsIcon name="folder" size={24} />

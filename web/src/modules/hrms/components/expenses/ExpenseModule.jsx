@@ -562,7 +562,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
           <div
             className="hrms-modal-content"
             onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 560, borderRadius: 12, padding: 0, overflow: 'hidden' }}
+            style={{ maxWidth: 560, borderRadius: 12, padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}
           >
             <ModalHero
               icon="banknote"
@@ -571,7 +571,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               onClose={() => setShowSubmitModal(false)}
               closeDisabled={submitting}
             />
-            <form onSubmit={handleSubmitClaim} className="hrms-modal-body" style={{ maxHeight: 'calc(90vh - 90px)', overflowY: 'auto' }}>
+            <form onSubmit={handleSubmitClaim} className="hrms-modal-body" style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>
                   Employee Claimant

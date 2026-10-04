@@ -226,7 +226,7 @@ export default function AssetManagement({ employees = [] }) {
   return (
     <div className="hrms-tab-content">
       {/* KPI Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px', marginBottom: '24px' }}>
         <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: '12px', color: '#6b7280' }}>Total Assets</div>
           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#083a7d' }}>{kpis.totalAssets}</div>

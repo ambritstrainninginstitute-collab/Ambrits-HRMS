@@ -571,7 +571,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
       {/* Tab Content: Departmental KPIs — live data only, no hardcoded numbers */}
       {activeTab === 'kpis' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
           <div className="hrms-card" style={{ padding: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <div style={{ width: 32, height: 32, borderRadius: 6, background: '#dbe7f5', color: '#0a4ca3', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -654,7 +654,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
 
       {/* Attendance Performance Summary */}
       {activeTab === 'attendance' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
           {employees.filter(e => e.status === 'Active').map((emp) => {
             const empRecs = attendanceRegister.filter(r => (r.employeeId || r.uid) === (emp.employeeId || emp.id));
             const total = empRecs.length;

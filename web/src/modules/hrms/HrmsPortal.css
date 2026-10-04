@@ -312,7 +312,7 @@
 /* KPI Grid — fluid, no fixed column count */
 .hrms-grid-4 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -571,7 +571,7 @@
 /* Lifecycle Grid */
 .hrms-lifecycle-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -790,7 +790,7 @@
 
 .hrms-directory-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -892,7 +892,7 @@
 /* ── Recruitment: Kanban board ── */
 .hrms-kanban-board {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
   gap: 16px;
   align-items: start;
 }
@@ -1816,7 +1816,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 /* Locations card grid */
 .org-locations-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -2393,7 +2393,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 /* ════════════════════════════════════════════════════════════
    MODULE 5 — Shift & Work Schedule
    ════════════════════════════════════════════════════════════ */
-.hrms-shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.hrms-shift-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; }
 .hrms-shift-card {
   background: #f9fafb;
   border: 1px solid #e5e7eb;
@@ -2449,7 +2449,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 /* ════════════════════════════════════════════════════════════
    MODULE 6 — Leave Management
    ════════════════════════════════════════════════════════════ */
-.hrms-leavetype-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.hrms-leavetype-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: 12px; }
 .hrms-leavetype-card {
   background: #f9fafb; border: 1px solid #e5e7eb; border-left: 4px solid #9ca3af;
   border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 5px;
@@ -2500,7 +2500,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 /* ── ESS leave balance ledger (all 8 types) ── */
 .hrms-ess-balance-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr));
   gap: 12px;
 }
 .hrms-ess-balance-card {
@@ -2549,7 +2549,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 }
 .hrms-att-needs-review { background: #fffbeb; }
 .hrms-att-flag { color: #b45309; font-weight: 700; font-size: 12px; }
-.hrms-perf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.hrms-perf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .hrms-perf-card { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
 .hrms-perf-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .hrms-perf-role { font-size: 11.5px; color: #6b7280; margin-bottom: 2px; }
@@ -2577,7 +2577,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .hrms-ats-card-meta { display: flex; justify-content: space-between; font-size: 10.5px; color: #4b5563; font-weight: 600; }
 .hrms-ats-card-actions { display: flex; justify-content: space-between; margin-top: 4px; }
 .hrms-ats-card-actions .hrms-btn-sm { padding: 3px 10px; font-size: 11px; }
-.hrms-jd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.hrms-jd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 10px; }
 .hrms-jd-card {
   text-align: left; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px;
   padding: 12px 14px; cursor: pointer; font-family: inherit;
@@ -2617,7 +2617,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .hrms-job-stats span { display: inline-flex; align-items: center; gap: 5px; }
 .hrms-job-chevron { color: #9ca3af; flex-shrink: 0; margin-top: 2px; }
 .hrms-job-detail { border-top: 1px solid #e5e7eb; padding: 16px 18px; background: #fbfdff; }
-.hrms-job-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px; }
+.hrms-job-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 20px; }
 .hrms-job-col-title {
   margin: 0 0 9px; font-size: 13.5px; font-weight: 600; color: #1f2937;
   display: flex; align-items: center; gap: 7px;
@@ -2716,7 +2716,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .hrms-ob-hire-body { border-top: 1px solid #e5e7eb; padding: 16px 20px 20px; }
 
 .hrms-ob-contact-strip {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 10px 18px;
   background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px;
   margin-bottom: 14px; font-size: 12.5px; color: #4b5563;
 }
@@ -2766,7 +2766,7 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .hrms-ob-doc-file { flex: 1; font-size: 11.5px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .hrms-ob-it { display: flex; flex-direction: column; gap: 12px; }
-.hrms-ob-it-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.hrms-ob-it-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 12px; }
 .hrms-ob-it-box { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; }
 .hrms-ob-it-box h5 { margin: 0; font-size: 12px; font-weight: 600; color: #374151; display: flex; align-items: center; gap: 6px; text-transform: uppercase; letter-spacing: 0.4px; }
 .hrms-ob-it-box p { margin: 0; font-size: 12.5px; color: #1f2937; }
@@ -3260,7 +3260,7 @@ button.hrms-flow-step.active svg { color: #fff; }
 /* Quick Operations Hub */
 .hrms-quick-hub-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 14px;
   margin-top: 24px;
 }
@@ -4191,4 +4191,86 @@ tr.hrms-table-row:hover { background: #f9fafb; }
   .hrms-modal-overlay button:where(:not(.hrms-status-badge)) { min-height: 40px; }
   .hrms-container .org-section-tab, .hrms-container .hrms-filter-pill { min-height: 40px; }
   .hrms-hrdash-link { display: inline-flex; align-items: center; min-height: 40px; }
+}
+
+/* ═══ 90-day calendar popup: never squeeze the month into a one-row window ═══
+   The popup was a fixed-height column: header, range tabs, summary cards and the calendar shared one 90vh box and the
+   calendar got only the leftover space (a single row on short screens). On phones and short screens the whole popup now
+   scrolls as one page and the header stays pinned. */
+@media (max-width: 640px), (max-height: 760px) {
+  .hrms-cal-modal { display: block !important; overflow-y: auto !important; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .hrms-cal-modal .hrms-cal-body { overflow: visible !important; flex: none !important; padding-right: 0 !important; }
+  .hrms-cal-modal .hrms-cal-head { position: sticky; top: 0; z-index: 4; }
+}
+@media (max-height: 500px) { /* landscape phones: slimmer header so the grid gets the room */
+  .hrms-cal-modal .hrms-cal-head { padding-top: 8px !important; padding-bottom: 8px !important; }
+}
+
+/* Touch targets the audit found below 44px */
+@media (max-width: 900px) {
+  .hrms-bell-btn { width: 44px; height: 44px; }
+  .hrms-filter-btn.org-zoom-btn { min-width: 44px; }
+  .org-node-toggle { position: relative; }
+  .org-node-toggle::after { content: ''; position: absolute; inset: -8px; } /* invisible larger tap area; the card layout stays as it is */
+}
+
+/* Calendar cells in the popup: days outside the chosen range are dimmed without a status word; on narrow phones the
+   status word fits inside its cell ("PRESENT" used to be cut to "PRESE...") */
+.hrms-cal-modal .cell-other-month .day-status-label { visibility: hidden; }
+@media (max-width: 480px) {
+  .hrms-cal-modal .calendar-day-cell { padding: 3px 2px; min-height: 50px; }
+  .hrms-cal-modal .day-status-label { font-size: 8px; letter-spacing: 0; margin-top: 2px; text-overflow: clip; }
+}
+
+
+/* Popups written with inline styles (Leave record/reject, apply leave, appraisal, internal forms, settings) had no maximum
+   height, so on a small phone the Save button sat below the screen with nothing to scroll. The card now stays inside the
+   screen and scrolls itself. Scoped to .hrms-container so the Attendance app is untouched. */
+.hrms-container div[style*="position: fixed"][style*="inset: 0"] > div { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto !important; }
+
+/* Big touch screens (iPad landscape, large Android tablets) use the desktop layout but are still operated by finger: same
+   tap-target sizes as the phone layout (the phone rules above only cover widths up to 900px) */
+@media (pointer: coarse) and (min-width: 901px) {
+  .hrms-bell-btn { width: 44px; height: 44px; }
+  .hrms-nav-item { min-height: 44px; }
+  .hrms-container :is(.hrms-btn-sm, .hrms-btn, .hrms-btn-primary, .hrms-btn-secondary, .hrms-btn-ghost, .hrms-export-btn, .hrms-submit-btn, .btn-primary, .btn-danger, .btn-pay, .btn-undo, .btn-print, .hrms-back-btn),
+  .hrms-modal-overlay :is(.hrms-btn-sm, .hrms-btn, .hrms-btn-primary, .hrms-btn-secondary, .hrms-btn-ghost, .hrms-submit-btn, .btn-primary, .btn-danger, .btn-pay, .btn-undo, .btn-print) { min-height: 44px; }
+  .hrms-container :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])),
+  .hrms-modal-overlay :is(select, textarea, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"])) { min-height: 44px; }
+  .hrms-container .hrms-filter-btn, .hrms-container .filter-chip, .hrms-container .org-section-tab, .hrms-container .hrms-filter-pill, .hrms-modal-overlay .hrms-filter-btn { min-height: 40px; }
+  .hrms-container button:where(:not(.hrms-status-badge, .hrms-nav-item)), .hrms-modal-overlay button:where(:not(.hrms-status-badge)) { min-height: 40px; }
+  .hrms-container a.hrms-back-btn { display: inline-flex; align-items: center; }
+  .hrms-hrdash-link { display: inline-flex; align-items: center; min-height: 40px; }
+  .hrms-filter-btn.org-zoom-btn { min-width: 44px; }
+  .org-node-toggle { position: relative; }
+  .org-node-toggle::after { content: ''; position: absolute; inset: -8px; }
+}
+
+/* Grid children may shrink below their widest content (a wide table inside a card scrolls inside its own container
+   instead of stretching the whole page sideways; seen on landscape phones at 641-900px) */
+.hrms-main :is(.hrms-mod-grid, .hrms-hrdash-grid, .hrms-grid, .hrms-grid-2, .hrms-grid-3, .hrms-grid-4, .hrms-shift-grid, .hrms-perf-grid, .hrms-leavetype-grid, .hrms-balance-grid) > * { min-width: 0; }
+
+/* Very narrow screens (folded phones, 280-360px): nothing may be wider than the screen */
+.hrms-container :is(.mobile-hero-card, .mobile-ring-card, .mobile-pulse-card) { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.hrms-container .ring-right-text { min-width: 0; }
+.hrms-container .ring-num-row { flex-wrap: wrap; }
+@media (max-width: 480px) {
+  /* header controls (e.g. the "Viewing Persona" picker) wrap instead of stretching the page */
+  .hrms-header-actions > div { flex-wrap: wrap; max-width: 100%; }
+  .hrms-header-actions select, .hrms-main select, .hrms-modal-overlay select { max-width: 100%; min-width: 0; }
+  .hrms-stage-select { min-width: 0 !important; }
+  .hrms-main [style*="min-width: 220px"], .hrms-main [style*="min-width: 300px"] { min-width: 0 !important; }
+  .hrms-table td[style*="display: flex"] { flex-wrap: wrap; }
+  .hrms-ltr-grid { grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); }
+  .hrms-main div[style*="background: rgb(243, 244, 246)"][style*="padding: 3px"] { flex-wrap: wrap; max-width: 100%; }
+}
+
+/* Inline flex rows inside cards may wrap on very narrow screens instead of pushing past the card edge */
+@media (max-width: 480px) {
+  .hrms-main .hrms-card div[style*="display: flex"]:not([style*="flex-direction: column"]):not([style*="flex-wrap"]) { flex-wrap: wrap; }
+}
+
+/* Folded phones (about 280-340px): the two-per-row stat/template tiles go back to one per row so their text fits */
+@media (max-width: 340px) {
+  .hrms-pulse-pills, .hrms-hrdash-kpis, .hrms-grid-4, .hrms-mgr-actions { grid-template-columns: minmax(0, 1fr); }
 }
