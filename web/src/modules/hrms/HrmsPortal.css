@@ -2990,9 +2990,45 @@ button.hrms-flow-step.active svg { color: #fff; }
 .hrms-formula-box.box-net strong { color: #15803d; }
 .hrms-formula-op { align-self: center; font-size: 24px; font-weight: 600; color: #9ca3af; }
 
-/* Wide payroll sheet: generous horizontal scroll with sticky first columns */
-.hrms-payroll-table { min-width: 1900px; }
-.hrms-payroll-table th, .hrms-payroll-table td { white-space: nowrap; }
+/* Payroll sheet (23 columns) in the designer's table style: small uppercase headers, tight rows, amounts read like plain
+   text (the boxes show a border on hover/focus), Gross / Deductions / Net in colour, a "Cycle Grand Total" row. The Employee
+   and Action columns stay in view while the rest scrolls; "Summary" shows the 8 columns HR reads at a glance (no sideways
+   scrolling) and "All columns" shows every editable box. */
+.hrms-payroll-table { min-width: 0; font-size: 12px; }
+.hrms-payroll-table th, .hrms-payroll-table td { white-space: nowrap; padding: 8px 10px; }
+.hrms-payroll-table th { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; background: #f8fafc; padding: 10px; }
+.hrms-payroll-table .hrms-dept-pill { background: #eaf1fa; color: #0a4ca3; font-size: 10px; font-weight: 700; }
+.hrms-payroll-table .hrms-cell-input { width: 72px; padding: 5px 6px; }
+.hrms-payroll-table .hrms-cell-input:not(.salary-input):not(:focus) { width: 64px; padding: 3px 4px; font-weight: 500; background: transparent; border-color: transparent; border-bottom-color: #d1d5db; border-radius: 3px; }
+.hrms-payroll-table .hrms-cell-input:not(.salary-input):not(:focus):hover { background: #fff; border-color: #d1d5db; }
+.hrms-payroll-table tbody td:nth-child(12) strong { color: #047857; }
+.hrms-payroll-table tbody td:nth-child(20) { color: #dc2626; font-weight: 700; }
+.hrms-payroll-table tbody td:nth-child(21) .hrms-net-val { color: #047857; font-weight: 800; }
+.hrms-pay-total td { background: #f8fafc; border-top: 2px solid #e5e7eb; font-weight: 800; }
+.hrms-pay-total td:is(:nth-child(12), :nth-child(21)) { color: #047857; }
+.hrms-pay-total td:nth-child(20) { color: #dc2626; }
+.hrms-payroll-table :is(thead th, tbody td, tfoot td):nth-child(2) { position: sticky; left: 0; z-index: 2; background: #fff; box-shadow: 6px 0 8px -6px rgba(0, 0, 0, 0.18); }
+.hrms-payroll-table :is(thead th, tbody td, tfoot td):last-child { position: sticky; right: 0; z-index: 2; background: #fff; box-shadow: -6px 0 8px -6px rgba(0, 0, 0, 0.18); }
+.hrms-payroll-table :is(thead th, tfoot td):is(:nth-child(2), :last-child) { background: #f8fafc; z-index: 3; }
+.hrms-payroll-table tbody tr:hover > td:is(:nth-child(2), :last-child) { background: #f9fafb; }
+/* Summary: Employee, Basic, Incentives, Gross, Total deductions, Net, Status, Action */
+.hrms-payroll-table.hrms-pay-summary :is(th, td):not(:nth-child(2), :nth-child(4), :nth-child(9), :nth-child(12), :nth-child(20), :nth-child(21), :nth-child(22), :nth-child(23)) { display: none; }
+.hrms-pay-cols-toggle { display: flex; gap: 6px; margin: 0 0 10px; }
+@media (hover: hover) and (pointer: fine) { .hrms-payroll-table .hrms-btn-sm { padding: 4px 8px; font-size: 11px; } }
+.hrms-payroll-table tbody td:nth-child(2) { min-width: 240px; } /* room for the name, the cycle dates and the anchor picker on one or two lines */
+.hrms-payroll-table.hrms-pay-summary tbody td:nth-child(2) { min-width: 190px; } /* Summary must fit a 1280px laptop without sideways scrolling */
+@media (max-width: 900px) { /* phones and tablets: each employee is a card, nothing is frozen, nothing scrolls sideways */
+  .hrms-container .hrms-pay-sheet { overflow-x: visible !important; }
+  .hrms-pay-sheet table, .hrms-pay-sheet tbody { display: block; width: 100%; min-width: 0 !important; }
+  .hrms-pay-sheet :is(thead, tfoot) { display: none; } /* the Gross - Deductions = Net strip above already shows the totals */
+  .hrms-pay-sheet tbody tr { display: block; margin: 0 0 10px; padding: 4px 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; }
+  .hrms-pay-sheet tbody td { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0 !important; border-bottom: 1px solid #f1f5f9 !important; white-space: normal !important; text-align: right; min-width: 0 !important; position: static !important; box-shadow: none !important; background: transparent !important; }
+  .hrms-pay-sheet tbody td:last-child { border-bottom: none !important; }
+  .hrms-pay-sheet tbody td[data-label]:not([data-label=""])::before { content: attr(data-label); flex: 0 0 34%; font-size: 11px; font-weight: 700; color: #6b7280; text-align: left; }
+  .hrms-pay-sheet .hrms-pay-summary tbody td:nth-child(2) { flex-direction: column; align-items: flex-start; justify-content: flex-start; text-align: left; }
+  .hrms-pay-sheet .hrms-pay-summary tbody td:nth-child(2)::before { display: none !important; }
+  .hrms-pay-sheet .hrms-cell-input, .hrms-pay-sheet .hrms-cell-input:not(.salary-input):not(:focus) { width: 110px; }
+}
 
 /* ── MODULE 15 additions: clearance list, asset return register, notes ── */
 .hrms-exit-clearance-list { display: flex; flex-direction: column; gap: 8px; }

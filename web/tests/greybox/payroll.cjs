@@ -45,6 +45,14 @@ const clickSave = async (page) => {
   H.check('base salary shows the seeded figure', (await salaryInput.inputValue()) === '20000',
     `got ${await salaryInput.inputValue()}`);
 
+  // ── 1b. Summary view = 8 columns, nothing to scroll sideways; "All columns" brings back every editable box ──
+  await page.getByRole('button', { name: /^Summary$/ }).click(); await page.waitForTimeout(600);
+  const sum = await page.evaluate(() => { const t = document.querySelector('.hrms-payroll-table'), c = t.closest('.hrms-table-container'); return { cols: [...t.querySelectorAll('thead th')].filter((h) => h.getBoundingClientRect().width > 0).length, hidden: t.scrollWidth - c.clientWidth }; });
+  H.check('Summary view: 8 columns and nothing to scroll sideways', sum.cols === 8 && sum.hidden <= 1, JSON.stringify(sum));
+  await page.getByRole('button', { name: /^All columns/ }).click(); await page.waitForTimeout(600);
+  H.check('"All columns" brings back the 23-column sheet with the editable boxes',
+    (await page.locator('.hrms-payroll-table thead th:visible').count()) === 23 && (await page.locator('input.bonus-input:visible').count()) > 0);
+
   // Salary is a deliberate draft-then-commit field: typing marks the row
   // dirty, and Enter (or the inline Save button) commits. That is correct for
   // a money field — a stray keystroke must not change someone's pay — so the

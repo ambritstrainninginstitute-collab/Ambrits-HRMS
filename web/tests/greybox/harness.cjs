@@ -61,6 +61,8 @@ const readAttendance = async (dateKey) => {
 async function openApp({ as = 'admin', creds = null } = {}) {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  // The payroll sheet opens in its 8-column Summary view; the edit suites need every editable box, so they start in "All columns".
+  await ctx.addInitScript(() => { try { localStorage.setItem('hrms_pay_cols', 'all'); } catch { /* storage blocked */ } });
   const page = await ctx.newPage();
   const leaks = [];
   page.on('request', r => {

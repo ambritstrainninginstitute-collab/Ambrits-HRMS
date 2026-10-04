@@ -195,6 +195,9 @@ export default function HrmsPortal() {
   const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
   const [selectedAppraisalRow, setSelectedAppraisalRow] = useState(null);
   const [salaryDrafts, setSalaryDrafts] = useState({});
+  // payroll sheet columns: 'summary' (8 key columns, no sideways scroll) or 'all' (the 23-column sheet with every editable box); remembered per browser
+  const [payCols, setPayCols] = useState(() => { try { return localStorage.getItem('hrms_pay_cols') === 'all' ? 'all' : 'summary'; } catch { return 'summary'; } });
+  const changePayCols = (v) => { setPayCols(v); try { localStorage.setItem('hrms_pay_cols', v); } catch { /* private mode: the choice just is not remembered */ } };
   const [savedSalaryIds, setSavedSalaryIds] = useState({});
   // Attendance register lives at portal level so the header date-picker
   // can drive which day's punches the Attendance tab shows.
@@ -2520,8 +2523,12 @@ export default function HrmsPortal() {
                 </div>
               </div>
 
-              <div className="hrms-table-container">
-                <table className="hrms-table hrms-payroll-table">
+              <div className="hrms-pay-cols-toggle" role="group" aria-label="Payroll sheet columns">
+                <button type="button" className={`hrms-filter-btn ${payCols === 'summary' ? 'active' : ''}`} onClick={() => changePayCols('summary')}>Summary</button>
+                <button type="button" className={`hrms-filter-btn ${payCols === 'all' ? 'active' : ''}`} onClick={() => changePayCols('all')} title="Every column, with the boxes for HRA, bonus, deductions and so on">All columns (edit)</button>
+              </div>
+              <div className="hrms-table-container hrms-table-flush hrms-pay-sheet">
+                <table className={`hrms-table hrms-payroll-table${payCols === 'summary' ? ' hrms-pay-summary' : ''}`}>
                   <thead>
                     <tr>
                       <th>Emp ID</th>
@@ -2958,6 +2965,15 @@ export default function HrmsPortal() {
                     );
                   })}
                 </tbody>
+                <tfoot>
+                  <tr className="hrms-pay-total">
+                    {Array.from({ length: 23 }, (_, i) => (
+                      <td key={i}>
+                        {i === 1 ? 'Cycle Grand Total' : i === 11 ? `₹${totalGross.toLocaleString('en-IN')}` : i === 19 ? `₹${totalDeductions.toLocaleString('en-IN')}` : i === 20 ? `₹${totalNet.toLocaleString('en-IN')}` : null}
+                      </td>
+                    ))}
+                  </tr>
+                </tfoot>
               </table>
             </div>
             </>
