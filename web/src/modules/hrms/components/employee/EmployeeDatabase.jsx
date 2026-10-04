@@ -4,6 +4,7 @@ import EmployeeProfile from './EmployeeProfile';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
 import DataTable from '../common/DataTable';
 import { useAuth } from '../../../../context/AuthContext';
@@ -576,17 +577,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       {isAddModalOpen && (
         <div className="hrms-modal-overlay" onClick={() => setIsAddModalOpen(false)}>
           <div className="hrms-modal-content hrms-modal-slim" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 580, padding: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 17, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <HrmsIcon name="user" size={16} /> Enroll New Employee
-                </h3>
-                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#6b7280' }}>
-                  Register staff directly into the Ambrits HRMS isolated database.
-                </p>
-              </div>
-              <button type="button" className="hrms-profile-close" onClick={() => setIsAddModalOpen(false)}>✕</button>
-            </div>
+            <ModalHero inset={24} icon="user" title="Enroll New Employee" subtitle="Register staff directly into the Ambrits HRMS isolated database." onClose={() => setIsAddModalOpen(false)} />
 
             <form onSubmit={handleCreateEmployee} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>

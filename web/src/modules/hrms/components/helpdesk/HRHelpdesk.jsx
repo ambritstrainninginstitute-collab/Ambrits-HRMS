@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { collection, onSnapshot, orderBy, query } from 'firebase/firestore';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { db } from '../../services/HrmsDataAdapter';
 import { firestore } from '../../../../config/firebase';
 import { toast } from '../../../../components/Toast';
@@ -331,8 +332,8 @@ export default function HRHelpdesk({ employees = [] }) {
       {newTicketOpen && (
         <div className="hrms-modal-overlay" onClick={() => setNewTicketOpen(false)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '500px', padding: 24 }}>
-            <h3 className="hrms-card-title"><HrmsIcon name="messageCircle" size={16} /> New Helpdesk Ticket</h3>
-            <form onSubmit={handleCreateTicket} className="hrms-form-stack hrms-theme-editor" style={{ marginTop: '16px' }}>
+            <ModalHero inset={24} icon="messageCircle" title="New Helpdesk Ticket" subtitle="Raise an HR request — routed to the right owner with SLA tracking." onClose={() => setNewTicketOpen(false)} />
+            <form onSubmit={handleCreateTicket} className="hrms-form-stack hrms-theme-editor">
               <label className="hrms-theme-field-label">Requester
                 <select className="hrms-cell-input" value={newTicket.employeeId} onChange={e => setNewTicket(p => ({ ...p, employeeId: e.target.value }))}>
                   <option value="" disabled>Select Employee</option>
@@ -382,13 +383,7 @@ export default function HRHelpdesk({ employees = [] }) {
       {selectedTicket && (
         <div className="hrms-modal-overlay" onClick={() => setSelectedTicket(null)}>
           <div className="hrms-modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: '600px', padding: 24 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e5e7eb', paddingBottom: '12px', marginBottom: '16px' }}>
-              <div>
-                <h3 className="hrms-card-title" style={{ margin: 0, fontSize: '18px' }}>{selectedTicket.subject}</h3>
-                <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}>Ticket ID: {selectedTicket.id} • Opened {fmtDate(selectedTicket.openedAt || selectedTicket.createdAt)}</div>
-              </div>
-              <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setSelectedTicket(null)}><HrmsIcon name="x" size={14}/></button>
-            </div>
+            <ModalHero inset={24} icon="messageCircle" title={selectedTicket.subject} subtitle={`Ticket ID: ${selectedTicket.id} • Opened ${fmtDate(selectedTicket.openedAt || selectedTicket.createdAt)}`} onClose={() => setSelectedTicket(null)} />
 
             <div className="hrms-grid-2" style={{ marginBottom: '16px' }}>
               <div>
@@ -450,8 +445,7 @@ export default function HRHelpdesk({ employees = [] }) {
       {resolutionFor != null && (
         <div className="hrms-modal-overlay" onClick={() => setResolutionFor(null)}>
           <div className="hrms-modal-content hrms-modal-slim hrms-theme-editor" onClick={e => e.stopPropagation()} style={{ padding: 24 }}>
-            <h3 className="hrms-card-title"><HrmsIcon name="check" size={16} /> Resolve Ticket</h3>
-            <p style={{ fontSize: '13px', color: '#6b7280', marginBottom: '12px' }}>Please provide final notes or actions taken to resolve this request.</p>
+            <ModalHero inset={24} icon="check" title="Resolve Ticket" subtitle="Provide final notes or actions taken to resolve this request." onClose={() => setResolutionFor(null)} />
             <label className="hrms-theme-field-label">Resolution Notes
               <textarea
                 className="hrms-cell-input"

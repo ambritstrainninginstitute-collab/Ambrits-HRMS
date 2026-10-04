@@ -3,6 +3,7 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
 
 export default function AssetManagement({ employees = [] }) {
@@ -372,12 +373,7 @@ export default function AssetManagement({ employees = [] }) {
       {showRegisterModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '500px', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '18px' }}>Register New Asset</h3>
-              <button onClick={() => setShowRegisterModal(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>
-                <HrmsIcon name="x" />
-              </button>
-            </div>
+            <ModalHero inset={24} icon="packageBox" title="Register New Asset" subtitle="Add hardware, furniture or lab equipment to the institute register." onClose={() => setShowRegisterModal(false)} />
             
             <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
@@ -456,12 +452,7 @@ export default function AssetManagement({ employees = [] }) {
       {showDetailModal && selectedAsset && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '500px', maxHeight: '90vh', overflowY: 'auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '18px' }}>Asset Details: {selectedAsset.assetId}</h3>
-              <button onClick={() => setShowDetailModal(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>
-                <HrmsIcon name="x" />
-              </button>
-            </div>
+            <ModalHero inset={24} icon="packageBox" title={`Asset Details: ${selectedAsset.assetId}`} subtitle={selectedAsset.name} onClose={() => setShowDetailModal(false)} />
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', background: '#f9fafb', padding: '12px', borderRadius: '8px' }}>
@@ -539,13 +530,8 @@ export default function AssetManagement({ employees = [] }) {
       {/* Transfer Modal */}
       {showTransferModal && selectedAsset && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '400px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '18px' }}>Transfer Asset</h3>
-              <button onClick={() => setShowTransferModal(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}>
-                <HrmsIcon name="x" />
-              </button>
-            </div>
+          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '400px', overflow: 'hidden' }}>
+            <ModalHero inset={24} icon="briefcase" title="Transfer Asset" subtitle="Reassign custodianship of an institute asset." onClose={() => setShowTransferModal(false)} />
             
             <form onSubmit={handleTransferSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '6px', fontSize: '13px' }}>

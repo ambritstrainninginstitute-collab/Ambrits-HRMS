@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { z } from 'zod';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import DataTable from '../common/DataTable';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds } from '../../services/hrmsAccountUtils';
@@ -683,7 +684,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       {showGoalModal && (
         <div className="hrms-modal-overlay" onClick={() => !isSubmittingGoal && setShowGoalModal(false)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480, padding: 24, borderRadius: 10 }}>
-            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: '#1f2937' }}>Establish New Performance Goal</h3>
+            <ModalHero inset={24} icon="trendUp" title="Establish New Performance Goal" subtitle="Set a measurable goal with a target metric and weightage." onClose={() => setShowGoalModal(false)} closeDisabled={isSubmittingGoal} />
             <form onSubmit={handleSaveGoal}>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Assignee</label>
@@ -788,8 +789,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       {progressTarget && (
         <div className="hrms-modal-overlay" onClick={() => setProgressTarget(null)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380, padding: 20, borderRadius: 10 }}>
-            <h4 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 700 }}>Update Goal Progress</h4>
-            <div style={{ fontSize: 12, color: '#6b7280', marginBottom: 14 }}>{progressTarget.title} ({progressTarget.employeeName})</div>
+            <ModalHero inset={20} icon="trendUp" title="Update Goal Progress" subtitle={`${progressTarget.title} (${progressTarget.employeeName})`} onClose={() => setProgressTarget(null)} />
             <div style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, fontWeight: 700, marginBottom: 6 }}>
                 <span>Progress:</span>
@@ -816,7 +816,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       {showAppraisalModal && (
         <div className="hrms-modal-overlay" onClick={() => !isSubmittingAppraisal && setShowAppraisalModal(false)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500, padding: 24, borderRadius: 10 }}>
-            <h3 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700, color: '#1f2937' }}>Conduct Performance Appraisal Review</h3>
+            <ModalHero inset={24} icon="shieldCheck" title="Conduct Performance Appraisal Review" subtitle="Cycle review — rating, outcome recommendation and manager notes." onClose={() => setShowAppraisalModal(false)} closeDisabled={isSubmittingAppraisal} />
             <form onSubmit={handleSubmitAppraisal}>
               <div style={{ marginBottom: 12 }}>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 4 }}>Employee under Review</label>

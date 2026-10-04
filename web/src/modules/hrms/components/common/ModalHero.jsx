@@ -3,12 +3,15 @@ import HrmsIcon from './HrmsIcon';
 
 /**
  * Gradient modal header from the designer's templates (icon tile + title +
- * subtitle + close). Place it as the first child of `.hrms-modal-content`
- * with that modal's padding set to 0, and put the body in a padded wrapper.
+ * subtitle + close).
+ * - Modal with padding 0: pass nothing extra; put the body in `.hrms-modal-body`.
+ * - Modal that keeps its own padding (N px): pass `inset={N}` so the header runs
+ *   edge to edge (the modal's rounded overflow clips the top corners).
  */
-export default function ModalHero({ icon, title, subtitle, onClose, closeDisabled }) {
+export default function ModalHero({ icon, title, subtitle, onClose, closeDisabled, inset }) {
+  const style = inset ? { margin: `-${inset}px -${inset}px 20px` } : undefined;
   return (
-    <div className="hrms-modal-hero">
+    <div className="hrms-modal-hero" style={style}>
       <span className="hrms-modal-hero-icon"><HrmsIcon name={icon} size={18} /></span>
       <div className="hrms-modal-hero-text">
         <h3>{title}</h3>

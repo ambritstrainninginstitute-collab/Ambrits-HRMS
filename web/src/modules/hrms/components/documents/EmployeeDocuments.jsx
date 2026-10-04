@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { firestore } from '../../../../config/firebase';
@@ -449,14 +450,7 @@ export default function EmployeeDocuments({ employees = [] }) {
       {showUploadModal && (
         <div className="hrms-modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div className="hrms-modal-content" style={{ background: '#fff', borderRadius: '12px', width: '100%', maxWidth: '500px', padding: '24px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-              <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <HrmsIcon name="upload" size={20} /> Upload Document
-              </h3>
-              <button onClick={() => setShowUploadModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
-                <HrmsIcon name="x" size={20} />
-              </button>
-            </div>
+            <ModalHero inset={24} icon="folder" title="Upload Document" subtitle="Add a file to the employee document vault." onClose={() => setShowUploadModal(false)} />
 
             <form onSubmit={handleUploadSubmit}>
               <div 
@@ -584,26 +578,7 @@ export default function EmployeeDocuments({ employees = [] }) {
       {showPreviewModal && (
         <div className="hrms-modal-overlay" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div className="hrms-modal-content" style={{ background: '#fff', borderRadius: '12px', width: '100%', maxWidth: '600px', padding: '24px', boxShadow: '0 10px 25px rgba(0,0,0,0.1)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
-              <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                <div style={{ background: '#f3f4f6', padding: '12px', borderRadius: '8px', color: '#083a7d' }}>
-                  <HrmsIcon name="fileText" size={32} />
-                </div>
-                <div>
-                  <h3 style={{ margin: '0 0 4px 0', fontSize: '18px' }}>{showPreviewModal.name}</h3>
-                  <div style={{ fontSize: '13px', color: '#6b7280', display: 'flex', gap: '12px' }}>
-                    <span>{showPreviewModal.employeeId}</span>
-                    <span>•</span>
-                    <span>{showPreviewModal.category}</span>
-                    <span>•</span>
-                    <span>{showPreviewModal.sizeKb} KB</span>
-                  </div>
-                </div>
-              </div>
-              <button onClick={() => setShowPreviewModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#6b7280' }}>
-                <HrmsIcon name="x" size={20} />
-              </button>
-            </div>
+            <ModalHero inset={24} icon="fileText" title={showPreviewModal.name} subtitle={`${showPreviewModal.employeeId} • ${showPreviewModal.category} • ${showPreviewModal.sizeKb} KB`} onClose={() => setShowPreviewModal(null)} />
 
             <div style={{ background: '#f9fafb', padding: '16px', borderRadius: '8px', marginBottom: '24px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '13px' }}>
               <div>

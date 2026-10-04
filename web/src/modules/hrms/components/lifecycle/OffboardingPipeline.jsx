@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { OFFBOARDING_STAGES } from '../../mockData';
@@ -173,8 +174,8 @@ export default function OffboardingPipeline({ employees = [] }) {
       {exitForm && (
         <div className="hrms-modal-overlay" onClick={() => setExitForm(null)}>
           <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 640, padding: 24 }}>
-            <h3 className="hrms-card-title"><HrmsIcon name="logout" size={16} /> Start Exit</h3>
-            <form onSubmit={startExit} className="hrms-mod-stack hrms-theme-editor" style={{ marginTop: 14 }}>
+            <ModalHero inset={24} icon="logout" title="Start Exit" subtitle="Initiate resignation — notice period, handover and clearance tracking." onClose={() => setExitForm(null)} />
+            <form onSubmit={startExit} className="hrms-mod-stack hrms-theme-editor">
               <div className="hrms-grid-4">
                 <label className="hrms-theme-field-label">Employee*
                   <select className="hrms-cell-input" value={exitForm.employeeId} onChange={(e) => setExitForm({ ...exitForm, employeeId: e.target.value })}>

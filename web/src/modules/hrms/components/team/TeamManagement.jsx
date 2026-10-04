@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { transitionApproval } from '../../services/ApprovalWorkflowEngine';
@@ -805,17 +806,7 @@ export default function TeamManagement({
       {isAssignModalOpen && (
         <div className="hrms-modal-overlay" onClick={() => setIsAssignModalOpen(false)}>
           <div className="hrms-modal-content hrms-modal-slim" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520, padding: 24 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: 16, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 7 }}>
-                  <HrmsIcon name="sitemap" size={16} /> Assign Department &amp; Reporting Line
-                </h3>
-                <p style={{ margin: '3px 0 0', fontSize: 12, color: '#6b7280' }}>
-                  Update organizational reporting structure and pod assignment.
-                </p>
-              </div>
-              <button type="button" className="hrms-profile-close" onClick={() => setIsAssignModalOpen(false)}>✕</button>
-            </div>
+            <ModalHero inset={24} icon="users" title="Assign Department & Reporting Line" subtitle="Update organizational reporting structure and pod assignment." onClose={() => setIsAssignModalOpen(false)} />
 
             <form onSubmit={handleSaveAssignment} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               <label>
