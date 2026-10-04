@@ -5,6 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://www.google.com https://*.firebaseio.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://images.unsplash.com https://firebasestorage.googleapis.com; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://*.googleapis.com https://identitytoolkit.googleapis.com https://www.google.com; frame-src 'self' https://www.google.com https://*.firebaseapp.com;" />
     <meta name="theme-color" content="#2563EB" />
+    <script>
+      // On the HRMS domain, installing to the home screen names the app "Ambrits HRMS" (own colour and icon)
+      // instead of "Ambrits Attendance". The Attendance domain is unchanged.
+      if (location.hostname.indexOf('hrms.') === 0) {
+        document.addEventListener('DOMContentLoaded', function () {
+          var m = document.querySelector('link[rel="manifest"]');
+          if (m) m.setAttribute('href', '/manifest-hrms.webmanifest');
+          var c = document.querySelector('meta[name="theme-color"]');
+          if (c) c.setAttribute('content', '#0a4ca3');
+          var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+          if (t) t.setAttribute('content', 'Ambrits HRMS');
+        });
+      }
+    </script>
     <meta name="description" content="Employee attendance tracking application" />
 
     <!-- iOS PWA meta tags -->
