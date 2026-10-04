@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
@@ -12,9 +12,17 @@ import { auth, firestore, functions } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
 
-// ── Session Timeout: 30 minutes of idle → auto sign-out ──
-const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+// ── Stay signed in ──
+// Firebase keeps the session on the device across reloads and app restarts. The old rule signed everyone out after
+// 30 idle minutes, so a phone user who switched apps and came back was asked to log in again every time. Now we only
+// sign out after a long stretch of no use at all. It is timestamp based (not a timer), so it also works when the
+// phone suspends the page.
+const INACTIVITY_LIMIT_MS = 30 * 24 * 60 * 60 * 1000; // 30 days without opening the app
+const LAST_ACTIVE_KEY = 'ambrits_last_active';
 const ACTIVITY_EVENTS = ['mousedown', 'keydown', 'touchstart', 'scroll'];
+// How long to wait for Firebase to restore a saved session before showing the login page. A slow phone network can
+// take several seconds; showing login after 2s made people think they had been logged out.
+const AUTH_RESTORE_WAIT_MS = 12000;
 
 const AuthContext = createContext(null);
 
@@ -34,7 +42,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     timeoutRef.current = setTimeout(() => {
       setLoading(false);
-    }, 2000);
+    }, AUTH_RESTORE_WAIT_MS);
 
     const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
       clearTimeout(timeoutRef.current);
@@ -42,6 +50,14 @@ export const AuthProvider = ({ children }) => {
       if (profileUnsubRef.current) { profileUnsubRef.current(); profileUnsubRef.current = null; }
 
       if (firebaseUser) {
+        // Not opened for 30+ days: ask to sign in again (the sign-out fires this callback again with no user).
+        let lastActive = 0;
+        try { lastActive = Number(localStorage.getItem(LAST_ACTIVE_KEY)) || 0; } catch {}
+        if (lastActive && Date.now() - lastActive > INACTIVITY_LIMIT_MS) {
+          try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch {}
+          signOut(auth).catch(() => {});
+          return;
+        }
         setUser(firebaseUser);
         const emailLower = (firebaseUser.email || '').toLowerCase().trim();
         const docRef = doc(firestore, COLLECTIONS.USERS, firebaseUser.uid);
@@ -126,31 +142,24 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
-  // ── Session Timeout: Auto sign-out after 30 min idle ──────────────────
-  const sessionTimerRef = useRef(null);
-
-  const resetSessionTimer = useCallback(() => {
-    if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
-    if (!auth.currentUser) return;
-    sessionTimerRef.current = setTimeout(() => {
-      console.warn('[AuthContext] Session timeout — 30 min idle, signing out');
-      signOut(auth).catch(() => {});
-      window.location.replace('/login');
-    }, SESSION_TIMEOUT_MS);
-  }, []);
-
+  // ── Remember when the app was last used (checked at the next start, see INACTIVITY_LIMIT_MS) ──
   useEffect(() => {
-    if (!user) {
-      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
-      return;
-    }
-    resetSessionTimer();
-    ACTIVITY_EVENTS.forEach(evt => window.addEventListener(evt, resetSessionTimer, { passive: true }));
-    return () => {
-      if (sessionTimerRef.current) clearTimeout(sessionTimerRef.current);
-      ACTIVITY_EVENTS.forEach(evt => window.removeEventListener(evt, resetSessionTimer));
+    if (!user) return undefined;
+    let lastWrite = 0;
+    const markActive = () => {
+      const now = Date.now();
+      if (now - lastWrite < 60000) return; // at most once a minute
+      lastWrite = now;
+      try { localStorage.setItem(LAST_ACTIVE_KEY, String(now)); } catch {}
     };
-  }, [user, resetSessionTimer]);
+    markActive();
+    ACTIVITY_EVENTS.forEach((evt) => window.addEventListener(evt, markActive, { passive: true }));
+    document.addEventListener('visibilitychange', markActive);
+    return () => {
+      ACTIVITY_EVENTS.forEach((evt) => window.removeEventListener(evt, markActive));
+      document.removeEventListener('visibilitychange', markActive);
+    };
+  }, [user]);
 
   const resolveIdentifierToEmail = async (identifier) => {
     const raw = (identifier || '').trim().toLowerCase();
@@ -200,6 +209,7 @@ export const AuthProvider = ({ children }) => {
       setProfile(null);
       try { sessionStorage.clear(); } catch {}
       try { localStorage.removeItem('ambrits_profile_cache'); } catch {}
+      try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch {}
       await signOut(auth);
     } catch (e) {
       console.warn('Logout error:', e);
