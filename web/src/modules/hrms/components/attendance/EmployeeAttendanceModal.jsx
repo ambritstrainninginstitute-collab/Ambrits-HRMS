@@ -632,9 +632,10 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid #e5e7eb',
-            paddingBottom: '16px',
-            marginBottom: '16px',
+            margin: '-24px -24px 16px',
+            padding: '18px 24px',
+            background: 'linear-gradient(180deg, #0a4ca3 0%, #083a7d 100%)',
+            color: '#fff',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
@@ -643,31 +644,31 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 width: 46,
                 height: 46,
                 borderRadius: '50%',
-                background: '#eaf1fa',
-                color: '#0284C7',
+                background: 'rgba(255, 255, 255, 0.15)',
+                color: '#fff',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: 18,
                 fontWeight: 800,
-                border: '2px solid #BAE6FD',
+                border: '2px solid rgba(255, 255, 255, 0.35)',
               }}
             >
               {employee.name ? employee.name[0].toUpperCase() : '👤'}
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#1f2937', margin: 0 }}>
+                <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#fff', margin: 0 }}>
                   {employee.name}
                 </h2>
                 <code
                   style={{
-                    background: '#f3f4f6',
+                    background: 'rgba(255, 255, 255, 0.18)',
                     padding: '2px 6px',
                     borderRadius: 4,
                     fontSize: 12,
                     fontWeight: 700,
-                    color: '#0a4ca3',
+                    color: '#fff',
                   }}
                 >
                   {employee.employeeId || 'ID N/A'}
@@ -706,7 +707,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   ⏰ Shift: {SettingsService.getShiftSummary(employee)}
                 </span>
               </div>
-              <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>
+              <p style={{ margin: '2px 0 0', fontSize: '12px', color: 'rgba(255, 255, 255, 0.78)' }}>
                 {employee.role || employee.designation || 'Faculty Member'} · {employee.department || 'Academic'} · {employee.email || 'No email registered'}
               </p>
             </div>
@@ -724,14 +725,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               type="button"
               onClick={onClose}
               style={{
-                background: '#f3f4f6',
+                background: 'rgba(255, 255, 255, 0.15)',
                 border: 'none',
                 width: 32,
                 height: 32,
                 borderRadius: '50%',
                 fontSize: 16,
                 fontWeight: 700,
-                color: '#6b7280',
+                color: '#fff',
                 cursor: 'pointer',
               }}
             >

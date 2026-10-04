@@ -3001,6 +3001,7 @@ export default function AttendanceManagement({
           isOpen={Boolean(selectedEmpForSchedule)}
           onClose={() => setSelectedEmpForSchedule(null)}
           readOnly={false}
+          hero
         />
       )}
     </div>

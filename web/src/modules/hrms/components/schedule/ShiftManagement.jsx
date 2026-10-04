@@ -355,6 +355,7 @@ export default function ShiftManagement({ employees = [] }) {
           isOpen={Boolean(selectedEmpForSchedule)}
           onClose={() => setSelectedEmpForSchedule(null)}
           readOnly={false}
+          hero
           onSave={() => setSelectedEmpForSchedule(null)}
         />
       )}

@@ -109,7 +109,7 @@ function Time12Picker({ value, onChange, disabled, idPrefix }) {
   );
 }
 
-export default function ScheduleEditor({ employee, isOpen, onClose, onSave, readOnly = false }) {
+export default function ScheduleEditor({ employee, isOpen, onClose, onSave, readOnly = false, hero = false }) {
   const [useCustomSchedule, setUseCustomSchedule] = useState(true);
   const [weeklySchedule, setWeeklySchedule] = useState({});
   const [salaryDay, setSalaryDay] = useState(10);
@@ -283,6 +283,18 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
           boxShadow: '0 25px 50px -12px rgba(15, 23, 42, 0.25)',
         }}
       >
+        {hero && (
+          <div className="hrms-modal-hero">
+            <span className="hrms-modal-hero-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg>
+            </span>
+            <div className="hrms-modal-hero-text">
+              <h3>{`Work Schedule — ${employee.name || 'Employee'}`}</h3>
+              <p>Custom daily shift timings for this employee.</p>
+            </div>
+            <button type="button" aria-label="Close" className="hrms-modal-hero-close" onClick={onClose}>✕</button>
+          </div>
+        )}
         <Card title={`Work Schedule — ${employee.name || 'Employee'}`}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxHeight: '78vh', overflowY: 'auto', padding: '4px 8px' }}>
             

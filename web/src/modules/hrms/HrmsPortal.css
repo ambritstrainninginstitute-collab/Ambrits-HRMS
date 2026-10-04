@@ -4099,3 +4099,13 @@ tr.hrms-table-row:hover { background: #f9fafb; }
 .hrms-badge.badge-orange { background: #ffedd5; color: #c2410c; }
 .hrms-status-badge.inactive { background: #f3f4f6; color: #6b7280; }
 .hrms-sub-email { font-size: 11px; font-weight: 400; color: #6b7280; }
+
+/* Sidebar: active item is a white tile with blue text and a green left edge (designer's template),
+   so the current page matches the white content area. */
+.hrms-sidebar .hrms-nav-item.active { background: #fff; color: #0a4ca3; font-weight: 600; box-shadow: inset 3px 0 0 #7ed957, 0 2px 8px rgba(0, 0, 0, 0.12); }
+.hrms-sidebar .hrms-nav-item.active:hover { background: #fff; color: #083a7d; transform: none; }
+
+/* Blue header of the 90-day attendance popup on phones (its padding is 14px 12px there) */
+@media (max-width: 640px) {
+  .hrms-cal-modal .hrms-cal-head { margin: -14px -12px 12px !important; padding: 12px !important; }
+}

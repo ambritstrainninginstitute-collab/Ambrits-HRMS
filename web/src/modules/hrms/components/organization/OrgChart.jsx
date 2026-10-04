@@ -208,6 +208,7 @@ export default function OrgChart({ hierarchy, employees = [] }) {
   const treeRef = useRef(null);
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1); // live value for stable callbacks
+  const manualZoomRef = useRef(false); // once the user zooms by hand, auto-fit must stop overriding it
 
   if (!dynamicHierarchy) {
     return <div className="hrms-kanban-empty">No organization hierarchy defined</div>;
@@ -221,6 +222,7 @@ export default function OrgChart({ hierarchy, employees = [] }) {
     const canvas = canvasRef.current;
     const tree = treeRef.current;
     if (!canvas || !tree) return;
+    if (manualZoomRef.current) return;
     const current = zoomRef.current || 1;
     const natural = tree.scrollWidth / current; // unzoomed layout width
     const available = canvas.clientWidth - 36; // canvas padding + breathing room
@@ -256,13 +258,16 @@ export default function OrgChart({ hierarchy, employees = [] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const zoomIn = () => setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 100) / 100));
-  const zoomOut = () => setZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 100) / 100));
+  const zoomIn = () => { manualZoomRef.current = true; setZoom((z) => Math.min(1.5, Math.round((z + 0.1) * 100) / 100)); };
+  const zoomOut = () => { manualZoomRef.current = true; setZoom((z) => Math.max(0.4, Math.round((z - 0.1) * 100) / 100)); };
+  const resetZoom = () => { manualZoomRef.current = true; setZoom(1); };
+  const fitClick = () => { manualZoomRef.current = false; fitToScreen(); };
 
   // Ctrl/Cmd + wheel zooms like a design tool.
   const handleWheel = (e) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
+    manualZoomRef.current = true;
     setZoom((z) => {
       const next = e.deltaY > 0 ? z - 0.08 : z + 0.08;
       return Math.min(1.5, Math.max(0.4, Math.round(next * 100) / 100));
@@ -417,7 +422,7 @@ export default function OrgChart({ hierarchy, employees = [] }) {
             <button
               type="button"
               className="hrms-filter-btn org-zoom-btn org-zoom-val"
-              onClick={() => setZoom(1)}
+              onClick={resetZoom}
               title="Reset zoom to 100%"
             >
               {Math.round(zoom * 100)}%
@@ -431,7 +436,7 @@ export default function OrgChart({ hierarchy, employees = [] }) {
             >
               +
             </button>
-            <button type="button" className="hrms-filter-btn" onClick={fitToScreen}>
+            <button type="button" className="hrms-filter-btn" onClick={fitClick}>
               Fit
             </button>
           </div>
