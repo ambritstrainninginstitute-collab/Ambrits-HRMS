@@ -195,8 +195,8 @@ export default function HrmsPortal() {
   const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
   const [selectedAppraisalRow, setSelectedAppraisalRow] = useState(null);
   const [salaryDrafts, setSalaryDrafts] = useState({});
-  // payroll sheet columns: 'summary' (8 key columns, no sideways scroll) or 'all' (the 23-column sheet with every editable box); remembered per browser
-  const [payCols, setPayCols] = useState(() => { try { return localStorage.getItem('hrms_pay_cols') === 'all' ? 'all' : 'summary'; } catch { return 'summary'; } });
+  // payroll sheet columns: 'all' (default: the 23-column sheet with every editable box) or 'summary' (8 key columns, no sideways scroll); remembered per browser
+  const [payCols, setPayCols] = useState(() => { try { return localStorage.getItem('hrms_pay_cols') === 'summary' ? 'summary' : 'all'; } catch { return 'all'; } });
   const changePayCols = (v) => { setPayCols(v); try { localStorage.setItem('hrms_pay_cols', v); } catch { /* private mode: the choice just is not remembered */ } };
   const [savedSalaryIds, setSavedSalaryIds] = useState({});
   // Attendance register lives at portal level so the header date-picker
