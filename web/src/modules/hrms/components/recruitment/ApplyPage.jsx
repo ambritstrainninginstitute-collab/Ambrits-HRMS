@@ -171,7 +171,8 @@ export default function ApplyPage() {
       {t.bannerUrl && <img className="gf-banner" src={t.bannerUrl} alt="" />}
       <div className="gf-card gf-head">
         <div className="gf-head-top">
-          <img className="gf-logo" src={t.logoUrl || '/logo.jpeg'} alt="Logo" />
+          {/* A banner that already carries the logo (the client's Google header image) needs no second logo. */}
+          {(t.logoUrl || !t.bannerUrl) && <img className="gf-logo" src={t.logoUrl || '/logo.jpeg'} alt="Logo" />}
           <div>
             <h1>{job.title}</h1>
             {set.title && <p className="gf-sub">{set.title}</p>}

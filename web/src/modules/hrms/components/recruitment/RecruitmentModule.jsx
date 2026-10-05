@@ -504,7 +504,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                     <div>
                       <div className="hrms-job-title">{job.title}</div>
                       <div className="hrms-job-meta">
-                        <span className="hrms-dept-pill">{job.department}</span>
+                        {job.department && <span className="hrms-dept-pill">{job.department}</span>}
                         <span>{job.openings} opening{job.openings !== 1 ? 's' : ''}</span>
                       </div>
                     </div>
