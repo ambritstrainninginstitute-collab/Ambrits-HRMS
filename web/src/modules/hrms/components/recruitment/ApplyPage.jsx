@@ -229,8 +229,10 @@ export default function ApplyPage() {
         <div className="apply-nav">
           {page > 0 && <button type="button" className="gf-btn-text" onClick={() => { setError(''); go(page - 1); }}>{t.backLabel}</button>}
           {page < pages.length - 1
-            ? <button type="button" className="gf-btn" onClick={next}>{t.nextLabel}</button>
-            : <button type="submit" className="gf-btn" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : t.submitLabel}</button>}
+            // Distinct keys: without them React reuses one <button>, flips type="button" to "submit" during the click,
+            // and the browser then submits the form on the very click that was meant to be "Next".
+            ? <button key="next" type="button" className="gf-btn" onClick={next}>{t.nextLabel}</button>
+            : <button key="submit" type="submit" className="gf-btn" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : t.submitLabel}</button>}
         </div>
       </form>
     </>

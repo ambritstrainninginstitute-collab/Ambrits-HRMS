@@ -119,6 +119,9 @@ async function fillPage(page) {
       await ap.waitForTimeout(600);
       await ap.click(p < total ? 'button:has-text("Next")' : 'button:has-text("Apply now")');
       await ap.waitForTimeout(p < total ? 1200 : 6000);
+      // Next on the second-to-last page used to submit the form on the same click (the button turned into Submit mid-click),
+      // so the last page opened with a red "Please answer" error before the applicant had seen it.
+      if (p === total - 1) H.check('the last page opens clean, no error before the applicant has seen it', (await ap.locator('p.apply-error').count()) === 0, await ap.locator('p.apply-error').innerText().catch(() => ''));
     }
     H.check('applicant sees the confirmation', (await ap.locator('[data-testid="apply-done"]').count()) === 1,
       await ap.locator('.apply-error').innerText().catch(() => ''));
