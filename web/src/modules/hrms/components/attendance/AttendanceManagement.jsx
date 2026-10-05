@@ -14,7 +14,7 @@ import {
   isSameDay,
   subDays,
 } from 'date-fns';
-import { collection, getDocs, onSnapshot, query, where, orderBy, doc, updateDoc, setDoc } from 'firebase/firestore';
+import { collection, getDocs, onSnapshot, query, where, doc, updateDoc, setDoc } from 'firebase/firestore';
 import { ref as dbRef, onValue, off } from 'firebase/database';
 import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
@@ -192,11 +192,14 @@ export default function AttendanceManagement({
   const [editingCorrection, setEditingCorrection] = useState(null);
 
   useEffect(() => {
-    const q = query(collection(firestore, 'adminAlerts'), orderBy('createdAt', 'desc'));
+    // Ask the database for only these two types. The old query read EVERY alert on each open
+    // (48k junk alerts = ~48k billed reads per page open). No orderBy -> no composite index needed.
+    const q = query(collection(firestore, 'adminAlerts'), where('type', 'in', ['forgot_checkout', 'missed_checkout_reason']));
+    const ms = (v) => v?.toMillis?.() ?? (v ? new Date(v).getTime() : 0);
     const unsub = onSnapshot(q, (snap) => {
       const rows = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((r) => r.type === 'forgot_checkout' || r.type === 'missed_checkout_reason');
+        .sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
       setCorrections(rows);
     }, (err) => console.warn('[AttendanceManagement] adminAlerts snapshot:', err.message));
     return () => unsub();
