@@ -6,11 +6,9 @@ import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import { LETTER_TEMPLATES } from '../../mockData';
+import { PAGE, layoutLetter } from './letterLayout';
 
 const COMPANY = 'Ambrits IELTS & PTE Training Institute';
-const LH_NAVY = '#1e3a5c';
-const LH_GREEN = '#76b72a';
-const LH_FOOTER_BG = '#f0f0f0';
 
 // LETTER_TEMPLATES ids ('LT-SAL') never matched the renderer's keys ('salary'),
 // so every letter rendered "No template selected". Map once, here.
@@ -108,6 +106,37 @@ const defaultLetterBody = (kind, data) => {
       return '';
   }
 };
+
+// Same layout for the PDF and the preview. jsPDF's built-in Times font has no ₹ glyph (it prints a stray mark), so both use "Rs. ".
+const layoutOf = (pdf, kind, data) => {
+  const today = new Date(data.date || new Date()).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+  const body = (data.letterBody || defaultLetterBody(kind, data)).replace(/₹/g, 'Rs. ');
+  return layoutLetter(pdf, { headerLines: letterHeaderLines(kind, data, today), body, company: COMPANY });
+};
+
+// The on-screen letter: every page of the PDF, drawn from the same layout (SVG in mm, so it scales with the width).
+function LetterPreview({ templateId, data }) {
+  const pages = useMemo(() => layoutOf(new jsPDF({ unit: 'mm', format: 'a4' }), kindOf(templateId), data || {}), [templateId, data]);
+  const mm = (pt) => pt * 25.4 / 72;
+  return (
+    <div className="letter-pages" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {pages.map((pg, i) => (
+        <div key={i}>
+          <svg data-testid="letter-page" className="letter-a4" viewBox={`0 0 ${PAGE.w} ${PAGE.h}`} role="img" aria-label={`Letter page ${i + 1} of ${pages.length}`}
+            style={{ display: 'block', width: '100%', maxWidth: 794, margin: '0 auto', background: '#fff', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
+            <image href="/ambrits_letterhead.png" x="0" y="0" width={PAGE.w} height={PAGE.h} preserveAspectRatio="none" />
+            {pg.runs.map((r, j) => (
+              <text key={j} x={r.x} y={r.y} fontSize={mm(r.size)} fontWeight={r.bold ? 700 : 400} fill={`rgb(${r.color.join(',')})`}
+                fontFamily="'Times New Roman', Times, serif" xmlSpace="preserve">{r.text}</text>
+            ))}
+            {pg.stamp && <image href="/ambrits_stamp.png" x={pg.stamp.x} y={pg.stamp.y} width={pg.stamp.w} height={pg.stamp.h} opacity="0.92" style={{ mixBlendMode: 'multiply' }} />}
+          </svg>
+          {pages.length > 1 && <p className="hrms-cell-muted" style={{ textAlign: 'center', margin: '6px 0 0' }}>Page {i + 1} of {pages.length}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default function HRLetters({ employees = [] }) {
   const [letters, setLetters] = useState([]);
@@ -267,79 +296,30 @@ export default function HRLetters({ employees = [] }) {
     }
   };
 
-  // Builds the real letterhead PDF — the 300dpi letterhead image as a true
-  // full-page background (avoids Chrome's print-dialog margins clipping a
-  // CSS/@media-print full-bleed layout) with text positioned to match the
-  // on-screen preview. Shared by the Print/PDF button and the email-attach flow.
+  // Builds the real letterhead PDF — the 300dpi letterhead image as a true full-bleed page background, with the text placed by
+  // the same layout the on-screen preview uses (letterLayout.js). Shared by the Download PDF button and the email-attach flow.
   const generateLetterPDF = async (letter) => {
     const kind = kindOf(letter.templateId);
-    const data = letter.contentData || {};
-    const today = new Date(data.date || new Date()).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
-    // jsPDF's built-in Times font has no ₹ glyph — it prints as a stray mark.
-    // Screen preview keeps ₹ (browser fonts render it fine); only the PDF text swaps it.
-    const bodyText = (data.letterBody || defaultLetterBody(kind, data)).replace(/₹/g, 'Rs. ');
-
     const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+    const pages = layoutOf(pdf, kind, letter.contentData || {});
     const img = new Image();
     img.src = '/ambrits_letterhead.png';
     await new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; });
-    const addLetterhead = () => pdf.addImage(img, 'PNG', 0, 0, 210, 297);
-    addLetterhead();
 
-    const left = 17;
-    let y = 72;
-    pdf.setFont('times', 'normal');
-    pdf.setFontSize(11.5);
-
-    letterHeaderLines(kind, data, today).forEach(([label, value]) => {
-      if (label) {
-        pdf.setFont('times', 'bold');
-        pdf.setTextColor(30, 58, 92);
-        pdf.text(label, left, y);
-        pdf.setFont('times', 'normal');
-        pdf.setTextColor(26, 26, 26);
-        pdf.text(String(value ?? ''), left + pdf.getTextWidth(label + ' '), y);
-      } else {
-        pdf.setFont('times', 'bold');
-        pdf.setTextColor(26, 26, 26);
-        pdf.text(String(value), left, y);
-      }
-      y += 8;
-    });
-    y += 4;
-
-    pdf.setFont('times', 'normal');
-    pdf.setTextColor(26, 26, 26);
-    bodyText.split('\n\n').filter(Boolean).forEach((para) => {
-      pdf.splitTextToSize(para, 176).forEach((line) => {
-        if (y > 250) { pdf.addPage(); addLetterhead(); y = 72; }
-        pdf.text(line, left, y);
-        y += 6.5;
+    pages.forEach((pg, i) => {
+      if (i) pdf.addPage();
+      pdf.addImage(img, 'PNG', 0, 0, PAGE.w, PAGE.h);
+      pg.runs.forEach((r) => {
+        pdf.setFont('times', r.bold ? 'bold' : 'normal');
+        pdf.setFontSize(r.size);
+        pdf.setTextColor(...r.color);
+        pdf.text(r.text, r.x, r.y);
       });
-      y += 4;
     });
 
-    // The body loop above page-breaks at y > 250, but the signature block +
-    // stamp that follows needs its own ~42mm of room. A long letter can end
-    // its body right at that 250mm limit, which then pushed the signature
-    // block and stamp straight into the letterhead's printed footer band —
-    // reproduce with a long letter body; short letters never hit this.
-    if (y + 14 + 28 > 249) { pdf.addPage(); addLetterhead(); y = 72; }
-    y += 14;
-    const sigY = y; // anchor for stamp positioning
-    pdf.text(`For ${COMPANY},`, left, y);
-    y += 22;
-    pdf.setFont('times', 'bold');
-    pdf.setTextColor(30, 58, 92);
-    pdf.text('Authorized Signatory', left, y);
-    y += 6;
-    pdf.setFont('times', 'normal');
-    pdf.setFontSize(10);
-    pdf.setTextColor(85, 85, 85);
-    pdf.text('Human Resources', left, y);
-
-    // Company stamp — process on a canvas to strip the white background,
+    // Company stamp (on the last page, where the pdf now is) — process on a canvas to strip the white background,
     // then embed as a transparent PNG so the blue ink sits naturally on the letterhead.
+    const stamp = pages[pages.length - 1].stamp;
     try {
       const stampEl = new Image();
       stampEl.src = '/ambrits_stamp.png';
@@ -357,8 +337,7 @@ export default function HRLetters({ employees = [] }) {
           if (d[i] > 210 && d[i + 1] > 210 && d[i + 2] > 210) d[i + 3] = 0;
         }
         ctx.putImageData(id, 0, 0);
-        // 35×35 mm stamp, right-aligned in the signature row
-        pdf.addImage(cv.toDataURL('image/png'), 'PNG', 155, sigY - 12, 35, 35);
+        pdf.addImage(cv.toDataURL('image/png'), 'PNG', stamp.x, stamp.y, stamp.w, stamp.h);
       }
     } catch (_) { /* stamp optional — never break the PDF */ }
 
@@ -406,140 +385,7 @@ export default function HRLetters({ employees = [] }) {
     toast.success('PDF Downloaded', `${fileName} saved — attach it to the Gmail draft that just opened, then hit Send.`);
   };
 
-  // Render Letter Content
-  const renderLetterContent = (templateId, data) => {
-    const today = new Date(data.date || new Date()).toLocaleDateString('en-IN', {
-      year: 'numeric', month: 'long', day: 'numeric'
-    });
-
-    const kind = kindOf(templateId);
-    // Letters generated before this became editable have no letterBody —
-    // fall back to the same wording so old history entries still render.
-    const bodyText = data.letterBody || defaultLetterBody(kind, data);
-    const paragraphs = bodyText.split('\n\n').filter(Boolean).map((para, i) => (
-      <p key={i} style={{ whiteSpace: 'pre-line' }}>{para}</p>
-    ));
-
-    let content = null;
-
-    switch (kind) {
-      case 'offer':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>To:</strong> {data.employeeName}</p>
-            <p><strong>Subject: Offer of Employment</strong></p>
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'appointment':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>To:</strong> {data.employeeName}</p>
-            <p><strong>Emp ID:</strong> {data.employeeId}</p>
-            <p><strong>Subject: Appointment Letter</strong></p>
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'increment':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>To:</strong> {data.employeeName}</p>
-            <p><strong>Emp ID:</strong> {data.employeeId}</p>
-            <p><strong>Subject: Salary Revision</strong></p>
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'experience':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>TO WHOMSOEVER IT MAY CONCERN</strong></p>
-            <br />
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'relieving':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>To:</strong> {data.employeeName}</p>
-            <p><strong>Subject: Relieving Letter</strong></p>
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'salary':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>TO WHOMSOEVER IT MAY CONCERN</strong></p>
-            <br />
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'coc':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>To:</strong> {data.employeeName}</p>
-            <p><strong>Subject: Code of Conduct</strong></p>
-            {paragraphs}
-          </div>
-        );
-        break;
-      case 'rnr':
-        content = (
-          <div className="letter-body">
-            <p><strong>Date:</strong> {today}</p>
-            <p><strong>To:</strong> {data.employeeName}</p>
-            <p><strong>Subject: Roles &amp; Responsibilities</strong></p>
-            {paragraphs}
-          </div>
-        );
-        break;
-      default:
-        content = <p>No template selected.</p>;
-    }
-
-    return (
-      <div className="letter-a4" style={a4Styles}>
-        {/* 300dpi letterhead as background — pixel-perfect from CDR export */}
-        <img src="/ambrits_letterhead.png" alt="" style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'fill', zIndex: 0, pointerEvents: 'none' }} />
-
-        {/* Content overlay — positioned below header/navy band, above footer */}
-        <div style={{ position: 'relative', zIndex: 1, padding: '24% 7% 16% 8%', fontFamily: 'Georgia, "Times New Roman", Times, serif', fontSize: 14, lineHeight: 1.85, color: '#1a1a1a' }}>
-          {content}
-
-          <div style={{ marginTop: 32, position: 'relative' }}>
-            <p style={{ margin: 0 }}>For {COMPANY},</p>
-            <div style={{ height: 48 }} />
-            <p style={{ margin: 0, fontWeight: 700, color: LH_NAVY }}>Authorized Signatory</p>
-            <p style={{ margin: '2px 0 0', fontSize: 12.5, color: '#555' }}>Human Resources</p>
-            <img src="/ambrits_stamp.png" alt="Company Seal" style={{ position: 'absolute', right: 0, top: -10, width: 100, height: 100, mixBlendMode: 'multiply', opacity: 0.92, objectFit: 'contain' }} />
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const a4Styles = {
-    background: 'white',
-    width: '100%',
-    maxWidth: '794px',
-    aspectRatio: '2480 / 3508',
-    margin: '0 auto',
-    overflow: 'hidden',
-    position: 'relative',
-    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-  };
+  const renderLetterContent = (templateId, data) => <LetterPreview templateId={templateId} data={data} />;
 
   if (loading) {
     return <div className="hrms-card hrms-cell-muted">Loading letters…</div>;
@@ -710,11 +556,6 @@ export default function HRLetters({ employees = [] }) {
         </div>
       )}
 
-      {/* Professional letter typography */}
-      <style dangerouslySetInnerHTML={{__html: `
-        .letter-body p { margin: 0 0 12px; }
-        .letter-body strong { color: ${LH_NAVY}; font-weight: 700; }
-      `}} />
     </div>
   );
 }
