@@ -139,7 +139,9 @@ const applyEmployeeOverrides = (list) => {
     const overrides = JSON.parse(raw);
     return filtered.map((emp) => {
       const o = overrides[emp.id] || overrides[emp.employeeId];
-      return o ? { ...emp, ...o } : emp;
+      // A saved profile keeps a copy of the whole employee, old schedule included. Re-applied every refresh, it hid
+      // any later schedule saved from Shift rules for the rest of the tab session, even after a reload.
+      return o ? { ...emp, ...o, workSchedule: emp.workSchedule || o.workSchedule } : emp;
     });
   } catch {
     return filtered;

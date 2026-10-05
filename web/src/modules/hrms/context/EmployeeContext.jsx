@@ -5,7 +5,7 @@ import { db } from '../services/HrmsDataAdapter';
 
 const EmployeeContext = createContext({ employees: [], loading: true });
 
-export function EmployeeProvider({ children }) {
+export function EmployeeProvider({ children, watchUsers = false }) {
   const [employees, setEmployees] = useState(() => {
     try {
       const cached = JSON.parse(sessionStorage.getItem('ambrits_employees_cache') || '[]');
@@ -42,8 +42,26 @@ export function EmployeeProvider({ children }) {
       // and flipping it early flashed "Profile not set up yet" on ESS.
       err => console.warn('[EmployeeContext]', err.message),
     );
-    return () => { active = false; unsub(); };
-  }, []);
+
+    // The schedule editor (Shift rules, Attendance) and the WFH switch write users/{uid}, which the listener above never
+    // sees, so the staff list kept the old grace / hours / WFH until a reload. Admins re-merge when one of those values
+    // changes (this tab, another tab, the Attendance app), not on every users write: each punch touches users/ too.
+    // Employees may not list users, so they do not ask.
+    let unsubUsers = () => {};
+    if (watchUsers) {
+      let lastSig = null;
+      unsubUsers = onSnapshot(
+        collection(firestore, 'users'),
+        (snap) => {
+          const sig = snap.docs.map((d) => `${d.id}|${d.get('allowWFH')}|${JSON.stringify(d.get('workSchedule') ?? null)}`).join('\n');
+          if (lastSig !== null && sig !== lastSig) refresh();
+          lastSig = sig;
+        },
+        err => console.warn('[EmployeeContext] users:', err.message),
+      );
+    }
+    return () => { active = false; unsub(); unsubUsers(); };
+  }, [watchUsers]);
 
   return (
     <EmployeeContext.Provider value={{ employees, loading }}>

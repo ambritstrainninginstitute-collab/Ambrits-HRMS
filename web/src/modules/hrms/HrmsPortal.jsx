@@ -108,7 +108,7 @@ export default function HrmsPortal() {
 
   return (
     <HrmsErrorBoundary>
-      <EmployeeProvider>
+      <EmployeeProvider watchUsers>
         <HrmsConfigProvider>{content}</HrmsConfigProvider>
       </EmployeeProvider>
     </HrmsErrorBoundary>
