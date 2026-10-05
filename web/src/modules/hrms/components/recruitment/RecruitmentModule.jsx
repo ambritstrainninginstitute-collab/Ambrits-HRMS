@@ -137,6 +137,15 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
   }, [c.id]);
   const answers = details?.answers || c.answers || {};
   const files = details?.files || c.files || {};
+  // The candidate's face at the top of the popup (the client hires partly on appearance); click it for full size.
+  const [photoUrl, setPhotoUrl] = useState('');
+  useEffect(() => {
+    const p = files.photo;
+    if (!/\.(jpe?g|png)$/i.test(p || '')) { setPhotoUrl(''); return undefined; }
+    let live = true;
+    db.getCareersFileUrl(p).then((u) => live && setPhotoUrl(u)).catch(() => {});
+    return () => { live = false; };
+  }, [files.photo]);
   const known = new Set((set?.sections || []).flatMap((s) => s.questions.map((q) => q.id)));
   const extra = Object.keys(answers).filter((k) => !known.has(k));
   const labelOf = (id) => set?.sections?.flatMap((s) => s.questions).find((q) => q.id === id)?.label || id;
@@ -153,7 +162,9 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
     <div className="hrms-modal-overlay" onClick={onClose}>
       <div className="hrms-modal-content hrms-cand-modal" onClick={(e) => e.stopPropagation()} data-testid="application-modal" style={{ maxWidth: 720, padding: 24, overflow: 'hidden auto' }}>
         <div className="hrms-card-head-row">
-          <div>
+          <div className="hrms-cand-head">
+            {photoUrl && <img className="hrms-cand-photo" src={photoUrl} alt={`${c.name}'s photo`} title="Open full size" onClick={() => openFile(files.photo)} />}
+            <div>
             <h3 className="hrms-card-title"><HrmsIcon name="user" size={16} /> {c.name}</h3>
             <p className="hrms-card-desc">
               {c.position} · {c.source || '—'} · Applied {fmtDate(c.submittedAt || c.createdAt)}
@@ -179,6 +190,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
                 </span>
               ) : '—'}
             </p>
+            </div>
           </div>
           <label>Stage
             <select className="hrms-stage-select" value={stageOf(c)} data-testid="stage-select"

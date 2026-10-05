@@ -4151,6 +4151,9 @@ tr.hrms-table-row:hover { background: #f9fafb; }
 .hrms-cand-modal > .hrms-card-head-row .hrms-card-desc { color: rgba(255, 255, 255, 0.8); }
 .hrms-cand-modal > .hrms-card-head-row a { color: #fff !important; }
 .hrms-cand-modal > .hrms-card-head-row a[title^="WhatsApp"] { color: #7ee2a0 !important; }
+/* The candidate's photo beside the name, so HR sees the face without opening the file. */
+.hrms-cand-head { display: flex; gap: 14px; align-items: flex-start; min-width: 0; }
+.hrms-cand-photo { width: 84px; height: 104px; object-fit: cover; border-radius: 10px; border: 2px solid rgba(255, 255, 255, 0.75); background: #fff; cursor: zoom-in; flex: none; }
 .hrms-cand-modal > .hrms-card-head-row label { color: rgba(255, 255, 255, 0.85); }
 
 
