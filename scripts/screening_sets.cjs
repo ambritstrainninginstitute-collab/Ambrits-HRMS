@@ -45,7 +45,7 @@ const admin_counselor = {
       choice('hasPriorExp', 'Do you have prior experience as a Counselor or Admin Executive?', YN),
       choice('yearsExp', 'If yes, how many years of experience do you have?', ['Fresher', 'Less than 1 year', '1–2 years', '2–4 years', 'More than 4 years']),
       multi('areasWorked', 'Which areas have you worked in? (Select all that apply)', ['Student counselling', 'Admissions', 'Tele-calling', 'Admin tasks', 'Data entry', 'Fee collection / receipts', 'Record maintenance', 'Inventory management'], { allowOther: true }),
-      choice('instituteExp', 'Have you worked in an institute offering IELTS / PTE / Spoken English before?', YN, { allowOther: true }),
+      choice('instituteExp', 'Have you worked in an institute offering IELTS / PTE / Spoken English before?', YN),
     ] },
     { id: 'skills', title: 'Skills & Abilities', questions: [
       choice('canConvert', 'Are you confident in converting enquiries into admissions through counselling?', ['Yes', 'No', 'Need Training']),
@@ -101,7 +101,7 @@ const trainer = {
     { id: 'education', title: 'Education & Certification', questions: [
       q('qualification', 'Highest Qualification', 'short'),
       multi('certifications', 'Are you certified in any of the following?', ['CELTA', 'TESOL', 'TEFL', 'IELTS Trainer Certification', 'PTE Trainer Certification', 'Spoken English Trainer Certification', 'Attended any TTT programs by IELTS/PTE/TOEFL', 'None of the above']),
-      choice('tookTestSelf', 'Have you taken IELTS/PTE/Duolingo/Languagecert yourself?', ['Yes, IELTS', 'Yes, PTE', 'Yes, Duolingo', 'Yes, Languagecert', 'None of the above'], { allowOther: true }),
+      multi('tookTestSelf', 'Have you taken IELTS/PTE/Duolingo/Languagecert yourself?', ['Yes, IELTS', 'Yes, PTE', 'Yes, Duolingo', 'Yes, Languagecert', 'None of the above'], { allowOther: true }),
       // ponytail: required per the client's form, but a fresher has no score — open question §17F.3.
       q('ownScore', 'Your IELTS/PTE/Duolingo/Languagecert score (if applicable)', 'short'),
     ] },
@@ -122,7 +122,7 @@ const trainer = {
     ] },
     { id: 'availability', title: 'Availability & Salary', questions: [
       choice('onSiteOk', 'Are you willing and able to work from our institute location (physical/on-site work)?', ['Yes', 'No', 'Preferring online job from home only']),
-      choice('shift', 'What are your preferred working hours/shift?', ['Part-time (6 hours)', 'Full-time (10 hours)']),
+      multi('shift', 'What are your preferred working hours/shift?', ['Part-time (6 hours)', 'Full-time (10 hours)']),
       q('expectedSalary', 'What is your expected salary', 'short'),
       choice('noticePeriod', 'What is your notice period? (If currently working)', ['Immediately available', '15 Days', '30 Days', '45 Days', '60 Days', 'More than 60 Days']),
     ] },
@@ -201,7 +201,7 @@ const counselor = {
       choice('hasPriorExp', 'Do you have prior experience as a Counselor?', YN),
       choice('yearsExp', 'If yes, how many years of experience do you have?', ['Fresher', 'Less than 1 year', '1–2 years', '2–4 years', 'More than 4 years']),
       multi('areasWorked', 'Which areas have you worked in? (Select all that apply)', ['Student counselling', 'Admissions', 'Tele-calling', 'Follow-up calling', 'Demo scheduling'], { allowOther: true }),
-      choice('instituteExp', 'Have you worked in an institute offering IELTS / PTE / Spoken English before?', YN, { allowOther: true }),
+      choice('instituteExp', 'Have you worked in an institute offering IELTS / PTE / Spoken English before?', YN),
     ] },
     { id: 'skills', title: 'Skills & Abilities', questions: [
       choice('canConvert', 'Are you confident in converting enquiries into admissions through counselling?', ['Yes', 'No', 'Need Training']),
@@ -232,7 +232,7 @@ const admin = {
       choice('hasPriorExp', 'Do you have prior experience as an Admin Executive?', YN),
       choice('yearsExp', 'If yes, how many years of experience do you have?', ['Fresher', 'Less than 1 year', '1–2 years', '2–4 years', 'More than 4 years']),
       multi('areasWorked', 'Which areas have you worked in? (Select all that apply)', ['Admin tasks', 'Data entry', 'Fee collection / receipts', 'Record maintenance', 'Inventory management', 'Front desk / reception'], { allowOther: true }),
-      choice('instituteExp', 'Have you worked in an institute offering IELTS / PTE / Spoken English before?', YN, { allowOther: true }),
+      choice('instituteExp', 'Have you worked in an institute offering IELTS / PTE / Spoken English before?', YN),
     ] },
     { id: 'skills', title: 'Skills & Abilities', questions: [
       choice('canMaintainRecords', 'Can you maintain student records, attendance, receipts, and follow-up lists?', ['Yes', 'No', 'With training']),
