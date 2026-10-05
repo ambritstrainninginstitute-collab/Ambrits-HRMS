@@ -173,7 +173,7 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
       });
       return next;
     });
-    toast('Copied Monday timing to Tue-Fri');
+    toast.info('Copied Monday timing to Tue-Fri');
   };
 
   const setStandardDefault = () => {
@@ -189,12 +189,12 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
       });
       return next;
     });
-    toast('Applied Standard 09:00 AM - 06:00 PM Schedule');
+    toast.info('Applied Standard 09:00 AM - 06:00 PM Schedule');
   };
 
   const handleSave = async () => {
     if (readOnly) {
-      toast('Strict Read-Only Mode (Testing): Database modifications are locked to protect client data.');
+      toast.info('Strict Read-Only Mode (Testing): Database modifications are locked to protect client data.');
       return;
     }
     try {
@@ -258,11 +258,13 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
       const docRef = doc(firestore, 'users', employee.uid || employee.id);
       await updateDoc(docRef, updateData);
 
-      toast('Employee schedule updated successfully — effective from now');
+      // `toast` is an object (toast.success / toast.error); calling it like a function threw, so after a save the message never
+      // showed and the window never closed.
+      toast.success('Schedule saved', `${employee.name || 'Employee'}'s work rules are updated — effective from now.`);
       if (onSave) onSave();
       onClose();
     } catch (error) {
-      toast(getSafeErrorMessage(error), 'error');
+      toast.error('Schedule not saved', getSafeErrorMessage(error));
     } finally {
       setIsSaving(false);
     }
