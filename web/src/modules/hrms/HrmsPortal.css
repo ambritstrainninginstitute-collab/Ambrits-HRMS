@@ -4358,3 +4358,7 @@ tr.hrms-table-row:hover { background: #f9fafb; }
   .hrms-live-pulse-head a { display: inline-flex; align-items: center; min-height: 44px; }
   .hrms-container :is(.btn-pay, .btn-undo) { min-width: 44px; }
 }
+/* Letter generator on a phone: the form on top, the letter preview under it at full width (side by side it was squeezed to ~45px). */
+@media (max-width: 900px) {
+  .hrms-letter-gen-grid { grid-template-columns: 1fr !important; }
+}

@@ -481,7 +481,7 @@ export default function HRLetters({ employees = [] }) {
                 <HrmsIcon name="x" size={16} />
               </button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(min(260px, 100%), 1fr) 2fr', gap: 20, padding: '20px 24px', overflow: 'auto', flex: 1 }}>
+            <div className="hrms-letter-gen-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(min(260px, 100%), 1fr) 2fr', gap: 20, padding: '20px 24px', overflow: 'auto', flex: 1 }}>
               <div className="hrms-mod-stack hrms-theme-editor">
                 <label className="hrms-theme-field-label" style={STACK}>Select Employee / Candidate
                   <select className="hrms-cell-input" value={selectedEmployeeId} onChange={handleEmployeeSelect}>
