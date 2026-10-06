@@ -10,13 +10,16 @@ export const STAGES = [
   { key: 'Joined',     accent: 'green' },
 ];
 
+// Closed outcomes: the candidate leaves the board and lives in Past Candidates (Recruitment -> Past Candidates).
+export const CLOSED = ['Rejected', 'No Response'];
+
 // Older rows (Google Form era, demo data) carry these statuses. New moves store
 // the stage key itself, so a stage survives a reload exactly as HR left it.
 const LEGACY = { 'Interview Scheduled': 'Interview', Offered: 'Offer', Hired: 'Joined' };
 
 export const stageOf = (c) => {
   const s = LEGACY[c.status] || c.status;
-  return STAGES.some((st) => st.key === s) || s === 'Rejected' ? s : 'Applied';
+  return STAGES.some((st) => st.key === s) || CLOSED.includes(s) ? s : 'Applied';
 };
 
 /**
@@ -30,6 +33,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) 
     onStageChange?.(c.id, STAGES[Math.min(STAGES.length - 1, Math.max(0, idx + dir))].key);
   };
   const rejected = candidates.filter((c) => stageOf(c) === 'Rejected');
+  const noResponse = candidates.filter((c) => stageOf(c) === 'No Response');
 
   return (
     <>
@@ -63,6 +67,8 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) 
                         onClick={() => move(c, -1)} title="Move candidate to previous stage">←</button>
                       <button type="button" className="hrms-btn-sm btn-print"
                         onClick={() => onStageChange?.(c.id, 'Rejected')} title="Reject candidate">✕</button>
+                      <button type="button" className="hrms-btn-sm btn-undo"
+                        onClick={() => onStageChange?.(c.id, 'No Response')} title="Mark as no response (did not reply or turn up)">No reply</button>
                       <button type="button" className="hrms-btn-sm btn-pay" disabled={si === STAGES.length - 1}
                         onClick={() => move(c, 1)} title="Advance candidate to next stage">→</button>
                     </div>
@@ -73,17 +79,17 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) 
           );
         })}
       </div>
-      {rejected.length > 0 && (
-        <p className="hrms-cell-muted" data-testid="rejected-list">
-          Rejected ({rejected.length}):{' '}
-          {rejected.map((c, i) => (
+      {[['Rejected', rejected, 'rejected-list'], ['No response', noResponse, 'no-response-list']].map(([label, list, tid]) => list.length > 0 && (
+        <p key={tid} className="hrms-cell-muted" data-testid={tid}>
+          {label} ({list.length}):{' '}
+          {list.map((c, i) => (
             <span key={c.id}>
               {i > 0 && ', '}
               <button type="button" className="hrms-btn-sm btn-undo" onClick={() => onOpen?.(c)}>{c.name}</button>
             </span>
           ))}
         </p>
-      )}
+      ))}
     </>
   );
 }

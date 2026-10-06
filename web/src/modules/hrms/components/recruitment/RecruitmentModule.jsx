@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
-import AtsPipeline, { STAGES, stageOf } from './AtsPipeline';
+import AtsPipeline, { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import TalentPool from './TalentPool';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
@@ -195,7 +195,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
           <label>Stage
             <select className="hrms-stage-select" value={stageOf(c)} data-testid="stage-select"
               onChange={(e) => onStageChange(c.id, e.target.value)}>
-              {[...STAGES.map((s) => s.key), 'Rejected'].map((s) => <option key={s} value={s}>{s}</option>)}
+              {[...STAGES.map((s) => s.key), ...CLOSED].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
         </div>
@@ -294,7 +294,7 @@ const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
-  const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool'
+  const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
   const openCand = candidates.find((c) => c.id === openId);
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);
@@ -832,7 +832,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       {/* ── 7-stage pipeline board / Talent Pool ── */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
-        <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Talent Pool</button>
+        <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Past Candidates</button>
       </div>
       {pipelineView === 'pipeline' ? (
         <div className="hrms-card">
@@ -846,7 +846,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           </div>
         </div>
       ) : (
-        <TalentPool candidates={candidates} onOpen={(c) => setOpenId(c.id)} />
+        <TalentPool candidates={candidates} onOpen={(c) => setOpenId(c.id)} onStageChange={onStageChange} />
       )}
     </div>
   );
