@@ -13,6 +13,9 @@ const expectClean = (pages) => {
   const withStamp = pages.filter((pg) => pg.stamp);
   expect(withStamp).toHaveLength(1);                                   // one stamp
   expect(pages[pages.length - 1].stamp).toBeTruthy();                  // on the last page
+  const sg = pages[pages.length - 1].signature;                        // the signature sits on the last page, above the footer
+  expect(pages.filter((pg) => pg.signature)).toHaveLength(1);
+  expect(sg.y + sg.h).toBeLessThanOrEqual(PAGE.sigLimit);
   const sigPages = pages.filter((pg) => pg.runs.some((r) => r.text === 'Authorized Signatory'));
   expect(sigPages).toEqual([pages[pages.length - 1]]);                 // the signature is only on the last page
   const st = pages[pages.length - 1].stamp;

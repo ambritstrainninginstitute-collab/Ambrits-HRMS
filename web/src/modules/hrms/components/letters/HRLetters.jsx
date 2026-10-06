@@ -129,6 +129,7 @@ function LetterPreview({ templateId, data }) {
               <text key={j} x={r.x} y={r.y} fontSize={mm(r.size)} fontWeight={r.bold ? 700 : 400} fill={`rgb(${r.color.join(',')})`}
                 fontFamily="'Times New Roman', Times, serif" xmlSpace="preserve">{r.text}</text>
             ))}
+            {pg.signature && <image href="/ambrits_signature.png" x={pg.signature.x} y={pg.signature.y} width={pg.signature.w} height={pg.signature.h} />}
             {pg.stamp && <image href="/ambrits_stamp.png" x={pg.stamp.x} y={pg.stamp.y} width={pg.stamp.w} height={pg.stamp.h} opacity="0.92" style={{ mixBlendMode: 'multiply' }} />}
           </svg>
           {pages.length > 1 && <p className="hrms-cell-muted" style={{ textAlign: 'center', margin: '6px 0 0' }}>Page {i + 1} of {pages.length}</p>}
@@ -316,6 +317,15 @@ export default function HRLetters({ employees = [] }) {
         pdf.text(r.text, r.x, r.y);
       });
     });
+
+    // Signatory's signature: already a transparent PNG, drawn straight onto the last page.
+    const sig = pages[pages.length - 1].signature;
+    try {
+      const sigEl = new Image();
+      sigEl.src = '/ambrits_signature.png';
+      await new Promise((res) => { sigEl.onload = res; sigEl.onerror = res; });
+      if (sigEl.naturalWidth > 0) pdf.addImage(sigEl, 'PNG', sig.x, sig.y, sig.w, sig.h);
+    } catch (_) { /* signature optional — never break the PDF */ }
 
     // Company stamp (on the last page, where the pdf now is) — process on a canvas to strip the white background,
     // then embed as a transparent PNG so the blue ink sits naturally on the letterhead.

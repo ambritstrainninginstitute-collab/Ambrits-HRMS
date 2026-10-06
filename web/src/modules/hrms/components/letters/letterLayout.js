@@ -7,7 +7,7 @@ export const PAGE = { w: 210, h: 297, left: 17, textW: 176, top: 72, lineH: 6.5,
 
 /**
  * `pdf` is a jsPDF instance used only to measure text (same Times metrics the PDF is drawn with), so wrapping matches exactly.
- * Returns pages: [{ runs: [{ text, x, y, bold, size, color }], stamp?: { x, y, w, h } }] with y = text baseline in mm.
+ * Returns pages: [{ runs: [{ text, x, y, bold, size, color }], stamp?: { x, y, w, h }, signature?: { x, y, w, h } }] with y = text baseline in mm.
  */
 export function layoutLetter(pdf, { headerLines, body, company }) {
   const pages = [{ runs: [] }];
@@ -44,8 +44,8 @@ export function layoutLetter(pdf, { headerLines, body, company }) {
     y += PAGE.paraGap;
   }
 
-  // The signature block needs 14 + 28 mm below the last line; if it does not fit above the footer it starts a new page.
-  if (y + 14 + 28 > PAGE.sigLimit) {
+  // The signature block needs 14 + 31 mm below the last line; if it does not fit above the footer it starts a new page.
+  if (y + 14 + 31 > PAGE.sigLimit) {
     // The last 3 lines of text travel with it, so the last page is never a signature on its own.
     const bodyRuns = page.runs.filter((r) => r.body);
     const moved = bodyRuns.slice(-3);
@@ -61,10 +61,12 @@ export function layoutLetter(pdf, { headerLines, body, company }) {
   y += 14;
   const sigY = y;
   run(`For ${company},`, PAGE.left);
-  y += 22;
+  y += 25;
   run('Authorized Signatory', PAGE.left, { bold: true, color: [30, 58, 92] });
   y += 6;
   run('Human Resources', PAGE.left, { size: 10, color: [85, 85, 85] });
   page.stamp = { x: 155, y: sigY - 12, w: 35, h: 35 };
+  // The signatory's signature sits in the 25 mm gap between "For <company>," and the name line (artwork is 703 x 553 px).
+  page.signature = { x: PAGE.left + 1, y: sigY + 1, w: 25.4, h: 20 };
   return pages;
 }
