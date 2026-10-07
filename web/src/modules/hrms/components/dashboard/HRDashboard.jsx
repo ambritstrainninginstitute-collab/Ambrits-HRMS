@@ -3,6 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { db } from '../../services/HrmsDataAdapter';
+import { applicantsFor } from '../recruitment/candidateIntake';
 import { toast } from '../../../../components/Toast';
 
 /**
@@ -18,6 +19,7 @@ import { toast } from '../../../../components/Toast';
  *   attendance = today's attendance rows (mockData.initialAttendanceToday)
  *   approvals  = pending approvals (mockData.initialApprovals)
  *   positions  = open job positions (mockData.initialOpenPositions)
+ *   candidates = every applicant, online form and walk-in alike (the "N applied" chip counts them per vacancy)
  *   payroll    = payroll records (mockData.initialPayrollRecords)
  *   onNavigate = function(tabId) — deep-links panels to their module tab
  */
@@ -66,6 +68,7 @@ export default function HRDashboard({
   approvals = [],
   liveLeaves = [],
   positions = [],
+  candidates = [],
   payroll = [],
   loading = false,
   onNavigate,
@@ -761,7 +764,7 @@ export default function HRDashboard({
                   <span className="hrms-hrdash-row-title">{p.title}</span>
                   <span className="hrms-hrdash-row-sub">{p.department}</span>
                 </span>
-                <span className="hrms-hrdash-chip">{p.openings} open • {p.applicants} applied</span>
+                <span className="hrms-hrdash-chip" data-testid={`dash-applied-${p.id}`}>{p.openings} open • {applicantsFor(candidates, p).length} applied</span>
               </li>
             ))}
           </ul>

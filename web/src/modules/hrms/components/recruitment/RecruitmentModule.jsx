@@ -2,6 +2,8 @@ import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import AtsPipeline, { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import TalentPool from './TalentPool';
+import AddCandidateModal from './AddCandidateModal';
+import { applicantsFor, isWalkIn, sourceCounts } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialJobDescriptions } from '../../mockData';
@@ -167,7 +169,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
             <div>
             <h3 className="hrms-card-title"><HrmsIcon name="user" size={16} /> {c.name}</h3>
             <p className="hrms-card-desc">
-              {c.position} · {c.source || '—'} · Applied {fmtDate(c.submittedAt || c.createdAt)}
+              {c.position} · {c.source || '—'} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmtDate(c.submittedAt || c.createdAt)}
             </p>
             <p className="hrms-card-desc" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               {c.email ? (
@@ -212,6 +214,20 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
           </div>
         )}
 
+        {/* A walk-in has no form answers; what HR typed in at the desk is shown instead. */}
+        {isWalkIn(c) && (
+          <div className="hrms-mt" data-testid="walkin-details">
+            <h4>Walk-in details</h4>
+            <table className="hrms-table"><tbody>
+              <tr><td>Walked in</td><td><strong>{c.walkInDate ? fmtDate(`${c.walkInDate}T12:00:00`) : fmtDate(c.submittedAt || c.createdAt)}</strong></td></tr>
+              {c.experienceYears != null && <tr><td>Experience</td><td><strong>{c.experienceYears} years</strong></td></tr>}
+              {c.expectedSalary > 0 && <tr><td>Expected salary</td><td><strong>₹{Number(c.expectedSalary).toLocaleString('en-IN')} / month</strong></td></tr>}
+              {c.notes && <tr><td>Notes</td><td><strong>{c.notes}</strong></td></tr>}
+              {c.addedBy && <tr><td>Added by</td><td><strong>{c.addedBy}</strong></td></tr>}
+            </tbody></table>
+          </div>
+        )}
+
         {(set?.sections || []).map((s) => {
           const rows = s.questions.filter((q) => answers[q.id] !== undefined && answers[q.id] !== '');
           if (!rows.length) return null;
@@ -240,7 +256,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
             </tbody></table>
           </div>
         )}
-        {!Object.keys(answers).length && <p className="hrms-cell-muted">No screening answers on this record.</p>}
+        {!Object.keys(answers).length && !isWalkIn(c) && <p className="hrms-cell-muted">No screening answers on this record.</p>}
 
         <div className="hrms-job-actions hrms-mt">
           <button type="button" className="hrms-btn-sm btn-undo" onClick={onClose}>Close</button>
@@ -291,11 +307,21 @@ const embedCodeFor = (jobId) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
+  const [addMode, setAddMode] = useState(null); // null | 'pipeline' | 'past': the walk-in popup, opened from either tab
+  const [source, setSource] = useState(''); // '' | 'online' | 'walkin': narrows the board and Past Candidates
   const openCand = candidates.find((c) => c.id === openId);
+  const counts = useMemo(() => sourceCounts(candidates), [candidates]);
+  const shown = useMemo(() => (source ? candidates.filter((c) => isWalkIn(c) === (source === 'walkin')) : candidates), [candidates, source]);
+
+  // Walk-ins land in the same list as the form applicants, so every count and stage move below treats them alike.
+  const saveWalkIn = async (payload) => {
+    await onAddCandidate(payload);
+    toast.success('Candidate Added', `${payload.name} is ${CLOSED.includes(payload.status) ? 'in Past Candidates' : 'on the board'} as ${payload.status}`);
+  };
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);
   const [interviews, setInterviews] = useState([]);
@@ -493,9 +519,14 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Application Forms</h3>
             <p className="hrms-card-desc">One form per role. Open it, copy its link, paste the link on the Apply button of the job on the website.</p>
           </div>
-          <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm(blankJob())}>
-            <HrmsIcon name="plus" size={14} /> New Form
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="hrms-btn-sm btn-undo" data-testid="add-walkin-top" onClick={() => setAddMode('pipeline')}>
+              <HrmsIcon name="plus" size={14} /> Add Walk-in
+            </button>
+            <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm(blankJob())}>
+              <HrmsIcon name="plus" size={14} /> New Form
+            </button>
+          </div>
         </div>
         <div className="hrms-job-list">
           {openPositions.length === 0 && (
@@ -508,7 +539,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             // only still covers demo rows seeded before postings were real.
             const jd = job.description ? job : (initialJobDescriptions[job.title] || job);
             const expanded = activeJd === job.title;
-            const applicants = candidates.filter((c) => (c.jobId ? c.jobId === job.id : c.position === job.title));
+            const applicants = applicantsFor(candidates, job);
             if (!jd) {
               return (
                 <div key={job.id} className="hrms-job-item">
@@ -554,7 +585,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                       </div>
                       <p className="hrms-job-desc">{jd.description}</p>
                       <div className="hrms-job-stats">
-                        <span><HrmsIcon name="users" size={12} /> {job.applicants || applicants.length} applicants</span>
+                        <span data-testid={`job-applicants-${job.id}`}><HrmsIcon name="users" size={12} /> {applicants.length} applicants{applicants.some(isWalkIn) ? ` (${applicants.filter(isWalkIn).length} walk-in)` : ''}</span>
                         <span><HrmsIcon name="user" size={12} /> Hiring: {jd.hiringManager}</span>
                         <span><HrmsIcon name="shieldCheck" size={12} /> {applicants.filter((c) => stageOf(c) === 'Joined').length}/{jd.openings} filled</span>
                       </div>
@@ -656,6 +687,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       </div>
 
       {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} onRatingChange={onRatingChange} />}
+
+      {addMode && (
+        <AddCandidateModal mode={addMode} jobs={openPositions.filter((j) => j.id)} candidates={candidates}
+          onSave={saveWalkIn} onClose={() => setAddMode(null)}
+          onOpenExisting={(c) => { setAddMode(null); setOpenId(c.id); }} />
+      )}
 
       {/* ── New / edit vacancy ── */}
       {jobForm && (
@@ -830,23 +867,37 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       </div>
 
       {/* ── 7-stage pipeline board / Talent Pool ── */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Past Candidates</button>
+        {/* Form applicants and walk-ins are one list; this only narrows it. The counts add up to the total. */}
+        <select className="hrms-stage-select" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ marginLeft: 'auto' }}>
+          <option value="">All sources ({counts.total})</option>
+          <option value="online">Online forms ({counts.online})</option>
+          <option value="walkin">Walk-ins ({counts.walkIn})</option>
+        </select>
       </div>
       {pipelineView === 'pipeline' ? (
         <div className="hrms-card">
-          <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
-          <p className="hrms-card-desc">
-            Advance (→) or move back (←) candidates through the seven hiring
-            stages. Offered/Hired legacy states are shown as Offer/Joined.
-          </p>
+          <div className="hrms-card-head-row">
+            <div>
+              <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
+              <p className="hrms-card-desc">
+                Advance (→) or move back (←) candidates through the seven hiring
+                stages. Offered/Hired legacy states are shown as Offer/Joined.
+                Walk-ins you add sit on the same board as the form applicants.
+              </p>
+            </div>
+            <button type="button" className="hrms-btn-sm btn-pay" data-testid="add-walkin" onClick={() => setAddMode('pipeline')}>
+              <HrmsIcon name="plus" size={14} /> Add Walk-in
+            </button>
+          </div>
           <div className="hrms-ats-scroll">
-            <AtsPipeline candidates={candidates} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+            <AtsPipeline candidates={shown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
           </div>
         </div>
       ) : (
-        <TalentPool candidates={candidates} onOpen={(c) => setOpenId(c.id)} onStageChange={onStageChange} />
+        <TalentPool candidates={shown} onOpen={(c) => setOpenId(c.id)} onStageChange={onStageChange} onAdd={() => setAddMode('past')} />
       )}
     </div>
   );

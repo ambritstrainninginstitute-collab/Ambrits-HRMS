@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { CLOSED, stageOf } from './AtsPipeline';
+import { isWalkIn } from './candidateIntake';
 
 const stars = (n) => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0));
 const when = (c) => { const d = c.submittedAt || c.createdAt; const v = d?.toDate ? d.toDate() : d; return v ? new Date(v) : null; };
@@ -11,8 +12,9 @@ const dial = (phone) => { const d = String(phone || '').replace(/\D/g, ''); retu
  * Past Candidates: everyone who applied and left the pipeline — Rejected, or No Response (never replied / did not turn up).
  * A strong candidate turned down over salary today may be exactly who to call when a better role or budget opens.
  * Search, filter by outcome / position / rating; call or WhatsApp straight from the card; Reopen puts them back on the board.
+ * Walk-ins who were turned down or never replied are added here directly (onAdd) and sit beside the form applicants.
  */
-export default function TalentPool({ candidates = [], onOpen, onStageChange }) {
+export default function TalentPool({ candidates = [], onOpen, onStageChange, onAdd }) {
   const [outcome, setOutcome] = useState('');
   const [minRating, setMinRating] = useState(0);
   const [position, setPosition] = useState('');
@@ -34,11 +36,20 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange }) {
 
   return (
     <div className="hrms-card" data-testid="past-candidates">
-      <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Past Candidates — {past.length} applied before and left the pipeline</h3>
-      <p className="hrms-card-desc">
-        Rejected ({count('Rejected')}) and No response ({count('No Response')}). Rated candidates come first.
-        Rate a candidate from their application card before or after rejecting them.
-      </p>
+      <div className="hrms-card-head-row">
+        <div>
+          <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Past Candidates — {past.length} applied before and left the pipeline</h3>
+          <p className="hrms-card-desc">
+            Rejected ({count('Rejected')}) and No response ({count('No Response')}). Rated candidates come first.
+            Rate a candidate from their application card before or after rejecting them.
+          </p>
+        </div>
+        {onAdd && (
+          <button type="button" className="hrms-btn-sm btn-pay" data-testid="add-past-candidate" onClick={onAdd}>
+            <HrmsIcon name="plus" size={14} /> Add Past Candidate
+          </button>
+        )}
+      </div>
 
       <div style={{ display: 'flex', gap: 10, margin: '10px 0', flexWrap: 'wrap' }}>
         <input className="hrms-stage-select" type="search" placeholder="Search name, phone, email, role" value={q}
@@ -62,7 +73,7 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange }) {
 
       {list.length === 0 && (
         <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: 40 }}>
-          {past.length === 0 ? 'No past candidates yet. Rejected and no-response applicants will show here.' : 'No past candidates match this filter.'}
+          {past.length === 0 ? 'No past candidates yet. Rejected and no-response applicants will show here, and walk-ins you add as past candidates.' : 'No past candidates match this filter.'}
         </div>
       )}
 
@@ -76,11 +87,16 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange }) {
                 <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
                   <strong>{c.name}</strong>
                 </button>
-                <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{o === 'Rejected' ? 'Rejected' : 'No response'}</span>
+                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                  {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
+                  <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{o === 'Rejected' ? 'Rejected' : 'No response'}</span>
+                </span>
               </div>
-              <div className="hrms-ats-card-pos">{c.position}{c.department ? ` · ${c.department}` : ''} · Applied {fmt(when(c))}</div>
+              <div className="hrms-ats-card-pos">{c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}</div>
               <div style={{ color: '#F59E0B', fontSize: 14 }}>{stars(c.rating)}</div>
               {c.ratingNote && <div className="hrms-cell-muted" style={{ fontSize: 12 }}>{c.ratingNote}</div>}
+              {c.expectedSalary > 0 && <div className="hrms-cell-muted" style={{ fontSize: 12 }}>Expects ₹{Number(c.expectedSalary).toLocaleString('en-IN')} / month</div>}
+              {c.notes && <div className="hrms-cell-muted" style={{ fontSize: 12 }}>{c.notes}</div>}
               <div className="hrms-ats-card-meta">
                 <span>{c.email || '—'}</span>
                 <span>{c.phone || '—'}</span>

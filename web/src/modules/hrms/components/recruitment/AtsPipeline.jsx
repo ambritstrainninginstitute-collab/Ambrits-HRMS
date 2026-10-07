@@ -1,4 +1,5 @@
 import React from 'react';
+import { isWalkIn } from './candidateIntake';
 
 export const STAGES = [
   { key: 'Applied',    accent: 'grey' },
@@ -60,7 +61,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) 
                     </button>
                     <div className="hrms-ats-card-pos">{c.position}</div>
                     <div className="hrms-ats-card-meta">
-                      <span>{c.source || '—'}</span>
+                      {isWalkIn(c) ? <span className="hrms-source-badge">Walk-in</span> : <span>{c.source || '—'}</span>}
                     </div>
                     <div className="hrms-ats-card-actions">
                       <button type="button" className="hrms-btn-sm btn-undo" disabled={si === 0}

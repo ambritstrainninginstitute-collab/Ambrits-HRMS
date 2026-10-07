@@ -1114,6 +1114,7 @@ async function getCandidates() {
 async function addCandidate(candidateData) {
   assertSafeWriteTarget(C.candidates);
   const docRef = await addDoc(collection(fs, C.candidates), {
+    addedBy: fbAuth.currentUser?.email || null, // who typed a walk-in in; careers-form rows are written by the applicant instead
     ...candidateData,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

@@ -20,6 +20,7 @@ import RecruitmentModule from './components/recruitment/RecruitmentModule';
 import OnboardingTracker from './components/lifecycle/OnboardingTracker';
 import OffboardingPipeline from './components/lifecycle/OffboardingPipeline';
 import { newHireFromCandidate } from './components/lifecycle/newHire';
+import { sourceCounts } from './components/recruitment/candidateIntake';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
 import AppraisalModal from './components/payroll/AppraisalModal';
@@ -1428,6 +1429,17 @@ export default function HrmsPortal() {
     }
   };
 
+  // A walk-in HR types in joins the same list as the careers-form applicants. The live snapshot normally
+  // delivers it; the row added here covers the mock path, and the id check stops it appearing twice.
+  const handleAddCandidate = async (data) => {
+    const created = await db.addCandidate(data);
+    const row = { ...data, ...created };
+    setCandidates(prev => (prev.some(c => c.id === row.id) ? prev : [row, ...prev]));
+    return row;
+  };
+
+  const intake = sourceCounts(candidates); // online-form vs walk-in split for the Applicants card
+
   return (
     <div className="hrms-container">
       {/* ── Mobile top bar (drawer trigger) ── */}
@@ -1773,7 +1785,7 @@ export default function HrmsPortal() {
                 <span className="hrms-kpi-hint">{expandedKpi === 'payroll' ? '▲ Click to collapse' : '▼ Click for calculation breakdown'}</span>
               </div>
 
-              {/* Card 3: Google Form Applicants */}
+              {/* Card 3: Applicants (online forms + walk-ins) */}
               <div
                 className={`hrms-kpi-card hrms-kpi-interactive ${expandedKpi === 'applicants' ? 'hrms-kpi-active' : ''}`}
                 onClick={() => setExpandedKpi(prev => prev === 'applicants' ? null : 'applicants')}
@@ -1783,11 +1795,11 @@ export default function HrmsPortal() {
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedKpi(prev => prev === 'applicants' ? null : 'applicants'); } }}
               >
                 <div className="hrms-kpi-header-row">
-                  <span className="hrms-kpi-label">Google Form Applicants</span>
+                  <span className="hrms-kpi-label">Applicants</span>
                   <span className="hrms-kpi-chevron">{expandedKpi === 'applicants' ? '▲' : '▼'}</span>
                 </div>
-                <span className="hrms-kpi-val">{candidates.length}</span>
-                <span className="hrms-kpi-sub">Active pipeline candidates</span>
+                <span className="hrms-kpi-val" data-testid="kpi-applicants">{candidates.length}</span>
+                <span className="hrms-kpi-sub" data-testid="kpi-applicants-split">{intake.online} online forms · {intake.walkIn} walk-ins</span>
                 <span className="hrms-kpi-hint">{expandedKpi === 'applicants' ? '▲ Click to collapse' : '▼ Click to view recruitment'}</span>
               </div>
 
@@ -2094,10 +2106,10 @@ export default function HrmsPortal() {
                   <div>
                     <div className="hrms-drawer-title">
                       <HrmsIcon name="briefcase" size={18} />
-                      Google Form Applicant Pipeline ({candidates.length} Active Applicants)
+                      Applicant Pipeline ({candidates.length} Applicants)
                     </div>
                     <div className="hrms-drawer-subtitle">
-                      Recruitment candidates submitted via Careers Google Form & referrals
+                      Online application forms ({intake.online}) and walk-ins added by HR ({intake.walkIn})
                     </div>
                   </div>
                   <button type="button" className="hrms-drawer-close" onClick={() => setExpandedKpi(null)}>✕ Close</button>
@@ -2108,7 +2120,7 @@ export default function HrmsPortal() {
                     <div style={{ fontSize: '28px', marginBottom: '8px' }}>📋</div>
                     <div style={{ fontSize: '15px', fontWeight: 700, color: '#1f2937' }}>0 Active Applicants in Pipeline</div>
                     <p style={{ fontSize: '13px', color: '#6b7280', maxWidth: '520px', margin: '6px auto 16px' }}>
-                      No candidate applications are currently pending evaluation. When prospective teaching faculty and counselors submit the Ambrits Careers Google Form, their resumes, qualifications, and applied positions will automatically sync here.
+                      No candidate applications are currently pending evaluation. When prospective teaching faculty and counselors submit an Ambrits application form, or HR adds a walk-in, they will appear here.
                     </p>
                     <Link
                       to="/hrms/recruitment"
@@ -2138,9 +2150,9 @@ export default function HrmsPortal() {
                           <tr key={c.id}>
                             <td><strong>{c.name}</strong><br /><small>{c.email}</small></td>
                             <td>{c.position}</td>
-                            <td>{c.source}</td>
-                            <td>{c.experienceYears} Years</td>
-                            <td>₹{(c.expectedSalary || 0).toLocaleString('en-IN')}</td>
+                            <td>{c.source || '—'}</td>
+                            <td>{c.experienceYears != null ? `${c.experienceYears} Years` : '—'}</td>
+                            <td>{c.expectedSalary > 0 ? `₹${Number(c.expectedSalary).toLocaleString('en-IN')}` : '—'}</td>
                             <td><span className="hrms-badge badge-draft">{c.status}</span></td>
                             <td>
                               <Link
@@ -2318,6 +2330,7 @@ export default function HrmsPortal() {
               approvals={approvals}
               liveLeaves={liveLeaves}
               positions={openPositions}
+              candidates={candidates}
               payroll={payroll}
               loading={!employeesReady}
               onNavigate={(tab) => { setActiveTab(tab); closeNav(); }}
@@ -3000,7 +3013,7 @@ export default function HrmsPortal() {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} />
+            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} />
           </div>
         )}
 

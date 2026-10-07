@@ -654,7 +654,7 @@ export default function HRReports({
                      candidates.slice(0,5).map(c => (
                       <tr key={c.id}>
                         <td><strong>{c.name}</strong></td>
-                        <td>{c.role || '-'}</td>
+                        <td>{c.position || c.role || '-'}</td>
                         <td><span className="hrms-badge badge-paid">{c.status}</span></td>
                       </tr>
                     ))}

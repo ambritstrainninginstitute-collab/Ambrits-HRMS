@@ -70,8 +70,9 @@ export const db = {
     Promise.resolve(_candidates),
 
   addCandidate: (cand) => {
-    _candidates.unshift(cand);
-    return Promise.resolve(cand);
+    const row = { id: `cand-${Date.now()}`, ...cand }; // the board and stage moves look candidates up by id
+    _candidates.unshift(row);
+    return Promise.resolve(row);
   },
 
   updateCandidateStage: (id, stage) => {
