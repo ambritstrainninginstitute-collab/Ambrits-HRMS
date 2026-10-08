@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import AtsPipeline, { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import TalentPool from './TalentPool';
 import AddCandidateModal from './AddCandidateModal';
-import { applicantsFor, isWalkIn, sourceCounts } from './candidateIntake';
+import { applicantsFor, driveLinks, isWalkIn, sourceCounts } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialJobDescriptions } from '../../mockData';
@@ -211,6 +211,18 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
                 <HrmsIcon name="fileText" size={13} /> {labelOf(id)}
               </button>
             ))}
+          </div>
+        )}
+
+        {/* Applicants imported from the old Google Form: their photo, CV and certificates are private Drive links. */}
+        {driveLinks(c).length > 0 && (
+          <div className="hrms-job-actions" data-testid="drive-links">
+            {driveLinks(c).map((l) => (
+              <a key={l.url} className="hrms-btn-sm btn-print" href={l.url} target="_blank" rel="noopener noreferrer">
+                <HrmsIcon name="fileText" size={13} /> {l.label}
+              </a>
+            ))}
+            <span className="hrms-cell-muted" style={{ fontSize: 12 }}>Opens in Google Drive. Sign in with the Ambrits Google account.</span>
           </div>
         )}
 

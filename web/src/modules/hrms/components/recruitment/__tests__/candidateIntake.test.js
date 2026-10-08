@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  OTHER_ROLE, applicantsFor, buildWalkIn, findDuplicates, isWalkIn, localDate, phoneKey, sourceCounts, validateWalkIn,
+  OTHER_ROLE, applicantsFor, buildWalkIn, driveLinks, findDuplicates, isWalkIn, localDate, phoneKey, sourceCounts, validateWalkIn,
 } from '../candidateIntake';
 
 const NOW = new Date(2026, 9, 7, 15, 30); // 7 Oct 2026, local time
@@ -99,5 +99,24 @@ describe('buildWalkIn', () => {
   });
   it('can start straight in a closed outcome (Past Candidates entry)', () => {
     expect(buildWalkIn({ ...form, stage: 'No Response' }, JOB, NOW)).toMatchObject({ status: 'No Response', stage: 'No Response' });
+  });
+});
+
+describe('Drive links of imported old-form applicants', () => {
+  const D = (id) => `https://drive.google.com/open?id=${id}`;
+  it('lists photo, CV, certificates in that order, however the database orders the keys', () => {
+    const c = { driveFiles: { certificates: [D('c1')], cv: [D('v1')], photo: [D('p1')] } };
+    expect(driveLinks(c)).toEqual([{ label: 'Photo', url: D('p1') }, { label: 'CV', url: D('v1') }, { label: 'Certificate', url: D('c1') }]);
+  });
+  it('numbers several certificates', () => {
+    expect(driveLinks({ driveFiles: { certificates: [D('a'), D('b')] } }).map((l) => l.label)).toEqual(['Certificate 1', 'Certificate 2']);
+  });
+  it('never turns a non-Drive address into a button', () => {
+    const c = { driveFiles: { photo: ['http://drive.google.com/x', 'https://evil.example/open?id=1', 'javascript:alert(1)'], cv: [D('ok')] } };
+    expect(driveLinks(c)).toEqual([{ label: 'CV', url: D('ok') }]);
+  });
+  it('a candidate with no Drive files (form applicant, walk-in) gets nothing', () => {
+    expect(driveLinks({})).toEqual([]);
+    expect(driveLinks(undefined)).toEqual([]);
   });
 });

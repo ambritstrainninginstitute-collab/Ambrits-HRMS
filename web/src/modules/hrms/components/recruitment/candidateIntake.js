@@ -25,6 +25,15 @@ export const findDuplicates = (candidates, { phone, email }) => {
 export const applicantsFor = (candidates, job) =>
   candidates.filter((c) => (c.jobId ? c.jobId === job.id : c.position === job.title));
 
+// Photo / CV / certificate links of an applicant imported from the old Google Form. They are private Drive links
+// (they open for whoever is signed into the client's Google account), and only a drive.google.com address ever
+// becomes a button, because the value came from a spreadsheet, not from us.
+const DRIVE_LABEL = { photo: 'Photo', cv: 'CV', certificates: 'Certificate' };
+export const driveLinks = (c) => Object.keys(DRIVE_LABEL).flatMap((k) => {
+  const urls = [].concat(c?.driveFiles?.[k] || []).filter((u) => /^https:\/\/drive\.google\.com\//.test(u));
+  return urls.map((url, i) => ({ label: urls.length > 1 ? `${DRIVE_LABEL[k]} ${i + 1}` : DRIVE_LABEL[k], url }));
+});
+
 export const sourceCounts = (candidates) => {
   const walkIn = candidates.filter(isWalkIn).length;
   return { total: candidates.length, walkIn, online: candidates.length - walkIn };

@@ -12,7 +12,8 @@ export const STAGES = [
 ];
 
 // Closed outcomes: the candidate leaves the board and lives in Past Candidates (Recruitment -> Past Candidates).
-export const CLOSED = ['Rejected', 'No Response'];
+// "Previous Applicant" = applied on the old Google Form before HRMS; no outcome is claimed for them.
+export const CLOSED = ['Rejected', 'No Response', 'Previous Applicant'];
 
 // Older rows (Google Form era, demo data) carry these statuses. New moves store
 // the stage key itself, so a stage survives a reload exactly as HR left it.

@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { CLOSED, stageOf } from './AtsPipeline';
-import { isWalkIn } from './candidateIntake';
+import { isWalkIn, driveLinks } from './candidateIntake';
 
+const OUTCOME_LABEL = { Rejected: 'Rejected', 'No Response': 'No response', 'Previous Applicant': 'Previous applicant' };
+const OLD_FORM = 'Old Google Form';
 const stars = (n) => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0));
 const when = (c) => { const d = c.submittedAt || c.createdAt; const v = d?.toDate ? d.toDate() : d; return v ? new Date(v) : null; };
 const fmt = (d) => (d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
@@ -40,7 +42,8 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
         <div>
           <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Past Candidates — {past.length} applied before and left the pipeline</h3>
           <p className="hrms-card-desc">
-            Rejected ({count('Rejected')}) and No response ({count('No Response')}). Rated candidates come first.
+            Rejected ({count('Rejected')}) and No response ({count('No Response')})
+            {count('Previous Applicant') > 0 && `, Previous applicants from the old Google Form (${count('Previous Applicant')})`}. Rated candidates come first, then the newest.
             Rate a candidate from their application card before or after rejecting them.
           </p>
         </div>
@@ -55,9 +58,10 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
         <input className="hrms-stage-select" type="search" placeholder="Search name, phone, email, role" value={q}
           onChange={(e) => setQ(e.target.value)} aria-label="Search past candidates" style={{ minWidth: 220 }} />
         <select className="hrms-stage-select" value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label="Outcome">
-          <option value="">Rejected + No response</option>
+          <option value="">All outcomes</option>
           <option value="Rejected">Rejected only</option>
           <option value="No Response">No response only</option>
+          <option value="Previous Applicant">Previous applicants only</option>
         </select>
         <select className="hrms-stage-select" value={minRating} onChange={(e) => setMinRating(Number(e.target.value))} aria-label="Rating">
           <option value={0}>All ratings</option>
@@ -89,7 +93,8 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
                 </button>
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                   {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
-                  <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{o === 'Rejected' ? 'Rejected' : 'No response'}</span>
+                  {c.source === OLD_FORM && <span className="hrms-source-badge">Old form</span>}
+                  <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{OUTCOME_LABEL[o]}</span>
                 </span>
               </div>
               <div className="hrms-ats-card-pos">{c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}</div>
@@ -104,6 +109,10 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
               <div className="hrms-ats-card-actions" style={{ gap: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
                 {num && <a className="hrms-btn-sm btn-undo" href={`tel:+${num}`}>Call</a>}
                 {num && <a className="hrms-btn-sm btn-undo" href={`https://wa.me/${num}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+                {driveLinks(c).map((l) => (
+                  <a key={l.url} className="hrms-btn-sm btn-print" href={l.url} target="_blank" rel="noopener noreferrer"
+                    title="Opens in Google Drive (sign in with the Ambrits Google account)">{l.label}</a>
+                ))}
                 <button type="button" className="hrms-btn-sm btn-pay" data-testid={`reopen-${c.id}`}
                   onClick={() => onStageChange?.(c.id, 'Applied')} title="Put this candidate back on the hiring board as Applied">Reopen</button>
               </div>
