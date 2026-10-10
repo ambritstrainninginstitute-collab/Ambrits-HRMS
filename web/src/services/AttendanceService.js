@@ -1356,18 +1356,31 @@ class AttendanceService {
    * Updates an employee's attendance document, recalculates worked hours,
    * clears autoCheckedOut flag, marks editedByAdmin, and notifies employee.
    */
-  async updateAttendanceTimeByAdmin({ dateKey, docId, checkInTimeStr, checkOutTimeStr, adminNote = '' }) {
+  async updateAttendanceTimeByAdmin({ dateKey, docId, checkInTimeStr, checkOutTimeStr, adminNote = '', status = null, employee = null }) {
     try {
-      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', docId);
+      // HRMS passes `employee` (+ `status`): an Absent day has no record to edit, so one is created under the employee's uid
+      // (the id the biometric punch uses). Without `employee` a missing record is still an error, as the Attendance app expects.
+      const uid = employee?.uid;
+      const key = docId || uid;
+      if (!key) throw new Error('Attendance record not found.');
+      const docRef = doc(firestore, COLLECTIONS.ATTENDANCE, dateKey, 'records', key);
       const snap = await getDoc(docRef);
-      if (!snap.exists()) throw new Error('Attendance record not found.');
+      const isNew = !snap.exists();
+      if (isNew && !uid) throw new Error('Attendance record not found.');
+      if (isNew && dateKey > getTodayKey()) throw new Error('Cannot add attendance for a future date.');
 
-      const recordData = snap.data();
+      const recordData = isNew ? {} : snap.data();
+      const prev = String(recordData.status || '').toLowerCase();
+      if (status && (prev === 'leave' || prev === 'on_leave' || recordData.workStatus === 'on_leave')) {
+        throw new Error('This day is approved leave. Cancel the leave first, then correct the time.');
+      }
       const inDate = checkInTimeStr ? new Date(checkInTimeStr) : new Date(recordData.checkInTime);
       const outDate = checkOutTimeStr ? new Date(checkOutTimeStr) : (recordData.checkOutTime ? new Date(recordData.checkOutTime) : null);
 
       const inMs = inDate.getTime();
       const outMs = outDate ? outDate.getTime() : null;
+      if (!inMs) throw new Error('Check-in time is required.');
+      if (outMs && outMs <= inMs) throw new Error('Check-out must be after check-in.');
 
       let grossHours = 0;
       if (inMs && outMs && outMs > inMs) {
@@ -1375,10 +1388,25 @@ class AttendanceService {
       }
 
       const updatePayload = {
+        ...(isNew ? {
+          userId: uid,
+          employeeId: employee.employeeId || uid,
+          employeeName: employee.name || '',
+          userName: employee.name || '',
+          ...(employee.hikvisionId ? { hikvisionId: String(employee.hikvisionId) } : {}),
+          date: dateKey,
+          platform: 'manual',
+          source: 'Manual (Admin)',
+          isVirtual: false,
+          devicePunch: false,
+          manualEntry: true,
+        } : {}),
         checkInTime: inDate.toISOString(),
         checkInTimeMs: inMs,
         checkOutTime: outDate ? outDate.toISOString() : null,
         checkOutTimeMs: outMs,
+        // Worked hours are summed from `sessions` when a record has them, so the admin's times must replace them or the old hours stay on screen.
+        sessions: [{ checkInTime: inDate.toISOString(), checkOutTime: outDate ? outDate.toISOString() : null }],
         grossHours,
         totalHours: grossHours,
         // "checked out" is stored as OFFLINE. The member this used before does not exist, so the value was undefined, Firestore
@@ -1390,17 +1418,27 @@ class AttendanceService {
         adminEditTimestamp: new Date().toISOString()
       };
 
-      await updateDoc(docRef, updatePayload);
+      if (isNew) {
+        // Written as present first: the late alert and push fire when a record is CREATED as late, and a back-dated entry
+        // must not alert anyone. A late entry is flipped to late right after (updates raise no alert).
+        await setDoc(docRef, { ...updatePayload, status: 'present' });
+        if (status === 'late') await updateDoc(docRef, { status: 'late' });
+      } else {
+        await updateDoc(docRef, status ? { ...updatePayload, status } : updatePayload);
+      }
 
       // Notify employee
-      const targetUserId = recordData.userId || recordData.employeeId || docId;
+      const targetUserId = recordData.userId || recordData.employeeId || uid || docId;
       if (targetUserId) {
         const notifRef = collection(firestore, 'notifications');
+        const formattedIn = format(inDate, 'hh:mm a');
         const formattedOut = outDate ? format(outDate, 'hh:mm a') : 'N/A';
         await addDoc(notifRef, {
           userId: targetUserId,
-          title: 'Check-Out Time Adjusted by Admin',
-          body: `Your check-out time for ${dateKey} was updated by Admin to ${formattedOut}.${adminNote ? ' Note: ' + adminNote : ''}`,
+          title: isNew ? 'Attendance Added by Admin' : 'Check-Out Time Adjusted by Admin',
+          body: isNew
+            ? `Your attendance for ${dateKey} was recorded by Admin: In ${formattedIn}, Out ${formattedOut}.${adminNote ? ' Note: ' + adminNote : ''}`
+            : `Your check-out time for ${dateKey} was updated by Admin to ${formattedOut}.${adminNote ? ' Note: ' + adminNote : ''}`,
           type: 'time_adjusted',
           date: dateKey,
           read: false,

@@ -1,15 +1,28 @@
 import React, { useState } from 'react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import AttendanceService from '../../services/AttendanceService';
+import SettingsService from '../../services/SettingsService';
+import { statusForCheckIn } from './checkInStatus';
 
-export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSuccess }) {
+// `employee` is passed by HRMS only. With it, a day that has no record yet (Absent) can be filled in, and the day's
+// status follows the new check-in time. Without it the modal behaves as the Attendance app always had it.
+export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSuccess, employee = null }) {
   const toDate = t => t?.toDate ? t.toDate() : (t ? new Date(t) : null);
-  
+  // getEmployeeHistory fills a missing day with a synthetic absent record that carries an id (`absent_<date>_<empId>`) but has no document.
+  // HRMS fills missing days with a synthetic absent record (it has an id but no document behind it). A stored absent record
+  // with no punch is also an "add", just on an existing document.
+  const noDocument = Boolean(record.isSyntheticAbsent) || !(record.id || record.userId);
+  const isNew = Boolean(employee) && (noDocument || (String(record.status).toLowerCase() === 'absent' && !record.checkInTime));
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const shift = employee ? SettingsService.getSettingsForUser(employee, parseISO(dateKey)) : null;
+  const shiftTime = (h, m, fallback) => (h === undefined ? fallback : `${pad2(h)}:${pad2(m ?? 0)}`);
+
   const currentIn = toDate(record.checkInTime) || new Date();
   const currentOut = toDate(record.checkOutTime) || new Date();
 
-  const [inTimeStr, setInTimeStr] = useState(format(currentIn, 'HH:mm'));
-  const [outTimeStr, setOutTimeStr] = useState(currentOut ? format(currentOut, 'HH:mm') : '18:00');
+  // A new entry starts from the employee's own shift, not from the time of day it is being typed.
+  const [inTimeStr, setInTimeStr] = useState(isNew ? shiftTime(shift?.startHour, shift?.startMinute, '09:00') : format(currentIn, 'HH:mm'));
+  const [outTimeStr, setOutTimeStr] = useState(isNew ? shiftTime(shift?.endHour, shift?.endMinute, '18:00') : (currentOut ? format(currentOut, 'HH:mm') : '18:00'));
   const [adminNote, setAdminNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -27,10 +40,19 @@ export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSu
 
       await AttendanceService.updateAttendanceTimeByAdmin({
         dateKey,
-        docId: record.id || record.userId,
+        docId: employee && noDocument ? undefined : record.id || record.userId,
         checkInTimeStr: checkInIso,
         checkOutTimeStr: checkOutIso,
-        adminNote: adminNote.trim() || 'Verified by Admin (CCTV)'
+        adminNote: adminNote.trim() || 'Verified by Admin (CCTV)',
+        ...(employee ? {
+          status: statusForCheckIn(inTimeStr, shift),
+          employee: {
+            uid: employee.authUid || employee.attendanceUid || employee.id,
+            employeeId: employee.employeeId,
+            name: employee.name,
+            hikvisionId: employee.hikvisionId,
+          },
+        } : {}),
       });
 
       if (onSuccess) onSuccess();
@@ -60,7 +82,7 @@ export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSu
           background: 'linear-gradient(135deg, #1E3A8A 0%, #0F172A 100%)',
           padding: '20px 24px', color: '#FFFFFF', position: 'relative'
         }}>
-          <div style={{ fontSize: 18, fontWeight: 800 }}>Adjust Attendance Time</div>
+          <div style={{ fontSize: 18, fontWeight: 800 }}>{isNew ? 'Add Attendance' : 'Adjust Attendance Time'}</div>
           <div style={{ fontSize: 13, color: '#93C5FD', marginTop: 2 }}>
             {record.employeeName || 'Employee'} • {dateKey}
           </div>
@@ -79,7 +101,15 @@ export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSu
         {/* Form Body */}
         <form onSubmit={handleSave} style={{ padding: '24px' }}>
           {/* Warning Banner for Auto Checked Out */}
-          {(record.autoCheckedOut || !record.checkOutTime) && (
+          {isNew && (
+            <div data-testid="manual-attendance-note" style={{
+              background: '#ECFDF5', border: '1px solid #A7F3D0', borderRadius: 12,
+              padding: '12px 14px', marginBottom: 20, fontSize: 12, color: '#065F46', fontWeight: 600, lineHeight: 1.4
+            }}>
+              No punch was recorded for this day. Saving adds this attendance and marks the day Present, or Late if the check-in is after the grace time.
+            </div>
+          )}
+          {!isNew && (record.autoCheckedOut || !record.checkOutTime) && (
             <div style={{
               background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 12,
               padding: '12px 14px', marginBottom: 20, display: 'flex', gap: 10, alignItems: 'flex-start'
@@ -136,12 +166,14 @@ export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSu
           {/* Admin CCTV Verification Note */}
           <div style={{ marginBottom: 20 }}>
             <label style={{ display: 'block', fontSize: 12, fontWeight: 800, color: '#475569', marginBottom: 6, letterSpacing: 0.5 }}>
-              ADMIN VERIFICATION NOTE
+              ADMIN VERIFICATION NOTE{isNew ? ' (REQUIRED)' : ''}
             </label>
             <textarea
-              placeholder="e.g. Verified via CCTV camera #2: Employee left office building at 06:15 PM"
+              placeholder={isNew ? 'e.g. Forgot to punch; client saw her in office. Times given by the client.' : 'e.g. Verified via CCTV camera #2: Employee left office building at 06:15 PM'}
               value={adminNote}
               onChange={e => setAdminNote(e.target.value)}
+              required={isNew}
+              data-testid="admin-note"
               rows={3}
               style={{
                 width: '100%', padding: '10px 14px', borderRadius: 10,

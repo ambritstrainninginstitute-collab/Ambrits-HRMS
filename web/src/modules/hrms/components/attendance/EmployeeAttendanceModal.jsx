@@ -863,6 +863,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               {editRecord && (
                 <EditAttendanceTimeModal
                   record={{ ...editRecord, employeeName: editRecord.employeeName || employee.name }}
+                  employee={employee}
                   dateKey={editRecord.date}
                   onClose={() => setEditRecord(null)}
                   onSuccess={() => { setEditRecord(null); setReloadKey((k) => k + 1); }}
