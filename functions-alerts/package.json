@@ -1,0 +1,13 @@
+{
+  "name": "hrms-alerts-functions",
+  "description": "HR alert when someone applies on the careers site. Separate from the main functions so it deploys alone.",
+  "version": "1.0.0",
+  "private": true,
+  "engines": { "node": "22" },
+  "main": "index.js",
+  "scripts": { "test": "node --test test/applicationAlert.test.js" },
+  "dependencies": {
+    "firebase-admin": "^13.10.0",
+    "firebase-functions": "^7.2.5"
+  }
+}
