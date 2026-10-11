@@ -38,7 +38,7 @@ function LoadingScreen() {
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       height: '100vh', flexDirection: 'column', gap: 16,
-      background: '#F6F5F1',
+      background: isHrms ? '#FFFFFF' : '#F6F5F1', // the HRMS logo has a white background, so no visible box
     }}>
       {isHrms
         ? <img src="/ambrits_hrms_logo_tight.png" alt="Ambrits HRMS, built on integrity" style={{ width: 'min(260px, 70vw)', height: 'auto' }} />
