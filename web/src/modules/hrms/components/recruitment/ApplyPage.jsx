@@ -5,7 +5,7 @@ import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
 import { themeOf, DEFAULT_THEME } from './FormTheme';
-import { contactProblem, sourceTag } from './applyChecks';
+import { contactProblem, sourceTag, resolveJobId } from './applyChecks';
 import './ApplyPage.css';
 
 // Section badge icon, picked from the section title (looks only, never saved).
@@ -55,7 +55,7 @@ const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
  * auto-resize (see HRMS_Planning/careers/embed.js for the parent-side script).
  */
 export default function ApplyPage() {
-  const { jobId } = useParams();
+  const jobId = resolveJobId(useParams().jobId); // /apply/trainer -> the Trainer form's real id
   // ?preview=1 lets signed-in HR see a draft form; submit is hidden there.
   const preview = useSearchParams()[0].get('preview') === '1';
   const [job, setJob] = useState(undefined); // undefined = loading, null = not found

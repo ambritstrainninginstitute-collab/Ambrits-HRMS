@@ -25,6 +25,15 @@ export function sourceTag(search) {
   return p.get('fbclid') ? 'Meta ad (auto-detected)' : '';
 }
 
+// Short links for the two live forms: /apply/trainer and /apply/counselor open the same form as the long link.
+// (A new form gets its short name here; the long /apply/<id> link always works.)
+const SHORT_LINKS = {
+  trainer: 'wyvftZoJGpX5aGgiE79S',
+  counselor: 'UXIVptiTa7qrnDjAqdHH',
+  counsellor: 'UXIVptiTa7qrnDjAqdHH',
+};
+export const resolveJobId = (param) => SHORT_LINKS[String(param || '').trim().toLowerCase()] || param;
+
 // Question ids the form already treats as the contact fields.
 export const FIELD_RULES = {
   email: { ok: emailOk, message: 'Please enter a valid email address, like name@example.com.' },

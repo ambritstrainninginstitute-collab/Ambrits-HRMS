@@ -1,5 +1,21 @@
 import { describe, it, expect } from 'vitest';
-import { emailOk, phoneOk, sourceTag, contactProblem } from '../applyChecks';
+import { emailOk, phoneOk, sourceTag, contactProblem, resolveJobId } from '../applyChecks';
+
+describe('resolveJobId (short links)', () => {
+  it('short names open the two live forms, in any letter case', () => {
+    expect(resolveJobId('trainer')).toBe('wyvftZoJGpX5aGgiE79S');
+    expect(resolveJobId('Trainer')).toBe('wyvftZoJGpX5aGgiE79S');
+    expect(resolveJobId(' TRAINER ')).toBe('wyvftZoJGpX5aGgiE79S');
+    expect(resolveJobId('counselor')).toBe('UXIVptiTa7qrnDjAqdHH');
+    expect(resolveJobId('counsellor')).toBe('UXIVptiTa7qrnDjAqdHH');
+  });
+  it('a long id, an unknown name and empty input pass through unchanged', () => {
+    expect(resolveJobId('wyvftZoJGpX5aGgiE79S')).toBe('wyvftZoJGpX5aGgiE79S');
+    expect(resolveJobId('some-other-form')).toBe('some-other-form');
+    expect(resolveJobId('')).toBe('');
+    expect(resolveJobId(undefined)).toBe(undefined);
+  });
+});
 
 describe('emailOk', () => {
   it.each([
