@@ -1,0 +1,70 @@
+import { describe, it, expect } from 'vitest';
+import { emailOk, phoneOk, sourceTag, contactProblem } from '../applyChecks';
+
+describe('emailOk', () => {
+  it.each([
+    'a@b.co', 'ayesha.trainer@example.com', 'x+tag@mail.example.org', 'first_last@sub.domain.in', 'A@B.COM', ' padded@example.com ',
+    'rahul123@gmail.com', 'name@ambrits.com', 'n@d.travel',
+  ])('accepts %s', (v) => expect(emailOk(v)).toBe(true));
+
+  it.each([
+    '', ' ', 'plain', '@no-local.com', 'no-at.com', 'two@@at.com', 'sp ace@x.com', 'a@b', 'a@b.', 'a@.com', 'a@b.c', 'a b@c.com',
+    'name@exam ple.com', 'x@y.z', null, undefined, 12345, 'a@b.com extra',
+  ])('rejects %j', (v) => expect(emailOk(v)).toBe(false));
+
+  it('rejects an address longer than 200 characters', () => {
+    expect(emailOk(`${'a'.repeat(190)}@example.com`)).toBe(false);
+    expect(emailOk(`${'a'.repeat(100)}@example.com`)).toBe(true);
+  });
+});
+
+describe('phoneOk', () => {
+  it.each([
+    '9876512345', '98765 12345', '+91 98765 12345', '+91-98765-12345', '09876512345', '(040) 2345 6789', '040-23456789',
+    '919876512345', '+1 (415) 555-2671', '123456789012345',
+  ])('accepts %s', (v) => expect(phoneOk(v)).toBe(true));
+
+  it.each([
+    '', ' ', '12345', '987651234', '1234567890123456', 'abcdefghij', '98765abcde', '98765 12345 call me', '++919876512345x', '--', '()',
+    '98765.12345', '9876512345!', null, undefined,
+  ])('rejects %j', (v) => expect(phoneOk(v)).toBe(false));
+});
+
+describe('sourceTag', () => {
+  it('reads src, utm_source and campaign', () => {
+    expect(sourceTag('?src=meta')).toBe('meta');
+    expect(sourceTag('?utm_source=facebook&utm_campaign=oct-trainers')).toBe('facebook / oct-trainers');
+    expect(sourceTag('?src=insta&utm_campaign=x')).toBe('insta / x');
+  });
+  it('Meta click id alone is recognised', () => {
+    expect(sourceTag('?fbclid=IwAR123')).toBe('Meta ad (auto-detected)');
+  });
+  it('an explicit tag beats fbclid', () => {
+    expect(sourceTag('?src=whatsapp&fbclid=abc')).toBe('whatsapp');
+  });
+  it('is empty without a tag and survives odd input', () => {
+    expect(sourceTag('')).toBe('');
+    expect(sourceTag(undefined)).toBe('');
+    expect(sourceTag('?other=1')).toBe('');
+  });
+  it('strips markup and caps the length', () => {
+    expect(sourceTag('?src=%3Cscript%3Ealert(1)%3C%2Fscript%3E')).toBe('scriptalert1script');
+    expect(sourceTag(`?src=${'a'.repeat(200)}`).length).toBe(40);
+  });
+});
+
+describe('contactProblem', () => {
+  const qs = [{ id: 'fullName' }, { id: 'email' }, { id: 'mobile' }, { id: 'whatsapp' }];
+  it('passes good contacts and empty optional ones', () => {
+    expect(contactProblem(qs, { fullName: 'A', email: 'a@b.co', mobile: '9876512345' })).toBe('');
+    expect(contactProblem(qs, { email: 'a@b.co', mobile: '9876512345', whatsapp: '' })).toBe('');
+  });
+  it('names the first bad contact', () => {
+    expect(contactProblem(qs, { email: 'nope', mobile: '9876512345' })).toMatch(/valid email/);
+    expect(contactProblem(qs, { email: 'a@b.co', mobile: '123' })).toMatch(/valid mobile/);
+    expect(contactProblem(qs, { email: 'a@b.co', mobile: '9876512345', whatsapp: 'x' })).toMatch(/WhatsApp/);
+  });
+  it('other questions are not checked', () => {
+    expect(contactProblem([{ id: 'city' }], { city: '###' })).toBe('');
+  });
+});

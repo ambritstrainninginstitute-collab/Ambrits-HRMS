@@ -1,0 +1,43 @@
+// Small pure checks used by the public application form (kept out of the page so they can be tested with hundreds of inputs).
+
+// One address, no spaces, an @, and a dot in the domain. Not a full RFC check: it only stops typos that make a candidate unreachable.
+export const emailOk = (v) => {
+  const s = String(v ?? '').trim();
+  return s.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+};
+
+// Mobile numbers people really type: "98765 12345", "+91 98765-12345", "(040) 2345 6789". 10 to 15 digits, nothing else but separators.
+export const phoneOk = (v) => {
+  const s = String(v ?? '').trim();
+  if (!/^\+?[\d\s\-()]+$/.test(s)) return false;
+  const digits = s.replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+};
+
+// Where the visit came from, read from the link the candidate opened (?src=meta, ?utm_source=..., or Meta's own fbclid).
+// Stored as one extra answer, because the application card itself may not carry extra fields (database rules).
+export function sourceTag(search) {
+  const p = new URLSearchParams(search || '');
+  const clean = (v) => String(v || '').replace(/[^\w .\-]/g, '').trim().slice(0, 40);
+  const src = clean(p.get('src') || p.get('utm_source'));
+  const campaign = clean(p.get('utm_campaign'));
+  if (src) return campaign ? `${src} / ${campaign}` : src;
+  return p.get('fbclid') ? 'Meta ad (auto-detected)' : '';
+}
+
+// Question ids the form already treats as the contact fields.
+export const FIELD_RULES = {
+  email: { ok: emailOk, message: 'Please enter a valid email address, like name@example.com.' },
+  mobile: { ok: phoneOk, message: 'Please enter a valid mobile number (10 to 15 digits).' },
+  whatsapp: { ok: phoneOk, message: 'Please enter a valid WhatsApp number (10 to 15 digits).' },
+};
+
+// First problem found among the answered contact fields, or ''. Empty answers are the "required" check's job, not this one's.
+export function contactProblem(questions, answers) {
+  for (const q of questions) {
+    const rule = FIELD_RULES[q.id];
+    const v = answers[q.id];
+    if (rule && v !== undefined && String(v).trim() !== '' && !rule.ok(v)) return rule.message;
+  }
+  return '';
+}

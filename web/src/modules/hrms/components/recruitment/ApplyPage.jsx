@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { doc, getDoc, collection, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
 import { themeOf, DEFAULT_THEME } from './FormTheme';
+import { contactProblem, sourceTag } from './applyChecks';
 import './ApplyPage.css';
 
 // Section badge icon, picked from the section title (looks only, never saved).
@@ -34,6 +35,11 @@ const isLight = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.215;
 };
 
+// With no internet the file upload would retry for 10 minutes and the page would sit on "Submitting…". Give up after 45 seconds
+// (or the test's own limit) so the applicant gets a message and can press Submit again.
+storage.maxUploadRetryTime = Number(typeof window !== 'undefined' && window.__applyUploadRetryMs) || 45000;
+storage.maxOperationRetryTime = 30000;
+
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
@@ -61,6 +67,12 @@ export default function ApplyPage() {
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const [page, setPage] = useState(0); // one section per page, like the client's Google Form
+  // Safe retries on a weak phone network: one application id per visit, files stored once, one submit at a time.
+  const idRef = useRef(null);
+  const uploadedRef = useRef({}); // question id -> { key, meta } of files already stored on an earlier try
+  const inFlight = useRef(false);
+  const timedOut = useRef(false); // an earlier try could not be confirmed (slow or no internet)
+  const [trap, setTrap] = useState(''); // hidden field only bots fill
 
   useEffect(() => {
     let live = true;
@@ -122,12 +134,14 @@ export default function ApplyPage() {
 
   const isBlank = (q) => (q.type === 'file' ? !files[q.id]
     : answers[q.id] === undefined || answers[q.id] === '' || answers[q.id] === false
+      || (typeof answers[q.id] === 'string' && answers[q.id].trim() === '')
       || (Array.isArray(answers[q.id]) && !answers[q.id].length));
   // True when every required question in qs is answered; otherwise names the missing ones.
   const check = (qs) => {
     const missing = qs.filter((q) => q.required && isBlank(q));
-    setError(missing.length ? `Please answer: ${missing.map((q) => q.label).join('; ')}` : '');
-    return !missing.length;
+    const bad = missing.length ? '' : contactProblem(qs, answers);
+    setError(missing.length ? `Please answer: ${missing.map((q) => q.label).join('; ')}` : bad);
+    return !missing.length && !bad;
   };
   const go = (n) => { setPage(n); window.scrollTo(0, 0); };
   const next = () => { if (check(pages[page].questions)) go(page + 1); };
@@ -135,17 +149,28 @@ export default function ApplyPage() {
   const submit = async (e) => {
     e.preventDefault();
     if (page < pages.length - 1) { next(); return; } // Enter on a middle page means Next
+    if (inFlight.current) return; // a second tap while the first is still working
     if (!check(questions)) return;
+    if (trap) { setDone(true); return; } // a bot filled the hidden field: look like success, store nothing
+    inFlight.current = true;
     setSubmitting(true);
     try {
-      const appRef = doc(collection(firestore, 'hrms_candidates'));
+      if (!idRef.current) idRef.current = doc(collection(firestore, 'hrms_candidates'));
+      const appRef = idRef.current;
       const id = appRef.id;
       const uploads = {};
       for (const [qid, file] of Object.entries(files)) {
-        const path = `careers_uploads/${id}/${qid}-${file.name.replace(/[^\w.-]/g, '_')}`;
+        const key = `${file.name}|${file.size}|${file.lastModified}`;
+        const prev = uploadedRef.current[qid];
+        if (prev && prev.key === key) { uploads[qid] = prev.meta; continue; } // already stored on an earlier try
+        // The unique part keeps a changed file from clashing with an earlier upload (applicants may create files, never overwrite).
+        const path = `careers_uploads/${id}/${qid}-${Date.now().toString(36)}-${file.name.replace(/[^\w.-]/g, '_')}`;
         await uploadBytes(ref(storage, path), file, { contentType: file.type });
-        uploads[qid] = { question: questions.find((q) => q.id === qid)?.label || qid, name: file.name, path, type: file.type, size: file.size };
+        const meta = { question: questions.find((q) => q.id === qid)?.label || qid, name: file.name, path, type: file.type, size: file.size };
+        uploadedRef.current[qid] = { key, meta };
+        uploads[qid] = meta;
       }
+      const tag = sourceTag(window.location.search);
       // One application = 3 docs with the same id (see firestore.rules):
       // the ATS card, the answers with their question text, the file list.
       const at = serverTimestamp();
@@ -164,19 +189,36 @@ export default function ApplyPage() {
       });
       batch.set(doc(firestore, 'hrms_application_answers', id), {
         applicationId: id, jobId, submittedAt: at,
-        responses: pages.flatMap((sec) => sec.questions
-          .filter((q) => q.type !== 'file' && answers[q.id] !== undefined && answers[q.id] !== '')
-          .map((q) => ({ questionId: q.id, section: sec.title || '', question: q.label, answer: answers[q.id] }))),
+        responses: [
+          ...pages.flatMap((sec) => sec.questions
+            .filter((q) => q.type !== 'file' && answers[q.id] !== undefined && answers[q.id] !== '')
+            .map((q) => ({ questionId: q.id, section: sec.title || '', question: q.label, answer: answers[q.id] }))),
+          // Where the link was opened from (Meta ad, WhatsApp...). The card has no spare field, so it travels with the answers.
+          ...(tag ? [{ questionId: '_source', section: '', question: 'Came from (link tag)', answer: tag }] : []),
+        ].slice(0, 60),
       });
       if (Object.keys(uploads).length) {
         batch.set(doc(firestore, 'hrms_application_files', id), { applicationId: id, jobId, submittedAt: at, files: uploads });
       }
-      await batch.commit();
+      // On a weak connection the write waits for the network instead of failing. Stop waiting after a while and say so;
+      // the same application id is reused, so pressing Submit again can never make a second application.
+      let timer;
+      const limit = Number(window.__applyCommitTimeoutMs) || 45000;
+      const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error('slow'), { code: 'app/slow' })), limit); });
+      try { await Promise.race([batch.commit(), slow]); } finally { clearTimeout(timer); }
       setDone(true);
     } catch (err) {
       console.warn('[ApplyPage] submit failed:', err);
-      setError('Could not submit your application. Please try again in a minute.');
+      if (err?.code === 'app/slow' || err?.code === 'storage/retry-limit-exceeded') {
+        if (err.code === 'app/slow') timedOut.current = true; // the save itself may still arrive later
+        setError('Your internet is slow, so we could not confirm your application yet. Keep this page open, check your connection and press Submit again. You will not be counted twice.');
+      } else if (timedOut.current && err?.code === 'permission-denied') {
+        setDone(true); // the earlier try went through after all: the database refuses a second copy of the same application
+      } else {
+        setError('Could not submit your application. Please try again in a minute.');
+      }
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   };
@@ -256,6 +298,10 @@ export default function ApplyPage() {
         <span className="gf-pageof">Page {page + 1} of {pages.length}</span>
       </div>
       <form onSubmit={submit}>
+        {/* Trap for form-filling bots: people never see or reach it. */}
+        <div aria-hidden="true" style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, overflow: 'hidden' }}>
+          <input type="text" name="hp-field" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
+        </div>
         {page === 0 && (job.description || job.responsibilities?.length || job.requirements?.length || job.benefits?.length || set.intro?.length) ? (
           <div className="gf-about">
             {job.description && <p>{job.description}</p>}

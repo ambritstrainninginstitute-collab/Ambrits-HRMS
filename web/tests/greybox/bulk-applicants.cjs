@@ -154,7 +154,9 @@ const P = { cur: null };
       const name = hr.locator(`[data-testid="candidate-${c?.id}"] .hrms-ats-card-name`);
       await name.scrollIntoViewIfNeeded();
       await name.click();
-      await hr.waitForTimeout(1200);
+      // The popup loads that person's answers after it opens; wait for them (up to 12 s) instead of a fixed 1.2 s.
+      const want = `${tpl === 'trainer' ? 'trainer' : 'admin'}-8`;
+      for (let t = 0; t < 24 && !(await hr.locator('[data-testid="application-modal"]').innerText().catch(() => '')).includes(want); t++) await hr.waitForTimeout(500);
       const modal = await hr.locator('[data-testid="application-modal"]').innerText();
       H.check(`${tpl}: popup of applicant #8 shows their own data`, modal.includes(c.name) && modal.includes(`${tpl === 'trainer' ? 'trainer' : 'admin'}-8`), modal.slice(0, 120).replace(/\n/g, ' '));
       await hr.mouse.click(5, 5); // click the dim overlay to close

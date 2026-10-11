@@ -324,6 +324,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   const openCand = candidates.find((c) => c.id === openId);
   const counts = useMemo(() => sourceCounts(candidates), [candidates]);
   const shown = useMemo(() => (source ? candidates.filter((c) => isWalkIn(c) === (source === 'walkin')) : candidates), [candidates, source]);
+  // Hundreds of applicants a day: HR must be able to find one person on the board.
+  const [boardQ, setBoardQ] = useState('');
+  const boardShown = useMemo(() => {
+    const k = boardQ.trim().toLowerCase();
+    return k ? shown.filter((c) => [c.name, c.phone, c.email, c.position].some((s) => String(s || '').toLowerCase().includes(k))) : shown;
+  }, [shown, boardQ]);
 
   // Walk-ins land in the same list as the form applicants, so every count and stage move below treats them alike.
   const saveWalkIn = async (payload) => {
@@ -906,7 +912,11 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Past Candidates</button>
         {/* Form applicants and walk-ins are one list; this only narrows it. The counts add up to the total. */}
-        <select className="hrms-stage-select" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ marginLeft: 'auto' }}>
+        {pipelineView === 'pipeline' && (
+          <input className="hrms-stage-select" type="search" data-testid="board-search" placeholder="Search name, phone, email, role" aria-label="Search the board"
+            value={boardQ} onChange={(e) => setBoardQ(e.target.value)} style={{ marginLeft: 'auto', minWidth: 220 }} />
+        )}
+        <select className="hrms-stage-select" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ marginLeft: pipelineView === 'pipeline' ? 0 : 'auto' }}>
           <option value="">All sources ({counts.total})</option>
           <option value="online">Online forms ({counts.online})</option>
           <option value="walkin">Walk-ins ({counts.walkIn})</option>
@@ -928,7 +938,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             </button>
           </div>
           <div className="hrms-ats-scroll">
-            <AtsPipeline candidates={shown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+            <AtsPipeline candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
           </div>
         </div>
       ) : (
