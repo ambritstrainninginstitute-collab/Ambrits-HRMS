@@ -82,7 +82,7 @@ export default function LoginScreen() {
           min-height: 100vh;
           width: 100vw;
           display: flex;
-          background: #0F172A;
+          background: #0C3B2A;
           font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
           overflow-x: hidden;
           box-sizing: border-box;
@@ -95,7 +95,7 @@ export default function LoginScreen() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          background: linear-gradient(145deg, #0B132B 0%, #0F172A 100%);
+          background: radial-gradient(circle at 88% 100%, rgba(181, 211, 52, 0.16), transparent 46%), linear-gradient(145deg, #0C3B2A 0%, #0A2F22 100%);
           padding: 60px 48px;
           position: relative;
           border-right: 1px solid rgba(255, 255, 255, 0.06);
@@ -105,8 +105,8 @@ export default function LoginScreen() {
         .od-brand-card {
           width: 100%;
           max-width: 440px;
-          background: #EBF3FC;
-          border: 1px solid #BFDBFE;
+          background: #FFFFFF;
+          border: 1px solid #D5E5DB;
           border-radius: 28px;
           padding: 52px 44px;
           display: flex;
@@ -243,9 +243,9 @@ export default function LoginScreen() {
         }
 
         .od-input-wrap:focus-within {
-          border-color: #004AAD;
+          border-color: #0B7A43;
           background: #FFFFFF;
-          box-shadow: 0 0 0 4px rgba(0, 74, 173, 0.1);
+          box-shadow: 0 0 0 4px rgba(11, 122, 67, 0.14);
         }
 
         .od-input-wrap input {
@@ -295,7 +295,7 @@ export default function LoginScreen() {
         }
 
         .od-remember-label input {
-          accent-color: #004AAD;
+          accent-color: #0B7A43;
           width: 16px;
           height: 16px;
           cursor: pointer;
@@ -304,7 +304,7 @@ export default function LoginScreen() {
         .od-forgot-link {
           background: none;
           border: none;
-          color: #004AAD;
+          color: #0B6B3A;
           font-weight: 700;
           font-size: 13px;
           cursor: pointer;
@@ -318,7 +318,7 @@ export default function LoginScreen() {
         .od-submit-btn {
           width: 100%;
           height: 52px;
-          background: #004AAD;
+          background: #0B7A43;
           color: #FFFFFF;
           border: none;
           border-radius: 12px;
@@ -326,13 +326,13 @@ export default function LoginScreen() {
           font-weight: 700;
           font-family: inherit;
           cursor: pointer;
-          box-shadow: 0 4px 16px rgba(0, 74, 173, 0.28);
+          box-shadow: 0 4px 16px rgba(11, 122, 67, 0.28);
           transition: all 0.2s ease;
         }
 
         .od-submit-btn:hover:not(:disabled) {
-          background: #003B8A;
-          box-shadow: 0 6px 20px rgba(0, 74, 173, 0.38);
+          background: #08622F;
+          box-shadow: 0 6px 20px rgba(11, 122, 67, 0.38);
         }
 
         .od-submit-btn:disabled {
@@ -457,7 +457,7 @@ export default function LoginScreen() {
             </div>
 
             <div className="od-form-app-name pro-app-title">
-              {window.location.hostname.startsWith('hrms.') ? 'Ambrits HRMS' : 'Attendance App'}
+              Ambrits Attendance
             </div>
             <h1 className="od-heading">Sign In</h1>
             <p className="od-subheading pro-app-sub">Enter your credentials to access your account.</p>
