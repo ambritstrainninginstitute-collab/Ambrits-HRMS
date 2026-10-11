@@ -1503,6 +1503,7 @@ export default function HrmsPortal() {
       <aside className={`hrms-sidebar ${navOpen ? 'open' : ''}`}>
         <div className="hrms-brand">
           <div className="hrms-logo-box" role="img" aria-label="Ambrits" />
+          <img className="hrms-brand-logo" src="/ambrits_hrms_logo_tight.png" alt="Ambrits HRMS, built on integrity" />
           <div>
             <h2 className="hrms-brand-title">Ambrits HRMS</h2>
           </div>
@@ -1639,9 +1640,9 @@ export default function HrmsPortal() {
             )}
             <button
               type="button"
-              className="hrms-back-btn"
+              className="hrms-back-btn hrms-signout-btn"
               onClick={handleSignOut}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: 'none', border: '1px solid #d1d5db', color: '#374151', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#dc2626', border: '1px solid #b91c1c', color: '#ffffff', padding: '7px 12px', borderRadius: '6px', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
             >
               <HrmsIcon name="logout" size={14} /> Sign Out
             </button>

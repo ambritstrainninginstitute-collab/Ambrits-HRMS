@@ -4383,3 +4383,18 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
 @media (max-width: 900px) {
   .hrms-letter-gen-grid { grid-template-columns: 1fr !important; }
 }
+
+/* ═══ Header: red Sign Out, yellow notification bell; sidebar shows the client's full logo ═══ */
+.hrms-container .hrms-signout-btn, .hrms-drawer-signout { background: #dc2626 !important; border: 1px solid #b91c1c !important; color: #ffffff !important; }
+.hrms-container .hrms-signout-btn:hover, .hrms-drawer-signout:hover { background: #b91c1c !important; }
+.hrms-bell-btn { background: #facc15; border-color: #eab308; color: #422006; }
+.hrms-bell-btn:hover { background: #eab308; }
+
+/* Sidebar brand: full logo in a white tile. The 64px rail keeps only the triangle mark; opened (hover, tablet, drawer) shows the logo. */
+.hrms-brand-logo { display: block; width: 100%; max-width: 188px; height: auto; box-sizing: border-box; background: #ffffff; border-radius: 12px; padding: 6px 8px; }
+.hrms-sidebar .hrms-brand .hrms-logo-box { display: none; }
+.hrms-sidebar .hrms-brand .hrms-brand-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (min-width: 901px) and (hover: hover) {
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-brand .hrms-brand-logo { display: none; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-brand .hrms-logo-box { display: flex; }
+}

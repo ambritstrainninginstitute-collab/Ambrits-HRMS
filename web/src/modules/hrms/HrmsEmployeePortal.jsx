@@ -282,7 +282,7 @@ export default function HrmsEmployeePortal() {
               </div>
             )}
             <Link to={isAdmin ? '/admin' : '/dashboard'} className="hrms-back-btn">← Back to App</Link>
-            <button type="button" className="hrms-back-btn" onClick={handleSignOut} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', cursor: 'pointer' }}>
+            <button type="button" className="hrms-back-btn hrms-signout-btn" onClick={handleSignOut} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'none', cursor: 'pointer' }}>
               <HrmsIcon name="logout" size={14} /> Sign Out
             </button>
           </div>
