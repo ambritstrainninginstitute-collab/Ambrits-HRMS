@@ -7,6 +7,7 @@ export default function AppraisalModal({
   row,
   onClose,
   onApplyAppraisal,
+  onRemoveAppraisals,
 }) {
   if (!row) return null;
 
@@ -322,7 +323,22 @@ export default function AppraisalModal({
           </div>
 
           {/* Actions */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
+            {Number(row.appraisalPercentage) > 0 && onRemoveAppraisals && (
+              <button
+                type="button"
+                data-testid="appraisal-remove"
+                disabled={isSubmitting}
+                onClick={async () => {
+                  if (!window.confirm(`Remove the +${row.appraisalPercentage}% appraisal of ${row.name}? Their salary goes back to the base before the hike. The removal is kept in the appraisal history.`)) return;
+                  setIsSubmitting(true);
+                  try { await onRemoveAppraisals([row]); onClose(); } finally { setIsSubmitting(false); }
+                }}
+                style={{ marginRight: 'auto', padding: '8px 16px', borderRadius: 6, border: '1px solid #b91c1c', background: '#FFFFFF', color: '#b91c1c', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}
+              >
+                Remove appraisal
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

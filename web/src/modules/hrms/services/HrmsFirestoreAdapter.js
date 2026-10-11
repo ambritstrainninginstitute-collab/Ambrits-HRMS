@@ -2134,16 +2134,21 @@ async function submitSalaryAppraisal({
   newBaseSalary,
   notes,
   cycle,
+  previousPercentage,
 }) {
   assertSafeWriteTarget(C.appraisals);
   const effDate = appraisalDate || new Date().toISOString().split('T')[0];
   const numBase = Number(baseSalary != null ? baseSalary : previousBaseSalary) || 0;
   const numPct = Number(appraisalPercentage) || 0;
+  // 0% is a removal: the hike goes away, the base stays, and the history keeps both the old and the new state.
+  const isRemoval = numPct <= 0;
   const numInc = numPct > 0 && numBase > 0 ? Math.round((numBase * numPct) / 100) : (Number(appraisalIncrement) || 0);
   const numNew = Number(newBaseSalary) || (numBase + numInc);
 
   const payload = {
     type: 'SALARY_APPRAISAL',
+    action: isRemoval ? 'REMOVE' : 'GRANT',
+    previousPercentage: Number(previousPercentage) || 0,
     employeeId: employeeId || '',
     empDocId: empDocId || employeeId || '',
     employeeName: employeeName || 'Employee',
@@ -2173,11 +2178,11 @@ async function submitSalaryAppraisal({
       baseSalary: numBase,
       previousBaseSalary: numBase,
       appraisalPercentage: numPct,
-      appraisalDate: effDate,
+      appraisalDate: isRemoval ? '' : effDate,
       appraisalIncrement: numInc,
       revisedBaseSalary: numNew,
-      appraisalNotes: notes || '',
-      lastAppraisalDate: effDate,
+      appraisalNotes: isRemoval ? '' : (notes || ''),
+      ...(isRemoval ? {} : { lastAppraisalDate: effDate }),
       isCustomSalary: true,
     };
     try {

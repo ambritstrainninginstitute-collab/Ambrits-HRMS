@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import AppraisalHistory from './AppraisalHistory';
 
 const fmtINR = (val) => Number(val || 0).toLocaleString('en-IN');
 
@@ -7,10 +8,13 @@ export default function SalaryAppraisalSection({
   payroll = [],
   employees = [],
   onApplyAppraisal,
+  onRemoveAppraisals,
   onBackToPayroll,
   calculateNetPay,
   grossEarningsOf,
 }) {
+  const [historyKey, setHistoryKey] = useState(0); // bumped after every grant or removal so the history list reloads
+  const [isRemoving, setIsRemoving] = useState(false);
   const [selectedEmpId, setSelectedEmpId] = useState(() => {
     return payroll.length > 0 ? (payroll[0].empDocId || payroll[0].employeeId) : '';
   });
@@ -148,8 +152,22 @@ export default function SalaryAppraisalSection({
         newBaseSalary: revisedBaseSalary,
         notes: appraisalNotes,
       });
+      setHistoryKey((k) => k + 1);
     } finally {
       setIsApplying(false);
+    }
+  };
+
+  // Undo: one employee, or every employee that has a hike. Asks first; the removal is logged in the history.
+  const removeAppraisals = async (rows, question) => {
+    if (!onRemoveAppraisals || !rows.length || isRemoving) return;
+    if (!window.confirm(question)) return;
+    setIsRemoving(true);
+    try {
+      await onRemoveAppraisals(rows);
+      setHistoryKey((k) => k + 1);
+    } finally {
+      setIsRemoving(false);
     }
   };
 
@@ -650,19 +668,35 @@ export default function SalaryAppraisalSection({
             </p>
           </div>
 
-          <input
-            type="text"
-            placeholder="Search employee or department..."
-            value={filterQuery}
-            onChange={(e) => setFilterQuery(e.target.value)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 6,
-              border: '1px solid #d1d5db',
-              fontSize: 12.5,
-              width: 240,
-            }}
-          />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            {totalAppraised > 0 && onRemoveAppraisals && (
+              <button
+                type="button"
+                data-testid="appraisal-remove-all"
+                disabled={isRemoving}
+                onClick={() => removeAppraisals(
+                  appraisedRows,
+                  `Remove the appraisal of ${appraisedRows.length} employee${appraisedRows.length === 1 ? '' : 's'}? Every salary goes back to the base before the hike. Each removal is kept in the appraisal history.`
+                )}
+                style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid #b91c1c', background: '#FFFFFF', color: '#b91c1c', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}
+              >
+                {isRemoving ? 'Removing…' : `Remove all appraisals (${appraisedRows.length})`}
+              </button>
+            )}
+            <input
+              type="text"
+              placeholder="Search employee or department..."
+              value={filterQuery}
+              onChange={(e) => setFilterQuery(e.target.value)}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 6,
+                border: '1px solid #d1d5db',
+                fontSize: 12.5,
+                width: 240,
+              }}
+            />
+          </div>
         </div>
 
         <div className="hrms-table-container">
@@ -768,6 +802,17 @@ export default function SalaryAppraisalSection({
                       >
                         {hasAppraisal ? '⚡ Adjust Hike' : '+ Grant Hike'}
                       </button>
+                      {hasAppraisal && onRemoveAppraisals && (
+                        <button
+                          type="button"
+                          data-testid="appraisal-remove-row"
+                          disabled={isRemoving}
+                          onClick={() => removeAppraisals([row], `Remove the +${row.appraisalPercentage}% appraisal of ${row.name}? Their salary goes back to the base before the hike. The removal is kept in the appraisal history.`)}
+                          style={{ marginLeft: 6, background: '#FFFFFF', border: '1px solid #FCA5A5', color: '#b91c1c', borderRadius: 6, fontSize: 11.5, fontWeight: 700, padding: '3px 8px', cursor: 'pointer' }}
+                        >
+                          ↩ Remove
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -776,6 +821,9 @@ export default function SalaryAppraisalSection({
           </table>
         </div>
       </div>
+
+      {/* ── Appraisal history: every hike given and every hike removed ── */}
+      <AppraisalHistory refreshKey={historyKey} />
     </div>
   );
 }

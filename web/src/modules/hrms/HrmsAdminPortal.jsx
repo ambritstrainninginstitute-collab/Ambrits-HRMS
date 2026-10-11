@@ -1041,12 +1041,16 @@ export default function HrmsPortal() {
     appraisalIncrement,
     newBaseSalary,
     notes,
+    previousPercentage,
+    silent = false,
   }) => {
     const numPct = Number(appraisalPercentage) || 0;
     const numBase = Number(baseSalary != null ? baseSalary : previousBaseSalary) || 0;
-    const increment = numPct > 0 && numBase > 0 ? Math.round((numBase * numPct) / 100) : (Number(appraisalIncrement) || 0);
-    const numNew = Number(newBaseSalary) || (numBase + increment);
+    const isRemoval = numPct <= 0; // 0% removes the hike; the base stays and the history logs it
+    const increment = numPct > 0 && numBase > 0 ? Math.round((numBase * numPct) / 100) : (isRemoval ? 0 : (Number(appraisalIncrement) || 0));
+    const numNew = isRemoval ? numBase : (Number(newBaseSalary) || (numBase + increment));
     const effDate = appraisalDate || new Date().toISOString().split('T')[0];
+    const shownDate = isRemoval ? '' : effDate;
     const targetEmpId = empDocId || employeeId;
 
     const prevPay = [...payroll];
@@ -1066,10 +1070,10 @@ export default function HrmsPortal() {
             baseSalary: numBase > 0 ? numBase : (row.baseSalary || numNew),
             previousBaseSalary: numBase > 0 ? numBase : (row.baseSalary || numNew),
             appraisalPercentage: numPct,
-            appraisalDate: effDate,
+            appraisalDate: shownDate,
             appraisalIncrement: increment,
             revisedBaseSalary: numNew,
-            appraisalNotes: notes || '',
+            appraisalNotes: isRemoval ? '' : (notes || ''),
             notInAims: false,
             aimsWarning: null,
             isCustomSalary: true,
@@ -1089,11 +1093,11 @@ export default function HrmsPortal() {
             baseSalary: numBase > 0 ? numBase : (emp.baseSalary || numNew),
             previousBaseSalary: numBase > 0 ? numBase : (emp.baseSalary || numNew),
             appraisalPercentage: numPct,
-            appraisalDate: effDate,
+            appraisalDate: shownDate,
             appraisalIncrement: increment,
             revisedBaseSalary: numNew,
-            appraisalNotes: notes || '',
-            lastAppraisalDate: effDate,
+            appraisalNotes: isRemoval ? '' : (notes || ''),
+            ...(isRemoval ? {} : { lastAppraisalDate: effDate }),
             notInAims: false,
             aimsWarning: null,
             isCustomSalary: true,
@@ -1124,6 +1128,7 @@ export default function HrmsPortal() {
           appraisalIncrement: increment,
           newBaseSalary: numNew,
           notes: notes || '',
+          previousPercentage,
         });
       } else {
         const updateData = {
@@ -1142,16 +1147,52 @@ export default function HrmsPortal() {
           await db.updatePayrollRecord(`pay-${targetEmpId}`, updateData);
         }
       }
-      toast.success(
-        'Appraisal Applied & Synced',
-        `+${numPct}% hike effective ${effDate} saved for ${employeeName || 'employee'}. Base: ₹${numBase.toLocaleString('en-IN')} | Hike: +₹${increment.toLocaleString('en-IN')} | Revised Total: ₹${numNew.toLocaleString('en-IN')}`
-      );
+      if (!silent) {
+        toast.success(
+          isRemoval ? 'Appraisal Removed' : 'Appraisal Applied & Synced',
+          isRemoval
+            ? `${employeeName || 'Employee'} is back to the base salary of ₹${numBase.toLocaleString('en-IN')}. The removal is in the appraisal history.`
+            : `+${numPct}% hike effective ${effDate} saved for ${employeeName || 'employee'}. Base: ₹${numBase.toLocaleString('en-IN')} | Hike: +₹${increment.toLocaleString('en-IN')} | Revised Total: ₹${numNew.toLocaleString('en-IN')}`
+        );
+      }
+      return true;
     } catch (err) {
       console.warn('[HRMS] Failed to persist appraisal:', err);
       setPayroll(prevPay);
       setEmployees(prevEmps);
       toast.error('Appraisal Failed', err?.message || 'Could not persist appraisal to database');
+      return false;
     }
+  };
+
+  // Undo appraisals: each row goes back to its base salary (0% hike) and every removal is written to the appraisal history.
+  const handleRemoveAppraisals = async (rows) => {
+    const targets = (rows || []).filter((r) => Number(r.appraisalPercentage || 0) > 0);
+    if (!targets.length) return 0;
+    let done = 0;
+    for (const row of targets) {
+      const ok = await handleApplyAppraisal({
+        employeeId: row.employeeId,
+        empDocId: row.empDocId || row.employeeId,
+        employeeName: row.name,
+        department: row.department,
+        baseSalary: Number(row.baseSalary) || 0,
+        previousBaseSalary: Number(row.baseSalary) || 0,
+        appraisalPercentage: 0,
+        appraisalIncrement: 0,
+        newBaseSalary: Number(row.baseSalary) || 0,
+        notes: 'Appraisal removed',
+        previousPercentage: Number(row.appraisalPercentage) || 0,
+        silent: true,
+      });
+      if (ok) done += 1;
+    }
+    if (done === targets.length) {
+      toast.success('Appraisal Removed', done === 1 ? `${targets[0].name} is back to the base salary.` : `${done} employees are back to their base salary. Every removal is in the appraisal history.`);
+    } else {
+      toast.error('Some removals failed', `${done} of ${targets.length} were removed. Open the history and try the rest again.`);
+    }
+    return done;
   };
 
   // Dynamic 30-day custom salary cycle anchor editor (Client-configured, 100% reactive, zero backend writes)
@@ -2463,6 +2504,7 @@ export default function HrmsPortal() {
                 payroll={payroll}
                 employees={employees}
                 onApplyAppraisal={handleApplyAppraisal}
+                onRemoveAppraisals={handleRemoveAppraisals}
                 onBackToPayroll={() => setPayrollStage('sheet')}
                 calculateNetPay={calculateNetPay}
                 grossEarningsOf={grossEarningsOf}
@@ -3494,6 +3536,7 @@ export default function HrmsPortal() {
           row={selectedAppraisalRow}
           onClose={() => setSelectedAppraisalRow(null)}
           onApplyAppraisal={handleApplyAppraisal}
+          onRemoveAppraisals={handleRemoveAppraisals}
         />
       )}
 
