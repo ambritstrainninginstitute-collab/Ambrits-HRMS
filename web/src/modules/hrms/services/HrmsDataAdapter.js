@@ -158,6 +158,14 @@ export const db = {
     return () => {};
   },
 
+  subscribeToMyLetters: (callback, opts) => {
+    if (isFirestoreMode() && typeof firestoreDb.subscribeToMyLetters === 'function') {
+      return firestoreDb.subscribeToMyLetters(callback, opts);
+    }
+    callback([]);
+    return () => {};
+  },
+
   createLetter: async (letterData) => {
     if (isFirestoreMode() && typeof firestoreDb.createLetter === 'function') {
       return firestoreDb.createLetter(letterData);

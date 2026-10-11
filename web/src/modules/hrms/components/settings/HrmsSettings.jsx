@@ -143,7 +143,8 @@ export default function HrmsSettings({ employees = [] }) {
     carryForwardRules: config?.leavePolicy?.carryForwardRules ?? 'EL only',
     encashmentPolicy: config?.leavePolicy?.encashmentPolicy ?? 'On Exit',
     lopDivisor: config?.leavePolicy?.lopDivisor ?? 26,
-    zeroLeaveBonusActive: config?.leavePolicy?.zeroLeaveBonusActive ?? true,
+    // OFF until HR turns it on: it changes what staff are paid. (The old "zeroLeaveBonusActive" switch looked the same but payroll never read it.)
+    unusedLeavePayActive: config?.leavePolicy?.unusedLeavePayActive ?? false,
     sandwichRuleActive: config?.leavePolicy?.sandwichRuleActive ?? true,
     maxConsecutiveLeaves: config?.leavePolicy?.maxConsecutiveLeaves ?? 5,
     leaveApprovalChain: config?.leavePolicy?.leaveApprovalChain ?? 'Manager -> HR',
@@ -201,7 +202,7 @@ export default function HrmsSettings({ employees = [] }) {
         carryForwardRules: config?.leavePolicy?.carryForwardRules ?? form.carryForwardRules,
         encashmentPolicy: config?.leavePolicy?.encashmentPolicy ?? form.encashmentPolicy,
         lopDivisor: config?.leavePolicy?.lopDivisor ?? form.lopDivisor,
-        zeroLeaveBonusActive: config?.leavePolicy?.zeroLeaveBonusActive ?? form.zeroLeaveBonusActive,
+        unusedLeavePayActive: config?.leavePolicy?.unusedLeavePayActive ?? form.unusedLeavePayActive,
         sandwichRuleActive: config?.leavePolicy?.sandwichRuleActive ?? form.sandwichRuleActive,
         maxConsecutiveLeaves: config?.leavePolicy?.maxConsecutiveLeaves ?? form.maxConsecutiveLeaves,
         leaveApprovalChain: config?.leavePolicy?.leaveApprovalChain ?? form.leaveApprovalChain,
@@ -268,7 +269,7 @@ export default function HrmsSettings({ employees = [] }) {
           carryForwardRules: form.carryForwardRules,
           encashmentPolicy: form.encashmentPolicy,
           lopDivisor: form.lopDivisor, 
-          zeroLeaveBonusActive: form.zeroLeaveBonusActive,
+          unusedLeavePayActive: form.unusedLeavePayActive,
           sandwichRuleActive: form.sandwichRuleActive,
           maxConsecutiveLeaves: form.maxConsecutiveLeaves,
           leaveApprovalChain: form.leaveApprovalChain
@@ -335,7 +336,7 @@ export default function HrmsSettings({ employees = [] }) {
       lateMarkThresholdMinutes: 30, autoCheckoutTime: '22:00', allowManualWebPunch: false,
       geofenceRadiusMeters: 50, clQuota: 12, slQuota: 6, elQuota: 15,
       carryForwardRules: 'EL only', encashmentPolicy: 'On Exit', lopDivisor: 26,
-      zeroLeaveBonusActive: true, sandwichRuleActive: true, maxConsecutiveLeaves: 5,
+      unusedLeavePayActive: false, sandwichRuleActive: true, maxConsecutiveLeaves: 5,
       leaveApprovalChain: 'Manager -> HR', salaryCycleDay: 1, minimumSalaryINR: 32000,
       pfContributionPercent: 12, esiThresholdINR: 21000, professionalTaxSlab: 'Standard',
       tdsRules: 'Old Regime', bonusPolicy: 'Performance Based', overtimeMultiplier: 1.5,
@@ -397,7 +398,7 @@ export default function HrmsSettings({ employees = [] }) {
         icon="calendar"
         isExpanded={expandedSection === 'leave'}
         onToggle={() => setExpandedSection(expandedSection === 'leave' ? '' : 'leave')}
-        hasChanges={hasUnsavedChanges(['clQuota', 'slQuota', 'elQuota', 'carryForwardRules', 'encashmentPolicy', 'lopDivisor', 'zeroLeaveBonusActive', 'sandwichRuleActive', 'maxConsecutiveLeaves', 'leaveApprovalChain'])}
+        hasChanges={hasUnsavedChanges(['clQuota', 'slQuota', 'elQuota', 'carryForwardRules', 'encashmentPolicy', 'lopDivisor', 'unusedLeavePayActive', 'sandwichRuleActive', 'maxConsecutiveLeaves', 'leaveApprovalChain'])}
         onSave={handleGlobalSave}
       >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
@@ -411,7 +412,7 @@ export default function HrmsSettings({ employees = [] }) {
           <Field label="LOP Divisor" hint="Monthly days for LOP calculation" value={form.lopDivisor} min={20} max={31} onChange={v => set('lopDivisor', v)} />
         </div>
         <div style={{ marginTop: '16px' }}>
-          <Toggle label="Zero-Leave Monthly Bonus" hint="Staff earn 1 extra day salary if 0 leaves taken in month" value={form.zeroLeaveBonusActive} onChange={v => set('zeroLeaveBonusActive', v)} />
+          <Toggle label="Unused Leave Pay (27th day)" hint="Staff with no leave and no absent day in their salary cycle get 1 extra day of salary (salary ÷ LOP divisor). Added to Bonus after the cycle ends; HR can still change it before approving." value={form.unusedLeavePayActive} onChange={v => set('unusedLeavePayActive', v)} />
           <Toggle label="Sandwich Rule" hint="Weekends/holidays between leaves count as leave days" value={form.sandwichRuleActive} onChange={v => set('sandwichRuleActive', v)} />
         </div>
       </SectionCard>

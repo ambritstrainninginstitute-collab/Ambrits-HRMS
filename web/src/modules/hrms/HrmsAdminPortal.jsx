@@ -35,6 +35,7 @@ import AssetManagement from './components/assets/AssetManagement';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
+import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
@@ -507,6 +508,8 @@ export default function HrmsPortal() {
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
+  const [incentiveMonth, setIncentiveMonth] = useState(''); // 'YYYY-MM' picked in Cycle History; '' = show every past cycle
+  useEffect(() => { setIncentiveMonth(''); }, [selectedIncentiveStaff?.id, selectedIncentiveStaff?.employeeId]);
   const [incentiveTab, setIncentiveTab] = useState('cycle');
 
   // Asset registration modal state
@@ -1214,6 +1217,13 @@ export default function HrmsPortal() {
   const REVIEWER_NAME = 'HR Manager';
   const APPROVER_NAME = 'Ambrits Academic Director';
 
+  // The extra day the unused-leave rule earned is saved with the row when it moves along the chain, so what was reviewed,
+  // approved and paid stays fixed even if the Settings switch is turned off or an attendance entry is corrected later.
+  // A bonus HR typed is already saved, so it adds nothing here.
+  const frozenBonus = (row) => (row?.unusedLeaveBonus > 0 && !row.customBonusSaved
+    ? { customBonus: Number(row.customBonus) || 0, unusedLeaveBonus: row.unusedLeaveBonus }
+    : {});
+
   const sendForApproval = (ids) => {
     const prevPayroll = [...payroll];
     const targets = payroll.filter(row => ids.includes(row.id) && (row.status === 'Draft' || row.status === 'Pending'));
@@ -1224,7 +1234,7 @@ export default function HrmsPortal() {
     )));
     setReviewSelection([]);
     if (typeof db.updatePayrollRecord === 'function') {
-      Promise.all(targets.map(row => db.updatePayrollRecord(row.id, { status: 'In Review', reviewedBy: REVIEWER_NAME })))
+      Promise.all(targets.map(row => db.updatePayrollRecord(row.id, { status: 'In Review', reviewedBy: REVIEWER_NAME, ...frozenBonus(row) })))
         .then(() => toast.success('Sent for Approval', `${targets.length} record(s) sent for approval`))
         .catch(err => {
           console.warn('[HRMS] Failed to send payroll for approval:', err);
@@ -1244,7 +1254,7 @@ export default function HrmsPortal() {
         : row
     )));
     if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { status: 'Approved', approvedBy: APPROVER_NAME })
+      db.updatePayrollRecord(id, { status: 'Approved', approvedBy: APPROVER_NAME, ...frozenBonus(target) })
         .then(() => toast.success('Payroll Approved', `${target.name} approved`))
         .catch(err => {
           console.warn('[HRMS] Failed to approve payroll:', err);
@@ -1262,7 +1272,7 @@ export default function HrmsPortal() {
       row.status === 'In Review' ? { ...row, status: 'Approved', approvedBy: APPROVER_NAME } : row
     )));
     if (typeof db.updatePayrollRecord === 'function') {
-      Promise.all(targets.map(row => db.updatePayrollRecord(row.id, { status: 'Approved', approvedBy: APPROVER_NAME })))
+      Promise.all(targets.map(row => db.updatePayrollRecord(row.id, { status: 'Approved', approvedBy: APPROVER_NAME, ...frozenBonus(row) })))
         .then(() => toast.success('Payroll Approved', `${targets.length} record(s) approved`))
         .catch(err => {
           console.warn('[HRMS] Failed to approve all payroll:', err);
@@ -1298,7 +1308,7 @@ export default function HrmsPortal() {
     });
 
     if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { status: 'Paid', paidDate, netSalary: net, txnId })
+      db.updatePayrollRecord(id, { status: 'Paid', paidDate, netSalary: net, txnId, ...frozenBonus(target) })
         .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
         .catch(err => {
           console.warn('[HRMS] Failed to mark payroll as paid:', err);
@@ -2829,6 +2839,8 @@ export default function HrmsPortal() {
                             className="hrms-cell-input bonus-input"
                             value={row.customBonus}
                             onChange={(e) => handlePayrollChange(row.id, 'customBonus', e.target.value)}
+                            title={row.unusedLeaveNote || 'Bonus'}
+                            data-testid="bonus-input"
                           />
                         </td>
                         {/* Read-only Incentives — AIMS-verified, HR cannot type over it */}
@@ -3122,20 +3134,28 @@ export default function HrmsPortal() {
         // since a student's enrollment date never changes once it's recorded.
         const fmtCycleDate = (d) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
         const historySalaryDay = selectedIncentiveStaff.salaryDay || 10;
+        const cycleCard = (c, isCurrent) => ({
+          key: c.startKey,
+          label: `${fmtCycleDate(c.start)} – ${fmtCycleDate(c.end)}`,
+          items: c.items,
+          total: c.total,
+          isCurrent,
+        });
         const historyCycles = Array.from({ length: 12 }, (_, i) => {
           const now = new Date();
           // day 15 of month -i: setMonth() on the 31st overflowed, skipping and repeating months
-          const refDate = new Date(now.getFullYear(), now.getMonth() - i, 15);
-          const { start, end, startKey, endKey } = cycleDateKeys(historySalaryDay, refDate);
-          const items = allList.filter((it) => it.date && it.date >= startKey && it.date <= endKey);
-          return {
-            key: startKey,
-            label: `${fmtCycleDate(start)} – ${fmtCycleDate(end)}`,
-            items,
-            total: items.reduce((sum, it) => sum + (it.amount || 0), 0),
-            isCurrent: i === 0,
-          };
+          const ref = new Date(now.getFullYear(), now.getMonth() - i, 15);
+          return cycleCard(cycleForMonth(historySalaryDay, ref.getFullYear(), ref.getMonth(), allList), i === 0);
         }).filter((c) => !c.isCurrent && c.items.length > 0); // current cycle already has its own tab
+
+        // One month picked: that calendar month, 1st to last day (how incentives are counted), even when it is empty or older than 12 months.
+        const pickedCycle = calendarMonthInput(incentiveMonth, allList);
+        const shownCycles = pickedCycle ? [cycleCard(pickedCycle, false)] : historyCycles;
+        const pickedLabel = pickedCycle
+          ? new Date(Number(incentiveMonth.slice(0, 4)), Number(incentiveMonth.slice(5)) - 1, 15).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+          : '';
+        const thisMonth = new Date();
+        const maxMonth = `${thisMonth.getFullYear()}-${String(thisMonth.getMonth() + 1).padStart(2, '0')}`;
 
         return (
           <div className="hrms-modal-overlay" onClick={() => setSelectedIncentiveStaff(null)}>
@@ -3239,19 +3259,40 @@ export default function HrmsPortal() {
 
               {incentiveTab === 'history' ? (
                 <div className="hrms-inc-body" style={{ padding: '16px 24px', overflowY: 'auto', flex: 1, background: '#FFFFFF' }}>
-                  <p style={{ fontSize: 12, color: '#6b7280', marginTop: 0, marginBottom: 14 }}>
-                    Each cycle runs from day {historySalaryDay} of a month to day {historySalaryDay - 1 || 1} of the next — {selectedIncentiveStaff.name}'s own salary day, same window payroll applies incentives against.
-                  </p>
-                  {historyCycles.length === 0 && (
+                  {!pickedCycle && (
+                    <p style={{ fontSize: 12, color: '#6b7280', marginTop: 0, marginBottom: 14 }}>
+                      Each cycle runs from day {historySalaryDay} of a month to day {historySalaryDay - 1 || 1} of the next — {selectedIncentiveStaff.name}'s own salary day, same window payroll applies incentives against.
+                    </p>
+                  )}
+                  <div className="hrms-inc-month" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 14, padding: '10px 12px', background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 700, color: '#374151' }}>
+                      Show one month
+                      <input type="month" data-testid="incentive-month" value={incentiveMonth} max={maxMonth} placeholder="YYYY-MM"
+                        onChange={(e) => setIncentiveMonth(e.target.value)}
+                        style={{ padding: '7px 10px', border: '1.5px solid #d1d5db', borderRadius: 6, fontSize: 13, minHeight: 36 }} />
+                    </label>
+                    {pickedCycle && (
+                      <button type="button" data-testid="incentive-month-clear" className="hrms-btn-sm btn-undo" onClick={() => setIncentiveMonth('')}>Show all</button>
+                    )}
+                    <span data-testid="incentive-month-note" style={{ fontSize: 11.5, color: '#6b7280', flex: '1 1 220px' }}>
+                      {pickedCycle
+                        ? `${pickedLabel}: ${fmtCycleDate(pickedCycle.start)} – ${fmtCycleDate(pickedCycle.end)}.${pickedCycle.undated > 0 ? ` ${pickedCycle.undated} enrollment${pickedCycle.undated === 1 ? ' has' : 's have'} no date and cannot be placed in a month.` : ''}`
+                        : 'Pick a month and year to see only that month, from the 1st to the last day.'}
+                    </span>
+                  </div>
+                  {!pickedCycle && historyCycles.length === 0 && (
                     <p style={{ textAlign: 'center', color: '#9ca3af', padding: '32px 0' }}>No completed cycles with enrollments yet.</p>
                   )}
-                  {historyCycles.map((cyc) => (
+                  {shownCycles.map((cyc) => (
                     <div key={cyc.key} style={{ border: '1px solid #e5e7eb', borderRadius: 8, marginBottom: 12, overflow: 'hidden' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
                         <strong style={{ fontSize: 12.5, color: '#1f2937' }}>📅 {cyc.label}</strong>
                         <span style={{ fontSize: 12.5, fontWeight: 700, color: '#059669' }}>{cyc.items.length} student{cyc.items.length === 1 ? '' : 's'} • ₹{cyc.total.toLocaleString('en-IN')}</span>
                       </div>
-                      <table className="hrms-table" style={{ width: '100%', fontSize: 11.5 }}>
+                      {cyc.items.length === 0 ? (
+                        <p data-testid="incentive-month-empty" style={{ textAlign: 'center', color: '#9ca3af', padding: '18px 0', margin: 0, fontSize: 12.5 }}>No student enrollments in this month.</p>
+                      ) : (
+                      <table className="hrms-table hrms-inc-history" style={{ width: '100%', fontSize: 11.5 }}>
                         <thead>
                           <tr style={{ background: '#FFFFFF' }}>
                             <th style={{ textAlign: 'left' }}>Student Name</th>
@@ -3271,6 +3312,7 @@ export default function HrmsPortal() {
                           ))}
                         </tbody>
                       </table>
+                      )}
                     </div>
                   ))}
                 </div>

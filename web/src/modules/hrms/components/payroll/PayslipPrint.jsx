@@ -2,6 +2,7 @@ import React from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 
 const PAYSLIP_COMPANY = 'Ambrits Training Hub';
+const PAYSLIP_ADDRESS = 'Mehdipatnam, Hyderabad, Telangana — 500028';
 
 const formatINR = (amount) =>
   `₹${(Number(amount) || 0).toLocaleString('en-IN')}`;
@@ -40,8 +41,8 @@ function convertINRToWords(amount) {
 }
 
 /**
- * File 5: PayslipPrint — Official Form XIX Government Standard Salary Slip
- * Configured specifically for Ambrits Training Hub.
+ * PayslipPrint — the employee's monthly payslip for Ambrits Training Hub, on screen and as an A4 print.
+ * Formal, black on white; the look lives in HrmsPortal.css (.payslip-*).
  *
  * Salary Structure:
  * - Gross Earnings = Base Salary + Performance Incentive (+ Attendance Bonus if any)
@@ -67,7 +68,9 @@ export default function PayslipPrint({ payslipData, onClose }) {
     { label: basicLabel, amount: num(d.baseSalary) },
     { label: 'Performance Incentive', amount: num(d.customIncentive) },
   ];
-  if (num(d.customBonus) > 0) earningsList.push({ label: 'Attendance Bonus', amount: num(d.customBonus) });
+  // The bonus is the unused-leave day when it is exactly what the rule earned; anything HR typed over it stays "Attendance Bonus".
+  const bonusIsUnusedLeave = num(d.unusedLeaveBonus) > 0 && num(d.customBonus) === num(d.unusedLeaveBonus);
+  if (num(d.customBonus) > 0) earningsList.push({ label: bonusIsUnusedLeave ? 'Unused Casual Leave Pay (1 day)' : 'Attendance Bonus', amount: num(d.customBonus) });
   const hraVal = d.customHra != null && d.customHra !== '' ? num(d.customHra) : num(d.hra);
   if (hraVal > 0) earningsList.push({ label: 'House Rent Allowance (HRA)', amount: hraVal });
   const allowVal = d.customAllowances != null && d.customAllowances !== '' ? num(d.customAllowances) : num(d.allowances);
@@ -106,6 +109,18 @@ export default function PayslipPrint({ payslipData, onClose }) {
   const payCycleLabel = d.cycleWindowLabel || d.cycle || currentMonthYear;
   const netInWords = convertINRToWords(netPay);
 
+  // Every field is always shown; a missing value reads "—" so a blank is visible, never silently dropped.
+  const details = [
+    ['Employee Name', d.name || '—'],
+    ['Employee ID', d.employeeId || '—'],
+    ['Designation', d.designation || d.role || d.department || 'Faculty / Staff'],
+    ['Department', d.department || '—'],
+    ['Working Days', d.workingDays ?? '—'],
+    ['Days Present', d.daysPresent ?? '—'],
+    ['Loss of Pay (LOP) Days', d.absentDays ?? '—'],
+    ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
+  ];
+
   return (
     <div className="hrms-modal-overlay" onClick={onClose}>
       <div
@@ -113,237 +128,84 @@ export default function PayslipPrint({ payslipData, onClose }) {
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: 820 }}
       >
-        <div className="payslip-a4-sheet" style={{ padding: '32px 36px' }}>
-          {/* Government Standard Institute Header with Logo */}
-          <div
-            className="payslip-header"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 20,
-              borderBottom: '2.5px solid #0f172a',
-              paddingBottom: 16,
-              marginBottom: 16,
-            }}
-          >
-            <div style={{ flexShrink: 0 }}>
-              <img
-                src="/ambrits_logo.png"
-                alt="Ambrits Institute"
-                style={{ height: 60, width: 'auto', objectFit: 'contain', display: 'block' }}
-                onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = '/logo.png';
-                }}
-              />
-            </div>
-            <div className="payslip-company-details" style={{ flex: 1 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div className="payslip-a4-sheet">
+          <div className="payslip-frame">
+            <div className="payslip-head">
+              <div className="payslip-brand">
+                <img
+                  src="/ambrits_mark.png"
+                  alt="Ambrits"
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = '/logo.png';
+                  }}
+                />
                 <div>
-                  <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em', textTransform: 'uppercase' }}>
-                    {PAYSLIP_COMPANY}
-                  </h2>
-                  <p style={{ margin: '3px 0 0 0', fontSize: 11.5, color: '#475569', fontWeight: 500 }}>
-                    Official Academic &amp; Test Preparation Centre • Hyderabad, Telangana — 500029
-                  </p>
-                  <p style={{ margin: '2px 0 0 0', fontSize: 10.5, color: '#64748b', fontStyle: 'italic' }}>
-                    Form XIX Register of Wages [Rule 26(2) of Minimum Wages / Payment of Wages Act]
-                  </p>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      background: '#eff6ff',
-                      color: '#1d4ed8',
-                      border: '1px solid #bfdbfe',
-                      borderRadius: 4,
-                      padding: '3px 8px',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      letterSpacing: '0.02em',
-                    }}
-                  >
-                    PAY PERIOD: {payCycleLabel}
-                  </span>
+                  <div className="payslip-company">{PAYSLIP_COMPANY}</div>
+                  <div className="payslip-address">{PAYSLIP_ADDRESS}</div>
                 </div>
               </div>
+              <div className="payslip-title">
+                <strong>Payslip</strong>
+                <span>Pay period: {payCycleLabel}</span>
+              </div>
             </div>
-          </div>
 
-          {/* Form XIX Employee Information Grid */}
-          <div
-            className="payslip-meta-grid"
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(4, 1fr)',
-              gap: '10px 14px',
-              background: '#f8fafc',
-              border: '1px solid #e2e8f0',
-              padding: '12px 16px',
-              borderRadius: 6,
-              fontSize: 12,
-              marginBottom: 16,
-            }}
-          >
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Employee Name</span>
-              <strong style={{ color: '#0f172a', fontSize: 13 }}>{d.name}</strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Employee ID</span>
-              <strong style={{ color: '#2563eb', fontSize: 13 }}>{d.employeeId}</strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Designation</span>
-              <strong style={{ color: '#0f172a' }}>{d.role || d.department || 'Faculty / Staff'}</strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Department</span>
-              <strong style={{ color: '#0f172a' }}>{d.department}</strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Total Working Days</span>
-              <strong>{d.workingDays ?? '—'} Days</strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Days Worked / Present</span>
-              <strong style={{ color: '#16a34a' }}>{d.daysPresent ?? '—'} Days</strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Loss of Pay (LOP) Days</span>
-              <strong style={{ color: num(d.lopDeduction) > 0 ? '#dc2626' : '#64748b' }}>
-                {d.absentDays ?? '—'} Day(s)
-              </strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', fontSize: 10.5, display: 'block', textTransform: 'uppercase', fontWeight: 600 }}>Bank Account / Mode</span>
-              <strong>{d.bankAccount || d.bankName || 'Not on file'}</strong>
-            </div>
-          </div>
-
-          {/* Form XIX 2-Column Earnings & Deductions Table */}
-          <table className="payslip-table" style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 16 }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'left', width: '35%', background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '8px 12px', fontSize: 12, fontWeight: 700 }}>
-                  EARNINGS &amp; ALLOWANCES
-                </th>
-                <th style={{ textAlign: 'right', width: '15%', background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '8px 12px', fontSize: 12, fontWeight: 700 }}>
-                  AMOUNT (₹)
-                </th>
-                <th style={{ textAlign: 'left', width: '35%', background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '8px 12px', fontSize: 12, fontWeight: 700 }}>
-                  DEDUCTIONS &amp; RECOVERIES
-                </th>
-                <th style={{ textAlign: 'right', width: '15%', background: '#f1f5f9', border: '1px solid #cbd5e1', padding: '8px 12px', fontSize: 12, fontWeight: 700 }}>
-                  AMOUNT (₹)
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {tableRows.map((row, idx) => (
-                <tr key={idx} style={{ background: idx % 2 === 1 ? '#fafafa' : '#ffffff' }}>
-                  <td style={{ padding: '8px 12px', border: '1px solid #e2e8f0', color: row.earning ? '#1e293b' : '#94a3b8' }}>
-                    {row.earning ? row.earning.label : '—'}
-                  </td>
-                  <td style={{ padding: '8px 12px', border: '1px solid #e2e8f0', textAlign: 'right', fontWeight: row.earning ? 600 : 400, color: row.earning ? '#0f172a' : '#94a3b8' }}>
-                    {row.earning ? formatINR(row.earning.amount) : '—'}
-                  </td>
-                  <td style={{ padding: '8px 12px', border: '1px solid #e2e8f0', color: row.deduction ? '#1e293b' : '#94a3b8' }}>
-                    {row.deduction ? row.deduction.label : '—'}
-                  </td>
-                  <td style={{ padding: '8px 12px', border: '1px solid #e2e8f0', textAlign: 'right', fontWeight: row.deduction ? 600 : 400, color: row.deduction ? (row.deduction.amount > 0 ? '#dc2626' : '#64748b') : '#94a3b8' }}>
-                    {row.deduction ? formatINR(row.deduction.amount) : '—'}
-                  </td>
-                </tr>
+            <div className="payslip-details">
+              {details.map(([label, value]) => (
+                <div key={label}>
+                  <span>{label}</span>
+                  <strong>{value}</strong>
+                </div>
               ))}
-              <tr className="payslip-total-row" style={{ background: '#f8fafc', fontWeight: 800 }}>
-                <td style={{ padding: '10px 12px', border: '1px solid #cbd5e1', textTransform: 'uppercase', fontSize: 12 }}>
-                  Gross Earnings (A)
-                </td>
-                <td style={{ padding: '10px 12px', border: '1px solid #cbd5e1', textAlign: 'right', color: '#0f172a', fontSize: 13 }}>
-                  {formatINR(grossEarnings)}
-                </td>
-                <td style={{ padding: '10px 12px', border: '1px solid #cbd5e1', textTransform: 'uppercase', fontSize: 12 }}>
-                  Total Deductions (B)
-                </td>
-                <td style={{ padding: '10px 12px', border: '1px solid #cbd5e1', textAlign: 'right', color: totalDeductions > 0 ? '#dc2626' : '#64748b', fontSize: 13 }}>
-                  {formatINR(totalDeductions)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            </div>
 
-          {/* Form XIX Official Net Payable Box */}
-          <div
-            className="payslip-net-box"
-            style={{
-              background: '#f0fdf4',
-              border: '1.5px solid #86efac',
-              borderRadius: 6,
-              padding: '14px 18px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: 20,
-            }}
-          >
+            <table className="payslip-table">
+              <thead>
+                <tr>
+                  <th style={{ width: '32%' }}>Earnings</th>
+                  <th className="amt split" style={{ width: '18%' }}>Amount (₹)</th>
+                  <th style={{ width: '32%' }}>Deductions</th>
+                  <th className="amt" style={{ width: '18%' }}>Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {tableRows.map((row, idx) => (
+                  <tr key={idx}>
+                    <td>{row.earning ? row.earning.label : ''}</td>
+                    <td className="amt split">{row.earning ? formatINR(row.earning.amount) : ''}</td>
+                    <td>{row.deduction ? row.deduction.label : ''}</td>
+                    <td className="amt">{row.deduction ? formatINR(row.deduction.amount) : ''}</td>
+                  </tr>
+                ))}
+                <tr className="payslip-total-row">
+                  <td>Gross Earnings (A)</td>
+                  <td className="amt split">{formatINR(grossEarnings)}</td>
+                  <td>Total Deductions (B)</td>
+                  <td className="amt">{formatINR(totalDeductions)}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="payslip-net">
+              <div>
+                <div className="payslip-net-label">Net Pay (A − B)</div>
+                <div className="payslip-net-words">{netInWords}</div>
+              </div>
+              <div className="payslip-net-amount">{formatINR(netPay)}</div>
+            </div>
+          </div>
+
+          <div className="payslip-sign">
             <div>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#15803d', display: 'block', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
-                Net Salary Payable (A − B)
-              </span>
-              <span style={{ fontSize: 11.5, color: '#166534', fontWeight: 600, display: 'block', marginTop: 2 }}>
-                Amount in Words: <em>{netInWords}</em>
-              </span>
+              <div className="line">Employee Signature</div>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <span className="payslip-net-amount" style={{ fontSize: 24, fontWeight: 900, color: '#15803d' }}>
-                {formatINR(netPay)}
-              </span>
+            <div>
+              <div className="for">For {PAYSLIP_COMPANY}</div>
+              <div className="line">Authorised Signatory</div>
             </div>
           </div>
-
-          {/* Form XIX Legal Disclaimer & Signature Blocks with Seal */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 28, paddingTop: 12 }}>
-            <div style={{ textAlign: 'center', width: 200 }}>
-              <div style={{ borderTop: '1px dashed #64748b', paddingTop: 6, fontSize: 11, color: '#475569', fontWeight: 600 }}>
-                Employee Signature
-              </div>
-              <div style={{ fontSize: 9.5, color: '#94a3b8', marginTop: 2 }}>Acknowledged &amp; Verified</div>
-            </div>
-
-            {/* Official Ambrits Institute Seal Stamp */}
-            <div
-              style={{
-                border: '2px dashed #3b82f6',
-                borderRadius: 8,
-                padding: '8px 16px',
-                textAlign: 'center',
-                color: '#1d4ed8',
-                background: '#eff6ff',
-                transform: 'rotate(-2deg)',
-              }}
-            >
-              <div style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                {PAYSLIP_COMPANY.toUpperCase()}
-              </div>
-              <div style={{ fontSize: 11, fontWeight: 900, color: '#2563eb', margin: '2px 0' }}>
-                ★ VERIFIED PAYSLIP ★
-              </div>
-              <div style={{ fontSize: 8.5, color: '#64748b' }}>OFFICIAL PAYROLL DISBURSEMENT</div>
-            </div>
-
-            <div style={{ textAlign: 'center', width: 220 }}>
-              <div style={{ borderTop: '1px dashed #64748b', paddingTop: 6, fontSize: 11, color: '#475569', fontWeight: 600 }}>
-                Authorized HR / Director Signatory
-              </div>
-              <div style={{ fontSize: 9.5, color: '#94a3b8', marginTop: 2 }}>Ambrits Educational Management</div>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 20, paddingTop: 10, borderTop: '1px solid #f1f5f9', fontSize: 10, color: '#94a3b8', textAlign: 'center' }}>
-            This is a computer-generated salary slip issued by {PAYSLIP_COMPANY} pursuant to Form XIX requirements. No alteration permitted.
-          </div>
+          <p className="payslip-note">This is a computer-generated payslip.</p>
 
           {/* Action Buttons (Hidden during print) */}
           <div className="payslip-actions no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20, borderTop: '1px solid #e2e8f0', paddingTop: 14 }}>

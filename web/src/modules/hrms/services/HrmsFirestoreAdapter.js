@@ -14,6 +14,7 @@ import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
 import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
+import { unusedLeaveDecision } from './unusedLeavePay';
 
 export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
 
@@ -924,6 +925,10 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       }),
     ]);
 
+    // The "27th day" (unused paid casual leave). Off unless Settings turns it on, so nothing changes until the client says so.
+    const leavePolicy = (await getSettings())?.leavePolicy || {};
+    const todayKey = localDateKey(new Date());
+
     const synthesizedRecords = employees.map((emp) => {
       // Check if this employee already has a saved record in savedRecords
       const existingSaved = savedRecords.find(s =>
@@ -949,6 +954,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       let empAbsent = 0;
       let empLeaves = 0;
       let matchCount = 0;
+      const statusByDate = {}; // this employee's attendance status per day of their cycle, for the unused-leave rule
 
       Object.entries(attendanceMap || {}).forEach(([dk, dayRecords]) => {
         if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
@@ -956,6 +962,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           if (rec) {
             matchCount++;
             const st = (rec.status || '').toLowerCase();
+            statusByDate[dk] = st;
             if (st === 'present') empPresent++;
             else if (st === 'late') { empPresent++; empLate++; }
             else if (st === 'absent') empAbsent++;
@@ -1001,7 +1008,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       // fields are the only durable copy of an admin edit and must win over
       // both `emp` (never has them) and any synthesized default below.
       const saved = savedById.get(String(canonicalId).toUpperCase());
-      return overlaySaved({
+      const row = overlaySaved({
         id: `pay-${canonicalId}`,
         // Never invent 'AMB-00n' from list position — it can be a REAL colleague's
         // id, merging two people's payroll. Use the same canonical id as the doc key.
@@ -1012,6 +1019,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         email: emp.email || '',
         name: emp.name,
         role: emp.role,
+        designation: emp.designation || '', // the job title; `role` is the login role ("employee", "manager") and is not one
         department: emp.department,
         cycle: cycle || 'Current Cycle',
         salaryDay: empSalaryDay,
@@ -1068,6 +1076,32 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
       }, existingSaved || saved);
+
+      // The salary the sheet pays, appraisal included: the same sum the payroll screens use.
+      const rowBase = Number(row.baseSalary) || 0;
+      const rowAppraisal = Number(row.appraisalPercentage) > 0 && rowBase > 0
+        ? Math.round((rowBase * Number(row.appraisalPercentage)) / 100)
+        : (Number(row.appraisalIncrement) || 0);
+      const unusedLeave = unusedLeaveDecision({
+        enabled: leavePolicy.unusedLeavePayActive === true,
+        baseSalary: rowBase + rowAppraisal,
+        divisor: leavePolicy.lopDivisor,
+        startKey: empCycleStart,
+        endKey: empCycleEnd,
+        todayKey,
+        isWorkingDay: (dk) => SettingsService.isEmployeeWorkingOnDate(emp, new Date(`${dk}T00:00:00`)),
+        statusOn: (dk) => statusByDate[dk] || '',
+      });
+      const bonusSaved = (savedKeysById.get((existingSaved || saved)?.id) || []).includes('customBonus');
+      return {
+        ...row,
+        // what the rule earned, for the payslip line and the sheet's hint; once saved with the row it no longer follows the switch
+        unusedLeaveBonus: bonusSaved && row.unusedLeaveBonus != null ? row.unusedLeaveBonus : unusedLeave.amount,
+        unusedLeaveNote: unusedLeave.note,
+        customBonusSaved: bonusSaved,
+        // HR's saved bonus always wins, and a row that is already Paid keeps what it was paid. Otherwise the extra day shows in Bonus.
+        customBonus: bonusSaved || row.status === 'Paid' ? row.customBonus : unusedLeave.amount,
+      };
     });
 
     const unmatchedSaved = savedRecords.filter(s =>
@@ -1515,6 +1549,19 @@ function subscribeToLetters(callback) {
     console.warn('[HrmsFirestoreAdapter] subscribeToLetters error:', err);
     return () => {};
   }
+}
+
+// An employee's own letters (the rules let staff read only their own). Read-only: only HR writes letters.
+function subscribeToMyLetters(callback, { employeeIds } = {}) {
+  if (!employeeIds || !employeeIds.length) { callback([]); return () => {}; }
+  return onSnapshot(ownedBy('hrms_letters', employeeIds), (snap) => {
+    const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    docs.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+    callback(docs);
+  }, (err) => {
+    console.warn('[HrmsFirestoreAdapter] subscribeToMyLetters error:', err);
+    callback([]);
+  });
 }
 
 async function createLetter(letterData) {
@@ -2259,6 +2306,7 @@ export const db = {
   getLiveLeaves,
   subscribeToLiveLeaves,
   subscribeToLetters,
+  subscribeToMyLetters,
   createLetter,
   addLeaveRequest,
   updateLeaveRequestStatus,
