@@ -573,6 +573,8 @@ export const LETTER_TEMPLATES = [
   { id: 'LT-SAL', name: 'Salary Certificate', icon: 'wallet', fields: ['employeeId', 'position', 'salary', 'panNumber', 'purpose'] },
   { id: 'LT-COC', name: 'Code of Conduct', icon: 'shield', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
   { id: 'LT-RNR', name: 'Roles & Responsibilities', icon: 'clipboardList', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
+  // Empty letterhead with the signature and stamp: HR types or pastes the whole letter. No employee needed.
+  { id: 'LT-BLANK', name: 'Blank Letter', icon: 'fileText', description: 'Letterhead with signature and stamp, empty. Type or paste any letter.', fields: [] },
 ];
 
 // ═══════════════════════════════════════════════════════════

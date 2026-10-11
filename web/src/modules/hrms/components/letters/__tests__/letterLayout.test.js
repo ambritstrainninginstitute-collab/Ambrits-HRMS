@@ -45,6 +45,65 @@ describe('letter layout (PDF and preview share it)', () => {
     expectClean(pages);
   });
 
+  describe('bold and italic', () => {
+    const body = (pages) => pages.flatMap((pg) => pg.runs).filter((r) => r.body);
+
+    it('draws a styled word as its own run, in order along the line, in the right style', () => {
+      const r = body(lay('Dear **Sana**, this is *urgent*.'));
+      expect(r.map((x) => x.text)).toEqual(['Dear ', 'Sana', ', this is ', 'urgent', '.']);
+      expect(r.map((x) => [x.bold, !!x.italic])).toEqual([[false, false], [true, false], [false, false], [false, true], [false, false]]);
+      for (let i = 1; i < r.length; i++) expect(r[i].x).toBeGreaterThan(r[i - 1].x);
+      expect(new Set(r.map((x) => x.y)).size).toBe(1);   // all on one line
+      expect(r[0].x).toBe(PAGE.left);
+    });
+
+    it('a styled paragraph wraps inside the text width, in every style', () => {
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+      const pages = layoutLetter(pdf, { headerLines: HEADER, body: `**${para}** ${para} *${para}*`, company: 'Ambrits' });
+      const runs = body(pages);
+      expect(new Set(runs.map((x) => `${x.y}`)).size).toBeGreaterThan(3);   // several lines
+      for (const x of runs) {
+        pdf.setFont('times', x.bold && x.italic ? 'bolditalic' : x.bold ? 'bold' : x.italic ? 'italic' : 'normal');
+        pdf.setFontSize(11.5);
+        expect(x.x + pdf.getTextWidth(x.text)).toBeLessThanOrEqual(PAGE.left + PAGE.textW + 0.5);
+      }
+      // a space between two styles is right; a space left hanging at the END of a line is not
+      for (const pg of pages) {
+        const ys = [...new Set(pg.runs.filter((r) => r.body).map((r) => r.y))];
+        for (const y of ys) {
+          const lineRuns = pg.runs.filter((r) => r.body && r.y === y);
+          const last = lineRuns[lineRuns.length - 1];
+          expect(last.text).toBe(last.text.trimEnd());
+        }
+      }
+    });
+
+    it('bold over two lines stays bold on both', () => {
+      const r = body(lay('**first line\nsecond line**'));
+      expect(r.map((x) => x.text)).toEqual(['first line', 'second line']);
+      expect(r.every((x) => x.bold)).toBe(true);
+      expect(r[1].y).toBeGreaterThan(r[0].y);
+    });
+
+    it('a web address longer than the line is broken instead of running off the page', () => {
+      const url = `https://example.com/${'a'.repeat(200)}`;
+      const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+      const runs = body(layoutLetter(pdf, { headerLines: HEADER, body: `see **${url}** now`, company: 'Ambrits' }));
+      pdf.setFont('times', 'bold'); pdf.setFontSize(11.5);
+      for (const x of runs) expect(x.x + pdf.getTextWidth(x.text)).toBeLessThanOrEqual(PAGE.left + PAGE.textW + 0.5);
+      expect(runs.map((x) => x.text).join('').replace(/\s/g, '')).toContain(url);   // nothing lost
+    });
+
+    it('letters full of styled text still paginate with the signature and stamp clear of the footer', () => {
+      for (const n of [1, 5, 12, 25, 40]) expectClean(lay(Array.from({ length: n }, (_, i) => `**${i + 1}.** ${para} *${para}*`).join('\n\n')));
+    });
+
+    it('text with no styling lays out exactly as it did before: one run per line', () => {
+      const r = body(lay(paras(3)));
+      expect(r.every((x) => x.x === PAGE.left && !x.italic && !x.bold)).toBe(true);
+    });
+  });
+
   it('Windows line ends, tabs and blank lines that hold spaces still split paragraphs', () => {
     const pages = lay(`First paragraph.\r\n  \r\nSecond\tparagraph.`);
     const lines = pages[0].runs.map((r) => r.text);

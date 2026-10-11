@@ -115,6 +115,87 @@ describe('HRLetters', () => {
     });
   });
 
+  describe('Blank Letter (letterhead with signature and stamp, HR types the content)', () => {
+    const openBlank = async () => {
+      render(<HRLetters employees={mockEmployees} />);
+      const cards = screen.getAllByText('Generate');
+      fireEvent.click(cards[cards.length - 1]); // the Blank Letter card is the last template
+      await waitFor(() => expect(screen.getByText('Generate Blank Letter')).toBeInTheDocument());
+      return screen.getByTestId('letter-body');
+    };
+    const select = (box, word) => { box.focus(); const s = box.value.indexOf(word); box.setSelectionRange(s, s + word.length); };
+
+    it('needs no employee: the empty letterhead preview with the formatting toolbar is there at once', async () => {
+      await openBlank();
+      expect(screen.getAllByTestId('letter-page').length).toBeGreaterThan(0);
+      expect(screen.getByTestId('letter-fmt-bold')).toBeInTheDocument();
+      expect(screen.getByTestId('letter-fmt-italic')).toBeInTheDocument();
+      expect(screen.getByTestId('letter-fmt-bullet')).toBeInTheDocument();
+    });
+
+    it('B and I wrap the selected words, Ctrl+B does the same, and pressing again takes it off', async () => {
+      const box = await openBlank();
+      fireEvent.change(box, { target: { value: 'Please note the deadline today' } });
+      select(box, 'deadline');
+      fireEvent.click(screen.getByTestId('letter-fmt-bold'));
+      expect(box.value).toBe('Please note the **deadline** today');
+      select(box, 'today');
+      fireEvent.click(screen.getByTestId('letter-fmt-italic'));
+      expect(box.value).toBe('Please note the **deadline** *today*');
+      select(box, 'deadline');
+      fireEvent.keyDown(box, { key: 'b', ctrlKey: true });
+      expect(box.value).toBe('Please note the deadline *today*');
+    });
+
+    it('the bullet button puts a bullet on the selected lines', async () => {
+      const box = await openBlank();
+      fireEvent.change(box, { target: { value: 'one\ntwo' } });
+      box.setSelectionRange(0, 7);
+      fireEvent.click(screen.getByTestId('letter-fmt-bullet'));
+      expect(box.value).toBe('• one\n• two');
+    });
+
+    it('will not save an empty letter', async () => {
+      const { addDoc } = await import('firebase/firestore');
+      await openBlank();
+      fireEvent.click(screen.getByText('Save & Generate'));
+      await waitFor(() => expect(screen.getByText('Save & Generate')).toBeInTheDocument());
+      expect(addDoc).not.toHaveBeenCalled();
+    });
+
+    it('saves a draft with the typed text, not linked to any employee', async () => {
+      const { addDoc } = await import('firebase/firestore');
+      const box = await openBlank();
+      fireEvent.change(box, { target: { value: 'To whom it may concern, this is **final**.' } });
+      fireEvent.click(screen.getByText('Save & Generate'));
+      await waitFor(() => expect(addDoc).toHaveBeenCalled());
+      const saved = addDoc.mock.calls[0][1];
+      expect(saved.templateId).toBe('LT-BLANK');
+      expect(saved.employeeId).toBe('');
+      expect(saved.employeeName).toBe('General');
+      expect(saved.status).toBe('Draft');
+      expect(saved.contentData.letterBody).toBe('To whom it may concern, this is **final**.');
+    });
+
+    it('a typed To becomes the letter\'s name in the history', async () => {
+      const { addDoc } = await import('firebase/firestore');
+      const box = await openBlank();
+      fireEvent.change(box, { target: { value: 'Hello' } });
+      fireEvent.change(screen.getByText('To (name or company, optional)').closest('label').querySelector('input'), { target: { value: 'Acme Books' } });
+      fireEvent.click(screen.getByText('Save & Generate'));
+      await waitFor(() => expect(addDoc).toHaveBeenCalled());
+      expect(addDoc.mock.calls[0][1].employeeName).toBe('Acme Books');
+    });
+
+    it('picking an employee later keeps what was typed and fills in To', async () => {
+      const box = await openBlank();
+      fireEvent.change(box, { target: { value: 'Typed first' } });
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'emp-2' } });
+      await waitFor(() => expect(screen.getByText('To (name or company, optional)').closest('label').querySelector('input').value).toBe('Jane Smith'));
+      expect(screen.getByTestId('letter-body').value).toBe('Typed first');
+    });
+  });
+
   it('generates a letter properly with default values', async () => {
     const { addDoc } = await import('firebase/firestore');
     render(<HRLetters employees={mockEmployees} />);

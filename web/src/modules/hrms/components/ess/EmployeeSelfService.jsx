@@ -4,6 +4,7 @@ import PayslipPrint from '../payroll/PayslipPrint';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds } from '../../services/hrmsAccountUtils';
+import { sentLetters } from '../letters/letterStatus';
 import { checkInDate, isLateBeyondGrace } from '../../services/attendanceRules';
 import { buildLeaveBalanceRows } from '../../services/leaveLedger';
 import { toast } from '../../../../components/Toast';
@@ -137,6 +138,13 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       setDocRows([]);
       db.getDocuments?.(emp.employeeId).then(rows => setDocRows(rows || [])).catch(() => {});
     }
+  }, [emp]);
+
+  // Letters HR has sent to this employee, with how they were sent. Read-only: only HR changes the status.
+  const [myLetters, setMyLetters] = useState([]);
+  useEffect(() => {
+    if (!emp) return undefined;
+    return db.subscribeToMyLetters((rows) => setMyLetters(sentLetters(rows)), { employeeIds: ownIds(emp) });
   }, [emp]);
 
   useEffect(() => {
@@ -652,6 +660,22 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
             </div>
           ))}
           {myLeave.length === 0 && <div className="hrms-kanban-empty">No leave applications yet</div>}
+        </div>
+      </div>
+
+      {/* ── My letters: what HR has issued, and how it reached the employee (set by HR, shown read-only) ── */}
+      <div className="hrms-card" data-testid="my-letters">
+        <h3 className="hrms-card-title"><HrmsIcon name="mail" size={16} /> My Letters</h3>
+        <div className="hrms-holiday-list">
+          {myLetters.map((l) => (
+            <div key={l.id} className="hrms-holiday-row">
+              <HrmsIcon name="fileText" size={14} />
+              <span className="hrms-doc-name">{l.templateName}</span>
+              <span className="hrms-badge badge-paid" data-testid="my-letter-status">{l.status}</span>
+              <span className="hrms-cell-muted">{fmtDate(l.sentAt?.toDate?.() || l.createdAt?.toDate?.())}</span>
+            </div>
+          ))}
+          {myLetters.length === 0 && <div className="hrms-kanban-empty">No letters sent to you yet</div>}
         </div>
       </div>
 

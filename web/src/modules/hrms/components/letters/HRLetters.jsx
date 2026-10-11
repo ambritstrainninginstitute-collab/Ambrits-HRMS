@@ -6,16 +6,18 @@ import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import { LETTER_TEMPLATES } from '../../mockData';
-import { PAGE, layoutLetter } from './letterLayout';
+import { PAGE, layoutLetter, fontOf } from './letterLayout';
+import { statusChoices, statusPatch } from './letterStatus';
+import { toggleWrap, toggleBullet } from './letterFormat';
 
 const COMPANY = 'Ambrits IELTS & PTE Training Institute';
 
 // LETTER_TEMPLATES ids ('LT-SAL') never matched the renderer's keys ('salary'),
 // so every letter rendered "No template selected". Map once, here.
-const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary', 'LT-COC': 'coc', 'LT-RNR': 'rnr' };
+const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary', 'LT-COC': 'coc', 'LT-RNR': 'rnr', 'LT-BLANK': 'blank' };
 const kindOf = (id) => KIND[id] || id;
 // Human-readable letter type for downloaded filenames — "Ambrits_<Employee>_<Type>.pdf"
-const KIND_FILE_LABEL = { offer: 'Offer_Letter', appointment: 'Appointment_Letter', increment: 'Increment_Letter', experience: 'Experience_Certificate', relieving: 'Relieving_Letter', salary: 'Salary_Certificate', coc: 'Code_of_Conduct', rnr: 'Roles_and_Responsibilities' };
+const KIND_FILE_LABEL = { offer: 'Offer_Letter', appointment: 'Appointment_Letter', increment: 'Increment_Letter', experience: 'Experience_Certificate', relieving: 'Relieving_Letter', salary: 'Salary_Certificate', coc: 'Code_of_Conduct', rnr: 'Roles_and_Responsibilities', blank: 'Letter' };
 const letterHeaderLines = (kind, data, today) => {
   switch (kind) {
     case 'offer': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Offer of Employment']];
@@ -25,6 +27,8 @@ const letterHeaderLines = (kind, data, today) => {
     case 'experience': case 'salary': return [['Date:', today], [null, 'TO WHOMSOEVER IT MAY CONCERN']];
     case 'coc': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Code of Conduct']];
     case 'rnr': return [['Date:', today], ['To:', data.employeeName], ['Subject:', 'Roles & Responsibilities']];
+    // Blank letter: the date, plus To and Subject only when HR typed them.
+    case 'blank': return [['Date:', today], ...(data.recipient ? [['To:', data.recipient]] : []), ...(data.subject ? [['Subject:', data.subject]] : [])];
     default: return [['Date:', today]];
   }
 };
@@ -126,7 +130,7 @@ function LetterPreview({ templateId, data }) {
             style={{ display: 'block', width: '100%', maxWidth: 794, margin: '0 auto', background: '#fff', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
             <image href="/ambrits_letterhead.png" x="0" y="0" width={PAGE.w} height={PAGE.h} preserveAspectRatio="none" />
             {pg.runs.map((r, j) => (
-              <text key={j} x={r.x} y={r.y} fontSize={mm(r.size)} fontWeight={r.bold ? 700 : 400} fill={`rgb(${r.color.join(',')})`}
+              <text key={j} x={r.x} y={r.y} fontSize={mm(r.size)} fontWeight={r.bold ? 700 : 400} fontStyle={r.italic ? 'italic' : 'normal'} fill={`rgb(${r.color.join(',')})`}
                 fontFamily="'Times New Roman', Times, serif" xmlSpace="preserve">{r.text}</text>
             ))}
             {pg.signature && <image href="/ambrits_signature.png" x={pg.signature.x} y={pg.signature.y} width={pg.signature.w} height={pg.signature.h} />}
@@ -155,6 +159,7 @@ export default function HRLetters({ employees = [] }) {
   
   // View State for history
   const [viewLetter, setViewLetter] = useState(null);
+  const bodyRef = useRef(null); // the letter text box, so the B / I / bullet buttons know what is selected
 
   // Subscribe to letters history
   useEffect(() => {
@@ -197,7 +202,8 @@ export default function HRLetters({ employees = [] }) {
   const handleOpenGenerator = (template) => {
     setSelectedTemplate(template);
     setSelectedEmployeeId('');
-    setFormData({});
+    // A blank letter needs no employee, so it starts with today's date and an empty page.
+    setFormData(kindOf(template.id) === 'blank' ? { date: new Date().toISOString().split('T')[0] } : {});
     setPreviewMode(false);
     setShowGenerator(true);
   };
@@ -205,6 +211,13 @@ export default function HRLetters({ employees = [] }) {
   const handleEmployeeSelect = (e) => {
     const empId = e.target.value;
     setSelectedEmployeeId(empId);
+
+    // A blank letter keeps whatever HR already typed; choosing an employee only fills in "To".
+    if (kindOf(selectedTemplate?.id) === 'blank') {
+      const picked = employees.find((x) => x.id === empId);
+      setFormData((f) => ({ ...f, employeeName: picked?.name || '', recipient: f.recipient || picked?.name || '' }));
+      return;
+    }
     
     if (empId) {
       const emp = employees.find(e => e.id === empId);
@@ -244,8 +257,13 @@ export default function HRLetters({ employees = [] }) {
   // addDoc resolved. A ref (not state) so the guard holds within the same tick.
   const generatingLetter = useRef(false);
   const handleGenerateLetter = async () => {
-    if (!selectedEmployeeId || !selectedTemplate) {
+    const blank = kindOf(selectedTemplate?.id) === 'blank';
+    if (!selectedTemplate || (!blank && !selectedEmployeeId)) {
       toast.error('Please select an employee');
+      return;
+    }
+    if (blank && !String(formData.letterBody || '').trim()) {
+      toast.error('Write the letter first', 'Type or paste the letter on the left.');
       return;
     }
     if (generatingLetter.current) return;
@@ -258,7 +276,7 @@ export default function HRLetters({ employees = [] }) {
         templateId: selectedTemplate.id,
         templateName: selectedTemplate.name,
         employeeId: selectedEmployeeId,
-        employeeName: emp?.name || formData.employeeName,
+        employeeName: emp?.name || formData.recipient || formData.employeeName || (blank ? 'General' : ''),
         contentData: formData,
         status: 'Draft',
         generatedBy: fbAuth.currentUser?.email || 'unknown',
@@ -289,7 +307,7 @@ export default function HRLetters({ employees = [] }) {
 
   const handleUpdateStatus = async (id, status) => {
     try {
-      await updateDoc(doc(firestore, 'hrms_letters', id), { status });
+      await updateDoc(doc(firestore, 'hrms_letters', id), statusPatch(status, fbAuth.currentUser?.email, serverTimestamp()));
       toast.success(`Letter marked as ${status}`);
     } catch (error) {
       console.warn("Error updating letter status:", error);
@@ -311,7 +329,7 @@ export default function HRLetters({ employees = [] }) {
       if (i) pdf.addPage();
       pdf.addImage(img, 'PNG', 0, 0, PAGE.w, PAGE.h);
       pg.runs.forEach((r) => {
-        pdf.setFont('times', r.bold ? 'bold' : 'normal');
+        pdf.setFont('times', fontOf(r));
         pdf.setFontSize(r.size);
         pdf.setTextColor(...r.color);
         pdf.text(r.text, r.x, r.y);
@@ -378,6 +396,10 @@ export default function HRLetters({ employees = [] }) {
   // time; HR drags the just-downloaded file into the email before sending.
   const handleSendEmail = async (letter) => {
     const emp = employees.find((e) => e.id === letter.employeeId || e.employeeId === letter.employeeId);
+    if (!emp) {
+      toast.error('No Employee Linked', 'This letter is not linked to an employee. Download the PDF and send it yourself.');
+      return;
+    }
     const recipientEmail = (emp?.personalEmail || emp?.email || '').trim();
     if (!recipientEmail) {
       toast.error('No Email On File', `Add a Personal Email or Email on ${letter.employeeName}'s profile first.`);
@@ -409,6 +431,26 @@ export default function HRLetters({ employees = [] }) {
     </label>
   );
   const is = (...kinds) => kinds.includes(kindOf(selectedTemplate?.id));
+  const isBlank = is('blank');
+
+  // Toolbar: only adds or removes the **bold** / *italic* / "• " markers in the text; the selection is put back on the same words.
+  const format = (fn, ...args) => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const r = fn(formData.letterBody ?? '', el.selectionStart, el.selectionEnd, ...args);
+    setFormData((f) => ({ ...f, letterBody: r.text }));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.start, r.end); });
+  };
+  const onBodyKey = (e) => { // Ctrl+B and Ctrl+I, as in Word
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const k = e.key.toLowerCase();
+    if (k === 'b' || k === 'i') { e.preventDefault(); format(toggleWrap, k === 'b' ? 2 : 1); }
+  };
+  const FORMAT_BUTTONS = [
+    ['bold', 'B', 'Bold (Ctrl+B)', () => format(toggleWrap, 2), { fontWeight: 800 }],
+    ['italic', 'I', 'Italic (Ctrl+I)', () => format(toggleWrap, 1), { fontStyle: 'italic', fontFamily: 'Georgia, serif' }],
+    ['bullet', '•', 'Bullet list', () => format(toggleBullet), { fontSize: 20, lineHeight: 1 }],
+  ];
 
   // Styled with the shared design system — this screen was written against
   // Tailwind, which this project does not ship, so it rendered as raw HTML.
@@ -458,15 +500,20 @@ export default function HRLetters({ employees = [] }) {
                   <td><strong>{letter.templateName}</strong></td>
                   <td>{letter.employeeName}</td>
                   <td>{new Date(letter.createdAt).toLocaleDateString('en-IN')}</td>
-                  <td><span className={`hrms-badge ${letter.status === 'Draft' ? 'badge-draft' : 'badge-paid'}`}>{letter.status}</span></td>
+                  <td>
+                    {/* HR picks how the letter reached the employee; the employee sees the same value, read-only, under My Letters. */}
+                    <select className="hrms-stage-select" data-testid="letter-status" value={letter.status || 'Draft'}
+                      aria-label={`Status of ${letter.templateName} for ${letter.employeeName}`}
+                      onChange={(e) => handleUpdateStatus(letter.id, e.target.value)}>
+                      {statusChoices(letter.status).map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                    {letter.sentAt && <div className="hrms-cell-muted">{fmtDate(letter.sentAt.toDate?.() || letter.sentAt)}</div>}
+                  </td>
                   <td>
                     <div className="hrms-btn-group">
                       <button type="button" className="hrms-letter-action-btn view" title="View letter" onClick={() => setViewLetter(letter)}><HrmsIcon name="search" size={16} /> View</button>
                       <button type="button" className="hrms-letter-action-btn download" title="Download PDF" onClick={async () => { const { pdf, fileName } = await generateLetterPDF(letter); pdf.save(fileName); }}><HrmsIcon name="download" size={16} /> PDF</button>
                       <button type="button" className="hrms-letter-action-btn email" title="Send to Email" onClick={() => handleSendEmail(letter)}><HrmsIcon name="mail" size={16} /> Email</button>
-                      {letter.status === 'Draft' && (
-                        <button type="button" className="hrms-letter-action-btn sent icon-only" title="Mark as Sent manually" onClick={() => handleUpdateStatus(letter.id, 'Sent')}><HrmsIcon name="check" size={17} /></button>
-                      )}
                       <button type="button" className="hrms-letter-action-btn delete icon-only" title="Delete letter" onClick={() => handleDeleteLetter(letter.id)}><HrmsIcon name="trash" size={17} /></button>
                     </div>
                   </td>
@@ -493,19 +540,21 @@ export default function HRLetters({ employees = [] }) {
             </div>
             <div className="hrms-letter-gen-grid" style={{ display: 'grid', gridTemplateColumns: 'minmax(min(260px, 100%), 1fr) 2fr', gap: 20, padding: '20px 24px', overflow: 'auto', flex: 1 }}>
               <div className="hrms-mod-stack hrms-theme-editor">
-                <label className="hrms-theme-field-label" style={STACK}>Select Employee / Candidate
+                <label className="hrms-theme-field-label" style={STACK}>Select Employee / Candidate{isBlank ? ' (optional)' : ''}
                   <select className="hrms-cell-input" value={selectedEmployeeId} onChange={handleEmployeeSelect}>
-                    <option value="">-- Search & Select --</option>
+                    <option value="">{isBlank ? '-- None: a letter to anyone --' : '-- Search & Select --'}</option>
                     {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>{emp.name} ({emp.employeeId || emp.department})</option>
                     ))}
                   </select>
                 </label>
-                {selectedEmployeeId && (
+                {(selectedEmployeeId || isBlank) && (
                   <>
                     {field('Letter Date', 'date', 'date')}
-                    {field('Employee Name', 'employeeName')}
-                    {field('Designation', 'designation')}
+                    {isBlank && field('To (name or company, optional)', 'recipient')}
+                    {isBlank && field('Subject (optional)', 'subject')}
+                    {!isBlank && field('Employee Name', 'employeeName')}
+                    {!isBlank && field('Designation', 'designation')}
                     {is('offer', 'appointment', 'salary') && field('Annual CTC (₹)', 'salary', 'number', Number)}
                     {is('offer', 'appointment', 'salary', 'experience') && field('Joining Date', 'joiningDate', 'date')}
                     {is('appointment') && field('Probation Period (Months)', 'probationPeriod', 'number')}
@@ -521,12 +570,22 @@ export default function HRLetters({ employees = [] }) {
                     {is('increment') && field('Effective Date', 'effectiveDate', 'date')}
                     <div className="hrms-job-actions" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
                       <label className="hrms-theme-field-label" style={{ margin: 0 }}>Letter content — edit freely, blank line between paragraphs</label>
-                      <button type="button" className="hrms-btn-sm btn-undo" title="Rebuild the wording from the fields above"
+                      <button type="button" className="hrms-btn-sm btn-undo" title={isBlank ? 'Empty the letter' : 'Rebuild the wording from the fields above'}
                         onClick={() => setFormData((f) => ({ ...f, letterBody: defaultLetterBody(kindOf(selectedTemplate?.id), f) }))}>
-                        <HrmsIcon name="lifecycle" size={12} /> Reset wording
+                        <HrmsIcon name="lifecycle" size={12} /> {isBlank ? 'Clear' : 'Reset wording'}
                       </button>
                     </div>
-                    <textarea className="hrms-cell-input" rows={11} style={{ minHeight: 200, lineHeight: 1.5 }}
+                    <div role="toolbar" aria-label="Text formatting" data-testid="letter-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+                      {FORMAT_BUTTONS.map(([id, label, title, onClick, extra]) => (
+                        <button key={id} type="button" data-testid={`letter-fmt-${id}`} title={title} aria-label={title}
+                          onMouseDown={(e) => e.preventDefault()} onClick={onClick}
+                          style={{ width: 40, height: 40, border: '1.5px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#0f172a', cursor: 'pointer', fontSize: 16, ...extra }}>{label}</button>
+                      ))}
+                      <span className="hrms-cell-muted" style={{ fontSize: 11.5, flex: '1 1 160px' }}>Select text, then B or I. Enter starts a new line; a blank line starts a new paragraph.</span>
+                    </div>
+                    <textarea ref={bodyRef} data-testid="letter-body" className="hrms-cell-input" rows={11} style={{ minHeight: 200, lineHeight: 1.5 }}
+                      placeholder={isBlank ? 'Type or paste your letter here. It prints on the letterhead with the signature and stamp.' : undefined}
+                      onKeyDown={onBodyKey}
                       value={formData.letterBody ?? ''} onChange={(e) => setFormData({ ...formData, letterBody: e.target.value })} />
                   </>
                 )}
@@ -534,7 +593,7 @@ export default function HRLetters({ employees = [] }) {
               <div>
                 <p className="hrms-job-form-block-title" style={{ marginBottom: 8 }}><HrmsIcon name="fileText" size={13} /> Live preview</p>
                 <div style={{ background: '#f1f5f9', padding: '12px', borderRadius: '8px' }}>
-                  {selectedEmployeeId
+                  {(selectedEmployeeId || isBlank)
                     ? renderLetterContent(selectedTemplate.id, formData)
                     : <p className="hrms-cell-muted">Select an employee to view preview</p>}
                 </div>
@@ -542,7 +601,7 @@ export default function HRLetters({ employees = [] }) {
             </div>
             <div className="hrms-job-form-actions" style={{ margin: 0, padding: '16px 24px' }}>
               <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setShowGenerator(false)}>Cancel</button>
-              <button type="button" className="hrms-btn-sm btn-pay" disabled={!selectedEmployeeId} onClick={handleGenerateLetter}>Save &amp; Generate</button>
+              <button type="button" className="hrms-btn-sm btn-pay" disabled={!selectedEmployeeId && !isBlank} onClick={handleGenerateLetter}>Save &amp; Generate</button>
             </div>
           </div>
         </div>
