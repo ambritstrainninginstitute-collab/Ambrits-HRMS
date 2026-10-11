@@ -28,6 +28,12 @@ const iconFor = (title = '') => (/document|upload|file|cv|resume/i.test(title) ?
 const MEDIA_QUESTION = /photo|picture|selfie|video|image/i;
 const MEDIA_PRIVACY = 'Your photo or video is used only by Ambrits Training Institute for this hiring process. It is kept confidential and is not shared with anyone else.';
 
+// A pale theme colour cannot carry white text: switch to dark ink and a dark banner (best-contrast crossover at luminance 0.215).
+const isLight = (hex) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.215;
+};
+
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
@@ -178,8 +184,10 @@ export default function ApplyPage() {
   const t = themeOf(job);
   // Brand green is the CSS default; only a theme the HR changed overrides it.
   const custom = t.color !== DEFAULT_THEME.color;
+  const light = custom && isLight(t.color);
   const vars = {
     ...(custom && { '--accent': t.color }),
+    ...(light && { '--on': '#12261A', '--band': `linear-gradient(112deg, color-mix(in srgb, ${t.color} 30%, #000) 0%, color-mix(in srgb, ${t.color} 45%, #000) 58%, color-mix(in srgb, ${t.color} 60%, #000) 125%)` }),
     ...(t.background !== DEFAULT_THEME.background && { '--bg': t.background }),
   };
   const shell = (children, top) => (

@@ -89,7 +89,7 @@
 
 /* Question builder */
 .hrms-job-form-modal .gform-section-card {
-  margin: 0 0 16px; padding: 18px 18px 16px; border: 1.5px solid var(--fe-line); border-top: 1.5px solid var(--fe-line); border-radius: 20px;
+  min-width: 0; margin: 0 0 16px; padding: 18px 18px 16px; border: 1.5px solid var(--fe-line); border-top: 1.5px solid var(--fe-line); border-radius: 20px;
   background: #fff; box-shadow: none;
 }
 .hrms-job-form-modal .gform-section-head { gap: 10px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1.5px solid #E4ECE3; }
