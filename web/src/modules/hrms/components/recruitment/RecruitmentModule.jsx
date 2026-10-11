@@ -3,6 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import AtsPipeline, { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import TalentPool from './TalentPool';
 import AddCandidateModal from './AddCandidateModal';
+import CandidateAvatar from './CandidateAvatar';
 import { applicantsFor, driveLinks, isWalkIn, sourceCounts } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
@@ -10,6 +11,9 @@ import { initialJobDescriptions } from '../../mockData';
 import FormEditor from './FormEditor';
 import FormTheme from './FormTheme';
 import { blankSections, validateForm, liveQuestions } from './formRules';
+import { addType, removeType, typeChoices } from './employmentTypes';
+import { useHrmsConfig } from '../../config/HrmsConfig';
+import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
 const fmtDate = (d) => {
   const v = d?.toDate ? d.toDate() : d; // Firestore Timestamp or ISO string
@@ -139,15 +143,6 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
   }, [c.id]);
   const answers = details?.answers || c.answers || {};
   const files = details?.files || c.files || {};
-  // The candidate's face at the top of the popup (the client hires partly on appearance); click it for full size.
-  const [photoUrl, setPhotoUrl] = useState('');
-  useEffect(() => {
-    const p = files.photo;
-    if (!/\.(jpe?g|png)$/i.test(p || '')) { setPhotoUrl(''); return undefined; }
-    let live = true;
-    db.getCareersFileUrl(p).then((u) => live && setPhotoUrl(u)).catch(() => {});
-    return () => { live = false; };
-  }, [files.photo]);
   const known = new Set((set?.sections || []).flatMap((s) => s.questions.map((q) => q.id)));
   const extra = Object.keys(answers).filter((k) => !known.has(k));
   const labelOf = (id) => set?.sections?.flatMap((s) => s.questions).find((q) => q.id === id)?.label || id;
@@ -165,7 +160,8 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
       <div className="hrms-modal-content hrms-cand-modal" onClick={(e) => e.stopPropagation()} data-testid="application-modal" style={{ maxWidth: 720, padding: 24, overflow: 'hidden auto' }}>
         <div className="hrms-card-head-row">
           <div className="hrms-cand-head">
-            {photoUrl && <img className="hrms-cand-photo" src={photoUrl} alt={`${c.name}'s photo`} title="Open full size" onClick={() => openFile(files.photo)} />}
+            {/* The candidate's face (the client hires partly on appearance); click it for the full photo. */}
+            <CandidateAvatar candidate={c} size={72} />
             <div>
             <h3 className="hrms-card-title"><HrmsIcon name="user" size={16} /> {c.name}</h3>
             <p className="hrms-card-desc">
@@ -336,6 +332,16 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   };
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);
+  const { config, save: saveConfig } = useHrmsConfig();
+  const types = Array.isArray(config.employmentTypes) ? config.employmentTypes : HRMS_DEFAULTS.employmentTypes;
+  const [newType, setNewType] = useState('');
+  const addNewType = () => {
+    const { list, value } = addType(types, newType);
+    if (!value) return;
+    if (list !== types) saveConfig({ employmentTypes: list });
+    setJobForm((f) => ({ ...f, employmentType: value }));
+    setNewType('');
+  };
   const [interviews, setInterviews] = useState([]);
   const [isScheduling, setIsScheduling] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
@@ -535,7 +541,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             <button type="button" className="hrms-btn-sm btn-undo" data-testid="add-walkin-top" onClick={() => setAddMode('pipeline')}>
               <HrmsIcon name="plus" size={14} /> Add Walk-in
             </button>
-            <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm(blankJob())}>
+            <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm({ ...blankJob(), employmentType: types[0] || '' })}>
               <HrmsIcon name="plus" size={14} /> New Form
             </button>
           </div>
@@ -733,11 +739,28 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                   <label>Location
                     <input value={jobForm.location} onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })} />
                   </label>
-                  <label>Employment type
-                    <select value={jobForm.employmentType} onChange={(e) => setJobForm({ ...jobForm, employmentType: e.target.value })}>
-                      <option>Full-Time</option><option>Part-Time</option><option>Contract</option><option>Internship</option>
-                    </select>
-                  </label>
+                  <div className="hrms-type-field" data-testid="employment-types">
+                    <span className="hrms-type-label">Employment type</span>
+                    <div className="hrms-type-chips" role="radiogroup" aria-label="Employment type">
+                      {typeChoices(types, jobForm.employmentType).map((t) => {
+                        const on = jobForm.employmentType === t;
+                        return (
+                          <span key={t} className={`hrms-type-chip${on ? ' on' : ''}`}>
+                            <button type="button" role="radio" aria-checked={on} onClick={() => setJobForm({ ...jobForm, employmentType: t })}>{t}</button>
+                            {!on && types.includes(t) && (
+                              <button type="button" className="hrms-type-x" aria-label={`Remove ${t} from the list`} onClick={() => saveConfig({ employmentTypes: removeType(types, t) })}>×</button>
+                            )}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div className="hrms-type-add">
+                      <input value={newType} maxLength={40} placeholder="Add your own, e.g. Weekend Batch" aria-label="New employment type"
+                        onChange={(e) => setNewType(e.target.value)}
+                        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNewType(); } }} />
+                      <button type="button" className="hrms-btn-sm btn-undo" disabled={!newType.trim()} onClick={addNewType}>Add</button>
+                    </div>
+                  </div>
                   {!jobForm.id && (
                     <label>Start from
                       <select value={jobForm.screeningSet} onChange={(e) => loadTemplate(e.target.value)}>

@@ -1,0 +1,217 @@
+/* "Ribbon" look for the New / Edit Application Form modal and its question builder.
+   Looks only: same markup and behaviour. Every rule is scoped under
+   .hrms-job-form-modal so it wins over HrmsPortal.css without editing that file. */
+.hrms-job-form-modal {
+  --fe-ink: #12261A; --fe-muted: #55695B; --fe-line: #D3DFD2; --fe-field: #F5F9F3; --fe-page: #F0F5ED;
+  --fe-deep: #0D4D28; --fe-green: #0B7A37; --fe-lime: #B6D63A; --fe-tint: #E7F2B8; --fe-mint: #E4F1E7; --fe-err: #B3261E;
+  --jf-color-primary: var(--fe-deep); --jf-color-text: var(--fe-ink); --jf-color-label: var(--fe-ink);
+  --jf-color-muted: var(--fe-muted); --jf-color-border: var(--fe-line); --jf-color-border-soft: var(--fe-line);
+  --jf-radius: 12px;
+  width: 94%; border-radius: 24px; background: var(--fe-page); color: var(--fe-ink);
+  font-family: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  box-shadow: 0 24px 60px rgba(13, 59, 36, .35);
+}
+
+/* Header band */
+.hrms-job-form-modal .hrms-job-form-head {
+  position: sticky; top: 0; z-index: 6; align-items: center; gap: 14px; padding: 20px 24px; border-bottom: 0; border-radius: 0;
+  background: linear-gradient(112deg, #0B4A27 0%, #0E8A3E 70%, #3E9A2A 120%); color: #fff;
+}
+.hrms-job-form-modal .hrms-job-form-head-icon { width: 46px; height: 46px; border-radius: 14px; background: #fff; color: var(--fe-deep); }
+.hrms-job-form-modal .hrms-job-form-head h3 { font-size: 21px; font-weight: 800; letter-spacing: -.01em; color: #fff; }
+.hrms-job-form-modal .hrms-job-form-head p { margin-top: 3px; font-size: 13.5px; color: #fff; opacity: .92; }
+.hrms-job-form-modal .hrms-job-form-close {
+  width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .14); color: #fff;
+}
+.hrms-job-form-modal .hrms-job-form-close:hover { background: rgba(255, 255, 255, .26); color: #fff; }
+
+/* Body: each block is a white card with a lime icon badge */
+.hrms-job-form-modal .hrms-job-form { padding: 22px 24px 0; gap: 18px; }
+.hrms-job-form-modal .hrms-job-form-block,
+.hrms-job-form-modal .hrms-job-form-block + .hrms-job-form-block {
+  margin: 0; padding: 22px; gap: 16px; border: 1.5px solid var(--fe-line); border-radius: 22px; background: #fff;
+  box-shadow: 0 1px 3px rgba(13, 59, 36, .06);
+}
+.hrms-job-form-modal .hrms-job-form-block-title {
+  gap: 12px; font-size: 18px; font-weight: 800; letter-spacing: -.01em; text-transform: none; color: var(--fe-ink);
+}
+.hrms-job-form-modal .hrms-job-form-block-title > svg {
+  box-sizing: content-box; width: 18px; height: 18px; padding: 9px; border-radius: 50%; background: var(--fe-tint); color: var(--fe-deep);
+}
+
+/* Labels and fields */
+.hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label,
+.hrms-job-form-modal .hrms-job-form-block > label,
+.hrms-job-form-modal .hrms-theme-editor .hrms-theme-field-label {
+  display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--fe-ink);
+}
+.hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 { gap: 18px 16px; }
+.hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label input,
+.hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label select,
+.hrms-job-form-modal .hrms-job-form-block > label > textarea,
+.hrms-job-form-modal .hrms-theme-editor .hrms-cell-input,
+.hrms-job-form-modal .gform-type-select {
+  box-sizing: border-box; width: 100%; height: 48px; padding: 0 14px; border: 1.5px solid var(--fe-line); border-radius: 14px;
+  background: var(--fe-field); color: var(--fe-ink); font-family: inherit; font-size: 15px; font-weight: 500;
+  text-transform: none; letter-spacing: 0; text-align: left; outline: none;
+}
+.hrms-job-form-modal .hrms-job-form-block > label > textarea { height: auto; min-height: 96px; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+.hrms-job-form-modal select,
+.hrms-job-form-modal .gform-type-select {
+  appearance: none; padding-right: 40px; cursor: pointer;
+  background: var(--fe-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230D4D28' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+.hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label input:focus,
+.hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label select:focus,
+.hrms-job-form-modal .hrms-job-form-block > label > textarea:focus,
+.hrms-job-form-modal .hrms-theme-editor .hrms-cell-input:focus,
+.hrms-job-form-modal .gform-type-select:focus {
+  border-color: var(--fe-green); background-color: #fff; box-shadow: 0 0 0 4px rgba(182, 214, 58, .45);
+}
+
+/* Look & feel */
+.hrms-job-form-modal .hrms-theme-editor { gap: 18px; }
+.hrms-job-form-modal .hrms-theme-editor .hrms-grid-4 { gap: 18px 16px; }
+.hrms-job-form-modal .hrms-theme-editor input[type="color"] { height: 48px; padding: 4px; border: 1.5px solid var(--fe-line); border-radius: 14px; background: var(--fe-field); }
+.hrms-job-form-modal .hrms-theme-upload { gap: 10px; padding: 14px; border: 1.5px dashed #9DB59F; border-radius: 16px; background: var(--fe-field); }
+.hrms-job-form-modal .hrms-theme-preview { max-height: 64px; border-color: var(--fe-line); border-radius: 10px; }
+.hrms-job-form-modal .hrms-theme-upload input[type="file"] { max-width: 100%; font-size: 13px; color: var(--fe-muted); }
+.hrms-job-form-modal input[type="file"]::file-selector-button {
+  height: 40px; margin-right: 12px; padding: 0 18px; border: 2px solid var(--fe-deep); border-radius: 999px; background: #fff; color: var(--fe-deep);
+  font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.hrms-job-form-modal .hrms-job-actions { gap: 10px; align-items: center; }
+.hrms-job-form-modal .hrms-btn-sm { min-height: 40px; padding: 0 16px; border-radius: 999px; font-family: inherit; font-size: 13.5px; font-weight: 700; }
+.hrms-job-form-modal .hrms-btn-sm.btn-undo { border: 1.5px solid var(--fe-line); background: #fff; color: var(--fe-ink); }
+.hrms-job-form-modal .hrms-btn-sm.btn-undo:hover { border-color: var(--fe-deep); color: var(--fe-deep); }
+.hrms-job-form-modal .hrms-btn-sm.btn-print { border: 1.5px solid var(--fe-line); background: #fff; color: var(--fe-ink); }
+.hrms-job-form-modal .hrms-badge { border-radius: 999px; padding: 4px 10px; background: #EEF4EC; color: #3F5546; }
+
+/* Question builder */
+.hrms-job-form-modal .gform-section-card {
+  margin: 0 0 16px; padding: 18px 18px 16px; border: 1.5px solid var(--fe-line); border-top: 1.5px solid var(--fe-line); border-radius: 20px;
+  background: #fff; box-shadow: none;
+}
+.hrms-job-form-modal .gform-section-head { gap: 10px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1.5px solid #E4ECE3; }
+.hrms-job-form-modal .gform-section-num { width: 36px; height: 36px; background: var(--fe-deep); color: var(--fe-lime); font-size: 15px; }
+.hrms-job-form-modal .gform-section-title-input {
+  min-width: 0; height: 44px; padding: 0 14px; border: 1.5px solid var(--fe-line); border-radius: 14px; background: var(--fe-field);
+  color: var(--fe-ink); font-family: inherit; font-size: 17px; font-weight: 800;
+}
+.hrms-job-form-modal .gform-section-title-input:focus { outline: none; border-color: var(--fe-green); background: #fff; box-shadow: 0 0 0 4px rgba(182, 214, 58, .45); }
+
+.hrms-job-form-modal .gform-q-card {
+  margin-bottom: 12px; padding: 16px 18px 14px 24px; border: 1.5px solid #E1EBDF; border-radius: 18px; background: var(--fe-field);
+}
+.hrms-job-form-modal .gform-q-card::before { top: 14px; bottom: 14px; left: 8px; width: 5px; background: var(--fe-lime); }
+.hrms-job-form-modal .gform-q-card:focus-within { border-color: var(--fe-green); box-shadow: 0 0 0 4px rgba(182, 214, 58, .35); }
+.hrms-job-form-modal .gform-q-card:focus-within::before { background: var(--fe-deep); }
+.hrms-job-form-modal .gform-q-label-input {
+  box-sizing: border-box; height: 46px; margin-bottom: 12px; padding: 0 14px; border: 1.5px solid var(--fe-line); border-radius: 14px; background: #fff;
+  color: var(--fe-ink); font-family: inherit; font-size: 16px; font-weight: 700;
+}
+.hrms-job-form-modal .gform-q-label-input:focus { outline: none; border-color: var(--fe-green); box-shadow: 0 0 0 4px rgba(182, 214, 58, .45); }
+.hrms-job-form-modal .gform-q-meta-row { gap: 10px 16px; }
+.hrms-job-form-modal .gform-type-select { width: auto; min-width: 150px; height: 44px; font-size: 14px; font-weight: 600; background-color: #fff; }
+.hrms-job-form-modal .gform-type-select:disabled { background-color: #EEF4EC; color: var(--fe-muted); cursor: not-allowed; }
+.hrms-job-form-modal .gform-checkbox-label { gap: 8px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--fe-ink); }
+.hrms-job-form-modal .gform-checkbox-label input { width: 20px; height: 20px; accent-color: var(--fe-deep); cursor: pointer; }
+.hrms-job-form-modal .gform-q-toolbar { gap: 4px; }
+.hrms-job-form-modal .gform-icon-btn { width: 40px; height: 40px; border-radius: 50%; color: var(--fe-muted); }
+.hrms-job-form-modal .gform-icon-btn:hover { background: var(--fe-tint); color: var(--fe-deep); }
+.hrms-job-form-modal .gform-icon-btn.danger:hover { background: #FDECEA; color: var(--fe-err); }
+.hrms-job-form-modal .gform-section-head .gform-icon-btn { background: var(--fe-field); }
+.hrms-job-form-modal .gform-add-q-btn {
+  min-height: 44px; margin-top: 6px; padding: 0 20px; border: 1.5px dashed var(--fe-deep); border-radius: 999px; background: #F3F8EC;
+  color: var(--fe-deep); font-family: inherit; font-size: 14px; font-weight: 700;
+}
+.hrms-job-form-modal .gform-add-q-btn:hover { background: var(--fe-tint); }
+.hrms-job-form-modal .gform-add-section-btn {
+  min-height: 56px; border: 2px dashed var(--fe-deep); border-radius: 20px; background: #fff; color: var(--fe-deep); font-family: inherit; font-size: 15px; font-weight: 800;
+}
+.hrms-job-form-modal .gform-add-section-btn:hover { background: var(--fe-tint); border-color: var(--fe-deep); }
+
+.hrms-job-form-modal .gform-options-list { gap: 8px; margin-bottom: 12px; }
+.hrms-job-form-modal .gform-option-row { gap: 12px; }
+.hrms-job-form-modal .gform-option-mark { width: 18px; height: 18px; border: 2px solid var(--fe-deep); border-radius: 5px; }
+.hrms-job-form-modal .gform-option-mark.round { border-radius: 50%; }
+.hrms-job-form-modal .gform-option-input {
+  box-sizing: border-box; min-width: 0; height: 42px; padding: 0 12px; border: 1.5px solid var(--fe-line); border-radius: 12px; background: #fff;
+  color: var(--fe-ink); font-family: inherit; font-size: 15px;
+}
+.hrms-job-form-modal .gform-option-input:focus { outline: none; border-color: var(--fe-green); box-shadow: 0 0 0 4px rgba(182, 214, 58, .45); }
+.hrms-job-form-modal .gform-option-other { color: var(--fe-muted); }
+.hrms-job-form-modal .gform-add-option-btn { min-height: 40px; padding: 0 6px; color: var(--fe-deep); font-family: inherit; font-size: 14px; }
+.hrms-job-form-modal .gform-preview-field {
+  box-sizing: border-box; height: 46px; padding: 0 14px; border: 1.5px dashed var(--fe-line); border-radius: 12px; background: #fff;
+  color: var(--fe-muted); font-family: inherit; font-size: 14px;
+}
+.hrms-job-form-modal .gform-preview-field.paragraph { height: 84px; padding: 10px 14px; border: 1.5px dashed var(--fe-line); border-radius: 12px; }
+.hrms-job-form-modal .gform-file-preview {
+  padding: 12px 18px; border: 1.5px dashed #9DB59F; border-radius: 14px; background: #fff; color: var(--fe-muted); font-size: 14px;
+}
+.hrms-job-form-modal .gform-q-card .hrms-cell-input {
+  box-sizing: border-box; flex: 1 1 140px; width: auto; height: 42px; padding: 0 12px; border: 1.5px solid var(--fe-line); border-radius: 12px; background: #fff;
+  font-family: inherit; font-size: 14px; text-align: left; text-transform: none;
+}
+
+/* Employment type chips */
+.hrms-job-form-modal .hrms-type-field { gap: 10px; }
+.hrms-job-form-modal .hrms-type-label { font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--fe-ink); }
+.hrms-job-form-modal .hrms-type-chips { gap: 10px; }
+.hrms-job-form-modal .hrms-type-chip { border: 1.5px solid var(--fe-line); background: #fff; }
+.hrms-job-form-modal .hrms-type-chip button { min-height: 44px; padding: 0 20px; font-family: inherit; font-size: 15px; font-weight: 600; color: var(--fe-ink); }
+.hrms-job-form-modal .hrms-type-chip .hrms-type-x { min-width: 40px; padding: 0 14px 0 0; font-size: 18px; color: var(--fe-muted); }
+.hrms-job-form-modal .hrms-type-chip .hrms-type-x:hover { color: var(--fe-err); }
+.hrms-job-form-modal .hrms-type-chip.on { border-color: #8FB014; background: var(--fe-tint); }
+.hrms-job-form-modal .hrms-type-chip.on button { color: var(--fe-ink); font-weight: 700; }
+.hrms-job-form-modal .hrms-type-chip button:focus-visible { outline: 3px solid var(--fe-green); outline-offset: -3px; }
+.hrms-job-form-modal .hrms-type-add { max-width: 480px; gap: 10px; }
+.hrms-job-form-modal .hrms-type-add input {
+  height: 46px; padding: 0 14px; border: 1.5px solid var(--fe-line); border-radius: 14px; background: var(--fe-field); font-family: inherit; font-size: 15px; color: var(--fe-ink);
+}
+.hrms-job-form-modal .hrms-type-add input:focus { border-color: var(--fe-green); background: #fff; box-shadow: 0 0 0 4px rgba(182, 214, 58, .45); }
+.hrms-job-form-modal .hrms-type-add .hrms-btn-sm { min-height: 46px; padding: 0 22px; }
+
+/* Save bar stays in view; the draft note sits above it */
+.hrms-job-form-modal .hrms-job-form > .hrms-cell-muted { order: 98; margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--fe-muted); }
+.hrms-job-form-modal .hrms-job-form-actions {
+  order: 99; position: sticky; bottom: 0; z-index: 5; margin: 0 -24px; padding: 14px 24px; gap: 14px; align-items: center; border-top: 1.5px solid var(--fe-line);
+  background: rgba(255, 255, 255, .97); box-shadow: 0 -10px 24px rgba(13, 59, 36, .08);
+}
+.hrms-job-form-modal .hrms-job-form-actions .hrms-btn-sm.btn-pay {
+  min-height: 54px; padding: 0 34px; border: 0; border-radius: 999px; background: var(--fe-deep); color: #fff; font-size: 16px; font-weight: 800;
+  box-shadow: 0 5px 0 #A9CC14;
+}
+.hrms-job-form-modal .hrms-job-form-actions .hrms-btn-sm.btn-pay:hover { background: var(--fe-green); }
+.hrms-job-form-modal .hrms-job-form-actions .hrms-btn-sm.btn-pay:disabled { opacity: .55; box-shadow: none; cursor: not-allowed; }
+.hrms-job-form-modal .hrms-job-form-actions .hrms-btn-sm.btn-undo { min-height: 54px; padding: 0 18px; border: 0; background: none; color: #3F5546; font-size: 16px; }
+.hrms-job-form-modal .hrms-job-form-actions .hrms-btn-sm.btn-undo:hover { color: var(--fe-deep); }
+.hrms-job-form-modal :is(button, select, input, textarea):focus-visible { outline: 3px solid var(--fe-green); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .hrms-job-form-modal { width: 96%; border-radius: 20px; }
+  .hrms-job-form-modal .hrms-job-form-head { padding: 16px 16px; }
+  .hrms-job-form-modal .hrms-job-form-head h3 { font-size: 18px; }
+  .hrms-job-form-modal .hrms-job-form-head p { font-size: 12.5px; }
+  .hrms-job-form-modal .hrms-job-form { padding: 14px 12px 0; gap: 14px; }
+  .hrms-job-form-modal .hrms-grid-4 { grid-template-columns: 1fr; }
+  .hrms-job-form-modal .hrms-job-form-block,
+  .hrms-job-form-modal .hrms-job-form-block + .hrms-job-form-block { padding: 16px 14px; border-radius: 18px; }
+  .hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label input,
+  .hrms-job-form-modal .hrms-job-form-block > .hrms-grid-4 > label select,
+  .hrms-job-form-modal .hrms-job-form-block > label > textarea,
+  .hrms-job-form-modal .hrms-theme-editor .hrms-cell-input,
+  .hrms-job-form-modal .gform-type-select,
+  .hrms-job-form-modal .gform-section-title-input,
+  .hrms-job-form-modal .gform-q-label-input,
+  .hrms-job-form-modal .gform-option-input { font-size: 16px; }
+  .hrms-job-form-modal .gform-section-card { padding: 14px 12px; }
+  .hrms-job-form-modal .gform-q-card { padding: 14px 12px 12px 18px; }
+  .hrms-job-form-modal .gform-type-select { flex: 1 1 100%; width: 100%; }
+  .hrms-job-form-modal .gform-icon-btn { width: 44px; height: 44px; }
+  .hrms-job-form-modal .gform-q-toolbar { margin-left: 0; width: 100%; justify-content: flex-end; }
+  .hrms-job-form-modal .gform-add-q-btn { width: 100%; justify-content: center; }
+  .hrms-job-form-modal .hrms-job-form-actions { margin: 0 -12px; padding: 12px; }
+  .hrms-job-form-modal .hrms-job-form-actions .hrms-btn-sm.btn-pay { flex: 1; justify-content: center; padding: 0 16px; }
+}

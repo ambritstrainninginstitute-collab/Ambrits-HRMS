@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { CLOSED, stageOf } from './AtsPipeline';
 import { isWalkIn, driveLinks } from './candidateIntake';
+import CandidateAvatar from './CandidateAvatar';
 
 const OUTCOME_LABEL = { Rejected: 'Rejected', 'No Response': 'No response', 'Previous Applicant': 'Previous applicant' };
 const OLD_FORM = 'Old Google Form';
@@ -88,9 +89,12 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
           return (
             <div key={c.id} className="hrms-ats-card" data-testid={`talent-pool-${c.id}`} style={{ width: '100%' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                  <strong>{c.name}</strong>
-                </button>
+                <span className="hrms-ats-who">
+                  <CandidateAvatar candidate={c} />
+                  <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
+                    <strong>{c.name}</strong>
+                  </button>
+                </span>
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                   {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
                   {c.source === OLD_FORM && <span className="hrms-source-badge">Old form</span>}

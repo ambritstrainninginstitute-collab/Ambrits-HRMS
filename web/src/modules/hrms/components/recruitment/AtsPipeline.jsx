@@ -1,5 +1,6 @@
 import React from 'react';
 import { isWalkIn } from './candidateIntake';
+import CandidateAvatar from './CandidateAvatar';
 
 export const STAGES = [
   { key: 'Applied',    accent: 'grey' },
@@ -57,9 +58,12 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) 
                 {cards.length === 0 && <div className="hrms-kanban-empty">—</div>}
                 {cards.map((c) => (
                   <div key={c.id} className="hrms-ats-card" data-testid={`candidate-${c.id}`}>
-                    <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                      <strong>{c.name}</strong>
-                    </button>
+                    <span className="hrms-ats-who">
+                      <CandidateAvatar candidate={c} />
+                      <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
+                        <strong>{c.name}</strong>
+                      </button>
+                    </span>
                     <div className="hrms-ats-card-pos">{c.position}</div>
                     <div className="hrms-ats-card-meta">
                       {isWalkIn(c) ? <span className="hrms-source-badge">Walk-in</span> : <span>{c.source || '—'}</span>}

@@ -1,6 +1,7 @@
 import React from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { QUESTION_TYPES, newQuestion, newSection, isLocked } from './formRules';
+import './FormEditor.css';
 
 // Question editor for an application form. Controlled: `sections` in,
 // `onChange(sections)` out. `hasApplications` switches Delete to Hide, so

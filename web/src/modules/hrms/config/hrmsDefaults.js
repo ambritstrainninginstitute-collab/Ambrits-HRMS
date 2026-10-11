@@ -34,6 +34,9 @@ export const HRMS_DEFAULTS = {
     'Operations & Facilities'
   ],
 
+  // Hiring forms: choices for "Employment type". HR adds and removes them in the form editor.
+  employmentTypes: ['Full-Time', 'Part-Time', 'Work From Home', 'Contract', 'Internship'],
+
   // 6-Stage Employee Lifecycle State Machine
   lifecycleStages: [
     { key: 'Probation', label: 'Probation (14 Days)', color: '#0ea5e9' },

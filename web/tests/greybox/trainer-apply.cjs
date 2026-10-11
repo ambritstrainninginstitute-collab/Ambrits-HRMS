@@ -67,12 +67,19 @@ async function fillPage(page) {
     const total = Number(((await ap.locator('[data-testid="apply-progress"]').innerText()).match(/of (\d+)/) || [])[1]);
     H.check('the form is the client\'s 6 pages', total === 6, `pages=${total}`);
     H.check('heading is the client\'s own form title', (await ap.locator('h1').innerText()).trim() === TITLE);
+    let photoNote = 0, otherUploads = 0, otherNote = 0;
     for (let p = 1; p <= total; p++) {
+      for (const q of await ap.locator('.gf-q:has(input[type="file"])').all()) { // privacy sentence: under the photo question only, not CV / certificate
+        const n = await q.locator('[data-testid="media-privacy"]').count();
+        if (/photo/i.test((await q.innerText()).split('\n')[0])) photoNote += n; else { otherUploads++; otherNote += n; }
+      }
       await fillPage(ap);
       await ap.click(p < total ? '.apply-nav .gf-btn' : 'button[type="submit"]');
       await ap.waitForTimeout(p < total ? 900 : 6000);
       if (p === total - 1) H.check('the last page opens clean (no error before it is seen)', (await ap.locator('p.apply-error').count()) === 0);
     }
+    H.check('privacy sentence shows under the photo question', photoNote === 1, `photoNote=${photoNote}`);
+    H.check('and not under the CV / certificate uploads', otherUploads >= 2 && otherNote === 0, `uploads=${otherUploads} withNote=${otherNote}`);
     H.check('applicant sees the confirmation', (await ap.locator('[data-testid="apply-done"]').count()) === 1, await ap.locator('p.apply-error').innerText().catch(() => ''));
 
     // ── what landed in the database ──

@@ -4,8 +4,29 @@ import { doc, getDoc, collection, serverTimestamp, writeBatch } from 'firebase/f
 import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
-import { themeOf } from './FormTheme';
+import { themeOf, DEFAULT_THEME } from './FormTheme';
 import './ApplyPage.css';
+
+// Section badge icon, picked from the section title (looks only, never saved).
+const ICONS = {
+  person: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" /></>,
+  cap: <><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5" /></>,
+  doc: <><path d="M7 3h7l5 5v13H7z" /><path d="M14 3v5h5" /></>,
+  list: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 9h6M9 13h6M9 17h3" /></>,
+  cam: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
+  tick: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+};
+const Ico = ({ n, size = 26, sw = 1.9 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw}
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[n]}</svg>
+);
+const iconFor = (title = '') => (/document|upload|file|cv|resume/i.test(title) ? 'doc'
+  : /teach|experience|educat|qualif|skill|work/i.test(title) ? 'cap'
+    : /about|personal|contact|you/i.test(title) ? 'person' : 'list');
+
+// Shown under any upload question that asks for a photo or video of the applicant (works for forms HR builds later too).
+const MEDIA_QUESTION = /photo|picture|selfie|video|image/i;
+const MEDIA_PRIVACY = 'Your photo or video is used only by Ambrits Training Institute for this hiring process. It is kept confidential and is not shared with anyone else.';
 
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
@@ -57,6 +78,14 @@ export default function ApplyPage() {
     })();
     return () => { live = false; };
   }, [jobId]);
+
+  // Figtree is allowed by the page CSP (fonts.googleapis/gstatic); offline falls back to system-ui.
+  useEffect(() => {
+    if (document.getElementById('gf-font')) return;
+    const l = Object.assign(document.createElement('link'), { id: 'gf-font', rel: 'stylesheet',
+      href: 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap' });
+    document.head.appendChild(l);
+  }, []);
 
   // Tell an embedding iframe how tall the content is, so it never scrolls
   // inside a fixed-height box. Runs after every render.
@@ -147,13 +176,20 @@ export default function ApplyPage() {
   };
 
   const t = themeOf(job);
-  const shell = (children) => (
-    <div className="gf-page" style={{ '--accent': t.color, '--bg': t.background }}>
+  // Brand green is the CSS default; only a theme the HR changed overrides it.
+  const custom = t.color !== DEFAULT_THEME.color;
+  const vars = {
+    ...(custom && { '--accent': t.color }),
+    ...(t.background !== DEFAULT_THEME.background && { '--bg': t.background }),
+  };
+  const shell = (children, top) => (
+    <div className="gf-page" style={vars} data-themed={custom ? '' : undefined}>
+      {top}
       <div className="gf-wrap">{children}</div>
       <p className="gf-foot">Powered by Ambrits HRMS</p>
     </div>
   );
-  const notice = (text) => shell(<div className="gf-card gf-head"><p className="apply-center">{text}</p></div>);
+  const notice = (text) => shell(<div className="gf-card gf-notice"><p className="apply-center">{text}</p></div>);
 
   if (job === undefined) return notice('Loading…');
   // A closed form is unreadable to the public by rule (only open forms are),
@@ -166,67 +202,83 @@ export default function ApplyPage() {
     <div className="gf-list"><strong>{title}</strong><ul>{items.map((x) => <li key={x}>{x}</li>)}</ul></div>
   ) : null);
 
-  const header = (
+  const band = (
     <>
-      {t.bannerUrl && <img className="gf-banner" src={t.bannerUrl} alt="" />}
-      <div className="gf-card gf-head">
-        <div className="gf-head-top">
-          {/* A banner that already carries the logo (the client's Google header image) needs no second logo. */}
-          {(t.logoUrl || !t.bannerUrl) && <img className="gf-logo" src={t.logoUrl || '/logo.jpeg'} alt="Logo" />}
-          <div>
-            <h1>{job.title}</h1>
-            {set.title && <p className="gf-sub">{set.title}</p>}
+      {preview && job.status !== 'published' && <p className="gf-preview apply-error">Preview — this form is not open yet, so submitting is disabled.</p>}
+      <header className="gf-band gf-head">
+        {t.bannerUrl && <img className="gf-banner" src={t.bannerUrl} alt="" />}
+        <div className="gf-band-in">
+          <div className="gf-who">
+            {/* A banner that already carries the logo (the client's Google header image) needs no second logo. */}
+            {(t.logoUrl || !t.bannerUrl) && <span className="gf-chipmark"><img className="gf-logo" src={t.logoUrl || '/ambrits_mark.png'} alt="Logo" /></span>}
+            <div><b>Ambrits Training Institute</b>{job.location && <span>{job.location}</span>}</div>
+          </div>
+          <h1>{job.title}</h1>
+          {set.title && <p className="gf-sub">{set.title}</p>}
+          <div className="gf-chips">
+            {[job.department, job.employmentType, job.experience, job.salaryBand].filter(Boolean)
+              .map((x) => <span key={x} className="gf-chip">{x}</span>)}
           </div>
         </div>
-        <div className="gf-chips">
-          {[job.department, job.location, job.employmentType, job.experience, job.salaryBand].filter(Boolean)
-            .map((x) => <span key={x} className="gf-chip">{x}</span>)}
-        </div>
-        {page === 0 && (
-          <>
+      </header>
+    </>
+  );
+
+  if (done) {
+    return shell(
+      <main className="gf-main gf-done">
+        <span className="gf-tick"><Ico n="tick" size={38} sw={2.4} /></span>
+        <h2>Thank you!</h2>
+        <p data-testid="apply-done">{t.thankYou}</p>
+      </main>, band);
+  }
+
+  const cur = pages[page];
+  const nq = cur ? cur.questions.length : 0;
+  return shell(
+    <main className="gf-main">
+      <div className="gf-progress" data-testid="apply-progress">
+        <ol className={`gf-steps${pages.length > 4 ? ' gf-steps--many' : ''}`}>
+          {pages.map((p, i) => (
+            <li key={p.id} className={i === page ? 'on' : i < page ? 'dn' : ''} aria-current={i === page ? 'step' : undefined}>
+              <i>{i + 1}</i><span>{p.title}</span>
+            </li>
+          ))}
+        </ol>
+        <span className="gf-pageof">Page {page + 1} of {pages.length}</span>
+      </div>
+      <form onSubmit={submit}>
+        {page === 0 && (job.description || job.responsibilities?.length || job.requirements?.length || job.benefits?.length || set.intro?.length) ? (
+          <div className="gf-about">
             {job.description && <p>{job.description}</p>}
             {list('Responsibilities', job.responsibilities)}
             {list('Requirements', job.requirements)}
             {list('Benefits', job.benefits)}
             {(set.intro || []).map((p, i) => <p key={i} className="apply-intro">{p}</p>)}
-          </>
-        )}
-        <p className="gf-req-note">* Indicates required question</p>
-      </div>
-    </>
-  );
-
-  if (done) {
-    return shell(<>{header}<div className="gf-card"><h2>Thank you!</h2><p data-testid="apply-done">{t.thankYou}</p></div></>);
-  }
-
-  const pct = Math.round(((page + 1) / pages.length) * 100);
-  return shell(
-    <>
-      {preview && job.status !== 'published' && <p className="gf-card apply-error">Preview — this form is not open yet, so submitting is disabled.</p>}
-      {header}
-      <div className="gf-progress" data-testid="apply-progress">
-        <div className="gf-bar"><div style={{ width: `${pct}%` }} /></div>
-        <span>Page {page + 1} of {pages.length}</span>
-      </div>
-      <form onSubmit={submit}>
-        {pages[page] && (
-          <div key={pages[page].id}>
-            <div className="gf-card gf-section"><h2>{pages[page].title}</h2></div>
-            {pages[page].questions.map((q) => (
-              <div key={q.id} className="gf-card gf-q">
-                <Question q={q} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)}
-                  file={files[q.id]} onFile={(f) => onFile(q, f)} fileErr={fileErr[q.id]}
-                  declaration={q.id === 'declaration' ? set.declaration : ''} />
-              </div>
-            ))}
           </div>
+        ) : null}
+        {cur && (
+          <section key={cur.id} className="gf-section">
+            <div className="gf-shead">
+              <span className="gf-badge"><Ico n={iconFor(cur.title)} /></span>
+              <div><h2>{cur.title}</h2><p>{cur.description || `${nq} question${nq === 1 ? '' : 's'}`}</p></div>
+            </div>
+            <div className="gf-grid">
+              {cur.questions.map((q) => (
+                <div key={q.id} className={`gf-q gf-q--${q.type}`}>
+                  <Question q={q} value={answers[q.id]} onChange={(v) => setAnswer(q.id, v)}
+                    file={files[q.id]} onFile={(f) => onFile(q, f)} fileErr={fileErr[q.id]}
+                    declaration={q.id === 'declaration' ? set.declaration : ''} />
+                </div>
+              ))}
+            </div>
+          </section>
         )}
         {/* The counselor form states its declaration as plain text, not a tick box. */}
         {page === pages.length - 1 && set.declaration && !questions.some((q) => q.id === 'declaration') && (
-          <div className="gf-card"><p className="apply-decl">{set.declaration}</p></div>
+          <div className="gf-ok"><p className="apply-decl">{set.declaration}</p></div>
         )}
-        {error && <p className="gf-card apply-error">{error}</p>}
+        {error && <p className="gf-error apply-error" role="alert">{error}</p>}
         <div className="apply-nav">
           {page > 0 && <button type="button" className="gf-btn-text" onClick={() => { setError(''); go(page - 1); }}>{t.backLabel}</button>}
           {page < pages.length - 1
@@ -236,17 +288,17 @@ export default function ApplyPage() {
             : <button key="submit" type="submit" className="gf-btn" disabled={submitting || job.status !== 'published'}>{submitting ? 'Submitting…' : t.submitLabel}</button>}
         </div>
       </form>
-    </>
-  );
+      <p className="gf-req-note">* Indicates required question</p>
+    </main>, band);
 }
 
 function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
   const star = q.required ? <span className="gf-star"> *</span> : null;
   switch (q.type) {
     case 'short':
-      return <label>{q.label}{star}<input type="text" value={value || ''} onChange={(e) => onChange(e.target.value)} /></label>;
+      return <label><span className="gf-lab">{q.label}{star}</span><input type="text" value={value || ''} onChange={(e) => onChange(e.target.value)} /></label>;
     case 'paragraph':
-      return <label>{q.label}{star}<textarea rows={3} value={value || ''} onChange={(e) => onChange(e.target.value)} /></label>;
+      return <label><span className="gf-lab">{q.label}{star}</span><textarea rows={3} value={value || ''} onChange={(e) => onChange(e.target.value)} /></label>;
     case 'choice':
       return (
         <div className="apply-field">
@@ -257,7 +309,7 @@ function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
             </label>
           ))}
           {q.allowOther && (
-            <label className="apply-opt">Other:
+            <label className="apply-opt apply-other">Other:
               <input type="text" value={value && !q.options.includes(value) ? value : ''} onChange={(e) => onChange(e.target.value)} />
             </label>
           )}
@@ -278,7 +330,7 @@ function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
           ))}
           {/* Other text is kept as one more array item, never split on commas or slashes. */}
           {q.allowOther && (
-            <label className="apply-opt">Other:
+            <label className="apply-opt apply-other">Other:
               <input type="text" value={other} onChange={(e) => onChange([...picked, e.target.value].filter(Boolean))} />
             </label>
           )}
@@ -291,30 +343,40 @@ function Question({ q, value, onChange, file, onFile, fileErr, declaration }) {
         <div className="apply-field">
           <label className="apply-field-label">{q.label}{star}</label>
           <div className="apply-scale">
-            <span>{q.lowLabel}</span>
-            {nums.map((n) => (
-              <label key={n} className="apply-scale-opt">
-                <input type="radio" name={q.id} checked={value === n} onChange={() => onChange(n)} />{n}
-              </label>
-            ))}
-            <span>{q.highLabel}</span>
+            <div className="apply-scale-dots">
+              {nums.map((n) => (
+                <label key={n} className="apply-scale-opt">
+                  <input type="radio" name={q.id} checked={value === n} onChange={() => onChange(n)} />{n}
+                </label>
+              ))}
+            </div>
+            {(q.lowLabel || q.highLabel) && <div className="apply-scale-ends"><span>{q.lowLabel}</span><span>{q.highLabel}</span></div>}
           </div>
         </div>
       );
     }
-    case 'file':
+    case 'file': {
+      const photo = /photo|picture|selfie/i.test(q.label);
       return (
-        <label>{q.label}{star}
+        <label className={`apply-file${photo ? ' apply-file--photo' : ''}`}>
+          <span className="apply-file-ico"><Ico n={photo ? 'person' : 'doc'} size={photo ? 52 : 26} sw={photo ? 1.5 : 1.9} />
+            {photo && <span className="apply-file-cam"><Ico n="cam" size={18} sw={2} /></span>}</span>
+          <span className="apply-file-t">{q.label}{star}
+            <small>PDF, DOCX, JPG or PNG, up to 10 MB.</small>
+            {file && <span className="apply-file-ok">✓ {file.name}</span>}
+            {fileErr && <span className="apply-error">{fileErr}</span>}
+          </span>
+          {MEDIA_QUESTION.test(`${q.id} ${q.label}`) && <small className="apply-privacy" data-testid="media-privacy">{MEDIA_PRIVACY}</small>}
+          <span className="apply-file-btn" aria-hidden="true">{file ? 'Change' : photo ? 'Add photo' : 'Add file'}</span>
           <input type="file" accept=".pdf,.docx,.jpg,.jpeg,.png" onChange={(e) => onFile(e.target.files[0])} />
-          {file && <span className="apply-file-ok">✓ {file.name}</span>}
-          {fileErr && <span className="apply-error">{fileErr}</span>}
         </label>
       );
+    }
     case 'checkbox':
       return (
-        <label className="apply-opt">
-          <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} /> {q.label}{star}
-          {declaration && <small className="apply-decl">{declaration}</small>}
+        <label className="apply-opt gf-ok">
+          <input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />
+          <span>{q.label}{star}{declaration && <small className="apply-decl">{declaration}</small>}</span>
         </label>
       );
     default:
