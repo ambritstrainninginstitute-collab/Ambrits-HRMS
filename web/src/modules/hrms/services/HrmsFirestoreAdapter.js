@@ -15,6 +15,7 @@ import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getA
 import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
+import { perDayWage } from './wageBasis';
 
 export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
 
@@ -1082,10 +1083,17 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const rowAppraisal = Number(row.appraisalPercentage) > 0 && rowBase > 0
         ? Math.round((rowBase * Number(row.appraisalPercentage)) / 100)
         : (Number(row.appraisalIncrement) || 0);
+      // The 27th day is one day of the wage HR set up for this employee in the payroll calculator (default: base + hike, LOP divisor).
+      const wage = perDayWage({
+        parts: emp.wageParts,
+        amounts: { base: rowBase, appraisal: rowAppraisal, hra: Number(row.customHra) || 0, allowances: Number(row.customAllowances) || 0 },
+        days: emp.wageDays,
+        fallbackDays: leavePolicy.lopDivisor,
+      });
       const unusedLeave = unusedLeaveDecision({
         enabled: leavePolicy.unusedLeavePayActive === true,
-        baseSalary: rowBase + rowAppraisal,
-        divisor: leavePolicy.lopDivisor,
+        baseSalary: wage.total,
+        divisor: wage.days,
         startKey: empCycleStart,
         endKey: empCycleEnd,
         todayKey,
@@ -1095,6 +1103,8 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const bonusSaved = (savedKeysById.get((existingSaved || saved)?.id) || []).includes('customBonus');
       return {
         ...row,
+        wageParts: Array.isArray(emp.wageParts) ? emp.wageParts : null,
+        wageDays: emp.wageDays ?? null,
         // what the rule earned, for the payslip line and the sheet's hint; once saved with the row it no longer follows the switch
         unusedLeaveBonus: bonusSaved && row.unusedLeaveBonus != null ? row.unusedLeaveBonus : unusedLeave.amount,
         unusedLeaveNote: unusedLeave.note,

@@ -24,6 +24,8 @@ import { sourceCounts } from './components/recruitment/candidateIntake';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
 import AppraisalModal from './components/payroll/AppraisalModal';
+import WageCalculatorModal from './components/payroll/WageCalculatorModal';
+import { perDayWage } from './services/wageBasis';
 import EmployeeDocuments from './components/documents/EmployeeDocuments';
 import HRLetters from './components/letters/HRLetters';
 import HRHelpdesk from './components/helpdesk/HRHelpdesk';
@@ -198,6 +200,7 @@ export default function HrmsPortal() {
   const [openPositions, setOpenPositions] = useState([]);
   const [expandedKpi, setExpandedKpi] = useState(null); // 'staff' | 'payroll' | 'applicants' | 'notice'
   const [selectedAppraisalRow, setSelectedAppraisalRow] = useState(null);
+  const [wageRowId, setWageRowId] = useState(null); // payroll row whose per-day wage calculator is open
   const [salaryDrafts, setSalaryDrafts] = useState({});
   // payroll sheet columns: 'all' (default: the 23-column sheet with every editable box) or 'summary' (8 key columns, no sideways scroll); remembered per browser
   const [payCols, setPayCols] = useState(() => { try { return localStorage.getItem('hrms_pay_cols') === 'summary' ? 'summary' : 'all'; } catch { return 'all'; } });
@@ -663,6 +666,33 @@ export default function HrmsPortal() {
       (Number(row.customIncentive) || 0) +
       overtimePay
     );
+  };
+
+  // Per-day wage: the parts HR ticked for this employee, over the days HR picked (default: Settings LOP divisor).
+  const wageAmountsOf = (row) => {
+    const c = componentsOf(row.employeeId);
+    const inc = getAppraisalIncrement(row);
+    return {
+      base: getRevisedBaseSalary(row) - inc,
+      appraisal: inc,
+      hra: row.customHra != null && row.customHra !== '' ? Number(row.customHra) : (c.hra || 0),
+      allowances: row.customAllowances != null && row.customAllowances !== '' ? Number(row.customAllowances) : (c.allowances || 0),
+    };
+  };
+  const wageFallbackDays = settings?.leavePolicy?.lopDivisor ?? 26;
+  const wageOf = (row) => perDayWage({ parts: row.wageParts, amounts: wageAmountsOf(row), days: row.wageDays, fallbackDays: wageFallbackDays });
+
+  const saveWageSetup = async (row, patch) => {
+    const empTargetId = row.empDocId || row.employeeId || row.id;
+    try {
+      await db.updateEmployee(empTargetId, patch);
+    } catch (err) {
+      toast.error('Could not save', err?.message || 'The per-day wage setup was not saved');
+      throw err;
+    }
+    setPayroll((prev) => prev.map((r) => (r.id === row.id ? { ...r, ...patch } : r)));
+    setEmployees((prev) => prev.map((e) => ((e.id === empTargetId || e.employeeId === empTargetId) ? { ...e, ...patch } : e)));
+    toast.success('Saved', `Per-day wage setup saved for ${row.name}.`);
   };
 
   const statutoryOf = (row) => {
@@ -2888,6 +2918,15 @@ export default function HrmsPortal() {
                             value={row.lopDeduction}
                             onChange={(e) => handlePayrollChange(row.id, 'lopDeduction', e.target.value)}
                           />
+                          <button
+                            type="button"
+                            data-testid="wage-open"
+                            onClick={() => setWageRowId(row.id)}
+                            title="Per-day wage calculator for this employee"
+                            style={{ display: 'block', marginTop: 4, background: 'none', border: 'none', padding: 0, color: '#0a4ca3', fontSize: 10.5, fontWeight: 700, cursor: 'pointer', textAlign: 'left', whiteSpace: 'nowrap' }}
+                          >
+                            🧮 ₹{wageOf(row).perDay.toLocaleString('en-IN', { maximumFractionDigits: 0 })}/day
+                          </button>
                         </td>
                         {/* Editable Loans (EMI) */}
                         <td>
@@ -3456,6 +3495,23 @@ export default function HrmsPortal() {
           onApplyAppraisal={handleApplyAppraisal}
         />
       )}
+
+      {/* ── PER-DAY WAGE CALCULATOR ── */}
+      {(() => {
+        const wageRow = wageRowId ? payroll.find((r) => r.id === wageRowId) : null;
+        if (!wageRow) return null;
+        return (
+          <WageCalculatorModal
+            key={wageRow.id}
+            row={wageRow}
+            amounts={wageAmountsOf(wageRow)}
+            fallbackDays={wageFallbackDays}
+            onSave={(patch) => saveWageSetup(wageRow, patch)}
+            onApplyLop={(amount) => handlePayrollChange(wageRow.id, 'lopDeduction', amount)}
+            onClose={() => setWageRowId(null)}
+          />
+        );
+      })()}
 
       {/* ── ASSET REGISTRATION MODAL ── */}
       {isAssetModalOpen && (

@@ -412,7 +412,7 @@ export default function HrmsSettings({ employees = [] }) {
           <Field label="LOP Divisor" hint="Monthly days for LOP calculation" value={form.lopDivisor} min={20} max={31} onChange={v => set('lopDivisor', v)} />
         </div>
         <div style={{ marginTop: '16px' }}>
-          <Toggle label="Unused Leave Pay (27th day)" hint="Staff with no leave and no absent day in their salary cycle get 1 extra day of salary (salary ÷ LOP divisor). Added to Bonus after the cycle ends; HR can still change it before approving." value={form.unusedLeavePayActive} onChange={v => set('unusedLeavePayActive', v)} />
+          <Toggle label="Unused Leave Pay (27th day)" hint="Staff with no leave and no absent day in their salary cycle get 1 extra day of salary (the per-day wage set in Payroll; default base + hike ÷ LOP divisor). Added to Bonus after the cycle ends; HR can still change it before approving." value={form.unusedLeavePayActive} onChange={v => set('unusedLeavePayActive', v)} />
           <Toggle label="Sandwich Rule" hint="Weekends/holidays between leaves count as leave days" value={form.sandwichRuleActive} onChange={v => set('sandwichRuleActive', v)} />
         </div>
       </SectionCard>
