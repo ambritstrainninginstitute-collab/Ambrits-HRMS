@@ -93,6 +93,9 @@ export const db = {
   getApplicationDetails: async (id) =>
     isFirestoreMode() ? firestoreDb.getApplicationDetails(id) : mockDb.getApplicationDetails(id),
 
+  deleteCandidate: async (id) =>
+    isFirestoreMode() ? firestoreDb.deleteCandidate(id) : mockDb.deleteCandidate(id),
+
   getCareersFileUrl: async (path) =>
     isFirestoreMode() ? firestoreDb.getCareersFileUrl(path) : mockDb.getCareersFileUrl(path),
 

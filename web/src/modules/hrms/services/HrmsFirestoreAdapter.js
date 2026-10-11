@@ -1235,6 +1235,27 @@ async function getApplicationDetails(id) {
   };
 }
 
+// Removes one application completely: the card, its answers, its file list and the uploaded files. Admin only (database and
+// storage rules). It cannot be undone, so the screen asks first. The card goes last: if anything above fails, the card is
+// still there and the delete can simply be run again.
+async function deleteCandidate(id) {
+  assertSafeWriteTarget(C.candidates);
+  if (!id) throw new Error('No candidate id');
+  const filesSnap = await getDoc(doc(fs, 'hrms_application_files', id));
+  const paths = Object.values(filesSnap.data()?.files || {}).map((v) => v?.path)
+    .filter((p) => typeof p === 'string' && p.startsWith(`careers_uploads/${id}/`)); // only this application's own uploads
+  for (const p of paths) {
+    try { await deleteObject(ref(storage, p)); } catch (e) { if (e?.code !== 'storage/object-not-found') throw e; }
+  }
+  await Promise.all([
+    deleteDoc(doc(fs, 'hrms_application_files', id)),
+    deleteDoc(doc(fs, 'hrms_application_answers', id)),
+  ]);
+  await deleteDoc(doc(fs, C.candidates, id));
+  await logAudit('DELETE_CANDIDATE', null, C.candidates, id, { files: paths.length });
+  return { success: true, id };
+}
+
 // ── Job postings (hrms_job_postings) ───────────────────────────────────────
 // One doc per vacancy: the opening AND its description live together, so the
 // careers site reads a single object. `status` drives public visibility —
@@ -2306,6 +2327,7 @@ export const db = {
   getScreeningSet,
   getCareersFileUrl,
   getApplicationDetails,
+  deleteCandidate,
   uploadFormAsset,
   getJobPostings,
   subscribeJobPostings,

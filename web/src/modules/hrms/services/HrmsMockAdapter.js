@@ -87,6 +87,7 @@ export const db = {
 
   getScreeningSet: () => Promise.resolve(null),
   getApplicationDetails: () => Promise.resolve(null),
+  deleteCandidate: (id) => Promise.resolve({ success: true, id }),
   uploadFormAsset: () => Promise.reject(new Error('Image upload needs the live database.')),
   getCareersFileUrl: () => Promise.reject(new Error('File viewing needs the live database.')),
 

@@ -122,7 +122,7 @@ function RatingControl({ candidate: c, onRatingChange }) {
   );
 }
 
-function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRatingChange }) {
+function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRatingChange, onDelete }) {
   // A form that owns its questions answers directly; older forms and seeded
   // demo applications still point at a shared template.
   const [tpl, setTpl] = useState(null);
@@ -197,6 +197,16 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
               {[...STAGES.map((s) => s.key), ...CLOSED].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
+          {onDelete && (
+            <button type="button" className="hrms-btn-sm" data-testid="delete-candidate" title="Remove this application and its files for good"
+              style={{ alignSelf: 'flex-end', color: '#b91c1c', border: '1px solid #b91c1c', background: '#fff' }}
+              onClick={async () => {
+                if (!window.confirm(`Delete ${c.name} permanently?\n\nTheir application, answers and uploaded files are removed from the system. This cannot be undone.`)) return;
+                if (await onDelete(c.id)) onClose();
+              }}>
+              Delete permanently
+            </button>
+          )}
         </div>
 
         <RatingControl candidate={c} onRatingChange={onRatingChange} />
@@ -319,7 +329,7 @@ const embedCodeFor = (jobId) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
@@ -714,7 +724,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </div>
       </div>
 
-      {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} onRatingChange={onRatingChange} />}
+      {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} onRatingChange={onRatingChange} onDelete={onDeleteCandidate} />}
 
       {addMode && (
         <AddCandidateModal mode={addMode} jobs={openPositions.filter((j) => j.id)} candidates={candidates}

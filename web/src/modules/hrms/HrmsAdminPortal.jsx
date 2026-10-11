@@ -1414,6 +1414,22 @@ export default function HrmsPortal() {
   };
 
   // Move candidate through ATS stages (legacy statuses power the pipeline board)
+  // Permanent removal of one application (card, answers, file list, uploaded files). Returns true when it worked.
+  const handleDeleteCandidate = async (id) => {
+    const prev = [...candidates];
+    const gone = prev.find((c) => c.id === id);
+    setCandidates((list) => list.filter((c) => c.id !== id));
+    try {
+      await db.deleteCandidate(id);
+      toast.success('Candidate Deleted', `${gone?.name || 'The application'} and their files were removed.`);
+      return true;
+    } catch (err) {
+      setCandidates(prev);
+      toast.error('Delete Failed', err?.message || 'Could not delete this application. Nothing was lost; try again.');
+      return false;
+    }
+  };
+
   const handleCandidateStageChange = (id, newStage) => {
     const prevCandidates = [...candidates];
     const prevEmployees = [...employees];
@@ -3107,7 +3123,7 @@ export default function HrmsPortal() {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} />
+            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={handleDeleteCandidate} />
           </div>
         )}
 
