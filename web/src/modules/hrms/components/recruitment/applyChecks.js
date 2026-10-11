@@ -33,6 +33,8 @@ const SHORT_LINKS = {
   counsellor: 'UXIVptiTa7qrnDjAqdHH',
 };
 export const resolveJobId = (param) => SHORT_LINKS[String(param || '').trim().toLowerCase()] || param;
+// The short name to put in a link for a form id, or '' when the form has none (the first name listed wins: counselor, not counsellor).
+export const shortNameFor = (id) => Object.keys(SHORT_LINKS).find((k) => SHORT_LINKS[k] === id) || '';
 
 // Question ids the form already treats as the contact fields.
 export const FIELD_RULES = {

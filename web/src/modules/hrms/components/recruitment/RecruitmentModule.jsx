@@ -12,6 +12,7 @@ import FormEditor from './FormEditor';
 import FormTheme from './FormTheme';
 import { blankSections, validateForm, liveQuestions } from './formRules';
 import { addType, removeType, typeChoices } from './employmentTypes';
+import { shortNameFor } from './applyChecks';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
@@ -306,7 +307,10 @@ const FORM_META_FIELDS = ['id', 'status', 'publishedAt', 'createdAt', 'updatedAt
 // iframe on the client's own website. HR pastes the link or embed code into
 // the website's own admin (see HRMS_Planning/careers/EMBED_GUIDE.md);
 // nothing here depends on the other developer.
-const applyLinkFor = (jobId) => `${window.location.origin}/apply/${jobId}`;
+// Links HR copies for the public use the company address and the short name when the form has one
+// (https://hrms.ambrits.com/apply/trainer). On a developer machine the local address is kept.
+const publicOrigin = () => (/localhost|127\.0\.0\.1/.test(window.location.origin) ? window.location.origin : 'https://hrms.ambrits.com');
+const applyLinkFor = (jobId) => `${publicOrigin()}/apply/${shortNameFor(jobId) || jobId}`;
 const embedCodeFor = (jobId) =>
   `<iframe class="ambrits-careers-embed" src="${applyLinkFor(jobId)}" style="width:100%;border:0;min-height:600px" title="Apply"></iframe>`;
 
@@ -644,7 +648,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                         <HrmsIcon name="x" size={13} /> Close form
                       </button>
                     )}
-                    <a className="hrms-btn-sm btn-undo" href={`${applyLinkFor(job.id)}?preview=1`} target="_blank" rel="noreferrer">
+                    <a className="hrms-btn-sm btn-undo" href={`${window.location.origin}/apply/${job.id}?preview=1`} target="_blank" rel="noreferrer">
                       <HrmsIcon name="eye" size={13} /> Preview
                     </a>
                     <button type="button" className="hrms-btn-sm btn-undo" onClick={() => duplicateForm(job)}>

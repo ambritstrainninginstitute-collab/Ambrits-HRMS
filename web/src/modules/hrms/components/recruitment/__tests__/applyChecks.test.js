@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { emailOk, phoneOk, sourceTag, contactProblem, resolveJobId } from '../applyChecks';
+import { emailOk, phoneOk, sourceTag, contactProblem, resolveJobId, shortNameFor } from '../applyChecks';
+
+describe('shortNameFor (the link HR copies)', () => {
+  it('the two live forms get their short name; others keep the long id', () => {
+    expect(shortNameFor('wyvftZoJGpX5aGgiE79S')).toBe('trainer');
+    expect(shortNameFor('UXIVptiTa7qrnDjAqdHH')).toBe('counselor');
+    expect(shortNameFor('someOtherFormId')).toBe('');
+    expect(shortNameFor(undefined)).toBe('');
+  });
+  it('a short name always resolves back to the same form', () => {
+    for (const id of ['wyvftZoJGpX5aGgiE79S', 'UXIVptiTa7qrnDjAqdHH']) expect(resolveJobId(shortNameFor(id))).toBe(id);
+  });
+});
 
 describe('resolveJobId (short links)', () => {
   it('short names open the two live forms, in any letter case', () => {
