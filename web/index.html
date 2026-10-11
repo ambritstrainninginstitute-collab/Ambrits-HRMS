@@ -16,6 +16,7 @@
           if (c) c.setAttribute('content', '#0a4ca3');
           var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
           if (t) t.setAttribute('content', 'Ambrits HRMS');
+          document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(function (l) { l.setAttribute('href', '/favicon-hrms.png'); });
         });
       }
     </script>
