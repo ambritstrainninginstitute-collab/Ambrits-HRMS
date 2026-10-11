@@ -430,7 +430,7 @@ export default function LoginScreen() {
         <div className="od-brand-panel">
           <div className="od-brand-card">
             <img
-              src="/ambrits_logo.png"
+              src="/ambrits_hrms_logo.png"
               alt="Ambrits Training Hub"
               className="od-brand-logo-img pro-logo-badge"
               onError={(e) => {
@@ -447,7 +447,7 @@ export default function LoginScreen() {
             {/* Mobile Logo */}
             <div className="od-mobile-logo">
               <img
-                src="/ambrits_logo.png"
+                src="/ambrits_hrms_logo.png"
                 alt="Ambrits Training Hub"
                 onError={(e) => {
                   e.target.onerror = null;
@@ -457,7 +457,7 @@ export default function LoginScreen() {
             </div>
 
             <div className="od-form-app-name pro-app-title">
-              Ambrits Attendance
+              Ambrits HRMS
             </div>
             <h1 className="od-heading">Sign In</h1>
             <p className="od-subheading pro-app-sub">Enter your credentials to access your account.</p>
