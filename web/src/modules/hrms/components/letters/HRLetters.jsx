@@ -239,7 +239,7 @@ export default function HRLetters({ employees = [] }) {
           managerName: emp.managerName || 'the Head of Department',
           location: emp.location || emp.workLocation || 'Main Campus',
           probationPeriod: '3',
-          employmentType: emp.type || 'Full Time',
+          employmentType: emp.employmentType || emp.type || 'Full-Time',
           incrementPercentage: emp.appraisalPercentage || '',
           newSalary: emp.revisedBaseSalary ? (Number(emp.revisedBaseSalary) || 0) * 12 : '',
           effectiveDate: emp.appraisalDate || new Date().toISOString().split('T')[0],

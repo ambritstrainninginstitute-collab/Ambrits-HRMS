@@ -10,6 +10,7 @@ import DataTable from '../common/DataTable';
 import { useAuth } from '../../../../context/AuthContext';
 import { SHARED_EMPLOYEE_PASSWORD } from '../../hooks/useSharedPasswordForNewHires';
 import { syncWfhToLogin } from '../../services/loginAccountSync';
+import { useHrmsConfig } from '../../config/HrmsConfig';
 
 const formatINR = (value) =>
   value == null || value === '' ? '—' : `₹${Number(value).toLocaleString('en-IN')}`;
@@ -52,6 +53,8 @@ const stageKey = (stage) => stage.toLowerCase().replace(/[\s&]/g, '');
  *   setEmployees = state setter so lifecycle stage changes persist (optional)
  */
 export default function EmployeeDatabase({ employees, setEmployees, selectedEmpId = null }) {
+  const { config: hrmsCfg } = useHrmsConfig();
+  const empTypes = Array.isArray(hrmsCfg?.employmentTypes) && hrmsCfg.employmentTypes.length ? hrmsCfg.employmentTypes : ['Full-Time', 'Part-Time', 'Work From Home', 'Contract', 'Internship'];
   const allEmployees =
     employees && employees.length ? employees : [];
 
@@ -654,6 +657,17 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                     value={newEmpForm.designation}
                     onChange={(e) => setNewEmpForm({ ...newEmpForm, designation: e.target.value })}
                   />
+                </label>
+                <label>
+                  Employment Type
+                  <select
+                    className="hrms-stage-select"
+                    value={newEmpForm.employmentType}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, employmentType: e.target.value })}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: 13 }}
+                  >
+                    {[...new Set([newEmpForm.employmentType, ...empTypes].filter(Boolean))].map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
                 </label>
               </div>
 
