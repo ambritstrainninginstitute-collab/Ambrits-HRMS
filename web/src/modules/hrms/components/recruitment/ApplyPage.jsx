@@ -255,8 +255,9 @@ export default function ApplyPage() {
   const band = (
     <>
       {preview && job.status !== 'published' && <p className="gf-preview apply-error">Preview — this form is not open yet, so submitting is disabled.</p>}
+      {/* The banner shows whole above the title: never cropped or written over, since it can carry its own text. */}
+      {t.bannerUrl && <img className="gf-banner" src={t.bannerUrl} alt="" />}
       <header className="gf-band gf-head">
-        {t.bannerUrl && <img className="gf-banner" src={t.bannerUrl} alt="" />}
         <div className="gf-band-in">
           <div className="gf-who">
             {/* A banner that already carries the logo (the client's Google header image) needs no second logo. */}
