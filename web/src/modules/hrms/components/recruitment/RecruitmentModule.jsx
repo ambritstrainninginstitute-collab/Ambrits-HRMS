@@ -334,7 +334,6 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
-  const [boardMode, setBoardMode] = useState('board'); // 'board' | 'list': the pipeline as a kanban board or a flat list of applicants
   const [addMode, setAddMode] = useState(null); // null | 'pipeline' | 'past': the walk-in popup, opened from either tab
   const [source, setSource] = useState(''); // '' | 'online' | 'walkin': narrows the board and Past Candidates
   const openCand = candidates.find((c) => c.id === openId);
@@ -927,13 +926,6 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Past Candidates</button>
-        {/* Within the pipeline: kanban board or the same flat list as Past Candidates, for the people applying now. */}
-        {pipelineView === 'pipeline' && (
-          <span style={{ display: 'inline-flex', gap: 8, borderLeft: '1px solid #e5e7eb', paddingLeft: 8, marginLeft: 2 }}>
-            <button type="button" className={`hrms-btn-sm ${boardMode === 'board' ? 'btn-pay' : 'btn-undo'}`} data-testid="pipeline-board-btn" onClick={() => setBoardMode('board')}>Board</button>
-            <button type="button" className={`hrms-btn-sm ${boardMode === 'list' ? 'btn-pay' : 'btn-undo'}`} data-testid="pipeline-list-btn" onClick={() => setBoardMode('list')}>List</button>
-          </span>
-        )}
         {/* Form applicants and walk-ins are one list; this only narrows it. The counts add up to the total. */}
         {pipelineView === 'pipeline' && (
           <input className="hrms-stage-select" type="search" data-testid="board-search" placeholder="Search name, phone, email, role" aria-label="Search the board"
@@ -945,27 +937,29 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           <option value="walkin">Walk-ins ({counts.walkIn})</option>
         </select>
       </div>
-      {pipelineView === 'pipeline' && boardMode === 'board' ? (
-        <div className="hrms-card">
-          <div className="hrms-card-head-row">
-            <div>
-              <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
-              <p className="hrms-card-desc">
-                Advance (→) or move back (←) candidates through the seven hiring
-                stages. Offered/Hired legacy states are shown as Offer/Joined.
-                Walk-ins you add sit on the same board as the form applicants.
-              </p>
+      {pipelineView === 'pipeline' ? (
+        <>
+          <div className="hrms-card">
+            <div className="hrms-card-head-row">
+              <div>
+                <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
+                <p className="hrms-card-desc">
+                  Advance (→) or move back (←) candidates through the seven hiring
+                  stages. Offered/Hired legacy states are shown as Offer/Joined.
+                  Walk-ins you add sit on the same board as the form applicants.
+                </p>
+              </div>
+              <button type="button" className="hrms-btn-sm btn-pay" data-testid="add-walkin" onClick={() => setAddMode('pipeline')}>
+                <HrmsIcon name="plus" size={14} /> Add Walk-in
+              </button>
             </div>
-            <button type="button" className="hrms-btn-sm btn-pay" data-testid="add-walkin" onClick={() => setAddMode('pipeline')}>
-              <HrmsIcon name="plus" size={14} /> Add Walk-in
-            </button>
+            <div className="hrms-ats-scroll">
+              <AtsPipeline candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+            </div>
           </div>
-          <div className="hrms-ats-scroll">
-            <AtsPipeline candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
-          </div>
-        </div>
-      ) : pipelineView === 'pipeline' ? (
-        <PipelineList candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+          {/* The same applicants as a flat list, right below the board — no extra click. */}
+          <PipelineList candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+        </>
       ) : (
         <TalentPool candidates={shown} onOpen={(c) => setOpenId(c.id)} onStageChange={onStageChange} onAdd={() => setAddMode('past')} />
       )}
