@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
 import { db } from '../../services/HrmsDataAdapter';
-import { years, monthName, filterPayslips } from './payslipArchiveRows';
+import { years, monthName, filterPayslips, emptyMessage } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
@@ -47,7 +47,7 @@ export default function PayslipArchive({ employeeIds, onSavePaid }) {
       </div>
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : shown.length === 0 ? (
         <p className="hrms-cell-muted" data-testid="payslip-empty">
-          {rows.length === 0 ? (admin ? 'No payslips saved yet. They are saved when a salary is marked Paid, or use the button above.' : 'Your payslips appear here after each salary is paid.') : 'No payslip for this month.'}
+          {emptyMessage({ year, month, hasAny: rows.length > 0, admin })}
         </p>
       ) : (
         <div className="hrms-table-container hrms-table-flush">

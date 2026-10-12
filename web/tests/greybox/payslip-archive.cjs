@@ -10,7 +10,7 @@
 const H = require('./harness.cjs');
 const { initializeApp } = require('firebase/app');
 const { getAuth, connectAuthEmulator, signInWithEmailAndPassword } = require('firebase/auth');
-const { initializeFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, Timestamp } = require('firebase/firestore');
+const { initializeFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
 
 async function employeeDb() {
   const app = initializeApp({ projectId: 'ambrits-attendance', apiKey: 'emu', appId: '1:1:web:1' }, 'greybox-slip');
@@ -32,6 +32,7 @@ const slip = (employeeId, name, monthKey, net) => ({
   H.reseed();
   const admin = await H.db();
   const empFs = await employeeDb();
+  for (const old of await H.readAll('hrms_payslips')) await deleteDoc(doc(admin, 'hrms_payslips', old.id)); // reseed leaves this collection alone
   const seeds = [
     ['AMB-001', 'Habiba', '2026-10', 31000], ['AMB-001', 'Habiba', '2026-09', 30500], ['AMB-001', 'Habiba', '2025-12', 28000],
     ['AMB-003', 'Safa Mahveen', '2026-10', 22000],
@@ -57,11 +58,17 @@ const slip = (employeeId, name, monthKey, net) => ({
   await card.locator('input[aria-label="Employee"]').fill('safa');
   H.check('HR: + name "safa" -> 1 payslip', (await rows()) === 1);
   await card.locator('input[aria-label="Employee"]').fill('zzz-nobody');
-  H.check('HR: no match shows the empty message, not a blank table', (await rows()) === 0 && /No payslip for this month/.test(await card.innerText()));
+  H.check('HR: no match shows a clear message, not a blank table', (await rows()) === 0 && /Payslip data not available for October 2026/.test(await card.innerText()));
   await card.locator('input[aria-label="Employee"]').fill('');
   await card.locator('select[aria-label="Year"]').selectOption('');
   await card.locator('select[aria-label="Month"]').selectOption('');
   H.check('HR: clearing the filters brings all 4 back', (await rows()) === 4);
+
+  await card.locator('select[aria-label="Year"]').selectOption('2026');
+  await card.locator('select[aria-label="Month"]').selectOption('8');
+  H.check('HR: a month with no payslip says the data is not available', (await rows()) === 0 && /Payslip data not available for August 2026./.test(await card.innerText()), (await card.innerText()).slice(-80));
+  await card.locator('select[aria-label="Year"]').selectOption('');
+  await card.locator('select[aria-label="Month"]').selectOption('');
 
   // open one payslip
   await card.locator('[data-testid="payslip-row"]').first().locator('button:has-text("View")').click();
@@ -82,6 +89,7 @@ const slip = (employeeId, name, monthKey, net) => ({
 
   // save paid payslips
   await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
+  await until(p, async () => (await p.locator('.badge-paid').count()) > 0, 30000); // the Paid row must be on screen before the button can see it
   await p.locator('[data-testid="payslip-save-paid"]').click();
   const saved = await until(p, async () => !!(await H.readDoc('hrms_payslips', 'AMB-002_2026-10')), 20000);
   H.check('HR: "Save paid payslips" writes AMB-002_2026-10 (month the cycle ends)', saved);
@@ -107,6 +115,9 @@ const slip = (employeeId, name, monthKey, net) => ({
   await ecard.locator('select[aria-label="Year"]').selectOption('2026');
   await ecard.locator('select[aria-label="Month"]').selectOption('9');
   H.check('employee: 2026 + September -> 1 payslip', (await erows()) === 1 && /September 2026/.test(await ecard.innerText()));
+  await ecard.locator('select[aria-label="Month"]').selectOption('3');
+  await ecard.locator('select[aria-label="Year"]').selectOption('2024');
+  H.check('employee: a past month with no payslip says the data is not available', (await erows()) === 0 && /Payslip data not available for March 2024./.test(await ecard.innerText()), (await ecard.innerText()).slice(-80));
   await ecard.locator('select[aria-label="Month"]').selectOption('');
   await ecard.locator('select[aria-label="Year"]').selectOption('');
   await ecard.locator('[data-testid="payslip-row"]').first().locator('button:has-text("View")').click();
