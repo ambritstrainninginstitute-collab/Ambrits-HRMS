@@ -42,8 +42,10 @@ const ANSWERS = {
   p.on('pageerror', (e) => errors.push(e.message));
   const until = async (fn, ms = 20000) => { const t = Date.now(); for (;;) { try { if (await fn()) return true; } catch { /* retry */ } if (Date.now() - t > ms) return false; await p.waitForTimeout(400); } };
 
-  for (const width of [390, 320]) {
-    await p.setViewportSize({ width, height: 800 });
+  const VIEWPORTS = [[320, 800], [375, 667], [390, 844], [430, 932], [360, 800], [412, 915], [844, 390], [800, 360], [768, 1024], [1024, 768], [1366, 768], [1920, 1080]];
+  for (const [w, height] of VIEWPORTS) {
+    const width = `${w}x${height}`;
+    await p.setViewportSize({ width: w, height });
     await H.go(p, '/hrms/recruitment', 5000);
     const name = p.locator('[data-testid="candidate-mob-cand"] .hrms-ats-card-name').first();
     await name.waitFor({ timeout: 60000 });
@@ -63,9 +65,16 @@ const ANSWERS = {
         if (r.width === 0 || r.height === 0) continue;
         if (r.right > box.right + 1 || r.left < box.left - 1) out.push(`${el.tagName}.${(el.className || '').toString().slice(0, 24)} "${(el.innerText || '').slice(0, 30)}" right=${Math.round(r.right)}>${Math.round(box.right)}`);
       }
-      return { sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth, overflowers: out.slice(0, 5), tableMin: getComputedStyle(modal.querySelector('.hrms-table')).minWidth };
+      // the popup is the top layer at its own edges (no drawer / bar over it) and sits inside the viewport
+      const midY = box.top + Math.min(box.height, innerHeight - box.top) / 2;
+      const onTop = [box.left + 4, box.right - 4].every((x) => modal.contains(document.elementFromPoint(x, midY)));
+      const inView = box.left >= -1 && box.right <= innerWidth + 1 && box.top >= -1;
+      const fonts = [...modal.querySelectorAll('.hrms-table td:last-child strong')].map((s) => parseFloat(getComputedStyle(s).fontSize));
+      return { sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth, overflowers: out.slice(0, 5), tableMin: getComputedStyle(modal.querySelector('.hrms-table')).minWidth, onTop, inView, minFont: Math.min(...fonts) };
     });
     H.check(`${width}px: page does not scroll sideways`, !info.sideways);
+    H.check(`${width}px: popup is on top and inside the screen`, info.onTop && info.inView, JSON.stringify(info));
+    H.check(`${width}px: answer text is at least 13px (${info.minFont})`, info.minFont >= 13);
     H.check(`${width}px: nothing in the popup runs past its right edge`, info.overflowers.length === 0, info.overflowers.join(' | '));
     H.check(`${width}px: answers table is not forced wide (min-width ${info.tableMin})`, info.tableMin === '0px');
 
@@ -78,6 +87,7 @@ const ANSWERS = {
     H.check(`${width}px: every answer is present in full`, [ANSWERS.address, ANSWERS.certs, ANSWERS.notice, ANSWERS.nolinebreaks].every((t) => body.replace(/\s+/g, ' ').includes(t)));
 
     // Close stays reachable without scrolling to the very end
+    if (w > 640) await m.locator('button:has-text("Close")').last().scrollIntoViewIfNeeded(); // pinned only on phones; reachable by scrolling elsewhere
     const closeBox = await m.locator('button:has-text("Close")').last().boundingBox();
     const vh = p.viewportSize().height;
     H.check(`${width}px: Close button is on screen while the answers are long`, !!closeBox && closeBox.y >= 0 && closeBox.y + closeBox.height <= vh + 1, JSON.stringify(closeBox));

@@ -4404,6 +4404,13 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-brand .hrms-logo-box { display: flex; }
 }
 
+/* Application popup at every width: the base .hrms-table is 640px wide, which cut the answer column off on
+   landscape phones and tablets too. The popup's table fits the popup; long answers wrap. */
+@media (min-width: 641px) { .hrms-cand-modal { max-width: min(720px, calc(100vw - 24px)) !important; } }
+.hrms-cand-modal .hrms-table { min-width: 0; width: 100%; table-layout: fixed; }
+.hrms-cand-modal .hrms-table td { white-space: normal; overflow-wrap: anywhere; }
+.hrms-cand-modal .hrms-table td:first-child { width: 40%; }
+
 /* ── Application popup on phones (≤640px) ─────────────────────────────────────────────────────────
    The answers table was wider than the screen (the answer column ran off the right edge) and the name, role and
    email in the blue header were cut off. On a phone each answer is a small stacked block: question on top,
@@ -4422,8 +4429,7 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-cand-modal .hrms-stage-select { width: 100%; }
   .hrms-cand-modal [data-testid="delete-candidate"] { align-self: flex-start !important; }
 
-  .hrms-cand-modal .hrms-table { min-width: 0 !important; } /* the base table is 640px wide: that was the cut-off answer column */
-  .hrms-cand-modal .hrms-table, .hrms-cand-modal .hrms-table tbody, .hrms-cand-modal .hrms-table tr, .hrms-cand-modal .hrms-table td { display: block !important; width: 100% !important; white-space: normal !important; }
+  .hrms-cand-modal .hrms-table,.hrms-cand-modal .hrms-table tbody, .hrms-cand-modal .hrms-table tr, .hrms-cand-modal .hrms-table td { display: block !important; width: 100% !important; white-space: normal !important; }
   .hrms-cand-modal .hrms-table tr { padding: 10px 0; border-bottom: 1px solid #e5e7eb; background: none !important; }
   .hrms-cand-modal .hrms-table td { padding: 0 !important; border: 0 !important; overflow-wrap: anywhere; word-break: break-word; }
   .hrms-cand-modal .hrms-table td:first-child { margin-bottom: 3px; color: #64748b; font-size: 12.5px; font-weight: 600; }
