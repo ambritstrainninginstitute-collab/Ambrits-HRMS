@@ -1359,7 +1359,7 @@ export default function HrmsPortal() {
     const paid = payroll.filter((r) => r.status === 'Paid');
     const res = await Promise.allSettled(paid.map((r) => db.savePayslip(getPayslipPayload(r))));
     const ok = res.filter((x) => x.status === 'fulfilled').length;
-    if (ok < paid.length) toast.error('Some payslips not saved', `${paid.length - ok} of ${paid.length} failed`);
+    if (ok < paid.length) toast.error('Some payslips not saved', `${paid.length - ok} of ${paid.length} failed: ${res.find((x) => x.status === 'rejected')?.reason?.message || 'unknown error'}`);
     else toast.success('Payslips saved', paid.length ? `${ok} paid payslip(s) are in the archive` : 'No paid salaries in this cycle yet');
   };
 

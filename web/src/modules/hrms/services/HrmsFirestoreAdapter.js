@@ -672,7 +672,7 @@ async function updateEmployee(id, patch) {
 async function savePayslip(payload) {
   assertSafeWriteTarget(C.payslips);
   const monthKey = monthKeyOf(payload);
-  if (!payload?.employeeId || !/^d{4}-d{2}$/.test(monthKey)) throw new Error('Payslip needs an employee and a pay month.');
+  if (!payload?.employeeId || !/^\d{4}-\d{2}$/.test(monthKey)) throw new Error('Payslip needs an employee and a pay month.');
   const id = `${payload.employeeId}_${monthKey}`;
   const { aimsIncentivesList, allAimsIncentivesList, ...slim } = payload; // long lists the payslip never shows
   await setDoc(doc(fs, C.payslips, id), {
