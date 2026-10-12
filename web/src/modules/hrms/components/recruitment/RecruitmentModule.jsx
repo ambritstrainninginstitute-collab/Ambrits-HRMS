@@ -12,7 +12,7 @@ import FormEditor from './FormEditor';
 import FormTheme from './FormTheme';
 import { blankSections, validateForm, liveQuestions } from './formRules';
 import { addType, removeType, typeChoices } from './employmentTypes';
-import { shortNameFor } from './applyChecks';
+import { shortNameFor, DEFAULT_BANNERS } from './applyChecks';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
@@ -822,7 +822,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
               <section className="hrms-job-form-block">
                 <h4 className="hrms-job-form-block-title"><HrmsIcon name="edit" size={14} /> Look &amp; feel</h4>
-                <FormTheme theme={jobForm.theme || {}} onChange={(update) => setJobForm((f) => ({ ...f, theme: update(f.theme || {}) }))} />
+                <FormTheme theme={jobForm.theme || {}} builtInBanner={DEFAULT_BANNERS[jobForm.id] || ''} onChange={(update) => setJobForm((f) => ({ ...f, theme: update(f.theme || {}) }))} />
               </section>
 
               <section className="hrms-job-form-block">

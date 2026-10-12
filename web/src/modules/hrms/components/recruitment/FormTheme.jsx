@@ -17,7 +17,7 @@ export const themeOf = (form) => ({ ...DEFAULT_THEME, ...Object.fromEntries(
 
 const STACK = { display: 'flex', flexDirection: 'column', gap: 6 };
 
-export default function FormTheme({ theme = {}, onChange }) {
+export default function FormTheme({ theme = {}, onChange, builtInBanner = '' }) {
   const t = { ...DEFAULT_THEME, ...theme };
   const [busy, setBusy] = useState('');
   // Functional update: two uploads finishing out of order must both land.
@@ -40,7 +40,8 @@ export default function FormTheme({ theme = {}, onChange }) {
     <div style={STACK}>
       <span className="hrms-theme-field-label">{label} <small className="hrms-cell-muted">{hint}</small></span>
       <div className="hrms-theme-upload">
-        {t[key] && <img src={t[key]} alt="" className="hrms-theme-preview" />}
+        {(t[key] || (key === 'bannerUrl' && builtInBanner)) && <img src={t[key] || builtInBanner} alt="" className="hrms-theme-preview" />}
+        {key === 'bannerUrl' && !t[key] && builtInBanner && <span className="hrms-cell-muted">Built-in banner shown on the form. Upload a picture to replace it.</span>}
         <div className="hrms-job-actions">
           <input type="file" accept="image/*" aria-label={label} onChange={(e) => upload(key, e.target.files[0])} disabled={!!busy} />
           {busy === key && <span className="hrms-cell-muted">Uploading…</span>}
