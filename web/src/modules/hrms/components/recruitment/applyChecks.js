@@ -32,7 +32,9 @@ const SHORT_LINKS = {
   counselor: 'UXIVptiTa7qrnDjAqdHH',
   counsellor: 'UXIVptiTa7qrnDjAqdHH',
 };
-export const resolveJobId = (param) => SHORT_LINKS[String(param || '').trim().toLowerCase()] || param;
+// Banner built into the app for a form that has none saved in its Look & feel (a banner HR uploads there wins).
+export const DEFAULT_BANNERS = { wyvftZoJGpX5aGgiE79S: '/form-banner-trainer.png' };
+export const resolveJobId =(param) => SHORT_LINKS[String(param || '').trim().toLowerCase()] || param;
 // The short name to put in a link for a form id, or '' when the form has none (the first name listed wins: counselor, not counsellor).
 export const shortNameFor = (id) => Object.keys(SHORT_LINKS).find((k) => SHORT_LINKS[k] === id) || '';
 

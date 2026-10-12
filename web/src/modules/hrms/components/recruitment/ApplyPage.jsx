@@ -5,7 +5,7 @@ import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
 import { themeOf, DEFAULT_THEME } from './FormTheme';
-import { contactProblem, sourceTag, resolveJobId } from './applyChecks';
+import { contactProblem, sourceTag, resolveJobId, DEFAULT_BANNERS } from './applyChecks';
 import './ApplyPage.css';
 
 // Section badge icon, picked from the section title (looks only, never saved).
@@ -224,6 +224,7 @@ export default function ApplyPage() {
   };
 
   const t = themeOf(job);
+  if (!t.bannerUrl) t.bannerUrl = DEFAULT_BANNERS[job?.id] || '';
   // Brand green is the CSS default; only a theme the HR changed overrides it.
   const custom = t.color !== DEFAULT_THEME.color;
   const light = custom && isLight(t.color);
