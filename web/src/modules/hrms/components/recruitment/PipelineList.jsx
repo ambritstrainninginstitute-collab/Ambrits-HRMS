@@ -1,0 +1,120 @@
+import React, { useMemo, useState } from 'react';
+import HrmsIcon from '../common/HrmsIcon';
+import { STAGES, CLOSED, stageOf } from './AtsPipeline';
+import { isWalkIn, driveLinks } from './candidateIntake';
+import CandidateAvatar from './CandidateAvatar';
+import { stars, when, fmt, dial } from './candidateCardUtils';
+
+// Colour of the stage badge, reusing the kanban accent for the stage.
+const STAGE_BADGE = { Applied: 'badge-draft', Screening: 'badge-review', Shortlisted: 'badge-review', Interview: 'badge-draft', Selected: 'badge-draft', Offer: 'badge-approved', Joined: 'badge-paid' };
+
+/**
+ * The live pipeline as a flat list (the "same type of list as Past Candidates", for people still being considered).
+ * Everyone NOT in a closed outcome, newest application first, so a person who applied just now is at the top.
+ * Search, filter by stage / position / rating; open the application, call/WhatsApp, or move the stage from here —
+ * the same moves as the board, so the two views stay in step.
+ */
+export default function PipelineList({ candidates = [], onOpen, onStageChange }) {
+  const [stage, setStage] = useState('');
+  const [minRating, setMinRating] = useState(0);
+  const [position, setPosition] = useState('');
+  const [q, setQ] = useState('');
+
+  const active = useMemo(() => candidates.filter((c) => !CLOSED.includes(stageOf(c))), [candidates]);
+  const positions = useMemo(() => [...new Set(active.map((c) => c.position).filter(Boolean))], [active]);
+  const count = (s) => active.filter((c) => stageOf(c) === s).length;
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return active
+      .filter((c) => !stage || stageOf(c) === stage)
+      .filter((c) => (c.rating || 0) >= minRating)
+      .filter((c) => !position || c.position === position)
+      .filter((c) => !s || [c.name, c.email, c.phone, c.position].some((v) => String(v || '').toLowerCase().includes(s)))
+      .sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
+  }, [active, stage, minRating, position, q]);
+
+  const move = (c, dir) => {
+    const idx = STAGES.findIndex((s) => s.key === stageOf(c));
+    onStageChange?.(c.id, STAGES[Math.min(STAGES.length - 1, Math.max(0, idx + dir))].key);
+  };
+
+  return (
+    <div className="hrms-card" data-testid="pipeline-list">
+      <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Applicants — {active.length} in the pipeline</h3>
+      <p className="hrms-card-desc">
+        Everyone still being considered, newest application first. {STAGES.map((s) => `${s.key} (${count(s.key)})`).join(', ')}.
+        Open an application, call or WhatsApp, or move the stage — the same moves as the board.
+      </p>
+
+      <div style={{ display: 'flex', gap: 10, margin: '10px 0', flexWrap: 'wrap' }}>
+        <input className="hrms-stage-select" type="search" placeholder="Search name, phone, email, role" value={q}
+          onChange={(e) => setQ(e.target.value)} aria-label="Search applicants" data-testid="pipeline-list-search" style={{ minWidth: 220 }} />
+        <select className="hrms-stage-select" value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Stage">
+          <option value="">All stages</option>
+          {STAGES.map((s) => <option key={s.key} value={s.key}>{s.key} ({count(s.key)})</option>)}
+        </select>
+        <select className="hrms-stage-select" value={minRating} onChange={(e) => setMinRating(Number(e.target.value))} aria-label="Rating">
+          <option value={0}>All ratings</option>
+          <option value={3}>3+ stars</option>
+          <option value={4}>4+ stars</option>
+          <option value={5}>5 stars only</option>
+        </select>
+        <select className="hrms-stage-select" value={position} onChange={(e) => setPosition(e.target.value)} aria-label="Position">
+          <option value="">All positions</option>
+          {positions.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      </div>
+
+      {list.length === 0 && (
+        <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: 40 }}>
+          {active.length === 0 ? 'No one in the pipeline yet. Form applicants and walk-ins show here as they apply.' : 'No applicant matches this filter.'}
+        </div>
+      )}
+
+      <div className="hrms-ats-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {list.map((c) => {
+          const s = stageOf(c);
+          const idx = STAGES.findIndex((st) => st.key === s);
+          const num = dial(c.phone);
+          return (
+            <div key={c.id} className="hrms-ats-card" data-testid={`pipeline-row-${c.id}`} style={{ width: '100%' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span className="hrms-ats-who">
+                  <CandidateAvatar candidate={c} />
+                  <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
+                    <strong>{c.name}</strong>
+                  </button>
+                </span>
+                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                  {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
+                  <span className={`hrms-badge ${STAGE_BADGE[s] || 'badge-draft'}`}>{s}</span>
+                </span>
+              </div>
+              <div className="hrms-ats-card-pos">{c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}</div>
+              {c.rating > 0 && <div style={{ color: '#F59E0B', fontSize: 14 }}>{stars(c.rating)}</div>}
+              <div className="hrms-ats-card-meta">
+                <span>{c.email || '—'}</span>
+                <span>{c.phone || '—'}</span>
+              </div>
+              <div className="hrms-ats-card-actions" style={{ gap: 6, justifyContent: 'flex-start', flexWrap: 'wrap' }}>
+                {num && <a className="hrms-btn-sm btn-undo" href={`tel:+${num}`}>Call</a>}
+                {num && <a className="hrms-btn-sm btn-undo" href={`https://wa.me/${num}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+                {driveLinks(c).map((l) => (
+                  <a key={l.url} className="hrms-btn-sm btn-print" href={l.url} target="_blank" rel="noopener noreferrer"
+                    title="Opens in Google Drive (sign in with the Ambrits Google account)">{l.label}</a>
+                ))}
+                <button type="button" className="hrms-btn-sm btn-undo" disabled={idx <= 0}
+                  onClick={() => move(c, -1)} title="Move to previous stage">← Back</button>
+                <button type="button" className="hrms-btn-sm btn-pay" disabled={idx >= STAGES.length - 1}
+                  data-testid={`advance-${c.id}`} onClick={() => move(c, 1)} title="Advance to next stage">Advance →</button>
+                <button type="button" className="hrms-btn-sm btn-print"
+                  onClick={() => onStageChange?.(c.id, 'Rejected')} title="Reject candidate">Reject</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

@@ -3,13 +3,10 @@ import HrmsIcon from '../common/HrmsIcon';
 import { CLOSED, stageOf } from './AtsPipeline';
 import { isWalkIn, driveLinks } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
+import { stars, when, fmt, dial } from './candidateCardUtils';
 
 const OUTCOME_LABEL = { Rejected: 'Rejected', 'No Response': 'No response', 'Previous Applicant': 'Previous applicant' };
 const OLD_FORM = 'Old Google Form';
-const stars = (n) => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0));
-const when = (c) => { const d = c.submittedAt || c.createdAt; const v = d?.toDate ? d.toDate() : d; return v ? new Date(v) : null; };
-const fmt = (d) => (d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
-const dial = (phone) => { const d = String(phone || '').replace(/\D/g, ''); return d.length === 10 ? `91${d}` : d; };
 
 /**
  * Past Candidates: everyone who applied and left the pipeline — Rejected, or No Response (never replied / did not turn up).
