@@ -4403,3 +4403,35 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-brand .hrms-brand-logo { display: none; }
   .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-brand .hrms-logo-box { display: flex; }
 }
+
+/* ── Application popup on phones (≤640px) ─────────────────────────────────────────────────────────
+   The answers table was wider than the screen (the answer column ran off the right edge) and the name, role and
+   email in the blue header were cut off. On a phone each answer is a small stacked block: question on top,
+   answer below, everything wraps; the header text wraps; Close stays pinned at the bottom of the sheet. */
+@media (max-width: 640px) {
+  .hrms-cand-modal { padding: 16px !important; overflow-x: hidden !important; }
+  .hrms-cand-modal > .hrms-card-head-row { margin: -16px -16px 14px; padding: 14px 16px; gap: 10px; }
+  .hrms-cand-head { width: 100%; gap: 12px; }
+  .hrms-cand-head .hrms-avatar.hrms-avatar { --av: 56px !important; }
+  .hrms-cand-head > div:not(.hrms-avatar) { min-width: 0; flex: 1 1 0; }
+  .hrms-cand-modal .hrms-card-title { white-space: normal; overflow-wrap: anywhere; font-size: 16px; line-height: 1.25; }
+  .hrms-cand-modal .hrms-card-desc { overflow-wrap: anywhere; word-break: break-word; }
+  .hrms-cand-head .hrms-card-desc[style*="display: flex"] { flex-direction: column !important; align-items: flex-start !important; gap: 6px !important; }
+  .hrms-cand-dot { display: none; }
+  .hrms-cand-modal > .hrms-card-head-row > label { width: 100%; }
+  .hrms-cand-modal .hrms-stage-select { width: 100%; }
+  .hrms-cand-modal [data-testid="delete-candidate"] { align-self: flex-start !important; }
+
+  .hrms-cand-modal .hrms-table { min-width: 0 !important; } /* the base table is 640px wide: that was the cut-off answer column */
+  .hrms-cand-modal .hrms-table, .hrms-cand-modal .hrms-table tbody, .hrms-cand-modal .hrms-table tr, .hrms-cand-modal .hrms-table td { display: block !important; width: 100% !important; white-space: normal !important; }
+  .hrms-cand-modal .hrms-table tr { padding: 10px 0; border-bottom: 1px solid #e5e7eb; background: none !important; }
+  .hrms-cand-modal .hrms-table td { padding: 0 !important; border: 0 !important; overflow-wrap: anywhere; word-break: break-word; }
+  .hrms-cand-modal .hrms-table td:first-child { margin-bottom: 3px; color: #64748b; font-size: 12.5px; font-weight: 600; }
+  .hrms-cand-modal .hrms-table td:last-child { font-size: 15px; line-height: 1.4; }
+  .hrms-cand-modal .hrms-job-actions { flex-wrap: wrap; }
+
+  .hrms-cand-modal > .hrms-job-actions:last-child {
+    position: sticky; bottom: -16px; z-index: 2; margin: 14px -16px -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: #fff; border-top: 1px solid #e5e7eb;
+  }
+}

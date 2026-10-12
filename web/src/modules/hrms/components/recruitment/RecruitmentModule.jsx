@@ -174,7 +174,7 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
                   <HrmsIcon name="mail" size={14} /> {c.email}
                 </a>
               ) : '—'}
-              <span style={{ color: '#CBD5E1' }}>·</span>
+              <span className="hrms-cand-dot" style={{ color: '#CBD5E1' }}>·</span>
               {c.phone ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <a href={`tel:${String(c.phone).replace(/\s/g, '')}`} style={contactLinkStyle} title={`Call ${c.phone}`}>
