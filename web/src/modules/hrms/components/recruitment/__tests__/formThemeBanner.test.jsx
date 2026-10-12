@@ -11,7 +11,7 @@ describe('FormTheme built-in banner', () => {
   const id = Object.keys(DEFAULT_BANNERS)[0];
   it('shows the built-in banner and a note when the form has none', () => {
     const { container } = render(<FormTheme theme={{}} onChange={() => {}} builtInBanner={DEFAULT_BANNERS[id]} />);
-    expect(container.querySelector('img.hrms-theme-preview')?.getAttribute('src')).toBe('/form-banner-trainer.png');
+    expect(container.querySelector('img.hrms-theme-preview')?.getAttribute('src')).toBe(DEFAULT_BANNERS[id]);
     expect(screen.getByText(/Built-in banner shown/)).toBeTruthy();
   });
   it('shows the uploaded banner instead, with no note', () => {

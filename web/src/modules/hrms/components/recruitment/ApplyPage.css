@@ -31,7 +31,14 @@
   clip-path: polygon(0 0, 100% 0, 100% 82%, 0 100%); padding: 44px 24px 170px;
 }
 .gf-band::before { content: ''; position: absolute; inset: 0; z-index: 0; background: rgba(3, 30, 14, .22); }
-.gf-banner { display: block; width: 100%; height: auto; }
+/* Banner image: a card on the ribbon, as wide as the form (never wider), whole and uncropped. The ribbon around it stays short. */
+.gf-banner {
+  position: relative; z-index: 1; display: block; width: 100%; max-width: 860px; height: auto; margin: 0 auto 28px;
+  border-radius: 16px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .18), 0 14px 34px rgba(0, 0, 0, .22);
+}
+.gf-has-banner { padding-top: 24px; padding-bottom: 150px; }
+.gf-has-banner .gf-who { margin-bottom: 18px; }
+.gf-band.gf-has-banner h1 { font-size: 46px; }
 .gf-band-in { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; }
 .gf-who { display: flex; align-items: center; gap: 14px; margin-bottom: 40px; }
 .gf-chipmark { width: 56px; height: 56px; border-radius: 16px; background: #fff; display: flex; align-items: center; justify-content: center; flex: none; }
@@ -185,6 +192,11 @@ form > .gf-ok { margin: 8px 0 28px; cursor: default; }
 @media (max-width: 700px) {
   .gf-wrap { padding: 0 12px; }
   .gf-band { clip-path: polygon(0 0, 100% 0, 100% 86%, 0 100%); padding: 22px 20px 96px; }
+  .gf-has-banner { padding: 12px 12px 84px; }
+  .gf-banner { border-radius: 12px; margin-bottom: 18px; }
+  .gf-has-banner .gf-band-in { padding: 0 8px; }
+  .gf-has-banner .gf-who { margin-bottom: 14px; }
+  .gf-band.gf-has-banner h1 { font-size: 30px; }
   .gf-who { gap: 12px; margin-bottom: 20px; }
   .gf-chipmark { width: 44px; height: 44px; border-radius: 12px; }
   .gf-logo { width: 36px; height: 36px; }
