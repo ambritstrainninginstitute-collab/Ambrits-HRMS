@@ -8,7 +8,7 @@ describe('payslip signature block', () => {
     const { container } = render(<PayslipPrint payslipData={{ name: 'Asha', employeeId: 'E1', baseSalary: 10000, netPay: 10000 }} onClose={() => {}} />);
     expect(screen.queryByText(/Employee Signature/i)).toBeNull();
     expect(screen.getByText('Authorised Signatory')).toBeTruthy();
-    expect(container.querySelector('img.payslip-stamp')?.getAttribute('src')).toBe('/ambrits_stamp.png');
+    expect(container.querySelector('img.payslip-stamp')?.getAttribute('src')).toBe('/ambrits_stamp_seal.png');
     expect(container.querySelector('img.payslip-signature')?.getAttribute('src')).toBe('/ambrits_signature.png');
   });
 });

@@ -132,14 +132,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
           <div className="payslip-frame">
             <div className="payslip-head">
               <div className="payslip-brand">
-                <img
-                  src="/ambrits_mark.png"
-                  alt="Ambrits"
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = '/logo.png';
-                  }}
-                />
+                <img src="/ambrits_training_hub_logo.png" alt="Ambrits Training Hub" />
                 <div>
                   <div className="payslip-company">{PAYSLIP_COMPANY}</div>
                   <div className="payslip-address">{PAYSLIP_ADDRESS}</div>
@@ -179,9 +172,9 @@ export default function PayslipPrint({ payslipData, onClose }) {
                   </tr>
                 ))}
                 <tr className="payslip-total-row">
-                  <td>Gross Earnings (A)</td>
+                  <td>Total Earnings</td>
                   <td className="amt split">{formatINR(grossEarnings)}</td>
-                  <td>Total Deductions (B)</td>
+                  <td>Total Deductions</td>
                   <td className="amt">{formatINR(totalDeductions)}</td>
                 </tr>
               </tbody>
@@ -189,7 +182,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
 
             <div className="payslip-net">
               <div>
-                <div className="payslip-net-label">Net Pay (A − B)</div>
+                <div className="payslip-net-label">Net Salary Payable</div>
                 <div className="payslip-net-words">{netInWords}</div>
               </div>
               <div className="payslip-net-amount">{formatINR(netPay)}</div>
@@ -200,7 +193,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
             <div>
               <div className="for">For {PAYSLIP_COMPANY}</div>
               <div className="payslip-seal">
-                <img className="payslip-stamp" src="/ambrits_stamp.png" alt="" />
+                <img className="payslip-stamp" src="/ambrits_stamp_seal.png" alt="" />
                 <img className="payslip-signature" src="/ambrits_signature.png" alt="" />
               </div>
               <div className="line">Authorised Signatory</div>

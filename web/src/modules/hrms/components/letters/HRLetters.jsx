@@ -134,7 +134,7 @@ function LetterPreview({ templateId, data }) {
                 fontFamily="'Times New Roman', Times, serif" xmlSpace="preserve">{r.text}</text>
             ))}
             {pg.signature && <image href="/ambrits_signature.png" x={pg.signature.x} y={pg.signature.y} width={pg.signature.w} height={pg.signature.h} />}
-            {pg.stamp && <image href="/ambrits_stamp.png" x={pg.stamp.x} y={pg.stamp.y} width={pg.stamp.w} height={pg.stamp.h} opacity="0.92" style={{ mixBlendMode: 'multiply' }} />}
+            {pg.stamp && <image href="/ambrits_stamp_seal.png" x={pg.stamp.x} y={pg.stamp.y} width={pg.stamp.w} height={pg.stamp.h} opacity="0.92" style={{ mixBlendMode: 'multiply' }} />}
           </svg>
           {pages.length > 1 && <p className="hrms-cell-muted" style={{ textAlign: 'center', margin: '6px 0 0' }}>Page {i + 1} of {pages.length}</p>}
         </div>
@@ -350,7 +350,7 @@ export default function HRLetters({ employees = [] }) {
     const stamp = pages[pages.length - 1].stamp;
     try {
       const stampEl = new Image();
-      stampEl.src = '/ambrits_stamp.png';
+      stampEl.src = '/ambrits_stamp_seal.png';
       await new Promise((res) => { stampEl.onload = res; stampEl.onerror = res; });
       if (stampEl.naturalWidth > 0) {
         const sz = 300;
