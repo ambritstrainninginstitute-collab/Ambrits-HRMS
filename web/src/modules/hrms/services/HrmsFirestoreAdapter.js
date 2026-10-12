@@ -16,6 +16,7 @@ import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resol
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
+import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
 
@@ -89,6 +90,7 @@ const C = {
   appraisals: 'hrms_appraisals',
   notifications: 'hrms_notifications',
   jobPostings: 'hrms_job_postings',
+  payslips: 'hrms_payslips',
 };
 
 // ── Leave balance accounting ───────────────────────────────────────────────
@@ -663,6 +665,30 @@ async function updateEmployee(id, patch) {
   await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
   await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, docRef.id, patch);
   return { success: true, id: docRef.id, patch };
+}
+
+// Saved copy of one employee's payslip for one month: hrms_payslips/<employeeId>_<YYYY-MM>.
+// The payslip is frozen as it was when paid, so later payroll edits never change a past month.
+async function savePayslip(payload) {
+  assertSafeWriteTarget(C.payslips);
+  const monthKey = monthKeyOf(payload);
+  if (!payload?.employeeId || !/^d{4}-d{2}$/.test(monthKey)) throw new Error('Payslip needs an employee and a pay month.');
+  const id = `${payload.employeeId}_${monthKey}`;
+  const { aimsIncentivesList, allAimsIncentivesList, ...slim } = payload; // long lists the payslip never shows
+  await setDoc(doc(fs, C.payslips, id), {
+    employeeId: payload.employeeId, name: payload.name || '', department: payload.department || '',
+    monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
+    cycleLabel: payload.cycleWindowLabel || '', netPay: Number(payload.netPay) || 0,
+    data: JSON.parse(JSON.stringify(slim)), publishedAt: serverTimestamp(),
+  });
+  return { id, monthKey };
+}
+
+async function getPayslips({ employeeIds } = {}) {
+  const col = collection(fs, C.payslips);
+  const snap = await getDocs(employeeIds?.length ? query(col, where('employeeId', 'in', employeeIds)) : col);
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(b.monthKey).localeCompare(String(a.monthKey)) || String(a.name).localeCompare(String(b.name)));
 }
 
 async function updatePayrollRecord(id, patch) {
@@ -2318,6 +2344,8 @@ export const db = {
   addEmployee,
   updateEmployee,
   getPayrollRecords,
+  savePayslip,
+  getPayslips,
   addPayrollRecord,
   updatePayrollRecord,
   getCandidates,

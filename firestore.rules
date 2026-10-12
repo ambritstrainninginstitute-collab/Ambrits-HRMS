@@ -244,6 +244,12 @@ service cloud.firestore {
       allow write: if isAttendanceAdmin();
     }
 
+    match /hrms_payslips/{id} {
+      // Saved monthly payslips: staff read only their own; HR reads and writes all.
+      allow read: if isAuthenticated() && (isAttendanceAdmin() || (resource != null && isOwner(resource.data)));
+      allow write: if isAttendanceAdmin();
+    }
+
     match /hrms_payroll/{id} {
       // Individual faculty can read own slip; admin has full financial control
       // Payroll docs carry the business employeeId, so ownership goes through

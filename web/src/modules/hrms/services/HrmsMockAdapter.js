@@ -65,6 +65,9 @@ export const db = {
     return Promise.resolve();
   },
 
+  savePayslip: (p) => Promise.resolve({ id: `${p.employeeId}_mock`, monthKey: '' }),
+  getPayslips: () => Promise.resolve([]),
+
   // ── ATS Candidates ─────────────────────────────────────────────────
   getCandidates: () =>
     Promise.resolve(_candidates),

@@ -45,6 +45,7 @@ import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
 import { calculateStatutoryBreakdown } from './services/StatutoryPayrollCalculator';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
+import PayslipArchive from './components/payroll/PayslipArchive';
 import { isExcludedAccount, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
 import NotificationBell from './components/common/NotificationBell';
 
@@ -1353,6 +1354,15 @@ export default function HrmsPortal() {
     }
   };
 
+  // Archive every Paid row of this cycle (rows paid before the archive existed, or after a failed save).
+  const saveAllPaidPayslips = async () => {
+    const paid = payroll.filter((r) => r.status === 'Paid');
+    const res = await Promise.allSettled(paid.map((r) => db.savePayslip(getPayslipPayload(r))));
+    const ok = res.filter((x) => x.status === 'fulfilled').length;
+    if (ok < paid.length) toast.error('Some payslips not saved', `${paid.length - ok} of ${paid.length} failed`);
+    else toast.success('Payslips saved', paid.length ? `${ok} paid payslip(s) are in the archive` : 'No paid salaries in this cycle yet');
+  };
+
   const markPayrollPaid = (id) => {
     const prevPayroll = [...payroll];
     const target = payroll.find(row => row.id === id);
@@ -1380,6 +1390,7 @@ export default function HrmsPortal() {
 
     if (typeof db.updatePayrollRecord === 'function') {
       db.updatePayrollRecord(id, { status: 'Paid', paidDate, netSalary: net, txnId, ...frozenBonus(target) })
+        .then(() => db.savePayslip(getPayslipPayload(updatedRow)).catch((e) => console.warn('[HRMS] Payslip archive save failed:', e)))
         .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
         .catch(err => {
           console.warn('[HRMS] Failed to mark payroll as paid:', err);
@@ -2526,6 +2537,7 @@ export default function HrmsPortal() {
                 grossEarningsOf={grossEarningsOf}
               />
             )}
+            {payrollStage === 'payslip' && <PayslipArchive onSavePaid={saveAllPaidPayslips} />}
             {payrollStage === 'review' && (
               <PayrollReviewView
                 rows={payroll}

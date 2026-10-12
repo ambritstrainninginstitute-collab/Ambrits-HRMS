@@ -50,6 +50,8 @@ export const db = {
   addPayrollRecord: async (record) =>
     isFirestoreMode() ? firestoreDb.addPayrollRecord(record) : mockDb.addPayrollRecord(record),
 
+  savePayslip: async (payload) => (isFirestoreMode() ? firestoreDb.savePayslip(payload) : mockDb.savePayslip(payload)),
+  getPayslips: async (opts) => (isFirestoreMode() ? firestoreDb.getPayslips(opts) : mockDb.getPayslips(opts)),
   updatePayrollRecord: async (id, patch) =>
     isFirestoreMode() ? firestoreDb.updatePayrollRecord(id, patch) : mockDb.updatePayrollRecord(id, patch),
 

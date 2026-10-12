@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
+import PayslipArchive from '../payroll/PayslipArchive';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds } from '../../services/hrmsAccountUtils';
@@ -587,6 +588,8 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
         <span className="hrms-kpi-val">{myTickets.filter((t) => t.status !== 'Resolved').length}</span>
         <span className="hrms-kpi-sub">{myTickets.length} lifetime</span>
       </div>
+
+      {emp && <PayslipArchive employeeIds={ownIds(emp)} />}
 
       {/* ── My leave balance (all 8 types) ── */}
       <div className="hrms-card hrms-span-2">

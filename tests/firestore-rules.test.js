@@ -464,7 +464,7 @@ describe('HRMS employee data access', () => {
     });
   });
 
-  for (const col of ['hrms_appraisals', 'hrms_documents', 'hrms_letters', 'hrms_payroll', 'hrms_helpdesk']) {
+  for (const col of ['hrms_appraisals', 'hrms_documents', 'hrms_letters', 'hrms_payroll', 'hrms_payslips', 'hrms_helpdesk']) {
     describe(col, () => {
       beforeEach(async () => {
         await seed(col, 'mine', { employeeId: 'AMB-001' });

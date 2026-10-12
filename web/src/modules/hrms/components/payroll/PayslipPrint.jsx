@@ -198,10 +198,11 @@ export default function PayslipPrint({ payslipData, onClose }) {
 
           <div className="payslip-sign">
             <div>
-              <div className="line">Employee Signature</div>
-            </div>
-            <div>
               <div className="for">For {PAYSLIP_COMPANY}</div>
+              <div className="payslip-seal">
+                <img className="payslip-stamp" src="/ambrits_stamp.png" alt="" />
+                <img className="payslip-signature" src="/ambrits_signature.png" alt="" />
+              </div>
               <div className="line">Authorised Signatory</div>
             </div>
           </div>
