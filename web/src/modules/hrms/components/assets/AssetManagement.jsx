@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, deleteDoc, doc } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
@@ -159,6 +159,18 @@ export default function AssetManagement({ employees = [] }) {
     } catch (error) {
       console.warn("Update condition error", error);
       toast.error("Failed to update condition");
+    }
+  };
+
+  // Permanently remove an asset (e.g. one added by mistake or for testing). Asks first; there is no undo.
+  const handleDeleteAsset = async (asset) => {
+    if (!window.confirm(`Delete "${asset.name}" (${asset.assetId || asset.id}) permanently? This cannot be undone.`)) return;
+    try {
+      await deleteDoc(doc(firestore, 'hrms_assets', asset.id));
+      toast.success('Deleted', `${asset.name} was removed from the register.`);
+    } catch (error) {
+      console.warn('Delete asset error', error);
+      toast.error('Not Deleted', error?.message || 'Could not delete the asset.');
     }
   };
 
@@ -376,6 +388,13 @@ export default function AssetManagement({ employees = [] }) {
                           title="Transfer Custodian"
                         >
                           <HrmsIcon name="briefcase" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteAsset(asset)}
+                          style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626' }}
+                          title="Delete asset" aria-label={`Delete ${asset.name}`} data-testid={`delete-asset-${asset.id}`}
+                        >
+                          <HrmsIcon name="trash" />
                         </button>
                       </div>
                     </td>
