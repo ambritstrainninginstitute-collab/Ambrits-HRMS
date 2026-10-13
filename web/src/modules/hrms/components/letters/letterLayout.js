@@ -7,6 +7,10 @@ import { hasInline, parseInline } from './letterFormat';
 
 export const PAGE = { w: 210, h: 297, left: 17, textW: 176, top: 72, lineH: 6.5, paraGap: 4, bodyLimit: 250, sigLimit: 249, footerTop: 268 };
 
+// Images go into the PDF flate-compressed. The letterhead/stamp/signature PNGs have an alpha channel, which jsPDF otherwise
+// stores as raw pixels: 35.6 MB per letter, too big to email (Google rejects requests over 32 MB) or share. 'FAST' = 0.9 MB.
+export const IMG_COMPRESSION = 'FAST';
+
 // jsPDF font style, and the same words for the preview: a run is { bold, italic }.
 export const fontOf = (r) => (r.bold && r.italic ? 'bolditalic' : r.bold ? 'bold' : r.italic ? 'italic' : 'normal');
 

@@ -22,6 +22,7 @@ vi.mock('firebase/firestore', () => {
     deleteDoc: vi.fn(),
     doc: vi.fn(),
     updateDoc: vi.fn(),
+    setDoc: vi.fn().mockResolvedValue(undefined),
     query: vi.fn(),
     orderBy: vi.fn(),
   };
@@ -71,6 +72,20 @@ describe('HRLetters', () => {
     
     // Contains salary certificate template
     expect(screen.getByText('Salary Certificate')).toBeInTheDocument();
+  });
+
+  it('each letter type has an Email template button; saving stores it in hrms_settings/letterEmails', async () => {
+    const { setDoc, doc } = await import('firebase/firestore');
+    render(<HRLetters employees={mockEmployees} />);
+    fireEvent.click(await screen.findByTestId('email-template-LT-EXP'));
+    expect(screen.getByTestId('letter-email-subject').value).toBe('Your Experience Letter'); // the default until HR saves one
+    fireEvent.change(screen.getByTestId('letter-email-subject'), { target: { value: 'Experience letter for {name}' } });
+    fireEvent.click(screen.getByTestId('letter-email-save'));
+    await waitFor(() => expect(setDoc).toHaveBeenCalledWith(undefined,
+      expect.objectContaining({ templates: { experience: { subject: 'Experience letter for {name}', body: expect.any(String) } } }),
+      { merge: true }));
+    expect(doc).toHaveBeenCalledWith({}, 'hrms_settings', 'letterEmails');
+    await waitFor(() => expect(screen.queryByTestId('letter-email-dialog')).toBeNull()); // template mode closes after saving
   });
 
   it('opens generator and auto-populates fields for employee with missing PAN (shows Not on file)', async () => {

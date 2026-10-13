@@ -4441,3 +4441,81 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
     background: #fff; border-top: 1px solid #e5e7eb;
   }
 }
+
+/* ── Email letter dialog (components/letters/LetterEmailDialog.jsx) ──────────────────────────────────────────────
+   Same family as the job-form/letter generator: blue header, slate fields. Body scrolls, footer stays pinned so the
+   Send button is always on screen. Phones (<=640px): full-screen sheet, 48px buttons, 16px inputs (no iOS zoom). */
+.hrms-mail-dialog {
+  background: #fff; width: min(600px, calc(100vw - 32px)); max-height: min(90vh, 760px);
+  display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+  box-shadow: 0 24px 60px -12px rgba(8, 40, 90, 0.35);
+}
+.hrms-mail-head { flex-shrink: 0; border-radius: 0; padding: 16px 20px; }
+.hrms-mail-head-text { min-width: 0; }
+.hrms-mail-head h3 { overflow-wrap: anywhere; line-height: 1.3; }
+.hrms-mail-close { width: 36px; height: 36px; }
+.hrms-mail-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 20px; display: flex; flex-direction: column; gap: 16px;
+}
+.hrms-mail-field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.hrms-mail-field > span { font-size: 13px; font-weight: 600; color: var(--jf-color-label); }
+.hrms-mail-field input,
+.hrms-mail-field textarea {
+  width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; color: var(--jf-color-text);
+  padding: 10px 12px; border: 1px solid var(--jf-color-border); border-radius: var(--jf-radius); background: #fff;
+}
+.hrms-mail-field textarea { line-height: 1.55; resize: vertical; min-height: 150px; }
+.hrms-mail-field input:focus,
+.hrms-mail-field textarea:focus { outline: none; border-color: var(--jf-color-primary); box-shadow: 0 0 0 3px var(--jf-color-primary-tint); }
+.hrms-mail-field input.is-invalid { border-color: var(--jf-color-danger); }
+.hrms-mail-error { color: var(--jf-color-danger); font-size: 12.5px; }
+.hrms-mail-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: -6px; }
+.hrms-mail-chips-label { font-size: 12.5px; color: var(--jf-color-muted); }
+.hrms-mail-chip {
+  min-height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer; font-size: 12.5px; font-weight: 600;
+  border: 1px solid var(--jf-color-primary-tint); background: var(--jf-blue-50); color: var(--jf-color-primary);
+}
+.hrms-mail-chip:hover { background: var(--jf-color-primary-tint); }
+.hrms-mail-hint { margin: -6px 0 0; font-size: 12.5px; color: var(--jf-color-muted); line-height: 1.5; }
+.hrms-mail-attach {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-width: 0;
+  border: 1px dashed var(--jf-color-border); border-radius: var(--jf-radius); background: var(--jf-color-surface-sunken);
+}
+.hrms-mail-attach-icon {
+  width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--jf-red-50); color: var(--jf-red-600);
+}
+.hrms-mail-attach-name { flex: 1; min-width: 0; font-size: 13px; color: var(--jf-color-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrms-mail-attach-tag { flex-shrink: 0; font-size: 12px; font-weight: 600; color: #047857; }
+.hrms-mail-actions {
+  flex-shrink: 0; display: flex; gap: 10px; justify-content: flex-end;
+  padding: 14px 20px; border-top: 1px solid var(--jf-color-border-soft); background: #fff;
+}
+.hrms-mail-dialog .hrms-mail-btn {
+  min-height: 42px; padding: 0 18px; border-radius: var(--jf-radius); font-size: 14px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.hrms-mail-btn.is-secondary { background: #fff; color: var(--jf-color-text); border: 1px solid var(--jf-color-border); }
+.hrms-mail-btn.is-primary { background: var(--jf-color-primary); color: #fff; border: 1px solid var(--jf-color-primary); }
+.hrms-mail-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.hrms-mail-btn:focus-visible, .hrms-mail-chip:focus-visible, .hrms-mail-close:focus-visible { outline: 3px solid var(--jf-color-primary-tint); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .hrms-mail-overlay { align-items: stretch; }
+  .hrms-mail-dialog { width: 100vw; max-height: none; height: 100vh; height: 100dvh; border-radius: 0; }
+  .hrms-mail-head { padding: 14px 16px; padding-top: max(14px, env(safe-area-inset-top)); }
+  .hrms-mail-body { padding: 16px; }
+  .hrms-mail-field input, .hrms-mail-field textarea { font-size: 16px; }
+  .hrms-mail-close { width: 44px; height: 44px; }
+  .hrms-mail-chip { min-height: 40px; }
+  .hrms-mail-actions { padding: 12px 16px; padding-bottom: max(12px, env(safe-area-inset-bottom)); flex-direction: column-reverse; }
+  .hrms-mail-dialog .hrms-mail-btn { min-height: 48px; width: 100%; }
+}
+/* Touch screens of any width (landscape phones, tablets): finger-size targets and 16px text so iOS does not zoom. */
+@media (pointer: coarse) {
+  .hrms-mail-dialog .hrms-mail-btn { min-height: 48px; }
+  .hrms-mail-close { width: 44px; height: 44px; }
+  .hrms-mail-chip { min-height: 40px; }
+  .hrms-mail-field input, .hrms-mail-field textarea { font-size: 16px; }
+}

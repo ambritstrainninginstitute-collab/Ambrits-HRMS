@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { collection, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc, query, orderBy } from 'firebase/firestore';
+import { collection, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc, setDoc, query, orderBy } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import { jsPDF } from 'jspdf';
 import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import { LETTER_TEMPLATES } from '../../mockData';
-import { PAGE, layoutLetter, fontOf } from './letterLayout';
+import { PAGE, layoutLetter, fontOf, IMG_COMPRESSION } from './letterLayout';
 import { statusChoices, statusPatch } from './letterStatus';
 import { toggleWrap, toggleBullet } from './letterFormat';
+import { pdfToBase64, letterMailData, recipientEmail, callHrMail } from '../../services/hrMailClient';
+import { emailTemplate, fillEmail } from './letterEmail';
+import LetterEmailDialog from './LetterEmailDialog';
 
 const COMPANY = 'Ambrits IELTS & PTE Training Institute';
 
@@ -16,6 +19,9 @@ const COMPANY = 'Ambrits IELTS & PTE Training Institute';
 // so every letter rendered "No template selected". Map once, here.
 const KIND = { 'LT-OFF': 'offer', 'LT-APT': 'appointment', 'LT-INC': 'increment', 'LT-EXP': 'experience', 'LT-REL': 'relieving', 'LT-SAL': 'salary', 'LT-COC': 'coc', 'LT-RNR': 'rnr', 'LT-BLANK': 'blank' };
 const kindOf = (id) => KIND[id] || id;
+// "Ambrits_<Employee>_<Type>.pdf" — the download and the email attachment use the same name.
+const letterFileName = (letter) =>
+  `Ambrits_${(letter.employeeName || 'Employee').replace(/[^a-z0-9]+/gi, '_')}_${KIND_FILE_LABEL[kindOf(letter.templateId)] || 'Letter'}.pdf`;
 // Human-readable letter type for downloaded filenames — "Ambrits_<Employee>_<Type>.pdf"
 const KIND_FILE_LABEL = { offer: 'Offer_Letter', appointment: 'Appointment_Letter', increment: 'Increment_Letter', experience: 'Experience_Certificate', relieving: 'Relieving_Letter', salary: 'Salary_Certificate', coc: 'Code_of_Conduct', rnr: 'Roles_and_Responsibilities', blank: 'Letter' };
 const letterHeaderLines = (kind, data, today) => {
@@ -159,7 +165,14 @@ export default function HRLetters({ employees = [] }) {
   
   // View State for history
   const [viewLetter, setViewLetter] = useState(null);
+  const [sendingId, setSendingId] = useState(null); // letter being emailed right now — blocks a double send
+  const [emailDialog, setEmailDialog] = useState(null); // { mode: 'send' | 'template', kind, title, letter?, initialTo? }
+  const [savedEmails, setSavedEmails] = useState({}); // HR's email templates per letter type (hrms_settings/letterEmails)
   const bodyRef = useRef(null); // the letter text box, so the B / I / bullet buttons know what is selected
+
+  useEffect(() => onSnapshot(doc(firestore, 'hrms_settings', 'letterEmails'),
+    (snap) => setSavedEmails((snap.exists() && snap.data().templates) || {}),
+    (e) => console.warn('letter email templates:', e?.message)), []);
 
   // Subscribe to letters history
   useEffect(() => {
@@ -327,7 +340,7 @@ export default function HRLetters({ employees = [] }) {
 
     pages.forEach((pg, i) => {
       if (i) pdf.addPage();
-      pdf.addImage(img, 'PNG', 0, 0, PAGE.w, PAGE.h);
+      pdf.addImage(img, 'PNG', 0, 0, PAGE.w, PAGE.h, 'letterhead', IMG_COMPRESSION); // alias: one copy shared by every page
       pg.runs.forEach((r) => {
         pdf.setFont('times', fontOf(r));
         pdf.setFontSize(r.size);
@@ -342,7 +355,7 @@ export default function HRLetters({ employees = [] }) {
       const sigEl = new Image();
       sigEl.src = '/ambrits_signature.png';
       await new Promise((res) => { sigEl.onload = res; sigEl.onerror = res; });
-      if (sigEl.naturalWidth > 0) pdf.addImage(sigEl, 'PNG', sig.x, sig.y, sig.w, sig.h);
+      if (sigEl.naturalWidth > 0) pdf.addImage(sigEl, 'PNG', sig.x, sig.y, sig.w, sig.h, 'signature', IMG_COMPRESSION);
     } catch (_) { /* signature optional — never break the PDF */ }
 
     // Company stamp (on the last page, where the pdf now is) — process on a canvas to strip the white background,
@@ -365,13 +378,11 @@ export default function HRLetters({ employees = [] }) {
           if (d[i] > 210 && d[i + 1] > 210 && d[i + 2] > 210) d[i + 3] = 0;
         }
         ctx.putImageData(id, 0, 0);
-        pdf.addImage(cv.toDataURL('image/png'), 'PNG', stamp.x, stamp.y, stamp.w, stamp.h);
+        pdf.addImage(cv.toDataURL('image/png'), 'PNG', stamp.x, stamp.y, stamp.w, stamp.h, 'stamp', IMG_COMPRESSION);
       }
     } catch (_) { /* stamp optional — never break the PDF */ }
 
-    const empName = (letter.employeeName || 'Employee').replace(/[^a-z0-9]+/gi, '_');
-    const fileName = `Ambrits_${empName}_${KIND_FILE_LABEL[kind] || 'Letter'}.pdf`;
-    return { pdf, fileName };
+    return { pdf, fileName: letterFileName(letter) };
   };
 
   const printLetter = async () => {
@@ -379,42 +390,53 @@ export default function HRLetters({ employees = [] }) {
     pdf.save(fileName);
   };
 
-  // Subject/intro line varies by letter type — congratulatory for good news,
-  // neutral for administrative letters.
-  const LETTER_EMAIL_COPY = {
-    offer: { subject: 'Congratulations! Your Offer Letter', intro: 'Congratulations! Please find your offer letter attached.' },
-    increment: { subject: 'Your Increment Letter', intro: 'Congratulations! Please find your increment letter attached.' },
-    appointment: { subject: 'Your Appointment Letter', intro: 'Please find your appointment letter attached.' },
-    experience: { subject: 'Your Experience Letter', intro: 'Please find your experience letter attached.' },
-    relieving: { subject: 'Your Relieving Letter', intro: 'Please find your relieving letter attached.' },
-    salary: { subject: 'Your Salary Certificate', intro: 'Please find your salary certificate attached.' },
+  // Email button: open the send dialog. To starts as the linked employee's email (personal first) and stays editable;
+  // a Blank letter, or anyone without an email on file, starts empty and HR types the address.
+  const openEmail = (letter) => {
+    const emp = employees.find((e) => e.id === letter.employeeId || e.employeeId === letter.employeeId);
+    setEmailDialog({
+      mode: 'send', kind: kindOf(letter.templateId), letter, initialTo: recipientEmail(emp),
+      title: `Email ${letter.templateName || 'letter'}${letter.employeeName ? ` to ${letter.employeeName}` : ''}`,
+    });
   };
 
-  // A website cannot pre-attach a file to Gmail's compose window — that's a
-  // Google security restriction, not fixable from here. So this downloads a
-  // real PDF of the letter AND opens Gmail compose pre-filled at the same
-  // time; HR drags the just-downloaded file into the email before sending.
-  const handleSendEmail = async (letter) => {
-    const emp = employees.find((e) => e.id === letter.employeeId || e.employeeId === letter.employeeId);
-    if (!emp) {
-      toast.error('No Employee Linked', 'This letter is not linked to an employee. Download the PDF and send it yourself.');
-      return;
+  // Save HR's subject/message as the template for one letter type (merged into hrms_settings/letterEmails).
+  const saveEmailTemplate = async (kind, subject, body) => {
+    try {
+      await setDoc(doc(firestore, 'hrms_settings', 'letterEmails'),
+        { templates: { [kind]: { subject, body } }, updatedBy: fbAuth.currentUser?.email || '', updatedAt: serverTimestamp() }, { merge: true });
+      toast.success('Template Saved', 'Used for every email of this letter type from now on.');
+      return true;
+    } catch (e) {
+      toast.error('Template Not Saved', e?.message || 'Please try again.');
+      return false;
     }
-    const recipientEmail = (emp?.personalEmail || emp?.email || '').trim();
-    if (!recipientEmail) {
-      toast.error('No Email On File', `Add a Personal Email or Email on ${letter.employeeName}'s profile first.`);
-      return;
-    }
-    const kind = kindOf(letter.templateId);
-    const copy = LETTER_EMAIL_COPY[kind] || { subject: 'A Letter from Ambrits', intro: 'Please find your letter attached.' };
+  };
 
+  // Send one letter from the HR mailbox (hr@ambrits.com via sendHrMail) with the PDF attached. Nothing is downloaded:
+  // on failure HR sees why, the dialog stays open and the letter stays a Draft.
+  const sendLetterEmail = async (letter, { to, subject, body }) => {
+    const vars = { name: letter.employeeName || letter.contentData?.recipient || 'Sir/Madam', letter: letter.templateName || 'letter', company: COMPANY };
     const { pdf, fileName } = await generateLetterPDF(letter);
-    pdf.save(fileName);
-
-    const emailBody = `Hello ${letter.employeeName || ''},\n\n${copy.intro}\n\n— ${COMPANY}`;
-    const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipientEmail)}&su=${encodeURIComponent(copy.subject)}&body=${encodeURIComponent(emailBody)}`;
-    window.open(url, '_blank', 'noopener');
-    toast.success('PDF Downloaded', `${fileName} saved — attach it to the Gmail draft that just opened, then hit Send.`);
+    setSendingId(letter.id);
+    try {
+      await callHrMail(letterMailData({ to, subject: fillEmail(subject, vars), body: fillEmail(body, vars), pdfBase64: pdfToBase64(pdf), fileName, letterId: letter.id }));
+    } catch (err) {
+      console.warn('sendHrMail failed:', err?.message);
+      // the function's own messages are readable ("The mail server rejected the login."); a bare "internal" means unreachable
+      const why = err?.message && err.message !== 'internal' ? err.message : 'the mail service could not be reached.';
+      toast.error('Email Not Sent', `${letter.templateName || 'Letter'} was not sent: ${why} It is still a Draft, try again.`);
+      return;
+    } finally {
+      setSendingId(null);
+    }
+    toast.success('Email Sent', `${fileName} emailed to ${to} from hr@ambrits.com.`);
+    setEmailDialog(null);
+    // The mail is out; a failed status write must not read as a failed send.
+    if (letter.id) {
+      updateDoc(doc(firestore, 'hrms_letters', letter.id), statusPatch('Sent by email', fbAuth.currentUser?.email, serverTimestamp()))
+        .catch(() => toast.error('Status Not Saved', 'The email was sent, but the letter could not be marked "Sent by email". Set it by hand.'));
+    }
   };
 
   const renderLetterContent = (templateId, data) => <LetterPreview templateId={templateId} data={data} />;
@@ -477,9 +499,15 @@ export default function HRLetters({ employees = [] }) {
             <div key={template.id} className="hrms-card">
               <h3 className="hrms-card-title"><HrmsIcon name={template.icon || 'fileText'} size={16} /> {template.name}</h3>
               <p className="hrms-card-desc">{template.description}</p>
-              <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleOpenGenerator(template)}>
-                <HrmsIcon name="plus" size={13} /> Generate
-              </button>
+              <div className="hrms-btn-group">
+                <button type="button" className="hrms-btn-sm btn-pay" onClick={() => handleOpenGenerator(template)}>
+                  <HrmsIcon name="plus" size={13} /> Generate
+                </button>
+                <button type="button" className="hrms-btn-sm btn-undo" data-testid={`email-template-${template.id}`}
+                  onClick={() => setEmailDialog({ mode: 'template', kind: kindOf(template.id), title: `${template.name}: email template` })}>
+                  <HrmsIcon name="mail" size={13} /> Email template
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -513,7 +541,7 @@ export default function HRLetters({ employees = [] }) {
                     <div className="hrms-btn-group">
                       <button type="button" className="hrms-letter-action-btn view" title="View letter" onClick={() => setViewLetter(letter)}><HrmsIcon name="search" size={16} /> View</button>
                       <button type="button" className="hrms-letter-action-btn download" title="Download PDF" onClick={async () => { const { pdf, fileName } = await generateLetterPDF(letter); pdf.save(fileName); }}><HrmsIcon name="download" size={16} /> PDF</button>
-                      <button type="button" className="hrms-letter-action-btn email" title="Send to Email" onClick={() => handleSendEmail(letter)}><HrmsIcon name="mail" size={16} /> Email</button>
+                      <button type="button" className="hrms-letter-action-btn email" title="Send to Email" disabled={sendingId === letter.id} onClick={() => openEmail(letter)}><HrmsIcon name="mail" size={16} /> {sendingId === letter.id ? 'Sending…' : 'Email'}</button>
                       <button type="button" className="hrms-letter-action-btn delete icon-only" title="Delete letter" onClick={() => handleDeleteLetter(letter.id)}><HrmsIcon name="trash" size={17} /></button>
                     </div>
                   </td>
@@ -614,7 +642,7 @@ export default function HRLetters({ employees = [] }) {
               <h3 className="hrms-card-title">{viewLetter.templateName} — {viewLetter.employeeName}</h3>
               <div className="hrms-letter-modal-actions">
                 <button type="button" className="hrms-letter-pill-btn download" onClick={printLetter}><HrmsIcon name="download" size={18} /> Download PDF</button>
-                <button type="button" className="hrms-letter-pill-btn email" onClick={() => handleSendEmail(viewLetter)}><HrmsIcon name="mail" size={18} /> Send to Email</button>
+                <button type="button" className="hrms-letter-pill-btn email" disabled={sendingId === viewLetter.id} onClick={() => openEmail(viewLetter)}><HrmsIcon name="mail" size={18} /> {sendingId === viewLetter.id ? 'Sending…' : 'Send to Email'}</button>
                 <button type="button" className="hrms-letter-modal-close" title="Close" onClick={() => setViewLetter(null)}><HrmsIcon name="x" size={18} /></button>
               </div>
             </div>
@@ -623,6 +651,21 @@ export default function HRLetters({ employees = [] }) {
             </div>
           </div>
         </div>
+      )}
+
+      {emailDialog && (
+        <LetterEmailDialog
+          key={`${emailDialog.mode}-${emailDialog.kind}-${emailDialog.letter?.id || ''}`}
+          mode={emailDialog.mode}
+          title={emailDialog.title}
+          initialTo={emailDialog.initialTo}
+          attachment={emailDialog.letter ? letterFileName(emailDialog.letter) : ''}
+          template={emailTemplate(emailDialog.kind, savedEmails)}
+          onSave={async (subject, body) => {
+            if (await saveEmailTemplate(emailDialog.kind, subject, body) && emailDialog.mode === 'template') setEmailDialog(null);
+          }}
+          onSend={(v) => sendLetterEmail(emailDialog.letter, v)}
+          onClose={() => setEmailDialog(null)} />
       )}
 
     </div>

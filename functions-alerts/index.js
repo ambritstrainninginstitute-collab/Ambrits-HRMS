@@ -2,10 +2,27 @@
 // A separate, tiny functions codebase on purpose: deploying it can never touch the main functions (punch machine webhook,
 // attendance alerts, chat), and it needs no secrets. Deploy: firebase deploy --only functions:alerts
 const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { handleApplication } = require('./applicationAlert');
+const { buildMail, sendWithRetry, isAuthError } = require('./hrMail');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
+
+// The Hostinger mailbox password. Set once with: firebase functions:secrets:set HR_MAIL_PASSWORD
+// (typed at a hidden prompt — never in code, chat or the repo). Needs the Secret Manager API enabled on the project.
+const HR_MAIL_PASSWORD = defineSecret('HR_MAIL_PASSWORD');
+
+// Non-secret mailbox settings. Overridable by env at deploy time; defaults are the client's Hostinger HR mailbox.
+const MAIL = {
+  host: process.env.HR_MAIL_HOST || 'smtp.hostinger.com',
+  port: Number(process.env.HR_MAIL_PORT || 465),
+  secure: (process.env.HR_MAIL_SECURE || 'true') !== 'false', // port 465 = implicit SSL
+  user: process.env.HR_MAIL_USER || 'hr@ambrits.com',
+  from: process.env.HR_MAIL_FROM || 'Ambrits Training Hub <hr@ambrits.com>',
+  replyTo: process.env.HR_MAIL_REPLYTO || 'hr@ambrits.com',
+};
 
 let _admin;
 const admin = () => { if (!_admin) { _admin = require('firebase-admin'); _admin.initializeApp(); } return _admin; };
@@ -55,4 +72,61 @@ exports.onApplicationSubmitted = onDocumentCreated('hrms_candidates/{id}', async
     },
     event.data && event.data.data(),
   );
+});
+
+// --- HR mail: send a letter PDF or an asset-assignment note through the Hostinger HR mailbox (SMTP) ---------------
+// Not an open relay: admins only, fixed templates by kind, size-capped attachment, every send logged. Deploy with
+// `firebase deploy --only functions:alerts` so it can never touch the main punch-webhook functions.
+
+// Admin = one of the two owner emails, or users/{uid}.role admin, or canManageAttendance (mirrors firestore.rules).
+async function assertAdmin(db, auth) {
+  if (!auth) throw new HttpsError('unauthenticated', 'Please sign in.');
+  const email = String((auth.token && auth.token.email) || '').toLowerCase();
+  if (email === 'ambritstraininghub@gmail.com' || email === 'ambritstrainninginstitute@gmail.com') return;
+  const snap = await db.collection('users').doc(auth.uid).get();
+  const d = snap.exists ? snap.data() : {};
+  if (d.role === 'admin' || d.role === 'Admin' || d.canManageAttendance === true) return;
+  throw new HttpsError('permission-denied', 'Admins only.');
+}
+
+async function logMail(db, auth, kind, to, result, extra) {
+  try {
+    await db.collection('hrms_audit_log').add({
+      type: 'mail', kind: String(kind || ''), to: String(to || ''), result,
+      extra: String(extra || '').slice(0, 200),
+      by: (auth && auth.token && auth.token.email) || (auth && auth.uid) || 'unknown',
+      at: admin().firestore.FieldValue.serverTimestamp(),
+    });
+  } catch (e) { console.error('mail audit failed:', e && e.message); } // never fail a send because the log failed
+}
+
+function transportFor(password) {
+  const nodemailer = require('nodemailer');
+  return nodemailer.createTransport({ host: MAIL.host, port: MAIL.port, secure: MAIL.secure, auth: { user: MAIL.user, pass: password } });
+}
+
+exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, async (req) => {
+  const db = admin().firestore();
+  await assertAdmin(db, req.auth);
+
+  const { kind, payload } = req.data || {};
+  let message;
+  try {
+    message = buildMail({ from: MAIL.from, replyTo: MAIL.replyTo, kind, payload: payload || {} });
+  } catch (e) {
+    throw new HttpsError(e.code === 'invalid-argument' ? 'invalid-argument' : 'invalid-argument', e.message || 'bad request');
+  }
+
+  const pass = HR_MAIL_PASSWORD.value();
+  if (!pass) throw new HttpsError('failed-precondition', 'Mail password not configured.');
+
+  try {
+    const info = await sendWithRetry(transportFor(pass), message);
+    await logMail(db, req.auth, kind, message.to, 'sent', info && info.messageId);
+    return { ok: true, messageId: (info && info.messageId) || null };
+  } catch (err) {
+    await logMail(db, req.auth, kind, message.to, 'failed', err && err.message);
+    if (isAuthError(err)) throw new HttpsError('permission-denied', 'The mail server rejected the login.');
+    throw new HttpsError('unavailable', 'Could not send the email. Please try again or send it manually.');
+  }
 });

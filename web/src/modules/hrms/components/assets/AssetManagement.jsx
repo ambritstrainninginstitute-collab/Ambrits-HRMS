@@ -5,6 +5,7 @@ import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
+import { assetMailData, recipientEmail, callHrMail } from '../../services/hrMailClient';
 
 export default function AssetManagement({ employees = [] }) {
   const [assets, setAssets] = useState([]);
@@ -96,6 +97,21 @@ export default function AssetManagement({ employees = [] }) {
     return `AST-${rand}`;
   };
 
+  // Best-effort: email the custodian that an asset was assigned. Never throws into the assign/transfer flow;
+  // a failed email must not undo a saved assignment. Shows the result as a toast.
+  const emailAssignment = async (assignedToId, asset) => {
+    const emp = employees.find((x) => x.id === assignedToId || x.employeeId === assignedToId);
+    const to = recipientEmail(emp);
+    if (!to) { toast.success('Saved', 'No email on file for this employee — no notice was sent.'); return; }
+    try {
+      await callHrMail(assetMailData({ to, asset: { ...asset, custodianName: emp?.name || '' } }));
+      toast.success('Emailed', `${emp?.name || 'The employee'} was emailed the asset assignment.`);
+    } catch (err) {
+      console.warn('asset assignment email failed:', err?.message);
+      toast.success('Saved', 'Assignment saved — the email could not be sent, so notify them manually.');
+    }
+  };
+
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setFormLoading(true);
@@ -118,6 +134,7 @@ export default function AssetManagement({ employees = [] }) {
         throw new Error("db.addAsset not implemented");
       }
       toast.success("Asset registered successfully");
+      if (newAsset.assignedTo) await emailAssignment(newAsset.assignedTo, newAsset);
       setShowRegisterModal(false);
       setFormData(initialFormState);
     } catch (error) {
@@ -163,6 +180,7 @@ export default function AssetManagement({ employees = [] }) {
           history: updatedHistory 
         });
         toast.success("Asset transferred successfully");
+        await emailAssignment(transferData.newCustodian, { ...selectedAsset, assignedTo: transferData.newCustodian });
         setShowTransferModal(false);
         setTransferData({ newCustodian: '', transferNote: '' });
       }

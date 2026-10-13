@@ -1,0 +1,75 @@
+'use strict';
+// Unit tests for the pure mail module. No network: a fake transport records what would be sent.
+// Run: node --test test/hrMail.test.js   (same runner as applicationAlert.test.js)
+const test = require('node:test');
+const assert = require('node:assert');
+const { buildMail, buildLetterMail, assetTemplate, assertEmail, sendWithRetry, MAX_ATTACH_BYTES } = require('../hrMail');
+
+const FROM = 'Ambrits Training Hub <hr@ambrits.com>';
+const REPLY = 'hr@ambrits.com';
+const pdf = () => Buffer.from('%PDF-1.4 fake').toString('base64');
+
+test('letter: builds a message with the PDF attached', () => {
+  const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'letter', payload: { to: 'a@b.com', subject: 'Your Offer Letter', body: 'Hello', pdfBase64: pdf(), fileName: 'Offer.pdf' } });
+  assert.equal(m.to, 'a@b.com');
+  assert.equal(m.from, FROM);
+  assert.equal(m.subject, 'Your Offer Letter');
+  assert.equal(m.attachments.length, 1);
+  assert.equal(m.attachments[0].contentType, 'application/pdf');
+  assert.ok(Buffer.isBuffer(m.attachments[0].content));
+});
+
+test('letter: blank subject/body fall back to safe defaults', () => {
+  const m = buildLetterMail({ from: FROM, replyTo: REPLY, to: 'a@b.com', subject: '', body: '', pdfBase64: pdf(), fileName: '' });
+  assert.match(m.subject, /Ambrits/);
+  assert.match(m.text, /attached/);
+  assert.equal(m.attachments[0].filename, 'Letter.pdf');
+});
+
+test('letter: rejects a bad email, a missing attachment, and an oversize attachment', () => {
+  assert.throws(() => buildLetterMail({ from: FROM, to: 'nope', pdfBase64: pdf() }), /invalid-recipient/);
+  assert.throws(() => buildLetterMail({ from: FROM, to: 'a@b.com' }), /missing-attachment/);
+  const big = 'A'.repeat(Math.ceil((MAX_ATTACH_BYTES + 1) * 4 / 3));
+  assert.throws(() => buildLetterMail({ from: FROM, to: 'a@b.com', pdfBase64: big }), /attachment-too-large/);
+});
+
+test('asset: template lists only the fields present, no attachment', () => {
+  const t = assetTemplate({ name: 'Dell Laptop', category: 'Hardware', serialNumber: 'SN-9', assetId: 'AST-1234', assignedDate: '2026-10-13', custodianName: 'Safa' });
+  assert.match(t.subject, /Dell Laptop/);
+  assert.match(t.text, /Safa/);
+  assert.match(t.text, /Serial no\.: SN-9/);
+  assert.match(t.text, /Asset tag: AST-1234/);
+  const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'asset_assigned', payload: { to: 'a@b.com', asset: { name: 'Book' } } });
+  assert.equal(m.attachments, undefined);
+  assert.equal(m.to, 'a@b.com');
+});
+
+test('asset: missing optional fields are skipped, not printed empty', () => {
+  const t = assetTemplate({ name: 'Marker set' });
+  assert.doesNotMatch(t.text, /Serial no\./);
+  assert.doesNotMatch(t.text, /Category:/);
+});
+
+test('unknown kind is rejected', () => {
+  assert.throws(() => buildMail({ from: FROM, kind: 'spam', payload: {} }), /unknown-kind/);
+});
+
+test('assertEmail trims and validates', () => {
+  assert.equal(assertEmail('  a@b.com '), 'a@b.com');
+  assert.throws(() => assertEmail('a@b'), /invalid-recipient/);
+});
+
+test('sendWithRetry: retries once on a transient error, then succeeds', async () => {
+  let calls = 0;
+  const transport = { sendMail: async () => { calls += 1; if (calls === 1) throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); return { messageId: 'ok-2' }; } };
+  const info = await sendWithRetry(transport, { to: 'a@b.com' });
+  assert.equal(calls, 2);
+  assert.equal(info.messageId, 'ok-2');
+});
+
+test('sendWithRetry: never retries an auth failure (would lock the mailbox)', async () => {
+  let calls = 0;
+  const transport = { sendMail: async () => { calls += 1; throw Object.assign(new Error('bad login'), { code: 'EAUTH' }); } };
+  await assert.rejects(() => sendWithRetry(transport, { to: 'a@b.com' }), /bad login/);
+  assert.equal(calls, 1);
+});
