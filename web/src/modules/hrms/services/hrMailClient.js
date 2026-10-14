@@ -31,7 +31,13 @@ export function assetMailData({ to, asset }) {
 export const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
 // The employee's email, personal first, as HR Letters already does. Empty string when none on file.
-export const recipientEmail = (emp) => String((emp && (emp.personalEmail || emp.email)) || '').trim();
+// HR mail goes to the person's real email only. The login email (name@ambrits.com) is a sign-in name with no real mailbox,
+// so it is never used; '' means "no real email on file" and the send dialog asks HR to type one.
+export const isLoginOnlyEmail = (e) => /@ambrits\.com$/i.test(String(e || '').trim());
+export const recipientEmail = (emp) => {
+  const real = String(emp?.personalEmail || '').trim() || String(emp?.email || '').trim();
+  return isLoginOnlyEmail(real) ? '' : real;
+};
 
 export async function callHrMail(data) {
   const res = await httpsCallable(functions, 'sendHrMail')(data);

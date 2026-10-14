@@ -4519,3 +4519,24 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-mail-chip { min-height: 40px; }
   .hrms-mail-field input, .hrms-mail-field textarea { font-size: 16px; }
 }
+
+/* Login & password card (LoginAccess.jsx): admin-only, stacks on phones, 44px touch targets on touch screens. */
+.hrms-login-note { margin: -6px 0 12px; font-size: 12.5px; color: #64748b; }
+.hrms-login-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.hrms-login-value { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.hrms-login-value .hrms-profile-value { overflow-wrap: anywhere; }
+.hrms-login-actions, .hrms-login-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.hrms-login-buttons { justify-content: flex-end; }
+.hrms-login-form { display: grid; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #e5e7eb; max-width: 440px; }
+.hrms-login-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: #374151; }
+.hrms-login-form .hrms-login-show { flex-direction: row; align-items: center; gap: 8px; font-weight: 500; }
+.hrms-login-error { color: #b91c1c; font-size: 12px; }
+@media (max-width: 640px) {
+  .hrms-login-actions, .hrms-login-buttons { width: 100%; }
+  .hrms-login-actions > button, .hrms-login-buttons > button { flex: 1 1 0; }
+  .hrms-login-form { max-width: none; }
+}
+@media (pointer: coarse) {
+  .hrms-login-card .hrms-btn-sm { min-height: 44px; }
+  .hrms-login-form input.hrms-cell-input { min-height: 44px; font-size: 16px; }
+}

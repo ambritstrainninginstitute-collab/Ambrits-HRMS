@@ -24,6 +24,10 @@ describe('hrMailClient pure builders', () => {
   it('recipientEmail: personal wins over work, trims, empty when none', () => {
     expect(recipientEmail({ personalEmail: ' p@x.com ', email: 'w@x.com' })).toBe('p@x.com');
     expect(recipientEmail({ email: 'w@x.com' })).toBe('w@x.com');
+    // the login address (name@ambrits.com) has no real mailbox: never mailed, HR types the real one
+    expect(recipientEmail({ email: 'alhannan@ambrits.com' })).toBe('');
+    expect(recipientEmail({ personalEmail: 'x@AMBRITS.com' })).toBe('');
+    expect(recipientEmail({ personalEmail: 'al@gmail.com', email: 'alhannan@ambrits.com' })).toBe('al@gmail.com');
     expect(recipientEmail({})).toBe('');
     expect(recipientEmail(null)).toBe('');
   });

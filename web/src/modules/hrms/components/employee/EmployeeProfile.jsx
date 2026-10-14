@@ -3,6 +3,7 @@ import LifecycleTracker, { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
 import { employeeProfileSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
+import LoginAccess from './LoginAccess';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -364,8 +365,8 @@ export default function EmployeeProfile({
                   <EditableField icon="calendar" label="Date of Birth" type="date" value={formData.dateOfBirth} error={formErrors.dateOfBirth} onChange={(v) => handleChange('dateOfBirth', v)} />
                   <EditableField icon="idCard" label="PAN Number" value={formData.panNumber} error={formErrors.panNumber} onChange={(v) => handleChange('panNumber', v.toUpperCase())} />
                   <EditableField icon="phone" label="Phone" value={formData.phone} error={formErrors.phone} onChange={(v) => handleChange('phone', v)} />
-                  <EditableField icon="mail" label="Email" type="email" value={formData.email} error={formErrors.email} onChange={(v) => handleChange('email', v)} />
-                  <EditableField icon="mail" label="Personal Email" type="email" value={formData.personalEmail} error={formErrors.personalEmail} onChange={(v) => handleChange('personalEmail', v)} />
+                  <Field icon="mail" label="Login email (change it under Login & password)" value={d.email} />
+                  <EditableField icon="mail" label="Real email (HR mail goes here)" type="email" value={formData.personalEmail} error={formErrors.personalEmail} onChange={(v) => handleChange('personalEmail', v)} />
                   <EditableField icon="mapPin" label="Address" value={formData.address} full error={formErrors.address} onChange={(v) => handleChange('address', v)} />
                   <EditableField icon="user" label="Emergency Contact Name" value={formData.emergencyName} error={formErrors.emergencyName} onChange={(v) => handleChange('emergencyName', v)} />
                   <EditableField icon="phone" label="Emergency Contact Phone" value={formData.emergencyPhone} error={formErrors.emergencyPhone} onChange={(v) => handleChange('emergencyPhone', v)} />
@@ -376,8 +377,8 @@ export default function EmployeeProfile({
                   <Field icon="calendar" label="Date of Birth" value={formatDate(d.dateOfBirth)} />
                   <Field icon="idCard" label="PAN Number" value={d.panNumber || '—'} />
                   <Field icon="phone" label="Phone" value={d.phone} />
-                  <Field icon="mail" label="Email" value={d.email} />
-                  <Field icon="mail" label="Personal Email" value={d.personalEmail || '— not set —'} />
+                  <Field icon="mail" label="Login email" value={d.email} />
+                  <Field icon="mail" label="Real email (HR mail goes here)" value={d.personalEmail || '— not set (add it so letters reach them) —'} />
                   <Field icon="mapPin" label="Address" value={d.address} full />
                   <Field
                     icon="phone"
@@ -393,6 +394,11 @@ export default function EmployeeProfile({
               )}
             </div>
           </section>
+
+          <LoginAccess
+            employee={d}
+            onLoginEmailChanged={(email) => { setFormData((f) => ({ ...f, email })); onUpdateEmployee?.({ ...d, email }); }}
+          />
 
           {/* ── Job & Organization ── */}
           <section className="hrms-profile-card">
@@ -576,4 +582,4 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
       )}
     </div>
   );
-}
+}

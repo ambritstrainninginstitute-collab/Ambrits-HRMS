@@ -11,6 +11,7 @@ const { verifyAdmin } = require('./src/authHelpers');
 const { enforceRateLimit, checkAndRecordRateLimit } = require('./src/rateLimit');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const xml2js = require('xml2js');
+const { FieldValue } = require('firebase-admin/firestore'); // modular import: the namespaced admin.firestore.FieldValue is undefined at runtime here
 
 const hikvisionWebhookSecret = defineSecret('HIKVISION_WEBHOOK_SECRET');
 // Password given to every employee account the system creates. Previously a new hire scanned on the biometric machine got a
@@ -46,7 +47,7 @@ let _messaging;
 function getAdmin() {
   if (!_admin) {
     _admin = require('firebase-admin');
-    _admin.initializeApp();
+    if (!_admin.apps.length) _admin.initializeApp(); // authHelpers.verifyAdmin may have started it first
   }
   return _admin;
 }
@@ -214,7 +215,7 @@ async function sendEmployeeNotification(userId, type, { title, body, data = {} }
       type,
       date: dateKey,
       read: false,
-      createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
     });
 
     // 2. Send FCM Push Notification
@@ -792,7 +793,7 @@ exports.markChatAsRead = onCall(async (request) => {
     // This is the only reliable way to delete fields named exactly "unreadCount.UID".
     await docRef.update(
       new admin.firestore.FieldPath(`unreadCount.${userId}`),
-      admin.firestore.FieldValue.delete(),
+      FieldValue.delete(),
       new admin.firestore.FieldPath('unreadCount', userId),
       0,
     );
@@ -836,7 +837,7 @@ exports.onAttendanceRecordCreated = onDocumentCreated(
         date:         dateKey,
         message:      `${employeeName || targetUid} checked in late on ${dateKey}.`,
         read:         false,
-        createdAt:    require('firebase-admin').firestore.FieldValue.serverTimestamp(),
+        createdAt:    FieldValue.serverTimestamp(),
       });
 
       // Send late notice to employee for mobile check-in (devicePunch is false/undefined)
@@ -900,7 +901,7 @@ exports.updateEmployeeProfile = onCall(async (request) => {
   if (hikvisionId !== undefined) dbUpdates.hikvisionId = String(hikvisionId);
   if (allowWFH !== undefined) dbUpdates.allowWFH = Boolean(allowWFH);
   if (notificationSettings !== undefined) dbUpdates.notificationSettings = notificationSettings;
-  dbUpdates.updatedAt = admin.firestore.FieldValue.serverTimestamp();
+  dbUpdates.updatedAt = FieldValue.serverTimestamp();
 
   await db.collection('users').doc(targetUserId).set(dbUpdates, { merge: true });
 
@@ -909,7 +910,7 @@ exports.updateEmployeeProfile = onCall(async (request) => {
     adminId: request.auth.uid,
     targetUserId,
     changes: dbUpdates,
-    timestamp: admin.firestore.FieldValue.serverTimestamp()
+    timestamp: FieldValue.serverTimestamp()
   });
 
   return { success: true };
@@ -943,7 +944,7 @@ exports.onAttendanceRecordUpdated = onDocumentUpdated(
         reason:       autoCloseReason,
         message:      `${employeeName || employeeId} was auto-checked out (${autoCloseReason}) on ${dateKey}.`,
         read:         false,
-        createdAt:    require('firebase-admin').firestore.FieldValue.serverTimestamp(),
+        createdAt:    FieldValue.serverTimestamp(),
       });
     } catch (err) {
       console.error('[onAttendanceRecordUpdated] Failed to create alert:', err.message);
@@ -1070,7 +1071,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
           mapped: false,
           autoProvisioned: false,
           throttled: true,
-          timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
+          timestamp: FieldValue.serverTimestamp(),
         });
         return res.status(200).send('Auto-provisioning throttled.');
       }
@@ -1116,7 +1117,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
         branchId,
         allowWFH: true,
         autoProvisionedFromHikvision: true,
-        createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
+        createdAt: FieldValue.serverTimestamp(),
       };
 
       // 2. Save user doc to Firestore
@@ -1132,7 +1133,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
         mapped: true,
         autoProvisioned: true,
         createdUserId: userId,
-        timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
+        timestamp: FieldValue.serverTimestamp(),
       });
     } else {
       const userDoc = userSnap.docs[0];
@@ -1215,7 +1216,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
           date: dateKey,
           message: `${userData.name || 'Employee'} checked in ${lateByMins} min late (Biometric)`,
           read: false,
-          createdAt: getAdmin().firestore.FieldValue.serverTimestamp(),
+          createdAt: FieldValue.serverTimestamp(),
         }).catch(err => console.warn('[Hikvision] late_arrival alert error:', err));
 
         // Employee notification
@@ -1274,7 +1275,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
     await db.collection('hikvisionLogs').add({
       employeeNo: String(employeeNo), employeeName: empName, dateTime,
       deviceSerial, verifyMode, mapped: true, userId, processed: true,
-      timestamp: getAdmin().firestore.FieldValue.serverTimestamp(),
+      timestamp: FieldValue.serverTimestamp(),
     });
 
     res.status(200).send('<Response><status>OK</status></Response>');
@@ -1486,7 +1487,7 @@ exports.processMidnightAutoCheckout = onRequest(async (req, res) => {
         reason: 'Forgot to check out at end of day',
         message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
         read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp()
+        createdAt: FieldValue.serverTimestamp()
       });
 
       // 2. Notify Employee
@@ -1498,7 +1499,7 @@ exports.processMidnightAutoCheckout = onRequest(async (req, res) => {
           type: 'forgot_checkout',
           date: dateKey,
           read: false,
-          createdAt: admin.firestore.FieldValue.serverTimestamp()
+          createdAt: FieldValue.serverTimestamp()
         });
       }
 
@@ -1542,7 +1543,7 @@ exports.convertAbsentToLeave = onCall(async (request) => {
     workStatus: 'on_leave',
     approvedByAdmin: true,
     adminReason: reason || 'Absent converted to Approved Leave by Admin',
-    convertedAt: getAdmin().firestore.FieldValue.serverTimestamp()
+    convertedAt: FieldValue.serverTimestamp()
   };
 
   await recRef.set(leavePayload, { merge: true });
@@ -1555,7 +1556,7 @@ exports.convertAbsentToLeave = onCall(async (request) => {
     type: 'leave_approved',
     date: dateKey,
     read: false,
-    createdAt: getAdmin().firestore.FieldValue.serverTimestamp()
+    createdAt: FieldValue.serverTimestamp()
   });
 
   return { success: true, message: `Successfully converted absent on ${dateKey} to Approved Leave.` };
@@ -1604,7 +1605,7 @@ exports.resetEmployeePassword = onCall({ cors: true }, async (request) => {
     targetUserId,
     action: 'password_reset',
     targetEmail: authUser.email || 'unknown',
-    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+    timestamp: FieldValue.serverTimestamp(),
   });
 
   // Notify employee
@@ -1723,7 +1724,7 @@ exports.scheduledMidnightAutoCheckout = onSchedule({
         reason: 'Forgot to check out at end of day',
         message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
         read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp()
+        createdAt: FieldValue.serverTimestamp()
       });
 
       // 2. Notify Employee
@@ -1735,7 +1736,7 @@ exports.scheduledMidnightAutoCheckout = onSchedule({
           type: 'forgot_checkout',
           date: dateKey,
           read: false,
-          createdAt: admin.firestore.FieldValue.serverTimestamp()
+          createdAt: FieldValue.serverTimestamp()
         });
       }
 
@@ -1783,7 +1784,7 @@ exports.allocateEmployeeId = onCall({ cors: true }, async (request) => {
     action: 'allocate_employee_id',
     allocatedId: employeeId,
     callerUid: request.auth.uid,
-    timestamp: admin.firestore.FieldValue.serverTimestamp(),
+    timestamp: FieldValue.serverTimestamp(),
   });
 
   return { employeeId };

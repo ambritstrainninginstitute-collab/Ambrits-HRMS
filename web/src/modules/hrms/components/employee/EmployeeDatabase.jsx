@@ -71,6 +71,8 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     name: '',
     employeeId: '',
     email: '',
+    personalEmail: '',
+    password: SHARED_EMPLOYEE_PASSWORD,
     phone: '',
     department: 'Academic Faculty & Counseling',
     designation: 'Senior Counselor & Faculty Lead',
@@ -128,6 +130,14 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       toast.error('Duplicate Employee', `${dupe.name} (${dupe.employeeId}) already exists with this name or email.`);
       return;
     }
+    if (newEmpForm.workFromHome && newEmpForm.password.length < 6) {
+      toast.error('Validation Error', 'The password needs at least 6 characters.');
+      return;
+    }
+    if (newEmpForm.personalEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmpForm.personalEmail.trim())) {
+      toast.error('Validation Error', 'Enter the real email in full, like name@gmail.com.');
+      return;
+    }
     setIsSubmitting(true);
     // Someone who works from home never scans on the machine, so nothing would ever create their login. Do it here, now, so
     // they can sign in and check in / out themselves: an account with the standard password, an AMB id from the shared counter.
@@ -135,7 +145,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     if (newEmpForm.workFromHome) {
       try {
         login = await adminCreateUser({
-          name: newEmpForm.name, email: newEmpForm.email, password: SHARED_EMPLOYEE_PASSWORD, role: 'employee',
+          name: newEmpForm.name, email: newEmpForm.email, password: newEmpForm.password, role: 'employee',
           employeeId: newEmpForm.employeeId.trim() || undefined, phone: newEmpForm.phone.trim(),
           jobTitle: newEmpForm.designation, department: newEmpForm.department, allowWFH: true,
           minCounter: Math.max(0, ...allEmployees.map((e) => Number(/^AMB-(\d+)$/i.exec(e.employeeId || '')?.[1]) || 0)),
@@ -153,6 +163,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       rawEmployeeId: empId,
       name: newEmpForm.name.trim(),
       email: newEmpForm.email.trim(),
+      personalEmail: newEmpForm.personalEmail.trim(),
       phone: newEmpForm.phone.trim() || '—',
       department: newEmpForm.department,
       designation: newEmpForm.designation,
@@ -195,6 +206,8 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         name: '',
         employeeId: '',
         email: '',
+        personalEmail: '',
+        password: SHARED_EMPLOYEE_PASSWORD,
         phone: '',
         department: 'Academic Faculty & Counseling',
         designation: 'Senior Counselor & Faculty Lead',
@@ -203,6 +216,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         status: 'Probation',
         joiningDate: new Date().toISOString().slice(0, 10),
         employmentType: 'Full-Time',
+        panNumber: '',
+        dateOfBirth: '',
+        workFromHome: false,
       });
     } catch (err) {
       console.warn('Failed to add employee:', err);
@@ -607,9 +623,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                 </label>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
                 <label>
-                  Email Address *
+                  Login email *
                   <input
                     type="email"
                     required
@@ -617,6 +633,17 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                     placeholder="e.g. farhan@ambrits.com"
                     value={newEmpForm.email}
                     onChange={(e) => setNewEmpForm({ ...newEmpForm, email: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Real email (HR mail goes here)
+                  <input
+                    type="email"
+                    className="hrms-cell-input"
+                    data-testid="new-emp-personal-email"
+                    placeholder="e.g. farhan@gmail.com"
+                    value={newEmpForm.personalEmail}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, personalEmail: e.target.value })}
                   />
                 </label>
                 <label>
@@ -760,10 +787,24 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                 />
                 <span>
                   <strong>Works from home (no office, no biometric machine)</strong><br />
-                  Creates their login now, with the standard password, so they can check in and out themselves. Leave this off for office
-                  staff: they are added automatically when they first scan on the machine.
+                  Creates their login now, with the password below, so they can check in and out themselves. Leave this off for office
+                  staff: they are added automatically when they first scan on the machine (set their password later in their profile).
                 </span>
               </label>
+              {newEmpForm.workFromHome && (
+                <label>
+                  Password for their login *
+                  <input
+                    type="text"
+                    autoComplete="new-password"
+                    className="hrms-cell-input"
+                    data-testid="new-emp-password"
+                    value={newEmpForm.password}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, password: e.target.value })}
+                  />
+                  <small style={{ color: '#64748b' }}>At least 6 characters. Share it with the employee; you can change it any time in their profile.</small>
+                </label>
+              )}
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
                 <button

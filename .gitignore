@@ -197,3 +197,4 @@ crash_log*.txt
 /web/test_auth.js
 /web/update_admin_password.js
 /web/upgrade_admin.js
+**/.secret.local
