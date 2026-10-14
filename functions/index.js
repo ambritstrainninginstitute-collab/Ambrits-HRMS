@@ -47,7 +47,7 @@ let _messaging;
 function getAdmin() {
   if (!_admin) {
     _admin = require('firebase-admin');
-    if (!_admin.apps.length) _admin.initializeApp(); // authHelpers.verifyAdmin may have started it first
+    try { _admin.app(); } catch { _admin.initializeApp(); } // default app may already exist (authHelpers.verifyAdmin)
   }
   return _admin;
 }

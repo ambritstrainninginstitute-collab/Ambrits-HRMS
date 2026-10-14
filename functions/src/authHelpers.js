@@ -16,8 +16,9 @@ async function verifyAdmin(request) {
 
   const uid = request.auth.uid;
   // verifyAdmin is usually the first thing a callable runs, before index.js's lazy getAdmin(); on a fresh
-  // instance the app is not started yet, so start it here (same default app getAdmin() reuses).
-  if (!admin.apps.length) admin.initializeApp();
+  // instance the DEFAULT app may not exist yet. Check the default app itself: in production admin.apps can be
+  // non-empty while the default app is missing (seen 2026-10-14), so an apps.length check is not enough.
+  try { admin.app(); } catch { admin.initializeApp(); }
   const db = admin.firestore();
   const userDoc = await db.collection('users').doc(uid).get();
   const user = userDoc.data();
