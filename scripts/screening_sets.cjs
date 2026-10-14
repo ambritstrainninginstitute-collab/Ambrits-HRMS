@@ -1,7 +1,7 @@
 /**
  * Pre-screening question sets → hrms_screening_sets/{id}.
  *
- * Source of truth: HRMS_Planning/form_admin_counselor.md and form_trainer.md
+ * Source of truth: docs/planning/form_admin_counselor.md and form_trainer.md
  * (Part B). Labels are copied verbatim, typos included ("coverting") until the
  * client says otherwise. Question ids are stable and never reused: answers are
  * stored keyed by id, so renaming one orphans every older application.

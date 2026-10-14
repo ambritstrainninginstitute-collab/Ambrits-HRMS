@@ -323,7 +323,7 @@ const FORM_META_FIELDS = ['id', 'status', 'publishedAt', 'createdAt', 'updatedAt
 
 // Self-hosted apply page — /apply/<vacancyId>, no login, embeddable in an
 // iframe on the client's own website. HR pastes the link or embed code into
-// the website's own admin (see HRMS_Planning/careers/EMBED_GUIDE.md);
+// the website's own admin (see docs/planning/careers/EMBED_GUIDE.md);
 // nothing here depends on the other developer.
 // Links HR copies for the public use the company address and the short name when the form has one
 // (https://hrms.ambrits.com/apply/trainer). On a developer machine the local address is kept.

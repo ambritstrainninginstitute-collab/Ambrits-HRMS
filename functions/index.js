@@ -1357,6 +1357,9 @@ exports.emergencyMigrate = onRequest(async (req, res) => {
   // SECURITY: Admin-only endpoint
   const caller = await verifyAdminRequest(req, res);
   if (!caller) return;
+  // Reset password comes from the environment (functions/.env, gitignored); never hardcode it.
+  const resetPassword = process.env.MIGRATE_RESET_PASSWORD;
+  if (!resetPassword) { res.status(500).send("MIGRATE_RESET_PASSWORD is not set"); return; }
   console.log(`[emergencyMigrate] Called by admin: ${caller.uid}`);
 
   const db = getDb();
@@ -1373,12 +1376,12 @@ exports.emergencyMigrate = onRequest(async (req, res) => {
         try {
           const authRecord = await admin.auth().getUserByEmail(data.email);
           authUsers[data.email.toLowerCase()] = authRecord.uid;
-          await admin.auth().updateUser(authRecord.uid, { password: "Ambrits@123" });
+          await admin.auth().updateUser(authRecord.uid, { password: resetPassword });
         } catch (e) {
           if (e.code === "auth/user-not-found") {
             const newAuth = await admin.auth().createUser({
               email: data.email,
-              password: "Ambrits@123",
+              password: resetPassword,
               displayName: data.name
             });
             authUsers[data.email.toLowerCase()] = newAuth.uid;
@@ -1427,7 +1430,7 @@ exports.emergencyMigrate = onRequest(async (req, res) => {
       }
     }
     
-    res.status(200).send("Success! Migrated " + migratedCount + " attendance records and reset passwords to Ambrits@123.");
+    res.status(200).send("Success! Migrated " + migratedCount + " attendance records and reset passwords.");
   } catch (err) {
     res.status(500).send("Error: " + err.message);
   }

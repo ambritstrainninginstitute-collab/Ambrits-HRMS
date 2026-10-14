@@ -49,10 +49,10 @@ const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
  * login and no HRMS chrome, so it can run standalone (WhatsApp link) or
  * embedded in an <iframe> on the client's own website.
  *
- * Logic mirrors HRMS_Planning/careers/sample.html: that file stays as the
+ * Logic mirrors docs/planning/careers/sample.html: that file stays as the
  * reference build for anyone who wants their own page instead of this one.
  * Posts its rendered height to the parent window so an embedding iframe can
- * auto-resize (see HRMS_Planning/careers/embed.js for the parent-side script).
+ * auto-resize (see docs/planning/careers/embed.js for the parent-side script).
  */
 export default function ApplyPage() {
   const jobId = resolveJobId(useParams().jobId); // /apply/trainer -> the Trainer form's real id
