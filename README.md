@@ -202,7 +202,16 @@ Nothing secret is stored in this repo. Ask the project owner for access.
 3. **PDF size.** Letters use a full-page letterhead image; keep `IMG_COMPRESSION = 'FAST'` in `letterLayout.js`, or a letter grows to ~35 MB and email upload fails (`letterPdfSize.test.js` guards it).
 4. **Firestore/Storage rules are shared with production.** Test rule changes in the emulator (`npm run test:rules`), then compare with the live rules before deploying.
 5. **Payroll month keys** and the salary-cycle setting (27th-day switch) affect money; read `docs/planning/` notes before touching payroll.
-6. **Local SMTP tests on Windows:** antivirus "Mail Shield" (e.g. Avast) breaks TLS to Hostinger; pause it or test from Cloud Functions.
+6. **Biometric webhook secret.** The deployed `hikvisionWebhook` does **not** check a shared
+   secret yet; the code in `functions/index.js` does. The day that version is deployed,
+   `biometric-sync/hikvision-sync-service.js` must send `HIKVISION_WEBHOOK_SECRET` as an
+   `x-webhook-secret` header, or **every punch is rejected with 401**. Configure both in the
+   same sitting. Note that Firebase asks for this secret on *any* functions deploy, because it
+   validates the whole codebase — that prompt alone is harmless.
+7. **Two git worktrees exist.** This repo is checked out twice on the owner's PC. Only
+   `hrms-ui-preview` is current; deploying from the other folder serves old code. See
+   `_READ-ME-FIRST-DO-NOT-USE.txt` there.
+8. **Local SMTP tests on Windows:** antivirus "Mail Shield" (e.g. Avast) breaks TLS to Hostinger; pause it or test from Cloud Functions.
 
 ## More docs
 
