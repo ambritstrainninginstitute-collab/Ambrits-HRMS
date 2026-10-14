@@ -13,7 +13,7 @@ import { pdfToBase64, letterMailData, recipientEmail, callHrMail } from '../../s
 import { emailTemplate, fillEmail } from './letterEmail';
 import LetterEmailDialog from './LetterEmailDialog';
 
-const COMPANY = 'Ambrits IELTS & PTE Training Institute';
+const COMPANY = 'Ambrits Training Hub';
 
 // LETTER_TEMPLATES ids ('LT-SAL') never matched the renderer's keys ('salary'),
 // so every letter rendered "No template selected". Map once, here.

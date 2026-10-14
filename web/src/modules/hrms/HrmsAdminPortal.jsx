@@ -1660,7 +1660,7 @@ export default function HrmsPortal() {
         <header className="hrms-header">
           <div>
             <h1 className="hrms-page-title">{TAB_TITLES[activeTab]}</h1>
-            <p className="hrms-page-subtitle">Ambrits Training Institute • Production Isolated Portal</p>
+            <p className="hrms-page-subtitle">Ambrits Training Hub • Production Isolated Portal</p>
           </div>
 
           <div className="hrms-header-actions">

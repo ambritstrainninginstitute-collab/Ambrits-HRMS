@@ -260,7 +260,7 @@ export default function HrmsEmployeePortal() {
               {activeTab === 'team_expenses' && 'Team Expense Claims Review'}
               {activeTab === 'team_performance' && 'Team Performance & Appraisals'}
             </h1>
-            <p className="hrms-page-subtitle">Ambrits IELTS & PTE Training Institute • Personal Faculty Portal</p>
+            <p className="hrms-page-subtitle">Ambrits Training Hub • Personal Faculty Portal</p>
           </div>
 
           <div className="hrms-header-actions">

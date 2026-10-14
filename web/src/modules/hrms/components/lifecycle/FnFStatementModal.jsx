@@ -99,7 +99,7 @@ export default function FnFStatementModal({
           {/* Header */}
           <div style={{ textAlign: 'center', borderBottom: '2px solid #1f2937', paddingBottom: '14px', marginBottom: '20px' }}>
             <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 900, color: '#1f2937', letterSpacing: '0.5px' }}>
-              AMBRITS IELTS & PTE TRAINING INSTITUTE
+              AMBRITS TRAINING HUB
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>
               Plot #42, Main Road, Somajiguda, Hyderabad - 500082, Telangana, India

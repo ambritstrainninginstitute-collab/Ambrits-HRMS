@@ -4,7 +4,7 @@
 
 export const HRMS_DEFAULTS = {
   // Institutional Core
-  instituteName: 'Ambrits IELTS & PTE Training Institute',
+  instituteName: 'Ambrits Training Hub',
   currency: 'INR',
   currencySymbol: '₹',
 

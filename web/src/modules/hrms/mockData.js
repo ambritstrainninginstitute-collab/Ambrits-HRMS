@@ -4,7 +4,7 @@
 
 export const initialOfficeSettings = {
   allowManualWebPunch: false, // Emergency fallback toggle controlled by Admin
-  instituteName: 'Ambrits IELTS & PTE Training Institute',
+  instituteName: 'Ambrits Training Hub',
   currency: 'INR',
   currencySymbol: '₹',
   gracePeriodMinutes: 15,

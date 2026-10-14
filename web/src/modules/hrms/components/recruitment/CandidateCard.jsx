@@ -33,7 +33,7 @@ export default function CandidateCard({ candidate, onStageChange }) {
   const whatsappHref =
     `https://wa.me/${candidate.phone}?text=` +
     encodeURIComponent(
-      `Hello ${candidate.name}, greetings from Ambrits IELTS & PTE Training Institute. ` +
+      `Hello ${candidate.name}, greetings from Ambrits Training Hub. ` +
         `We have reviewed your application for the ${candidate.position} position. ` +
         "Are you available for a demo class / interview this week?"
     );

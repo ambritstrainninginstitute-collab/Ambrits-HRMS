@@ -4015,7 +4015,7 @@ button.hrms-flow-step.active svg { color: #fff; }
   .hrms-cal-modal .attendance-calendar-container { padding: 0 !important; }
 }
 
-/* Phones: the page subtitle ("Ambrits Training Institute • Production Isolated Portal") is internal wording that costs a line of screen. */
+/* Phones: the page subtitle ("Ambrits Training Hub • Production Isolated Portal") is internal wording that costs a line of screen. */
 @media (max-width: 640px) { .hrms-page-subtitle { display: none; } }
 
 /* Phones: every list table (employees, leave, team, expenses, performance, documents, recruitment...) becomes a stack of
