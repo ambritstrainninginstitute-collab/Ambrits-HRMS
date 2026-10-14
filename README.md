@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="web/public/ambrits_logo.png" alt="Ambrits Training Hub" width="220" />
+<img src="hrms-web/public/ambrits_logo.png" alt="Ambrits Training Hub" width="220" />
 
 # Ambrits HRMS
 
@@ -31,7 +31,7 @@ Plus:
 - **Public careers forms** (`/apply/...`): candidates apply without logging in; applications land in Recruitment.
 - **Hikvision biometric** devices post punches to a Cloud Function webhook.
 - **HR mail**: letters and asset notices are emailed from `hr@ambrits.com` (Hostinger SMTP) with the PDF attached.
-- **Android app** (`/android`, React Native / Expo): the original attendance app; the web PWA is now the main product.
+- **Android app** (`/legacy-attendance-app`, React Native / Expo — retired): the original attendance app; the web PWA is now the main product.
 
 ## Architecture
 
@@ -73,36 +73,62 @@ flowchart LR
 
 ## Repo map
 
+Top-level folders are grouped by **what is live** and **what is retired**:
+
+| Folder | Status | What it is |
+|---|---|---|
+| `hrms-web/` | **LIVE** | The product. React 18 + Vite PWA served at hrms.ambrits.com |
+| `functions/` | **LIVE** | Cloud Functions, codebase `default` (biometric webhook, attendance, push, admin) |
+| `functions-alerts/` | **LIVE** | Cloud Functions, codebase `alerts` (HR mail over SMTP, candidate alerts) |
+| `biometric-sync/` | **LIVE** | Bridge that polls the Hikvision device and posts scans to the webhook. Runs on an office PC, not on Firebase |
+| `legacy-attendance-app/` | **RETIRED** | The original React Native / Expo Android app. Kept for reference; not built or shipped |
+| `scripts/` | tooling | Emulator seeding, data migrations, one-off admin scripts |
+| `tests/` | tooling | Firestore security-rules tests |
+| `docs/` | docs | Guides, planning history, PDFs |
+
+Repo root holds only what is shared by all of the above: the Firebase project config
+(`firebase.json`, `.firebaserc`), the security rules, and the npm manifest used by the
+tooling and the retired app.
+
 ```text
 .
-├── web/                         ← THE MAIN APP (React 18 + Vite PWA)
+├── hrms-web/                     ← THE PRODUCT (React 18 + Vite PWA)
 │   ├── src/
-│   │   ├── modules/hrms/        ← all HRMS features
-│   │   │   ├── HrmsAdminPortal.jsx     HR/admin shell + navigation
-│   │   │   ├── HrmsEmployeePortal.jsx  employee (ESS) shell
-│   │   │   ├── components/<feature>/   one folder per module (payroll, letters, recruitment, …)
-│   │   │   ├── services/               Firestore adapter, mail client, PDF helpers
-│   │   │   ├── config/                 HRMS defaults + runtime settings
-│   │   │   └── README.md               module-level notes
-│   │   ├── screens/  components/  context/  services/   attendance app + shared UI
-│   │   └── App.jsx               routing between attendance, HRMS and public apply pages
-│   ├── public/                   logos, letterhead, stamp, icons, manifest
-│   ├── e2e/  tests/              Playwright end-to-end tests
-│   └── .env.example              copy to .env (see Secrets)
+│   │   ├── modules/hrms/              all HRMS features
+│   │   │   ├── HrmsAdminPortal.jsx    HR/admin shell + navigation
+│   │   │   ├── HrmsEmployeePortal.jsx employee (ESS) shell
+│   │   │   ├── components/<feature>/  one folder per module (payroll, letters, recruitment, …)
+│   │   │   ├── services/              Firestore adapter, mail client, PDF helpers
+│   │   │   ├── config/                HRMS defaults + runtime settings
+│   │   │   └── README.md              module-level notes
+│   │   ├── screens/ components/ context/ services/   shared UI + attendance screens
+│   │   └── App.jsx                    routing: attendance, HRMS, public apply pages
+│   ├── public/                        logos, letterhead, stamp, icons, manifest
+│   ├── e2e/  tests/                   Playwright end-to-end tests
+│   └── .env.example                   copy to .env (see Secrets)
+│
 ├── functions/                    Cloud Functions, codebase "default"
-├── functions-alerts/             Cloud Functions, codebase "alerts" (SMTP mail, candidate alerts)
-├── firestore.rules  storage.rules  database.rules.json  firestore.indexes.json
+├── functions-alerts/             Cloud Functions, codebase "alerts"
+├── biometric-sync/               Hikvision → webhook bridge (runs on an office PC)
+│
+├── legacy-attendance-app/        RETIRED React Native app (see its README)
+│   ├── src/  android/  plugins/
+│   ├── app.json  metro.config.js  babel.config.js  eas.json  tsconfig.json
+│   └── __tests__/  __e2e__/
+│
 ├── firebase.json                 hosting, rules, functions, security headers (CSP)
-├── android/  src/                React Native attendance app
-├── scripts/                      seeding, emulator, one-time import tools
-├── tests/  __tests__/  __e2e__/  rules tests + RN tests
+├── .firebaserc                   Firebase project: ambrits-attendance
+├── firestore.rules  storage.rules  database.rules.json  firestore.indexes.json
+├── package.json                  shared tooling (emulator, rules tests) + legacy app manifest
+├── scripts/                      seeding, emulator, migrations, one-off admin tools
+├── tests/                        Firestore security-rules tests
 └── docs/
     ├── HANDOVER.md  BUILD_AND_DEPLOY.md  DEVELOPER_WORKFLOW.md  …
-    ├── planning/                 feature plans, client change requests, form specs, data schemas
+    ├── planning/                 feature plans, change requests, form specs, schemas
     └── pdf/                      PRD, blueprints, architecture reports
 ```
 
-**Where to start reading:** `web/src/App.jsx` → `web/src/modules/hrms/HrmsAdminPortal.jsx` → the feature folder you need under `components/`.
+**Where to start reading:** `hrms-web/src/App.jsx` → `hrms-web/src/modules/hrms/HrmsAdminPortal.jsx` → the feature folder you need under `components/`.
 
 ## Run locally
 
@@ -124,7 +150,7 @@ cd web && npm run dev
 
 ### Tests
 
-| Command (in `web/`) | What |
+| Command (in `hrms-web/`) | What |
 |---|---|
 | `npm test` | Vitest unit + component tests |
 | `npm run test:hrms-invariants` | HRMS domain rules (payroll, privileges) |
@@ -161,8 +187,8 @@ Nothing secret is stored in this repo. Ask the project owner for access.
 
 | What | Where it lives | Notes |
 |---|---|---|
-| Firebase web config | `web/.env` (gitignored) | template: `web/.env.example` |
-| AIMS read-only login | `web/.env` (`VITE_AIMS_*`) | separate Firebase project `ambrits-training-hub` |
+| Firebase web config | `hrms-web/.env` (gitignored) | template: `hrms-web/.env.example` |
+| AIMS read-only login | `hrms-web/.env` (`VITE_AIMS_*`) | separate Firebase project `ambrits-training-hub` |
 | SMTP password for `hr@ambrits.com` | Secret Manager `HR_MAIL_PASSWORD` | change: `firebase functions:secrets:set HR_MAIL_PASSWORD`, then redeploy `functions:alerts` |
 | Hikvision device secret | Secret Manager (used by `hikvisionWebhook`) | |
 | `emergencyMigrate` reset password | `functions/.env` `MIGRATE_RESET_PASSWORD` | one-off admin migration; leave unset normally |
@@ -172,7 +198,7 @@ Nothing secret is stored in this repo. Ask the project owner for access.
 ## Gotchas (read before you change things)
 
 1. **Never run a bare `firebase deploy --only functions`.** The `default` codebase needs the Hikvision secret; a full deploy can break biometric punches. Deploy `functions:alerts` or single named functions.
-2. **CSP lives in two places.** Any new external host (API, CDN, cloud function URL) must be added to **both** `web/index.html` (meta tag) **and** `firebase.json` (header), or the browser silently blocks it. `cspFunctions.test.js` guards the functions host.
+2. **CSP lives in two places.** Any new external host (API, CDN, cloud function URL) must be added to **both** `hrms-web/index.html` (meta tag) **and** `firebase.json` (header), or the browser silently blocks it. `cspFunctions.test.js` guards the functions host.
 3. **PDF size.** Letters use a full-page letterhead image; keep `IMG_COMPRESSION = 'FAST'` in `letterLayout.js`, or a letter grows to ~35 MB and email upload fails (`letterPdfSize.test.js` guards it).
 4. **Firestore/Storage rules are shared with production.** Test rule changes in the emulator (`npm run test:rules`), then compare with the live rules before deploying.
 5. **Payroll month keys** and the salary-cycle setting (27th-day switch) affect money; read `docs/planning/` notes before touching payroll.
@@ -184,4 +210,4 @@ Nothing secret is stored in this repo. Ask the project owner for access.
 - [`docs/BUILD_AND_DEPLOY.md`](docs/BUILD_AND_DEPLOY.md) · [`docs/DEVELOPER_WORKFLOW.md`](docs/DEVELOPER_WORKFLOW.md) · [`docs/TEST_INFRA.md`](docs/TEST_INFRA.md)
 - [`docs/planning/context_2026-09-15.md`](docs/planning/context_2026-09-15.md): running change log of every HRMS feature and fix
 - [`docs/planning/DATABASE_STRUCTURE.md`](docs/planning/DATABASE_STRUCTURE.md): Firestore collections
-- [`web/src/modules/hrms/README.md`](web/src/modules/hrms/README.md): HRMS module notes
+- [`hrms-web/src/modules/hrms/README.md`](hrms-web/src/modules/hrms/README.md): HRMS module notes

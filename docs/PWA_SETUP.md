@@ -68,7 +68,7 @@ cd web
 cp .env.example .env
 ```
 
-Edit `web/.env` and fill in:
+Edit `hrms-web/.env` and fill in:
 
 ```env
 VITE_FIREBASE_APP_ID=1:157352217728:web:YOUR_WEB_APP_ID
@@ -76,7 +76,7 @@ VITE_VAPID_KEY=YOUR_VAPID_KEY
 # (other values are already correct)
 ```
 
-Also update the same values in `web/public/firebase-messaging-sw.js`:
+Also update the same values in `hrms-web/public/firebase-messaging-sw.js`:
 ```js
 appId: 'YOUR_WEB_APP_ID',   // line 26
 ```
@@ -180,7 +180,7 @@ Then deploy: `firebase deploy --only firestore:indexes`
 
 ```
 Attendance-App/
-├── web/                          ← PWA React app
+├── hrms-web/                          ← PWA React app
 │   ├── public/
 │   │   ├── firebase-messaging-sw.js  ← FCM background handler
 │   │   └── icons/                    ← Add icon-192.png, icon-512.png here
@@ -203,7 +203,7 @@ Attendance-App/
 
 ## PWA Icons
 
-Add the following icons to `web/public/icons/`:
+Add the following icons to `hrms-web/public/icons/`:
 - `icon-192.png` — 192×192 px (required)
 - `icon-512.png` — 512×512 px (required)
 - `badge-72.png`  — 72×72 px grayscale (used in notification badge)

@@ -2,7 +2,7 @@
 
 ## Architecture
 - React Native Mobile App: Expo-managed with native android/ folder, Firebase SDKs (Auth, Firestore, Database, Messaging, Crashlytics), and BLE advertiser module.
-- Web PWA: Vite-based React application in `web/` folder, interacting with Firestore and Firebase Auth.
+- Web PWA: Vite-based React application in `hrms-web/` folder, interacting with Firestore and Firebase Auth.
 - Backend: Firebase Cloud Functions in `functions/` folder.
 
 ## Milestones

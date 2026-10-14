@@ -34,7 +34,7 @@
   ],
   "hosting": {
     "site": "ambrits-attendance",
-    "public": "web/dist",
+    "public": "hrms-web/dist",
     "ignore": [
       "firebase.json",
       "**/.*",

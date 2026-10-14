@@ -6,14 +6,14 @@
     "andriod": "npm run android",
     "android": "node scripts/validate-env.js && react-native run-android",
     "ios": "node scripts/validate-env.js && react-native run-ios",
-    "build:android": "node scripts/validate-env.js --release && cd android && gradlew assembleRelease",
+    "build:android": "node scripts/validate-env.js --release && cd legacy-attendance-app/android && gradlew assembleRelease",
     "emulator": "firebase emulators:start --only firestore,auth,database,storage --project ambrits-attendance",
     "emulator:seed": "node scripts/seed_emulator.cjs --emulator",
     "emulator:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop_emulator.ps1",
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest --passWithNoTests",
-    "test:unit": "jest src/services/__tests__ --verbose",
+    "test:unit": "jest legacy-attendance-app/src/services/__tests__ --verbose",
     "test:rules": "jest tests/firestore-rules.test.js --testEnvironment node --forceExit --testPathIgnorePatterns /node_modules/",
     "postinstall": "node scripts/patch-expo-dev-menu.js"
   },
@@ -79,7 +79,7 @@
   "jest": {
     "preset": "react-native",
     "setupFiles": [
-      "./jest.setup.js"
+      "./legacy-attendance-app/jest.setup.js"
     ],
     "transformIgnorePatterns": [
       "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|firebase|@firebase)"
@@ -88,14 +88,14 @@
       "/node_modules/",
       "/__e2e__/",
       "/tests/",
-      "/web/"
+      "/hrms-web/"
     ],
     "modulePaths": [
       "<rootDir>/functions/node_modules"
     ],
     "collectCoverageFrom": [
-      "src/services/SettingsService.js",
-      "src/utils/helpers.js"
+      "legacy-attendance-app/src/services/SettingsService.js",
+      "legacy-attendance-app/src/utils/helpers.js"
     ],
     "coverageThreshold": {
       "global": {
@@ -104,7 +104,7 @@
         "functions": 60,
         "lines": 70
       },
-      "./src/utils/helpers.js": {
+      "./legacy-attendance-app/src/utils/helpers.js": {
         "statements": 95,
         "branches": 90,
         "functions": 100,

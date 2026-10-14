@@ -19,7 +19,7 @@
 - Directory layout:
   - Mobile App E2E Tests: `__tests__/e2e_tiers.test.js`
   - Firestore Security Rules: `tests/firestore-rules.test.js`
-  - Web PWA Tests: `web/src/services/__tests__/AttendanceService.web.test.js`
+  - Web PWA Tests: `hrms-web/src/services/__tests__/AttendanceService.web.test.js`
 
 ## Real-World Application Scenarios (Tier 4)
 | # | Scenario | Features Exercised | Complexity |

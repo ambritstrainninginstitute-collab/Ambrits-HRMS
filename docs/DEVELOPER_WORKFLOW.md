@@ -40,7 +40,7 @@ To prevent wasting compilation resources, build time, and to ensure design align
 
 ## 🛠️ Summary of Dev Commands
 
-* **Local Web Development:** `npm run dev` (run from the `web/` folder)
+* **Local Web Development:** `npm run dev` (run from the `hrms-web/` folder)
 * **Local Mobile Development:** `npm run start` / `npm run android` (run from the root folder)
-* **Web Production Build (Only upon approval):** `npm run build` (run from the `web/` folder)
+* **Web Production Build (Only upon approval):** `npm run build` (run from the `hrms-web/` folder)
 * **Android Release Build (Only upon approval):** `npm run build:android` (runs pre-build validation and builds signed release APK)

@@ -5,11 +5,11 @@
  * why the HRMS incentive modal shows 0 students despite AL Hannan being
  * an active counselor.
  *
- * Reads AIMS credentials from web/.env (same vars the app itself uses).
+ * Reads AIMS credentials from hrms-web/.env (same vars the app itself uses).
  * Usage: node scripts/dump_aims_students.cjs
  */
 'use strict';
-require('dotenv').config({ path: require('path').join(__dirname, '../web/.env') });
+require('dotenv').config({ path: require('path').join(__dirname, '../hrms-web/.env') });
 
 const { initializeApp } = require('firebase/app');
 const { getAuth, signInWithEmailAndPassword } = require('firebase/auth');
@@ -25,7 +25,7 @@ const config = {
 };
 
 if (!config.apiKey || !config.projectId) {
-  console.error('AIMS env vars not found — run from repo root with web/.env populated.');
+  console.error('AIMS env vars not found — run from repo root with hrms-web/.env populated.');
   process.exit(1);
 }
 

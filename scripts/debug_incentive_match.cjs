@@ -4,7 +4,7 @@
  * AIMS students under his counselorId.
  */
 'use strict';
-require('dotenv').config({ path: require('path').join(__dirname, '../web/.env') });
+require('dotenv').config({ path: require('path').join(__dirname, '../hrms-web/.env') });
 
 const { initializeApp } = require('firebase/app');
 const { getAuth, signInWithEmailAndPassword } = require('firebase/auth');

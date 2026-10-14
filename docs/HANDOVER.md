@@ -26,7 +26,7 @@ graph TD
 ## 2. Gaps Addressed
 
 1. **React Hook Order Violation in `LoginScreen.jsx`**: Corrected the initialization sequence so all React hook state initializers are evaluated unconditionally at the top of the function context.
-2. **Content Security Policy (CSP) Updates**: Tuned the meta tag in `web/index.html` to white-list `wss://*.firebaseio.com` and `https://*.firebaseio.com` allowing real-time database WebSocket connections to establish successfully without blocking.
+2. **Content Security Policy (CSP) Updates**: Tuned the meta tag in `hrms-web/index.html` to white-list `wss://*.firebaseio.com` and `https://*.firebaseio.com` allowing real-time database WebSocket connections to establish successfully without blocking.
 3. **Input Sanitization**: Applied `sanitizeInput` helper globally on admin-side and employee-side text entries to prevent cross-site scripting (XSS) injections into Firestore documents.
 4. **Clean up Active Processes**: Stale background Vite daemons and active teamwork agents from older sessions have been systematically garbage-collected.
 
@@ -34,8 +34,8 @@ graph TD
 
 ## 3. Configuration & Environment Secrets
 
-### Web Environment (`web/.env`)
-Create a file at `web/.env` with target Firebase Web App API credentials. Do not check this file into source control (pre-configured in `.gitignore`).
+### Web Environment (`hrms-web/.env`)
+Create a file at `hrms-web/.env` with target Firebase Web App API credentials. Do not check this file into source control (pre-configured in `.gitignore`).
 
 ```ini
 VITE_FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY
