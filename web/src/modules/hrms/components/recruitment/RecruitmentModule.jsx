@@ -147,7 +147,14 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
   const files = details?.files || c.files || {};
   const known = new Set((set?.sections || []).flatMap((s) => s.questions.map((q) => q.id)));
   const extra = Object.keys(answers).filter((k) => !known.has(k));
-  const labelOf = (id) => set?.sections?.flatMap((s) => s.questions).find((q) => q.id === id)?.label || id;
+  // Admin button text: the form's question ("Add the updated CV") reads like an instruction, so name the file instead.
+  const labelOf = (id) => {
+    const q = set?.sections?.flatMap((s) => s.questions).find((x) => x.id === id)?.label || id;
+    if (/\b(cv|resume|résumé)\b/i.test(q)) return 'View CV';
+    if (/photo|picture|image/i.test(q)) return 'View photo';
+    if (/certificate/i.test(q)) return 'View certificate';
+    return `View ${q}`;
+  };
 
   const openFile = async (path) => {
     try {
