@@ -16,7 +16,7 @@
           if (c) c.setAttribute('content', '#0a4ca3');
           var t = document.querySelector('meta[name="apple-mobile-web-app-title"]');
           if (t) t.setAttribute('content', 'Ambrits HRMS');
-          document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(function (l) { l.setAttribute('href', '/favicon-hrms.png'); });
+          document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]').forEach(function (l) { l.setAttribute('href', '/favicon-hrms.png?v=2'); });
         });
       }
     </script>
@@ -28,9 +28,9 @@
     <meta name="apple-mobile-web-app-title" content="Ambrits" />
 
     <!-- iOS splash / icons -->
-    <link rel="apple-touch-icon" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/favicon.png?v=2" />
 
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="icon" type="image/png" href="/favicon.png?v=2" />
     <title>Ambrits Attendance</title>
     <script>if (/^\/hrms/.test(location.pathname) || /^hrms\./.test(location.hostname)) document.title = 'Ambrits HRMS';</script>
   </head>
