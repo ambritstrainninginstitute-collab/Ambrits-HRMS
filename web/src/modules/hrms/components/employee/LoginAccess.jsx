@@ -7,7 +7,7 @@ import { findLoginUid } from '../../services/loginAccountSync';
 import { isEmail } from '../../services/hrMailClient';
 
 // Admin-only "Login & password" card in the employee profile.
-// Login email = the sign-in name (e.g. alhannan@ambrits.com); it is not a real mailbox, HR mail goes to the real email.
+// Login email = the sign-in name (e.g. alhannan@ambrits.com); it is not a real mailbox, HR mail goes to the personal email.
 // Both changes run through admin-checked cloud functions (updateEmployeeEmail, resetEmployeePassword), so only an admin
 // can do them; employees with a system email are told by the login screen to ask the admin.
 export const passwordProblem = (pw, confirm) => {
@@ -58,7 +58,7 @@ export default function LoginAccess({ employee, onLoginEmailChanged }) {
   return (
     <section className="hrms-profile-card hrms-login-card" data-testid="login-access">
       <h4><HrmsIcon name="shieldCheck" size={15} /> Login &amp; password</h4>
-      <p className="hrms-login-note">Only admins can see or change this. HR mail goes to the real email, not the login email.</p>
+      <p className="hrms-login-note">Only admins can see or change this. Offer letters and HR mail go to the personal email, never to the login email.</p>
 
       <div className="hrms-login-row">
         <div className="hrms-login-value">

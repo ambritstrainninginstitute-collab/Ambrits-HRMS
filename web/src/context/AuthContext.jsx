@@ -3,12 +3,10 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
-  sendPasswordResetEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, onSnapshot, collection, query, where, orderBy, limit, getDocs, serverTimestamp, runTransaction } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { auth, firestore, functions } from '../config/firebase';
+import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
 
@@ -218,38 +216,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const resetPassword = async (rawInput) => {
-    const input = (rawInput || '').trim();
-    if (!input) throw new Error('Please enter your email address or Employee ID.');
-
-    // Step 1: Server-side validation — rejects dummy @ambrits.local emails
-    try {
-      const result = await httpsCallable(functions, 'requestPasswordReset')({ identifier: input });
-      const validatedEmail = result.data?.email;
-      if (validatedEmail) {
-        // Step 2: Send actual reset email via client SDK
-        await sendPasswordResetEmail(auth, validatedEmail);
-        return validatedEmail;
-      }
-    } catch (e) {
-      const msg = e.message || '';
-      // Surface clear errors from server (dummy email, not found, etc.)
-      if (msg.includes('system-generated') || msg.includes('contact') || msg.includes('Admin') || msg.includes('not-found')) {
-        throw new Error(msg);
-      }
-      // Network/other errors → fall back to client-side
-      console.warn('[resetPassword] Server validation failed, falling back:', msg);
-    }
-
-    // Fallback: direct client-side reset (for real emails)
-    const email = input.toLowerCase();
-    if (email.endsWith('@ambrits.local')) {
-      throw new Error('Your account uses a system-generated email. Please contact your Admin to reset your password.');
-    }
-    await sendPasswordResetEmail(auth, email);
-    return email;
-  };
-
   const register = async ({ name, email, password, employeeId, phone, jobTitle, department, isAdmin, adminCode }) => {
     if (isAdmin) {
       const configDoc = await getDoc(doc(firestore, 'config', 'adminCode'));
@@ -295,6 +261,11 @@ export const AuthProvider = ({ children }) => {
     const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY;
     if (!API_KEY) {
       throw new Error('Missing VITE_FIREBASE_API_KEY environment variable.');
+    }
+    // One login per fingerprint-machine number: scans are matched by hikvisionId, so a second login with it would split them.
+    if (hikvisionId?.trim()) {
+      const taken = await getDocs(query(collection(firestore, COLLECTIONS.USERS), where('hikvisionId', '==', hikvisionId.trim()), limit(1)));
+      if (!taken.empty) throw new Error(`Biometric number ${hikvisionId.trim()} already belongs to ${taken.docs[0].data().name || 'another employee'}.`);
     }
     let response;
     try {
@@ -351,7 +322,7 @@ export const AuthProvider = ({ children }) => {
   const isAdmin = profile?.role === 'admin';
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, isAdmin, login, logout, resetPassword, register, adminCreateUser }}>
+    <AuthContext.Provider value={{ user, profile, loading, isAdmin, login, logout, register, adminCreateUser }}>
       {children}
     </AuthContext.Provider>
   );

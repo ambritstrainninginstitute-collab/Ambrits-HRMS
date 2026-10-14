@@ -1101,7 +1101,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       } catch (e) {
         authUser = await getAdmin().auth().createUser({
           email: defaultEmail,
-          password: DEFAULT_EMPLOYEE_PASSWORD, // every employee shares one password (client's rule); they can change it after first login
+          password: DEFAULT_EMPLOYEE_PASSWORD, // starting password; only the admin changes it later (HRMS profile > Login & password)
           displayName: cleanName,
         });
       }
@@ -1620,60 +1620,12 @@ exports.resetEmployeePassword = onCall({ cors: true }, async (request) => {
 });
 
 /**
- * ── Request Password Reset (Employee callable) ────────────────────────
- * Validates employee email/ID, sends Firebase reset email if real email exists,
- * otherwise returns error telling employee to contact admin.
+ * Request Password Reset: disabled. Client's rule: only the admin sets or changes passwords (Employee profile >
+ * Login & password -> resetEmployeePassword). Kept as a stub so older app versions get a clear answer instead of a 404.
  */
-exports.requestPasswordReset = onCall({ cors: true }, async (request) => {
-  const { identifier } = request.data || {};
-  if (!identifier || typeof identifier !== 'string' || !identifier.trim()) {
-    throw new HttpsError('invalid-argument', 'Email or Employee ID is required.');
-  }
-
-  const admin = getAdmin();
-  const db = getDb();
-  const input = identifier.trim();
-  let targetEmail = input.toLowerCase();
-
-  // Resolve Employee ID → email
-  if (!input.includes('@')) {
-    const snap = await db.collection('users')
-      .where('employeeId', '==', input)
-      .limit(1)
-      .get();
-    if (snap.empty) {
-      throw new HttpsError('not-found', `No employee found with ID "${input}".`);
-    }
-    targetEmail = (snap.docs[0].data().email || '').trim().toLowerCase();
-  }
-
-  // Check if email is a dummy/local email
-  if (!targetEmail || targetEmail.endsWith('@ambrits.local') || !targetEmail.includes('@')) {
-    throw new HttpsError(
-      'failed-precondition',
-      'Your account uses a system-generated email. Please contact your Admin to reset your password.'
-    );
-  }
-
-  // Verify user exists in Firebase Auth
-  try {
-    await admin.auth().getUserByEmail(targetEmail);
-  } catch {
-    throw new HttpsError('not-found', 'No account found with this email. Please contact Admin.');
-  }
-
-  // Send Firebase password reset email — this generates a link that REPLACES the password
-  await admin.auth().generatePasswordResetLink(targetEmail);
-  // Also use client-compatible method for the actual email dispatch
-  // Firebase Admin SDK generatePasswordResetLink only returns the link but doesn't send email
-  // We need to construct and send it, or let the client call sendPasswordResetEmail
-  // For reliability, return the email so client can call sendPasswordResetEmail with confirmed valid email
-
-  console.log(`[requestPasswordReset] Reset requested for ${targetEmail}`);
-  return { success: true, email: targetEmail, message: 'Password reset email sent.' };
+exports.requestPasswordReset = onCall({ cors: true }, async () => {
+  throw new HttpsError('permission-denied', 'Passwords are set by your admin. Please ask HR / your admin for a new password.');
 });
-
-
 
 exports.scheduledMidnightAutoCheckout = onSchedule({
   schedule: '59 23 * * *',

@@ -73,6 +73,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     email: '',
     personalEmail: '',
     password: SHARED_EMPLOYEE_PASSWORD,
+    biometricNo: '',
     phone: '',
     department: 'Academic Faculty & Counseling',
     designation: 'Senior Counselor & Faculty Lead',
@@ -130,31 +131,31 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       toast.error('Duplicate Employee', `${dupe.name} (${dupe.employeeId}) already exists with this name or email.`);
       return;
     }
-    if (newEmpForm.workFromHome && newEmpForm.password.length < 6) {
+    if (newEmpForm.password.length < 6) {
       toast.error('Validation Error', 'The password needs at least 6 characters.');
       return;
     }
     if (newEmpForm.personalEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmpForm.personalEmail.trim())) {
-      toast.error('Validation Error', 'Enter the real email in full, like name@gmail.com.');
+      toast.error('Validation Error', 'Enter the personal email in full, like name@gmail.com.');
       return;
     }
     setIsSubmitting(true);
-    // Someone who works from home never scans on the machine, so nothing would ever create their login. Do it here, now, so
-    // they can sign in and check in / out themselves: an account with the standard password, an AMB id from the shared counter.
-    let login = null;
-    if (newEmpForm.workFromHome) {
-      try {
-        login = await adminCreateUser({
-          name: newEmpForm.name, email: newEmpForm.email, password: newEmpForm.password, role: 'employee',
-          employeeId: newEmpForm.employeeId.trim() || undefined, phone: newEmpForm.phone.trim(),
-          jobTitle: newEmpForm.designation, department: newEmpForm.department, allowWFH: true,
-          minCounter: Math.max(0, ...allEmployees.map((e) => Number(/^AMB-(\d+)$/i.exec(e.employeeId || '')?.[1]) || 0)),
-        });
-      } catch (err) {
-        setIsSubmitting(false);
-        toast.error('Login not created', err?.message || 'Could not create the login. Nothing was saved.');
-        return;
-      }
+    // The admin creates every login here (client's rule: only the admin creates or changes credentials): the login email +
+    // password typed in this form, an AMB id from the shared counter. The biometric machine number links the person's scans to
+    // this login; without it, their first scan would make a second, automatic account.
+    let login;
+    try {
+      login = await adminCreateUser({
+        name: newEmpForm.name, email: newEmpForm.email, password: newEmpForm.password, role: 'employee',
+        employeeId: newEmpForm.employeeId.trim() || undefined, phone: newEmpForm.phone.trim(),
+        jobTitle: newEmpForm.designation, department: newEmpForm.department, allowWFH: Boolean(newEmpForm.workFromHome),
+        hikvisionId: newEmpForm.biometricNo.trim() || undefined,
+        minCounter: Math.max(0, ...allEmployees.map((e) => Number(/^AMB-(\d+)$/i.exec(e.employeeId || '')?.[1]) || 0)),
+      });
+    } catch (err) {
+      setIsSubmitting(false);
+      toast.error('Login not created', err?.message || 'Could not create the login. Nothing was saved.');
+      return;
     }
     const empId = login?.employeeId || newEmpForm.employeeId.trim() || `AMB-${String(allEmployees.length + 1).padStart(3, '0')}`;
     const newEmp = {
@@ -182,7 +183,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       dateOfBirth: newEmpForm.dateOfBirth || '',
       profileComplete: true,
       createdAt: new Date().toISOString(),
-      ...(login ? { attendanceUid: login.uid, allowWFH: true, workLocation: 'Work from home' } : {}),
+      attendanceUid: login.uid,
+      allowWFH: Boolean(newEmpForm.workFromHome),
+      ...(newEmpForm.workFromHome ? { workLocation: 'Work from home' } : {}),
     };
 
     try {
@@ -208,6 +211,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         email: '',
         personalEmail: '',
         password: SHARED_EMPLOYEE_PASSWORD,
+        biometricNo: '',
         phone: '',
         department: 'Academic Faculty & Counseling',
         designation: 'Senior Counselor & Faculty Lead',
@@ -636,7 +640,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                   />
                 </label>
                 <label>
-                  Real email (HR mail goes here)
+                  Personal email (offer letters &amp; HR mail go here)
                   <input
                     type="email"
                     className="hrms-cell-input"
@@ -787,24 +791,37 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                 />
                 <span>
                   <strong>Works from home (no office, no biometric machine)</strong><br />
-                  Creates their login now, with the password below, so they can check in and out themselves. Leave this off for office
-                  staff: they are added automatically when they first scan on the machine (set their password later in their profile).
+                  Lets them check in and out from the app without the biometric machine.
                 </span>
               </label>
-              {newEmpForm.workFromHome && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: 10 }}>
                 <label>
-                  Password for their login *
+                  Login password *
                   <input
                     type="text"
+                    required
+                    minLength={6}
                     autoComplete="new-password"
                     className="hrms-cell-input"
                     data-testid="new-emp-password"
                     value={newEmpForm.password}
                     onChange={(e) => setNewEmpForm({ ...newEmpForm, password: e.target.value })}
                   />
-                  <small style={{ color: '#64748b' }}>At least 6 characters. Share it with the employee; you can change it any time in their profile.</small>
+                  <small style={{ color: '#64748b' }}>At least 6 characters. Give it to the employee; only you can change it later (their profile &gt; Login &amp; password).</small>
                 </label>
-              )}
+                <label>
+                  Biometric machine number
+                  <input
+                    inputMode="numeric"
+                    className="hrms-cell-input"
+                    data-testid="new-emp-biometric"
+                    placeholder="e.g. 12"
+                    value={newEmpForm.biometricNo}
+                    onChange={(e) => setNewEmpForm({ ...newEmpForm, biometricNo: e.target.value.replace(/\D/g, '') })}
+                  />
+                  <small style={{ color: '#64748b' }}>Their number on the fingerprint machine, so scans go to this login. Leave empty for work-from-home.</small>
+                </label>
+              </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
                 <button

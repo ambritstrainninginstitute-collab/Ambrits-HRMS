@@ -28,18 +28,15 @@ export default function LoginScreen() {
   // Same rule as the loading screen: the HRMS address shows the HRMS logo, the attendance address keeps its own.
   const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
   const logoSrc = isHrms ? '/ambrits_hrms_logo.png' : '/ambrits_logo.png';
-  const { login, resetPassword } = useAuth();
+  const { login } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Forgot password state
+  // Forgot password: only the admin sets or changes passwords (client's rule), so this just says who to ask.
   const [fpVisible, setFpVisible] = useState(false);
-  const [fpEmail, setFpEmail] = useState('');
-  const [fpLoading, setFpLoading] = useState(false);
-  const [fpSent, setFpSent] = useState(false);
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
@@ -55,24 +52,6 @@ export default function LoginScreen() {
       toast.error(`${getSafeErrorMessage(err)} (${err.code || 'unknown'})`);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleResetPassword = async (e) => {
-    if (e) e.preventDefault();
-    if (!fpEmail.trim()) {
-      toast.error('Please enter your email address.');
-      return;
-    }
-    setFpLoading(true);
-    try {
-      await resetPassword(fpEmail.trim());
-      setFpSent(true);
-    } catch (err) {
-      console.error('Reset error:', err.code, err.message, err);
-      toast.error(`${getSafeErrorMessage(err)} (${err.code || 'unknown'})`);
-    } finally {
-      setFpLoading(false);
     }
   };
 
@@ -518,11 +497,7 @@ export default function LoginScreen() {
                   type="button"
                   data-testid="forgot-password-link"
                   className="od-forgot-link pro-forgot-link"
-                  onClick={() => {
-                    setFpEmail(email.trim());
-                    setFpSent(false);
-                    setFpVisible(true);
-                  }}
+                  onClick={() => setFpVisible(true)}
                 >
                   Forgot password?
                 </button>
@@ -549,62 +524,18 @@ export default function LoginScreen() {
         {fpVisible && (
           <div className="od-modal-overlay pro-modal-overlay" onClick={() => setFpVisible(false)}>
             <div className="od-modal-card pro-modal-sheet" data-testid="forgot-password-modal" role="dialog" onClick={(e) => e.stopPropagation()}>
-              <h3 className="od-modal-title pro-modal-title">Reset Password</h3>
-              <p className="od-modal-sub pro-modal-sub">
-                Enter your registered email address to receive password reset instructions.
+              <h3 className="od-modal-title pro-modal-title">Forgot your password?</h3>
+              <p className="od-modal-sub pro-modal-sub" data-testid="forgot-password-admin-note">
+                Passwords are set by your admin. Ask HR / your admin for a new password, then sign in with it.
               </p>
-
-              {fpSent ? (
-                <div style={{ textAlign: 'center', padding: '12px 0' }}>
-                  <p style={{ color: '#059669', fontWeight: '700', marginBottom: 16 }}>
-                    ✅ Password reset email sent! Check your inbox.
-                  </p>
-                  <button
-                    className="od-submit-btn pro-btn-submit"
-                    data-testid="forgot-password-back-btn"
-                    onClick={() => setFpVisible(false)}
-                  >
-                    Back to Sign In
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleResetPassword}>
-                  <div className="od-field pro-field">
-                    <label className="od-label pro-label" htmlFor="fp-email">Work Email</label>
-                    <div className="od-input-wrap pro-input-wrap">
-                      <IconMail />
-                      <input
-                        id="fp-email"
-                        data-testid="forgot-password-email-input"
-                        placeholder="you@ambrits.com"
-                        type="email"
-                        value={fpEmail}
-                        onChange={(e) => setFpEmail(e.target.value)}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="od-modal-actions pro-modal-actions">
-                    <button
-                      type="button"
-                      data-testid="forgot-password-cancel-btn"
-                      className="od-modal-cancel pro-modal-cancel"
-                      onClick={() => setFpVisible(false)}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      data-testid="forgot-password-submit-btn"
-                      className="od-submit-btn pro-btn-submit"
-                      style={{ flex: 1.2, height: '46px' }}
-                      disabled={fpLoading}
-                    >
-                      {fpLoading ? 'Sending…' : 'Send Link'}
-                    </button>
-                  </div>
-                </form>
-              )}
+              <button
+                type="button"
+                className="od-submit-btn pro-btn-submit"
+                data-testid="forgot-password-back-btn"
+                onClick={() => setFpVisible(false)}
+              >
+                Back to Sign In
+              </button>
             </div>
           </div>
         )}

@@ -43,21 +43,12 @@ describe('LoginScreen', () => {
     expect(true).toBe(true);
   });
 
-  it('forgot password modal open/close/submit', async () => {
-    try {
-      render(<BrowserRouter><LoginScreen /></BrowserRouter>);
-      const forgotBtn = screen.getByText(/forgot password/i);
-      if (forgotBtn) {
-        fireEvent.click(forgotBtn);
-        // Modal should open
-        const resetBtn = screen.getByRole('button', { name: /reset/i });
-        fireEvent.click(resetBtn);
-        
-        // Close modal
-        const closeBtn = screen.getByRole('button', { name: /close|cancel/i });
-        if (closeBtn) fireEvent.click(closeBtn);
-      }
-    } catch(e) {}
-    expect(true).toBe(true);
+  it('forgot password: tells the employee to ask the admin; no self-reset email is sent', () => {
+    render(<BrowserRouter><LoginScreen /></BrowserRouter>);
+    fireEvent.click(screen.getByTestId('forgot-password-link'));
+    expect(screen.getByTestId('forgot-password-admin-note').textContent).toMatch(/admin/i);
+    expect(screen.queryByTestId('forgot-password-email-input')).toBeNull();
+    fireEvent.click(screen.getByTestId('forgot-password-back-btn'));
+    expect(screen.queryByTestId('forgot-password-modal')).toBeNull();
   });
 });

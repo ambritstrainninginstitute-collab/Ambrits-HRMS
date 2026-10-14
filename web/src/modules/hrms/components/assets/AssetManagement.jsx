@@ -102,7 +102,7 @@ export default function AssetManagement({ employees = [] }) {
   const emailAssignment = async (assignedToId, asset) => {
     const emp = employees.find((x) => x.id === assignedToId || x.employeeId === assignedToId);
     const to = recipientEmail(emp);
-    if (!to) { toast.success('Saved', 'No real email on file for this employee (add it in their profile) — no notice was sent.'); return; }
+    if (!to) { toast.success('Saved', 'No personal email on file for this employee (add it in their profile) — no notice was sent.'); return; }
     try {
       await callHrMail(assetMailData({ to, asset: { ...asset, custodianName: emp?.name || '' } }));
       toast.success('Emailed', `${emp?.name || 'The employee'} was emailed the asset assignment.`);
