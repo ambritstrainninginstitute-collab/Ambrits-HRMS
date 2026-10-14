@@ -13,7 +13,7 @@ import FormEditor from './FormEditor';
 import FormTheme from './FormTheme';
 import { blankSections, validateForm, liveQuestions } from './formRules';
 import { addType, removeType, typeChoices } from './employmentTypes';
-import { shortNameFor, DEFAULT_BANNERS } from './applyChecks';
+import { linkNameFor, cleanSlug, slugProblem, DEFAULT_BANNERS } from './applyChecks';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
@@ -319,7 +319,7 @@ const SCREENING_SET_LABELS = {
   admin: 'Admin Executive',
   admin_counselor: 'Admin / Counselor (combined)',
 };
-const FORM_META_FIELDS = ['id', 'status', 'publishedAt', 'createdAt', 'updatedAt', 'applicants'];
+const FORM_META_FIELDS = ['id', 'slug', 'status', 'publishedAt', 'createdAt', 'updatedAt', 'applicants'];
 
 // Self-hosted apply page — /apply/<vacancyId>, no login, embeddable in an
 // iframe on the client's own website. HR pastes the link or embed code into
@@ -328,9 +328,9 @@ const FORM_META_FIELDS = ['id', 'status', 'publishedAt', 'createdAt', 'updatedAt
 // Links HR copies for the public use the company address and the short name when the form has one
 // (https://hrms.ambrits.com/apply/trainer). On a developer machine the local address is kept.
 const publicOrigin = () => (/localhost|127\.0\.0\.1/.test(window.location.origin) ? window.location.origin : 'https://hrms.ambrits.com');
-const applyLinkFor = (jobId) => `${publicOrigin()}/apply/${shortNameFor(jobId) || jobId}`;
-const embedCodeFor = (jobId) =>
-  `<iframe class="ambrits-careers-embed" src="${applyLinkFor(jobId)}" style="width:100%;border:0;min-height:600px" title="Apply"></iframe>`;
+const applyLinkFor = (job) => `${publicOrigin()}/apply/${linkNameFor(job)}`;
+const embedCodeFor = (job) =>
+  `<iframe class="ambrits-careers-embed" src="${applyLinkFor(job)}" style="width:100%;border:0;min-height:600px" title="Apply"></iframe>`;
 
 // The form keeps the three list fields as textareas, one item per line —
 // the careers site wants arrays, so split on save and join when editing.
@@ -477,6 +477,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   const openEditor = (job) => {
     setJobForm({
       ...blankJob(), ...job,
+      slug: linkNameFor(job) === job.id ? '' : linkNameFor(job), // show the current short name so HR can edit it
       responsibilities: arrayToLines(job.responsibilities),
       requirements: arrayToLines(job.requirements),
       benefits: arrayToLines(job.benefits),
@@ -502,13 +503,17 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       ...s,
       questions: s.questions.map((q) => (q.options ? { ...q, options: q.options.map((o) => o.trim()).filter(Boolean) } : q)),
     }));
+    const slug = cleanSlug(jobForm.slug);
     const problems = validateForm({ title: jobForm.title, sections });
+    const taken = slugProblem(slug, jobForm.id, openPositions);
+    if (taken) problems.push(taken);
     if (problems.length) {
       toast.warning('Form Not Ready', problems.join(' '));
       return;
     }
     const payload = {
       ...jobForm,
+      slug,
       sections,
       openings: Number(jobForm.openings) || 1,
       responsibilities: linesToArray(jobForm.responsibilities),
@@ -542,8 +547,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       toast.error('Copy Failed', text);
     }
   };
-  const copyApplyLink = (job) => copyText(applyLinkFor(job.id), 'Apply Link Copied');
-  const copyEmbedCode = (job) => copyText(embedCodeFor(job.id), 'Embed Code Copied');
+  const copyApplyLink = (job) => copyText(applyLinkFor(job), 'Apply Link Copied');
+  const copyEmbedCode = (job) => copyText(embedCodeFor(job), 'Embed Code Copied');
 
   const setJobStatus = async (job, status) => {
     try {
@@ -666,7 +671,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                         <HrmsIcon name="x" size={13} /> Close form
                       </button>
                     )}
-                    <a className="hrms-btn-sm btn-undo" href={`${window.location.origin}/apply/${job.id}?preview=1`} target="_blank" rel="noreferrer">
+                    <a className="hrms-btn-sm btn-undo" href={`${window.location.origin}/apply/${linkNameFor(job)}?preview=1`} target="_blank" rel="noreferrer">
                       <HrmsIcon name="eye" size={13} /> Preview
                     </a>
                     <button type="button" className="hrms-btn-sm btn-undo" onClick={() => duplicateForm(job)}>
@@ -763,6 +768,11 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                   </label>
                   <label>Department
                     <input value={jobForm.department} onChange={(e) => setJobForm({ ...jobForm, department: e.target.value })} />
+                  </label>
+                  <label>Short link name
+                    <input data-testid="form-slug" placeholder="e.g. trainer" value={jobForm.slug || ''}
+                      onChange={(e) => setJobForm({ ...jobForm, slug: e.target.value })} onBlur={() => setJobForm({ ...jobForm, slug: cleanSlug(jobForm.slug) })} />
+                    <small>Link: hrms.ambrits.com/apply/{cleanSlug(jobForm.slug) || (jobForm.id || 'form-id')}</small>
                   </label>
                   <label>Location
                     <input value={jobForm.location} onChange={(e) => setJobForm({ ...jobForm, location: e.target.value })} />

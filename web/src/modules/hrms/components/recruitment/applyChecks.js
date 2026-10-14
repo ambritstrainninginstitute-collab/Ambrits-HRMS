@@ -37,6 +37,16 @@ export const DEFAULT_BANNERS = { wyvftZoJGpX5aGgiE79S: '/form-banner-trainer.png
 export const resolveJobId = (param) => SHORT_LINKS[String(param || '').trim().toLowerCase()] || param;
 // The short name to put in a link for a form id, or '' when the form has none (the first name listed wins: counselor, not counsellor).
 export const shortNameFor = (id) => Object.keys(SHORT_LINKS).find((k) => SHORT_LINKS[k] === id) || '';
+// HR-chosen short link name (the form's `slug`), cleaned to what a URL can hold: lowercase letters, digits, dashes.
+export const cleanSlug = (v) => String(v || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+// The name a form's public link uses: HR's slug, else the built-in short name, else the long id.
+export const linkNameFor = (job) => cleanSlug(job?.slug) || shortNameFor(job?.id) || job?.id || '';
+// A slug HR can't use: taken by another form, or one of the built-in short names.
+export const slugProblem = (slug, id, jobs = []) => {
+  if (!slug) return '';
+  if (SHORT_LINKS[slug] && SHORT_LINKS[slug] !== id) return `"${slug}" is already the link of another form.`;
+  return jobs.some((j) => j.id !== id && cleanSlug(j.slug) === slug) ? `"${slug}" is already the link of another form.` : '';
+};
 
 // Question ids the form already treats as the contact fields.
 export const FIELD_RULES = {

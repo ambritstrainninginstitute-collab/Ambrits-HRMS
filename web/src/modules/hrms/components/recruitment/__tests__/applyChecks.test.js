@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { emailOk, phoneOk, sourceTag, contactProblem, resolveJobId, shortNameFor } from '../applyChecks';
+import { emailOk, phoneOk, sourceTag, contactProblem, resolveJobId, shortNameFor, cleanSlug, linkNameFor, slugProblem } from '../applyChecks';
 
 describe('shortNameFor (the link HR copies)', () => {
   it('the two live forms get their short name; others keep the long id', () => {
@@ -94,5 +94,22 @@ describe('contactProblem', () => {
   });
   it('other questions are not checked', () => {
     expect(contactProblem([{ id: 'city' }], { city: '###' })).toBe('');
+  });
+});
+
+describe('editable short links (slug)', () => {
+  it('cleans what HR types into a URL-safe name', () => {
+    expect(cleanSlug('  Admin Counselor 2026! ')).toBe('admin-counselor-2026');
+  });
+  it('link uses the slug, else the built-in short name, else the id', () => {
+    expect(linkNameFor({ id: 'abc', slug: 'Driver' })).toBe('driver');
+    expect(linkNameFor({ id: 'wyvftZoJGpX5aGgiE79S' })).toBe('trainer');
+    expect(linkNameFor({ id: 'abc' })).toBe('abc');
+  });
+  it('refuses a name another form already uses', () => {
+    expect(slugProblem('driver', 'x', [{ id: 'y', slug: 'driver' }])).toMatch(/already/);
+    expect(slugProblem('trainer', 'x', [])).toMatch(/already/);
+    expect(slugProblem('trainer', 'wyvftZoJGpX5aGgiE79S', [])).toBe('');
+    expect(slugProblem('driver', 'y', [{ id: 'y', slug: 'driver' }])).toBe('');
   });
 });

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { doc, getDoc, collection, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, getDoc, getDocs, query, where, limit, collection, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
 import { liveQuestions } from './formRules';
@@ -27,7 +27,7 @@ const iconFor = (title = '') => (/document|upload|file|cv|resume/i.test(title) ?
 
 // Shown under any upload question that asks for a photo or video of the applicant (works for forms HR builds later too).
 const MEDIA_QUESTION = /photo|picture|selfie|video|image/i;
-const MEDIA_PRIVACY = 'Your photo or video is used only by Ambrits Training Institute for this hiring process. It is kept confidential and is not shared with anyone else.';
+const MEDIA_PRIVACY = 'Your photo or video is used only by Ambrits Training Hub for this hiring process. It is kept confidential and is not shared with anyone else.';
 
 // A pale theme colour cannot carry white text: switch to dark ink and a dark banner (best-contrast crossover at luminance 0.215).
 const isLight = (hex) => {
@@ -43,6 +43,23 @@ storage.maxOperationRetryTime = 30000;
 const MAX_FILE = 10 * 1024 * 1024;
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
+
+// The form behind a link: its doc id, else a short link name HR set (`slug`). Each step may be refused by the
+// rules (signed-out visitors only see published forms), so a refusal just moves on. The last step, without the
+// published filter, only works for signed-in HR previewing a draft.
+const findForm = async (param) => {
+  const forms = collection(firestore, 'hrms_job_postings');
+  const tries = [
+    () => getDoc(doc(forms, param)).then((s) => (s.exists() ? s : null)),
+    () => getDocs(query(forms, where('slug', '==', param), where('status', '==', 'published'), limit(1))).then((q) => q.docs[0] || null),
+    () => getDocs(query(forms, where('slug', '==', param), limit(1))).then((q) => q.docs[0] || null),
+  ];
+  for (const t of tries) {
+    const hit = await t().catch(() => null);
+    if (hit) return hit;
+  }
+  return null;
+};
 
 /**
  * Public, unauthenticated careers apply page — served at /apply/:jobId, no
@@ -78,9 +95,9 @@ export default function ApplyPage() {
     let live = true;
     (async () => {
       try {
-        const snap = await getDoc(doc(firestore, 'hrms_job_postings', jobId));
+        const snap = await findForm(jobId);
         if (!live) return;
-        if (!snap.exists()) { setJob(null); return; }
+        if (!snap) { setJob(null); return; }
         const j = { id: snap.id, ...snap.data() };
         setJob(j);
         // A form owns its questions; older forms still point at a template.
@@ -263,7 +280,7 @@ export default function ApplyPage() {
           <div className="gf-who">
             {/* A banner that already carries the logo (the client's Google header image) needs no second logo. */}
             {(t.logoUrl || !t.bannerUrl) && <span className="gf-chipmark"><img className="gf-logo" src={t.logoUrl || '/ambrits_mark.png'} alt="Logo" /></span>}
-            <div><b>Ambrits Training Institute</b>{job.location && <span>{job.location}</span>}</div>
+            <div><b>Ambrits Training Hub</b>{job.location && <span>{job.location}</span>}</div>
           </div>
           <h1>{job.title}</h1>
           {set.title && <p className="gf-sub">{set.title}</p>}
