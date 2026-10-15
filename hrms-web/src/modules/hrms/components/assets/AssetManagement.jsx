@@ -12,7 +12,6 @@ export default function AssetManagement({ employees = [] }) {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('All');
-  const [filterCondition, setFilterCondition] = useState('All');
   
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
@@ -23,23 +22,16 @@ export default function AssetManagement({ employees = [] }) {
   const initialFormState = {
     name: '',
     category: 'Hardware',
-    serialNumber: '',
-    purchaseDate: '',
-    purchaseValue: '',
-    condition: 'Good',
     assignedTo: '',
-    location: '',
-    warrantyExpiry: '',
     notes: ''
   };
   const [formData, setFormData] = useState(initialFormState);
   const [transferData, setTransferData] = useState({ newCustodian: '', transferNote: '' });
 
   const categories = [
-    'IT Equipment', 'Hardware', 'Furniture', 'Pedagogy Tools', 'Lab Equipment',
+    'Hardware', 'IT Equipment', 'Furniture', 'Pedagogy Tools', 'Lab Equipment',
     'Stationery', 'Software Licenses', 'Vehicles'
   ];
-  const conditions = ['New', 'Good', 'Fair', 'Needs Repair', 'Under Maintenance', 'Damaged', 'Decommissioned', 'Lost'];
 
   useEffect(() => {
     const assetsRef = collection(firestore, 'hrms_assets');
@@ -62,27 +54,24 @@ export default function AssetManagement({ employees = [] }) {
   const filteredAssets = useMemo(() => {
     return assets.filter(asset => {
       const matchesSearch = asset.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                            asset.assetId?.toLowerCase().includes(searchTerm.toLowerCase());
+                            asset.assetId?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                            asset.notes?.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesCategory = filterCategory === 'All' || asset.category === filterCategory;
-      const matchesCondition = filterCondition === 'All' || asset.condition === filterCondition;
-      
-      return matchesSearch && matchesCategory && matchesCondition;
+      return matchesSearch && matchesCategory;
     });
-  }, [assets, searchTerm, filterCategory, filterCondition]);
+  }, [assets, searchTerm, filterCategory]);
 
   const kpis = useMemo(() => {
-    let totalAssets = assets.length;
-    let totalValue = assets.reduce((sum, a) => sum + (Number(a.purchaseValue) || 0), 0);
-    let underMaintenance = assets.filter(a => a.condition === 'Under Maintenance').length;
-    let unassigned = assets.filter(a => !a.assignedTo).length;
+    const totalAssets = assets.length;
+    const assigned = assets.filter(a => a.assignedTo).length;
+    const unassigned = assets.filter(a => !a.assignedTo).length;
     
     // recently added (last 30 days)
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-    // createdAt is a Firestore Timestamp once saved; new Date(Timestamp) is Invalid Date.
-    let recentlyAdded = assets.filter(a => (a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || a.purchaseDate)) >= thirtyDaysAgo).length;
+    const recentlyAdded = assets.filter(a => (a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt || 0)) >= thirtyDaysAgo).length;
 
-    return { totalAssets, totalValue, underMaintenance, unassigned, recentlyAdded };
+    return { totalAssets, assigned, unassigned, recentlyAdded };
   }, [assets]);
 
   const handleRegisterChange = (e) => {
@@ -114,12 +103,24 @@ export default function AssetManagement({ employees = [] }) {
 
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
+    const trimmedName = (formData.name || '').trim();
+    if (!trimmedName) {
+      toast.error("Item Name is required.");
+      return;
+    }
+    if (!formData.category) {
+      toast.error("Category is required.");
+      return;
+    }
+
     setFormLoading(true);
     try {
       const newAsset = {
-        ...formData,
+        name: trimmedName,
+        category: formData.category,
+        assignedTo: formData.assignedTo || '',
+        notes: (formData.notes || '').trim(),
         assetId: generateAssetId(),
-        purchaseValue: Number(formData.purchaseValue) || 0,
         createdAt: new Date().toISOString(),
         history: [{
           action: 'Registered',
@@ -142,23 +143,6 @@ export default function AssetManagement({ employees = [] }) {
       toast.error("Failed to register asset");
     } finally {
       setFormLoading(false);
-    }
-  };
-
-  const handleUpdateCondition = async (asset, newCondition) => {
-    try {
-      const updatedHistory = [...(asset.history || []), {
-        action: 'Condition Changed',
-        date: new Date().toISOString(),
-        details: `Condition updated to ${newCondition}`
-      }];
-      if (db.updateAsset) {
-        await db.updateAsset(asset.id, { condition: newCondition, history: updatedHistory });
-        toast.success(`Condition updated to ${newCondition}`);
-      }
-    } catch (error) {
-      console.warn("Update condition error", error);
-      toast.error("Failed to update condition");
     }
   };
 
@@ -205,17 +189,13 @@ export default function AssetManagement({ employees = [] }) {
   };
 
   const exportCSV = () => {
-    const headers = ['Asset ID', 'Name', 'Category', 'Serial Number', 'Purchase Date', 'Purchase Value', 'Condition', 'Assigned To', 'Location'];
+    const headers = ['Asset ID', 'Name', 'Category', 'Assigned To', 'Notes'];
     const rows = filteredAssets.map(a => [
       a.assetId || '',
       a.name || '',
       a.category || '',
-      a.serialNumber || '',
-      a.purchaseDate || '',
-      a.purchaseValue || '',
-      a.condition || '',
-      employees.find(emp => emp.id === a.assignedTo)?.name || 'Unassigned',
-      a.location || ''
+      employees.find(emp => emp.id === a.assignedTo || emp.employeeId === a.assignedTo)?.name || 'Unassigned',
+      a.notes || ''
     ]);
     
     const csvContent = "data:text/csv;charset=utf-8," 
@@ -228,20 +208,6 @@ export default function AssetManagement({ employees = [] }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-  };
-
-  const formatCurrency = (val) => {
-    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val);
-  };
-
-  const getConditionColor = (cond) => {
-    switch(cond) {
-      case 'Good': return 'success';
-      case 'Under Maintenance': return 'warning';
-      case 'Damaged': return 'danger';
-      case 'Lost': return 'danger';
-      default: return 'neutral';
-    }
   };
 
   const getCategoryColor = (cat) => {
@@ -262,12 +228,8 @@ export default function AssetManagement({ employees = [] }) {
           <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#083a7d' }}>{kpis.totalAssets}</div>
         </div>
         <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: '12px', color: '#6b7280' }}>Total Value</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#083a7d' }}>{formatCurrency(kpis.totalValue)}</div>
-        </div>
-        <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-          <div style={{ fontSize: '12px', color: '#6b7280' }}>Under Maintenance</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#d97706' }}>{kpis.underMaintenance}</div>
+          <div style={{ fontSize: '12px', color: '#6b7280' }}>Assigned</div>
+          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#16a34a' }}>{kpis.assigned}</div>
         </div>
         <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: '12px', color: '#6b7280' }}>Unassigned</div>
@@ -275,7 +237,7 @@ export default function AssetManagement({ employees = [] }) {
         </div>
         <div style={{ padding: '16px', background: '#fff', borderRadius: '8px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <div style={{ fontSize: '12px', color: '#6b7280' }}>Recently Added</div>
-          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#16a34a' }}>{kpis.recentlyAdded}</div>
+          <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#083a7d' }}>{kpis.recentlyAdded}</div>
         </div>
       </div>
 
@@ -284,7 +246,7 @@ export default function AssetManagement({ employees = [] }) {
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', maxWidth: '100%' }}>
           <input 
             type="text" 
-            placeholder="Search by name or ID..." 
+            placeholder="Search by name, ID or notes..." 
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             style={{ padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', width: '250px', maxWidth: '100%' }}
@@ -296,14 +258,6 @@ export default function AssetManagement({ employees = [] }) {
           >
             <option value="All">All Categories</option>
             {categories.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <select 
-            value={filterCondition} 
-            onChange={(e) => setFilterCondition(e.target.value)}
-            style={{ padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px' }}
-          >
-            <option value="All">All Conditions</option>
-            {conditions.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -329,20 +283,18 @@ export default function AssetManagement({ employees = [] }) {
                 <th>Asset ID</th>
                 <th>Item Name</th>
                 <th>Category</th>
-                <th>Condition</th>
                 <th>Assigned To</th>
-                <th>Purchase Value</th>
-                <th>Location</th>
+                <th>Notes</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredAssets.map(asset => {
-                const assignedEmp = employees.find(e => e.id === asset.assignedTo);
+                const assignedEmp = employees.find(e => e.id === asset.assignedTo || e.employeeId === asset.assignedTo);
                 return (
                   <tr key={asset.id}>
-                    <td style={{ fontWeight: '500' }}>{asset.assetId}</td>
-                    <td>{asset.name}</td>
+                    <td style={{ fontWeight: '500' }}>{asset.assetId || asset.id}</td>
+                    <td style={{ fontWeight: '600' }}>{asset.name}</td>
                     <td>
                       <span style={{ 
                         fontSize: '11px', padding: '2px 8px', borderRadius: '12px', 
@@ -353,16 +305,6 @@ export default function AssetManagement({ employees = [] }) {
                       </span>
                     </td>
                     <td>
-                      <select 
-                        value={asset.condition}
-                        onChange={(e) => handleUpdateCondition(asset, e.target.value)}
-                        className="hrms-stage-select"
-                        style={{ fontSize: '12px', padding: '4px', borderColor: 'transparent', color: `var(--${getConditionColor(asset.condition)})` }}
-                      >
-                        {conditions.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    </td>
-                    <td>
                       {assignedEmp ? (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span>{assignedEmp.name}</span>
@@ -371,8 +313,9 @@ export default function AssetManagement({ employees = [] }) {
                         <span style={{ color: '#9ca3af' }}>Unassigned</span>
                       )}
                     </td>
-                    <td>{formatCurrency(asset.purchaseValue)}</td>
-                    <td>{asset.location}</td>
+                    <td style={{ maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#4b5563', fontSize: '13px' }}>
+                      {asset.notes || '—'}
+                    </td>
                     <td>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button 
@@ -409,72 +352,70 @@ export default function AssetManagement({ employees = [] }) {
       {/* Register Modal */}
       {showRegisterModal && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '500px', maxHeight: '90vh', overflowY: 'auto' }}>
-            <ModalHero inset={24} icon="packageBox" title="Register New Asset" subtitle="Add hardware, furniture or lab equipment to the institute register." onClose={() => setShowRegisterModal(false)} />
+          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '480px', maxHeight: '90vh', overflowY: 'auto' }}>
+            <ModalHero inset={24} icon="packageBox" title="Register New Asset" subtitle="Add an asset to the institute register." onClose={() => setShowRegisterModal(false)} />
             
-            <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Item Name *</label>
-                <input required name="name" value={formData.name} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }} />
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px', color: '#374151' }}>
+                  Item Name <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <input 
+                  required 
+                  name="name" 
+                  placeholder="e.g. Dell Latitude 5420, Office Projector"
+                  value={formData.name} 
+                  onChange={handleRegisterChange} 
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px' }} 
+                />
               </div>
               
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Category *</label>
-                  <select required name="category" value={formData.category} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }}>
-                    {categories.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Serial Number</label>
-                  <input name="serialNumber" value={formData.serialNumber} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }} />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Purchase Date *</label>
-                  <input required type="date" name="purchaseDate" value={formData.purchaseDate} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Purchase Value (₹) *</label>
-                  <input required type="number" name="purchaseValue" value={formData.purchaseValue} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }} />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Initial Condition</label>
-                  <select name="condition" value={formData.condition} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }}>
-                    {conditions.map(c => <option key={c} value={c}>{c}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Assigned To</label>
-                  <select name="assignedTo" value={formData.assignedTo} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }}>
-                    <option value="">-- Unassigned --</option>
-                    {employees.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-                  </select>
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Location/Branch *</label>
-                  <input required name="location" value={formData.location} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }} />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Warranty Expiry</label>
-                  <input type="date" name="warrantyExpiry" value={formData.warrantyExpiry} onChange={handleRegisterChange} style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }} />
-                </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px', color: '#374151' }}>
+                  Category <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <select 
+                  required 
+                  name="category" 
+                  value={formData.category} 
+                  onChange={handleRegisterChange} 
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px' }}
+                >
+                  <option value="">Select Category...</option>
+                  {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '13px', marginBottom: '4px' }}>Notes</label>
-                <textarea name="notes" value={formData.notes} onChange={handleRegisterChange} rows="2" style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }}></textarea>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px', color: '#374151' }}>
+                  Assign to whom (Custodian)
+                </label>
+                <select 
+                  name="assignedTo" 
+                  value={formData.assignedTo} 
+                  onChange={handleRegisterChange} 
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px' }}
+                >
+                  <option value="">-- Unassigned (Inventory) --</option>
+                  {employees.map(e => <option key={e.id} value={e.id}>{e.name} {e.employeeId ? `(${e.employeeId})` : ''}</option>)}
+                </select>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', marginBottom: '4px', color: '#374151' }}>
+                  Notes
+                </label>
+                <textarea 
+                  name="notes" 
+                  placeholder="Optional notes, specifications, or location details..."
+                  value={formData.notes} 
+                  onChange={handleRegisterChange} 
+                  rows="3" 
+                  style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
                 <button type="button" onClick={() => setShowRegisterModal(false)} className="hrms-btn-sm" style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer' }}>Cancel</button>
                 <button type="submit" disabled={formLoading} className="hrms-btn-sm" style={{ background: '#083a7d', color: 'white', border: 'none', cursor: 'pointer' }}>
                   {formLoading ? 'Saving...' : 'Register Asset'}
@@ -489,62 +430,40 @@ export default function AssetManagement({ employees = [] }) {
       {showDetailModal && selectedAsset && (
         <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
           <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '500px', maxHeight: '90vh', overflowY: 'auto' }}>
-            <ModalHero inset={24} icon="packageBox" title={`Asset Details: ${selectedAsset.assetId}`} subtitle={selectedAsset.name} onClose={() => setShowDetailModal(false)} />
+            <ModalHero inset={24} icon="packageBox" title={`Asset Details: ${selectedAsset.assetId || selectedAsset.id}`} subtitle={selectedAsset.name} onClose={() => setShowDetailModal(false)} />
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', background: '#f9fafb', padding: '12px', borderRadius: '8px' }}>
                 <div>
                   <div style={{ fontSize: '11px', color: '#6b7280' }}>Item Name</div>
-                  <div style={{ fontWeight: '500' }}>{selectedAsset.name}</div>
+                  <div style={{ fontWeight: '600' }}>{selectedAsset.name}</div>
                 </div>
                 <div>
                   <div style={{ fontSize: '11px', color: '#6b7280' }}>Category</div>
                   <div style={{ fontWeight: '500' }}>{selectedAsset.category}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: '11px', color: '#6b7280' }}>Serial Number</div>
-                  <div style={{ fontWeight: '500' }}>{selectedAsset.serialNumber || '-'}</div>
+                  <div style={{ fontSize: '11px', color: '#6b7280' }}>Asset ID</div>
+                  <div style={{ fontWeight: '500' }}>{selectedAsset.assetId || selectedAsset.id}</div>
                 </div>
                 <div>
-                  <div style={{ fontSize: '11px', color: '#6b7280' }}>Location</div>
-                  <div style={{ fontWeight: '500' }}>{selectedAsset.location}</div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '11px', color: '#6b7280' }}>Purchase Date & Value</div>
+                  <div style={{ fontSize: '11px', color: '#6b7280' }}>Assigned To</div>
                   <div style={{ fontWeight: '500' }}>
-                    {selectedAsset.purchaseDate ? new Date(selectedAsset.purchaseDate).toLocaleDateString('en-IN') : '-'}
-                    {selectedAsset.purchaseValue ? ` (${formatCurrency(selectedAsset.purchaseValue)})` : ''}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: '11px', color: '#6b7280' }}>Warranty Expiry</div>
-                  <div style={{ fontWeight: '500' }}>
-                    {selectedAsset.warrantyExpiry ? new Date(selectedAsset.warrantyExpiry).toLocaleDateString('en-IN') : '-'}
+                    {selectedAsset.assignedTo ? (employees.find(e => e.id === selectedAsset.assignedTo || e.employeeId === selectedAsset.assignedTo)?.name || selectedAsset.assignedTo) : 'Unassigned'}
                   </div>
                 </div>
               </div>
 
-              <div>
-                <h4 style={{ fontSize: '14px', marginBottom: '8px' }}>Current Status</h4>
-                <div style={{ display: 'flex', gap: '16px' }}>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#6b7280' }}>Condition</div>
-                    <span className="hrms-badge" style={{ background: `var(--${getConditionColor(selectedAsset.condition)})`, color: 'white', padding: '2px 8px', borderRadius: '12px', fontSize: '12px' }}>
-                      {selectedAsset.condition}
-                    </span>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '11px', color: '#6b7280' }}>Assigned To</div>
-                    <div style={{ fontWeight: '500' }}>
-                      {selectedAsset.assignedTo ? employees.find(e => e.id === selectedAsset.assignedTo)?.name : 'Unassigned'}
-                    </div>
-                  </div>
+              {selectedAsset.notes && (
+                <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '8px' }}>
+                  <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '4px' }}>Notes</div>
+                  <div style={{ fontSize: '13px', color: '#374151', whiteSpace: 'pre-wrap' }}>{selectedAsset.notes}</div>
                 </div>
-              </div>
+              )}
 
               <div>
                 <h4 style={{ fontSize: '14px', marginBottom: '8px' }}>Asset History</h4>
-                <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '12px', maxHeight: '150px', overflowY: 'auto' }}>
+                <div style={{ border: '1px solid #e5e7eb', borderRadius: '8px', padding: '12px', maxHeight: '180px', overflowY: 'auto' }}>
                   {selectedAsset.history?.length ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                       {selectedAsset.history.map((h, i) => (
@@ -572,8 +491,8 @@ export default function AssetManagement({ employees = [] }) {
             
             <form onSubmit={handleTransferSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ background: '#f9fafb', padding: '12px', borderRadius: '6px', fontSize: '13px' }}>
-                <strong>Asset:</strong> {selectedAsset.name} ({selectedAsset.assetId})<br />
-                <strong>Current Custodian:</strong> {selectedAsset.assignedTo ? employees.find(e => e.id === selectedAsset.assignedTo)?.name : 'Unassigned'}
+                <strong>Asset:</strong> {selectedAsset.name} ({selectedAsset.assetId || selectedAsset.id})<br />
+                <strong>Current Custodian:</strong> {selectedAsset.assignedTo ? (employees.find(e => e.id === selectedAsset.assignedTo || e.employeeId === selectedAsset.assignedTo)?.name || selectedAsset.assignedTo) : 'Unassigned'}
               </div>
               
               <div>
@@ -585,8 +504,8 @@ export default function AssetManagement({ employees = [] }) {
                   style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }}
                 >
                   <option value="">Select Employee...</option>
-                  {employees.filter(e => e.id !== selectedAsset.assignedTo).map(e => (
-                    <option key={e.id} value={e.id}>{e.name}</option>
+                  {employees.filter(e => e.id !== selectedAsset.assignedTo && e.employeeId !== selectedAsset.assignedTo).map(e => (
+                    <option key={e.id} value={e.id}>{e.name} {e.employeeId ? `(${e.employeeId})` : ''}</option>
                   ))}
                 </select>
               </div>

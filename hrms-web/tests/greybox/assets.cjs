@@ -1,5 +1,5 @@
 /**
- * Assets — register, change condition, transfer custodian. Every action is
+ * Assets — register, transfer custodian, leaver return. Every action is
  * read back from hrms_assets, including the history trail, because the
  * offboarding asset-return step trusts `assignedTo` from this register.
  */
@@ -18,33 +18,26 @@ async function run() {
     await page.waitForTimeout(1000);
     const form = page.locator('form', { has: page.locator('button:has-text("Register Asset")') });
     await form.locator('input[name="name"]').fill(NAME);
-    await form.locator('input[name="serialNumber"]').fill('SN-GB-1');
-    await form.locator('input[name="purchaseDate"]').fill('2026-09-01');
-    await form.locator('input[name="purchaseValue"]').fill('55000');
-    await form.locator('input[name="location"]').fill('Main Campus');
+    await form.locator('select[name="category"]').selectOption('Hardware');
     await form.locator('select[name="assignedTo"]').selectOption({ label: 'Habiba' }).catch(async () => {
       const opt = await form.locator('select[name="assignedTo"] option', { hasText: 'Habiba' }).first().getAttribute('value');
       await form.locator('select[name="assignedTo"]').selectOption(opt);
     });
+    await form.locator('textarea[name="notes"]').fill('Test greybox asset notes');
     await form.locator('button:has-text("Register Asset")').click();
     await page.waitForTimeout(4000);
 
     let rows = await byName();
     H.check('asset persisted once', rows.length === 1, `found ${rows.length}`);
     const a = rows[0] || {};
-    H.check('value stored as a number', a.purchaseValue === 55000, String(a.purchaseValue));
+    H.check('name stored', a.name === NAME, String(a.name));
+    H.check('category stored', a.category === 'Hardware', String(a.category));
     H.check('custodian stored', !!a.assignedTo, String(a.assignedTo));
+    H.check('notes stored', a.notes === 'Test greybox asset notes', String(a.notes));
     H.check('registration logged in history', (a.history || [])[0]?.action === 'Registered');
 
-    // ── Condition ─────────────────────────────────────────────────────────
-    const row = page.locator('tr', { hasText: NAME });
-    await row.locator('select').selectOption('Under Maintenance');
-    await page.waitForTimeout(3000);
-    let now = (await byName())[0] || {};
-    H.check('condition change persisted', now.condition === 'Under Maintenance', now.condition);
-    H.check('condition change logged', (now.history || []).some((h) => h.action === 'Condition Changed'));
-
     // ── Transfer ──────────────────────────────────────────────────────────
+    const row = page.locator('tr', { hasText: NAME });
     await row.locator('button[title="Transfer Custodian"]').click();
     await page.waitForTimeout(1000);
     const tForm = page.locator('form', { has: page.locator('button:has-text("Transfer Asset")') });
@@ -53,7 +46,7 @@ async function run() {
     await tForm.locator('textarea').fill('Moved to trainer room');
     await tForm.locator('button:has-text("Transfer Asset")').click();
     await page.waitForTimeout(3000);
-    now = (await byName())[0] || {};
+    let now = (await byName())[0] || {};
     H.check('transfer persisted', now.assignedTo === target && target !== a.assignedTo, `${a.assignedTo} → ${now.assignedTo}`);
     H.check('transfer logged', (now.history || []).some((h) => h.action === 'Transferred' && /Safa/.test(h.details)));
 
