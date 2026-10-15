@@ -27,7 +27,7 @@ const IconShieldCheck = () => (
 export default function LoginScreen() {
   // Same rule as the loading screen: the HRMS address shows the HRMS logo, the attendance address keeps its own.
   const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
-  const logoSrc = isHrms ? '/ambrits_hrms_logo.png' : '/ambrits_logo.png';
+  const logoSrc = isHrms ? '/ambrits_hrms_logo_tight.png' : '/ambrits_logo.png';
   const { login } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -413,11 +413,11 @@ export default function LoginScreen() {
           <div className="od-brand-card">
             <img
               src={logoSrc}
-              alt="Ambrits Training Hub"
+              alt={isHrms ? 'Ambrits HRMS' : 'Ambrits Training Hub'}
               className="od-brand-logo-img pro-logo-badge"
               onError={(e) => {
                 e.target.onerror = null;
-                e.target.src = '/logo.png';
+                e.target.src = isHrms ? '/ambrits_hrms_logo_tight.png' : '/logo.png';
               }}
             />
           </div>
@@ -430,10 +430,10 @@ export default function LoginScreen() {
             <div className="od-mobile-logo">
               <img
                 src={logoSrc}
-                alt="Ambrits Training Hub"
+                alt={isHrms ? 'Ambrits HRMS' : 'Ambrits Training Hub'}
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src = '/logo.png';
+                  e.target.src = isHrms ? '/ambrits_hrms_logo_tight.png' : '/logo.png';
                 }}
               />
             </div>
