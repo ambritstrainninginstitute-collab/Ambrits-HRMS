@@ -438,8 +438,8 @@ Ambrits Training Hub`
 
       {/* Email Template Modal */}
       {showTemplateModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '640px', maxWidth: '95vw', maxHeight: '92vh', overflowY: 'auto' }}>
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }}>
+          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '680px', maxWidth: '96vw', maxHeight: '90vh', display: 'flex', flexDirection: 'column', boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)' }}>
             <ModalHero 
               inset={24} 
               icon="mail" 
@@ -449,7 +449,7 @@ Ambrits Training Hub`
             />
 
             {/* Tab switch */}
-            <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid #e5e7eb', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid #e5e7eb', marginBottom: '16px', flexShrink: 0 }}>
               <button
                 type="button"
                 onClick={() => setTemplateTab('edit')}
@@ -476,173 +476,176 @@ Ambrits Training Hub`
               </button>
             </div>
 
-            {templateTab === 'edit' ? (
-              <form onSubmit={handleSaveTemplate} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {/* Placeholder pills helper */}
-                <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '12px' }}>
-                  <div style={{ fontWeight: 600, color: '#334155', marginBottom: '6px' }}>Available Dynamic Placeholders (auto-replaced on send):</div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {['{{custodian_name}}', '{{asset_name}}', '{{asset_id}}', '{{category}}', '{{assigned_date}}', '{{notes}}'].map(tag => (
-                      <span key={tag} style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontFamily: 'monospace', fontSize: '11px' }}>
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
-                    Email Subject Line *
-                  </label>
-                  <input
-                    required
-                    value={templateData.subject}
-                    onChange={(e) => setTemplateData(prev => ({ ...prev, subject: e.target.value }))}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
-                  />
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
-                      Banner Heading
-                    </label>
-                    <input
-                      value={templateData.heading}
-                      onChange={(e) => setTemplateData(prev => ({ ...prev, heading: e.target.value }))}
-                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
-                      Subheading / Tagline
-                    </label>
-                    <input
-                      value={templateData.subheading}
-                      onChange={(e) => setTemplateData(prev => ({ ...prev, subheading: e.target.value }))}
-                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
-                    Introductory Message (appears above asset details table)
-                  </label>
-                  <textarea
-                    rows="3"
-                    value={templateData.intro}
-                    onChange={(e) => setTemplateData(prev => ({ ...prev, intro: e.target.value }))}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
-                    Custodian Responsibilities & Official Policy Box
-                  </label>
-                  <textarea
-                    rows="5"
-                    value={templateData.terms}
-                    onChange={(e) => setTemplateData(prev => ({ ...prev, terms: e.target.value }))}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px', fontFamily: 'monospace' }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
-                    Sign-off / Footer Contact
-                  </label>
-                  <textarea
-                    rows="3"
-                    value={templateData.footer}
-                    onChange={(e) => setTemplateData(prev => ({ ...prev, footer: e.target.value }))}
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
-                  <button
-                    type="button"
-                    onClick={handleResetTemplate}
-                    style={{ background: 'transparent', border: 'none', color: '#dc2626', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
-                  >
-                    Reset to Default Official Template
-                  </button>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button type="button" onClick={() => setShowTemplateModal(false)} className="hrms-btn-sm" style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer' }}>Cancel</button>
-                    <button type="submit" disabled={templateSaving} className="hrms-btn-sm" style={{ background: '#083a7d', color: 'white', border: 'none', cursor: 'pointer' }}>
-                      {templateSaving ? 'Saving...' : 'Save Template'}
-                    </button>
-                  </div>
-                </div>
-              </form>
-            ) : (
-              /* Live Preview */
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
-                  <div style={{ fontSize: '12px', color: '#6b7280' }}><strong>Subject:</strong> {interpolatePreview(templateData.subject)}</div>
-                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}><strong>Sender:</strong> Ambrits Training Hub &lt;hr@ambrits.com&gt;</div>
-                </div>
-
-                {/* Rendered Email Card */}
-                <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 2px 6px rgba(0,0,0,0.04)' }}>
-                  <div style={{ background: '#0a4ca3', padding: '18px 24px', color: 'white' }}>
-                    <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{templateData.heading}</h2>
-                    <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#dbeafe' }}>{templateData.subheading}</p>
-                  </div>
-
-                  <div style={{ padding: '24px', background: '#fff' }}>
-                    <p style={{ margin: '0 0 12px', fontSize: '14px', fontWeight: 600, color: '#1a202c' }}>
-                      Dear <strong>Mohammed Habiba</strong>,
-                    </p>
-                    <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#4a5568', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                      {interpolatePreview(templateData.intro)}
-                    </p>
-
-                    <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #edf2f7', borderRadius: '6px', overflow: 'hidden', fontSize: '12px', marginBottom: '18px' }}>
-                      <tbody>
-                        <tr>
-                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', width: '35%', borderBottom: '1px solid #edf2f7' }}>Asset</td>
-                          <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>Dell Latitude 5420</td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', borderBottom: '1px solid #edf2f7' }}>Category</td>
-                          <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>Hardware</td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', borderBottom: '1px solid #edf2f7' }}>Asset tag</td>
-                          <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>AST-1042</td>
-                        </tr>
-                        <tr>
-                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568' }}>Assigned on</td>
-                          <td style={{ padding: '8px 12px', color: '#1a202c' }}>{new Date().toISOString().slice(0, 10)}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-
-                    <div style={{ background: '#f0f7ff', borderLeft: '4px solid #0a4ca3', padding: '14px', borderRadius: '4px', marginBottom: '18px', fontSize: '12px', color: '#2d3748', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                      {interpolatePreview(templateData.terms)}
-                    </div>
-
-                    <div style={{ fontSize: '12px', color: '#4a5568', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
-                      {interpolatePreview(templateData.footer)}
+            {/* Scrollable Content Body */}
+            <div style={{ flex: 1, overflowY: 'auto', paddingRight: '8px', minHeight: 0 }}>
+              {templateTab === 'edit' ? (
+                <form id="templateForm" onSubmit={handleSaveTemplate} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {/* Placeholder pills helper */}
+                  <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '12px' }}>
+                    <div style={{ fontWeight: 600, color: '#334155', marginBottom: '6px' }}>Available Dynamic Placeholders (auto-replaced on send):</div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {['{{custodian_name}}', '{{asset_name}}', '{{asset_id}}', '{{category}}', '{{assigned_date}}', '{{notes}}'].map(tag => (
+                        <span key={tag} style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontFamily: 'monospace', fontSize: '11px' }}>
+                          {tag}
+                        </span>
+                      ))}
                     </div>
                   </div>
 
-                  <div style={{ background: '#f8fafc', padding: '12px', borderTop: '1px solid #e2e8f0', textAlign: 'center', fontSize: '11px', color: '#94a3b8' }}>
-                    This is an automated official notification sent by Ambrits HRMS.
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                      Email Subject Line *
+                    </label>
+                    <input
+                      required
+                      value={templateData.subject}
+                      onChange={(e) => setTemplateData(prev => ({ ...prev, subject: e.target.value }))}
+                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                        Banner Heading
+                      </label>
+                      <input
+                        value={templateData.heading}
+                        onChange={(e) => setTemplateData(prev => ({ ...prev, heading: e.target.value }))}
+                        style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                        Subheading / Tagline
+                      </label>
+                      <input
+                        value={templateData.subheading}
+                        onChange={(e) => setTemplateData(prev => ({ ...prev, subheading: e.target.value }))}
+                        style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                      Introductory Message (appears above asset details table)
+                    </label>
+                    <textarea
+                      rows="3"
+                      value={templateData.intro}
+                      onChange={(e) => setTemplateData(prev => ({ ...prev, intro: e.target.value }))}
+                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                      Custodian Responsibilities & Official Policy Box
+                    </label>
+                    <textarea
+                      rows="5"
+                      value={templateData.terms}
+                      onChange={(e) => setTemplateData(prev => ({ ...prev, terms: e.target.value }))}
+                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px', fontFamily: 'monospace' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                      Sign-off / Footer Contact
+                    </label>
+                    <textarea
+                      rows="3"
+                      value={templateData.footer}
+                      onChange={(e) => setTemplateData(prev => ({ ...prev, footer: e.target.value }))}
+                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                    />
+                  </div>
+                </form>
+              ) : (
+                /* Live Preview */
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                  <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '12px', color: '#6b7280' }}><strong>Subject:</strong> {interpolatePreview(templateData.subject)}</div>
+                    <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}><strong>Sender:</strong> Ambrits Training Hub &lt;hr@ambrits.com&gt;</div>
+                  </div>
+
+                  {/* Rendered Email Card */}
+                  <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 2px 6px rgba(0,0,0,0.04)' }}>
+                    <div style={{ background: '#0a4ca3', padding: '18px 24px', color: 'white' }}>
+                      <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{templateData.heading}</h2>
+                      <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#dbeafe' }}>{templateData.subheading}</p>
+                    </div>
+
+                    <div style={{ padding: '24px', background: '#fff' }}>
+                      <p style={{ margin: '0 0 12px', fontSize: '14px', fontWeight: 600, color: '#1a202c' }}>
+                        Dear <strong>Mohammed Habiba</strong>,
+                      </p>
+                      <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#4a5568', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                        {interpolatePreview(templateData.intro)}
+                      </p>
+
+                      <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #edf2f7', borderRadius: '6px', overflow: 'hidden', fontSize: '12px', marginBottom: '18px' }}>
+                        <tbody>
+                          <tr>
+                            <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', width: '35%', borderBottom: '1px solid #edf2f7' }}>Asset</td>
+                            <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>Dell Latitude 5420</td>
+                          </tr>
+                          <tr>
+                            <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', borderBottom: '1px solid #edf2f7' }}>Category</td>
+                            <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>Hardware</td>
+                          </tr>
+                          <tr>
+                            <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', borderBottom: '1px solid #edf2f7' }}>Asset tag</td>
+                            <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>AST-1042</td>
+                          </tr>
+                          <tr>
+                            <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568' }}>Assigned on</td>
+                            <td style={{ padding: '8px 12px', color: '#1a202c' }}>{new Date().toISOString().slice(0, 10)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+
+                      <div style={{ background: '#f0f7ff', borderLeft: '4px solid #0a4ca3', padding: '14px', borderRadius: '4px', marginBottom: '18px', fontSize: '12px', color: '#2d3748', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                        {interpolatePreview(templateData.terms)}
+                      </div>
+
+                      <div style={{ fontSize: '12px', color: '#4a5568', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                        {interpolatePreview(templateData.footer)}
+                      </div>
+                    </div>
+
+                    <div style={{ background: '#f8fafc', padding: '12px', borderTop: '1px solid #e2e8f0', textAlign: 'center', fontSize: '11px', color: '#94a3b8' }}>
+                      This is an automated official notification sent by Ambrits HRMS.
+                    </div>
                   </div>
                 </div>
+              )}
+            </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                  <button type="button" onClick={() => setTemplateTab('edit')} className="hrms-btn-sm" style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer' }}>Back to Edit</button>
-                  <button type="button" onClick={handleSaveTemplate} disabled={templateSaving} className="hrms-btn-sm" style={{ background: '#083a7d', color: 'white', border: 'none', cursor: 'pointer' }}>
-                    {templateSaving ? 'Saving...' : 'Save Template'}
-                  </button>
-                </div>
+            {/* Fixed Footer Action Bar */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '16px', borderTop: '1px solid #e5e7eb', marginTop: '14px', flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={handleResetTemplate}
+                style={{ background: 'transparent', border: 'none', color: '#dc2626', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
+              >
+                Reset to Default
+              </button>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button type="button" onClick={() => setShowTemplateModal(false)} className="hrms-btn-sm" style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer' }}>Cancel</button>
+                <button 
+                  type="button"
+                  onClick={handleSaveTemplate} 
+                  disabled={templateSaving} 
+                  className="hrms-btn-sm" 
+                  style={{ background: '#083a7d', color: 'white', border: 'none', cursor: 'pointer' }}
+                >
+                  {templateSaving ? 'Saving...' : 'Save Template'}
+                </button>
               </div>
-            )}
+            </div>
           </div>
         </div>
       )}
