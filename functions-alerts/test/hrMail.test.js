@@ -13,6 +13,7 @@ test('letter: builds a message with the PDF attached', () => {
   const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'letter', payload: { to: 'a@b.com', subject: 'Your Offer Letter', body: 'Hello', pdfBase64: pdf(), fileName: 'Offer.pdf' } });
   assert.equal(m.to, 'a@b.com');
   assert.equal(m.from, FROM);
+  assert.equal(m.bcc, REPLY);
   assert.equal(m.subject, 'Your Offer Letter');
   assert.equal(m.attachments.length, 1);
   assert.equal(m.attachments[0].contentType, 'application/pdf');
@@ -47,6 +48,7 @@ test('asset: template lists only the fields present, no attachment', () => {
   const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'asset_assigned', payload: { to: 'a@b.com', asset: { name: 'Book' } } });
   assert.equal(m.attachments, undefined);
   assert.equal(m.to, 'a@b.com');
+  assert.equal(m.bcc, REPLY);
   assert.ok(m.html && m.html.includes('Book'));
 });
 

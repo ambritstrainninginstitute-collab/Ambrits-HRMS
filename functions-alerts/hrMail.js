@@ -30,6 +30,7 @@ function buildLetterMail({ from, replyTo, to, subject, body, pdfBase64, fileName
     from,
     replyTo,
     to: t,
+    bcc: replyTo,
     subject: clip(subject, MAX_SUBJECT) || 'A letter from Ambrits Training Hub',
     text: String(body || '').slice(0, MAX_BODY) || 'Please find your letter attached.',
     attachments: [{
@@ -150,7 +151,7 @@ function assetTemplate(asset = {}) {
 function buildAssetMail({ from, replyTo, to, asset }) {
   const t = assertEmail(to);
   const { subject, text, html } = assetTemplate(asset);
-  return { from, replyTo, to: t, subject, text, html };
+  return { from, replyTo, to: t, bcc: replyTo, subject, text, html };
 }
 
 // One entry point. Throws invalid-argument for an unknown kind.
