@@ -10,7 +10,7 @@ export function letterMailData({ to, subject, body, pdfBase64, fileName, letterI
   return { kind: 'letter', payload: { to, subject, body, pdfBase64, fileName, letterId: letterId || null } };
 }
 
-export function assetMailData({ to, asset }) {
+export function assetMailData({ to, asset, template }) {
   return {
     kind: 'asset_assigned',
     payload: {
@@ -22,7 +22,9 @@ export function assetMailData({ to, asset }) {
         assetId: asset?.assetId || '',
         assignedDate: asset?.assignedDate || new Date().toISOString().slice(0, 10),
         custodianName: asset?.custodianName || '',
+        notes: asset?.notes || '',
       },
+      ...(template ? { template } : {}),
     },
   };
 }

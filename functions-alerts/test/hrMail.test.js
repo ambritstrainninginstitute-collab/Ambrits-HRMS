@@ -104,3 +104,31 @@ test('appendToImapSent: gracefully returns false if missing buffer or credential
   const resEmpty = await appendToImapSent({ user: '', pass: '', rawBuffer: null });
   assert.equal(resEmpty, false);
 });
+
+test('asset: dynamic template interpolates placeholders properly', () => {
+  const custom = {
+    subject: 'Welcome to your new {{asset_name}} ({{asset_id}})',
+    heading: 'CUSTOM ACADEMY ASSET DESK',
+    subheading: 'Asset Handover Confirmation',
+    intro: 'Hi {{custodian_name}}, please take good care of {{asset_name}} in category {{category}}.',
+    terms: 'Custom terms: No unauthorized software.',
+    footer: 'Custom footer: Contact help@example.com'
+  };
+  const m = buildMail({
+    from: FROM,
+    replyTo: REPLY,
+    kind: 'asset_assigned',
+    payload: {
+      to: 'custodian@example.com',
+      asset: { name: 'MacBook Pro', assetId: 'AST-9999', category: 'Hardware', custodianName: 'Habiba' },
+      template: custom
+    }
+  });
+  assert.equal(m.subject, 'Welcome to your new MacBook Pro (AST-9999)');
+  assert.match(m.text, /CUSTOM ACADEMY ASSET DESK/);
+  assert.match(m.text, /Hi Habiba, please take good care of MacBook Pro/);
+  assert.match(m.text, /Custom terms: No unauthorized software/);
+  assert.match(m.html, /CUSTOM ACADEMY ASSET DESK/);
+  assert.match(m.html, /Hi Habiba/);
+});
+

@@ -114,7 +114,18 @@ exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, as
   const { kind, payload } = req.data || {};
   let message;
   try {
-    message = buildMail({ from: MAIL.from, replyTo: MAIL.replyTo, kind, payload: payload || {} });
+    let customTemplate = (payload && payload.template) || null;
+    if (kind === 'asset_assigned' && !customTemplate) {
+      try {
+        const snap = await db.collection('hrms_settings').doc('asset_email_template').get();
+        if (snap.exists) {
+          customTemplate = snap.data();
+        }
+      } catch (err) {
+        console.warn('Could not load custom asset template:', err && err.message);
+      }
+    }
+    message = buildMail({ from: MAIL.from, replyTo: MAIL.replyTo, kind, payload: { ...(payload || {}), template: customTemplate } });
   } catch (e) {
     throw new HttpsError(e.code === 'invalid-argument' ? 'invalid-argument' : 'invalid-argument', e.message || 'bad request');
   }

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { collection, onSnapshot, deleteDoc, doc } from 'firebase/firestore';
+import { collection, onSnapshot, deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
@@ -16,6 +16,10 @@ export default function AssetManagement({ employees = [] }) {
   const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showTemplateModal, setShowTemplateModal] = useState(false);
+  const [templateTab, setTemplateTab] = useState('edit'); // 'edit' | 'preview'
+  const [templateSaving, setTemplateSaving] = useState(false);
+
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [formLoading, setFormLoading] = useState(false);
 
@@ -27,6 +31,24 @@ export default function AssetManagement({ employees = [] }) {
   };
   const [formData, setFormData] = useState(initialFormState);
   const [transferData, setTransferData] = useState({ newCustodian: '', transferNote: '' });
+
+  const defaultTemplate = {
+    subject: 'Official Notice: Asset Allocation & Custody Handover — {{asset_name}}',
+    heading: 'AMBRITS TRAINING HUB',
+    subheading: 'Official Notice • Asset Allocation & Custody Handover',
+    intro: 'This is an official communication confirming that the following company asset has been formally provisioned and allocated to your custody for official business purposes:',
+    terms: `CUSTODIAN RESPONSIBILITIES & OFFICIAL USE POLICY:
+1. Official Purpose: This equipment is the exclusive property of Ambrits Training Hub and is provided solely for legitimate, authorized official work.
+2. Safeguarding & Care: You are required to handle this equipment with care, maintaining it in good condition and protecting it against loss, theft, damage, or unauthorized use.
+3. Defect & Incident Reporting: Please inspect the asset promptly upon receipt. Any defect, malfunction, or security incident must be reported to IT / HR operations within 48 hours.
+4. Surrender & Return: In the event of role transfer, asset replacement, or end of employment, this asset and all issued accessories must be promptly returned in proper working order.`,
+    footer: `For any questions or technical support, contact HR at hr@ambrits.com.
+
+Sincerely,
+Asset Management & HR Operations
+Ambrits Training Hub`
+  };
+  const [templateData, setTemplateData] = useState(defaultTemplate);
 
   const categories = [
     'Hardware', 'IT Equipment', 'Furniture', 'Pedagogy Tools', 'Lab Equipment',
@@ -49,6 +71,23 @@ export default function AssetManagement({ employees = [] }) {
     });
 
     return () => unsubscribe();
+  }, []);
+
+  // Load custom email template from Firestore
+  useEffect(() => {
+    let isMounted = true;
+    async function fetchTemplate() {
+      try {
+        const snap = await getDoc(doc(firestore, 'hrms_settings', 'asset_email_template'));
+        if (isMounted && snap.exists()) {
+          setTemplateData(prev => ({ ...prev, ...snap.data() }));
+        }
+      } catch (err) {
+        console.warn("Could not load asset email template:", err);
+      }
+    }
+    fetchTemplate();
+    return () => { isMounted = false; };
   }, []);
 
   const filteredAssets = useMemo(() => {
@@ -93,7 +132,11 @@ export default function AssetManagement({ employees = [] }) {
     const to = recipientEmail(emp);
     if (!to) { toast.success('Saved', 'No personal email on file for this employee (add it in their profile) — no notice was sent.'); return; }
     try {
-      await callHrMail(assetMailData({ to, asset: { ...asset, custodianName: emp?.name || '' } }));
+      await callHrMail(assetMailData({ 
+        to, 
+        asset: { ...asset, custodianName: emp?.name || '' },
+        template: templateData 
+      }));
       toast.success('Emailed', `${emp?.name || 'The employee'} was emailed the asset assignment.`);
     } catch (err) {
       console.warn('asset assignment email failed:', err?.message);
@@ -188,6 +231,30 @@ export default function AssetManagement({ employees = [] }) {
     }
   };
 
+  const handleSaveTemplate = async (e) => {
+    if (e) e.preventDefault();
+    setTemplateSaving(true);
+    try {
+      await setDoc(doc(firestore, 'hrms_settings', 'asset_email_template'), {
+        ...templateData,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      toast.success("Template Saved", "All future asset handover emails will use this template.");
+      setShowTemplateModal(false);
+    } catch (err) {
+      console.warn("Error saving template:", err);
+      toast.error("Failed to save template", err?.message);
+    } finally {
+      setTemplateSaving(false);
+    }
+  };
+
+  const handleResetTemplate = () => {
+    if (window.confirm("Reset template back to official Ambrits defaults?")) {
+      setTemplateData(defaultTemplate);
+    }
+  };
+
   const exportCSV = () => {
     const headers = ['Asset ID', 'Name', 'Category', 'Assigned To', 'Notes'];
     const rows = filteredAssets.map(a => [
@@ -217,6 +284,18 @@ export default function AssetManagement({ employees = [] }) {
       case 'Vehicles': return '#16a34a';
       default: return '#6b7280';
     }
+  };
+
+  // Preview helper
+  const interpolatePreview = (str) => {
+    if (!str) return '';
+    return str
+      .replace(/\{\{?custodian_name\}?\}/g, 'Mohammed Habiba')
+      .replace(/\{\{?asset_name\}?\}/g, 'Dell Latitude 5420')
+      .replace(/\{\{?asset_id\}?\}/g, 'AST-1042')
+      .replace(/\{\{?category\}?\}/g, 'Hardware')
+      .replace(/\{\{?assigned_date\}?\}/g, new Date().toISOString().slice(0, 10))
+      .replace(/\{\{?notes\}?\}/g, 'Office workstation setup with charger');
   };
 
   return (
@@ -261,6 +340,14 @@ export default function AssetManagement({ employees = [] }) {
           </select>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button 
+            onClick={() => { setTemplateTab('edit'); setShowTemplateModal(true); }} 
+            className="hrms-btn-sm" 
+            style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#fff', border: '1px solid #d1d5db', cursor: 'pointer' }}
+            title="Configure dynamic email template sent on asset assignments"
+          >
+            <HrmsIcon name="mail" /> Email Template
+          </button>
           <button onClick={exportCSV} className="hrms-btn-sm" style={{ display: 'flex', alignItems: 'center', gap: '4px', background: '#fff', border: '1px solid #d1d5db', cursor: 'pointer' }}>
             <HrmsIcon name="download" /> Export
           </button>
@@ -348,6 +435,217 @@ export default function AssetManagement({ employees = [] }) {
           </table>
         )}
       </div>
+
+      {/* Email Template Modal */}
+      {showTemplateModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
+          <div style={{ background: 'white', padding: '24px', borderRadius: '8px', width: '640px', maxWidth: '95vw', maxHeight: '92vh', overflowY: 'auto' }}>
+            <ModalHero 
+              inset={24} 
+              icon="mail" 
+              title="Asset Handover Email Template" 
+              subtitle="Customize the automated email sent to employees when an asset is assigned or transferred." 
+              onClose={() => setShowTemplateModal(false)} 
+            />
+
+            {/* Tab switch */}
+            <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid #e5e7eb', marginBottom: '16px' }}>
+              <button
+                type="button"
+                onClick={() => setTemplateTab('edit')}
+                style={{
+                  padding: '8px 16px', border: 'none', background: 'transparent',
+                  borderBottom: templateTab === 'edit' ? '2px solid #083a7d' : '2px solid transparent',
+                  color: templateTab === 'edit' ? '#083a7d' : '#6b7280',
+                  fontWeight: templateTab === 'edit' ? 600 : 400, cursor: 'pointer'
+                }}
+              >
+                Edit Template
+              </button>
+              <button
+                type="button"
+                onClick={() => setTemplateTab('preview')}
+                style={{
+                  padding: '8px 16px', border: 'none', background: 'transparent',
+                  borderBottom: templateTab === 'preview' ? '2px solid #083a7d' : '2px solid transparent',
+                  color: templateTab === 'preview' ? '#083a7d' : '#6b7280',
+                  fontWeight: templateTab === 'preview' ? 600 : 400, cursor: 'pointer'
+                }}
+              >
+                Live Preview
+              </button>
+            </div>
+
+            {templateTab === 'edit' ? (
+              <form onSubmit={handleSaveTemplate} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {/* Placeholder pills helper */}
+                <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0', fontSize: '12px' }}>
+                  <div style={{ fontWeight: 600, color: '#334155', marginBottom: '6px' }}>Available Dynamic Placeholders (auto-replaced on send):</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {['{{custodian_name}}', '{{asset_name}}', '{{asset_id}}', '{{category}}', '{{assigned_date}}', '{{notes}}'].map(tag => (
+                      <span key={tag} style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '4px', fontFamily: 'monospace', fontSize: '11px' }}>
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                    Email Subject Line *
+                  </label>
+                  <input
+                    required
+                    value={templateData.subject}
+                    onChange={(e) => setTemplateData(prev => ({ ...prev, subject: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                      Banner Heading
+                    </label>
+                    <input
+                      value={templateData.heading}
+                      onChange={(e) => setTemplateData(prev => ({ ...prev, heading: e.target.value }))}
+                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                      Subheading / Tagline
+                    </label>
+                    <input
+                      value={templateData.subheading}
+                      onChange={(e) => setTemplateData(prev => ({ ...prev, subheading: e.target.value }))}
+                      style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                    Introductory Message (appears above asset details table)
+                  </label>
+                  <textarea
+                    rows="3"
+                    value={templateData.intro}
+                    onChange={(e) => setTemplateData(prev => ({ ...prev, intro: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                    Custodian Responsibilities & Official Policy Box
+                  </label>
+                  <textarea
+                    rows="5"
+                    value={templateData.terms}
+                    onChange={(e) => setTemplateData(prev => ({ ...prev, terms: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px', fontFamily: 'monospace' }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '4px' }}>
+                    Sign-off / Footer Contact
+                  </label>
+                  <textarea
+                    rows="3"
+                    value={templateData.footer}
+                    onChange={(e) => setTemplateData(prev => ({ ...prev, footer: e.target.value }))}
+                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
+                  <button
+                    type="button"
+                    onClick={handleResetTemplate}
+                    style={{ background: 'transparent', border: 'none', color: '#dc2626', fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
+                  >
+                    Reset to Default Official Template
+                  </button>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button type="button" onClick={() => setShowTemplateModal(false)} className="hrms-btn-sm" style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer' }}>Cancel</button>
+                    <button type="submit" disabled={templateSaving} className="hrms-btn-sm" style={{ background: '#083a7d', color: 'white', border: 'none', cursor: 'pointer' }}>
+                      {templateSaving ? 'Saving...' : 'Save Template'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            ) : (
+              /* Live Preview */
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontSize: '12px', color: '#6b7280' }}><strong>Subject:</strong> {interpolatePreview(templateData.subject)}</div>
+                  <div style={{ fontSize: '12px', color: '#6b7280', marginTop: '4px' }}><strong>Sender:</strong> Ambrits Training Hub &lt;hr@ambrits.com&gt;</div>
+                </div>
+
+                {/* Rendered Email Card */}
+                <div style={{ border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden', boxShadow: '0 2px 6px rgba(0,0,0,0.04)' }}>
+                  <div style={{ background: '#0a4ca3', padding: '18px 24px', color: 'white' }}>
+                    <h2 style={{ margin: 0, fontSize: '16px', fontWeight: 700 }}>{templateData.heading}</h2>
+                    <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#dbeafe' }}>{templateData.subheading}</p>
+                  </div>
+
+                  <div style={{ padding: '24px', background: '#fff' }}>
+                    <p style={{ margin: '0 0 12px', fontSize: '14px', fontWeight: 600, color: '#1a202c' }}>
+                      Dear <strong>Mohammed Habiba</strong>,
+                    </p>
+                    <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#4a5568', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                      {interpolatePreview(templateData.intro)}
+                    </p>
+
+                    <table style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #edf2f7', borderRadius: '6px', overflow: 'hidden', fontSize: '12px', marginBottom: '18px' }}>
+                      <tbody>
+                        <tr>
+                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', width: '35%', borderBottom: '1px solid #edf2f7' }}>Asset</td>
+                          <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>Dell Latitude 5420</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', borderBottom: '1px solid #edf2f7' }}>Category</td>
+                          <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>Hardware</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568', borderBottom: '1px solid #edf2f7' }}>Asset tag</td>
+                          <td style={{ padding: '8px 12px', color: '#1a202c', borderBottom: '1px solid #edf2f7' }}>AST-1042</td>
+                        </tr>
+                        <tr>
+                          <td style={{ padding: '8px 12px', background: '#f8fafc', fontWeight: 600, color: '#4a5568' }}>Assigned on</td>
+                          <td style={{ padding: '8px 12px', color: '#1a202c' }}>{new Date().toISOString().slice(0, 10)}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    <div style={{ background: '#f0f7ff', borderLeft: '4px solid #0a4ca3', padding: '14px', borderRadius: '4px', marginBottom: '18px', fontSize: '12px', color: '#2d3748', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                      {interpolatePreview(templateData.terms)}
+                    </div>
+
+                    <div style={{ fontSize: '12px', color: '#4a5568', whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>
+                      {interpolatePreview(templateData.footer)}
+                    </div>
+                  </div>
+
+                  <div style={{ background: '#f8fafc', padding: '12px', borderTop: '1px solid #e2e8f0', textAlign: 'center', fontSize: '11px', color: '#94a3b8' }}>
+                    This is an automated official notification sent by Ambrits HRMS.
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <button type="button" onClick={() => setTemplateTab('edit')} className="hrms-btn-sm" style={{ background: '#f3f4f6', border: 'none', cursor: 'pointer' }}>Back to Edit</button>
+                  <button type="button" onClick={handleSaveTemplate} disabled={templateSaving} className="hrms-btn-sm" style={{ background: '#083a7d', color: 'white', border: 'none', cursor: 'pointer' }}>
+                    {templateSaving ? 'Saving...' : 'Save Template'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Register Modal */}
       {showRegisterModal && (
