@@ -39,15 +39,29 @@ test('asset: template lists only the fields present, no attachment', () => {
   assert.match(t.text, /Safa/);
   assert.match(t.text, /Serial no\.: SN-9/);
   assert.match(t.text, /Asset tag: AST-1234/);
+  assert.match(t.text, /Official Purpose:/);
+  assert.match(t.text, /Safeguarding & Care:/);
+  assert.match(t.html, /AMBRITS TRAINING HUB/);
+  assert.match(t.html, /#0a4ca3/);
+  assert.match(t.html, /Custodian Responsibilities/);
   const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'asset_assigned', payload: { to: 'a@b.com', asset: { name: 'Book' } } });
   assert.equal(m.attachments, undefined);
   assert.equal(m.to, 'a@b.com');
+  assert.ok(m.html && m.html.includes('Book'));
 });
 
 test('asset: missing optional fields are skipped, not printed empty', () => {
   const t = assetTemplate({ name: 'Marker set' });
   assert.doesNotMatch(t.text, /Serial no\./);
   assert.doesNotMatch(t.text, /Category:/);
+  assert.doesNotMatch(t.html, /Serial no\./);
+});
+
+test('asset: escapes HTML in untrusted inputs', () => {
+  const t = assetTemplate({ name: '<script>alert(1)</script>', custodianName: 'Jane & John' });
+  assert.doesNotMatch(t.html, /<script>/);
+  assert.match(t.html, /&lt;script&gt;/);
+  assert.match(t.html, /Jane &amp; John/);
 });
 
 test('unknown kind is rejected', () => {

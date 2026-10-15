@@ -40,9 +40,17 @@ function buildLetterMail({ from, replyTo, to, subject, body, pdfBase64, fileName
   };
 }
 
-// Asset: fixed server-side template, no attachment. `asset` carries name/category/serial/tag/date; custodian name optional.
+const escapeHtml = (s) => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
+// Asset: formal official corporate allocation notice, no attachment. `asset` carries name/category/serial/tag/date; custodian name optional.
 function assetTemplate(asset = {}) {
   const name = clip(asset.name, 120) || 'an asset';
+  const custodian = clip(asset.custodianName, 80) || 'there';
   const rows = [
     ['Asset', clip(asset.name, 120)],
     ['Category', clip(asset.category, 60)],
@@ -50,19 +58,99 @@ function assetTemplate(asset = {}) {
     ['Asset tag', clip(asset.assetTag || asset.assetId, 80)],
     ['Assigned on', clip(asset.assignedDate, 40)],
   ].filter(([, v]) => v);
-  return {
-    subject: `Asset assigned to you: ${name}`,
-    text: `Hello ${clip(asset.custodianName, 80) || 'there'},\n\n`
-      + `The following asset has been assigned to you:\n\n`
-      + rows.map(([k, v]) => `${k}: ${v}`).join('\n')
-      + `\n\nPlease keep it safe and report any issue to HR.\n\n— Ambrits Training Hub`,
-  };
+
+  const subject = `Official Notice: Asset Allocation & Custody Handover — ${name}`;
+
+  const text = `Official Notice: Asset Allocation & Custody Handover\n\n`
+    + `Dear ${custodian},\n\n`
+    + `This is an official communication confirming that the following company asset has been formally provisioned and allocated to your custody for official business purposes:\n\n`
+    + rows.map(([k, v]) => `${k}: ${v}`).join('\n') + `\n\n`
+    + `CUSTODIAN RESPONSIBILITIES & OFFICIAL USE POLICY:\n`
+    + `1. Official Purpose: This equipment is the exclusive property of Ambrits Training Hub and is provided solely for legitimate, authorized official work.\n`
+    + `2. Safeguarding & Care: You are required to handle this equipment with care, maintaining it in good condition and protecting it against loss, theft, damage, or unauthorized use.\n`
+    + `3. Defect & Incident Reporting: Please inspect the asset promptly upon receipt. Any defect, malfunction, or security incident must be reported to IT / HR operations within 48 hours.\n`
+    + `4. Surrender & Return: In the event of role transfer, asset replacement, or end of employment, this asset and all issued accessories must be promptly returned in proper working order.\n\n`
+    + `For any questions or technical support, contact HR at hr@ambrits.com.\n\n`
+    + `Sincerely,\n`
+    + `Asset Management & HR Operations\n`
+    + `Ambrits Training Hub`;
+
+  const tableRowsHtml = rows
+    .map(([k, v]) => `<tr>
+      <td style="padding: 10px 14px; font-weight: 600; color: #4a5568; background-color: #f8fafc; border-bottom: 1px solid #edf2f7; width: 35%;">${escapeHtml(k)}</td>
+      <td style="padding: 10px 14px; color: #1a202c; border-bottom: 1px solid #edf2f7;">${escapeHtml(v)}</td>
+    </tr>`)
+    .join('');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f4f6f8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #2d3748; line-height: 1.6;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #f4f6f8; padding: 32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid #e2e8f0;" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="background-color: #0a4ca3; padding: 24px 32px; text-align: left;">
+              <h1 style="margin: 0; font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: 0.3px;">AMBRITS TRAINING HUB</h1>
+              <p style="margin: 4px 0 0 0; font-size: 13px; color: #dbeafe; letter-spacing: 0.2px;">Official Notice &bull; Asset Allocation &amp; Custody Handover</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 32px;">
+              <p style="margin: 0 0 16px 0; font-size: 15px; color: #1a202c;">
+                Dear <strong>${escapeHtml(custodian)}</strong>,
+              </p>
+              <p style="margin: 0 0 20px 0; font-size: 14px; color: #4a5568;">
+                This is an official communication confirming that the following company asset has been formally provisioned and allocated to your custody for official business purposes:
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; margin-bottom: 24px; font-size: 13px;">
+                <tbody>
+                  ${tableRowsHtml}
+                </tbody>
+              </table>
+              <div style="background-color: #f0f7ff; border-left: 4px solid #0a4ca3; border-radius: 4px; padding: 16px; margin-bottom: 24px;">
+                <h2 style="margin: 0 0 10px 0; font-size: 13px; font-weight: 700; color: #0a4ca3; text-transform: uppercase; letter-spacing: 0.5px;">Custodian Responsibilities &amp; Care Policy</h2>
+                <ul style="margin: 0; padding-left: 18px; font-size: 12.5px; color: #2d3748; line-height: 1.6;">
+                  <li style="margin-bottom: 6px;"><strong>Official Purpose:</strong> This asset is company property and must be used solely for authorized business operations.</li>
+                  <li style="margin-bottom: 6px;"><strong>Safe Custody:</strong> Exercise due care to safeguard this equipment from physical damage, loss, theft, and unauthorized access.</li>
+                  <li style="margin-bottom: 6px;"><strong>Prompt Reporting:</strong> Inspect the asset upon receipt. Any defect, operational malfunction, or loss must be reported to IT / HR within 48 hours.</li>
+                  <li><strong>Surrender Protocol:</strong> This asset remains company property and must be returned in good working order upon transfer or end of employment.</li>
+                </ul>
+              </div>
+              <p style="margin: 0 0 24px 0; font-size: 13px; color: #718096;">
+                If you have any questions or require IT assistance, please contact HR operations at <a href="mailto:hr@ambrits.com" style="color: #0a4ca3; text-decoration: underline;">hr@ambrits.com</a>.
+              </p>
+              <p style="margin: 0; font-size: 14px; color: #2d3748; line-height: 1.5;">
+                Sincerely,<br>
+                <strong>Asset Management &amp; HR Operations</strong><br>
+                <span style="font-size: 13px; color: #718096;">Ambrits Training Hub</span>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f8fafc; padding: 16px 32px; border-top: 1px solid #e2e8f0; text-align: center; font-size: 11px; color: #a0aec0;">
+              This is an automated official notification sent by Ambrits HRMS.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, text, html };
 }
 
 function buildAssetMail({ from, replyTo, to, asset }) {
   const t = assertEmail(to);
-  const { subject, text } = assetTemplate(asset);
-  return { from, replyTo, to: t, subject, text };
+  const { subject, text, html } = assetTemplate(asset);
+  return { from, replyTo, to: t, subject, text, html };
 }
 
 // One entry point. Throws invalid-argument for an unknown kind.
