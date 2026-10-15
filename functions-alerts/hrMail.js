@@ -30,7 +30,6 @@ function buildLetterMail({ from, replyTo, to, subject, body, pdfBase64, fileName
     from,
     replyTo,
     to: t,
-    bcc: replyTo,
     subject: clip(subject, MAX_SUBJECT) || 'A letter from Ambrits Training Hub',
     text: String(body || '').slice(0, MAX_BODY) || 'Please find your letter attached.',
     attachments: [{
@@ -151,7 +150,7 @@ function assetTemplate(asset = {}) {
 function buildAssetMail({ from, replyTo, to, asset }) {
   const t = assertEmail(to);
   const { subject, text, html } = assetTemplate(asset);
-  return { from, replyTo, to: t, bcc: replyTo, subject, text, html };
+  return { from, replyTo, to: t, subject, text, html };
 }
 
 // One entry point. Throws invalid-argument for an unknown kind.
@@ -173,9 +172,108 @@ async function sendWithRetry(transport, message) {
   }
 }
 
+// Generates the raw RFC822 MIME message buffer using nodemailer's stream transport (zero external tools).
+async function renderRawMessage(message) {
+  const nodemailer = require('nodemailer');
+  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
+  const info = await transport.sendMail(message);
+  return info.message;
+}
+
+// Saves an email directly into the Hostinger IMAP "Sent" folder with \Seen flag (never touches Inbox).
+// Uses pure Node.js TLS with standard IMAP RFC 3501 APPEND.
+const tls = require('tls');
+
+function appendToImapSent({ user, pass, rawBuffer, host = 'imap.hostinger.com', port = 993, timeoutMs = 6000 }) {
+  return new Promise((resolve) => {
+    if (!rawBuffer || !rawBuffer.length || !user || !pass) return resolve(false);
+
+    let finished = false;
+    let socket = null;
+    const finish = (ok, err) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      if (socket) {
+        try { socket.destroy(); } catch (_) {}
+      }
+      if (err) console.warn('IMAP append to Sent warning:', err && err.message);
+      resolve(Boolean(ok));
+    };
+
+    const timer = setTimeout(() => finish(false, new Error('IMAP append timed out')), timeoutMs);
+
+    try {
+      socket = tls.connect(Number(port) || 993, host, { servername: host }, () => {});
+    } catch (e) {
+      return finish(false, e);
+    }
+
+    socket.setTimeout(timeoutMs);
+    socket.on('timeout', () => finish(false, new Error('IMAP socket timeout')));
+    socket.on('error', (e) => finish(false, e));
+
+    let state = 'GREETING';
+    let buffer = '';
+    let currentFolder = 'Sent';
+    let triedInboxPrefix = false;
+
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('latin1');
+
+      if (state === 'APPEND_WAIT_READY') {
+        if (buffer.startsWith('+') || buffer.includes('\r\n+')) {
+          buffer = '';
+          state = 'APPEND_WAIT_RESULT';
+          socket.write(rawBuffer);
+          socket.write('\r\n');
+          return;
+        }
+      }
+
+      while (true) {
+        const idx = buffer.indexOf('\r\n');
+        if (idx === -1) break;
+        const line = buffer.slice(0, idx);
+        buffer = buffer.slice(idx + 2);
+
+        if (state === 'GREETING' && line.startsWith('* OK')) {
+          state = 'LOGIN';
+          socket.write(`A01 LOGIN "${user.replace(/["\\]/g, '\\$&')}" "${pass.replace(/["\\]/g, '\\$&')}"\r\n`);
+        } else if (state === 'LOGIN') {
+          if (line.startsWith('A01 OK')) {
+            state = 'APPEND_WAIT_READY';
+            socket.write(`A02 APPEND "${currentFolder}" (\\Seen) {${rawBuffer.length}}\r\n`);
+          } else if (line.startsWith('A01 NO') || line.startsWith('A01 BAD')) {
+            return finish(false, new Error(`login rejected: ${line}`));
+          }
+        } else if (state === 'APPEND_WAIT_RESULT') {
+          if (line.startsWith('A02 OK')) {
+            state = 'LOGOUT';
+            socket.write('A03 LOGOUT\r\n');
+            return finish(true, null);
+          } else if (line.startsWith('A02 NO') || line.startsWith('A02 BAD')) {
+            if (!triedInboxPrefix) {
+              triedInboxPrefix = true;
+              currentFolder = 'INBOX.Sent';
+              state = 'APPEND_WAIT_READY';
+              socket.write(`A02 APPEND "${currentFolder}" (\\Seen) {${rawBuffer.length}}\r\n`);
+            } else {
+              return finish(false, new Error(`append rejected: ${line}`));
+            }
+          }
+        }
+      }
+    });
+
+    socket.on('end', () => finish(false, null));
+  });
+}
+
 module.exports = {
   EMAIL_RE, MAX_ATTACH_BYTES,
   assertEmail, base64Bytes, assetTemplate,
   buildLetterMail, buildAssetMail, buildMail,
   isAuthError, sendWithRetry,
+  renderRawMessage, appendToImapSent,
 };

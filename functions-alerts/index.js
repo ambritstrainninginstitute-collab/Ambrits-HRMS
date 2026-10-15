@@ -6,7 +6,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { handleApplication } = require('./applicationAlert');
-const { buildMail, sendWithRetry, isAuthError } = require('./hrMail');
+const { buildMail, sendWithRetry, isAuthError, renderRawMessage, appendToImapSent } = require('./hrMail');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
 
@@ -22,6 +22,8 @@ const MAIL = {
   user: process.env.HR_MAIL_USER || 'hr@ambrits.com',
   from: process.env.HR_MAIL_FROM || 'Ambrits Training Hub <hr@ambrits.com>',
   replyTo: process.env.HR_MAIL_REPLYTO || 'hr@ambrits.com',
+  imapHost: process.env.HR_MAIL_IMAP_HOST || 'imap.hostinger.com',
+  imapPort: Number(process.env.HR_MAIL_IMAP_PORT || 993),
 };
 
 let _admin;
@@ -123,6 +125,21 @@ exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, as
   try {
     const info = await sendWithRetry(transportFor(pass), message);
     await logMail(db, req.auth, kind, message.to, 'sent', info && info.messageId);
+
+    // Save copy directly to Hostinger "Sent" folder via IMAP
+    try {
+      const rawBuffer = await renderRawMessage(message);
+      await appendToImapSent({
+        user: MAIL.user,
+        pass,
+        rawBuffer,
+        host: MAIL.imapHost,
+        port: MAIL.imapPort,
+      });
+    } catch (imapErr) {
+      console.warn('IMAP save to Sent failed:', imapErr && imapErr.message);
+    }
+
     return { ok: true, messageId: (info && info.messageId) || null };
   } catch (err) {
     await logMail(db, req.auth, kind, message.to, 'failed', err && err.message);

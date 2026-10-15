@@ -3,7 +3,7 @@
 // Run: node --test test/hrMail.test.js   (same runner as applicationAlert.test.js)
 const test = require('node:test');
 const assert = require('node:assert');
-const { buildMail, buildLetterMail, assetTemplate, assertEmail, sendWithRetry, MAX_ATTACH_BYTES } = require('../hrMail');
+const { buildMail, buildLetterMail, assetTemplate, assertEmail, sendWithRetry, renderRawMessage, appendToImapSent, MAX_ATTACH_BYTES } = require('../hrMail');
 
 const FROM = 'Ambrits Training Hub <hr@ambrits.com>';
 const REPLY = 'hr@ambrits.com';
@@ -13,7 +13,7 @@ test('letter: builds a message with the PDF attached', () => {
   const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'letter', payload: { to: 'a@b.com', subject: 'Your Offer Letter', body: 'Hello', pdfBase64: pdf(), fileName: 'Offer.pdf' } });
   assert.equal(m.to, 'a@b.com');
   assert.equal(m.from, FROM);
-  assert.equal(m.bcc, REPLY);
+  assert.equal(m.bcc, undefined);
   assert.equal(m.subject, 'Your Offer Letter');
   assert.equal(m.attachments.length, 1);
   assert.equal(m.attachments[0].contentType, 'application/pdf');
@@ -48,7 +48,7 @@ test('asset: template lists only the fields present, no attachment', () => {
   const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'asset_assigned', payload: { to: 'a@b.com', asset: { name: 'Book' } } });
   assert.equal(m.attachments, undefined);
   assert.equal(m.to, 'a@b.com');
-  assert.equal(m.bcc, REPLY);
+  assert.equal(m.bcc, undefined);
   assert.ok(m.html && m.html.includes('Book'));
 });
 
@@ -88,4 +88,19 @@ test('sendWithRetry: never retries an auth failure (would lock the mailbox)', as
   const transport = { sendMail: async () => { calls += 1; throw Object.assign(new Error('bad login'), { code: 'EAUTH' }); } };
   await assert.rejects(() => sendWithRetry(transport, { to: 'a@b.com' }), /bad login/);
   assert.equal(calls, 1);
+});
+
+test('renderRawMessage: generates RFC822 MIME Buffer with required headers', async () => {
+  const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'asset_assigned', payload: { to: 'a@b.com', asset: { name: 'Book' } } });
+  const buf = await renderRawMessage(m);
+  assert.ok(Buffer.isBuffer(buf));
+  const raw = buf.toString();
+  assert.match(raw, /From: Ambrits Training Hub <hr@ambrits.com>/);
+  assert.match(raw, /To: a@b.com/);
+  assert.match(raw, /Subject:.*Official_Notice/);
+});
+
+test('appendToImapSent: gracefully returns false if missing buffer or credentials', async () => {
+  const resEmpty = await appendToImapSent({ user: '', pass: '', rawBuffer: null });
+  assert.equal(resEmpty, false);
 });
