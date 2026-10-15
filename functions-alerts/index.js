@@ -124,21 +124,25 @@ exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, as
 
   try {
     const info = await sendWithRetry(transportFor(pass), message);
-    await logMail(db, req.auth, kind, message.to, 'sent', info && info.messageId);
 
     // Save copy directly to Hostinger "Sent" folder via IMAP
+    let imapStatus = 'skipped';
     try {
       const rawBuffer = await renderRawMessage(message);
-      await appendToImapSent({
+      const imapOk = await appendToImapSent({
         user: MAIL.user,
         pass,
         rawBuffer,
         host: MAIL.imapHost,
         port: MAIL.imapPort,
       });
+      imapStatus = imapOk ? 'imap_sent_ok' : 'imap_sent_failed';
     } catch (imapErr) {
+      imapStatus = `imap_err:${String(imapErr && imapErr.message).slice(0, 50)}`;
       console.warn('IMAP save to Sent failed:', imapErr && imapErr.message);
     }
+
+    await logMail(db, req.auth, kind, message.to, 'sent', `${(info && info.messageId) || 'ok'} [${imapStatus}]`);
 
     return { ok: true, messageId: (info && info.messageId) || null };
   } catch (err) {

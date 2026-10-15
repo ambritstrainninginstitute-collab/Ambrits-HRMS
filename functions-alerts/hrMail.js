@@ -184,89 +184,113 @@ async function renderRawMessage(message) {
 // Uses pure Node.js TLS with standard IMAP RFC 3501 APPEND.
 const tls = require('tls');
 
-function appendToImapSent({ user, pass, rawBuffer, host = 'imap.hostinger.com', port = 993, timeoutMs = 6000 }) {
-  return new Promise((resolve) => {
-    if (!rawBuffer || !rawBuffer.length || !user || !pass) return resolve(false);
+function appendToImapSent({ user, pass, rawBuffer, host = 'imap.hostinger.com', port = 993, timeoutMs = 15000 }) {
+  if (!rawBuffer || !rawBuffer.length || !user || !pass) return Promise.resolve(false);
 
+  return new Promise((resolve) => {
     let finished = false;
     let socket = null;
     const finish = (ok, err) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      if (socket) {
-        try { socket.destroy(); } catch (_) {}
-      }
-      if (err) console.warn('IMAP append to Sent warning:', err && err.message);
+      if (socket) { try { socket.destroy(); } catch (_) {} }
+      if (err) console.warn('[IMAP Sent Append Warning]:', err && err.message);
       resolve(Boolean(ok));
     };
 
     const timer = setTimeout(() => finish(false, new Error('IMAP append timed out')), timeoutMs);
 
     try {
-      socket = tls.connect(Number(port) || 993, host, { servername: host }, () => {});
-    } catch (e) {
-      return finish(false, e);
-    }
+      socket = tls.connect(Number(port) || 993, host, { servername: host }, async () => {
+        try {
+          let buffer = '';
+          const lineResolvers = [];
 
-    socket.setTimeout(timeoutMs);
-    socket.on('timeout', () => finish(false, new Error('IMAP socket timeout')));
-    socket.on('error', (e) => finish(false, e));
-
-    let state = 'GREETING';
-    let buffer = '';
-    let currentFolder = 'Sent';
-    let triedInboxPrefix = false;
-
-    socket.on('data', (chunk) => {
-      buffer += chunk.toString('latin1');
-
-      if (state === 'APPEND_WAIT_READY') {
-        if (buffer.startsWith('+') || buffer.includes('\r\n+')) {
-          buffer = '';
-          state = 'APPEND_WAIT_RESULT';
-          socket.write(rawBuffer);
-          socket.write('\r\n');
-          return;
-        }
-      }
-
-      while (true) {
-        const idx = buffer.indexOf('\r\n');
-        if (idx === -1) break;
-        const line = buffer.slice(0, idx);
-        buffer = buffer.slice(idx + 2);
-
-        if (state === 'GREETING' && line.startsWith('* OK')) {
-          state = 'LOGIN';
-          socket.write(`A01 LOGIN "${user.replace(/["\\]/g, '\\$&')}" "${pass.replace(/["\\]/g, '\\$&')}"\r\n`);
-        } else if (state === 'LOGIN') {
-          if (line.startsWith('A01 OK')) {
-            state = 'APPEND_WAIT_READY';
-            socket.write(`A02 APPEND "${currentFolder}" (\\Seen) {${rawBuffer.length}}\r\n`);
-          } else if (line.startsWith('A01 NO') || line.startsWith('A01 BAD')) {
-            return finish(false, new Error(`login rejected: ${line}`));
-          }
-        } else if (state === 'APPEND_WAIT_RESULT') {
-          if (line.startsWith('A02 OK')) {
-            state = 'LOGOUT';
-            socket.write('A03 LOGOUT\r\n');
-            return finish(true, null);
-          } else if (line.startsWith('A02 NO') || line.startsWith('A02 BAD')) {
-            if (!triedInboxPrefix) {
-              triedInboxPrefix = true;
-              currentFolder = 'INBOX.Sent';
-              state = 'APPEND_WAIT_READY';
-              socket.write(`A02 APPEND "${currentFolder}" (\\Seen) {${rawBuffer.length}}\r\n`);
-            } else {
-              return finish(false, new Error(`append rejected: ${line}`));
+          socket.on('data', (chunk) => {
+            buffer += chunk.toString('latin1');
+            while (true) {
+              const idx = buffer.indexOf('\r\n');
+              if (idx === -1) break;
+              const line = buffer.slice(0, idx);
+              buffer = buffer.slice(idx + 2);
+              if (lineResolvers.length) {
+                lineResolvers.shift()(line);
+              }
             }
-          }
-        }
-      }
-    });
+          });
 
-    socket.on('end', () => finish(false, null));
+          const readLine = () => new Promise((res) => lineResolvers.push(res));
+
+          // 1. Wait for server greeting
+          let line = await readLine();
+          while (!line.startsWith('* OK')) {
+            line = await readLine();
+          }
+
+          // 2. Authenticate
+          const cleanUser = user.replace(/["\\]/g, '\\$&');
+          const cleanPass = pass.replace(/["\\]/g, '\\$&');
+          socket.write(`A001 LOGIN "${cleanUser}" "${cleanPass}"\r\n`);
+
+          line = await readLine();
+          while (!line.startsWith('A001 OK')) {
+            if (line.startsWith('A001 NO') || line.startsWith('A001 BAD')) {
+              return finish(false, new Error(`Login rejected: ${line}`));
+            }
+            line = await readLine();
+          }
+
+          // 3. Append to INBOX.Sent (Hostinger default) with fallback to Sent
+          let tagCounter = 2;
+          const tryMailbox = async (mailbox) => {
+            const tag = `A${String(tagCounter++).padStart(3, '0')}`;
+            socket.write(`${tag} APPEND "${mailbox}" (\\Seen) {${rawBuffer.length}}\r\n`);
+
+            let resp = await readLine();
+            while (!resp.startsWith('+')) {
+              if (resp.startsWith(`${tag} NO`) || resp.startsWith(`${tag} BAD`)) {
+                return { ok: false, err: resp };
+              }
+              resp = await readLine();
+            }
+
+            socket.write(rawBuffer);
+            socket.write('\r\n');
+
+            resp = await readLine();
+            while (!resp.startsWith(`${tag} OK`)) {
+              if (resp.startsWith(`${tag} NO`) || resp.startsWith(`${tag} BAD`)) {
+                return { ok: false, err: resp };
+              }
+              resp = await readLine();
+            }
+            return { ok: true };
+          };
+
+          let result = await tryMailbox('INBOX.Sent');
+          if (!result.ok) {
+            console.warn('[IMAP] INBOX.Sent failed, trying Sent:', result.err);
+            result = await tryMailbox('Sent');
+          }
+
+          if (result.ok) {
+            socket.write('A999 LOGOUT\r\n');
+            return finish(true, null);
+          } else {
+            return finish(false, new Error(`APPEND rejected on INBOX.Sent and Sent: ${result.err}`));
+          }
+        } catch (e) {
+          finish(false, e);
+        }
+      });
+
+      socket.setTimeout(timeoutMs);
+      socket.on('timeout', () => finish(false, new Error('IMAP socket timeout')));
+      socket.on('error', (e) => finish(false, e));
+    } catch (e) {
+      finish(false, e);
+    }
   });
 }
 
