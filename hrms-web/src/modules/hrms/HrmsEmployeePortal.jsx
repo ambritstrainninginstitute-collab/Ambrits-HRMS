@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeSelfService from './components/ess/EmployeeSelfService';
@@ -26,8 +26,8 @@ export default function HrmsEmployeePortal() {
   // ── URL-driven tab: derive activeTab from /hrms/portal/{tab} or /hrms/ess/{tab} ──
   const EMP_VALID_TABS = new Set([
     'ess',
+    'apply_leave',
     'my_expenses',
-    'my_performance',
     'team',
     'team_expenses',
     'team_performance',
@@ -35,6 +35,15 @@ export default function HrmsEmployeePortal() {
   const empPathSegments = locationEmp.pathname.replace(/^\/hrms\/(portal|employee|ess)\/?/, '').split('/');
   const empUrlTab = empPathSegments[0] || '';
   const rawActiveTab = EMP_VALID_TABS.has(empUrlTab) ? empUrlTab : 'ess';
+  const isApplyLeaveTab = rawActiveTab === 'apply_leave';
+  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (isApplyLeaveTab) {
+      setIsLeaveModalOpen(true);
+    }
+  }, [isApplyLeaveTab]);
+
   const closeNav = () => setNavOpen(false);
 
   const { employees, loading: employeesLoading } = useEmployees();
@@ -82,7 +91,7 @@ export default function HrmsEmployeePortal() {
 
   // If a non-manager tries to access manager-only tabs, lock back to 'ess'
   const isManagerTab = rawActiveTab === 'team' || rawActiveTab === 'team_expenses' || rawActiveTab === 'team_performance';
-  const activeTab = (!isManager && isManagerTab) ? 'ess' : rawActiveTab;
+  const activeTab = (!isManager && isManagerTab) ? 'ess' : (isApplyLeaveTab ? 'ess' : rawActiveTab);
   const setActiveTab = (key) => navigateEmp(`/hrms/portal/${key}`, { replace: false });
 
   return (
@@ -143,25 +152,32 @@ export default function HrmsEmployeePortal() {
           <div className="hrms-nav-section">
             <div className="hrms-nav-label">My Workspace</div>
             <button
-              className={`hrms-nav-item ${activeTab === 'ess' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('ess'); closeNav(); }}
+              type="button"
+              className={`hrms-nav-item ${activeTab === 'ess' && !isLeaveModalOpen ? 'active' : ''}`}
+              onClick={() => { setActiveTab('ess'); setIsLeaveModalOpen(false); closeNav(); }}
             >
               <HrmsIcon name="user" size={16} />
               <span>Self-Service Dashboard</span>
             </button>
             <button
+              type="button"
+              className={`hrms-nav-item ${isLeaveModalOpen ? 'active' : ''}`}
+              onClick={() => {
+                setActiveTab('ess');
+                setIsLeaveModalOpen(true);
+                closeNav();
+              }}
+            >
+              <HrmsIcon name="calendar" size={16} />
+              <span>Apply for Leave</span>
+            </button>
+            <button
+              type="button"
               className={`hrms-nav-item ${activeTab === 'my_expenses' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('my_expenses'); closeNav(); }}
+              onClick={() => { setActiveTab('my_expenses'); setIsLeaveModalOpen(false); closeNav(); }}
             >
               <HrmsIcon name="creditCard" size={16} />
               <span>My Expense Claims</span>
-            </button>
-            <button
-              className={`hrms-nav-item ${activeTab === 'my_performance' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('my_performance'); closeNav(); }}
-            >
-              <HrmsIcon name="trendUp" size={16} />
-              <span>My Goals & Appraisals</span>
             </button>
           </div>
 
@@ -211,16 +227,25 @@ export default function HrmsEmployeePortal() {
       <nav className="hrms-bottom-nav" aria-label="Main navigation">
         {[
           { key: 'ess', icon: 'grid', label: 'Home' },
+          { key: 'apply_leave', icon: 'calendar', label: 'Leave' },
           { key: 'my_expenses', icon: 'creditCard', label: 'Expenses' },
-          { key: 'my_performance', icon: 'trendUp', label: 'Goals' },
           ...(isManager ? [{ key: 'team', icon: 'sitemap', label: 'Team' }] : []),
         ].map((item) => (
           <button
             key={item.key}
             type="button"
-            className={`hrms-bottom-item ${activeTab === item.key ? 'active' : ''}`}
+            className={`hrms-bottom-item ${(item.key === 'apply_leave' ? isLeaveModalOpen : (activeTab === item.key && !isLeaveModalOpen)) ? 'active' : ''}`}
             aria-current={activeTab === item.key ? 'page' : undefined}
-            onClick={() => { setActiveTab(item.key); closeNav(); }}
+            onClick={() => {
+              if (item.key === 'apply_leave') {
+                setActiveTab('ess');
+                setIsLeaveModalOpen(true);
+              } else {
+                setActiveTab(item.key);
+                setIsLeaveModalOpen(false);
+              }
+              closeNav();
+            }}
           >
             <HrmsIcon name={item.icon} size={20} />
             <span>{item.label}</span>
@@ -245,7 +270,6 @@ export default function HrmsEmployeePortal() {
             <h1 className="hrms-page-title">
               {activeTab === 'ess' && 'Employee Self-Service (ESS)'}
               {activeTab === 'my_expenses' && 'My Expense Claims'}
-              {activeTab === 'my_performance' && 'My Goals & Performance'}
               {activeTab === 'team' && 'Manager Team View & Attendance'}
               {activeTab === 'team_expenses' && 'Team Expense Claims Review'}
               {activeTab === 'team_performance' && 'Team Performance & Appraisals'}
@@ -280,13 +304,17 @@ export default function HrmsEmployeePortal() {
 
         <div className="hrms-tab-content">
           {activeTab === 'ess' && (
-            <EmployeeSelfService currentEmployee={currentFaculty} employees={employees} isAdmin={isAdmin} loading={employeesLoading} />
+            <EmployeeSelfService
+              currentEmployee={currentFaculty}
+              employees={employees}
+              isAdmin={isAdmin}
+              loading={employeesLoading}
+              isLeaveModalOpen={isLeaveModalOpen}
+              onCloseLeaveModal={() => setIsLeaveModalOpen(false)}
+            />
           )}
           {activeTab === 'my_expenses' && (
             <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
-          )}
-          {activeTab === 'my_performance' && (
-            <PerformanceModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
           )}
           {activeTab === 'team' && isManager && (
             <TeamManagement

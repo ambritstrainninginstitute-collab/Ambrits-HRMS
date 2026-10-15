@@ -36,7 +36,15 @@ const fmtClock = (d) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute:
  * check attendance history, apply for leave, view balances, download payslips,
  * upload documents, view holidays, raise HR requests and read announcements.
  */
-export default function EmployeeSelfService({ currentEmployee, employees = [], onUpdateProfile, isAdmin = false, loading = false }) {
+export default function EmployeeSelfService({
+  currentEmployee,
+  employees = [],
+  onUpdateProfile,
+  isAdmin = false,
+  loading = false,
+  isLeaveModalOpen: isLeaveModalOpenProp,
+  onCloseLeaveModal,
+}) {
   const staff = useMemo(() => (employees || []), [employees]);
   const [selectedEmpId, setSelectedEmpId] = useState(
     currentEmployee?.employeeId || null
@@ -158,7 +166,12 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
   // STRICT READ-ONLY TAP: Live attendance & leaves for current faculty member
   const [liveAttendance, setLiveAttendance] = useState([]);
   const [liveLeaves, setLiveLeaves] = useState([]);
-  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [internalLeaveModalOpen, setInternalLeaveModalOpen] = useState(false);
+  const isLeaveModalOpen = isLeaveModalOpenProp !== undefined ? isLeaveModalOpenProp : internalLeaveModalOpen;
+  const setIsLeaveModalOpen = (open) => {
+    setInternalLeaveModalOpen(open);
+    if (!open && onCloseLeaveModal) onCloseLeaveModal();
+  };
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
   const docInputRef = useRef(null);
   const [livePayroll, setLivePayroll] = useState([]);
@@ -650,9 +663,6 @@ export default function EmployeeSelfService({ currentEmployee, employees = [], o
       <div className="hrms-card">
         <h3 className="hrms-card-title">
           <HrmsIcon name="calendar" size={16} /> My Leave
-          <button type="button" className="hrms-btn-sm btn-primary" onClick={() => setIsLeaveModalOpen(true)}>
-            <HrmsIcon name="calendar" size={12} /> Apply for Leave
-          </button>
         </h3>
         <div className="hrms-holiday-list">
           {myLeave.map((l) => (
