@@ -5,7 +5,6 @@ import EmployeeSelfService from './components/ess/EmployeeSelfService';
 import TeamManagement from './components/team/TeamManagement';
 import ExpenseModule from './components/expenses/ExpenseModule';
 import PerformanceModule from './components/performance/PerformanceModule';
-import DirectoryPage from './components/directory/DirectoryPage';
 import HrmsIcon from './components/common/HrmsIcon';
 import { useEmployees } from './context/EmployeeContext';
 import NotificationBell from './components/common/NotificationBell';
@@ -29,7 +28,6 @@ export default function HrmsEmployeePortal() {
     'ess',
     'my_expenses',
     'my_performance',
-    'directory',
     'team',
     'team_expenses',
     'team_performance',
@@ -165,13 +163,6 @@ export default function HrmsEmployeePortal() {
               <HrmsIcon name="trendUp" size={16} />
               <span>My Goals & Appraisals</span>
             </button>
-            <button
-              className={`hrms-nav-item ${activeTab === 'directory' ? 'active' : ''}`}
-              onClick={() => { setActiveTab('directory'); closeNav(); }}
-            >
-              <HrmsIcon name="users" size={16} />
-              <span>Institute Directory</span>
-            </button>
           </div>
 
           {isManager && (
@@ -222,7 +213,7 @@ export default function HrmsEmployeePortal() {
           { key: 'ess', icon: 'grid', label: 'Home' },
           { key: 'my_expenses', icon: 'creditCard', label: 'Expenses' },
           { key: 'my_performance', icon: 'trendUp', label: 'Goals' },
-          isManager ? { key: 'team', icon: 'sitemap', label: 'Team' } : { key: 'directory', icon: 'users', label: 'Directory' },
+          ...(isManager ? [{ key: 'team', icon: 'sitemap', label: 'Team' }] : []),
         ].map((item) => (
           <button
             key={item.key}
@@ -255,7 +246,6 @@ export default function HrmsEmployeePortal() {
               {activeTab === 'ess' && 'Employee Self-Service (ESS)'}
               {activeTab === 'my_expenses' && 'My Expense Claims'}
               {activeTab === 'my_performance' && 'My Goals & Performance'}
-              {activeTab === 'directory' && 'Institute Staff Directory'}
               {activeTab === 'team' && 'Manager Team View & Attendance'}
               {activeTab === 'team_expenses' && 'Team Expense Claims Review'}
               {activeTab === 'team_performance' && 'Team Performance & Appraisals'}
@@ -297,9 +287,6 @@ export default function HrmsEmployeePortal() {
           )}
           {activeTab === 'my_performance' && (
             <PerformanceModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
-          )}
-          {activeTab === 'directory' && (
-            <DirectoryPage employees={employees} />
           )}
           {activeTab === 'team' && isManager && (
             <TeamManagement
