@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { STAGES, CLOSED, stageOf } from './AtsPipeline';
-import { isWalkIn, driveLinks } from './candidateIntake';
+import { isWalkIn, driveLinks, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
 import { stars, when, fmt, dial } from './candidateCardUtils';
 
@@ -14,7 +14,7 @@ const STAGE_BADGE = { Applied: 'badge-draft', Screening: 'badge-review', Shortli
  * Search, filter by stage / position / rating; open the application, call/WhatsApp, or move the stage from here —
  * the same moves as the board, so the two views stay in step.
  */
-export default function PipelineList({ candidates = [], onOpen, onStageChange }) {
+export default function PipelineList({ candidates = [], onOpen, onStageChange, onReject }) {
   const [stage, setStage] = useState('');
   const [minRating, setMinRating] = useState(0);
   const [position, setPosition] = useState('');
@@ -77,21 +77,53 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange })
           const s = stageOf(c);
           const idx = STAGES.findIndex((st) => st.key === s);
           const num = dial(c.phone);
+          const repeatSummary = getRepeatApplicantSummary(c, candidates);
           return (
-            <div key={c.id} className="hrms-ats-card" data-testid={`pipeline-row-${c.id}`} style={{ width: '100%' }}>
+            <div key={c.id} className="hrms-ats-card" data-testid={`pipeline-row-${c.id}`} style={{ width: '100%', boxSizing: 'border-box' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span className="hrms-ats-who">
                   <CandidateAvatar candidate={c} />
                   <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                    <strong>{c.name}</strong>
+                    <strong style={{ fontSize: 14 }}>{c.name}</strong>
                   </button>
                 </span>
-                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
                   <span className={`hrms-badge ${STAGE_BADGE[s] || 'badge-draft'}`}>{s}</span>
                 </span>
               </div>
-              <div className="hrms-ats-card-pos">{c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}</div>
+
+              {/* Repeat Applicant Badge */}
+              {repeatSummary && (
+                <div
+                  className="hrms-repeat-applicant-banner"
+                  style={{
+                    background: '#FEF3C7',
+                    border: '1px solid #FCD34D',
+                    borderRadius: 6,
+                    padding: '4px 10px',
+                    margin: '4px 0 2px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 11.5,
+                    color: '#92400E',
+                    fontWeight: 600,
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                  }}
+                  title={repeatSummary.fullNotice}
+                >
+                  <HrmsIcon name="alertTriangle" size={13} />
+                  <span>
+                    <strong>Repeat Applicant ({repeatSummary.totalApplications} Applications):</strong> {repeatSummary.shortNotice}
+                  </span>
+                </div>
+              )}
+
+              <div className="hrms-ats-card-pos" style={{ fontSize: 12 }}>
+                {c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}
+              </div>
               {c.rating > 0 && <div style={{ color: '#F59E0B', fontSize: 14 }}>{stars(c.rating)}</div>}
               <div className="hrms-ats-card-meta">
                 <span>{c.email || '—'}</span>
@@ -109,7 +141,7 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange })
                 <button type="button" className="hrms-btn-sm btn-pay" disabled={idx >= STAGES.length - 1}
                   data-testid={`advance-${c.id}`} onClick={() => move(c, 1)} title="Advance to next stage">Advance →</button>
                 <button type="button" className="hrms-btn-sm btn-print"
-                  onClick={() => onStageChange?.(c.id, 'Rejected')} title="Reject candidate">Reject</button>
+                  onClick={() => (onReject ? onReject(c) : onStageChange?.(c.id, 'Rejected'))} title="Reject candidate">Reject</button>
               </div>
             </div>
           );

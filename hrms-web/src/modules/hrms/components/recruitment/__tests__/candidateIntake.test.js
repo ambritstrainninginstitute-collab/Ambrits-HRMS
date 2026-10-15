@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   OTHER_ROLE, applicantsFor, buildWalkIn, driveLinks, findDuplicates, isWalkIn, localDate, phoneKey, sourceCounts, validateWalkIn,
+  isDuplicateCandidate, getCandidateHistory, getRepeatApplicantSummary,
 } from '../candidateIntake';
 
 const NOW = new Date(2026, 9, 7, 15, 30); // 7 Oct 2026, local time
@@ -120,3 +121,69 @@ describe('Drive links of imported old-form applicants', () => {
     expect(driveLinks(undefined)).toEqual([]);
   });
 });
+
+describe('Repeat and duplicate candidate detection across active and past applicants', () => {
+  it('identifies duplicates with same name and same email', () => {
+    const a = { id: 'c1', name: 'Zeeshan Ali', email: 'zeeshan@example.com', phone: '9876543210' };
+    const b = { id: 'c2', name: 'zeeshan ali', email: 'ZEESHAN@example.com', phone: '9123456789' };
+    expect(isDuplicateCandidate(a, b)).toBe(true);
+  });
+
+  it('identifies duplicates with same email and same phone', () => {
+    const a = { id: 'c1', name: 'Zeeshan A.', email: 'zeeshan@example.com', phone: '+91 98765 43210' };
+    const b = { id: 'c2', name: 'Zeeshan Ali', email: 'zeeshan@example.com', phone: '9876543210' };
+    expect(isDuplicateCandidate(a, b)).toBe(true);
+  });
+
+  it('identifies duplicates with same name and same phone', () => {
+    const a = { id: 'c1', name: 'Rahul Sharma', email: 'rahul1@example.com', phone: '9876543210' };
+    const b = { id: 'c2', name: 'rahul sharma', email: 'rahul2@example.com', phone: '+91 98765-43210' };
+    expect(isDuplicateCandidate(a, b)).toBe(true);
+  });
+
+  it('does not match distinct applicants who only share a common first name', () => {
+    const a = { id: 'c1', name: 'Mohammed', email: 'moh1@example.com', phone: '9876500001' };
+    const b = { id: 'c2', name: 'Mohammed', email: 'moh2@example.com', phone: '9876500002' };
+    expect(isDuplicateCandidate(a, b)).toBe(false);
+  });
+
+  it('never marks candidate as duplicate of themselves', () => {
+    const a = { id: 'c1', name: 'Ayesha Khan', email: 'ayesha@example.com', phone: '9876543210' };
+    expect(isDuplicateCandidate(a, a)).toBe(false);
+  });
+
+  it('getCandidateHistory and getRepeatApplicantSummary return sorted prior history and corporate messaging', () => {
+    const pastApp = {
+      id: 'c-past',
+      name: 'Ayesha Khan',
+      email: 'ayesha@example.com',
+      phone: '9876543210',
+      position: 'Faculty Trainer',
+      status: 'Rejected',
+      submittedAt: '2026-08-15T10:00:00',
+      rejectionReason: 'Salary expectation exceeded budget',
+    };
+    const activeApp = {
+      id: 'c-new',
+      name: 'Ayesha Khan',
+      email: 'ayesha@example.com',
+      phone: '9876543210',
+      position: 'Senior Counselor',
+      status: 'Applied',
+      submittedAt: '2026-10-10T11:00:00',
+    };
+    const all = [activeApp, pastApp];
+
+    const history = getCandidateHistory(activeApp, all);
+    expect(history).toHaveLength(1);
+    expect(history[0].id).toBe('c-past');
+
+    const summary = getRepeatApplicantSummary(activeApp, all);
+    expect(summary).not.toBeNull();
+    expect(summary.totalApplications).toBe(2);
+    expect(summary.badgeText).toBe('Repeat Applicant (2 Applications)');
+    expect(summary.shortNotice).toContain('Faculty Trainer');
+    expect(summary.fullNotice).toContain('Salary expectation exceeded budget');
+  });
+});
+

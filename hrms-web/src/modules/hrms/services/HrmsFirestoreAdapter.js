@@ -1193,19 +1193,21 @@ async function addCandidate(candidateData) {
   return { id: docRef.id, ...candidateData };
 }
 
-async function updateCandidateStage(id, stage) {
+async function updateCandidateStage(id, stage, extra = {}) {
   assertSafeWriteTarget(C.candidates);
   const docRef = doc(fs, C.candidates, id);
   const prev = (await getDoc(docRef)).data() || {};
-  await setDoc(docRef, { status: stage, stage, updatedAt: serverTimestamp() }, { merge: true });
-  await logAudit('UPDATE_CANDIDATE_STAGE', 'admin', C.candidates, id, { stage });
+  const patch = { status: stage, stage, updatedAt: serverTimestamp(), ...extra };
+  await setDoc(docRef, patch, { merge: true });
+  await logAudit('UPDATE_CANDIDATE_STAGE', 'admin', C.candidates, id, { stage, ...extra });
   if (stage === 'Rejected' && prev.status !== 'Rejected') {
-    await notify(HR_INBOX, { type: 'recruitment', title: 'Candidate rejected', body: `${prev.name || prev.candidateName || id} marked as Rejected`, link: '/hrms/recruitment' });
+    const reasonSummary = extra?.rejectionReason ? ` (${extra.rejectionReason})` : '';
+    await notify(HR_INBOX, { type: 'recruitment', title: 'Candidate rejected', body: `${prev.name || prev.candidateName || id} marked as Rejected${reasonSummary}`, link: '/hrms/recruitment' });
   }
   if ((stage === 'Hired' || stage === 'Joined') && prev.employeeId) {
     await notify(prev.employeeId, { type: 'recruitment', title: 'Offer extended', body: 'Congratulations! HR has moved your application to the hiring stage.', link: '/hrms/portal/ess' });
   }
-  return { success: true, id, stage };
+  return { success: true, id, stage, ...extra };
 }
 
 // Rating survives rejection — lets HR revisit a good-but-unaffordable

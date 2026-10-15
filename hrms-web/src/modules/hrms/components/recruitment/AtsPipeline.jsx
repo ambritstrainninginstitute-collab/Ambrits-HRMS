@@ -1,5 +1,5 @@
 import React from 'react';
-import { isWalkIn } from './candidateIntake';
+import { isWalkIn, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
 
 export const STAGES = [
@@ -30,7 +30,7 @@ export const stageOf = (c) => {
  * Applied → Screening → Shortlisted → Interview → Selected → Offer → Joined
  * Derived straight from the live candidates list; Rejected sits below the board.
  */
-export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) {
+export default function AtsPipeline({ candidates = [], onStageChange, onOpen, onReject }) {
   const move = (c, dir) => {
     const idx = STAGES.findIndex((s) => s.key === stageOf(c));
     onStageChange?.(c.id, STAGES[Math.min(STAGES.length - 1, Math.max(0, idx + dir))].key);
@@ -56,30 +56,54 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen }) 
               </div>
               <div className="hrms-kanban-cards">
                 {cards.length === 0 && <div className="hrms-kanban-empty">—</div>}
-                {cards.map((c) => (
-                  <div key={c.id} className="hrms-ats-card" data-testid={`candidate-${c.id}`}>
-                    <span className="hrms-ats-who">
-                      <CandidateAvatar candidate={c} />
-                      <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                        <strong>{c.name}</strong>
-                      </button>
-                    </span>
-                    <div className="hrms-ats-card-pos">{c.position}</div>
-                    <div className="hrms-ats-card-meta">
-                      {isWalkIn(c) ? <span className="hrms-source-badge">Walk-in</span> : <span>{c.source || '—'}</span>}
+                {cards.map((c) => {
+                  const repeatSummary = getRepeatApplicantSummary(c, candidates);
+                  return (
+                    <div key={c.id} className="hrms-ats-card" data-testid={`candidate-${c.id}`}>
+                      <span className="hrms-ats-who">
+                        <CandidateAvatar candidate={c} />
+                        <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
+                          <strong>{c.name}</strong>
+                        </button>
+                      </span>
+                      {repeatSummary && (
+                        <div
+                          style={{
+                            background: '#FEF3C7',
+                            color: '#92400E',
+                            border: '1px solid #FCD34D',
+                            borderRadius: 4,
+                            fontSize: 10,
+                            padding: '2px 5px',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 3,
+                            marginTop: 1,
+                            width: 'fit-content',
+                          }}
+                          title={repeatSummary.shortNotice}
+                        >
+                          <span>⚠️ Repeat ({repeatSummary.totalApplications}x)</span>
+                        </div>
+                      )}
+                      <div className="hrms-ats-card-pos">{c.position}</div>
+                      <div className="hrms-ats-card-meta">
+                        {isWalkIn(c) ? <span className="hrms-source-badge">Walk-in</span> : <span>{c.source || '—'}</span>}
+                      </div>
+                      <div className="hrms-ats-card-actions">
+                        <button type="button" className="hrms-btn-sm btn-undo" disabled={si === 0}
+                          onClick={() => move(c, -1)} title="Move candidate to previous stage">←</button>
+                        <button type="button" className="hrms-btn-sm btn-print"
+                          onClick={() => (onReject ? onReject(c) : onStageChange?.(c.id, 'Rejected'))} title="Reject candidate">✕</button>
+                        <button type="button" className="hrms-btn-sm btn-undo"
+                          onClick={() => onStageChange?.(c.id, 'No Response')} title="Mark as no response (did not reply or turn up)">No reply</button>
+                        <button type="button" className="hrms-btn-sm btn-pay" disabled={si === STAGES.length - 1}
+                          onClick={() => move(c, 1)} title="Advance candidate to next stage">→</button>
+                      </div>
                     </div>
-                    <div className="hrms-ats-card-actions">
-                      <button type="button" className="hrms-btn-sm btn-undo" disabled={si === 0}
-                        onClick={() => move(c, -1)} title="Move candidate to previous stage">←</button>
-                      <button type="button" className="hrms-btn-sm btn-print"
-                        onClick={() => onStageChange?.(c.id, 'Rejected')} title="Reject candidate">✕</button>
-                      <button type="button" className="hrms-btn-sm btn-undo"
-                        onClick={() => onStageChange?.(c.id, 'No Response')} title="Mark as no response (did not reply or turn up)">No reply</button>
-                      <button type="button" className="hrms-btn-sm btn-pay" disabled={si === STAGES.length - 1}
-                        onClick={() => move(c, 1)} title="Advance candidate to next stage">→</button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           );

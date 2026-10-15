@@ -4,8 +4,9 @@ import AtsPipeline, { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import PipelineList from './PipelineList';
 import TalentPool from './TalentPool';
 import AddCandidateModal from './AddCandidateModal';
+import RejectCandidateModal from './RejectCandidateModal';
 import CandidateAvatar from './CandidateAvatar';
-import { applicantsFor, driveLinks, isWalkIn, sourceCounts } from './candidateIntake';
+import { applicantsFor, driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialJobDescriptions } from '../../mockData';
@@ -123,7 +124,7 @@ function RatingControl({ candidate: c, onRatingChange }) {
   );
 }
 
-function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRatingChange, onDelete }) {
+function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onStageChange, onRatingChange, onDelete, onEditRejection }) {
   // A form that owns its questions answers directly; older forms and seeded
   // demo applications still point at a shared template.
   const [tpl, setTpl] = useState(null);
@@ -216,6 +217,93 @@ function ApplicationModal({ candidate: c, form, onClose, onStageChange, onRating
             </button>
           )}
         </div>
+
+        {/* Repeat Applicant History Banner */}
+        {(() => {
+          const repeatSummary = getRepeatApplicantSummary(c, allCandidates);
+          if (!repeatSummary) return null;
+          return (
+            <div
+              style={{
+                background: '#FEF3C7',
+                border: '1px solid #FCD34D',
+                borderLeft: '4px solid #D97706',
+                borderRadius: 8,
+                padding: '12px 14px',
+                margin: '12px 0',
+                color: '#92400E',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13, marginBottom: 4 }}>
+                <HrmsIcon name="alertTriangle" size={15} /> Repeat Applicant Detected ({repeatSummary.totalApplications} Applications on File)
+              </div>
+              <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>
+                {repeatSummary.fullNotice}
+              </div>
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12 }}>
+                {repeatSummary.history.map((prev) => (
+                  <li key={prev.id}>
+                    <strong>{prev.position || 'Unknown Role'}</strong> applied on {fmtDate(prev.submittedAt || prev.createdAt || prev.walkInDate)} · Status: <strong>{prev.status || prev.stage || 'Applied'}</strong>
+                    {prev.rejectionReason ? ` · Rejection Reason: "${prev.rejectionReason}"` : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })()}
+
+        {/* Rejection Assessment Callout */}
+        {(stageOf(c) === 'Rejected' || c.rejectionReason) && (
+          <div
+            style={{
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              borderLeft: '4px solid #DC2626',
+              borderRadius: 8,
+              padding: '12px 14px',
+              margin: '12px 0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+              wordBreak: 'break-word',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+              <span style={{ fontWeight: 700, fontSize: 12.5, color: '#991B1B', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <HrmsIcon name="alertCircle" size={14} /> Reason for Rejection
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                {c.rejectedAt && (
+                  <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                    Recorded {fmtDate(c.rejectedAt)}
+                  </span>
+                )}
+                {onEditRejection && (
+                  <button
+                    type="button"
+                    onClick={() => onEditRejection(c)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#B91C1C',
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      padding: 0,
+                      textDecoration: 'underline',
+                    }}
+                  >
+                    {c.rejectionReason ? 'Edit reason' : '+ Add reason'}
+                  </button>
+                )}
+              </span>
+            </div>
+            <div style={{ fontSize: 13, lineHeight: '1.55', color: c.rejectionReason ? '#1E293B' : '#64748B', fontStyle: c.rejectionReason ? 'normal' : 'italic' }}>
+              {c.rejectionReason || 'No specific rejection reason recorded.'}
+            </div>
+          </div>
+        )}
 
         <RatingControl candidate={c} onRatingChange={onRatingChange} />
 
@@ -352,6 +440,28 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const k = boardQ.trim().toLowerCase();
     return k ? shown.filter((c) => [c.name, c.phone, c.email, c.position].some((s) => String(s || '').toLowerCase().includes(k))) : shown;
   }, [shown, boardQ]);
+
+  const [rejectCandidate, setRejectCandidate] = useState(null);
+
+  const handleRequestStageChange = (candId, newStage, extraData) => {
+    if (newStage === 'Rejected') {
+      const target = candidates.find((c) => c.id === candId);
+      if (target) {
+        setRejectCandidate(target);
+        return;
+      }
+    }
+    onStageChange?.(candId, newStage, extraData);
+  };
+
+  const handleConfirmRejection = (reason) => {
+    if (!rejectCandidate) return;
+    onStageChange?.(rejectCandidate.id, 'Rejected', {
+      rejectionReason: reason,
+      rejectedAt: new Date().toISOString(),
+    });
+    setRejectCandidate(null);
+  };
 
   // Walk-ins land in the same list as the form applicants, so every count and stage move below treats them alike.
   const saveWalkIn = async (payload) => {
@@ -737,7 +847,27 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </div>
       </div>
 
-      {openCand && <ApplicationModal candidate={openCand} form={openPositions.find((j) => j.id === openCand.jobId)} onClose={() => setOpenId(null)} onStageChange={onStageChange} onRatingChange={onRatingChange} onDelete={onDeleteCandidate} />}
+      {openCand && (
+        <ApplicationModal
+          candidate={openCand}
+          allCandidates={candidates}
+          form={openPositions.find((j) => j.id === openCand.jobId)}
+          onClose={() => setOpenId(null)}
+          onStageChange={handleRequestStageChange}
+          onRatingChange={onRatingChange}
+          onDelete={onDeleteCandidate}
+          onEditRejection={(c) => setRejectCandidate(c)}
+        />
+      )}
+
+      {rejectCandidate && (
+        <RejectCandidateModal
+          candidate={rejectCandidate}
+          isOpen={Boolean(rejectCandidate)}
+          onClose={() => setRejectCandidate(null)}
+          onConfirm={handleConfirmRejection}
+        />
+      )}
 
       {addMode && (
         <AddCandidateModal mode={addMode} jobs={openPositions.filter((j) => j.id)} candidates={candidates}
@@ -971,14 +1101,30 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
               </button>
             </div>
             <div className="hrms-ats-scroll">
-              <AtsPipeline candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+              <AtsPipeline
+                candidates={boardShown}
+                onStageChange={handleRequestStageChange}
+                onReject={(c) => setRejectCandidate(c)}
+                onOpen={(c) => setOpenId(c.id)}
+              />
             </div>
           </div>
           {/* The same applicants as a flat list, right below the board — no extra click. */}
-          <PipelineList candidates={boardShown} onStageChange={onStageChange} onOpen={(c) => setOpenId(c.id)} />
+          <PipelineList
+            candidates={boardShown}
+            onStageChange={handleRequestStageChange}
+            onReject={(c) => setRejectCandidate(c)}
+            onOpen={(c) => setOpenId(c.id)}
+          />
         </>
       ) : (
-        <TalentPool candidates={shown} onOpen={(c) => setOpenId(c.id)} onStageChange={onStageChange} onAdd={() => setAddMode('past')} />
+        <TalentPool
+          candidates={shown}
+          onOpen={(c) => setOpenId(c.id)}
+          onStageChange={handleRequestStageChange}
+          onAdd={() => setAddMode('past')}
+          onEditRejection={(c) => setRejectCandidate(c)}
+        />
       )}
     </div>
   );

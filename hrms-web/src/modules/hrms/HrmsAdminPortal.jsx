@@ -1441,7 +1441,7 @@ export default function HrmsPortal() {
     }
   };
 
-  const handleCandidateStageChange = (id, newStage) => {
+  const handleCandidateStageChange = (id, newStage, extraData = {}) => {
     const prevCandidates = [...candidates];
     const prevEmployees = [...employees];
 
@@ -1508,11 +1508,11 @@ export default function HrmsPortal() {
           return [newEmp, ...existing];
         });
       }
-      return prev.map(can => can.id === id ? { ...can, status: newStage } : can);
+      return prev.map(can => can.id === id ? { ...can, status: newStage, stage: newStage, ...extraData } : can);
     });
 
     if (typeof db.updateCandidateStage === 'function') {
-      db.updateCandidateStage(id, newStage)
+      db.updateCandidateStage(id, newStage, extraData)
         .then(() => toast.success('Stage Updated', `Candidate moved to ${newStage}`))
         .catch(err => {
           console.warn('[HRMS] Candidate stage update notice:', err?.message || err);

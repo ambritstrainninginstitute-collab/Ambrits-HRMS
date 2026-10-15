@@ -10,7 +10,8 @@ export const phoneKey = (p) => {
   const d = String(p || '').replace(/\D/g, '');
   return d.length >= 10 ? d.slice(-10) : '';
 };
-const emailKey = (e) => String(e || '').trim().toLowerCase();
+export const emailKey = (e) => String(e || '').trim().toLowerCase();
+export const nameKey = (n) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // Everyone already on file with this mobile or email, whichever way they came (form or walk-in).
 export const findDuplicates = (candidates, { phone, email }) => {
@@ -18,6 +19,76 @@ export const findDuplicates = (candidates, { phone, email }) => {
   const e = emailKey(email);
   if (!p && !e) return [];
   return candidates.filter((c) => (p && phoneKey(c.phone) === p) || (e && emailKey(c.email) === e));
+};
+
+/**
+ * Two candidate records represent the same applicant if:
+ * 1. Email matches AND Name matches (mandatory minimum per client rule)
+ * 2. OR Email matches AND Phone matches
+ * 3. OR Name matches AND Phone matches
+ * 4. OR Valid Email matches
+ */
+export const isDuplicateCandidate = (a, b) => {
+  if (!a || !b) return false;
+  const aId = String(a.id || '');
+  const bId = String(b.id || '');
+  if (aId && bId && aId === bId) return false;
+
+  const eA = emailKey(a.email);
+  const eB = emailKey(b.email);
+  const pA = phoneKey(a.phone);
+  const pB = phoneKey(b.phone);
+  const nA = nameKey(a.name);
+  const nB = nameKey(b.name);
+
+  const hasEmail = Boolean(eA && eB && eA === eB);
+  const hasPhone = Boolean(pA && pB && pA === pB);
+  const hasName = Boolean(nA && nB && nA === nB);
+
+  return (hasEmail && hasName) || (hasEmail && hasPhone) || (hasName && hasPhone) || hasEmail;
+};
+
+const dateVal = (c) => {
+  if (!c) return 0;
+  const d = c.rejectedAt || c.submittedAt || c.createdAt || (c.walkInDate ? `${c.walkInDate}T12:00:00` : null);
+  const v = d?.toDate ? d.toDate() : d;
+  const t = v ? new Date(v).getTime() : 0;
+  return isNaN(t) ? 0 : t;
+};
+
+/**
+ * Returns all other past and active applications submitted by this same individual,
+ * ordered from newest to oldest.
+ */
+export const getCandidateHistory = (candidate, allCandidates = []) => {
+  if (!candidate) return [];
+  return allCandidates
+    .filter((other) => isDuplicateCandidate(candidate, other))
+    .sort((a, b) => dateVal(b) - dateVal(a));
+};
+
+/**
+ * Returns corporate summary metadata and display text for repeat applicants.
+ */
+export const getRepeatApplicantSummary = (candidate, allCandidates = []) => {
+  const history = getCandidateHistory(candidate, allCandidates);
+  if (!history.length) return null;
+  const totalApplications = history.length + 1;
+  const latestPrior = history[0];
+  const priorRole = latestPrior.position || 'Specified Role';
+  const priorStatus = latestPrior.status || latestPrior.stage || 'Applied';
+  const priorDate = latestPrior.submittedAt || latestPrior.createdAt || latestPrior.walkInDate;
+  const dateStr = priorDate ? (priorDate?.toDate ? priorDate.toDate() : new Date(priorDate)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Previous Date';
+  const reasonText = latestPrior.rejectionReason ? ` · Reason: "${latestPrior.rejectionReason}"` : '';
+
+  return {
+    totalApplications,
+    history,
+    latestPrior,
+    badgeText: `Repeat Applicant (${totalApplications} Applications)`,
+    shortNotice: `Previously applied for ${priorRole} on ${dateStr} (${priorStatus})`,
+    fullNotice: `Candidate has submitted ${totalApplications} applications across active and past records. Prior record: ${priorRole} on ${dateStr} · Status: ${priorStatus}${reasonText}.`,
+  };
 };
 
 // Who belongs to a vacancy: by form id, else by role name (older rows, and walk-ins for a role with no form).

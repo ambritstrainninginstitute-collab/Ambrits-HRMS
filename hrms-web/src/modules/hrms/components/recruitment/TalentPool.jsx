@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { CLOSED, stageOf } from './AtsPipeline';
-import { isWalkIn, driveLinks } from './candidateIntake';
+import { isWalkIn, driveLinks, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
 import { stars, when, fmt, dial } from './candidateCardUtils';
 
@@ -14,7 +14,7 @@ const OLD_FORM = 'Old Google Form';
  * Search, filter by outcome / position / rating; call or WhatsApp straight from the card; Reopen puts them back on the board.
  * Walk-ins who were turned down or never replied are added here directly (onAdd) and sit beside the form applicants.
  */
-export default function TalentPool({ candidates = [], onOpen, onStageChange, onAdd }) {
+export default function TalentPool({ candidates = [], onOpen, onStageChange, onAdd, onEditRejection }) {
   const [outcome, setOutcome] = useState('');
   const [minRating, setMinRating] = useState(0);
   const [position, setPosition] = useState('');
@@ -24,6 +24,15 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
   const positions = useMemo(() => [...new Set(past.map((c) => c.position).filter(Boolean))], [past]);
   const count = (o) => past.filter((c) => stageOf(c) === o).length;
 
+  const candidateTime = (c) => {
+    if (c.rejectedAt) {
+      const v = c.rejectedAt?.toDate ? c.rejectedAt.toDate() : c.rejectedAt;
+      const t = new Date(v).getTime();
+      if (!isNaN(t)) return t;
+    }
+    return when(c)?.getTime() || 0;
+  };
+
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return past
@@ -31,7 +40,7 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
       .filter((c) => (c.rating || 0) >= minRating)
       .filter((c) => !position || c.position === position)
       .filter((c) => !s || [c.name, c.email, c.phone, c.position].some((v) => String(v || '').toLowerCase().includes(s)))
-      .sort((a, b) => (b.rating || 0) - (a.rating || 0) || (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
+      .sort((a, b) => candidateTime(b) - candidateTime(a));
   }, [past, outcome, minRating, position, q]);
 
   return (
@@ -41,8 +50,8 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
           <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Past Candidates — {past.length} applied before and left the pipeline</h3>
           <p className="hrms-card-desc">
             Rejected ({count('Rejected')}) and No response ({count('No Response')})
-            {count('Previous Applicant') > 0 && `, Previous applicants from the old Google Form (${count('Previous Applicant')})`}. Rated candidates come first, then the newest.
-            Rate a candidate from their application card before or after rejecting them.
+            {count('Previous Applicant') > 0 && `, Previous applicants from the old Google Form (${count('Previous Applicant')})`}.
+            Freshly rejected and updated candidates appear at the very top.
           </p>
         </div>
         {onAdd && (
@@ -79,27 +88,115 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
         </div>
       )}
 
-      <div className="hrms-ats-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div className="hrms-ats-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {list.map((c) => {
           const o = stageOf(c);
           const num = dial(c.phone);
+          const repeatSummary = getRepeatApplicantSummary(c, candidates);
           return (
-            <div key={c.id} className="hrms-ats-card" data-testid={`talent-pool-${c.id}`} style={{ width: '100%' }}>
+            <div key={c.id} className="hrms-ats-card" data-testid={`talent-pool-${c.id}`} style={{ width: '100%', boxSizing: 'border-box' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span className="hrms-ats-who">
                   <CandidateAvatar candidate={c} />
                   <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                    <strong>{c.name}</strong>
+                    <strong style={{ fontSize: 14 }}>{c.name}</strong>
                   </button>
                 </span>
-                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
                   {c.source === OLD_FORM && <span className="hrms-source-badge">Old form</span>}
-                  <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{OUTCOME_LABEL[o]}</span>
+                  <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{OUTCOME_LABEL[o] || o}</span>
                 </span>
               </div>
-              <div className="hrms-ats-card-pos">{c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}</div>
-              <div style={{ color: '#F59E0B', fontSize: 14 }}>{stars(c.rating)}</div>
+
+              {/* Repeat Applicant Badge */}
+              {repeatSummary && (
+                <div
+                  className="hrms-repeat-applicant-banner"
+                  style={{
+                    background: '#FEF3C7',
+                    border: '1px solid #FCD34D',
+                    borderRadius: 6,
+                    padding: '4px 10px',
+                    margin: '4px 0 2px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 11.5,
+                    color: '#92400E',
+                    fontWeight: 600,
+                    width: 'fit-content',
+                    maxWidth: '100%',
+                  }}
+                  title={repeatSummary.fullNotice}
+                >
+                  <HrmsIcon name="alertTriangle" size={13} />
+                  <span>
+                    <strong>Repeat Applicant ({repeatSummary.totalApplications} Applications):</strong> {repeatSummary.shortNotice}
+                  </span>
+                </div>
+              )}
+
+              <div className="hrms-ats-card-pos" style={{ fontSize: 12 }}>
+                {c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}
+              </div>
+
+              {/* Prominent, Responsive Rejection Reason Box */}
+              {(o === 'Rejected' || c.rejectionReason) && (
+                <div
+                  className="hrms-rejection-callout"
+                  style={{
+                    background: '#FEF2F2',
+                    border: '1px solid #FECACA',
+                    borderLeft: '4px solid #DC2626',
+                    borderRadius: 8,
+                    padding: '10px 14px',
+                    margin: '6px 0',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                    wordBreak: 'break-word',
+                    overflowWrap: 'anywhere',
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                    <span style={{ fontWeight: 700, fontSize: 12, color: '#991B1B', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <HrmsIcon name="alertCircle" size={14} /> Reason for Rejection
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                      {c.rejectedAt && (
+                        <span style={{ fontSize: 11, color: '#94A3B8' }}>
+                          Recorded {fmt(c.rejectedAt)}
+                        </span>
+                      )}
+                      {onEditRejection && (
+                        <button
+                          type="button"
+                          onClick={() => onEditRejection(c)}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#B91C1C',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            padding: 0,
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          {c.rejectionReason ? 'Edit reason' : '+ Add reason'}
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 13, lineHeight: '1.55', color: c.rejectionReason ? '#1E293B' : '#64748B', fontStyle: c.rejectionReason ? 'normal' : 'italic' }}>
+                    {c.rejectionReason || 'No specific reason documented at time of rejection.'}
+                  </div>
+                </div>
+              )}
+
+              {c.rating > 0 && <div style={{ color: '#F59E0B', fontSize: 14 }}>{stars(c.rating)}</div>}
               {c.ratingNote && <div className="hrms-cell-muted" style={{ fontSize: 12 }}>{c.ratingNote}</div>}
               {c.expectedSalary > 0 && <div className="hrms-cell-muted" style={{ fontSize: 12 }}>Expects ₹{Number(c.expectedSalary).toLocaleString('en-IN')} / month</div>}
               {c.notes && <div className="hrms-cell-muted" style={{ fontSize: 12 }}>{c.notes}</div>}
