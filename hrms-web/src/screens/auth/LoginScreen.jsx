@@ -86,11 +86,11 @@ export default function LoginScreen() {
 
         .od-brand-card {
           width: 100%;
-          max-width: 440px;
+          max-width: 580px;
           background: #FFFFFF;
           border: 1px solid #D5E5DB;
           border-radius: 28px;
-          padding: 52px 44px;
+          padding: 44px 36px;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -101,7 +101,7 @@ export default function LoginScreen() {
 
         .od-brand-logo-img {
           width: 100%;
-          max-width: 320px;
+          max-width: 500px;
           height: auto;
           object-fit: contain;
           display: block;
