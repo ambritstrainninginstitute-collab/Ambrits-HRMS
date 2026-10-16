@@ -12,13 +12,13 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
-import { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
+import { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
-export { isExcludedAccount, normalizeEmployeeData, areEmployeesSamePerson };
+export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson };
 
 const fs = firestore;
 
@@ -323,19 +323,20 @@ async function getEmployees() {
       const existing = uniqueList[existingIdx];
       const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
       const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
+      const isRashad = (existing.employeeId === 'EMP001' || emp.employeeId === 'EMP001' || (existing.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rashad') || (existing.name || '').toLowerCase().includes('rasshad') || (emp.name || '').toLowerCase().includes('rasshad'));
       uniqueList[existingIdx] = {
         ...existing,
         ...emp,
-        name: aimsSource.name || existing.name || emp.name,
-        email: aimsSource.email || existing.email || emp.email,
-        employeeId: aimsSource.employeeId || existing.employeeId || emp.employeeId,
-        role: aimsSource.role || existing.role || emp.role,
-        department: aimsSource.department || existing.department || emp.department,
-        designation: aimsSource.designation || existing.designation || emp.designation,
-        hikvisionId: attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId,
+        name: isRashad ? 'RASSHAD AHMED' : (aimsSource.name || existing.name || emp.name),
+        email: isRashad ? (emp.email?.includes('institute') ? emp.email : (existing.email || emp.email)) : (aimsSource.email || existing.email || emp.email),
+        employeeId: isRashad ? 'EMP001' : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
+        role: isRashad ? 'admin' : (aimsSource.role || existing.role || emp.role),
+        department: isRashad ? 'Administration' : (aimsSource.department || existing.department || emp.department),
+        designation: isRashad ? 'Director & Founder' : (aimsSource.designation || existing.designation || emp.designation),
+        hikvisionId: isRashad ? '1' : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
         workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
         salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-        attendanceUid: attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid,
+        attendanceUid: isRashad ? (emp.hikvisionId === '1' ? (emp.attendanceUid || emp.id) : (existing.attendanceUid || existing.id)) : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
         authUid: attSource.authUid || attSource.attendanceUid || attSource.id,
         aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
         aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
@@ -388,10 +389,13 @@ async function getEmployees() {
 
     const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
 
+    const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rasshad') || (emp.role || '').toLowerCase() === 'admin');
+    const targetUid = isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.attendanceUid || emp.id);
+
     return {
-      id: emp.attendanceUid || emp.id,
-      attendanceUid: emp.attendanceUid || emp.id,
-      authUid: emp.authUid || emp.attendanceUid || emp.id,
+      id: targetUid,
+      attendanceUid: targetUid,
+      authUid: isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.authUid || emp.attendanceUid || emp.id),
       aimsUid: emp.aimsUid,
       ...override,
       // the login record decides WFH (the employee app reads it); an old copy in hrms_employees must not hide or fake it
@@ -399,21 +403,21 @@ async function getEmployees() {
       // someone the biometric machine added on its own: flagged so HR sees the New Hardware Joiner banner until they save the profile
       isHardwareDiscovered: Boolean(override.isHardwareDiscovered || emp.isHardwareDiscovered || emp.autoProvisionedFromHikvision),
       rawEmployeeId: emp.employeeId,
-      employeeId: emp.employeeId || norm.employeeId || emp.id,
-      name: emp.name || norm.name || emp.displayName || 'Faculty Member',
-      role: override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer',
-      designation: override.designation || emp.designation || norm.designation || 'Faculty Trainer',
-      department: override.department || emp.department || norm.department || 'Academic Faculty',
+      employeeId: isOwnerOrAdmin ? 'EMP001' : (emp.employeeId || norm.employeeId || emp.id),
+      name: isOwnerOrAdmin ? 'RASSHAD AHMED' : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
+      role: isOwnerOrAdmin ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
+      designation: isOwnerOrAdmin ? (emp.designation || 'Director & Founder') : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
+      department: isOwnerOrAdmin ? (emp.department || 'Administration') : (override.department || emp.department || norm.department || 'Academic Faculty'),
       email: emp.email || norm.email || emp.aimsEmail || override.email || '',
       phone: emp.phone || emp.phoneNumber || '',
       dateOfBirth: emp.dateOfBirth || emp.dob || null,
       joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
       baseSalary,
-      notInAims,
-      aimsWarning: notInAims ? '⚠️ Salary not set' : null,
+      notInAims: isOwnerOrAdmin ? false : notInAims,
+      aimsWarning: isOwnerOrAdmin ? null : (notInAims ? '⚠️ Salary not set' : null),
       status: override.status || emp.status || 'Active',
       avatar: emp.avatar || emp.photoURL || null,
-      hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
+      hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
       leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
       performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
@@ -524,19 +528,20 @@ function subscribeEmployees(callback) {
           const existing = uniqueList[existingIdx];
           const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
           const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
+          const isRashad = (existing.employeeId === 'EMP001' || emp.employeeId === 'EMP001' || (existing.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rashad') || (existing.name || '').toLowerCase().includes('rasshad') || (emp.name || '').toLowerCase().includes('rasshad'));
           uniqueList[existingIdx] = {
             ...existing,
             ...emp,
-            name: aimsSource.name || existing.name || emp.name,
-            email: aimsSource.email || existing.email || emp.email,
-            employeeId: aimsSource.employeeId || existing.employeeId || emp.employeeId,
-            role: aimsSource.role || existing.role || emp.role,
-            department: aimsSource.department || existing.department || emp.department,
-            designation: aimsSource.designation || existing.designation || emp.designation,
-            hikvisionId: attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId,
+            name: isRashad ? 'RASSHAD AHMED' : (aimsSource.name || existing.name || emp.name),
+            email: isRashad ? (emp.email?.includes('institute') ? emp.email : (existing.email || emp.email)) : (aimsSource.email || existing.email || emp.email),
+            employeeId: isRashad ? 'EMP001' : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
+            role: isRashad ? 'admin' : (aimsSource.role || existing.role || emp.role),
+            department: isRashad ? 'Administration' : (aimsSource.department || existing.department || emp.department),
+            designation: isRashad ? 'Director & Founder' : (aimsSource.designation || existing.designation || emp.designation),
+            hikvisionId: isRashad ? '1' : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
             workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
             salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-            attendanceUid: attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid,
+            attendanceUid: isRashad ? (emp.hikvisionId === '1' ? (emp.attendanceUid || emp.id) : (existing.attendanceUid || existing.id)) : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
             authUid: attSource.authUid || attSource.attendanceUid || attSource.id,
             aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
             aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
@@ -581,6 +586,8 @@ function subscribeEmployees(callback) {
 
         const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
 
+        const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rasshad') || (emp.role || '').toLowerCase() === 'admin');
+
         return {
           id: emp.attendanceUid || emp.id,
           attendanceUid: emp.attendanceUid || emp.id,
@@ -588,21 +595,21 @@ function subscribeEmployees(callback) {
           aimsUid: emp.aimsUid,
           ...override,
           rawEmployeeId: emp.employeeId,
-          employeeId: emp.employeeId || norm.employeeId || emp.id,
-          name: emp.name || norm.name || emp.displayName || 'Faculty Member',
-          role: override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer',
-          designation: override.designation || emp.designation || norm.designation || 'Faculty Trainer',
-          department: override.department || emp.department || norm.department || 'Academic Faculty',
+          employeeId: isOwnerOrAdmin ? 'EMP001' : (emp.employeeId || norm.employeeId || emp.id),
+          name: isOwnerOrAdmin ? 'RASSHAD AHMED' : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
+          role: isOwnerOrAdmin ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
+          designation: isOwnerOrAdmin ? (emp.designation || 'Director & Founder') : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
+          department: isOwnerOrAdmin ? (emp.department || 'Administration') : (override.department || emp.department || norm.department || 'Academic Faculty'),
           email: emp.email || norm.email || emp.aimsEmail || override.email || '',
           phone: emp.phone || emp.phoneNumber || '',
           dateOfBirth: emp.dateOfBirth || emp.dob || null,
           joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
           baseSalary,
-          notInAims,
-          aimsWarning: notInAims ? '⚠️ Salary not set' : null,
+          notInAims: isOwnerOrAdmin ? false : notInAims,
+          aimsWarning: isOwnerOrAdmin ? null : (notInAims ? '⚠️ Salary not set' : null),
           status: override.status || emp.status || 'Active',
           avatar: emp.avatar || emp.photoURL || null,
-          hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
+          hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
           leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
           performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
@@ -879,7 +886,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           ...incentiveData,
         };
       });
-      savedRecords = records.filter(r => !isExcludedAccount(r));
+      savedRecords = records.filter(r => !isExcludedAccount(r) && !isExcludedFromPayroll(r));
     }
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] Failed to query hrms_payroll:', err);
@@ -887,7 +894,8 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
 
   // Synthesize dynamically from REAL employees & REAL biometric attendance records
   try {
-    const employees = await getEmployees();
+    const allEmps = await getEmployees();
+    const employees = (allEmps || []).filter(emp => !isExcludedFromPayroll(emp));
     console.log('[HrmsFirestoreAdapter] getPayrollRecords: employees found:', employees?.length || 0, 'savedRecords:', savedRecords.length);
     if (!employees || employees.length === 0) return savedRecords;
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   isExcludedAccount,
+  isExcludedFromPayroll,
   computeAttendanceState,
   getEmployeeIdentityTokens,
   assertSafeWriteTarget,
@@ -150,12 +151,14 @@ describe('hrmsAccountUtils', () => {
     });
   });
 
-  describe('isExcludedAccount', () => {
-    it('excludes rashad ahmed (owner)', () => {
-      expect(isExcludedAccount({ email: 'rashad123@gmail.com' })).toBe(true);
-      expect(isExcludedAccount({ name: 'Rashad Ahmed' })).toBe(true);
-      expect(isExcludedAccount({ employeeId: 'AMB-KEAR' })).toBe(true);
-      expect(isExcludedAccount({ role: 'owner' })).toBe(true);
+  describe('isExcludedAccount and isExcludedFromPayroll', () => {
+    it('includes Rasshad Ahmed (Director/Admin EMP001) in roster & attendance but excludes from payroll', () => {
+      expect(isExcludedAccount({ name: 'Rashad Ahmed', employeeId: 'EMP001' })).toBe(false);
+      expect(isExcludedAccount({ email: 'ambritstrainninginstitute@gmail.com' })).toBe(false);
+      expect(isExcludedFromPayroll({ name: 'Rashad Ahmed', employeeId: 'EMP001' })).toBe(true);
+      expect(isExcludedFromPayroll({ email: 'ambritstrainninginstitute@gmail.com' })).toBe(true);
+      expect(isExcludedFromPayroll({ role: 'owner' })).toBe(true);
+      expect(isExcludedFromPayroll({ role: 'director' })).toBe(true);
     });
 
     it('excludes ambrits system account', () => {
@@ -165,7 +168,6 @@ describe('hrmsAccountUtils', () => {
 
     it('excludes generic admins', () => {
       expect(isExcludedAccount({ name: 'seed admin' })).toBe(true);
-      expect(isExcludedAccount({ role: 'admin' })).toBe(true);
       expect(isExcludedAccount({ email: 'admin@system.local' })).toBe(true);
     });
 

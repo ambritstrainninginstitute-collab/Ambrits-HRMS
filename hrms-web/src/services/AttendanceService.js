@@ -677,6 +677,13 @@ class AttendanceService {
       : target.enrolledAt ? new Date(target.enrolledAt)
       : baseCutoff;
     let startDate = isNaN(empCreatedAt.getTime()) ? baseCutoff : empCreatedAt;
+    const sortedRecordKeys = Array.from(recordsMap.keys()).sort();
+    if (sortedRecordKeys.length > 0) {
+      const earliestRec = new Date(`${sortedRecordKeys[0]}T00:00:00`);
+      if (!isNaN(earliestRec.getTime()) && earliestRec < startDate) {
+        startDate = earliestRec;
+      }
+    }
     if (startDate < baseCutoff) {
       startDate = baseCutoff;
     }

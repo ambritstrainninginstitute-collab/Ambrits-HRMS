@@ -98,7 +98,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    AttendanceService.getEmployeeHistory(employee, 90)
+    AttendanceService.getEmployeeHistory(employee, 365)
       .then((recs) => {
         if (active) {
           setHistoryRecords(recs || []);

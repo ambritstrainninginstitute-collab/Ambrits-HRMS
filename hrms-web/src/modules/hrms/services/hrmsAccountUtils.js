@@ -13,24 +13,19 @@ export function isExcludedAccount(emp) {
   const empId = (emp.employeeId || emp.userId || emp.id || '').toUpperCase().trim();
   const role = (emp.role || '').toLowerCase().trim();
 
-  // 1. Rashad Ahmed - Main Owner / Director (Represented in ORG-ROOT, excluded from staff list)
+  // 1. Rasshad Ahmed - Director & Admin (EMP001): Explicitly included to track his attendance and appear in Employee section
   if (
-    email === 'rashad123@gmail.com' ||
-    email === 'ambritstraininghub@gmail.com' ||
-    email === 'ambritstraininginstitute@gmail.com' ||
-    empId === 'AMB-KEAR' ||
     empId === 'EMP001' ||
-    name === 'rashad ahmed' ||
+    empId === 'EMP001-ALT' ||
+    email === 'ambritstrainninginstitute@gmail.com' ||
+    email === 'ambritstraininghub@gmail.com' ||
     name === 'rasshad ahmed' ||
-    name === 'rashad' ||
-    name === 'rasshad' ||
-    role === 'owner' ||
-    role === 'director'
+    name === 'rashad ahmed'
   ) {
-    return true;
+    return false;
   }
 
-  // 2. ambrits - Normal system / admin account (AMB-QZT8, aim12@gmail.com)
+  // 2. ambrits - System / automation account (AMB-QZT8, aim12@gmail.com)
   if (
     email === 'aim12@gmail.com' ||
     empId === 'AMB-QZT8' ||
@@ -43,27 +38,44 @@ export function isExcludedAccount(emp) {
     return true;
   }
 
-  // 3. Generic system/admin seeds. Word-boundary checks, not bare substring
-  // matches — a real hire named "Ecosystem Manager" or emailed
-  // sysadmin@ambrits.com must not silently vanish from payroll/roster.
+  // 3. Generic system/admin seeds.
   if (
     name === 'seed admin' ||
     name === 'admin system' ||
     name === 'system admin' ||
-    name === 'admin' ||
-    name === 'administrator' ||
-    name.startsWith('admin ') ||
-    /\bsystem\b/.test(name) ||
     email.includes('seed_admin') ||
-    email.startsWith('admin@') ||
     email.endsWith('@system.internal') ||
+    email.endsWith('@system.local') ||
     role === 'super_admin' ||
-    role === 'admin'
+    (role === 'admin' && empId !== 'EMP001')
   ) {
     return true;
   }
 
   return false;
+}
+
+/**
+ * Exclude Director / Owner accounts from faculty/staff salary payroll processing
+ */
+export function isExcludedFromPayroll(emp) {
+  if (!emp) return true;
+  const name = (emp.name || emp.displayName || emp.employeeName || '').toLowerCase().trim();
+  const email = (emp.email || emp.userEmail || '').toLowerCase().trim();
+  const empId = (emp.employeeId || emp.userId || emp.id || '').toUpperCase().trim();
+  const role = (emp.role || '').toLowerCase().trim();
+
+  return (
+    empId === 'EMP001' ||
+    empId === 'EMP001-ALT' ||
+    email === 'ambritstrainninginstitute@gmail.com' ||
+    email === 'ambritstraininghub@gmail.com' ||
+    email === 'rashad123@gmail.com' ||
+    name === 'rasshad ahmed' ||
+    name === 'rashad ahmed' ||
+    role === 'owner' ||
+    role === 'director'
+  );
 }
 
 /**
@@ -326,6 +338,13 @@ const KNOWN_FACULTY_ALIASES = [
     hikvisionIds: ['6'],
     names: ['sabita'],
     emails: ['sabita@ambrits.com']
+  },
+  {
+    key: 'rasshad',
+    ids: ['EMP001', 'EMP-001', 'EMP001-ALT', 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2', 'gSiLql452MgtRTIXsYMeZa50RZ13', '1'],
+    hikvisionIds: ['1'],
+    names: ['rasshad ahmed', 'rashad ahmed', 'rasshad', 'rashad'],
+    emails: ['ambritstrainninginstitute@gmail.com', 'admin@ambrits.com']
   }
 ];
 
@@ -347,20 +366,22 @@ export const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1
  * two cannot disagree about whose punch it is.
  */
 export function recordMatchesEmployee(emp, r) {
-  const rEid = (r.employeeId || '').toUpperCase().trim();
+  const rEid = (r.employeeId || r.empId || '').toUpperCase().trim();
   const rUid = (r.userId || r.id || '').trim();
-  const rEmail = (r.userEmail || '').toLowerCase().trim();
-  const rName = (r.employeeName || '').toLowerCase().trim();
+  const rEmail = (r.userEmail || r.email || '').toLowerCase().trim();
+  const rName = (r.employeeName || r.name || '').toLowerCase().trim();
 
-  const eEid = (emp.employeeId || '').toUpperCase().trim();
+  const eEid = (emp.employeeId || emp.rawEmployeeId || '').toUpperCase().trim();
   const eRawEid = (emp.rawEmployeeId || '').toUpperCase().trim();
-  const eId = (emp.id || '').trim();
+  const eId = (emp.id || emp.attendanceUid || '').trim();
   const eEmail = (emp.email || '').toLowerCase().trim();
   const eName = (emp.name || '').toLowerCase().trim();
 
   if (rEid && (rEid === eEid || rEid === eRawEid || rEid === eId)) return true;
-  if (rUid && (rUid === eId || rUid === eEid || rUid === eRawEid)) return true;
-  if (r.hikvisionId && emp.hikvisionId && String(r.hikvisionId) === String(emp.hikvisionId)) return true;
+  if (rUid && (rUid === eId || rUid === eEid || rUid === eRawEid || (emp.attendanceUid && rUid === emp.attendanceUid))) return true;
+  const rHik = r.hikvisionId !== undefined && r.hikvisionId !== null ? String(r.hikvisionId) : (r.hik !== undefined && r.hik !== null ? String(r.hik) : '');
+  const eHik = emp.hikvisionId !== undefined && emp.hikvisionId !== null ? String(emp.hikvisionId) : '';
+  if (rHik && eHik && rHik === eHik) return true;
   if (rEmail && eEmail && rEmail === eEmail) return true;
   if (rName && eName && rName === eName) return true;
 
@@ -509,9 +530,9 @@ export function getEmployeeIdentityTokens(empOrId) {
     if (!record) return false;
     const recId = record.id;
     const recDocId = record.docId;
-    const recEmpId = record.employeeId;
+    const recEmpId = record.employeeId || record.empId;
     const recUserId = record.userId;
-    const recHik = record.hikvisionId !== undefined && record.hikvisionId !== null ? String(record.hikvisionId) : '';
+    const recHik = record.hikvisionId !== undefined && record.hikvisionId !== null ? String(record.hikvisionId) : (record.hik !== undefined && record.hik !== null ? String(record.hik) : '');
     const recEmail = (record.userEmail || record.email || '').trim().toLowerCase();
     const recName = (record.employeeName || record.userName || record.name || '').trim().toLowerCase();
 

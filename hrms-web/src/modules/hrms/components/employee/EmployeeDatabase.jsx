@@ -377,6 +377,25 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       },
     },
     {
+      key: 'role',
+      header: 'Role',
+      render: (_, emp) => {
+        const isAdmin = (emp.role || '').toLowerCase() === 'admin' || (emp.department || '').toLowerCase() === 'administration' || emp.employeeId === 'EMP001';
+        return (
+          <span
+            className="hrms-badge"
+            style={
+              isAdmin
+                ? { background: '#FEF3C7', color: '#92400E', border: '1px solid #FDE68A', fontWeight: 800 }
+                : { background: '#F1F5F9', color: '#475569', border: '1px solid #E2E8F0' }
+            }
+          >
+            {isAdmin ? '👑 Admin' : 'Staff'}
+          </span>
+        );
+      },
+    },
+    {
       key: 'designation',
       header: 'Designation',
       render: (_, emp) => emp.designation || emp.role || '—',
@@ -408,6 +427,10 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       key: 'baseSalary',
       header: 'Base Salary',
       render: (_, emp) => {
+        const isAdmin = (emp.role || '').toLowerCase() === 'admin' || (emp.department || '').toLowerCase() === 'administration' || emp.employeeId === 'EMP001';
+        if (isAdmin) {
+          return <span style={{ color: '#64748B', fontWeight: 600 }}>Director / Executive</span>;
+        }
         const salary = emp.baseSalary ?? emp.salary?.baseSalary;
         return emp.notInAims || (salary == null && !emp.salary?.baseSalary) ? (
           <span style={{ color: '#DC2626', fontWeight: 700, background: '#FEE2E2', padding: '2px 6px', borderRadius: 4, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
