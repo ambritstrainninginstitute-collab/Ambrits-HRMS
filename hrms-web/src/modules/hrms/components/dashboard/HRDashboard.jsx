@@ -418,9 +418,6 @@ export default function HRDashboard({
           <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('payroll')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
             <HrmsIcon name="banknote" size={14} /> Run Payroll
           </button>
-          <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('team')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
-            <HrmsIcon name="sitemap" size={14} /> Team &amp; Pods
-          </button>
           <button type="button" className="hrms-btn-sm btn-print" onClick={() => go('organization')} style={{ justifyContent: 'center', padding: '9px 12px', fontWeight: 700 }}>
             <HrmsIcon name="building" size={14} /> Org Structure
           </button>

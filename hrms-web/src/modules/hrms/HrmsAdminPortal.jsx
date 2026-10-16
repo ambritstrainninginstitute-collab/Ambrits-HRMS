@@ -81,7 +81,6 @@ const NAV_SECTIONS = [
     label: 'People',
     items: [
       { key: 'employees',    icon: 'users',      label: 'Employee Management' },
-      { key: 'team',         icon: 'sitemap',    label: 'HR Manager / Team' },
       { key: 'organization', icon: 'building',   label: 'Organization' },
     ],
   },
@@ -90,7 +89,6 @@ const NAV_SECTIONS = [
     items: [
       { key: 'payroll',      icon: 'banknote',   label: 'Payroll Management' },
       { key: 'expenses',     icon: 'creditCard', label: 'Expense Claims' },
-      { key: 'performance',  icon: 'trendUp',    label: 'Performance / OKRs' },
       { key: 'recruitment',  icon: 'briefcase',  label: 'Recruitment / ATS' },
       { key: 'onboarding',   icon: 'lifecycle',  label: 'Onboarding' },
       { key: 'offboarding',  icon: 'logout',     label: 'Exit / Offboarding' },
@@ -117,11 +115,9 @@ const TAB_TITLES = {
   hrdashboard: 'HR Dashboard — Workforce Overview',
   employees:   'Central Employee Database & Lifecycle',
   ess:         'Employee Self-Service',
-  team:        'HR Manager / Team Management',
   organization:'Organization Management — Structure & Reporting Hierarchy',
   payroll:     'Payroll Management (Gross − Deductions = Net)',
   expenses:    'Employee Expense Claims & Reimbursements Pipeline',
-  performance: 'Performance Management — Goals, KPIs & Appraisals',
   recruitment: 'Recruitment / ATS — Full Hiring Pipeline',
   onboarding:  'Onboarding',
   offboarding: 'Employee Exit / Offboarding',
@@ -162,12 +158,20 @@ export default function HrmsPortal() {
   // ── URL-driven tab: derive activeTab from /hrms/{tab} ──
   const VALID_TABS = new Set([
     'dashboard', 'hrdashboard', 'attendance', 'shifts', 'leave',
-    'employees', 'team', 'organization', 'payroll', 'expenses',
-    'performance', 'recruitment', 'onboarding', 'offboarding',
+    'employees', 'organization', 'payroll', 'expenses',
+    'recruitment', 'onboarding', 'offboarding',
     'documents', 'letters', 'helpdesk', 'assets', 'reports', 'settings', 'ess',
   ]);
   const pathSegments = location.pathname.replace(/^\/hrms\/?/, '').split('/');
   const urlTab = pathSegments[0] || '';
+
+  // Clean redirect for removed pages (team & performance)
+  useEffect(() => {
+    if (urlTab === 'team' || urlTab === 'performance') {
+      navigate('/hrms/dashboard', { replace: true });
+    }
+  }, [urlTab, navigate]);
+
   const activeTab = VALID_TABS.has(urlTab) ? urlTab : 'dashboard';
   const setActiveTab = (key) => navigate(`/hrms/${key}`, { replace: false });
 
@@ -2470,19 +2474,6 @@ export default function HrmsPortal() {
           </div>
         )}
 
-        {/* ── Module 9: Manager / Team Management ── */}
-        {activeTab === 'team' && (
-          <div className="hrms-tab-content">
-            <TeamManagement
-              employees={employees}
-              setEmployees={setEmployees}
-              attendanceRegister={attendanceRegister}
-              attendanceToday={attendance}
-              userRole="admin"
-            />
-          </div>
-        )}
-
         {/* ── Organization Management ── */}
         {activeTab === 'organization' && (
           <div className="hrms-tab-content">
@@ -3122,13 +3113,6 @@ export default function HrmsPortal() {
         {activeTab === 'expenses' && (
           <div className="hrms-tab-content">
             <ExpenseModule employees={employees} userRole="admin" />
-          </div>
-        )}
-
-        {/* ── Performance / OKRs Module ── */}
-        {activeTab === 'performance' && (
-          <div className="hrms-tab-content">
-            <PerformanceModule employees={employees} userRole="admin" attendanceRegister={attendanceRegister} />
           </div>
         )}
 

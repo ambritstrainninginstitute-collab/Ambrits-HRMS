@@ -30,9 +30,7 @@ export default function HrmsEmployeePortal() {
     'leaves',
     'apply_leave',
     'my_expenses',
-    'team',
     'team_expenses',
-    'team_performance',
   ]);
   const empPathSegments = locationEmp.pathname.replace(/^\/hrms\/(portal|employee|ess)\/?/, '').split('/');
   const empUrlTab = empPathSegments[0] || '';
@@ -93,7 +91,7 @@ export default function HrmsEmployeePortal() {
   }, [isAdmin, profile, currentFaculty, employees]);
 
   // If a non-manager tries to access manager-only tabs, lock back to 'ess'
-  const isManagerTab = rawActiveTab === 'team' || rawActiveTab === 'team_expenses' || rawActiveTab === 'team_performance';
+  const isManagerTab = rawActiveTab === 'team_expenses';
   const activeTab = (!isManager && isManagerTab) ? 'ess' : (isApplyLeaveTab ? 'leaves' : rawActiveTab);
   const setActiveTab = (key) => navigateEmp(`/hrms/portal/${key}`, { replace: false });
 
@@ -187,27 +185,13 @@ export default function HrmsEmployeePortal() {
 
           {isManager && (
             <div className="hrms-nav-section">
-              <div className="hrms-nav-label">Manager & Team Controls</div>
-              <button
-                className={`hrms-nav-item ${activeTab === 'team' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('team'); closeNav(); }}
-              >
-                <HrmsIcon name="sitemap" size={16} />
-                <span>Team & Attendance</span>
-              </button>
+              <div className="hrms-nav-label">Manager Controls</div>
               <button
                 className={`hrms-nav-item ${activeTab === 'team_expenses' ? 'active' : ''}`}
                 onClick={() => { setActiveTab('team_expenses'); closeNav(); }}
               >
                 <HrmsIcon name="banknote" size={16} />
                 <span>Expense Approvals</span>
-              </button>
-              <button
-                className={`hrms-nav-item ${activeTab === 'team_performance' ? 'active' : ''}`}
-                onClick={() => { setActiveTab('team_performance'); closeNav(); }}
-              >
-                <HrmsIcon name="star" size={16} />
-                <span>Team Performance & OKRs</span>
               </button>
             </div>
           )}
@@ -233,7 +217,6 @@ export default function HrmsEmployeePortal() {
           { key: 'ess', icon: 'grid', label: 'Home' },
           { key: 'leaves', icon: 'calendar', label: 'Leaves' },
           { key: 'my_expenses', icon: 'creditCard', label: 'Expenses' },
-          ...(isManager ? [{ key: 'team', icon: 'sitemap', label: 'Team' }] : []),
         ].map((item) => (
           <button
             key={item.key}
@@ -325,18 +308,8 @@ export default function HrmsEmployeePortal() {
           {activeTab === 'my_expenses' && (
             <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
           )}
-          {activeTab === 'team' && isManager && (
-            <TeamManagement
-              employees={employees}
-              currentEmployee={currentFaculty}
-              userRole={isAdmin ? 'admin' : 'manager'}
-            />
-          )}
           {activeTab === 'team_expenses' && isManager && (
             <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="manager" />
-          )}
-          {activeTab === 'team_performance' && isManager && (
-            <PerformanceModule employees={employees} currentEmployee={currentFaculty} userRole="manager" />
           )}
         </div>
       </main>
