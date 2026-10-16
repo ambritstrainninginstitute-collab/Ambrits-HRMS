@@ -343,4 +343,25 @@ export const db = {
 
   updateAnnouncement: async (id, patch) =>
     isFirestoreMode() ? firestoreDb.updateAnnouncement(id, patch) : Promise.resolve(),
+
+  // ── Dynamic Leave Policies & Custom Quotas ───────────────────────────
+  getLeavePolicy: async () =>
+    isFirestoreMode() && typeof firestoreDb.getLeavePolicy === 'function' ? firestoreDb.getLeavePolicy() : null,
+
+  saveLeavePolicy: async (policy) =>
+    isFirestoreMode() && typeof firestoreDb.saveLeavePolicy === 'function' ? firestoreDb.saveLeavePolicy(policy) : Promise.resolve({ success: true, policy }),
+
+  subscribeLeavePolicy: (callback) => {
+    if (isFirestoreMode() && typeof firestoreDb.subscribeLeavePolicy === 'function') {
+      return firestoreDb.subscribeLeavePolicy(callback);
+    }
+    callback(null);
+    return () => {};
+  },
+
+  updateEmployeeCustomLeaves: async (employeeId, customLeaves, balancePatch = null) =>
+    isFirestoreMode() && typeof firestoreDb.updateEmployeeCustomLeaves === 'function'
+      ? firestoreDb.updateEmployeeCustomLeaves(employeeId, customLeaves, balancePatch)
+      : mockDb.updateEmployee(employeeId, { customLeaves, ...(balancePatch ? { leaveBalance: balancePatch } : {}) }),
 };
+

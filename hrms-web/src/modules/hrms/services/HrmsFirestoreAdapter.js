@@ -432,6 +432,7 @@ async function getEmployees() {
       hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
       leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
+      customLeaves: override.customLeaves || emp.customLeaves || null,
       performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
       workSchedule,
       salaryDay,
@@ -637,6 +638,7 @@ function subscribeEmployees(callback) {
           hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
           leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
+          customLeaves: override.customLeaves || emp.customLeaves || null,
           performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
           workSchedule,
           salaryDay,
@@ -1429,6 +1431,52 @@ async function saveSettings(rules) {
   await logAudit('SAVE_SETTINGS', 'admin', C.settings, 'rules', rules);
   return { success: true, rules };
 }
+
+// ── Dynamic Leave Policies & Custom Quotas ──────────────────────────────────
+async function getLeavePolicy() {
+  try {
+    const snap = await getDoc(doc(fs, C.settings, 'leave_policy'));
+    if (snap.exists()) return snap.data()?.policy || snap.data();
+    const configSnap = await getDoc(doc(fs, C.settings, 'config'));
+    if (configSnap.exists() && configSnap.data()?.leavePolicy) return configSnap.data().leavePolicy;
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] getLeavePolicy notice:', err?.message || err);
+  }
+  return null;
+}
+
+async function saveLeavePolicy(policy) {
+  assertSafeWriteTarget(C.settings);
+  await setDoc(doc(fs, C.settings, 'leave_policy'), { policy, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('SAVE_LEAVE_POLICY', 'admin', C.settings, 'leave_policy', policy);
+  return { success: true, policy };
+}
+
+function subscribeLeavePolicy(callback) {
+  if (typeof callback !== 'function') return () => {};
+  try {
+    return onSnapshot(doc(fs, C.settings, 'leave_policy'), (snap) => {
+      if (snap.exists()) {
+        callback(snap.data()?.policy || snap.data());
+      } else {
+        callback(null);
+      }
+    }, (err) => console.warn('[HrmsFirestoreAdapter] subscribeLeavePolicy err:', err));
+  } catch (err) {
+    console.warn('[HrmsFirestoreAdapter] subscribeLeavePolicy init:', err);
+    return () => {};
+  }
+}
+
+async function updateEmployeeCustomLeaves(employeeId, customLeaves, balancePatch = null) {
+  assertSafeWriteTarget(C.employees);
+  const patch = { customLeaves };
+  if (balancePatch && typeof balancePatch === 'object') {
+    patch.leaveBalance = balancePatch;
+  }
+  return updateEmployee(employeeId, patch);
+}
+
 
 // ── AIMS Payout Outbox Staging Queue (Zero mutation to live AIMS) ──────────
 async function queueAimsExpense(payout) {
@@ -2454,5 +2502,9 @@ export const db = {
   addAnnouncement,
   updateAnnouncement,
   checkDueNotifications,
+  getLeavePolicy,
+  saveLeavePolicy,
+  subscribeLeavePolicy,
+  updateEmployeeCustomLeaves,
 };
 

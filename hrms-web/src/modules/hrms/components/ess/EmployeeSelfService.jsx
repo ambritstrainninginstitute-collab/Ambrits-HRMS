@@ -44,6 +44,7 @@ export default function EmployeeSelfService({
   loading = false,
   isLeaveModalOpen: isLeaveModalOpenProp,
   onCloseLeaveModal,
+  onNavigateToLeaves,
 }) {
   const staff = useMemo(() => (employees || []), [employees]);
   const [selectedEmpId, setSelectedEmpId] = useState(
@@ -315,7 +316,7 @@ export default function EmployeeSelfService({
   // seeded from these quotas, and `unpaid` is a running count of unpaid days
   // taken (0 = none), not a remaining balance.
   const leaveBalanceRows = useMemo(
-    () => buildLeaveBalanceRows(initialLeaveTypes, emp?.leaveBalance, myLeave),
+    () => buildLeaveBalanceRows(initialLeaveTypes, emp?.leaveBalance, myLeave, String(new Date().getFullYear()), emp?.customLeaves),
     [emp, myLeave]
   );
 
@@ -606,15 +607,30 @@ export default function EmployeeSelfService({
 
       {/* ── My leave balance (all 8 types) ── */}
       <div className="hrms-card hrms-span-2">
-        <h3 className="hrms-card-title">
-          <HrmsIcon name="wallet" size={16} /> My Leave Balance — All Types
-          <span className="hrms-count-chip">Cycle 2026</span>
-        </h3>
-        <p className="hrms-card-desc">
-          Quota, consumed and remaining for every leave type. Approved
-          applications deduct here automatically; Loss of Pay and Compensatory
-          Off have no annual cap.
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h3 className="hrms-card-title">
+              <HrmsIcon name="wallet" size={16} /> My Leave Balance — All Types
+              <span className="hrms-count-chip">Cycle 2026</span>
+            </h3>
+            <p className="hrms-card-desc">
+              Quota, consumed and remaining for every leave type. Approved
+              applications deduct here automatically; Loss of Pay and Compensatory
+              Off have no annual cap.
+            </p>
+          </div>
+          {typeof onNavigateToLeaves === 'function' && (
+            <button
+              type="button"
+              className="hrms-btn-sm btn-primary"
+              onClick={onNavigateToLeaves}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <HrmsIcon name="calendar" size={13} /> Full Leave Portal &amp; Apply →
+            </button>
+          )}
+        </div>
+
         <div className="hrms-ess-balance-grid">
           {leaveBalanceRows.map((t) => (
             <div key={t.id} className="hrms-ess-balance-card" style={{ borderLeftColor: t.color }}>

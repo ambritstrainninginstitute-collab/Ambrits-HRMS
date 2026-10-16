@@ -15,6 +15,8 @@ import {
   transitionApproval,
   getApprovalBadgeProps,
 } from '../../services/ApprovalWorkflowEngine';
+import CustomLeaveEditorModal from './CustomLeaveEditorModal';
+import GlobalLeavePolicyModal from './GlobalLeavePolicyModal';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -47,6 +49,21 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
   const [historySearch, setHistorySearch] = useState('');
   const [selectedEmpFilter, setSelectedEmpFilter] = useState(null);
   const [balanceSearch, setBalanceSearch] = useState('');
+
+  // ── Dynamic Custom Leaves & Policy Modals ──
+  const [selectedEmpForCustomLeaves, setSelectedEmpForCustomLeaves] = useState(null);
+  const [isGlobalPolicyModalOpen, setIsGlobalPolicyModalOpen] = useState(false);
+  const [globalPolicy, setGlobalPolicy] = useState(null);
+
+  React.useEffect(() => {
+    let unsub = null;
+    if (typeof db.subscribeLeavePolicy === 'function') {
+      unsub = db.subscribeLeavePolicy(setGlobalPolicy);
+    } else if (typeof db.getLeavePolicy === 'function') {
+      db.getLeavePolicy().then((p) => { if (p) setGlobalPolicy(p); }).catch(() => {});
+    }
+    return () => { if (typeof unsub === 'function') unsub(); };
+  }, []);
 
   // ── Administrative "Record / Grant Staff Leave" Modal State ──
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
@@ -182,16 +199,27 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
   }, [liveLeaves]);
 
   // Approved days per employee per type — scoped to current year so prior-year
-  // leaves don't inflate this year's "Used" tally.
+  // leaves don't inflate this year's "Used" tally. Respects custom employee quotas and dynamic policies.
   const currentYear = String(new Date().getFullYear());
   const balances = useMemo(() => {
     const map = {};
     staff.forEach((e) => {
       const eid = e.employeeId || e.id;
       map[eid] = {};
+      const customQ = e.customLeaves?.quotas || (typeof e.customLeaves === 'object' && !Array.isArray(e.customLeaves) ? e.customLeaves : {});
       Object.keys(ANNUAL_QUOTA).forEach((t) => {
-        map[eid][t] = { quota: ANNUAL_QUOTA[t], used: 0 };
+        const q = customQ?.[t] ?? globalPolicy?.[t]?.quota ?? globalPolicy?.[t] ?? ANNUAL_QUOTA[t];
+        map[eid][t] = { quota: Number(q), used: 0, isCustom: customQ?.[t] != null };
       });
+      // Also register any extra custom leave types assigned to this staff member
+      const extraTypes = e.customLeaves?.customTypes || [];
+      if (Array.isArray(extraTypes)) {
+        extraTypes.forEach((xt) => {
+          if (xt && xt.id) {
+            map[eid][xt.id] = { quota: Number(xt.quota || 0), used: 0, isCustom: true, name: xt.name, isExtra: true };
+          }
+        });
+      }
     });
     requests.forEach((r) => {
       const isApproved = r.status === 'Approved' || (r.status && r.status.toLowerCase() === 'approved');
@@ -199,11 +227,11 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
       const leaveDate = r.fromDate || r.startDate || r.date || '';
       if (!String(leaveDate).startsWith(currentYear)) return;
       const eid = r.employeeId || r.userId;
-      const b = map[eid] && map[eid][r.type];
+      const b = map[eid] && (map[eid][r.type] || map[eid][r.leaveType]);
       if (b) b.used += (Number(r.days) || Number(r.totalDays) || 1);
     });
     return map;
-  }, [requests, staff, currentYear]);
+  }, [requests, staff, currentYear, globalPolicy]);
 
   const pending = useMemo(() => requests.filter((r) => {
     const s = (r.status || '').toLowerCase();
@@ -543,6 +571,29 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
           >
             <HrmsIcon name="calendar" size={14} /> Holidays ({holidays.length})
           </a>
+
+          <button
+            type="button"
+            onClick={() => setIsGlobalPolicyModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '8px 14px',
+              borderRadius: 8,
+              fontSize: 13,
+              fontWeight: 600,
+              color: '#1e293b',
+              background: '#f1f5f9',
+              border: '1px solid #cbd5e1',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+            }}
+            title="Configure Institute Global Leave Quotas"
+          >
+            ⚙️ Quota Policies
+          </button>
+
 
           <button
             type="button"
@@ -1033,36 +1084,68 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                             Active Filter
                           </span>
                         )}
+                        {x.customLeaves && (
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }}>
+                            ⭐ Custom Quota
+                          </span>
+                        )}
                       </div>
                       <span style={{ fontSize: 11, color: '#6b7280' }}>
                         {x.designation || x.role || 'Staff Member'}
                       </span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenRecordModal(x.employeeId);
-                      }}
-                      style={{
-                        border: '1px solid #c5d8ee',
-                        background: '#ffffff',
-                        color: '#0a4ca3',
-                        borderRadius: 6,
-                        padding: '4px 8px',
-                        fontSize: 11,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 4,
-                      }}
-                      title={`Record leave for ${x.name}`}
-                    >
-                      <HrmsIcon name="plus" size={12} /> Grant Leave
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedEmpForCustomLeaves(x);
+                        }}
+                        style={{
+                          border: '1px solid #c084fc',
+                          background: x.customLeaves ? '#faf5ff' : '#ffffff',
+                          color: '#7e22ce',
+                          borderRadius: 6,
+                          padding: '4px 8px',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                        title={`Configure dynamic custom quotas for ${x.name}`}
+                      >
+                        ⚙️ Quotas
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenRecordModal(x.employeeId);
+                        }}
+                        style={{
+                          border: '1px solid #c5d8ee',
+                          background: '#ffffff',
+                          color: '#0a4ca3',
+                          borderRadius: 6,
+                          padding: '4px 8px',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                        title={`Record leave for ${x.name}`}
+                      >
+                        <HrmsIcon name="plus" size={12} /> Grant Leave
+                      </button>
+                    </div>
                   </div>
+
 
                   {/* Progress bars for main statutory types */}
                   {['CL', 'SL', 'EL', 'AL'].map((t) => {
@@ -2075,6 +2158,29 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             </div>
           </div>
         </div>
+      )}
+
+      {/* ── Dynamic Per-Staff Custom Leave Quota Editor Modal ── */}
+
+      {selectedEmpForCustomLeaves && (
+        <CustomLeaveEditorModal
+          isOpen={Boolean(selectedEmpForCustomLeaves)}
+          onClose={() => setSelectedEmpForCustomLeaves(null)}
+          employee={selectedEmpForCustomLeaves}
+          staff={staff}
+          globalPolicy={globalPolicy}
+          onSaveSuccess={() => setSelectedEmpForCustomLeaves(null)}
+        />
+      )}
+
+      {/* ── Institute-Wide Global Leave Quotas Modal ── */}
+      {isGlobalPolicyModalOpen && (
+        <GlobalLeavePolicyModal
+          isOpen={isGlobalPolicyModalOpen}
+          onClose={() => setIsGlobalPolicyModalOpen(false)}
+          currentPolicy={globalPolicy}
+          onSaveSuccess={(p) => setGlobalPolicy(p)}
+        />
       )}
     </div>
   );

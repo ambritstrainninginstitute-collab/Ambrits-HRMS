@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeSelfService from './components/ess/EmployeeSelfService';
+import EmployeeLeavePage from './components/leave/EmployeeLeavePage';
 import TeamManagement from './components/team/TeamManagement';
 import ExpenseModule from './components/expenses/ExpenseModule';
 import PerformanceModule from './components/performance/PerformanceModule';
@@ -26,6 +27,7 @@ export default function HrmsEmployeePortal() {
   // ── URL-driven tab: derive activeTab from /hrms/portal/{tab} or /hrms/ess/{tab} ──
   const EMP_VALID_TABS = new Set([
     'ess',
+    'leaves',
     'apply_leave',
     'my_expenses',
     'team',
@@ -35,8 +37,9 @@ export default function HrmsEmployeePortal() {
   const empPathSegments = locationEmp.pathname.replace(/^\/hrms\/(portal|employee|ess)\/?/, '').split('/');
   const empUrlTab = empPathSegments[0] || '';
   const rawActiveTab = EMP_VALID_TABS.has(empUrlTab) ? empUrlTab : 'ess';
-  const isApplyLeaveTab = rawActiveTab === 'apply_leave';
+  const isApplyLeaveTab = rawActiveTab === 'apply_leave' || rawActiveTab === 'leaves';
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+
 
   useEffect(() => {
     if (isApplyLeaveTab) {
@@ -91,7 +94,7 @@ export default function HrmsEmployeePortal() {
 
   // If a non-manager tries to access manager-only tabs, lock back to 'ess'
   const isManagerTab = rawActiveTab === 'team' || rawActiveTab === 'team_expenses' || rawActiveTab === 'team_performance';
-  const activeTab = (!isManager && isManagerTab) ? 'ess' : (isApplyLeaveTab ? 'ess' : rawActiveTab);
+  const activeTab = (!isManager && isManagerTab) ? 'ess' : (isApplyLeaveTab ? 'leaves' : rawActiveTab);
   const setActiveTab = (key) => navigateEmp(`/hrms/portal/${key}`, { replace: false });
 
   return (
@@ -161,16 +164,17 @@ export default function HrmsEmployeePortal() {
             </button>
             <button
               type="button"
-              className={`hrms-nav-item ${isLeaveModalOpen ? 'active' : ''}`}
+              className={`hrms-nav-item ${activeTab === 'leaves' ? 'active' : ''}`}
               onClick={() => {
-                setActiveTab('ess');
-                setIsLeaveModalOpen(true);
+                setActiveTab('leaves');
+                setIsLeaveModalOpen(false);
                 closeNav();
               }}
             >
               <HrmsIcon name="calendar" size={16} />
-              <span>Apply for Leave</span>
+              <span>My Leaves &amp; Balances</span>
             </button>
+
             <button
               type="button"
               className={`hrms-nav-item ${activeTab === 'my_expenses' ? 'active' : ''}`}
@@ -227,23 +231,18 @@ export default function HrmsEmployeePortal() {
       <nav className="hrms-bottom-nav" aria-label="Main navigation">
         {[
           { key: 'ess', icon: 'grid', label: 'Home' },
-          { key: 'apply_leave', icon: 'calendar', label: 'Leave' },
+          { key: 'leaves', icon: 'calendar', label: 'Leaves' },
           { key: 'my_expenses', icon: 'creditCard', label: 'Expenses' },
           ...(isManager ? [{ key: 'team', icon: 'sitemap', label: 'Team' }] : []),
         ].map((item) => (
           <button
             key={item.key}
             type="button"
-            className={`hrms-bottom-item ${(item.key === 'apply_leave' ? isLeaveModalOpen : (activeTab === item.key && !isLeaveModalOpen)) ? 'active' : ''}`}
+            className={`hrms-bottom-item ${activeTab === item.key ? 'active' : ''}`}
             aria-current={activeTab === item.key ? 'page' : undefined}
             onClick={() => {
-              if (item.key === 'apply_leave') {
-                setActiveTab('ess');
-                setIsLeaveModalOpen(true);
-              } else {
-                setActiveTab(item.key);
-                setIsLeaveModalOpen(false);
-              }
+              setActiveTab(item.key);
+              setIsLeaveModalOpen(false);
               closeNav();
             }}
           >
@@ -251,6 +250,7 @@ export default function HrmsEmployeePortal() {
             <span>{item.label}</span>
           </button>
         ))}
+
         <button
           type="button"
           className={`hrms-bottom-item ${navOpen ? 'active' : ''}`}
@@ -269,6 +269,7 @@ export default function HrmsEmployeePortal() {
           <div>
             <h1 className="hrms-page-title">
               {activeTab === 'ess' && 'Employee Self-Service (ESS)'}
+              {activeTab === 'leaves' && 'My Leave & Dynamic Balance Management'}
               {activeTab === 'my_expenses' && 'My Expense Claims'}
               {activeTab === 'team' && 'Manager Team View & Attendance'}
               {activeTab === 'team_expenses' && 'Team Expense Claims Review'}
@@ -311,8 +312,16 @@ export default function HrmsEmployeePortal() {
               loading={employeesLoading}
               isLeaveModalOpen={isLeaveModalOpen}
               onCloseLeaveModal={() => setIsLeaveModalOpen(false)}
+              onNavigateToLeaves={() => setActiveTab('leaves')}
             />
           )}
+          {activeTab === 'leaves' && (
+            <EmployeeLeavePage
+              currentEmployee={currentFaculty}
+              employees={employees}
+            />
+          )}
+
           {activeTab === 'my_expenses' && (
             <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="employee" />
           )}

@@ -3,27 +3,93 @@
 const STORED_REMAINING_FIELD = { CL: 'casual', SL: 'sick', EL: 'earned' };
 
 /**
- * One row per leave type for the ESS ledger. Exported for its unit test.
+ * One row per leave type for the ESS and Employee Leave Portal ledger.
  * - used: approved requests of that type starting this year.
  * - remaining: the stored balance for CL/SL/EL (approval already deducts it
  *   transactionally, so reading it avoids double-counting); quota − used for
  *   every other type. LOP deliberately never reads `unpaid` as a balance.
+ * - customLeaves: per-employee custom leave overrides set dynamically by Admin
+ * - globalPolicy: institute-wide dynamic policy overrides
  */
-export function buildLeaveBalanceRows(types, storedBalance = {}, leaves = [], year = String(new Date().getFullYear())) {
+export function buildLeaveBalanceRows(
+  types,
+  storedBalance = {},
+  leaves = [],
+  year = String(new Date().getFullYear()),
+  customLeaves = null,
+  globalPolicy = null
+) {
   const stored = storedBalance || {};
-  const sumDays = (rows, id) => rows.filter((l) => l.type === id).reduce((s, l) => s + (Number(l.days) || 1), 0);
+  const sumDays = (rows, id) => rows.filter((l) => l.type === id || l.leaveType === id).reduce((s, l) => s + (Number(l.days) || 1), 0);
   const approved = leaves.filter((l) => String(l.status || '').toLowerCase() === 'approved'
     && String(l.startDate || l.fromDate || '').startsWith(year));
   const pending = leaves.filter((l) => String(l.status || '').toLowerCase().startsWith('pending'));
-  return types.map((t) => {
-    const quota = t.totalPerYear ?? t.quota ?? null;
+
+  // Normalize custom leaves (supports both flat { CL: 15 } and nested { quotas: { CL: 15 }, customTypes: [] })
+  const customQuotas = customLeaves?.quotas || (typeof customLeaves === 'object' && !Array.isArray(customLeaves) ? customLeaves : {});
+  const extraCustomTypes = Array.isArray(customLeaves?.customTypes)
+    ? customLeaves.customTypes
+    : Array.isArray(customLeaves?.extraLeaves)
+    ? customLeaves.extraLeaves
+    : [];
+
+  // Merge extra custom types if defined
+  let allTypes = [...types];
+  if (extraCustomTypes.length > 0) {
+    extraCustomTypes.forEach((c) => {
+      if (c && c.id && !allTypes.some((t) => t.id === c.id)) {
+        allTypes.push({
+          id: c.id,
+          code: c.id,
+          name: c.name || c.id,
+          totalPerYear: Number(c.quota || c.totalPerYear || 0),
+          quota: Number(c.quota || c.totalPerYear || 0),
+          paid: c.paid !== false,
+          carryForward: !!c.carryForward,
+          color: c.color || '#8b5cf6',
+          isCustomType: true,
+        });
+      }
+    });
+  }
+
+  return allTypes.map((t) => {
+    const customVal = customQuotas?.[t.id] ?? customQuotas?.[t.code] ?? customQuotas?.[t.name];
+    const hasCustomQuota = customVal != null && Number.isFinite(Number(customVal));
+    const globalVal = globalPolicy?.[t.id]?.quota ?? globalPolicy?.[t.id] ?? globalPolicy?.[t.code]?.quota;
+    const hasGlobalQuota = globalVal != null && Number.isFinite(Number(globalVal));
+
+    const quota = hasCustomQuota
+      ? Number(customVal)
+      : hasGlobalQuota
+      ? Number(globalVal)
+      : (t.totalPerYear ?? t.quota ?? null);
+
     const used = sumDays(approved, t.id);
     const field = STORED_REMAINING_FIELD[t.id];
     const storedVal = field ? Number(stored[field]) : NaN;
-    const remaining = field && stored[field] != null && Number.isFinite(storedVal)
-      ? Math.max(0, storedVal)
-      : quota != null ? Math.max(0, quota - used) : null;
+
+    let remaining;
+    if (hasCustomQuota) {
+      remaining = Math.max(0, quota - used);
+    } else if (field && stored[field] != null && Number.isFinite(storedVal)) {
+      remaining = Math.max(0, storedVal);
+    } else if (quota != null) {
+      remaining = Math.max(0, quota - used);
+    } else {
+      remaining = null;
+    }
+
     const pct = quota ? Math.min(100, Math.round((used / quota) * 100)) : 0;
-    return { ...t, quota, used, pendingDays: sumDays(pending, t.id), remaining, pct };
+    return {
+      ...t,
+      quota,
+      used,
+      pendingDays: sumDays(pending, t.id),
+      remaining,
+      pct,
+      isCustomQuota: hasCustomQuota || !!t.isCustomType,
+    };
   });
 }
+
