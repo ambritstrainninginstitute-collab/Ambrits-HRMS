@@ -328,7 +328,7 @@ async function getEmployees() {
         ...existing,
         ...emp,
         name: isRashad ? 'RASSHAD AHMED' : (aimsSource.name || existing.name || emp.name),
-        email: isRashad ? (emp.email?.includes('institute') ? emp.email : (existing.email || emp.email)) : (aimsSource.email || existing.email || emp.email),
+        email: isRashad ? 'ambritstrainninginstitute@gmail.com' : (aimsSource.email || existing.email || emp.email),
         employeeId: isRashad ? 'EMP001' : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
         role: isRashad ? 'admin' : (aimsSource.role || existing.role || emp.role),
         department: isRashad ? 'Administration' : (aimsSource.department || existing.department || emp.department),
@@ -336,13 +336,25 @@ async function getEmployees() {
         hikvisionId: isRashad ? '1' : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
         workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
         salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-        attendanceUid: isRashad ? (emp.hikvisionId === '1' ? (emp.attendanceUid || emp.id) : (existing.attendanceUid || existing.id)) : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
-        authUid: attSource.authUid || attSource.attendanceUid || attSource.id,
+        attendanceUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
+        authUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.authUid || attSource.attendanceUid || attSource.id),
+        phone: isRashad ? (existing.phone || emp.phone || '9515155541') : (emp.phone || existing.phone || ''),
         aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
         aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
       };
     }
   });
+
+  // Final safeguard: Guarantee strictly at most ONE record for EMP001 / Rasshad Ahmed
+  const seenEmp001Idx = uniqueList.findIndex(e => e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad'));
+  if (seenEmp001Idx !== -1) {
+    for (let i = uniqueList.length - 1; i > seenEmp001Idx; i--) {
+      const e = uniqueList[i];
+      if (e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad') || (e.email || '').includes('ambritstrainninginstitute') || (e.email || '').includes('rashad123')) {
+        uniqueList.splice(i, 1);
+      }
+    }
+  }
 
   // 4. Tap AIMS staff salaries (read-only)
   let aimsMap = {};
@@ -533,7 +545,7 @@ function subscribeEmployees(callback) {
             ...existing,
             ...emp,
             name: isRashad ? 'RASSHAD AHMED' : (aimsSource.name || existing.name || emp.name),
-            email: isRashad ? (emp.email?.includes('institute') ? emp.email : (existing.email || emp.email)) : (aimsSource.email || existing.email || emp.email),
+            email: isRashad ? 'ambritstrainninginstitute@gmail.com' : (aimsSource.email || existing.email || emp.email),
             employeeId: isRashad ? 'EMP001' : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
             role: isRashad ? 'admin' : (aimsSource.role || existing.role || emp.role),
             department: isRashad ? 'Administration' : (aimsSource.department || existing.department || emp.department),
@@ -541,13 +553,25 @@ function subscribeEmployees(callback) {
             hikvisionId: isRashad ? '1' : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
             workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
             salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-            attendanceUid: isRashad ? (emp.hikvisionId === '1' ? (emp.attendanceUid || emp.id) : (existing.attendanceUid || existing.id)) : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
-            authUid: attSource.authUid || attSource.attendanceUid || attSource.id,
+            attendanceUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
+            authUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.authUid || attSource.attendanceUid || attSource.id),
+            phone: isRashad ? (existing.phone || emp.phone || '9515155541') : (emp.phone || existing.phone || ''),
             aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
             aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
           };
         }
       });
+
+      // Final safeguard: Guarantee strictly at most ONE record for EMP001 / Rasshad Ahmed
+      const seenEmp001Idx = uniqueList.findIndex(e => e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad'));
+      if (seenEmp001Idx !== -1) {
+        for (let i = uniqueList.length - 1; i > seenEmp001Idx; i--) {
+          const e = uniqueList[i];
+          if (e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad') || (e.email || '').includes('ambritstrainninginstitute') || (e.email || '').includes('rashad123')) {
+            uniqueList.splice(i, 1);
+          }
+        }
+      }
 
       const formatted = uniqueList.map(emp => {
         const norm = normalizeEmployeeData(emp);
@@ -587,11 +611,12 @@ function subscribeEmployees(callback) {
         const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
 
         const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rasshad') || (emp.role || '').toLowerCase() === 'admin');
+        const targetUid = isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.attendanceUid || emp.id);
 
         return {
-          id: emp.attendanceUid || emp.id,
-          attendanceUid: emp.attendanceUid || emp.id,
-          authUid: emp.authUid || emp.attendanceUid || emp.id,
+          id: targetUid,
+          attendanceUid: targetUid,
+          authUid: isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.authUid || emp.attendanceUid || emp.id),
           aimsUid: emp.aimsUid,
           ...override,
           rawEmployeeId: emp.employeeId,

@@ -22,7 +22,7 @@ import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey } from '../..
 import SettingsService from '../../../../services/SettingsService';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
-import { normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
+import { isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
 import { isLateBeyondGrace } from '../../services/attendanceRules';
 import {
@@ -293,22 +293,7 @@ export default function AttendanceManagement({
     const src = (employees && employees.length > 0) ? employees : (internalEmps.length > 0 ? internalEmps : []);
     const uniqueMap = new Map();
 
-    const isExcluded = (emp) => {
-      if (!emp) return true;
-      const n = (emp.name || emp.displayName || '').toLowerCase().trim();
-      const em = (emp.email || '').toLowerCase().trim();
-      const eid = (emp.employeeId || emp.id || '').toUpperCase().trim();
-      return (
-        n === 'seed admin' ||
-        n === 'rashad ahmed' ||
-        em.includes('rashad') ||
-        emp.role === 'admin' ||
-        eid === 'AMB-QZT8' ||
-        n.includes('ambrits') ||
-        em === 'ambritstrainninginstitute@gmail.com' ||
-        em === 'ambritstraininghub@gmail.com'
-      );
-    };
+    const isExcluded = (emp) => isExcludedAccount(emp);
 
     (src || []).forEach((emp) => {
       if (isExcluded(emp)) return;
@@ -317,22 +302,27 @@ export default function AttendanceManagement({
       // today — Reports and HR Dashboard already apply this same guard.
       if (emp.status === 'Relieved' || emp.status === 'Withdrawn') return;
       const norm = normalizeEmployeeData(emp);
-      const canonicalEid = norm.employeeId || emp.employeeId || emp.id;
+      const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.role || '').toLowerCase() === 'admin' || (norm.role || '').toLowerCase() === 'admin' || (norm.name || '').toLowerCase().includes('rashad') || (norm.name || '').toLowerCase().includes('rasshad'));
+      const canonicalEid = isOwnerOrAdmin ? 'EMP001' : (norm.employeeId || emp.employeeId || emp.id);
+      const targetId = isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.attendanceUid || emp.id || canonicalEid);
+
       if (!uniqueMap.has(canonicalEid)) {
         uniqueMap.set(canonicalEid, {
-          id: emp.id || canonicalEid,
-          uid: emp.id || emp.uid,
+          id: targetId,
+          uid: targetId,
+          attendanceUid: targetId,
           rawId: emp.id,
           employeeId: canonicalEid,
           rawEmployeeId: emp.employeeId || emp.id,
-          name: norm.name || emp.name || emp.displayName || 'Faculty Member',
-          department: norm.department || emp.department || 'Academic Faculty',
-          role: norm.role || emp.role || emp.jobTitle || emp.designation || 'Faculty Trainer',
+          name: isOwnerOrAdmin ? 'RASSHAD AHMED' : (norm.name || emp.name || emp.displayName || 'Faculty Member'),
+          department: isOwnerOrAdmin ? 'Administration' : (norm.department || emp.department || 'Academic Faculty'),
+          role: isOwnerOrAdmin ? 'admin' : (norm.role || emp.role || emp.jobTitle || emp.designation || 'Faculty Trainer'),
+          designation: isOwnerOrAdmin ? 'Director & Founder' : (emp.designation || 'Faculty Trainer'),
           workSchedule: emp.workSchedule || { shiftName: '09:00 - 18:00' },
-          email: emp.email || '',
-          phone: emp.phone || emp.phoneNumber || '',
+          email: isOwnerOrAdmin ? 'ambritstrainninginstitute@gmail.com' : (emp.email || ''),
+          phone: isOwnerOrAdmin ? (emp.phone || '9515155541') : (emp.phone || emp.phoneNumber || ''),
           avatar: emp.avatar || emp.photoURL || null,
-          hikvisionId: (emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || ''),
+          hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
           createdAt: emp.createdAt || null,
           joiningDate: emp.joiningDate || emp.joinDate || null,
         });

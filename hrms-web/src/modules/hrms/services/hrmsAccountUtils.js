@@ -250,6 +250,11 @@ export function areEmployeesSamePerson(empA, empB, overridesMap = {}) {
   const normA = normalizeEmployeeData(empA);
   const normB = normalizeEmployeeData(empB);
 
+  // Rasshad Ahmed / Admin canonical deduplication across multiple accounts/emails
+  const isRashadA = (empA.employeeId === 'EMP001' || empA.employeeId === 'EMP001-ALT' || empA.id === 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' || empA.id === 'gSiLql452MgtRTIXsYMeZa50RZ13' || (normA.name || '').toLowerCase().includes('rashad') || (normA.name || '').toLowerCase().includes('rasshad') || (normA.email || '').includes('ambritstrainninginstitute') || (normA.email || '').includes('rashad123'));
+  const isRashadB = (empB.employeeId === 'EMP001' || empB.employeeId === 'EMP001-ALT' || empB.id === 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' || empB.id === 'gSiLql452MgtRTIXsYMeZa50RZ13' || (normB.name || '').toLowerCase().includes('rashad') || (normB.name || '').toLowerCase().includes('rasshad') || (normB.email || '').includes('ambritstrainninginstitute') || (normB.email || '').includes('rashad123'));
+  if (isRashadA && isRashadB) return true;
+
   // 1. Matched by canonical or raw employeeId
   const idA = (normA.employeeId || empA.employeeId || empA.rawEmployeeId || '').toUpperCase().trim();
   const idB = (normB.employeeId || empB.employeeId || empB.rawEmployeeId || '').toUpperCase().trim();
