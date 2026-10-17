@@ -97,11 +97,11 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
     interviewDay: 'Sunday',
     interviewTime: '11:30 AM',
     interviewRound: 'Round 1 — Teaching Demo',
-    interviewMode: 'On-site — Hyderabad Campus',
+    interviewMode: 'On-site — Mehdipatnam Campus, Hyderabad',
     interviewer: 'AL Hannan',
     salary: '₹45,000 / month',
     joiningDate: '2026-11-01',
-    location: 'Main Campus — Hyderabad',
+    location: 'Main Campus — Mehdipatnam, Hyderabad',
     interviewNotes: 'Please carry educational certificates.',
     offerNotes: 'Probation period of 3 months.',
   });

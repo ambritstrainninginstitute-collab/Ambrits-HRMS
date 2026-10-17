@@ -13,7 +13,7 @@ export default function AtsInterviewScheduleModal({
   const [date, setDate] = useState(defaultDate);
   const [time, setTime] = useState('11:00 AM');
   const [round, setRound] = useState('Round 1 — Teaching Demo & Evaluation');
-  const [mode, setMode] = useState('On-site — Hyderabad Campus');
+  const [mode, setMode] = useState('On-site — Mehdipatnam Campus, Hyderabad');
   const [interviewer, setInterviewer] = useState('AL Hannan & Faculty Panel');
   const [notes, setNotes] = useState('Please bring your original academic certificates and prepare a 15-minute subject demo.');
   const [sendEmail, setSendEmail] = useState(true);
