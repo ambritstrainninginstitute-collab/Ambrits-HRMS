@@ -132,3 +132,21 @@ test('asset: dynamic template interpolates placeholders properly', () => {
   assert.match(m.html, /Hi Habiba/);
 });
 
+test('candidate: builds notification email without attachment', () => {
+  const m = buildMail({
+    from: FROM,
+    replyTo: REPLY,
+    kind: 'candidate_email',
+    payload: {
+      to: 'candidate@example.com',
+      subject: 'Shortlisted for Faculty',
+      body: 'Congratulations, you have been shortlisted.',
+    }
+  });
+  assert.equal(m.to, 'candidate@example.com');
+  assert.equal(m.from, FROM);
+  assert.equal(m.subject, 'Shortlisted for Faculty');
+  assert.match(m.text, /Congratulations/);
+  assert.equal(m.attachments, undefined);
+});
+

@@ -180,10 +180,23 @@ function buildAssetMail({ from, replyTo, to, asset, template }) {
   return { from, replyTo, to: t, subject, text, html };
 }
 
+function buildCandidateMail({ from, replyTo, to, subject, body, html }) {
+  const t = assertEmail(to);
+  return {
+    from,
+    replyTo,
+    to: t,
+    subject: clip(subject, MAX_SUBJECT) || 'Update regarding your application at Ambrits Training Hub',
+    text: String(body || '').slice(0, MAX_BODY) || 'Notification regarding your application at Ambrits Training Hub.',
+    html: html || undefined,
+  };
+}
+
 // One entry point. Throws invalid-argument for an unknown kind.
 function buildMail({ from, replyTo, kind, payload = {} }) {
   if (kind === 'letter') return buildLetterMail({ from, replyTo, ...payload });
   if (kind === 'asset_assigned') return buildAssetMail({ from, replyTo, to: payload.to, asset: payload.asset, template: payload.template });
+  if (kind === 'candidate_email' || kind === 'ats_email') return buildCandidateMail({ from, replyTo, ...payload });
   throw fail('invalid-argument', 'unknown-kind');
 }
 

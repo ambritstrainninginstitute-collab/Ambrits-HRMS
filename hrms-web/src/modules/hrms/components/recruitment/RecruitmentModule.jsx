@@ -5,6 +5,11 @@ import PipelineList from './PipelineList';
 import TalentPool from './TalentPool';
 import AddCandidateModal from './AddCandidateModal';
 import RejectCandidateModal from './RejectCandidateModal';
+import AtsStagePasswordModal from './AtsStagePasswordModal';
+import AtsInterviewScheduleModal from './AtsInterviewScheduleModal';
+import AtsOfferModal from './AtsOfferModal';
+import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
+import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
 import CandidateAvatar from './CandidateAvatar';
 import { applicantsFor, driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
@@ -442,16 +447,179 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   }, [shown, boardQ]);
 
   const [rejectCandidate, setRejectCandidate] = useState(null);
+  const [pendingStageMove, setPendingStageMove] = useState(null); // { candidate, currentStage, targetStage, extraData }
+  const [interviewCandidate, setInterviewCandidate] = useState(null); // { candidate, extraData }
+  const [offerCandidate, setOfferCandidate] = useState(null); // { candidate, extraData }
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
   const handleRequestStageChange = (candId, newStage, extraData) => {
-    if (newStage === 'Rejected') {
-      const target = candidates.find((c) => c.id === candId);
-      if (target) {
-        setRejectCandidate(target);
-        return;
-      }
+    const target = candidates.find((c) => c.id === candId);
+    if (!target) {
+      onStageChange?.(candId, newStage, extraData);
+      return;
     }
-    onStageChange?.(candId, newStage, extraData);
+
+    if (newStage === 'Rejected') {
+      setRejectCandidate(target);
+      return;
+    }
+
+    const curStage = stageOf(target);
+    if (curStage === newStage) return;
+
+    // Prompt for password verification to prevent accidental stage movements
+    setPendingStageMove({
+      candidate: target,
+      currentStage: curStage,
+      targetStage: newStage,
+      extraData,
+    });
+  };
+
+  const handlePasswordVerified = async () => {
+    if (!pendingStageMove) return;
+    const { candidate, targetStage, extraData } = pendingStageMove;
+    setPendingStageMove(null);
+
+    // If target is Interview, open the interview schedule popup
+    if (targetStage === 'Interview') {
+      setInterviewCandidate({ candidate, extraData });
+      return;
+    }
+
+    // If target is Offer, open the offer details popup
+    if (targetStage === 'Offer') {
+      setOfferCandidate({ candidate, extraData });
+      return;
+    }
+
+    // If target is Shortlisted, send automated shortlist email with dynamic template
+    if (targetStage === 'Shortlisted') {
+      onStageChange?.(candidate.id, 'Shortlisted', extraData);
+      try {
+        const mailRes = await sendAtsCandidateEmail({
+          candidate,
+          stageKey: 'shortlisted',
+          extraData,
+        });
+        if (mailRes.sent) {
+          toast.success('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted and sent email to ${candidate.email || 'candidate'}`);
+        } else if (mailRes.skipped) {
+          toast.info('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted (${mailRes.reason})`);
+        } else {
+          toast.warning('Shortlisted (Email issue)', `Moved ${candidate.name} to Shortlisted, but mail could not be sent: ${mailRes.error}`);
+        }
+      } catch (err) {
+        console.warn('Shortlisted email failed:', err);
+        toast.warning('Shortlisted', `Moved ${candidate.name} to Shortlisted (email notification skipped)`);
+      }
+      return;
+    }
+
+    // If target is Selected, send automated background verification / document submission email
+    if (targetStage === 'Selected') {
+      onStageChange?.(candidate.id, 'Selected', extraData);
+      try {
+        const mailRes = await sendAtsCandidateEmail({
+          candidate,
+          stageKey: 'selected',
+          extraData,
+        });
+        if (mailRes.sent) {
+          toast.success('Candidate Selected', `Moved ${candidate.name} to Selected. Background verification email sent to ${candidate.email || 'candidate'}`);
+        } else if (mailRes.skipped) {
+          toast.info('Candidate Selected', `Moved ${candidate.name} to Selected (${mailRes.reason})`);
+        } else {
+          toast.warning('Selected (Email issue)', `Moved ${candidate.name} to Selected, but mail could not be sent: ${mailRes.error}`);
+        }
+      } catch (err) {
+        console.warn('Selected email failed:', err);
+        toast.warning('Selected', `Moved ${candidate.name} to Selected (email notification skipped)`);
+      }
+      return;
+    }
+
+    // Other stages (Screening, Applied, Joined, etc.)
+    onStageChange?.(candidate.id, targetStage, extraData);
+    toast.success('Stage Updated', `Moved ${candidate.name} to ${targetStage}`);
+  };
+
+  const handleScheduleInterviewConfirm = async (interviewData) => {
+    if (!interviewCandidate) return;
+    const { candidate, extraData } = interviewCandidate;
+    setInterviewCandidate(null);
+
+    const newInt = {
+      candidateId: candidate.id,
+      candidateName: candidate.name,
+      position: candidate.position || '—',
+      round: interviewData.interviewRound || 'Round 1 — Teaching Demo',
+      date: interviewData.interviewDate,
+      time: interviewData.interviewTime,
+      mode: interviewData.interviewMode || 'On-site',
+      interviewer: interviewData.interviewer || 'Rashad Ahmed (Owner & Director)',
+      notes: interviewData.interviewNotes || '',
+      status: 'Scheduled',
+      feedback: null,
+      score: null,
+    };
+
+    try {
+      const created = await db.addInterview(newInt);
+      setInterviews((prev) => [created, ...prev]);
+    } catch (err) {
+      console.warn('Failed to persist interview in DB:', err);
+    }
+
+    onStageChange?.(candidate.id, 'Interview', { ...extraData, ...interviewData });
+
+    if (interviewData.sendEmail) {
+      try {
+        const mailRes = await sendAtsCandidateEmail({
+          candidate,
+          stageKey: 'interview',
+          extraData: interviewData,
+        });
+        if (mailRes.sent) {
+          toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview and sent invitation to ${candidate.email}`);
+        } else {
+          toast.warning('Interview Scheduled', `Moved ${candidate.name} to Interview (email: ${mailRes.error || mailRes.reason})`);
+        }
+      } catch (err) {
+        console.warn('Interview email failed:', err);
+        toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview`);
+      }
+    } else {
+      toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview`);
+    }
+  };
+
+  const handleOfferConfirm = async (offerData) => {
+    if (!offerCandidate) return;
+    const { candidate, extraData } = offerCandidate;
+    setOfferCandidate(null);
+
+    onStageChange?.(candidate.id, 'Offer', { ...extraData, ...offerData });
+
+    if (offerData.sendEmail) {
+      try {
+        const mailRes = await sendAtsCandidateEmail({
+          candidate,
+          stageKey: 'offer',
+          extraData: offerData,
+        });
+        if (mailRes.sent) {
+          toast.success('Offer Extended', `Moved ${candidate.name} to Offer and dispatched email to ${candidate.email}`);
+        } else {
+          toast.warning('Offer Extended', `Moved ${candidate.name} to Offer (email: ${mailRes.error || mailRes.reason})`);
+        }
+      } catch (err) {
+        console.warn('Offer email failed:', err);
+        toast.success('Offer Extended', `Moved ${candidate.name} to Offer`);
+      }
+    } else {
+      toast.success('Offer Extended', `Moved ${candidate.name} to Offer`);
+    }
   };
 
   const handleConfirmRejection = (reason) => {
@@ -1073,6 +1241,15 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Past Candidates</button>
+        <button
+          type="button"
+          className="hrms-btn-sm btn-undo"
+          onClick={() => setShowTemplatesModal(true)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#6366F1', color: '#4F46E5', background: '#EEF2FF', fontWeight: 600 }}
+          title="Configure dynamic stage emails & authorization password"
+        >
+          <HrmsIcon name="mail" size={14} /> ATS Email Templates &amp; Password
+        </button>
         {/* Form applicants and walk-ins are one list; this only narrows it. The counts add up to the total. */}
         {pipelineView === 'pipeline' && (
           <input className="hrms-stage-select" type="search" data-testid="board-search" placeholder="Search name, phone, email, role" aria-label="Search the board"
@@ -1124,6 +1301,45 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           onStageChange={handleRequestStageChange}
           onAdd={() => setAddMode('past')}
           onEditRejection={(c) => setRejectCandidate(c)}
+        />
+      )}
+      {/* ── ATS Password Protection Modal ── */}
+      {pendingStageMove && (
+        <AtsStagePasswordModal
+          isOpen={Boolean(pendingStageMove)}
+          candidate={pendingStageMove.candidate}
+          currentStage={pendingStageMove.currentStage}
+          targetStage={pendingStageMove.targetStage}
+          onClose={() => setPendingStageMove(null)}
+          onSuccess={handlePasswordVerified}
+        />
+      )}
+
+      {/* ── ATS Interview Scheduling & Invitation Modal ── */}
+      {interviewCandidate && (
+        <AtsInterviewScheduleModal
+          isOpen={Boolean(interviewCandidate)}
+          candidate={interviewCandidate.candidate}
+          onClose={() => setInterviewCandidate(null)}
+          onConfirm={handleScheduleInterviewConfirm}
+        />
+      )}
+
+      {/* ── ATS Offer Details & Terms Modal ── */}
+      {offerCandidate && (
+        <AtsOfferModal
+          isOpen={Boolean(offerCandidate)}
+          candidate={offerCandidate.candidate}
+          onClose={() => setOfferCandidate(null)}
+          onConfirm={handleOfferConfirm}
+        />
+      )}
+
+      {/* ── ATS Email Templates & Security Configuration Modal ── */}
+      {showTemplatesModal && (
+        <AtsEmailTemplatesModal
+          isOpen={showTemplatesModal}
+          onClose={() => setShowTemplatesModal(false)}
         />
       )}
     </div>
