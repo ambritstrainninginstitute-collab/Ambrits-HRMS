@@ -594,6 +594,7 @@ export const initialExitCases = [];
 export const initialHolidays = [
   { date: '2026-01-26', name: 'Republic Day', type: 'Gazetted' },
   { date: '2026-08-15', name: 'Independence Day', type: 'Gazetted' },
+  { date: '2026-09-25', name: 'Ganesh Chaturthi', type: 'Festival' },
   { date: '2026-10-02', name: 'Gandhi Jayanti', type: 'Gazetted' },
   { date: '2026-11-08', name: 'Diwali', type: 'Festival' },
 ];

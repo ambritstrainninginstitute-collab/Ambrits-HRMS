@@ -6,6 +6,7 @@ import {
 } from 'date-fns';
 import DayCard from './DayCard';
 import SettingsService from '../services/SettingsService';
+import { isDynamicHoliday, getDynamicHolidayDetails } from '../modules/hrms/services/HrmsHolidayService';
 import './AttendanceCalendar.css';
 
 export default function AttendanceCalendar({
@@ -50,8 +51,9 @@ export default function AttendanceCalendar({
   const handlePrevMonth = () => setCurrentMonth(subMonths(currentMonth, 1));
   const handleNextMonth = () => setCurrentMonth(addMonths(currentMonth, 1));
 
-  // Check if a day is an off-day using employee's custom schedule
+  // Check if a day is an off-day using employee's custom schedule or holiday calendar
   const isOffDay = (day) => {
+    if (isDynamicHoliday(day)) return true;
     // Use SettingsService which respects custom weekly schedules
     if (employee) {
       return !SettingsService.isEmployeeWorkingOnDate(employee, day);
@@ -64,6 +66,8 @@ export default function AttendanceCalendar({
   const getDayDetails = (day) => {
     const dk = format(day, 'yyyy-MM-dd');
     const isPastOrToday = day <= new Date();
+    const holidayInfo = getDynamicHolidayDetails(day);
+    const isHolidayDay = Boolean(holidayInfo || isDynamicHoliday(day));
 
     const existingRecord = recordDateMap[dk];
 
@@ -78,15 +82,22 @@ export default function AttendanceCalendar({
       if (st === 'present') {
         return { status: 'present', label: 'Present', colorClass: 'cell-present', record: existingRecord };
       }
-      if (st === 'sunday' || st === 'holiday') {
-        return { status: 'holiday', label: 'Holiday', colorClass: 'cell-sunday', record: existingRecord };
+      if (isHolidayDay || st === 'sunday' || st === 'holiday') {
+        return { 
+          status: 'holiday', 
+          label: holidayInfo?.name || existingRecord.holidayName || (day.getDay() === 0 ? 'Sunday' : 'Holiday'), 
+          colorClass: 'cell-sunday', 
+          record: { ...existingRecord, status: 'holiday', holidayName: holidayInfo?.name || existingRecord.holidayName } 
+        };
       }
       if (st === 'absent') {
-        // If this day is actually an off-day per employee schedule, show as holiday not absent
-        if (isOffDay(day)) {
+        // If this day is actually an off-day or declared holiday, show as holiday not absent
+        if (isHolidayDay || isOffDay(day)) {
           return {
-            status: 'holiday', label: 'Holiday', colorClass: 'cell-sunday',
-            record: { ...existingRecord, status: 'holiday' }
+            status: 'holiday', 
+            label: holidayInfo?.name || (day.getDay() === 0 ? 'Sunday' : 'Holiday'), 
+            colorClass: 'cell-sunday',
+            record: { ...existingRecord, status: 'holiday', holidayName: holidayInfo?.name }
           };
         }
         return { status: 'absent', label: 'Absent', colorClass: 'cell-absent', record: existingRecord };
@@ -100,6 +111,19 @@ export default function AttendanceCalendar({
       : employee?.joinDate ? new Date(employee.joinDate)
       : baseCutoff;
     const effectiveCutoff = (!isNaN(empCreated.getTime()) && empCreated > baseCutoff) ? empCreated : baseCutoff;
+
+    // Declared Holiday
+    if (isHolidayDay) {
+      if (isPastOrToday && day >= effectiveCutoff) {
+        return {
+          status: 'holiday',
+          label: holidayInfo?.name || 'Holiday',
+          colorClass: 'cell-sunday',
+          record: { dateKey: dk, date: dk, status: 'holiday', workStatus: 'offline', holidayName: holidayInfo?.name, checkInTime: null, checkOutTime: null }
+        };
+      }
+      return { status: 'none', label: '', colorClass: '', record: null };
+    }
 
     // Off-day (Sunday, Saturday for custom schedules, etc.)
     if (isOffDay(day)) {

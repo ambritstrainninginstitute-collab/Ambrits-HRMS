@@ -16,7 +16,7 @@ import {
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
 import AttendanceCalendar from '../../../../components/AttendanceCalendar';
-import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
+import { getDynamicHolidayDetails, isDynamicHoliday } from '../../services/HrmsHolidayService';
 import HrmsIcon from '../common/HrmsIcon';
 import EditAttendanceTimeModal from '../../../../components/admin/EditAttendanceTimeModal';
 
@@ -162,7 +162,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     const presentDays   = sorted30.filter(r => r.status === 'present').length;
     const lateDays      = sorted30.filter(r => r.status === 'late').length;
     const leaveDays     = sorted30.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave').length;
-    const absentDays    = sorted30.filter(r => r.status === 'absent').length;
+    const absentDays    = sorted30.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey)).length;
     const attendedDays  = presentDays + lateDays;   // total days physically attended
     const totalWorkingDays = attendedDays + absentDays;
     
@@ -227,7 +227,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     const presentDays   = rangeRecords.filter(r => r.status === 'present').length;
     const lateDays      = rangeRecords.filter(r => r.status === 'late').length;
     const leaveDays     = rangeRecords.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave' || r.status === 'leave').length;
-    const absentDays    = rangeRecords.filter(r => r.status === 'absent').length;
+    const absentDays    = rangeRecords.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey)).length;
     const attendedDays  = presentDays + lateDays;
     const totalWorkingDays = attendedDays + absentDays;
 
@@ -329,10 +329,10 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           }
         } else if (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave') {
           leaveCount++;
-        } else if (st === 'absent' && isWorkingDay && isWithinTracking) {
+        } else if (st === 'absent' && isWorkingDay && isWithinTracking && !isDynamicHoliday(d)) {
           absentCount++;
         }
-      } else if (isWorkingDay && d <= new Date() && isWithinTracking) {
+      } else if (isWorkingDay && d <= new Date() && isWithinTracking && !isDynamicHoliday(d)) {
         absentCount++;
       }
     });
@@ -504,9 +504,12 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           });
         }
       } else if (type === 'absent') {
+        const isDayHoliday = Boolean(holidayInfo || isDynamicHoliday(d));
         if (
-          (rec && st === 'absent' && isWorkingDay && isWithinTracking) ||
-          (!rec && isWorkingDay && isPastOrToday && isWithinTracking && !holidayInfo)
+          !isDayHoliday && (
+            (rec && st === 'absent' && isWorkingDay && isWithinTracking) ||
+            (!rec && isWorkingDay && isPastOrToday && isWithinTracking)
+          )
         ) {
           items.push({
             ...dayItem,

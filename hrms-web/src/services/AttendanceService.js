@@ -39,6 +39,7 @@ import { format, eachDayOfInterval, subDays } from 'date-fns';
 import { firestore } from '../config/firebase';
 import { COLLECTIONS, ATTENDANCE_STATUS, WORK_STATUS } from '../config/constants';
 import { getEmployeeIdentityTokens } from './employeeIdentityUtils';
+import { isDynamicHoliday, getDynamicHolidayDetails } from '../modules/hrms/services/HrmsHolidayService';
 
 const getTodayKey = () => format(new Date(), 'yyyy-MM-dd');
 
@@ -705,7 +706,23 @@ class AttendanceService {
       days.forEach(d => {
         const dk = format(d, 'yyyy-MM-dd');
         if (!finalMap[dk]) {
-          if (isEmployeeOffDay(d)) {
+          const hol = getDynamicHolidayDetails(d);
+          if (hol || isDynamicHoliday(d)) {
+            finalMap[dk] = {
+              id: `holiday_${dk}_${target.employeeId || target.id || 'emp'}`,
+              date: dk,
+              dateKey: dk,
+              status: 'holiday',
+              workStatus: 'offline',
+              checkInTime: null,
+              checkOutTime: null,
+              employeeId: target.employeeId || target.id,
+              employeeName: target.name || 'Employee',
+              holidayName: hol?.name || 'Holiday',
+              isHoliday: true,
+              isCustomHoliday: true
+            };
+          } else if (isEmployeeOffDay(d)) {
             finalMap[dk] = {
               id: `holiday_${dk}_${target.employeeId || target.id || 'emp'}`,
               date: dk,
