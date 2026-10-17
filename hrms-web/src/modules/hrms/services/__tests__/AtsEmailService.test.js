@@ -59,4 +59,43 @@ describe('AtsEmailService', () => {
     expect(typeof b64).toBe('string');
     expect(b64.length).toBeGreaterThan(100);
   });
+
+  it('sendAtsCandidateEmail gracefully skips candidates without email without throwing', async () => {
+    const { sendAtsCandidateEmail } = await import('../AtsEmailService');
+    const res = await sendAtsCandidateEmail({
+      candidate: { id: 'c1', name: 'Walk In Candidate' },
+      stageKey: 'shortlisted',
+    });
+    expect(res.ok).toBe(true);
+    expect(res.sent).toBe(false);
+    expect(res.skipped).toBe(true);
+    expect(res.reason).toContain('No recipient email');
+  });
+
+  it('sendAtsCandidateEmail accepts stageKey or stage, and normalizes nested customVars', async () => {
+    const hrClient = await import('../hrMailClient');
+    const spy = vi.spyOn(hrClient, 'callHrMail').mockResolvedValue({ ok: true, messageId: '<mock-msg-id>' });
+
+    const { sendAtsCandidateEmail } = await import('../AtsEmailService');
+    const res = await sendAtsCandidateEmail({
+      candidate: { id: 'c2', name: 'Zainab Fatima', email: 'zainab@example.com', position: 'Trainer' },
+      stageKey: 'interview',
+      extraData: {
+        interviewDate: '2026-10-25',
+        interviewDay: 'Sunday',
+        interviewTime: '02:00 PM',
+        customVars: {
+          interviewer: 'Director Panel',
+        },
+      },
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.sent).toBe(true);
+    expect(res.skipped).toBe(false);
+    expect(res.recipient).toBe('zainab@example.com');
+    expect(res.subject).toContain('2026-10-25');
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
 });

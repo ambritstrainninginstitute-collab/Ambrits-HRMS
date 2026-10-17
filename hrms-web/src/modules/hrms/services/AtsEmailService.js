@@ -281,52 +281,73 @@ if (typeof window !== 'undefined') {
 /**
  * Sends stage transition email to candidate
  */
-export async function sendAtsCandidateEmail({ candidate, stage, customVars = {} }) {
-  const email = String(candidate?.email || candidate?.personalEmail || '').trim();
+export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputStageKey, customVars = {}, extraData = {} }) {
+  const email = String(
+    candidate?.email ||
+    candidate?.personalEmail ||
+    candidate?.answers?.email ||
+    ''
+  ).trim();
+
   if (!email || !isEmail(email)) {
-    throw new Error(`Candidate ${candidate?.name || ''} has no valid email address on file (${email || 'empty'}).`);
+    return {
+      ok: true,
+      sent: false,
+      skipped: true,
+      reason: email ? 'Invalid email format' : 'No recipient email on file',
+    };
   }
 
+  const rawStage = stage || inputStageKey || '';
+  const stageKey = String(rawStage).toLowerCase().trim();
   const settings = getAtsSettings();
-  const stageKey = stage.toLowerCase();
   const templateConfig = settings.templates[stageKey] || DEFAULT_ATS_TEMPLATES[stageKey];
 
   if (!templateConfig) {
-    return { ok: false, message: `No email template configured for stage: ${stage}` };
+    return { ok: false, sent: false, error: `No email template configured for stage: ${rawStage}` };
   }
+
+  // Merge customVars, extraData, and nested customVars
+  const mergedVars = {
+    ...(extraData.customVars || {}),
+    ...(customVars.customVars || {}),
+    ...extraData,
+    ...customVars,
+  };
 
   const vars = {
     candidateName: candidate.name || 'Candidate',
     position: candidate.position || 'Faculty Member',
     department: candidate.department || 'Academic Faculty & Counseling',
     company: 'Ambrits Training Hub',
-    salary: customVars.salary || candidate.expectedSalary || 'Competitive',
-    joiningDate: customVars.joiningDate || 'Immediate / To be scheduled',
-    location: customVars.location || 'Main Campus — Hyderabad',
-    interviewDate: customVars.interviewDate || 'To be communicated',
-    interviewDay: customVars.interviewDay || '',
-    interviewTime: customVars.interviewTime || '11:00 AM',
-    interviewRound: customVars.interviewRound || 'Round 1 — Evaluation',
-    interviewMode: customVars.interviewMode || 'On-site — Hyderabad Campus',
-    interviewer: customVars.interviewer || 'Ambrits Hiring Committee',
-    interviewNotes: customVars.interviewNotes ? `Notes from HR: ${customVars.interviewNotes}` : '',
-    offerNotes: customVars.offerNotes ? `Additional Terms: ${customVars.offerNotes}` : '',
-    ...customVars,
+    salary: mergedVars.salary || candidate.expectedSalary || 'Competitive',
+    joiningDate: mergedVars.joiningDate || 'Immediate / To be scheduled',
+    location: mergedVars.location || 'Main Campus — Hyderabad',
+    interviewDate: mergedVars.interviewDate || 'To be communicated',
+    interviewDay: mergedVars.interviewDay || '',
+    interviewTime: mergedVars.interviewTime || '11:00 AM',
+    interviewRound: mergedVars.interviewRound || 'Round 1 — Evaluation',
+    interviewMode: mergedVars.interviewMode || 'On-site — Hyderabad Campus',
+    interviewer: mergedVars.interviewer || 'Ambrits Hiring Committee',
+    interviewNotes: mergedVars.interviewNotes ? `Notes from HR: ${mergedVars.interviewNotes}` : '',
+    offerNotes: mergedVars.offerNotes ? `Additional Terms: ${mergedVars.offerNotes}` : '',
+    ...mergedVars,
   };
 
   const subject = interpolateAtsTemplate(templateConfig.subject, vars);
   const body = interpolateAtsTemplate(templateConfig.body, vars);
+  const stageTitle = rawStage ? rawStage.charAt(0).toUpperCase() + rawStage.slice(1) : 'Candidate';
 
   // Generate lightweight PDF attachment
   const pdfBase64 = buildAtsNoticePdf({
-    title: `${stage} Notice — Ambrits HRMS`,
+    title: `${stageTitle} Notice — Ambrits HRMS`,
     candidateName: vars.candidateName,
     position: vars.position,
     department: vars.department,
     bodyText: body,
   });
 
-  const fileName = `Ambrits_${stage}_Notice.pdf`;
+  const fileName = `Ambrits_${stageTitle}_Notice.pdf`;
 
   // Try send via standard letterMailData
   try {
@@ -336,9 +357,9 @@ export async function sendAtsCandidateEmail({ candidate, stage, customVars = {} 
       body,
       pdfBase64,
       fileName,
-      letterId: `ATS-${stage}-${candidate.id || Date.now()}`,
+      letterId: `ATS-${stageTitle}-${candidate.id || Date.now()}`,
     }));
-    return { ok: true, recipient: email, subject, messageId: res?.messageId };
+    return { ok: true, sent: true, skipped: false, recipient: email, subject, messageId: res?.messageId };
   } catch (err) {
     // If letter format fails, try direct candidate_email
     try {
@@ -346,9 +367,9 @@ export async function sendAtsCandidateEmail({ candidate, stage, customVars = {} 
         kind: 'candidate_email',
         payload: { to: email, subject, body },
       });
-      return { ok: true, recipient: email, subject, messageId: res?.messageId };
+      return { ok: true, sent: true, skipped: false, recipient: email, subject, messageId: res?.messageId };
     } catch (innerErr) {
-      throw new Error(`Failed to send email to ${email}: ${innerErr?.message || err?.message}`);
+      return { ok: false, sent: false, skipped: false, error: innerErr?.message || err?.message };
     }
   }
 }

@@ -25,7 +25,13 @@ export default function AtsInterviewScheduleModal({
 
   const formattedDay = (() => {
     try {
-      const d = new Date(date);
+      if (!date) return '';
+      const parts = String(date).split('-').map(Number);
+      if (parts.length === 3 && parts.every((n) => !isNaN(n))) {
+        const d = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+        return format(d, 'EEEE');
+      }
+      const d = new Date(`${date}T12:00:00`);
       return isNaN(d.getTime()) ? '' : format(d, 'EEEE');
     } catch {
       return '';
