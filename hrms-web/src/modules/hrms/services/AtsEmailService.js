@@ -182,10 +182,11 @@ export function buildAtsNoticePdf({ title, candidateName, position, department, 
 
   // Footer notes
   if (y < 250) {
-    pdf.setFontSize(8);
+    pdf.setFontSize(7.5);
     pdf.setTextColor(148, 163, 184);
-    pdf.text('This is an official communication dispatched from Ambrits HRMS recruitment portal.', margin, 275);
-    pdf.text('Ambrits Training Hub • 3rd Floor, Sudha Nilayam, MIGH Colony, Mehdipatnam, Hyderabad - 500028 • hr@ambrits.com', margin, 280);
+    pdf.text('This is an official communication dispatched from Ambrits HRMS recruitment portal.', margin, 272);
+    pdf.text('Ambrits Training Hub • 3rd Floor, Sudha Nilayam, 12-2-831/84, MIGH Colony, Mehdipatnam, Hyderabad - 500028', margin, 277);
+    pdf.text('Beside King\'s Restaurant, Opp. Hassan Hotel • Tel: +91 97054 54000 • hr@ambrits.com', margin, 282);
   }
 
   return pdfToBase64(pdf);
@@ -322,12 +323,12 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
     company: 'Ambrits Training Hub',
     salary: mergedVars.salary || mergedVars.offeredSalary || candidate.expectedSalary || 'Competitive',
     joiningDate: mergedVars.joiningDate || 'Immediate / To be scheduled',
-    location: mergedVars.location || mergedVars.workLocation || 'Main Campus — Mehdipatnam, Hyderabad',
+    location: mergedVars.location || mergedVars.workLocation || 'Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028',
     interviewDate: mergedVars.interviewDate || 'To be communicated',
     interviewDay: mergedVars.interviewDay || '',
     interviewTime: mergedVars.interviewTime || '11:00 AM',
     interviewRound: mergedVars.interviewRound || 'Round 1 — Evaluation',
-    interviewMode: mergedVars.interviewMode || 'On-site — Mehdipatnam Campus, Hyderabad',
+    interviewMode: mergedVars.interviewMode || 'On-site — Mehdipatnam Campus, Hyderabad (Opp. Hassan Hotel)',
     interviewer: mergedVars.interviewer || 'Ambrits Hiring Committee',
     interviewNotes: mergedVars.interviewNotes ? `Notes from HR: ${mergedVars.interviewNotes}` : '',
     offerNotes: mergedVars.offerNotes ? `Additional Terms: ${mergedVars.offerNotes}` : '',

@@ -14,7 +14,7 @@ export default function AtsOfferModal({
 
   const [salary, setSalary] = useState(initialSalary);
   const [joiningDate, setJoiningDate] = useState(defaultJoining);
-  const [location, setLocation] = useState('Main Campus — Mehdipatnam, Hyderabad');
+  const [location, setLocation] = useState('Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028');
   const [notes, setNotes] = useState('Probation period of 3 months applies with performance evaluation at end of term.');
   const [sendEmail, setSendEmail] = useState(true);
   const [showPreview, setShowPreview] = useState(false);
