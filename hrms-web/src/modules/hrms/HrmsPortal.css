@@ -527,8 +527,20 @@
   border-radius: 5px;
   font-size: 12.5px;
   font-weight: 600;
-  text-align: right;
+  text-align: left;
+  direction: ltr;
+  unicode-bidi: isolate;
   outline: none;
+}
+
+/* Numeric / currency cells in payroll */
+.hrms-cell-input.salary-input,
+.hrms-cell-input.hrms-lop-input,
+.hrms-cell-input.hrms-bonus-input,
+.hrms-cell-input.amt,
+.deduction-input,
+.bonus-input {
+  text-align: right !important;
 }
 
 .deduction-input:focus { border-color: #ef4444; background: #fff5f5; }

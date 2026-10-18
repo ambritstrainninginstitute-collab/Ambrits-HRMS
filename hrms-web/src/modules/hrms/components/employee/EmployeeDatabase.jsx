@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { db } from '../../services/HrmsDataAdapter';
 import EmployeeProfile from './EmployeeProfile';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
+import EmployeeSeparationModal from './EmployeeSeparationModal';
 import { LIFECYCLE_STAGES } from './LifecycleTracker';
 import HrmsIcon from '../common/HrmsIcon';
 import ModalHero from '../common/ModalHero';
@@ -11,6 +12,13 @@ import { useAuth } from '../../../../context/AuthContext';
 import { SHARED_EMPLOYEE_PASSWORD } from '../../hooks/useSharedPasswordForNewHires';
 import { syncWfhToLogin } from '../../services/loginAccountSync';
 import { useHrmsConfig } from '../../config/HrmsConfig';
+
+export const isSeparatedEmployee = (emp) =>
+  Boolean(emp) &&
+  (emp.status === 'Separated' ||
+    emp.status === 'Relieved' ||
+    emp.status === 'Absconded' ||
+    Boolean(emp.separatedAt));
 
 const formatINR = (value) =>
   value == null || value === '' ? '—' : `₹${Number(value).toLocaleString('en-IN')}`;
@@ -63,6 +71,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
   const [deptFilter, setDeptFilter] = useState('All');
   const [selectedId, setSelectedId] = useState(selectedEmpId || null);
   const [selectedAttendanceEmp, setSelectedAttendanceEmp] = useState(null);
+  const [separatingEmp, setSeparatingEmp] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { adminCreateUser } = useAuth();
@@ -249,30 +258,143 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     return allEmployees.filter((emp) => {
       const matchesSearch =
         !query ||
-        [emp.name, emp.employeeId, emp.department, emp.designation, emp.role, emp.email]
+        [emp.name, emp.employeeId, emp.department, emp.designation, emp.role, emp.email, emp.separationCategory, emp.separationRemarks]
           .filter(Boolean)
           .some((value) => value.toLowerCase().includes(query));
       const matchesStatus =
-        statusFilter === 'All'
-          ? true
-          : statusFilter === 'Hardware'
-            ? emp.isHardwareDiscovered && !emp.profileComplete
-            : emp.status === statusFilter;
+        statusFilter === 'Separated'
+          ? isSeparatedEmployee(emp)
+          : statusFilter === 'All'
+            ? !isSeparatedEmployee(emp)
+            : statusFilter === 'Hardware'
+              ? emp.isHardwareDiscovered && !emp.profileComplete && !isSeparatedEmployee(emp)
+              : emp.status === statusFilter;
       const matchesDept = deptFilter === 'All' || emp.department === deptFilter;
       return matchesSearch && matchesStatus && matchesDept;
     });
   }, [allEmployees, search, statusFilter, deptFilter]);
 
-  // Summary counts per lifecycle stage
+  // Summary counts per lifecycle stage & archives
   const counts = useMemo(() => {
     const count = (stage) =>
       allEmployees.filter((emp) => emp.status === stage).length;
-    const summary = { total: allEmployees.length };
+    const summary = {
+      total: allEmployees.length,
+      separated: allEmployees.filter(isSeparatedEmployee).length,
+    };
     LIFECYCLE_STAGES.forEach((stage) => {
       summary[stageKey(stage)] = count(stage);
     });
     return summary;
   }, [allEmployees]);
+
+  // Handle corporate separation submission
+  const handleConfirmSeparation = (separationData) => {
+    if (!separatingEmp) return;
+    const empId = separatingEmp.id || separatingEmp.employeeId;
+    const prevEmployees = [...allEmployees];
+
+    const updates = {
+      status: separationData.separationCategory === 'Absconded / Did Not Report' ? 'Absconded' : 'Separated',
+      separationCategory: separationData.separationCategory,
+      separationDate: separationData.separationDate,
+      separatedAt: new Date().toISOString(),
+      rehireEligible: Boolean(separationData.rehireEligible),
+      separationRemarks: separationData.remarks,
+      separationHistory: [
+        ...(separatingEmp.separationHistory || []),
+        {
+          action: 'Separated',
+          category: separationData.separationCategory,
+          date: separationData.separationDate,
+          timestamp: new Date().toISOString(),
+          rehireEligible: Boolean(separationData.rehireEligible),
+          remarks: separationData.remarks,
+        },
+      ],
+    };
+
+    if (typeof setEmployees === 'function') {
+      setEmployees((prev) => {
+        const next = prev.map((e) =>
+          e.id === empId || e.employeeId === empId ? { ...e, ...updates } : e
+        );
+        try {
+          const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+          const existing = raw ? JSON.parse(raw) : {};
+          existing[empId] = { ...(existing[empId] || {}), ...updates };
+          sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+        } catch (e) {
+          console.warn('Failed to cache separation override', e);
+        }
+        return next;
+      });
+    }
+
+    if (typeof db.updateEmployee === 'function') {
+      db.updateEmployee(empId, updates)
+        .then(() => toast.success('Separation Recorded', `${separatingEmp.name} moved to Separated Talent Archive.`))
+        .catch((err) => {
+          console.warn('Failed to persist separation:', err);
+          if (typeof setEmployees === 'function') setEmployees(prevEmployees);
+          toast.error('Separation Failed', err?.message || 'Could not persist separation to database');
+        });
+    }
+
+    setSeparatingEmp(null);
+  };
+
+  // Reactivate separated employee back to Active roster
+  const handleReactivateEmployee = (emp) => {
+    if (!emp) return;
+    const empId = emp.id || emp.employeeId;
+    const prevEmployees = [...allEmployees];
+
+    const updates = {
+      status: 'Active',
+      separationCategory: null,
+      separationDate: null,
+      separatedAt: null,
+      rehireEligible: true,
+      separationRemarks: null,
+      separationHistory: [
+        ...(emp.separationHistory || []),
+        {
+          action: 'Reactivated',
+          date: new Date().toISOString().slice(0, 10),
+          timestamp: new Date().toISOString(),
+          notes: 'Restored to Active status',
+        },
+      ],
+    };
+
+    if (typeof setEmployees === 'function') {
+      setEmployees((prev) => {
+        const next = prev.map((e) =>
+          e.id === empId || e.employeeId === empId ? { ...e, ...updates } : e
+        );
+        try {
+          const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
+          const existing = raw ? JSON.parse(raw) : {};
+          existing[empId] = { ...(existing[empId] || {}), ...updates };
+          sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
+        } catch (e) {
+          console.warn('Failed to cache reactivate override', e);
+        }
+        return next;
+      });
+    }
+
+    if (typeof db.updateEmployee === 'function') {
+      db.updateEmployee(empId, updates)
+        .then(() => toast.success('Employee Reactivated', `${emp.name} restored to Active status.`))
+        .catch((err) => {
+          console.warn('Failed to persist reactivation:', err);
+          if (typeof setEmployees === 'function') setEmployees(prevEmployees);
+          toast.error('Reactivation Failed', err?.message || 'Could not reactivate employee in database');
+        });
+    }
+  };
 
   // Move an employee through the lifecycle (called from the profile modal)
   const handleStageChange = (id, updates) => {
@@ -493,6 +615,212 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           >
             <HrmsIcon name="edit" size={13} /> {emp.isHardwareDiscovered && !emp.profileComplete ? 'Complete Profile ✏️' : 'Edit / Profile'}
           </button>
+          {!isSeparatedEmployee(emp) ? (
+            <button
+              type="button"
+              className="hrms-btn-sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSeparatingEmp(emp);
+              }}
+              style={{
+                background: '#FEF2F2',
+                color: '#DC2626',
+                border: '1px solid #FECACA',
+                fontWeight: 600,
+                padding: '4px 8px',
+                borderRadius: 5,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+              }}
+              title="Initiate Corporate Separation"
+            >
+              🚪 Separate
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hrms-btn-sm"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleReactivateEmployee(emp);
+              }}
+              style={{
+                background: '#F0FDF4',
+                color: '#166534',
+                border: '1px solid #BBF7D0',
+                fontWeight: 700,
+                padding: '4px 8px',
+                borderRadius: 5,
+                cursor: 'pointer',
+              }}
+              title="Restore employee back to Active status"
+            >
+              ↩️ Reactivate
+            </button>
+          )}
+        </div>
+      ),
+    },
+  ], []);
+
+  const separatedColumns = useMemo(() => [
+    {
+      key: 'name',
+      header: 'Employee',
+      render: (_, emp) => {
+        const initials = (emp.name || '?')
+          .split(' ')
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0].toUpperCase())
+          .join('');
+        return (
+          <div
+            className="hrms-emp-cell-name"
+            onClick={() => setSelectedId(emp.id || emp.employeeId)}
+            style={{ cursor: 'pointer', direction: 'ltr', textAlign: 'left' }}
+            title="Open full profile"
+          >
+            {emp.avatar ? (
+              <img src={emp.avatar} alt={emp.name} />
+            ) : (
+              <div className="hrms-avatar hrms-avatar-fallback">{initials}</div>
+            )}
+            <div>
+              <strong>{emp.name}</strong>
+              <small>{emp.employeeId || emp.id}</small>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      key: 'departmentAndRole',
+      header: 'Department & Role',
+      render: (_, emp) => (
+        <div style={{ direction: 'ltr', textAlign: 'left' }}>
+          <div style={{ fontWeight: 600 }}>{emp.designation || emp.role || '—'}</div>
+          <span className="hrms-dept-pill" style={{ marginTop: 2, display: 'inline-block' }}>
+            {emp.department || '—'}
+          </span>
+        </div>
+      ),
+    },
+    {
+      key: 'separationCategory',
+      header: 'Separation Category',
+      render: (_, emp) => (
+        <span
+          className="hrms-badge"
+          style={{
+            background: emp.separationCategory === 'Absconded / Did Not Report' || emp.status === 'Absconded' ? '#FEE2E2' : '#FEF3C7',
+            color: emp.separationCategory === 'Absconded / Did Not Report' || emp.status === 'Absconded' ? '#991B1B' : '#92400E',
+            border: `1px solid ${emp.separationCategory === 'Absconded / Did Not Report' || emp.status === 'Absconded' ? '#FECACA' : '#FDE68A'}`,
+            fontWeight: 700,
+            direction: 'ltr',
+            textAlign: 'left',
+          }}
+        >
+          {emp.separationCategory || emp.status || 'Separated'}
+        </span>
+      ),
+    },
+    {
+      key: 'separationDate',
+      header: 'Date',
+      render: (_, emp) => (
+        <span style={{ fontSize: 13, color: '#475569', direction: 'ltr', textAlign: 'left' }}>
+          {formatDate(emp.separationDate || emp.separatedAt || emp.relievedDate || emp.resignedDate)}
+        </span>
+      ),
+    },
+    {
+      key: 'remarks',
+      header: 'Remarks',
+      render: (_, emp) => (
+        <div
+          style={{
+            maxWidth: 240,
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            fontSize: 12,
+            color: '#64748B',
+            direction: 'ltr',
+            textAlign: 'left',
+          }}
+          title={emp.separationRemarks || emp.remarks || emp.exitRemarks || '—'}
+        >
+          {emp.separationRemarks || emp.remarks || emp.exitRemarks || '—'}
+        </div>
+      ),
+    },
+    {
+      key: 'rehireStatus',
+      header: 'Rehire Status',
+      render: (_, emp) => {
+        const isEligible = emp.rehireEligible !== false;
+        return (
+          <span
+            className="hrms-badge"
+            style={{
+              background: isEligible ? '#DCFCE7' : '#FEE2E2',
+              color: isEligible ? '#166534' : '#991B1B',
+              border: `1px solid ${isEligible ? '#BBF7D0' : '#FECACA'}`,
+              fontWeight: 700,
+              fontSize: 11,
+              direction: 'ltr',
+              textAlign: 'left',
+            }}
+          >
+            {isEligible ? '✅ Eligible' : '🚫 Flagged'}
+          </span>
+        );
+      },
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      sortable: false,
+      render: (_, emp) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, direction: 'ltr', textAlign: 'left' }}>
+          <button
+            type="button"
+            className="hrms-btn-sm"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleReactivateEmployee(emp);
+            }}
+            style={{
+              background: '#F0FDF4',
+              color: '#166534',
+              border: '1px solid #BBF7D0',
+              fontWeight: 700,
+              padding: '5px 10px',
+              borderRadius: 6,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+            }}
+            title="Restore employee back to Active roster"
+          >
+            ↩️ Restore to Active
+          </button>
+          <button
+            type="button"
+            className="hrms-btn-sm btn-print"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedId(emp.id || emp.employeeId);
+            }}
+            title="Inspect archived profile"
+          >
+            <HrmsIcon name="edit" size={13} /> Profile
+          </button>
         </div>
       ),
     },
@@ -533,11 +861,24 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
             {stage} ({counts[stageKey(stage)]})
           </button>
         ))}
+        <button
+          type="button"
+          className={`hrms-filter-btn ${statusFilter === 'Separated' ? 'active' : ''}`}
+          onClick={() => setStatusFilter('Separated')}
+          style={{
+            borderColor: statusFilter === 'Separated' ? '#DC2626' : '#FECACA',
+            color: statusFilter === 'Separated' ? '#FFFFFF' : '#991B1B',
+            background: statusFilter === 'Separated' ? '#DC2626' : '#FEF2F2',
+            fontWeight: 700,
+          }}
+        >
+          📁 Separated Talent &amp; Archives ({counts.separated})
+        </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
         <select
           className="hrms-input"
-          style={{ fontSize: '12px', padding: '6px 10px', height: 32, minWidth: 160 }}
+          style={{ fontSize: '12px', padding: '6px 10px', height: 32, minWidth: 160, direction: 'ltr', textAlign: 'left' }}
           value={deptFilter}
           onChange={e => setDeptFilter(e.target.value)}
         >
@@ -587,17 +928,25 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         <div className="hrms-emp-summary-chip">
           <strong>{counts.relieved}</strong> Relieved
         </div>
+        <div
+          className="hrms-emp-summary-chip"
+          onClick={() => setStatusFilter('Separated')}
+          style={{ cursor: 'pointer', borderColor: statusFilter === 'Separated' ? '#DC2626' : undefined }}
+          title="Filter by separated talent & archives"
+        >
+          <strong style={{ color: '#DC2626' }}>{counts.separated}</strong> Separated
+        </div>
       </div>
 
       {/* Generic Data Table Component */}
       <DataTable
-        columns={columns}
+        columns={statusFilter === 'Separated' ? separatedColumns : columns}
         data={filteredEmployees}
-        searchKeys={['employeeId']}
-        searchPlaceholder="Search name, ID, department, email..."
+        searchKeys={['employeeId', 'name', 'department', 'designation', 'separationCategory']}
+        searchPlaceholder={statusFilter === 'Separated' ? 'Search separated talent archive...' : 'Search name, ID, department, email...'}
         pageSize={12}
         actionSlot={filterActions}
-        emptyMessage={`No employees match “${statusFilter}”.`}
+        emptyMessage={statusFilter === 'Separated' ? 'No separated or archived employees found.' : `No employees match “${statusFilter}”.`}
       />
 
       {/* Full profile modal with lifecycle tracker */}
@@ -607,6 +956,8 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           onClose={() => setSelectedId(null)}
           onStageChange={handleStageChange}
           onUpdateEmployee={handleUpdateEmployee}
+          onInitiateSeparation={(emp) => setSeparatingEmp(emp)}
+          onReactivateEmployee={handleReactivateEmployee}
         />
       )}
 
@@ -616,6 +967,16 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           employee={selectedAttendanceEmp}
           isOpen={Boolean(selectedAttendanceEmp)}
           onClose={() => setSelectedAttendanceEmp(null)}
+        />
+      )}
+
+      {/* Corporate Separation Confirmation Modal */}
+      {separatingEmp && (
+        <EmployeeSeparationModal
+          employee={separatingEmp}
+          isOpen={Boolean(separatingEmp)}
+          onClose={() => setSeparatingEmp(null)}
+          onConfirm={handleConfirmSeparation}
         />
       )}
 

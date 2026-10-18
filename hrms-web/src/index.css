@@ -32,6 +32,18 @@
   padding: 0;
 }
 
+/* Global LTR Input Normalization — guarantees cursor always begins at the left */
+input:not([dir="rtl"]), textarea:not([dir="rtl"]), select:not([dir="rtl"]) {
+  direction: ltr !important;
+  text-align: left;
+  unicode-bidi: isolate;
+}
+
+input[type="password"], input[type="text"], input[type="email"], input[type="tel"], input[type="search"] {
+  direction: ltr !important;
+  text-align: left !important;
+}
+
 /* Global Responsive Container */
 .responsive-app-container {
   width: 100%;

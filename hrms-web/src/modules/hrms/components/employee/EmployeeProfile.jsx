@@ -4,6 +4,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { employeeProfileSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
 import LoginAccess from './LoginAccess';
+import EmployeeSeparationModal from './EmployeeSeparationModal';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -29,16 +30,20 @@ const docBadge = (status = 'Pending') =>
  * Master employee record profile modal with full editing support.
  *
  * Props:
- *   employee         = full employee object
- *   onClose          = function() — closes modal
- *   onStageChange    = function(id, updates) — lifecycle stage updates
- *   onUpdateEmployee = function(updatedEmployee) — full employee details update (UI state)
+ *   employee              = full employee object
+ *   onClose               = function() — closes modal
+ *   onStageChange         = function(id, updates) — lifecycle stage updates
+ *   onUpdateEmployee      = function(updatedEmployee) — full employee details update (UI state)
+ *   onInitiateSeparation  = function(employee) — trigger corporate separation
+ *   onReactivateEmployee  = function(employee) — reactivate separated employee
  */
 export default function EmployeeProfile({
   employee,
   onClose,
   onStageChange,
   onUpdateEmployee,
+  onInitiateSeparation,
+  onReactivateEmployee,
 }) {
   if (!employee) return null;
 
@@ -52,8 +57,15 @@ export default function EmployeeProfile({
 
   const [isEditing, setIsEditing] = useState(() => Boolean(d.isHardwareDiscovered && !d.profileComplete));
   const [isSaving, setIsSaving] = useState(false);
+  const [isSeparationModalOpen, setIsSeparationModalOpen] = useState(false);
   const [flashMsg, setFlashMsg] = useState(null);
   const [formErrors, setFormErrors] = useState({});
+
+  const isSeparated =
+    d.status === 'Separated' ||
+    d.status === 'Relieved' ||
+    d.status === 'Absconded' ||
+    Boolean(d.separatedAt);
 
   const cleanField = (val) => (!val || val === '—' || val === '-' ? '' : String(val));
 
@@ -136,6 +148,69 @@ export default function EmployeeProfile({
       onUpdateEmployee({ ...d, status: newStatus });
     }
     setFlashMsg(`Status updated to ${newStatus}`);
+    setTimeout(() => setFlashMsg(null), 3000);
+  };
+
+  const handleConfirmSeparation = (sepData) => {
+    const updates = {
+      status: sepData.separationCategory === 'Absconded / Did Not Report' ? 'Absconded' : 'Separated',
+      separationCategory: sepData.separationCategory,
+      separationDate: sepData.separationDate,
+      separatedAt: new Date().toISOString(),
+      rehireEligible: Boolean(sepData.rehireEligible),
+      separationRemarks: sepData.remarks,
+      separationHistory: [
+        ...(d.separationHistory || []),
+        {
+          action: 'Separated',
+          category: sepData.separationCategory,
+          date: sepData.separationDate,
+          timestamp: new Date().toISOString(),
+          rehireEligible: Boolean(sepData.rehireEligible),
+          remarks: sepData.remarks,
+        },
+      ],
+    };
+    if (typeof onStageChange === 'function') {
+      onStageChange(d.id || d.employeeId, updates);
+    }
+    if (typeof onUpdateEmployee === 'function') {
+      onUpdateEmployee({ ...d, ...updates });
+    }
+    setIsSeparationModalOpen(false);
+    setFlashMsg(`Corporate separation recorded for ${d.name}.`);
+    setTimeout(() => setFlashMsg(null), 3000);
+  };
+
+  const handleReactivate = () => {
+    if (typeof onReactivateEmployee === 'function') {
+      onReactivateEmployee(d);
+    } else {
+      const updates = {
+        status: 'Active',
+        separationCategory: null,
+        separationDate: null,
+        separatedAt: null,
+        rehireEligible: true,
+        separationRemarks: null,
+        separationHistory: [
+          ...(d.separationHistory || []),
+          {
+            action: 'Reactivated',
+            date: new Date().toISOString().slice(0, 10),
+            timestamp: new Date().toISOString(),
+            notes: 'Restored to Active status',
+          },
+        ],
+      };
+      if (typeof onStageChange === 'function') {
+        onStageChange(d.id || d.employeeId, updates);
+      }
+      if (typeof onUpdateEmployee === 'function') {
+        onUpdateEmployee({ ...d, ...updates });
+      }
+    }
+    setFlashMsg(`Employee ${d.name} restored to Active.`);
     setTimeout(() => setFlashMsg(null), 3000);
   };
 
@@ -263,6 +338,8 @@ export default function EmployeeProfile({
                 value={currentStatus}
                 onChange={(e) => handleStatusChange(e.target.value)}
                 style={{
+                  direction: 'ltr',
+                  textAlign: 'left',
                   fontWeight: 800,
                   fontSize: '12px',
                   padding: '5px 10px',
@@ -279,6 +356,61 @@ export default function EmployeeProfile({
                 ))}
               </select>
             </div>
+
+            {/* Initiate Separation / Reactivate Button */}
+            {!isSeparated ? (
+              <button
+                type="button"
+                className="hrms-btn-sm"
+                onClick={() => {
+                  if (typeof onInitiateSeparation === 'function') {
+                    onInitiateSeparation(d);
+                  } else {
+                    setIsSeparationModalOpen(true);
+                  }
+                }}
+                style={{
+                  background: '#FEF2F2',
+                  color: '#DC2626',
+                  border: '1px solid #FECACA',
+                  fontWeight: 600,
+                  padding: '6px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  direction: 'ltr',
+                  textAlign: 'left',
+                }}
+                title="Initiate Corporate Separation"
+              >
+                🚪 Initiate Separation
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="hrms-btn-sm"
+                onClick={handleReactivate}
+                style={{
+                  background: '#F0FDF4',
+                  color: '#166534',
+                  border: '1px solid #BBF7D0',
+                  fontWeight: 700,
+                  padding: '6px 12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  direction: 'ltr',
+                  textAlign: 'left',
+                }}
+                title="Restore employee back to Active status"
+              >
+                ↩️ Reactivate Employee
+              </button>
+            )}
 
             {/* Edit / Save Actions */}
             {!isEditing ? (
@@ -322,6 +454,86 @@ export default function EmployeeProfile({
             </button>
           </div>
         </div>
+
+        {/* ── Prominent Separation Status Banner ── */}
+        {isSeparated && (
+          <div
+            style={{
+              background: '#FEF2F2',
+              color: '#991B1B',
+              padding: '12px 20px',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              borderBottom: '2px solid #FECACA',
+              direction: 'ltr',
+              textAlign: 'left',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+              <span style={{ fontSize: '20px', lineHeight: 1 }}>🛑</span>
+              <div style={{ direction: 'ltr', textAlign: 'left' }}>
+                <div style={{ fontWeight: 800, fontSize: '14px', color: '#991B1B', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span>Separated Talent Archive</span>
+                  <span
+                    className="hrms-badge"
+                    style={{
+                      background: '#FFFFFF',
+                      color: '#991B1B',
+                      border: '1px solid #FECACA',
+                      fontWeight: 700,
+                      fontSize: '11px',
+                    }}
+                  >
+                    {d.separationCategory || d.status || 'Separated'}
+                  </span>
+                  <span
+                    className="hrms-badge"
+                    style={{
+                      background: d.rehireEligible !== false ? '#DCFCE7' : '#FEE2E2',
+                      color: d.rehireEligible !== false ? '#166534' : '#991B1B',
+                      border: `1px solid ${d.rehireEligible !== false ? '#BBF7D0' : '#FECACA'}`,
+                      fontWeight: 700,
+                      fontSize: '11px',
+                    }}
+                  >
+                    {d.rehireEligible !== false ? '✅ Eligible for Rehire' : '🚫 Flagged / Ineligible'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '12px', color: '#7F1D1D', marginTop: 4 }}>
+                  <strong>Effective Date:</strong> {formatDate(d.separationDate || d.separatedAt || d.relievedDate || d.resignedDate)}
+                  {(d.separationRemarks || d.remarks || d.exitRemarks) && (
+                    <span style={{ marginLeft: 10 }}>
+                      <strong>Remarks:</strong> {d.separationRemarks || d.remarks || d.exitRemarks}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="hrms-btn-sm"
+              onClick={handleReactivate}
+              style={{
+                background: '#FFFFFF',
+                color: '#166534',
+                border: '1px solid #BBF7D0',
+                fontWeight: 800,
+                padding: '6px 14px',
+                borderRadius: '6px',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                direction: 'ltr',
+                textAlign: 'left',
+              }}
+            >
+              ↩️ Reactivate Employee
+            </button>
+          </div>
+        )}
 
         {/* ── Edit Notice / Flash confirmation ── */}
         {flashMsg && (
@@ -514,6 +726,16 @@ export default function EmployeeProfile({
             )}
           </section>
         </div>
+
+        {/* Corporate Separation Confirmation Modal */}
+        {isSeparationModalOpen && (
+          <EmployeeSeparationModal
+            employee={d}
+            isOpen={isSeparationModalOpen}
+            onClose={() => setIsSeparationModalOpen(false)}
+            onConfirm={handleConfirmSeparation}
+          />
+        )}
       </div>
     </div>
   );
@@ -521,7 +743,7 @@ export default function EmployeeProfile({
 
 function Field({ icon, label, value, full }) {
   return (
-    <div className={`hrms-profile-field ${full ? 'full' : ''}`}>
+    <div className={`hrms-profile-field ${full ? 'full' : ''}`} style={{ direction: 'ltr', textAlign: 'left' }}>
       <span className="hrms-profile-label">
         {icon && <HrmsIcon name={icon} size={12} />}
         {label}
@@ -533,7 +755,7 @@ function Field({ icon, label, value, full }) {
 
 function EditableField({ icon, label, value, onChange, type = 'text', full, options = null, error = null }) {
   return (
-    <div className={`hrms-profile-field ${full ? 'full' : ''}`}>
+    <div className={`hrms-profile-field ${full ? 'full' : ''}`} style={{ direction: 'ltr', textAlign: 'left' }}>
       <span className="hrms-profile-label">
         {icon && <HrmsIcon name={icon} size={12} />}
         {label}
@@ -544,6 +766,8 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
           value={value}
           onChange={(e) => onChange(e.target.value)}
           style={{
+            direction: 'ltr',
+            textAlign: 'left',
             width: '100%',
             marginTop: '4px',
             fontSize: '13px',
@@ -564,6 +788,8 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
           value={value ?? ''}
           onChange={(e) => onChange(e.target.value)}
           style={{
+            direction: 'ltr',
+            textAlign: 'left',
             width: '100%',
             marginTop: '4px',
             fontSize: '13px',
@@ -576,7 +802,7 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
         />
       )}
       {error && (
-        <span style={{ display: 'block', color: '#dc2626', fontSize: '11px', marginTop: '3px', fontWeight: 600 }}>
+        <span style={{ display: 'block', color: '#dc2626', fontSize: '11px', marginTop: '3px', fontWeight: 600, direction: 'ltr', textAlign: 'left' }}>
           ⚠️ {error}
         </span>
       )}
