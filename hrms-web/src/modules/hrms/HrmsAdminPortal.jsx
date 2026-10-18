@@ -1512,11 +1512,17 @@ export default function HrmsPortal() {
           return [newEmp, ...existing];
         });
       }
-      return prev.map(can => can.id === id ? { ...can, status: newStage, stage: newStage, ...extraData } : can);
+      const emailPatch = extraData?.recipientEmail ? { email: extraData.recipientEmail } : {};
+      return prev.map(can => can.id === id ? { ...can, status: newStage, stage: newStage, ...extraData, ...emailPatch } : can);
     });
 
+    const persistPatch = {
+      ...extraData,
+      ...(extraData?.recipientEmail ? { email: extraData.recipientEmail } : {}),
+    };
+
     if (typeof db.updateCandidateStage === 'function') {
-      db.updateCandidateStage(id, newStage, extraData)
+      db.updateCandidateStage(id, newStage, persistPatch)
         .then(() => toast.success('Stage Updated', `Candidate moved to ${newStage}`))
         .catch(err => {
           console.warn('[HRMS] Candidate stage update notice:', err?.message || err);

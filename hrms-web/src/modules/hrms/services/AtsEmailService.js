@@ -280,14 +280,32 @@ if (typeof window !== 'undefined') {
 }
 
 /**
+ * Resolves candidate email with deep fallback across known schema fields
+ */
+export function resolveCandidateEmail(candidate) {
+  if (!candidate) return '';
+  return String(
+    candidate.recipientEmail ||
+    candidate.email ||
+    candidate.personalEmail ||
+    candidate.contactEmail ||
+    candidate.answers?.email ||
+    candidate.answers?.Email ||
+    candidate.answers?.['Email Address'] ||
+    candidate.answers?.['email_address'] ||
+    ''
+  ).trim();
+}
+
+/**
  * Sends stage transition email to candidate
  */
 export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputStageKey, customVars = {}, extraData = {} }) {
   const email = String(
-    candidate?.email ||
-    candidate?.personalEmail ||
-    candidate?.answers?.email ||
-    ''
+    extraData?.recipientEmail ||
+    customVars?.recipientEmail ||
+    extraData?.to ||
+    resolveCandidateEmail(candidate)
   ).trim();
 
   if (!email || !isEmail(email)) {
@@ -295,7 +313,7 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
       ok: true,
       sent: false,
       skipped: true,
-      reason: email ? 'Invalid email format' : 'No recipient email on file',
+      reason: email ? `Invalid recipient email format: "${email}"` : 'No recipient email on file',
     };
   }
 
@@ -317,11 +335,11 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
   };
 
   const vars = {
-    candidateName: candidate.name || 'Candidate',
-    position: candidate.position || 'Faculty Member',
-    department: candidate.department || 'Academic Faculty & Counseling',
+    candidateName: candidate?.name || 'Candidate',
+    position: candidate?.position || 'Faculty Member',
+    department: candidate?.department || 'Academic Faculty & Counseling',
     company: 'Ambrits Training Hub',
-    salary: mergedVars.salary || mergedVars.offeredSalary || candidate.expectedSalary || 'Competitive',
+    salary: mergedVars.salary || mergedVars.offeredSalary || candidate?.expectedSalary || 'Competitive',
     joiningDate: mergedVars.joiningDate || 'Immediate / To be scheduled',
     location: mergedVars.location || mergedVars.workLocation || 'Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028',
     interviewDate: mergedVars.interviewDate || 'To be communicated',
@@ -352,13 +370,14 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
 
   // Try send via standard letterMailData
   try {
+    const letterId = `ATS-${stageTitle}-${candidate?.id || 'cand'}-${Date.now()}`;
     const res = await callHrMail(letterMailData({
       to: email,
       subject,
       body,
       pdfBase64,
       fileName,
-      letterId: `ATS-${stageTitle}-${candidate.id || Date.now()}`,
+      letterId,
     }));
     return { ok: true, sent: true, skipped: false, recipient: email, subject, messageId: res?.messageId };
   } catch (err) {

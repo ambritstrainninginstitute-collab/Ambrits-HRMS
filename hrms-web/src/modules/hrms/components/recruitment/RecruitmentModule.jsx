@@ -502,16 +502,17 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           stageKey: 'shortlisted',
           extraData,
         });
+        const targetEmail = mailRes.recipient || candidate.email || candidate.personalEmail || candidate.contactEmail || candidate.answers?.email;
         if (mailRes.sent) {
-          toast.success('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted and sent email to ${candidate.email || 'candidate'}`);
+          toast.success('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted and sent email to ${targetEmail || 'candidate'}`);
         } else if (mailRes.skipped) {
           toast.info('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted (${mailRes.reason})`);
         } else {
-          toast.warning('Shortlisted (Email issue)', `Moved ${candidate.name} to Shortlisted, but mail could not be sent: ${mailRes.error}`);
+          toast.error('Shortlisted (Email Failed)', `Moved ${candidate.name} to Shortlisted, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
         }
       } catch (err) {
         console.warn('Shortlisted email failed:', err);
-        toast.warning('Shortlisted', `Moved ${candidate.name} to Shortlisted (email notification skipped)`);
+        toast.error('Shortlisted (Email Failed)', `Moved ${candidate.name} to Shortlisted, but email failed: ${err.message}`);
       }
       return;
     }
@@ -525,16 +526,17 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           stageKey: 'selected',
           extraData,
         });
+        const targetEmail = mailRes.recipient || candidate.email || candidate.personalEmail || candidate.contactEmail || candidate.answers?.email;
         if (mailRes.sent) {
-          toast.success('Candidate Selected', `Moved ${candidate.name} to Selected. Background verification email sent to ${candidate.email || 'candidate'}`);
+          toast.success('Candidate Selected', `Moved ${candidate.name} to Selected. Background verification email sent to ${targetEmail || 'candidate'}`);
         } else if (mailRes.skipped) {
           toast.info('Candidate Selected', `Moved ${candidate.name} to Selected (${mailRes.reason})`);
         } else {
-          toast.warning('Selected (Email issue)', `Moved ${candidate.name} to Selected, but mail could not be sent: ${mailRes.error}`);
+          toast.error('Selected (Email Failed)', `Moved ${candidate.name} to Selected, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
         }
       } catch (err) {
         console.warn('Selected email failed:', err);
-        toast.warning('Selected', `Moved ${candidate.name} to Selected (email notification skipped)`);
+        toast.error('Selected (Email Failed)', `Moved ${candidate.name} to Selected, but email dispatch failed: ${err.message}`);
       }
       return;
     }
@@ -571,26 +573,35 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       console.warn('Failed to persist interview in DB:', err);
     }
 
-    onStageChange?.(candidate.id, 'Interview', { ...extraData, ...interviewData });
+    const candidatePatch = {
+      ...extraData,
+      ...interviewData,
+      ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}),
+    };
+
+    onStageChange?.(candidate.id, 'Interview', candidatePatch);
 
     if (interviewData.sendEmail) {
       try {
         const mailRes = await sendAtsCandidateEmail({
-          candidate,
+          candidate: { ...candidate, ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}) },
           stageKey: 'interview',
           extraData: interviewData,
         });
+        const targetEmail = mailRes.recipient || interviewData.recipientEmail || candidate.email;
         if (mailRes.sent) {
-          toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview and sent invitation to ${candidate.email}`);
+          toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview and sent invitation to ${targetEmail}`);
+        } else if (mailRes.skipped) {
+          toast.warning('Interview Scheduled (Email Skipped)', `Moved ${candidate.name} to Interview (${mailRes.reason})`);
         } else {
-          toast.warning('Interview Scheduled', `Moved ${candidate.name} to Interview (email: ${mailRes.error || mailRes.reason})`);
+          toast.error('Interview Scheduled (Email Failed)', `Moved ${candidate.name} to Interview, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
         }
       } catch (err) {
         console.warn('Interview email failed:', err);
-        toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview`);
+        toast.error('Interview Scheduled (Email Failed)', `Moved ${candidate.name} to Interview, but email error occurred: ${err.message}`);
       }
     } else {
-      toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview`);
+      toast.info('Interview Scheduled', `Moved ${candidate.name} to Interview (email notification disabled)`);
     }
   };
 
@@ -599,26 +610,35 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const { candidate, extraData } = offerCandidate;
     setOfferCandidate(null);
 
-    onStageChange?.(candidate.id, 'Offer', { ...extraData, ...offerData });
+    const candidatePatch = {
+      ...extraData,
+      ...offerData,
+      ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}),
+    };
+
+    onStageChange?.(candidate.id, 'Offer', candidatePatch);
 
     if (offerData.sendEmail) {
       try {
         const mailRes = await sendAtsCandidateEmail({
-          candidate,
+          candidate: { ...candidate, ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}) },
           stageKey: 'offer',
           extraData: offerData,
         });
+        const targetEmail = mailRes.recipient || offerData.recipientEmail || candidate.email;
         if (mailRes.sent) {
-          toast.success('Offer Extended', `Moved ${candidate.name} to Offer and dispatched email to ${candidate.email}`);
+          toast.success('Offer Extended', `Moved ${candidate.name} to Offer and dispatched email to ${targetEmail}`);
+        } else if (mailRes.skipped) {
+          toast.warning('Offer Extended (Email Skipped)', `Moved ${candidate.name} to Offer (${mailRes.reason})`);
         } else {
-          toast.warning('Offer Extended', `Moved ${candidate.name} to Offer (email: ${mailRes.error || mailRes.reason})`);
+          toast.error('Offer Extended (Email Failed)', `Moved ${candidate.name} to Offer, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
         }
       } catch (err) {
         console.warn('Offer email failed:', err);
-        toast.success('Offer Extended', `Moved ${candidate.name} to Offer`);
+        toast.error('Offer Extended (Email Failed)', `Moved ${candidate.name} to Offer, but email error occurred: ${err.message}`);
       }
     } else {
-      toast.success('Offer Extended', `Moved ${candidate.name} to Offer`);
+      toast.info('Offer Extended', `Moved ${candidate.name} to Offer (email notification disabled)`);
     }
   };
 

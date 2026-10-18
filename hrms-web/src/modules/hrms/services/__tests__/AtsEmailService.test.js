@@ -98,4 +98,77 @@ describe('AtsEmailService', () => {
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
+
+  it('resolveCandidateEmail retrieves email with deep fallback across known schema fields', async () => {
+    const { resolveCandidateEmail } = await import('../AtsEmailService');
+    expect(resolveCandidateEmail(null)).toBe('');
+    expect(resolveCandidateEmail({})).toBe('');
+    expect(resolveCandidateEmail({ email: 'direct@ambrits.com' })).toBe('direct@ambrits.com');
+    expect(resolveCandidateEmail({ personalEmail: 'personal@ambrits.com' })).toBe('personal@ambrits.com');
+    expect(resolveCandidateEmail({ contactEmail: 'contact@ambrits.com' })).toBe('contact@ambrits.com');
+    expect(resolveCandidateEmail({ answers: { email: 'form@ambrits.com' } })).toBe('form@ambrits.com');
+    expect(resolveCandidateEmail({ answers: { Email: 'form_upper@ambrits.com' } })).toBe('form_upper@ambrits.com');
+    expect(resolveCandidateEmail({ answers: { 'Email Address': 'form_address@ambrits.com' } })).toBe('form_address@ambrits.com');
+    expect(resolveCandidateEmail({ recipientEmail: 'override@ambrits.com', email: 'old@ambrits.com' })).toBe('override@ambrits.com');
+  });
+
+  it('sendAtsCandidateEmail prioritizes extraData.recipientEmail and generates distinct letterIds on back-and-forth transitions', async () => {
+    const hrClient = await import('../hrMailClient');
+    const calls = [];
+    const spy = vi.spyOn(hrClient, 'callHrMail').mockImplementation(async (mailData) => {
+      calls.push(mailData);
+      return { ok: true, messageId: `<mock-${calls.length}>` };
+    });
+
+    const { sendAtsCandidateEmail } = await import('../AtsEmailService');
+    const candidate = {
+      id: 'cand-abdul-rahman',
+      name: 'C Abdul Rahman Telecom',
+      answers: { email: 'abdul.rahman.telecom@example.com' },
+    };
+
+    // Transition 1: Move to Offer
+    const res1 = await sendAtsCandidateEmail({
+      candidate,
+      stageKey: 'offer',
+      extraData: {
+        offeredSalary: '₹55,000 / month',
+        joiningDate: '2026-11-01',
+      },
+    });
+    expect(res1.sent).toBe(true);
+    expect(res1.recipient).toBe('abdul.rahman.telecom@example.com');
+
+    // Transition 2: Move back to Selected (verification email)
+    const res2 = await sendAtsCandidateEmail({
+      candidate,
+      stageKey: 'selected',
+    });
+    expect(res2.sent).toBe(true);
+
+    // Transition 3: Move forward to Offer AGAIN with manual email override
+    const res3 = await sendAtsCandidateEmail({
+      candidate,
+      stageKey: 'offer',
+      extraData: {
+        recipientEmail: 'abdul.rahman.work@example.com',
+        offeredSalary: '₹60,000 / month',
+      },
+    });
+    expect(res3.sent).toBe(true);
+    expect(res3.recipient).toBe('abdul.rahman.work@example.com');
+
+    // Verify all 3 calls had distinct letterIds (no collisions)
+    expect(calls.length).toBe(3);
+    const letterId1 = calls[0].payload.letterId;
+    const letterId2 = calls[1].payload.letterId;
+    const letterId3 = calls[2].payload.letterId;
+
+    expect(letterId1).toContain('ATS-Offer-cand-abdul-rahman');
+    expect(letterId2).toContain('ATS-Selected-cand-abdul-rahman');
+    expect(letterId3).toContain('ATS-Offer-cand-abdul-rahman');
+    expect(letterId1).not.toBe(letterId3); // Distinct timestamps prevent collision
+
+    spy.mockRestore();
+  });
 });

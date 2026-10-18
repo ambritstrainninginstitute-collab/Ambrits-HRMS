@@ -1,0 +1,173 @@
+import React from 'react';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import AtsOfferModal from '../AtsOfferModal';
+import AtsInterviewScheduleModal from '../AtsInterviewScheduleModal';
+
+describe('ATS Transition Modals & Back-and-Forth Resilience', () => {
+  describe('AtsOfferModal', () => {
+    it('resolves recipient email from candidate.answers.email and displays in editable input', () => {
+      const candidate = {
+        id: 'cand-abdul',
+        name: 'C Abdul Rahman Telecom',
+        answers: { email: 'abdul.rahman.telecom@example.com' },
+        expectedSalary: 50000,
+      };
+
+      render(
+        <AtsOfferModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+        />
+      );
+
+      const emailInput = screen.getByPlaceholderText('candidate@example.com');
+      expect(emailInput.value).toBe('abdul.rahman.telecom@example.com');
+      expect(screen.getByText(/abdul\.rahman\.telecom@example\.com/)).toBeTruthy();
+    });
+
+    it('allows editing recipient email and submits updated recipientEmail', () => {
+      const candidate = {
+        id: 'cand-abdul',
+        name: 'C Abdul Rahman Telecom',
+        email: 'old@example.com',
+      };
+      const onConfirm = vi.fn();
+
+      render(
+        <AtsOfferModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+        />
+      );
+
+      const emailInput = screen.getByPlaceholderText('candidate@example.com');
+      fireEvent.change(emailInput, { target: { value: 'new.override@example.com' } });
+
+      const submitBtn = screen.getByRole('button', { name: /Confirm Offer/i });
+      fireEvent.click(submitBtn);
+
+      expect(onConfirm).toHaveBeenCalled();
+      const payload = onConfirm.mock.calls[0][0];
+      expect(payload.recipientEmail).toBe('new.override@example.com');
+      expect(payload.sendEmail).toBe(true);
+    });
+
+    it('blocks submission and displays error when sendEmail is checked and email is invalid', () => {
+      const candidate = {
+        id: 'cand-no-email',
+        name: 'Walk-in Candidate',
+      };
+      const onConfirm = vi.fn();
+
+      render(
+        <AtsOfferModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+        />
+      );
+
+      const emailInput = screen.getByPlaceholderText('candidate@example.com');
+      expect(emailInput.value).toBe('');
+
+      const submitBtn = screen.getByRole('button', { name: /Confirm Offer/i });
+      fireEvent.click(submitBtn);
+
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(screen.getByText(/Recipient email is required/i)).toBeTruthy();
+
+      // Enter invalid email
+      fireEvent.change(emailInput, { target: { value: 'notanemail' } });
+      fireEvent.click(submitBtn);
+
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(screen.getByText(/Please enter a valid email address/i)).toBeTruthy();
+    });
+
+    it('prepopulates existing offer data on back-and-forth candidate reopening', () => {
+      const candidate = {
+        id: 'cand-abdul',
+        name: 'C Abdul Rahman Telecom',
+        email: 'abdul@example.com',
+        offeredSalary: '₹65,000 / month',
+        joiningDate: '2026-11-15',
+        workLocation: 'Regional Office',
+        offerNotes: 'Prior offer retained',
+      };
+
+      render(
+        <AtsOfferModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={vi.fn()}
+        />
+      );
+
+      expect(screen.getByDisplayValue('₹65,000 / month')).toBeTruthy();
+      expect(screen.getByDisplayValue('2026-11-15')).toBeTruthy();
+      expect(screen.getByDisplayValue('Regional Office')).toBeTruthy();
+      expect(screen.getByDisplayValue('Prior offer retained')).toBeTruthy();
+    });
+  });
+
+  describe('AtsInterviewScheduleModal', () => {
+    it('resolves candidate email and submits custom recipientEmail', () => {
+      const candidate = {
+        id: 'cand-interview-1',
+        name: 'Fatima Begum',
+        contactEmail: 'fatima.interview@example.com',
+      };
+      const onConfirm = vi.fn();
+
+      render(
+        <AtsInterviewScheduleModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+        />
+      );
+
+      const emailInput = screen.getByPlaceholderText('candidate@example.com');
+      expect(emailInput.value).toBe('fatima.interview@example.com');
+
+      const submitBtn = screen.getByRole('button', { name: /Schedule & Confirm/i });
+      fireEvent.click(submitBtn);
+
+      expect(onConfirm).toHaveBeenCalled();
+      const payload = onConfirm.mock.calls[0][0];
+      expect(payload.recipientEmail).toBe('fatima.interview@example.com');
+      expect(payload.sendEmail).toBe(true);
+    });
+
+    it('blocks schedule submission if recipient email is left blank when sendEmail is checked', () => {
+      const candidate = {
+        id: 'cand-blank',
+        name: 'No Email Candidate',
+      };
+      const onConfirm = vi.fn();
+
+      render(
+        <AtsInterviewScheduleModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+        />
+      );
+
+      const submitBtn = screen.getByRole('button', { name: /Schedule & Confirm/i });
+      fireEvent.click(submitBtn);
+
+      expect(onConfirm).not.toHaveBeenCalled();
+      expect(screen.getByText(/Recipient email is required/i)).toBeTruthy();
+    });
+  });
+});

@@ -1,7 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { format, addDays } from 'date-fns';
 import HrmsIcon from '../common/HrmsIcon';
-import { getAtsSettings, interpolateAtsTemplate, DEFAULT_ATS_TEMPLATES } from '../../services/AtsEmailService';
+import { getAtsSettings, interpolateAtsTemplate, DEFAULT_ATS_TEMPLATES, resolveCandidateEmail } from '../../services/AtsEmailService';
 
 export default function AtsInterviewScheduleModal({
   isOpen,
@@ -16,12 +16,30 @@ export default function AtsInterviewScheduleModal({
   const [mode, setMode] = useState('On-site — Mehdipatnam Campus, Hyderabad (Opp. Hassan Hotel)');
   const [interviewer, setInterviewer] = useState('AL Hannan & Faculty Panel');
   const [notes, setNotes] = useState('Please bring your original academic certificates and prepare a 15-minute subject demo.');
+  const [recipientEmail, setRecipientEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [sendEmail, setSendEmail] = useState(true);
   const [showPreview, setShowPreview] = useState(false);
 
+  useEffect(() => {
+    if (isOpen && candidate) {
+      const email = resolveCandidateEmail(candidate);
+      setRecipientEmail(email);
+      setEmailError('');
+      setDate(defaultDate);
+      setTime('11:00 AM');
+      setRound('Round 1 — Teaching Demo & Evaluation');
+      setMode('On-site — Mehdipatnam Campus, Hyderabad (Opp. Hassan Hotel)');
+      setInterviewer('AL Hannan & Faculty Panel');
+      setNotes('Please bring your original academic certificates and prepare a 15-minute subject demo.');
+      setSendEmail(true);
+      setShowPreview(false);
+    }
+  }, [isOpen, candidate, defaultDate]);
+
   if (!isOpen || !candidate) return null;
 
-  const candidateEmail = candidate.email || candidate.personalEmail || '';
+  const candidateEmail = String(recipientEmail || '').trim();
 
   const formattedDay = (() => {
     try {
@@ -50,6 +68,7 @@ export default function AtsInterviewScheduleModal({
     interviewMode: mode,
     interviewer: interviewer,
     interviewNotes: notes ? `Notes from HR: ${notes}` : '',
+    recipientEmail: candidateEmail,
   };
 
   const settings = getAtsSettings();
@@ -59,6 +78,18 @@ export default function AtsInterviewScheduleModal({
 
   const handleSubmit = (e) => {
     e?.preventDefault();
+    const cleanEmail = String(recipientEmail || '').trim();
+    if (sendEmail) {
+      if (!cleanEmail) {
+        setEmailError('Recipient email is required when sending invitation. Please enter an email or uncheck the email checkbox.');
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        setEmailError('Please enter a valid email address (e.g. candidate@example.com).');
+        return;
+      }
+    }
+    setEmailError('');
     onConfirm?.({
       interviewDate: date,
       interviewDay: formattedDay,
@@ -67,7 +98,8 @@ export default function AtsInterviewScheduleModal({
       interviewMode: mode,
       interviewer,
       interviewNotes: notes,
-      sendEmail: sendEmail && Boolean(candidateEmail),
+      sendEmail: Boolean(sendEmail),
+      recipientEmail: cleanEmail,
       customVars: previewVars,
     });
   };
@@ -125,7 +157,7 @@ export default function AtsInterviewScheduleModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form noValidate onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
             <div>
               <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
@@ -220,6 +252,41 @@ export default function AtsInterviewScheduleModal({
             />
           </div>
 
+          {/* Recipient Email & Notification Option */}
+          <div style={{ marginBottom: 12 }}>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
+              Candidate Recipient Email {sendEmail && <span style={{ color: '#DC2626' }}>*</span>}
+            </label>
+            <input
+              type="email"
+              required={sendEmail}
+              placeholder="candidate@example.com"
+              className="hrms-cell-input"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                direction: 'ltr',
+                textAlign: 'left',
+                borderColor: emailError ? '#EF4444' : undefined,
+              }}
+              value={recipientEmail}
+              onChange={(e) => {
+                setRecipientEmail(e.target.value);
+                if (emailError) setEmailError('');
+              }}
+            />
+            {emailError && (
+              <div style={{ color: '#DC2626', fontSize: 11, fontWeight: 600, marginTop: 4 }}>
+                ⚠️ {emailError}
+              </div>
+            )}
+            {!recipientEmail && (
+              <span style={{ fontSize: 11, color: '#DC2626', display: 'block', marginTop: 4 }}>
+                ⚠️ No email found on candidate profile. Type recipient email above to dispatch invitation.
+              </span>
+            )}
+          </div>
+
           {/* Email Notification Option */}
           <div
             style={{
@@ -234,14 +301,17 @@ export default function AtsInterviewScheduleModal({
               <input
                 type="checkbox"
                 checked={sendEmail}
-                onChange={(e) => setSendEmail(e.target.checked)}
+                onChange={(e) => {
+                  setSendEmail(e.target.checked);
+                  if (emailError) setEmailError('');
+                }}
               />
               <span style={{ fontSize: 13, fontWeight: 700, color: '#166534' }}>
                 ✉️ Send automated interview invitation email
               </span>
             </label>
             <div style={{ fontSize: 11, color: '#4B5563', marginTop: 4, marginLeft: 24 }}>
-              Recipient: <strong>{candidateEmail || 'No email on file (warning: email cannot be sent)'}</strong>
+              Destination: <strong>{candidateEmail || 'None entered (email will be skipped)'}</strong>
               {candidateEmail && (
                 <button
                   type="button"
