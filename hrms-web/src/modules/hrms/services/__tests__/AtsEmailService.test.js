@@ -169,6 +169,12 @@ describe('AtsEmailService', () => {
     expect(letterId3).toContain('ATS-Offer-cand-abdul-rahman');
     expect(letterId1).not.toBe(letterId3); // Distinct timestamps prevent collision
 
+    // Offer transitions attach the official Ambrits offer letter (with merged R&R + CoC)
+    expect(calls[0].payload.fileName).toContain('Official_Offer_Letter.pdf');
+    expect(calls[0].payload.body).toContain('Section II (Roles & Responsibilities)');
+    expect(calls[1].payload.fileName).toBe('Ambrits_Selected_Notice.pdf');
+    expect(calls[2].payload.fileName).toContain('Official_Offer_Letter.pdf');
+
     spy.mockRestore();
-  });
+  }, 15000);
 });

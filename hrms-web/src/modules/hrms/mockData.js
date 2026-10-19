@@ -565,14 +565,14 @@ export const DOCUMENT_CATEGORIES = ['Resume', 'Identity', 'Offer Letter', 'Appoi
 // HR LETTERS
 // ═══════════════════════════════════════════════════════════
 export const LETTER_TEMPLATES = [
-  { id: 'LT-OFF', name: 'Offer Letter', icon: 'fileText', fields: ['position', 'department', 'salary', 'joiningDate', 'location', 'validTill'] },
+  { id: 'LT-OFF', name: 'Offer Letter', icon: 'fileText', description: 'Unified employment offer incorporating Section II (Roles & Responsibilities) and Section III (Code of Conduct).', fields: ['position', 'department', 'salary', 'joiningDate', 'location', 'validTill'] },
   { id: 'LT-APT', name: 'Appointment Letter', icon: 'idCard', fields: ['employeeId', 'position', 'department', 'salary', 'joiningDate', 'probationMonths', 'employmentType', 'manager', 'panNumber'] },
   { id: 'LT-INC', name: 'Increment Letter', icon: 'banknote', fields: ['employeeId', 'oldSalary', 'newSalary', 'effectiveDate'] },
   { id: 'LT-EXP', name: 'Experience Letter', icon: 'fileText', fields: ['employeeId', 'joiningDate', 'lastWorkingDate', 'position'] },
   { id: 'LT-REL', name: 'Relieving Letter', icon: 'logout', fields: ['employeeId', 'joiningDate', 'lastWorkingDate', 'position'] },
   { id: 'LT-SAL', name: 'Salary Certificate', icon: 'wallet', fields: ['employeeId', 'position', 'salary', 'panNumber', 'purpose'] },
-  { id: 'LT-COC', name: 'Code of Conduct', icon: 'shield', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
-  { id: 'LT-RNR', name: 'Roles & Responsibilities', icon: 'clipboardList', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
+  { id: 'LT-COC', name: 'Code of Conduct', icon: 'shield', description: 'Standard institutional code of conduct (also included in Offer Letter).', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
+  { id: 'LT-RNR', name: 'Roles & Responsibilities', icon: 'clipboardList', description: 'Detailed role responsibilities and duties (also included in Offer Letter).', fields: ['employeeId', 'position', 'department', 'joiningDate'] },
   // Empty letterhead with the signature and stamp: HR types or pastes the whole letter. No employee needed.
   { id: 'LT-BLANK', name: 'Blank Letter', icon: 'fileText', description: 'Letterhead with signature and stamp, empty. Type or paste any letter.', fields: [] },
 ];

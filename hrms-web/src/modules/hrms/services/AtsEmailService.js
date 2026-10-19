@@ -2,6 +2,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { jsPDF } from 'jspdf';
 import { firestore } from '../../../config/firebase';
 import { callHrMail, letterMailData, pdfToBase64, isEmail } from './hrMailClient';
+import { buildOfficialOfferPdf } from '../components/letters/offerLetterPdf';
 
 export const ATS_SETTINGS_STORAGE_KEY = 'ambrits_ats_settings';
 export const DEFAULT_ATS_PASSWORD = 'REDACTED****';
@@ -85,7 +86,7 @@ Offer Highlights:
 
 {{offerNotes}}
 
-Your formal signed Appointment & Offer Letter is being prepared. Please reply to this email confirming your acceptance of this offer and your joining date.
+Please find attached your official Ambrits Offer Letter, which incorporates Section II (Roles & Responsibilities) and Section III (Code of Conduct & Workplace Ethics). Please review, sign, and reply to this email confirming your acceptance.
 
 Congratulations once again!
 
@@ -357,16 +358,44 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
   const body = interpolateAtsTemplate(templateConfig.body, vars);
   const stageTitle = rawStage ? rawStage.charAt(0).toUpperCase() + rawStage.slice(1) : 'Candidate';
 
-  // Generate lightweight PDF attachment
-  const pdfBase64 = buildAtsNoticePdf({
-    title: `${stageTitle} Notice — Ambrits HRMS`,
-    candidateName: vars.candidateName,
-    position: vars.position,
-    department: vars.department,
-    bodyText: body,
-  });
+  // Generate PDF attachment: Official Ambrits letterhead offer letter for offer stage, or notice PDF for other stages
+  let pdfBase64;
+  let fileName;
 
-  const fileName = `Ambrits_${stageTitle}_Notice.pdf`;
+  if (stageKey === 'offer') {
+    try {
+      const offerDoc = await buildOfficialOfferPdf({
+        employeeName: vars.candidateName,
+        designation: vars.position,
+        department: vars.department,
+        salary: vars.salary,
+        joiningDate: vars.joiningDate,
+        location: vars.location,
+        offerNotes: vars.offerNotes,
+      });
+      pdfBase64 = offerDoc.pdfBase64;
+      fileName = offerDoc.fileName;
+    } catch (err) {
+      console.warn('[AtsEmailService] Falling back to standard notice PDF for offer:', err);
+      pdfBase64 = buildAtsNoticePdf({
+        title: `Offer of Employment — Ambrits HRMS`,
+        candidateName: vars.candidateName,
+        position: vars.position,
+        department: vars.department,
+        bodyText: body,
+      });
+      fileName = `Ambrits_Offer_Letter.pdf`;
+    }
+  } else {
+    pdfBase64 = buildAtsNoticePdf({
+      title: `${stageTitle} Notice — Ambrits HRMS`,
+      candidateName: vars.candidateName,
+      position: vars.position,
+      department: vars.department,
+      bodyText: body,
+    });
+    fileName = `Ambrits_${stageTitle}_Notice.pdf`;
+  }
 
   // Try send via standard letterMailData
   try {

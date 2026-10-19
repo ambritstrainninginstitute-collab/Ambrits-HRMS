@@ -40,7 +40,33 @@ const letterHeaderLines = (kind, data, today) => {
 };
 const STACK = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13 };
 
-const formatCurrency = (amount) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
+const formatCurrency = (amount) => {
+  if (!amount && amount !== 0) return '₹0.00';
+  if (typeof amount === 'string') {
+    const clean = amount.trim();
+    if (clean.startsWith('₹') || clean.startsWith('Rs') || clean.toLowerCase().includes('month') || clean.toLowerCase().includes('annum')) {
+      return clean;
+    }
+    const num = Number(clean.replace(/[^0-9.-]+/g, ''));
+    if (!isNaN(num) && num > 0) {
+      return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(num);
+    }
+    return clean;
+  }
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
+};
+
+const formatMonthlyBreakup = (salary) => {
+  if (!salary) return '';
+  if (typeof salary === 'string' && salary.toLowerCase().includes('month')) return '';
+  const num = typeof salary === 'number' ? salary : Number(String(salary).replace(/[^0-9.-]+/g, ''));
+  if (!isNaN(num) && num > 0) {
+    const monthly = num > 100000 ? num / 12 : num;
+    return ` (gross ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(monthly)} per month)`;
+  }
+  return '';
+};
+
 const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-IN');
 
 // Every letter's wording used to be hardcoded JSX — HR could fill in the
@@ -54,8 +80,17 @@ const defaultLetterBody = (kind, data) => {
         `Dear ${data.employeeName || '[Employee Name]'},`,
         `We are pleased to offer you the position of ${data.designation || '[Designation]'} in the ${data.department || '[Department]'} department at ${COMPANY}. We believe your skills and experience will be a valuable asset to our team.`,
         `Your expected joining date will be ${fmtDate(data.joiningDate)}.`,
-        `Your annual CTC will be ${formatCurrency(data.salary)} (gross ${formatCurrency((data.salary || 0) / 12)} per month).`,
-        'Please review this offer letter and sign below to indicate your acceptance.',
+        `Your annual CTC will be ${formatCurrency(data.salary)}${formatMonthlyBreakup(data.salary)}.`,
+        `**SECTION II — ROLES & RESPONSIBILITIES**`,
+        `As ${data.designation || '[Designation]'} in the ${data.department || '[Department]'} department at ${COMPANY}, you will be responsible for the following:`,
+        `Key Responsibilities:\n- Deliver high-quality work aligned with the department's objectives and organizational goals.\n- Collaborate with team members and cross-functional departments to ensure seamless operations.\n- Maintain accurate records, reports, and documentation as required by the role.\n- Participate in training, development, and knowledge-sharing initiatives.\n- Adhere to all organizational policies, timelines, and quality standards.\n- Report to the designated supervisor / Head of Department on progress and deliverables.`,
+        `You are expected to perform the above duties diligently and contribute to the overall goals of the organization. Your reporting manager will review your performance periodically.`,
+        `**SECTION III — CODE OF CONDUCT**`,
+        `As an employee of ${COMPANY}, you are expected to conduct yourself with professionalism, integrity, and respect at all times. The following standards of conduct are applicable:`,
+        `1. Punctuality & Attendance: Maintain regular attendance and adhere to your scheduled working hours.\n2. Professional Behaviour: Treat colleagues, students, and visitors with courtesy and respect.\n3. Confidentiality: Do not disclose proprietary or confidential information of the company.\n4. Use of Resources: Company resources (equipment, internet, facilities) are for official use only.\n5. Dress Code: Follow the prescribed dress code as per company policy.\n6. Workplace Safety: Comply with all safety regulations and report any hazards.\n7. Anti-Harassment: Any form of harassment, discrimination, or bullying is strictly prohibited.\n8. Conflict of Interest: Avoid situations that may create a conflict between personal interests and company interests.\n9. Compliance: Adhere to all applicable laws, regulations, and company policies.`,
+        `Violation of any of the above may result in disciplinary action, up to and including termination of employment.`,
+        `I, ${data.employeeName || '[Employee Name]'}, acknowledge that I have read, understood, and agree to abide by the terms of employment, roles & responsibilities, and code of conduct outlined in this offer letter.`,
+        'Please review this offer letter in its entirety and sign below to indicate your acceptance.',
       ].join('\n\n');
     case 'appointment':
       return [
