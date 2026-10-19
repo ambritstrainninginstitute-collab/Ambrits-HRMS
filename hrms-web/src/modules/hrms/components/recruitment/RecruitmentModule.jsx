@@ -640,7 +640,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           location: offerData.workLocation || offerData.location,
           offerNotes: offerData.offerNotes || '',
           recipientEmail: offerData.recipientEmail || candidate.email,
-          letterBody: offerLetterBody({
+          letterBody: offerData.letterBody || offerLetterBody({
             employeeName: candidate.name,
             designation: candidate.position,
             department: candidate.department,

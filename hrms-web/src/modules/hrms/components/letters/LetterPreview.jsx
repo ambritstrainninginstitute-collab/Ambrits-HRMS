@@ -313,27 +313,21 @@ export default function LetterPreview({ templateId = 'LT-OFF', data = {}, classN
             }}
           >
             <image href="/ambrits_letterhead.png" x="0" y="0" width={PAGE.w} height={PAGE.h} preserveAspectRatio="none" />
-            {pg.runs.map((r, j) => {
-              const textStr = r.text
-                ? r.text.replace(/Roles & Responsibilities/gi, 'Roles &\u200B Responsibilities')
-                        .replace(/Code of Conduct/gi, 'Code of\u200B Conduct')
-                : r.text;
-              return (
-                <text
-                  key={j}
-                  x={r.x}
-                  y={r.y}
-                  fontSize={mm(r.size)}
-                  fontWeight={r.bold ? 700 : 400}
-                  fontStyle={r.italic ? 'italic' : 'normal'}
-                  fill={`rgb(${r.color.join(',')})`}
-                  fontFamily="'Times New Roman', Times, serif"
-                  xmlSpace="preserve"
-                >
-                  {textStr}
-                </text>
-              );
-            })}
+            {pg.runs.map((r, j) => (
+              <text
+                key={j}
+                x={r.x}
+                y={r.y}
+                fontSize={mm(r.size)}
+                fontWeight={r.bold ? 700 : 400}
+                fontStyle={r.italic ? 'italic' : 'normal'}
+                fill={`rgb(${r.color.join(',')})`}
+                fontFamily="'Times New Roman', Times, serif"
+                xmlSpace="preserve"
+              >
+                {r.text}
+              </text>
+            ))}
             {pg.signature && (
               <image href="/ambrits_signature.png" x={pg.signature.x} y={pg.signature.y} width={pg.signature.w} height={pg.signature.h} />
             )}

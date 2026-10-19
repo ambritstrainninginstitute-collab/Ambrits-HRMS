@@ -158,4 +158,53 @@ describe('AtsOfferModal — Official Ambrits Letterhead Live Preview & Stage Mov
     expect(wordingTextarea.value).toContain('ACCEPTANCE & ACKNOWLEDGMENT');
     expect(wordingTextarea.value).toContain('Rasshad Ahmed');
   });
+
+  it('renders official letterhead preview for non-trainer counselor position with KEY RESPONSIBILITIES and CODE OF CONDUCT & ETHICS', () => {
+    render(
+      <AtsOfferModal
+        isOpen={true}
+        candidate={candidateCounselor}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    // Letterhead preview pages present
+    const letterPages = screen.getAllByTestId('letter-page');
+    expect(letterPages.length).toBeGreaterThanOrEqual(1);
+
+    // Header lines and Candidate Name
+    expect(screen.getAllByText(/Amina Siddiqui/i).length).toBeGreaterThanOrEqual(2);
+
+    // Key responsibilities & workplace ethics runs present in SVG text
+    expect(screen.getAllByText(/SECTION II — KEY RESPONSIBILITIES/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/SECTION III — CODE OF CONDUCT & ETHICS/i).length).toBeGreaterThanOrEqual(1);
+
+    // Signature and Stamp on last page
+    const lastPage = letterPages[letterPages.length - 1];
+    expect(lastPage.querySelector('image[href="/ambrits_signature.png"]')).toBeTruthy();
+    expect(lastPage.querySelector('image[href="/ambrits_stamp_seal.png"]')).toBeTruthy();
+  });
+
+  it('submits auto-generated official offer letter body to onConfirm when not customized', () => {
+    const onConfirm = vi.fn();
+    render(
+      <AtsOfferModal
+        isOpen={true}
+        candidate={candidateTrainer}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />
+    );
+
+    const submitBtn = screen.getByRole('button', { name: /Confirm Offer & Advance/i });
+    fireEvent.click(submitBtn);
+
+    expect(onConfirm).toHaveBeenCalled();
+    const payload = onConfirm.mock.calls[0][0];
+    expect(payload.letterBody).toContain('SECTION II — ROLES & RESPONSIBILITIES');
+    expect(payload.letterBody).toContain('SECTION III — TRAINER CODE OF CONDUCT');
+    expect(payload.letterBody).toContain('ACCEPTANCE & ACKNOWLEDGMENT');
+    expect(payload.letterBody).toContain('Rasshad Ahmed');
+  });
 });

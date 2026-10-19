@@ -134,9 +134,9 @@ describe('ATS Transition Modals & Back-and-Forth Resilience', () => {
         />
       );
 
-      // Verify the attached document notice mentions Roles & Responsibilities and Code of Conduct
-      expect(screen.getByText(/Roles & Responsibilities/i)).toBeTruthy();
-      expect(screen.getByText(/Code of Conduct/i)).toBeTruthy();
+      // Verify the attached document notice and preview mention Roles & Responsibilities and Code of Conduct
+      expect(screen.getAllByText(/Roles & Responsibilities/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText(/Code of Conduct/i).length).toBeGreaterThanOrEqual(1);
 
       // Change salary and date
       const salaryInput = screen.getByDisplayValue('₹45,000 / month');
