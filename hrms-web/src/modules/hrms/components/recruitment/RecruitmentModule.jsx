@@ -10,6 +10,9 @@ import AtsInterviewScheduleModal from './AtsInterviewScheduleModal';
 import AtsOfferModal from './AtsOfferModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
 import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { firestore, auth as fbAuth } from '../../../../config/firebase';
+import { offerLetterBody } from '../letters/offerLetterPdf';
 import CandidateAvatar from './CandidateAvatar';
 import { applicantsFor, driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
@@ -617,6 +620,43 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     };
 
     onStageChange?.(candidate.id, 'Offer', candidatePatch);
+
+    // Persist official offer letter record into hrms_letters so it appears in HR Letters gallery
+    try {
+      await addDoc(collection(firestore, 'hrms_letters'), {
+        templateId: 'LT-OFF',
+        templateName: 'Offer Letter',
+        employeeId: candidate.id || '',
+        employeeName: candidate.name || 'Candidate',
+        candidateId: candidate.id || '',
+        contentData: {
+          date: new Date().toISOString().split('T')[0],
+          employeeName: candidate.name || 'Candidate',
+          employeeId: candidate.id || '',
+          department: candidate.department || 'Academic Faculty & Operations',
+          designation: candidate.position || 'Faculty Trainer',
+          salary: offerData.offeredSalary || offerData.salary,
+          joiningDate: offerData.joiningDate,
+          location: offerData.workLocation || offerData.location,
+          offerNotes: offerData.offerNotes || '',
+          recipientEmail: offerData.recipientEmail || candidate.email,
+          letterBody: offerLetterBody({
+            employeeName: candidate.name,
+            designation: candidate.position,
+            department: candidate.department,
+            salary: offerData.offeredSalary || offerData.salary,
+            joiningDate: offerData.joiningDate,
+            location: offerData.workLocation || offerData.location,
+            offerNotes: offerData.offerNotes,
+          }),
+        },
+        status: offerData.sendEmail ? 'Issued' : 'Draft',
+        generatedBy: fbAuth.currentUser?.email || 'HR Operations',
+        createdAt: serverTimestamp(),
+      });
+    } catch (err) {
+      console.warn('[RecruitmentModule] Non-critical letter log notice:', err?.message || err);
+    }
 
     if (offerData.sendEmail) {
       try {

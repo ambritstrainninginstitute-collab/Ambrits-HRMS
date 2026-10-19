@@ -273,6 +273,11 @@ export default function AtsOfferModal({
               )}
             </div>
 
+            <div style={{ fontSize: 11, color: '#166534', marginTop: 8, marginLeft: 24, padding: '6px 10px', background: '#DCFCE7', borderRadius: 6, display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+              <span style={{ fontSize: 13, lineHeight: 1 }}>📄</span>
+              <span><strong>Attached Document:</strong> Official Ambrits Letterhead Offer Letter with Section II (Roles &amp; Responsibilities) &amp; Section III (Code of Conduct) reflecting the above salary and joining date.</span>
+            </div>
+
             {showPreview && (
               <div
                 style={{

@@ -115,6 +115,46 @@ describe('ATS Transition Modals & Back-and-Forth Resilience', () => {
       expect(screen.getByDisplayValue('Regional Office')).toBeTruthy();
       expect(screen.getByDisplayValue('Prior offer retained')).toBeTruthy();
     });
+
+    it('allows changing salary and date, and submits the updated compensation and joining terms', () => {
+      const candidate = {
+        id: 'cand-sara',
+        name: 'Sara Khan',
+        email: 'sara@example.com',
+        expectedSalary: 45000,
+      };
+      const onConfirm = vi.fn();
+
+      render(
+        <AtsOfferModal
+          isOpen={true}
+          candidate={candidate}
+          onClose={vi.fn()}
+          onConfirm={onConfirm}
+        />
+      );
+
+      // Verify the attached document notice mentions Roles & Responsibilities and Code of Conduct
+      expect(screen.getByText(/Roles & Responsibilities/i)).toBeTruthy();
+      expect(screen.getByText(/Code of Conduct/i)).toBeTruthy();
+
+      // Change salary and date
+      const salaryInput = screen.getByDisplayValue('₹45,000 / month');
+      fireEvent.change(salaryInput, { target: { value: '₹75,000 / month' } });
+
+      const dateInput = document.querySelector('input[type="date"]');
+      fireEvent.change(dateInput, { target: { value: '2026-12-01' } });
+
+      const submitBtn = screen.getByRole('button', { name: /Confirm Offer/i });
+      fireEvent.click(submitBtn);
+
+      expect(onConfirm).toHaveBeenCalled();
+      const payload = onConfirm.mock.calls[0][0];
+      expect(payload.offeredSalary).toBe('₹75,000 / month');
+      expect(payload.joiningDate).toBe('2026-12-01');
+      expect(payload.customVars.salary).toBe('₹75,000 / month');
+      expect(payload.customVars.joiningDate).toBe('2026-12-01');
+    });
   });
 
   describe('AtsInterviewScheduleModal', () => {
