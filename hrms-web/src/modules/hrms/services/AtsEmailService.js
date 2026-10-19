@@ -91,9 +91,10 @@ Please find attached your official Ambrits Offer Letter, which incorporates Sect
 Congratulations once again!
 
 Warm regards,
-Head of HR & Operations
-Ambrits Training Hub
-hr@ambrits.com`,
+Rasshad Ahmed
+Director – Ambrits Training Hub
+📞 9298109648 / +91-9705454000
+📧 hr@ambrits.com`,
   },
 };
 
