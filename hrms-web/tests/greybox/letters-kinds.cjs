@@ -25,7 +25,7 @@ const KINDS = ['Offer Letter', 'Appointment Letter', 'Increment Letter', 'Experi
         const n = (e, a) => parseFloat(e.getAttribute(a));
         return { pages: svgs.length, head: svgs.every((s) => s.querySelectorAll('image[href*="letterhead"]').length === 1),
           maxY: Math.max(0, ...svgs.flatMap((s) => [...s.querySelectorAll('text')].map((t) => n(t, 'y')))),
-          sig: svgs.flatMap((s) => [...s.querySelectorAll('text')]).filter((t) => t.textContent === 'Authorized Signatory').length,
+          sig: svgs.flatMap((s) => [...s.querySelectorAll('text')]).filter((t) => t.textContent === 'Rasshad Ahmed').length,
           stamp: svgs.flatMap((s) => [...s.querySelectorAll('image[href*="stamp"]')]).length,
           dear: svgs.flatMap((s) => [...s.querySelectorAll('text')]).some((t) => /Habiba/.test(t.textContent)) };
       });

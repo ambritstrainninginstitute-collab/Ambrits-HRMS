@@ -39,7 +39,7 @@ const BODY = ['Dear Habiba,', ...Array.from({ length: 28 }, (_, i) => `${i + 1}.
       const num = (e, a) => parseFloat(e.getAttribute(a));
       const info = svgs.map((s) => ({
         maxY: Math.max(0, ...[...s.querySelectorAll('text')].map((t) => num(t, 'y'))),
-        sig: [...s.querySelectorAll('text')].filter((t) => t.textContent === 'Authorized Signatory').length,
+        sig: [...s.querySelectorAll('text')].filter((t) => t.textContent === 'Rasshad Ahmed').length,
         stamp: [...s.querySelectorAll('image[href*="stamp"]')].map((i) => num(i, 'y') + num(i, 'height')),
         head: s.querySelectorAll('image[href*="letterhead"]').length,
         texts: s.querySelectorAll('text').length,
@@ -60,7 +60,7 @@ const BODY = ['Dear Habiba,', ...Array.from({ length: 28 }, (_, i) => `${i + 1}.
     const raw = fs.readFileSync(file).toString('latin1');
     const pdfPages = (raw.match(/\/Type\s*\/Page(?![s])/g) || []).length;
     H.check('the downloaded PDF has the same number of pages as the preview', pdfPages === n, `pdf=${pdfPages} preview=${n}`);
-    H.check('the PDF has the signature once', (raw.match(/\(Authorized Signatory\)/g) || []).length === 1);
+    H.check('the PDF has the signature once', (raw.match(/\(Rasshad Ahmed\)/g) || []).length === 1);
     fs.unlinkSync(file);
     H.check('No request reached the live project', leaks.length === 0, leaks.join(' '));
   } catch (err) {

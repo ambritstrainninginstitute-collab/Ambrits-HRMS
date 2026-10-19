@@ -1,5 +1,5 @@
 /**
- * The client's signature is on every letter, above "Authorized Signatory", in the preview AND the downloaded PDF. Emulator only.
+ * The client's signature is on every letter, above "Rasshad Ahmed", in the preview AND the downloaded PDF. Emulator only.
  * Saves a screenshot of the Offer Letter's last page and of the downloaded PDF's image count for a visual check.
  */
 const fs = require('fs'); const os = require('os'); const path = require('path');
@@ -20,13 +20,13 @@ const KINDS = ['Offer Letter', 'Appointment Letter', 'Increment Letter', 'Experi
         const svgs = [...document.querySelectorAll('[data-testid="letter-page"]')];
         const last = svgs[svgs.length - 1];
         const sig = last.querySelector('image[href*="signature"]');
-        const label = [...last.querySelectorAll('text')].find((t) => t.textContent === 'Authorized Signatory');
+        const label = [...last.querySelectorAll('text')].find((t) => t.textContent === 'Rasshad Ahmed');
         const loaded = sig ? await new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth); i.onerror = () => r(0); i.src = sig.getAttribute('href'); }) : 0;
         const n = (e, a) => parseFloat(e.getAttribute(a));
         return { total: svgs.reduce((a, s) => a + s.querySelectorAll('image[href*="signature"]').length, 0), loaded,
           above: sig && label ? n(sig, 'y') + n(sig, 'height') <= n(label, 'y') : false };
       });
-      H.check(`${kind}: one signature image on the last page, loads, sits above "Authorized Signatory"`, g.total === 1 && g.loaded > 0 && g.above, JSON.stringify(g));
+      H.check(`${kind}: one signature image on the last page, loads, sits above "Rasshad Ahmed"`, g.total === 1 && g.loaded > 0 && g.above, JSON.stringify(g));
       if (kind === 'Offer Letter') {
         await page.locator('[data-testid="letter-page"]').last().screenshot({ path: path.join(os.tmpdir(), 'letter-offer-last.png') });
       }

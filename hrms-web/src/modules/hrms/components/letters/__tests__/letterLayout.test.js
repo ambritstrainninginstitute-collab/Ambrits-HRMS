@@ -16,8 +16,9 @@ const expectClean = (pages) => {
   const sg = pages[pages.length - 1].signature;                        // the signature sits on the last page, above the footer
   expect(pages.filter((pg) => pg.signature)).toHaveLength(1);
   expect(sg.y + sg.h).toBeLessThanOrEqual(PAGE.sigLimit);
-  const sigPages = pages.filter((pg) => pg.runs.some((r) => r.text === 'Authorized Signatory'));
+  const sigPages = pages.filter((pg) => pg.runs.some((r) => r.text === 'Rasshad Ahmed'));
   expect(sigPages).toEqual([pages[pages.length - 1]]);                 // the signature is only on the last page
+  pages.forEach((pg) => pg.runs.forEach((r) => expect(r.text).not.toContain('For ')));
   const st = pages[pages.length - 1].stamp;
   expect(st.y + st.h).toBeLessThanOrEqual(PAGE.sigLimit);              // the stamp ends above the footer limit
   expect(st.y + st.h).toBeLessThan(PAGE.footerTop);                    // and well clear of the printed footer band

@@ -127,13 +127,12 @@ export function layoutLetter(pdf, { headerLines, body, company }) {
   }
   y += 14;
   const sigY = y;
-  run(`For ${company},`, PAGE.left);
-  y += 25;
-  run('Authorized Signatory', PAGE.left, { bold: true, color: [30, 58, 92] });
+  // Rasshad Ahmed signature artwork sits cleanly above his name
+  page.signature = { x: PAGE.left + 1, y: sigY, w: 25.4, h: 20 };
+  page.stamp = { x: 155, y: sigY - 8, w: 35, h: 35 };
+  y += 24;
+  run('Rasshad Ahmed', PAGE.left, { bold: true, color: [30, 58, 92] });
   y += 6;
-  run('Human Resources', PAGE.left, { size: 10, color: [85, 85, 85] });
-  page.stamp = { x: 155, y: sigY - 12, w: 35, h: 35 };
-  // The signatory's signature sits in the 25 mm gap between "For <company>," and the name line (artwork is 703 x 553 px).
-  page.signature = { x: PAGE.left + 1, y: sigY + 1, w: 25.4, h: 20 };
+  run('Director', PAGE.left, { size: 10, color: [85, 85, 85] });
   return pages;
 }

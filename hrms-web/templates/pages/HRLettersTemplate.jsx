@@ -184,10 +184,9 @@ export function HRLettersTemplate() {
                   </div>
                   <div className="mt-14 flex items-end justify-between">
                     <div>
-                      <p>For {COMPANY},</p>
                       <div className="h-13" />
-                      <p className="font-bold" style={{ color: LH_NAVY }}>Authorized Signatory</p>
-                      <p className="text-[8px] text-slate-500">Human Resources</p>
+                      <p className="font-bold" style={{ color: LH_NAVY }}>Rasshad Ahmed</p>
+                      <p className="text-[8px] text-slate-500">Director</p>
                     </div>
                     <div className="flex size-16 items-center justify-center rounded-full border-[1.5px] border-dashed border-slate-300 text-center text-[7px] text-slate-400">Company<br />Seal</div>
                   </div>

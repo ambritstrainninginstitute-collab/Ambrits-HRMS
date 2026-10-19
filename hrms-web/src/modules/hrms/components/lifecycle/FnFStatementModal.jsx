@@ -272,8 +272,8 @@ export default function FnFStatementModal({
               Accounts Head
             </div>
             <div style={{ borderTop: '1px solid #9ca3af', paddingTop: '8px', fontSize: '11px', color: '#4b5563' }}>
-              <strong>Director & Authorized Signatory</strong><br />
-              Rashad Ahmed
+              <strong>Director</strong><br />
+              Rasshad Ahmed
             </div>
           </div>
         </div>
