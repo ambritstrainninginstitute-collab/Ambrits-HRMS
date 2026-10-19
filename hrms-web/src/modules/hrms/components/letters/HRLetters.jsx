@@ -78,13 +78,38 @@ const defaultLetterBody = (kind, data) => {
   switch (kind) {
     case 'offer':
       return offerLetterBody(data);
-    case 'appointment':
+    case 'appointment': {
+      const isTrainer = /trainer|faculty|ielts|pte|duolingo|english|instructor/i.test(data.designation || '');
+      const empName = data.employeeName || '[Employee Name]';
+      const desig = data.designation || (isTrainer ? 'Trainer' : 'Staff');
+      const salaryStr = formatCurrency(data.salary || data.monthlySalary || data.baseSalary);
+      if (isTrainer) {
+        return [
+          `Dear ${empName},`,
+          `We are pleased to confirm your appointment as a Trainer at Ambrits Training Hub, Hyderabad, effective from ${fmtDate(data.joiningDate)}.`,
+          `You will be responsible for conducting training sessions in [IELTS / PTE / Duolingo / Spoken English], through both offline and online modes of delivery, as assigned by the management.`,
+          `You will perform your duties in accordance with the Employment Agreement and Code of Conduct signed on the date of joining. Your employment will initially be on a probation period of three (3) months, after which your performance will be reviewed for confirmation.`,
+          `Your monthly salary will be ${salaryStr}, payable as per Ambrits' payroll schedule. You are expected to maintain punctuality, professionalism, and adhere to the syllabus and standards established by Ambrits Training Hub.`,
+          `We trust that your efforts and commitment will contribute to maintaining the high training standards of Ambrits and to the success of our students.`,
+          `Welcome to the Ambrits family!`,
+          `**ACKNOWLEDGMENT BY TRAINER**\n` +
+          `I, ${empName}, acknowledge the receipt of this Appointment Letter and accept my appointment as Trainer at Ambrits Training Hub under the terms stated herein and in my signed Employment Agreement and Code of Conduct.\n\n` +
+          `Signature: _________________________    Date: ___________________`,
+        ].join('\n\n');
+      }
       return [
-        `Dear ${data.employeeName || '[Employee Name]'},`,
-        `Further to your offer and joining, we are pleased to confirm your appointment as ${data.designation || '[Designation]'} at ${COMPANY}, effective ${fmtDate(data.joiningDate)}.`,
-        `Terms & Conditions:\n- Employment Type: ${data.employmentType || '[Employment Type]'}\n- Probation: You will be on probation for a period of ${data.probationPeriod || '[N]'} months from your date of joining.\n- Location: Your base location will be ${data.location || '[Location]'}.\n- Reporting: You will report to ${data.managerName || '[Manager]'}.`,
-        'We welcome you to the Ambrits family and wish you a long and fruitful career with us.',
+        `Dear ${empName},`,
+        `We are pleased to confirm your appointment as ${desig} at Ambrits Training Hub, Mehdipatnam, Hyderabad, effective from ${fmtDate(data.joiningDate)}.`,
+        `In this role, you will be responsible for student counselling, admissions, telecalling, enquiry handling, and follow-up activities, ensuring smooth day-to-day communication with prospective students and contributing to the growth of the institute through quality student support and admissions.`,
+        `You will perform your duties in accordance with the Employment Agreement and Code of Conduct signed on the date of joining. Your employment will initially be on a probation period of three (3) months, after which your performance will be reviewed.`,
+        `Your monthly salary will be ${salaryStr} during the probation period, payable as per Ambrits' payroll schedule. Working hours will be as scheduled (8:30 a.m. – 6:00 p.m. / 11:00 a.m. – 10:00 p.m.).`,
+        `The employee shall serve a two (2) month notice period before resigning from employment.`,
+        `We welcome you to Ambrits Training Hub and look forward to a professional and productive association.`,
+        `**ACKNOWLEDGMENT BY EMPLOYEE**\n` +
+        `I, ${empName}, acknowledge receipt of this Appointment Letter and accept my appointment as ${desig} at Ambrits Training Hub under the terms stated herein.\n\n` +
+        `Signature: _________________________    Date: ___________________`,
       ].join('\n\n');
+    }
     case 'increment':
       return [
         `Dear ${data.employeeName || '[Employee Name]'},`,
@@ -116,23 +141,108 @@ const defaultLetterBody = (kind, data) => {
         `Their current annual CTC is ${formatCurrency(data.salary)}.`,
         'This certificate is issued at the specific request of the employee and does not carry any financial liability on the part of the company.',
       ].join('\n\n');
-    case 'coc':
+    case 'coc': {
+      const isTrainer = /trainer|faculty|ielts|pte|duolingo|english|instructor/i.test(data.designation || '');
+      const empName = data.employeeName || '[Employee Name]';
+      const desig = data.designation || (isTrainer ? 'Trainer' : 'Staff');
+      if (isTrainer) {
+        return [
+          `**TRAINER CODE OF CONDUCT**`,
+          `I, ${empName}, employed as ${desig} at Ambrits Training Hub, agree to follow and uphold the professional standards set by the management. I understand that these rules are mandatory and are meant to maintain discipline, integrity, and a positive learning environment.`,
+          `I agree to the following:\n` +
+          `1. Maintain punctuality and report on time for all classes and meetings.\n` +
+          `2. Follow the official syllabus and methods provided by Ambrits.\n` +
+          `3. Speak only in English during class and within Ambrits premises.\n` +
+          `4. Refrain from sharing personal contact information with students.\n` +
+          `5. Maintain professional dress and grooming standards.\n` +
+          `6. Treat all students with equality, respect, and patience.\n` +
+          `7. Avoid any discussion of religious, political, or personal topics in class.\n` +
+          `8. Ensure discipline and order in every session.\n` +
+          `9. Refrain from using mobile phones or social media during class hours.\n` +
+          `10. Protect Ambrits' confidential materials, student information, and reputation.\n` +
+          `11. Avoid involvement in freelance or outside teaching during employment.\n` +
+          `12. Report any student complaint, misconduct, or incident immediately to the management.`,
+          `I understand that failure to follow the above rules may result in disciplinary action or termination as per Ambrits' Employment Agreement.`,
+          `**ACCEPTANCE & ACKNOWLEDGMENT**\n` +
+          `Name: ${empName}\n` +
+          `Date: _______________________\n` +
+          `Contact Number: _______________________\n` +
+          `Aadhaar Number: _______________________\n` +
+          `Trainer's Signature: _______________________`,
+        ].join('\n\n');
+      }
       return [
-        `Dear ${data.employeeName || '[Employee Name]'},`,
-        `As an employee of ${COMPANY}, you are expected to conduct yourself with professionalism, integrity, and respect at all times. This document outlines the standard code of conduct applicable to all employees.`,
-        `1. Punctuality & Attendance: Maintain regular attendance and adhere to your scheduled working hours.\n2. Professional Behaviour: Treat colleagues, students, and visitors with courtesy and respect.\n3. Confidentiality: Do not disclose proprietary or confidential information of the company.\n4. Use of Resources: Company resources (equipment, internet, facilities) are for official use only.\n5. Dress Code: Follow the prescribed dress code as per company policy.\n6. Workplace Safety: Comply with all safety regulations and report any hazards.\n7. Anti-Harassment: Any form of harassment, discrimination, or bullying is strictly prohibited.\n8. Conflict of Interest: Avoid situations that may create a conflict between personal interests and company interests.\n9. Compliance: Adhere to all applicable laws, regulations, and company policies.`,
-        `Violation of any of the above may result in disciplinary action, up to and including termination of employment.`,
-        `I, ${data.employeeName || '[Employee Name]'}, acknowledge that I have read, understood, and agree to abide by the above code of conduct.`,
+        `**CODE OF CONDUCT & WORKPLACE ETHICS**`,
+        `Dear ${empName},`,
+        `As an employee of Ambrits Training Hub, you are expected to conduct yourself with professionalism, integrity, and respect at all times. This document outlines the standard code of conduct applicable to your role as ${desig}.`,
+        `You agree to adhere strictly to the following standards:\n` +
+        `1. Maintain regular attendance, punctuality, and adhere strictly to scheduled working hours (8:30 a.m. – 6:00 p.m. / 11:00 a.m. – 10:00 p.m.).\n` +
+        `2. Treat colleagues, students, candidates, and visitors with courtesy, equality, and respect.\n` +
+        `3. Protect proprietary student data, enquiry leads, and confidential institutional information.\n` +
+        `4. Use company resources, computers, and phone lines strictly for official institutional purposes.\n` +
+        `5. Mobile phone usage during working hours is permitted only for official purposes.\n` +
+        `6. Adhere to professional attire and grooming as per institute policy.\n` +
+        `7. Refrain from discussing personal, political, or religious matters on premises.\n` +
+        `8. Maintain zero tolerance for harassment, discrimination, or abusive behaviour.\n` +
+        `9. Avoid outside activities, private tutoring, or freelance engagements conflicting with Ambrits interests.\n` +
+        `10. The employee shall serve a two (2) month notice period before resigning from employment.\n` +
+        `11. Report any student grievance, complaint, or operational issue immediately to management.`,
+        `Failure to follow the above rules may result in disciplinary action or termination as per Ambrits' policies.`,
+        `**ACCEPTANCE & ACKNOWLEDGMENT**\n` +
+        `I have read, understood, and agree to abide by the above terms and code of conduct.\n\n` +
+        `Name: ${empName}\n` +
+        `Date: _______________________\n` +
+        `Contact Number: _______________________\n` +
+        `Aadhaar Number: _______________________\n` +
+        `Signature: _______________________`,
       ].join('\n\n');
-    case 'rnr':
+    }
+    case 'rnr': {
+      const isTrainer = /trainer|faculty|ielts|pte|duolingo|english|instructor/i.test(data.designation || '');
+      const empName = data.employeeName || '[Employee Name]';
+      const desig = data.designation || (isTrainer ? 'Trainer' : 'Staff');
+      if (isTrainer) {
+        return [
+          `Dear ${empName},`,
+          `This document outlines your roles, responsibilities, and professional duties as ${desig} at Ambrits Training Hub, Hyderabad.`,
+          `**ROLES & RESPONSIBILITIES**\n` +
+          `• Deliver both in-person and online classes with full dedication, preparation, and sincerity, ensuring effective student learning.\n` +
+          `• Strictly follow the course syllabus and teaching methods provided by Ambrits.\n` +
+          `• All classes must begin and end on time as per the assigned schedule.\n` +
+          `• Maintain punctuality and professional conduct at all times. All leave must be approved in advance.\n` +
+          `• Must not share personal contact details (mobile number, WhatsApp, or social media) with students.\n` +
+          `• Strictly prohibited from creating, managing, or participating in unofficial student groups.\n` +
+          `• Complete assigned batches and modules within the timelines set by Ambrits.\n` +
+          `• Conduct student counselling sessions as and when required by the management.\n` +
+          `• Maintain regular attendance to avoid salary deductions.\n` +
+          `• Report directly to the Academic Head or Director and follow all instructions issued by management.\n` +
+          `• Shall not engage in any other employment, freelancing, or private tutoring without prior written permission from Ambrits.\n` +
+          `• English shall be used as the primary language of communication within Ambrits premises.\n` +
+          `• All training materials, curriculum, and video content recorded during employment shall remain the exclusive property of Ambrits Training Hub.\n` +
+          `• The Trainer shall not solicit, contact, or teach any student of Ambrits Training Hub for personal or competitive purposes during employment and for twelve (12) months after termination.\n` +
+          `• The employee must serve an advance notice of at least two (2) months before resignation.`,
+          `You are expected to perform these duties diligently and contribute toward the academic excellence of Ambrits Training Hub.`,
+          `Trainer's Acknowledgment:\nName: ${empName}\nSignature: _______________________    Date: _______________________`,
+        ].join('\n\n');
+      }
       return [
-        `Dear ${data.employeeName || '[Employee Name]'},`,
-        `This document outlines your roles, responsibilities, and duties as ${data.designation || '[Designation]'} in the ${data.department || '[Department]'} department at ${COMPANY}.`,
-        `Role: ${data.designation || '[Designation]'}`,
-        `Key Responsibilities:\n- [Responsibility 1]\n- [Responsibility 2]\n- [Responsibility 3]\n- [Responsibility 4]\n- [Responsibility 5]`,
-        `Duties:\n- [Duty 1]\n- [Duty 2]\n- [Duty 3]`,
-        `You are expected to perform the above duties diligently and contribute to the overall goals of the organization. Your reporting manager will review your performance periodically.`,
+        `Dear ${empName},`,
+        `This document outlines your key roles, responsibilities, and operational duties as ${desig} at Ambrits Training Hub, Mehdipatnam, Hyderabad.`,
+        `**KEY RESPONSIBILITIES**\n` +
+        `• Handling walk-in inquiries, phone calls, and WhatsApp queries.\n` +
+        `• Counseling students for IELTS, PTE, Duolingo, Spoken English, and other courses.\n` +
+        `• Maintaining student records, admission documentation, and fee details.\n` +
+        `• Coordinating with trainers and management for smooth operations.\n` +
+        `• Conducting follow-ups with leads and converting them into enrollments.\n` +
+        `• Participating in field marketing activities, promotional booths, campus promotions, and campaigns.\n` +
+        `• Generating admissions through direct marketing efforts and quality student support.\n` +
+        `• Representing Ambrits professionally at all times and contributing toward achieving enrollment targets.\n` +
+        `• Adhering to assigned working hours (8:30 a.m. – 6:00 p.m. / 11:00 a.m. – 10:00 p.m.).\n` +
+        `• The employee shall serve a two (2) month notice period before resigning from employment.`,
+        `You are expected to perform these duties diligently and contribute toward the growth and success of Ambrits Training Hub.`,
+        `Employee's Acknowledgment:\nName: ${empName}\nSignature: _______________________    Date: _______________________`,
       ].join('\n\n');
+    }
     default:
       return '';
   }
