@@ -373,6 +373,7 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
         joiningDate: vars.joiningDate,
         location: vars.location,
         offerNotes: vars.offerNotes,
+        letterBody: vars.letterBody || extraData?.letterBody || customVars?.letterBody,
       });
       pdfBase64 = offerDoc.pdfBase64;
       fileName = offerDoc.fileName;
