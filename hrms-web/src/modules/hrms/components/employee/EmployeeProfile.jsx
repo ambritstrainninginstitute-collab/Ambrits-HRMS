@@ -38,7 +38,12 @@ const docBadge = (status = 'Pending') =>
  *   onInitiateSeparation  = function(employee) — trigger corporate separation
  *   onReactivateEmployee  = function(employee) — reactivate separated employee
  */
-export default function EmployeeProfile({
+// The early return lives in this wrapper so the body's hooks always run in the same order (Rules of Hooks).
+export default function EmployeeProfile(props) {
+  return props.employee ? <EmployeeProfileBody {...props} /> : null;
+}
+
+function EmployeeProfileBody({
   employee,
   onClose,
   onStageChange,
@@ -46,8 +51,6 @@ export default function EmployeeProfile({
   onInitiateSeparation,
   onReactivateEmployee,
 }) {
-  if (!employee) return null;
-
   const d = employee;
   const initials = (d.name || '?')
     .split(' ')
