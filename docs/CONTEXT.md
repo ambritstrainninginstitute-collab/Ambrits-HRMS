@@ -1,0 +1,166 @@
+# Ambrits HRMS: cold-start context
+
+Rewritten 2026-10-20 from 1,900 lines of session logs (kept in `docs/planning/archive/context_2026-09-15_FULL_LOG.md`).
+Give this file to a new Claude session first. Everything here was checked against code/prod on 2026-10-20 unless marked **(unverified)**.
+No secrets in this file, by design. Values live in `docs/Ambrits_HRMS_Credentials.docx` (gitignored, local only, 7 blanks still to fill).
+
+---
+## 0. Rules for the next Claude (the user's preferences, learned the hard way)
+
+- Read `C:\Users\SHAZ\CLAUDE.md`: ponytail (laziest working solution), caveman (terse), loop-engineering (verify before "done").
+- User reads little. Short answers. Plain words. Honest time estimates incl. re-runs. Opinion first when asked "what do you think", no edits until told.
+- **Never paste/accept passwords in chat.** Secrets only via hidden prompt or `--data-file`. If one leaks: rotate at once (webhook secret leaked 10-14, rotated).
+- **Deploy only on an explicit go** ("deploy" counts). **User pushes to GitHub** (agent cannot auth). Never push, never force-push.
+- **Never deploy from `Attendance-App`** (see §2). Always from `hrms-ui-preview`.
+- **Never fabricate data.** 2026-09-24 incident: seeded fake attendance shown to the client. Attendance comes only from Hikvision. Never say what the DB holds without querying. Mock data allowed only where the user chose it (ATS demo).
+- **Never hide fields by default**, never assume "fix" = "delete", confirm destructive intent.
+- Verify the bug report's premise before fixing (tester said grace 15m; real = 10m).
+- Check what deploy actually did: `emulator pass != prod pass` (bit us twice, §8).
+- Use PowerShell for npm/npx (bash shim broken). Tear down emulator/dev servers when done. Never run `shutdown`.
+- Read-only prod checks work from the agent: reuse firebase-tools' stored login (`lib/auth.getAccessToken` + Firestore REST `runQuery`). Writes to prod = user decides.
+
+---
+## 1. Product and people
+
+| | |
+|---|---|
+| Client | Ambrits Training Hub (renamed from "Training Institute" 10-14), IELTS/PTE coaching, Mehdipatnam, Hyderabad. Director/owner **Rasshad Ahmed** (signs letters). |
+| Dev | Mohammed Shaz (git `mohammedshaz9`). Service company; client may later move to another developer, hence the handover cleanup. |
+| Product | HRMS web app (React 18 + Vite PWA) at **hrms.ambrits.com** + `ambrits-attendance.web.app` (same deploy). |
+| Backend | Firebase project `ambrits-attendance` (Firestore, Auth, RTDB, Storage, Functions Gen2 us-central1). AIMS = separate project `ambrits-training-hub`, read-only bridge. |
+| Scale | 5 staff + owner. One office, one Hikvision device. Branches may come later. |
+
+Staff (prod, checked 10-20): Habiba AMB-001 (machine #2), AL Hannan AMB-002 (#3), Safa Mahveen AMB-003 (#4), SYID AMB-004 (#5, Notice Period), Sabita AMB-005 (#6). Owner Rasshad Ahmed = EMP001 (added 10-16, Admin badge; lives in the login/attendance layer, not `hrms_employees` **(unverified)**).
+Shifts/grace are per employee in `SettingsService.js DEFAULT_STAFF_SCHEDULES` (Habiba grace 10m; 15m only the no-schedule fallback). Do not use a global 15.
+Two owner logins exist; each biometric ID maps to exactly one account.
+
+---
+## 2. Repo, folders, deploy (READ THIS, it caused a live incident)
+
+Repo `github.com/mohammed-shaz9/Ambrits-HRMS`, branch `main`. Remote name `hrms`.
+Work folder: `C:\Users\SHAZ\OneDrive\Desktop\attendance\hrms-ui-preview`, branch `ui/hrms-reskin`.
+
+```
+hrms-web/               LIVE product (was web/)         legacy-attendance-app/  RETIRED React Native app
+functions/              LIVE, codebase "default"        biometric-sync/         LIVE Hikvision poller (office PC)
+functions-alerts/       LIVE, codebase "alerts"         scripts/ tests/ docs/   tooling, rules tests, docs
+firebase.json .firebaserc firestore.rules storage.rules database.rules.json firestore.indexes.json package.json  (shared, root)
+docs/CONTEXT.md (this)  docs/HANDOVER.md BUILD_AND_DEPLOY.md ...  docs/planning/ (history + plans)  docs/pdf/
+```
+Root `package.json` serves emulator/rules tests AND the retired RN app (jest paths point into `legacy-attendance-app/`). RN CLI cannot run from the subfolder as-is (see its README).
+
+**TRAP: `Attendance-App` is the SAME git repo** (main `.git` lives there; `hrms-ui-preview` is a linked worktree), on old branch `feature/hikvision-integration`, frozen before 10-14. Deploying from it publishes the OLD site (happened 10-14). It holds the only copies of: `AttendanceApp-release.apk`, `app.apk`, `GoogleService-Info.plist` (has keys), `Complete_Conversation_History.txt`. A `_READ-ME-FIRST-DO-NOT-USE.txt` sits there. Renaming it is safe only if followed by `git worktree repair`; deleting it destroys history. Rename needs VS Code closed (folder lock). Not done yet.
+
+Parent `attendance\` folder also has loose numbered folders (01-handover ... 08-assets, device-tracking, intern-frontend, project-documentation, strix_runs). Not in git. `04-builds/` contains a keystore-credentials file in plain text: move it to the secure store.
+
+Commands (from `hrms-ui-preview`):
+```
+Web:        cd hrms-web ; npm run build ; cd .. ; firebase deploy --only hosting
+Alerts fn:  firebase deploy --only functions:alerts
+Main fn:    firebase deploy --only functions:default:<name>[,functions:default:<name2>]   # NEVER bare "functions", never the webhook casually
+Rules:      firebase deploy --only firestore:rules   (shared with prod: diff live vs repo first)
+Push (USER): git push hrms ui/hrms-reskin:main      # "HEAD:main" once printed "Everything up-to-date" wrongly; the explicit branch worked
+```
+Production read: `HIKVISION_WEBHOOK_SECRET` now exists in Secret Manager (v3 active, v2 destroyed, v1 still enabled and unused) so default-codebase deploys no longer prompt for it.
+
+---
+## 3. Live state (checked 2026-10-20)
+
+| Piece | Deployed | Note |
+|---|---|---|
+| Hosting | 2026-10-19 20:17Z (= 10-20 01:47 IST), about commit `63c9f57` | **`fc526f1` (interview evaluation modal) is NOT live.** |
+| `sendHrMail`, `onApplicationSubmitted` (alerts) | 10-15 23:57 IST | **`1977d77` (10-18) adds `kind:'candidate_email'`, NOT deployed.** Impact small: ATS emails go as `kind:'letter'` (works); `candidate_email` is only the fallback if that throws `unknown-kind`. |
+| `resetEmployeePassword`, `updateEmployeeEmail`, `requestPasswordReset` | 10-14 18:19Z, fixed | admin Set password verified working by the user |
+| `hikvisionWebhook`, `emergencyMigrate` | **2026-09-03 (old code)** | live webhook has NO secret check; local code does (see §6) |
+| GitHub `main` | `b6646ef` (10-16) | **19 commits unpushed** (10-16 -> 10-20: ATS password guard + stage emails, interview evaluation, official offer letter text, letterhead preview, Director signature, LTR input, holiday fix, team/performance removal). |
+
+Tests 2026-10-20: web vitest **68 files / 716 pass**. `cd functions-alerts && node --test` (hrMail tests; count not re-read). Rules tests: `npm run test:rules` (root, needs emulator).
+No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore backups on: daily, 14 days + PITR.
+
+---
+## 4. Architecture essentials
+
+- **Data layer:** `HrmsDataAdapter.js` (facade) -> `HrmsFirestoreAdapter.js` | `HrmsMockAdapter.js`. Add every function to **all three** or mock mode breaks.
+- **Write guard:** `assertSafeWriteTarget()` allows `hrms_*`; forbids `users`, `attendance`, `config`, `expenses`, `reports`, `settings`.
+- **Two employee sources:** `users` (login/attendance, canonical) and `hrms_employees` (HRMS override layer, wins on merge). They can drift.
+- **No mock fallbacks** for real data. Empty state is honest.
+- **Shared helpers, reuse:** `computeAttendanceState` (checkout wins), `getEmployeeIdentityTokens`, `isLateBeyondGrace`, `DataTable` (props `searchKeys`, `isLoading`), `letterLayout.js` (all PDFs; keep `IMG_COMPRESSION='FAST'` or PDFs hit 35 MB), `hrMailClient.js`, `applyChecks.js`.
+- **Design system classes (real):** `hrms-mod-stack hrms-card hrms-grid-4 hrms-kpi-card hrms-badge hrms-btn-sm btn-pay/btn-undo/btn-print hrms-modal-overlay hrms-job-form-*`; mail dialog `hrms-mail-*`; login card `hrms-login-*`. Dead names (no CSS): `hrms-section hrms-dash-stats hrms-stat-card hrms-btn-primary/secondary`.
+- **Collections:** `hrms_employees leaves/leaveRequests payroll candidates interviews helpdesk shifts departments onboarding offboarding documents letters expenses assets settings appraisals audit_log notifications job_postings application_answers application_files screening_sets form_events(planned)`. Legacy: `users attendance/{date}/records adminAlerts hikvisionLogs devices/main-device`.
+- `hrms_appraisals` holds two shapes (salary hikes `type:'SALARY_APPRAISAL'` and reviews): filter by type.
+- Case trap: never two files differing only by letter case (Windows resolved the wrong one, blanked a page).
+- Settings docs: `hrms_settings/letterEmails` (letter email templates), `hrms_settings/ats_settings` (ATS stage templates + password).
+
+---
+## 5. Features built (by area)
+
+**Recruitment/ATS:** form builder (Google-Forms look, Ribbon design), public apply page `/apply/<shortname|slug|id>` (honeypot, resilient submit, source tag `src/utm/fbclid` stored as `_source`), short links (HR-editable `slug`, built-in `trainer`/`counselor`), candidate board + List view + search, Delete permanently, past candidates, ratings, HR bell alert on new application (`onApplicationSubmitted`), duplicate-applicant detection + mandatory rejection reason (10-16), stage-transition emails with dynamic templates + password guard (10-18), interview evaluation modal 1-10 (10-20, not live), offer modal with live letterhead preview, official multi-document offer (Offer terms + Roles + Code of Conduct, word-for-word from client DOCX, Director signature + stamp; trainer vs counselor/admin branches) saved to `hrms_letters` and emailed as PDF (10-19/20).
+**Letters:** 9+ types + Blank, PDF via jsPDF on letterhead, email dialog (To/Subject/Message, `{name} {letter} {company}`), per-type editable template, status Draft/Sent by email/Sent manually. Signatory = Rasshad Ahmed, Director (no "Authorized Signatory").
+**HR mail:** `sendHrMail` callable (functions-alerts) over Hostinger SMTP as `hr@ambrits.com`; sent mail is appended to the Hostinger Sent folder via IMAP (10-15, no BCC). Admin-only. Audit in `hrms_audit_log`. Never downloads a fallback file.
+**Assets:** register (item, category, custodian, notes), assign/transfer email with editable corporate template + live preview, delete (trash icon; confirm).
+**Employees/auth (client rule 10-14: ONLY admin creates/changes logins):** Add Employee always creates the login (login email + admin password + biometric machine number; duplicate machine number refused). Profile > "Login & password" card: Change login email, Set password. Login screen "Forgot password?" = "ask your admin"; `requestPasswordReset` refuses. **Login email `name@ambrits.com` has no mailbox. HR mail goes to "Personal email"**; `recipientEmail()` never returns an `@ambrits.com` address.
+**Payroll:** formal payslip, payslip archive by month, 27th-day unused-leave pay (OFF by default), per-day wage calculator, appraisal grant/undo + history, incentives filter, owner separation from payroll (10-16).
+**Attendance:** Hikvision-driven; admin manual punches; holidays no longer counted absent (10-17); `computeAttendanceState`.
+**Leave:** dynamic admin custom leaves + full-page employee leave portal (10-16); apply-leave in ESS sidebar.
+**Removed per client (10-15/16):** Team and Performance modules from navigation; ESS directory option; Goals tab.
+**Branding:** client logo from PDF everywhere; favicon/app icons = full logo (`?v=2` cache bust); "Ambrits Training Hub" everywhere incl. WhatsApp link preview (og tags come from `hrms-web/scripts/hrms-html.cjs`, not the page body).
+**Misc:** global LTR input normalization; reversible "corporate separation" engine (10-18).
+
+---
+## 6. Biometric (Hikvision) as it really works
+
+`Hikvision device (LAN) -> biometric-sync/hikvision-sync-service.js (office PC, polls ISAPI every 5 min) -> hikvisionWebhook -> users.hikvisionId match -> attendance/{date}/records`.
+- Match key = `users.hikvisionId` (machine number). **Unknown number = webhook auto-creates a login** (`name@ambrits.local`, shared default password, next AMB id), limited to 5/hour (extra scans dropped). 0 such logins today; all 5 staff correctly linked; 1 unmapped log of ~1000.
+- **BUG for branches:** `hikvisionLogs.deviceSerial` stores the per-event sequence number (`acEvent.serialNo`), not the device identity. Cannot tell machines apart. Fix before a 2nd device.
+- Webhook secret: local `functions/index.js` rejects requests without header `x-webhook-secret`. **Live webhook is the Sept version with no check.** On the day the webhook is deployed, set the SAME value on the sync PC (env `HIKVISION_WEBHOOK_SECRET`) or every punch 401s. Value: `firebase functions:secrets:access HIKVISION_WEBHOOK_SECRET | Set-Clipboard`.
+- **Planned, NOT built (user said earlier "do it", never approved the webhook change):** stop auto-creating logins; store unknown scans as unmapped (nothing dropped); HR "Unmapped biometric IDs" list with Map / Ignore / Unmap; link key = machine identity + number, several numbers per employee, one employee per number; back-fill mapped scans through the SAME code path as live scans; skip pre-joining dates; flag (don't change) Paid months; release number on exit; unique event id (device+number+time) for dedupe; machine registry in Settings so a new branch needs no code. Client answers: 1 machine now, branches "maybe later", all staff already mapped.
+
+---
+## 7. Open problems (priority order, the user's real pain)
+
+1. **19 commits unpushed.** User runs the push. (An older context section wrongly claimed 4 of them were pushed.)
+2. **Leaked passwords still in git history** (old shared/admin/test passwords in removed scripts and docs, the AIMS password, an earlier `.env`). Removing files did not erase them. **Rotate the real accounts.** Not done as far as known.
+3. **ATS stage "password guard" is not security.** Default + master passwords are constants compiled into the public JS (`AtsEmailService.js MASTER_PASSWORDS`, `DEFAULT_ATS_PASSWORD`); the custom password is in localStorage + Firestore `hrms_settings/ats_settings`. Any visitor can read them. Treat as a speed-bump only, or move the check server-side (needs a decision from the user/client).
+4. **AIMS login password is compiled into the public site** (`VITE_AIMS_*`). Make that account read-only at least; better: proxy through a Cloud Function.
+5. **Deploy gaps:** `fc526f1` hosting, `1977d77` functions-alerts (§3). Ask the user for "deploy".
+6. **Biometric mapping not built;** `deviceSerial` bug (§6).
+7. **Test data in prod:** blank junk row in `hrms_employees` (checked 10-20, still there); test asset `AST-4012`; test letters; 4 ATS cards named "ZZ TEST - delete me" (status unknown). User deletes or approves a delete.
+8. **Handover leftovers:** fill the 7 blanks in the credentials .docx; remove branches `UI_1`, `branch1`; local `main` is ~97 commits behind `hrms/main`; rename `Attendance-App` (+`git worktree repair`); move `04-builds` keystore credentials; decide fate of `legacy-attendance-app/`. The Android app and old web attendance app are NOT in use (user, 10-14).
+9. Old Android app still has its own forgot-password that can email reset links; anyone knowing a login email can request one from Firebase directly (those addresses have no inbox, so harmless).
+10. No rate limit / App Check / CAPTCHA on the apply form (honeypot only).
+11. Meta lead tracking: manager ruled **out of scope** (10-15). Plan kept in `docs/planning/hiring_form_lead_tracking_plan.md`. Facts to repeat to the client: views can be counted but viewers cannot be named; Meta Lead Ads gives names only for the in-Facebook form; our own form already gives every submitted applicant.
+
+---
+## 8. Gotchas (do not re-derive)
+
+- **Emulator != prod, twice:** (a) `verifyAdmin` crashed on cold start: `admin.apps.length` non-empty but default app missing in prod -> use `try { admin.app() } catch { admin.initializeApp() }`. (b) `admin.firestore.FieldValue` is undefined at runtime with firebase-admin 13 -> `require('firebase-admin/firestore').FieldValue`. Both made callables fail with bare `INTERNAL`. Read real errors from Cloud Logging (`logging.googleapis.com/v2/entries:list`), CLI logs truncate stacks.
+- CSP `connect-src` must list new hosts in BOTH `hrms-web/index.html` and `firebase.json`. A blocked callable shows `INTERNAL`.
+- Google rejects requests > 32 MB (PDF base64 mail). Guard tests: `letterPdfSize`, `cspFunctions`.
+- Functions emulator: needs Java 21 (`C:\Users\SHAZ\.jdks\jdk-21.0.11+10`, default 17 fails), and a gitignored `functions/.secret.local` with `HIKVISION_WEBHOOK_SECRET=emulator-only` (delete after). `firebase emulators:start --only auth,firestore,functions --project demo-hrms`.
+- Dev port fixed 3000 (Auth authorizes only it); stale PWA service worker causes fake `auth/wrong-password`: unregister SW + clear caches. Emulator wipes on exit -> re-seed. `npm run emulator:seed` writes TODAY's attendance: never before a client demo.
+- Windows antivirus mail shield (Avast) breaks local SMTP TLS; production unaffected. WhatsApp caches link previews: append `?x=1` to re-fetch.
+- jsPDF: RGBA PNG without compression = huge. `Select-String`/PowerShell quoting breaks on `$`; use here-strings. Bash `sleep` chains are blocked by the harness: use background + notification.
+- `firebase functions:secrets:set` creates a new version each time; destroy leaked ones with `functions:secrets:destroy NAME@version --force`. A functions deploy validates the WHOLE codebase and demands every declared secret.
+- Never name two files by letter case only. Bundle >1 MB warning is pre-existing.
+
+---
+## 9. Settled decisions (do not re-litigate)
+
+- No staging Firebase project. Two environments: emulator and prod (look, don't touch). Never seed test data into prod.
+- Careers intake writes Firestore directly under rules (no function); spam = honeypot (App Check later).
+- Emulate Firestore + Auth + RTDB only; functions/webhook tested separately.
+- Storage region asia-south1; Firestore backups on.
+- Employee login = admin-created only; HR mail to personal email; client logo and "Training Hub" naming everywhere.
+- Directly asked and declined/ruled out: Bitwarden/vault (user wants a plain Word register), lead tracking (manager).
+
+---
+## 10. Tests and how to run
+
+- Web: `cd hrms-web ; npx vitest run` (68 files / 716). Add tests next to code (`__tests__`).
+- Rules: `npm run test:rules` (root, emulator up). Alerts: `cd functions-alerts ; node --test`.
+- Greybox suites (Playwright against emulator, `GREYBOX_URL=http://localhost:3000`, in `hrms-web/tests/greybox/*.cjs`): wage-calculator, appraisal-undo, form-ribbon-extra, apply-rules-load, apply-resilience, ats-scale, candidate-delete, plus older recruitment/payroll/leave suites. Poll, don't fixed-wait; connect Storage emulator on every handle.
+- Emulator recipe: `npm run emulator` ; `npm run emulator:seed` ; `cd hrms-web ; npm run dev:emulator` ; stop with `npm run emulator:stop`. Test login `admin@ambrits.test` (fake, emulator only).
+
+## 11. Where to look next
+
+`README.md` (public overview, secrets table, gotchas) · `docs/HANDOVER.md` (older, attendance-era) · `docs/planning/` (plans, client change requests, form specs, schemas; paths in old notes predate the rename) · `docs/planning/archive/` (full old log) · `git log` for anything newer than 2026-10-20.

@@ -1,3 +1,7 @@
+> ARCHIVE. Full chronological log 2026-09-15 -> 2026-10-14, kept for history only. Superseded by `docs/CONTEXT.md`.
+> Passwords that appeared here were redacted 2026-10-20 (they remain in old git history: rotate the real accounts).
+> Section 36 below (added by another session) wrongly says its commits were pushed; they were not as of 2026-10-20.
+
 # Ambrits HRMS Enterprise V3.0 — Session Context
 
 > Read at start of every session. Compressed from full chat logs 2026-09-15 → 2026-09-19.
@@ -43,7 +47,7 @@ Grace is **per-employee**, never a global 15. 15 is only the no-schedule fallbac
 
 **Two owner logins, both valid:**
 - `ambritstrainninginstitute@gmail.com` — primary, linked to biometric device
-- `ambritstraininghub@gmail.com` / `REDACTED*` — secondary, profile doc recreated 09-15 after it was wrongly deleted as a duplicate. **No hikvisionId on purpose** (one biometric ID per account or attendance mis-attributes).
+- `ambritstraininghub@gmail.com` / [password redacted 2026-10-20, see credentials register] — secondary, profile doc recreated 09-15 after it was wrongly deleted as a duplicate. **No hikvisionId on purpose** (one biometric ID per account or attendance mis-attributes).
 
 ---
 
@@ -1814,8 +1818,8 @@ Consequence: admin password reset has been failing in production, and the automa
 - Deploy the 3 password functions (needs `HIKVISION_WEBHOOK_SECRET` set first — Firebase
   validates the whole codebase on any functions deploy).
 - Push: 5 commits unpushed at the time of writing.
-- Old commits still contain leaked passwords (`REDACTED****`, `REDACTED*`, `test@123`,
-  `Ambrits@123`, the AIMS password). **Rotate those accounts** — removing files does not
+- Old commits still contain leaked passwords (`[redacted]`, `[redacted]`, `[redacted]`,
+  `[redacted]`, the AIMS password). **Rotate those accounts** — removing files does not
   rewrite history. `VITE_AIMS_AUTH_PASSWORD` is also compiled into the public site bundle.
 - Biometric mapping feature (unmapped-scan queue, Map/Ignore/Unmap, machine registry):
   planned and scenario-tested on paper, not built.

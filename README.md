@@ -217,6 +217,6 @@ Nothing secret is stored in this repo. Ask the project owner for access.
 
 - [`docs/HANDOVER.md`](docs/HANDOVER.md): original handover notes (attendance app era)
 - [`docs/BUILD_AND_DEPLOY.md`](docs/BUILD_AND_DEPLOY.md) · [`docs/DEVELOPER_WORKFLOW.md`](docs/DEVELOPER_WORKFLOW.md) · [`docs/TEST_INFRA.md`](docs/TEST_INFRA.md)
-- [`docs/planning/context_2026-09-15.md`](docs/planning/context_2026-09-15.md): running change log of every HRMS feature and fix
+- [`docs/CONTEXT.md`](docs/CONTEXT.md): **start here.** Dense current-state brief (live vs undeployed, open problems, gotchas, decisions). Full old log: [`docs/planning/archive/`](docs/planning/archive/context_2026-09-15_FULL_LOG.md)
 - [`docs/planning/DATABASE_STRUCTURE.md`](docs/planning/DATABASE_STRUCTURE.md): Firestore collections
 - [`hrms-web/src/modules/hrms/README.md`](hrms-web/src/modules/hrms/README.md): HRMS module notes

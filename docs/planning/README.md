@@ -15,5 +15,4 @@ Two things to keep in mind:
 2. **Some plans were never built, and some were built differently.** The code and the
    root README are the source of truth for what exists today.
 
-The most useful file for catching up is `context_2026-09-15.md` — a dated log of every
-feature and fix, newest section last.
+To catch up quickly read [`../CONTEXT.md`](../CONTEXT.md). The full chronological session log is in `archive/context_2026-09-15_FULL_LOG.md` (history only; passwords in it were redacted).
