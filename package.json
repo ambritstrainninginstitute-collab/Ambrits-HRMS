@@ -14,7 +14,7 @@
     "start": "react-native start",
     "test": "jest --passWithNoTests",
     "test:unit": "jest legacy-attendance-app/src/services/__tests__ --verbose",
-    "test:rules": "jest tests/firestore-rules.test.js --testEnvironment node --forceExit --testPathIgnorePatterns /node_modules/",
+    "test:rules": "jest --config tests/jest.rules.config.js --forceExit",
     "postinstall": "node scripts/patch-expo-dev-menu.js"
   },
   "dependencies": {

@@ -64,6 +64,14 @@ async function seedAdminUser(uid) {
   });
 }
 
+// Every real login has a users/{uid} staff doc (admins or the biometric function create it); the rules treat a bare
+// Auth account with no staff doc as signed-out (2026-10-20).
+async function seedStaff(uid, employeeId = uid) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection('users').doc(uid).set({ role: 'employee', employeeId });
+  });
+}
+
 async function seedAttendanceRecord(dateKey, recordId, data) {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore()
@@ -116,6 +124,7 @@ describe('Firestore Security Rules', () => {
     const EMPLOYEE_UID = 'emp-001';
     const OTHER_UID   = 'emp-002';
     const DATE_KEY    = '2024-06-20';
+    beforeEach(async () => { await seedStaff(EMPLOYEE_UID); await seedStaff(OTHER_UID); });
 
     // POSITIVE: employee reads own profile
     it('allows employee to read own profile', async () => {
@@ -139,23 +148,33 @@ describe('Firestore Security Rules', () => {
     });
 
     // POSITIVE: employee can create own attendance record
-    it('allows employee to create attendance record', async () => {
+    it('allows employee to create their own check-in for today, now (real WFH shape)', async () => {
+      const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); // IST date
       await assertSucceeds(
         authedDb(EMPLOYEE_UID)
+          .collection('attendance').doc(today)
+          .collection('records').doc(EMPLOYEE_UID)
+          .set({ userId: EMPLOYEE_UID, employeeId: EMPLOYEE_UID, date: today, checkInTime: new Date().toISOString(), checkInTimeMs: Date.now(), status: 'present' })
+      );
+    });
+
+    it('blocks an employee creating a check-in on a past date, even with a current timestamp', async () => {
+      await assertFails(
+        authedDb(EMPLOYEE_UID)
           .collection('attendance').doc(DATE_KEY)
-          .collection('records').doc('rec1')
-          .set({ employeeId: EMPLOYEE_UID, checkInTime: new Date() })
+          .collection('records').doc(EMPLOYEE_UID)
+          .set({ userId: EMPLOYEE_UID, employeeId: EMPLOYEE_UID, date: DATE_KEY, checkInTime: new Date().toISOString(), checkInTimeMs: Date.now(), status: 'present' })
       );
     });
 
     // POSITIVE: employee can update own attendance record (checkout)
     it('allows employee to update own attendance record', async () => {
-      await seedAttendanceRecord(DATE_KEY, 'rec1', { employeeId: EMPLOYEE_UID });
+      await seedAttendanceRecord(DATE_KEY, 'rec1', { employeeId: EMPLOYEE_UID, userId: EMPLOYEE_UID }); // the app always stores userId
       await assertSucceeds(
         authedDb(EMPLOYEE_UID)
           .collection('attendance').doc(DATE_KEY)
           .collection('records').doc('rec1')
-          .update({ checkOutTime: new Date() })
+          .update({ checkOutTime: new Date(), checkOutTimeMs: Date.now() })
       );
     });
 
@@ -203,11 +222,12 @@ describe('Firestore Security Rules', () => {
     });
 
     // POSITIVE: employee can increment counter by exactly 1 (self-registration)
-    it('allows employee to increment counter by exactly 1', async () => {
+    // Contract changed 2026-10-20: only admins create logins, so only admins advance the AMB counter.
+    it('blocks employee from advancing the employee-id counter', async () => {
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
         await ctx.firestore().collection('config').doc('employeeCounter').set({ count: 5 });
       });
-      await assertSucceeds(
+      await assertFails(
         authedDb(EMPLOYEE_UID)
           .collection('config').doc('employeeCounter')
           .set({ count: 6 }) // current + 1 = valid
@@ -267,6 +287,7 @@ describe('Firestore Security Rules', () => {
 
     beforeEach(async () => {
       await seedAdminUser(ADMIN_UID);
+      await seedStaff(EMPLOYEE_UID);
     });
 
     // POSITIVE: employee can submit leave — with the status the mobile app

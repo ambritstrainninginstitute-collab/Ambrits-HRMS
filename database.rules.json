@@ -3,7 +3,7 @@
     "users": {
       "$uid": {
         ".read": "auth != null",
-        ".write": "auth != null"
+        ".write": "false"
       }
     },
     "announcementGroups": {
@@ -17,14 +17,21 @@
         "messages": {
           ".read": "auth != null",
           ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
-          ".indexOn": ["timestamp"]
+          ".indexOn": [
+            "timestamp"
+          ]
         }
       },
       "$chatId": {
         "messages": {
           ".read": "auth != null",
           ".write": "auth != null",
-          ".indexOn": ["timestamp"]
+          ".indexOn": [
+            "timestamp"
+          ],
+          "$msgId": {
+            ".validate": "newData.child('senderId').val() === auth.uid"
+          }
         }
       }
     },
@@ -33,7 +40,12 @@
         "messages": {
           ".read": "auth != null",
           ".write": "auth != null",
-          ".indexOn": ["timestamp"]
+          ".indexOn": [
+            "timestamp"
+          ],
+          "$msgId": {
+            ".validate": "newData.child('senderId').val() === auth.uid"
+          }
         }
       }
     },
@@ -42,16 +54,17 @@
         "messages": {
           ".read": "auth != null",
           ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
-          ".indexOn": ["timestamp"]
+          ".indexOn": [
+            "timestamp"
+          ]
         }
       }
     },
     "userInbox": {
       "$uid": {
-        ".read": "auth != null",
+        ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null"
       }
     }
   }
 }
-

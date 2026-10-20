@@ -3,8 +3,11 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ── Helpers ────────────────────────────────────────────────────────────
+    // "Signed in" means a STAFF login: a users/{uid} doc that only admins (or the biometric provisioning function)
+    // create. Anyone on the internet can open a bare Firebase Auth account (Add Employee needs public sign-up), so a
+    // bare account must not count, or it could read attendance, onboarding, settings and every other open collection.
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null && exists(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
     function isAttendanceAdmin() {
@@ -41,6 +44,28 @@ service cloud.firestore {
       );
     }
 
+    // Within 15 minutes of the server clock: stops an employee back-dating a check-in or claiming a future check-out.
+    function isNow(ms) {
+      return ms is int && ms > request.time.toMillis() - 900000 && ms < request.time.toMillis() + 900000;
+    }
+
+    // dateKey ('YYYY-MM-DD') is today in India (IST = UTC+5:30): the day runs from 18:30 UTC the previous evening.
+    function isTodayIST(dateKey) {
+      let p = dateKey.split('-');
+      let midnightUtc = timestamp.date(int(p[0]), int(p[1]), int(p[2]));
+      return request.time >= midnightUtc - duration.value(330, 'm') && request.time < midnightUtc + duration.value(1110, 'm');
+    }
+
+    // What an employee may change on their OWN attendance record: checkout, work status, breaks, sessions. Never the
+    // identity, the date, the check-in or the status (present/late comes from the punch, not from the employee).
+    function employeeRecordUpdateOk() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.userId == request.auth.uid
+        && !changed.hasAny(['userId', 'employeeId', 'checkInTime', 'checkInTimeMs', 'date', 'status',
+                            'correctedByAdmin', 'isAutoCheckedOut', 'missedCheckoutStatus', 'isManual', 'source'])
+        && (!changed.hasAny(['checkOutTimeMs']) || isNow(request.resource.data.checkOutTimeMs));
+    }
+
     // ── Config ─────────────────────────────────────────────────────────────
     match /config/adminCode {
       // Require authentication — stops unauthenticated harvesting of admin reg code.
@@ -58,11 +83,7 @@ service cloud.firestore {
       // Admins: full access.
       // Employees: can only increment by exactly 1 (self-registration AMB-xxx flow).
       allow read:  if isAuthenticated();
-      allow write: if isAuthenticated() && (
-        isAttendanceAdmin() ||
-        (resource != null && request.resource.data.count == resource.data.count + 1) ||
-        (resource == null && request.resource.data.count == 1)
-      );
+      allow write: if isAttendanceAdmin(); // only admins create logins (client rule 2026-10-14)
     }
 
     // ── Departments ────────────────────────────────────────────────────────
@@ -73,8 +94,8 @@ service cloud.firestore {
 
     // ── Users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
-      allow create: if isAuthenticated() &&
-        (isAttendanceAdmin() || (request.auth.uid == userId && request.resource.data.role == 'employee'));
+      // Only admins create logins. (Self-create let any public sign-up write canManageAttendance:true = admin.)
+      allow create: if isAttendanceAdmin();
 
       // Own profile OR admin — single doc get
       allow get: if isAuthenticated() &&
@@ -86,10 +107,12 @@ service cloud.firestore {
       allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
         (
-          // Employee can update their own profile but CANNOT touch privileged fields.
+          // Employee: own doc, harmless fields ONLY (whitelist). workSchedule, hikvisionId, name, email and allowWFH drive
+          // lateness, punch routing, owner detection and WFH check-in, so they are admin-only.
           request.auth.uid == userId &&
-          !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['role', 'canManageAttendance', 'employeeId', 'createdAt'])
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'phone', 'currentStatus', 'statusUpdatedAt', 'fcmToken', 'fcmTokenWeb', 'fcmPlatform',
+            'photoURL', 'avatar', 'lastSeen', 'lastLoginAt', 'updatedAt'])
         )
       );
 
@@ -110,19 +133,22 @@ service cloud.firestore {
 
       match /records/{recordId} {
         allow read, list: if isAuthenticated();
-        // Employees can only create records for themselves (check-in)
+        // Employees: only their own check-in, today, now (WFH). Doc id = their employeeId, date field = path date.
         allow create: if isAuthenticated() && (
-          isAttendanceAdmin() ||
-          request.resource.data.userId == request.auth.uid ||
-          request.resource.data.employeeId == request.auth.uid
+          isAttendanceAdmin() || (
+            request.resource.data.userId == request.auth.uid &&
+            request.resource.data.date == dateKey &&
+            isTodayIST(dateKey) &&
+            recordId == request.resource.data.employeeId &&
+            (request.resource.data.employeeId == myEmployeeId() || request.resource.data.employeeId == request.auth.uid) &&
+            isNow(request.resource.data.checkInTimeMs)
+          )
         );
         // Admins can update/delete; employees can update their own records (checkout/status/breaks)
         allow update: if isAuthenticated() && (
           isAttendanceAdmin() ||
           (
-            (resource.data.userId == request.auth.uid || resource.data.employeeId == request.auth.uid) &&
-            !request.resource.data.diff(resource.data).affectedKeys()
-              .hasAny(['userId', 'employeeId', 'checkInTime', 'date'])
+employeeRecordUpdateOk()
           )
         );
         allow delete: if isAttendanceAdmin();
@@ -135,9 +161,7 @@ service cloud.firestore {
       allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
         (
-          (resource.data.userId == request.auth.uid || resource.data.employeeId == request.auth.uid) &&
-          !request.resource.data.diff(resource.data).affectedKeys()
-            .hasAny(['userId', 'employeeId', 'checkInTime', 'date'])
+employeeRecordUpdateOk()
         )
       );
       allow delete: if isAttendanceAdmin();
@@ -202,8 +226,12 @@ service cloud.firestore {
       // this, an employee could create their own approved leave with no
       // balance deduction. Mobile app files 'pending', ESS 'Pending_Manager'.
       allow create: if isAuthenticated() && (
-        isManager() ||
-        request.resource.data.status in ['pending', 'Pending', 'Pending_Manager']
+        isManager() || (
+          request.resource.data.status in ['pending', 'Pending', 'Pending_Manager'] &&
+          (isOwner(request.resource.data) ||
+           request.resource.data.get('userId', '') == request.auth.uid ||
+           request.resource.data.get('employeeEmail', '') == request.auth.token.email)
+        )
       );
       allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager());
       allow delete: if isAttendanceAdmin();
@@ -460,13 +488,17 @@ service cloud.firestore {
 
     match /hrms_audit_logs/{id} {
       allow read:   if isAttendanceAdmin();
-      allow create: if isAuthenticated();
+      // Admins, or anyone logging under their OWN email (no forged entries in someone else's name)
+      allow create: if isAttendanceAdmin() ||
+        (isAuthenticated() && request.resource.data.get('actor', '') == request.auth.token.email);
       allow update, delete: if false; // Immutable audit log
     }
 
     match /hrms_audit_log/{id} {
       allow read:   if isAttendanceAdmin();
-      allow create: if isAuthenticated();
+      // Admins, or anyone logging under their OWN email (no forged entries in someone else's name)
+      allow create: if isAttendanceAdmin() ||
+        (isAuthenticated() && request.resource.data.get('actor', '') == request.auth.token.email);
       allow update, delete: if false; // Immutable audit log
     }
 
