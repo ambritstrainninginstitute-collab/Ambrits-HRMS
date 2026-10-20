@@ -47,6 +47,30 @@ export default function CandidateCard({ candidate, onStageChange }) {
 
       <p className="hrms-candidate-position">{candidate.position}</p>
 
+      {(candidate.interviewScore != null || candidate.rating != null) && (
+        <div
+          style={{
+            background: (candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? '#ECFDF5' : '#FEF2F2',
+            color: (candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? '#065F46' : '#991B1B',
+            border: `1px solid ${(candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? '#A7F3D0' : '#FECACA'}`,
+            borderRadius: 4,
+            fontSize: 10,
+            padding: '2px 6px',
+            fontWeight: 600,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            marginBottom: 6,
+            width: 'fit-content',
+          }}
+          title={candidate.interviewFeedback || candidate.ratingNote || `Interview Rating: ${candidate.interviewScore || candidate.rating}/10`}
+        >
+          <span>★ {candidate.interviewScore != null ? `${candidate.interviewScore}/10` : `${candidate.rating}★`}</span>
+          <span>·</span>
+          <span>{candidate.interviewResult || ((candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? 'Passed' : 'Failed')}</span>
+        </div>
+      )}
+
       <div className="hrms-candidate-meta">
         <span className="hrms-candidate-exp">
           <HrmsIcon name="briefcase" size={13} /> {candidate.experienceYears} Years

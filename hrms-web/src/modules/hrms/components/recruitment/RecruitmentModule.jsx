@@ -8,6 +8,7 @@ import RejectCandidateModal from './RejectCandidateModal';
 import AtsStagePasswordModal from './AtsStagePasswordModal';
 import AtsInterviewScheduleModal from './AtsInterviewScheduleModal';
 import AtsOfferModal from './AtsOfferModal';
+import InterviewFeedbackModal from './InterviewFeedbackModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
 import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
@@ -710,6 +711,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   };
   const [interviews, setInterviews] = useState([]);
   const [isScheduling, setIsScheduling] = useState(false);
+  const [feedbackModalInterview, setFeedbackModalInterview] = useState(null);
+  const [interviewTab, setInterviewTab] = useState('scheduled'); // 'scheduled' | 'completed' | 'all'
   const [scheduleForm, setScheduleForm] = useState({
     candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: '',
   });
@@ -728,6 +731,11 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const pending = interviews.filter((i) => i.status === 'Scheduled');
     if (!scheduleForm.candidateId || !scheduleForm.date) return pending;
     const cand = candidates.find((c) => c.id === scheduleForm.candidateId);
+    // Guard against duplicate ghost row if already in scheduled list
+    const alreadyScheduled = pending.some(
+      (i) => i.candidateId === scheduleForm.candidateId && i.round === scheduleForm.round
+    );
+    if (alreadyScheduled) return pending;
     return [
       ...pending,
       {
@@ -739,13 +747,25 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         date: scheduleForm.date,
         time: scheduleForm.time,
         mode: scheduleForm.mode,
-        interviewer: scheduleForm.interviewer,
+        interviewer: scheduleForm.interviewer || 'AL Hannan & Faculty Panel',
         status: 'Scheduled',
         feedback: null,
         score: null,
       },
     ];
   }, [interviews, scheduleForm, candidates]);
+
+  const completedInterviews = useMemo(() => {
+    return interviews.filter((i) => i.status === 'Completed');
+  }, [interviews]);
+
+  const displayedInterviews = useMemo(() => {
+    if (interviewTab === 'completed') return completedInterviews;
+    if (interviewTab === 'all') {
+      return [...interviews].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    }
+    return scheduled;
+  }, [interviewTab, scheduled, completedInterviews, interviews]);
 
   const addInterview = async (e) => {
     e.preventDefault();
@@ -762,7 +782,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       date: scheduleForm.date,
       time: scheduleForm.time,
       mode: scheduleForm.mode,
-      interviewer: scheduleForm.interviewer || 'Rashad Ahmed (Owner & Director)',
+      interviewer: scheduleForm.interviewer || 'AL Hannan & Faculty Panel',
       status: 'Scheduled',
       feedback: null,
       score: null,
@@ -780,6 +800,57 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       toast.error('Scheduling Failed', err?.message || 'Could not save interview to database');
     } finally {
       setIsScheduling(false);
+    }
+  };
+
+  const handleFeedbackConfirm = async ({
+    id,
+    candidateId,
+    candidateName,
+    score,
+    outcome,
+    interviewer,
+    feedback,
+    advanceStage,
+    targetStage,
+  }) => {
+    const patch = {
+      status: 'Completed',
+      score,
+      outcome,
+      interviewer,
+      feedback,
+      completedAt: new Date().toISOString(),
+    };
+
+    // Update in-memory interviews
+    setInterviews((prev) =>
+      prev.map((i) => (i.id === id ? { ...i, ...patch } : i))
+    );
+
+    // Persist to database
+    try {
+      if (id && id !== 'INT-NEW') {
+        await db.updateInterview(id, patch);
+      }
+      if (candidateId) {
+        onRatingChange?.(candidateId, score, feedback);
+      }
+      toast.success('Feedback Saved', `${candidateName || 'Candidate'}: ${outcome} (${score}/10)`);
+    } catch (err) {
+      console.warn('Failed to update interview feedback:', err);
+      toast.error('Update Failed', err?.message || 'Could not persist interview score');
+    }
+
+    // Auto-advance stage in ATS pipeline if requested
+    if (advanceStage && candidateId && targetStage) {
+      onStageChange?.(candidateId, targetStage, {
+        interviewScore: score,
+        interviewFeedback: feedback,
+        interviewResult: outcome,
+        interviewEvaluatedBy: interviewer,
+        lastInterviewCompletedAt: new Date().toISOString(),
+      });
     }
   };
 
@@ -1222,49 +1293,165 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </div>
       )}
 
-      {/* ── Interview scheduling ── */}
+      {/* ── Interview scheduling & Dynamic Feedback ── */}
       <div className="hrms-card">
-        <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Interview Scheduling &amp; Feedback</h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+          <h3 className="hrms-card-title" style={{ margin: 0 }}>
+            <HrmsIcon name="calendar" size={16} /> Interview Scheduling &amp; Feedback
+          </h3>
+          <div style={{ display: 'inline-flex', gap: 6 }}>
+            <button
+              type="button"
+              className={`hrms-btn-sm ${interviewTab === 'scheduled' ? 'btn-pay' : 'btn-undo'}`}
+              onClick={() => setInterviewTab('scheduled')}
+            >
+              Scheduled ({scheduled.length})
+            </button>
+            <button
+              type="button"
+              className={`hrms-btn-sm ${interviewTab === 'completed' ? 'btn-pay' : 'btn-undo'}`}
+              onClick={() => setInterviewTab('completed')}
+            >
+              Completed ({completedInterviews.length})
+            </button>
+            <button
+              type="button"
+              className={`hrms-btn-sm ${interviewTab === 'all' ? 'btn-pay' : 'btn-undo'}`}
+              onClick={() => setInterviewTab('all')}
+            >
+              All ({interviews.length})
+            </button>
+          </div>
+        </div>
+
         <div className="hrms-table-container hrms-table-flush">
           <table className="hrms-table">
             <thead>
-              <tr><th>Candidate</th><th>Round</th><th>When</th><th>Mode</th><th>Interviewer</th><th>Score</th><th>Feedback / Action</th></tr>
+              <tr>
+                <th>Candidate</th>
+                <th>Round</th>
+                <th>When</th>
+                <th>Mode</th>
+                <th>Interviewer</th>
+                <th>Score</th>
+                <th>Outcome / Feedback / Action</th>
+              </tr>
             </thead>
             <tbody>
-              {scheduled.map((i) => (
-                <tr key={`${i.id}-${i.date}`}>
-                  <td><strong>{i.candidateName}</strong><br /><small className="hrms-sub-email">{i.position}</small></td>
-                  <td>{i.round}</td>
-                  <td>{fmtDate(i.date)} · {i.time}</td>
-                  <td>{i.mode}</td>
-                  <td>{i.interviewer}</td>
-                  <td>{i.score != null ? `${i.score} ★` : '—'}</td>
-                  <td>
-                    {i.status === 'Scheduled' ? (
-                      <div className="hrms-btn-group">
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-pay"
-                          onClick={() => recordFeedback(i.id, 5, 'Passed round — Recommended')}
-                          title="Record interview pass"
-                        >
-                          ✓ Pass
-                        </button>
-                        <button
-                          type="button"
-                          className="hrms-btn-sm btn-undo"
-                          onClick={() => recordFeedback(i.id, 2, 'Failed round')}
-                          title="Record interview fail"
-                        >
-                          ✕ Fail
-                        </button>
-                      </div>
-                    ) : (
-                      <span className="hrms-cell-muted">{i.feedback}</span>
-                    )}
+              {displayedInterviews.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '24px', color: '#64748B' }}>
+                    {interviewTab === 'completed'
+                      ? 'No completed interviews on record yet.'
+                      : interviewTab === 'scheduled'
+                      ? 'No pending interviews scheduled.'
+                      : 'No interviews found.'}
                   </td>
                 </tr>
-              ))}
+              ) : (
+                displayedInterviews.map((i) => {
+                  const isCompleted = i.status === 'Completed';
+                  const isPass = i.outcome === 'Pass' || (i.score != null && i.score >= 5);
+                  return (
+                    <tr key={`${i.id}-${i.date}`}>
+                      <td>
+                        <strong>{i.candidateName}</strong>
+                        <br />
+                        <small className="hrms-sub-email">{i.position}</small>
+                      </td>
+                      <td>{i.round}</td>
+                      <td>{fmtDate(i.date)} · {i.time}</td>
+                      <td>{i.mode}</td>
+                      <td>{i.interviewer}</td>
+                      <td>
+                        {i.score != null ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 3,
+                              fontWeight: 700,
+                              fontSize: 12,
+                              padding: '2px 8px',
+                              borderRadius: 12,
+                              background: isPass ? '#ECFDF5' : '#FEF2F2',
+                              color: isPass ? '#065F46' : '#991B1B',
+                              border: `1px solid ${isPass ? '#A7F3D0' : '#FECACA'}`,
+                            }}
+                          >
+                            ★ {i.score}/10
+                          </span>
+                        ) : (
+                          <span className="hrms-cell-muted">— Pending</span>
+                        )}
+                      </td>
+                      <td>
+                        {!isCompleted ? (
+                          <div className="hrms-btn-group" style={{ display: 'inline-flex', gap: 6 }}>
+                            <button
+                              type="button"
+                              className="hrms-btn-sm btn-pay"
+                              onClick={() => setFeedbackModalInterview({ ...i, outcome: 'Pass', score: 8 })}
+                              title="Evaluate and record Pass"
+                              style={{ background: '#059669', borderColor: '#047857' }}
+                            >
+                              ✓ Pass
+                            </button>
+                            <button
+                              type="button"
+                              className="hrms-btn-sm btn-undo"
+                              onClick={() => setFeedbackModalInterview({ ...i, outcome: 'Fail', score: 3 })}
+                              title="Evaluate and record Fail"
+                              style={{ color: '#DC2626', borderColor: '#FECACA' }}
+                            >
+                              ✕ Fail
+                            </button>
+                            <button
+                              type="button"
+                              className="hrms-btn-sm btn-undo"
+                              onClick={() => setFeedbackModalInterview(i)}
+                              title="Open comprehensive interview evaluation"
+                            >
+                              Score…
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                            <div>
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  fontSize: 11,
+                                  fontWeight: 700,
+                                  padding: '1px 6px',
+                                  borderRadius: 4,
+                                  marginRight: 6,
+                                  background: isPass ? '#D1FAE5' : '#FEE2E2',
+                                  color: isPass ? '#065F46' : '#991B1B',
+                                }}
+                              >
+                                {isPass ? '✓ Passed' : '✕ Failed'}
+                              </span>
+                              <span style={{ fontSize: 13, color: '#334155' }}>
+                                {i.feedback || '—'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              className="hrms-btn-sm btn-undo"
+                              onClick={() => setFeedbackModalInterview(i)}
+                              title="Edit score and feedback"
+                              style={{ fontSize: 11, padding: '2px 8px' }}
+                            >
+                              Edit
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -1400,6 +1587,16 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         <AtsEmailTemplatesModal
           isOpen={showTemplatesModal}
           onClose={() => setShowTemplatesModal(false)}
+        />
+      )}
+
+      {/* ── ATS Interview Feedback & Dynamic Scoring Modal ── */}
+      {feedbackModalInterview && (
+        <InterviewFeedbackModal
+          isOpen={Boolean(feedbackModalInterview)}
+          interview={feedbackModalInterview}
+          onClose={() => setFeedbackModalInterview(null)}
+          onConfirm={handleFeedbackConfirm}
         />
       )}
     </div>

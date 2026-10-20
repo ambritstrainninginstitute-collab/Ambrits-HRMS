@@ -88,6 +88,29 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                         </div>
                       )}
                       <div className="hrms-ats-card-pos">{c.position}</div>
+                      {(c.interviewScore != null || c.rating != null) && (
+                        <div
+                          style={{
+                            background: (c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? '#ECFDF5' : '#FEF2F2',
+                            color: (c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? '#065F46' : '#991B1B',
+                            border: `1px solid ${(c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? '#A7F3D0' : '#FECACA'}`,
+                            borderRadius: 4,
+                            fontSize: 10,
+                            padding: '2px 6px',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            marginTop: 2,
+                            width: 'fit-content',
+                          }}
+                          title={c.interviewFeedback || c.ratingNote || `Interview Rating: ${c.interviewScore || c.rating}/10`}
+                        >
+                          <span>★ {c.interviewScore != null ? `${c.interviewScore}/10` : `${c.rating}★`}</span>
+                          <span>·</span>
+                          <span>{c.interviewResult || ((c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? 'Passed' : 'Failed')}</span>
+                        </div>
+                      )}
                       <div className="hrms-ats-card-meta">
                         {isWalkIn(c) ? <span className="hrms-source-badge">Walk-in</span> : <span>{c.source || '—'}</span>}
                       </div>
