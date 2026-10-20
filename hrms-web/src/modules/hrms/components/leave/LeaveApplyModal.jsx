@@ -11,6 +11,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
+  const [halfDay, setHalfDay] = useState(''); // '' | 'First' | 'Second'
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -33,6 +34,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
   }, [dateList]);
 
   if (!isOpen) return null;
+  const isHalf = !!halfDay && dateList.length === 1;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -71,7 +73,8 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
           startDate,
           endDate: endDate || startDate,
           requestedDays: dateList.length,
-          totalDeductionDays: sandwichCheck.totalDeductionDays,
+          totalDeductionDays: isHalf ? 0.5 : sandwichCheck.totalDeductionDays,
+          halfDaySession: isHalf ? halfDay : null,
           isSandwich: sandwichCheck.sandwichPenaltyApplied,
           reason: reason.trim(),
         });
@@ -211,6 +214,24 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
               )}
             </div>
           </div>
+
+          {dateList.length === 1 && (
+            <div style={{ marginBottom: '16px' }}>
+              <label htmlFor="leave-half-day" style={{ display: 'block', fontSize: '11px', fontWeight: 700, color: '#4b5563', marginBottom: '4px' }}>
+                DURATION
+              </label>
+              <select
+                id="leave-half-day"
+                value={halfDay}
+                onChange={(e) => setHalfDay(e.target.value)}
+                style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '13px' }}
+              >
+                <option value="">Full day (1)</option>
+                <option value="First">Half day - First half (0.5)</option>
+                <option value="Second">Half day - Second half (0.5)</option>
+              </select>
+            </div>
+          )}
 
           {/* Sandwich Rule Live Alert */}
           {sandwichCheck.sandwichPenaltyApplied && (

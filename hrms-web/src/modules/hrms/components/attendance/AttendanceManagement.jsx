@@ -2853,7 +2853,7 @@ export default function AttendanceManagement({
                 )}
                 {corrections.map((c) => {
                   const status = c.resolvedStatus || (c.read ? 'Approved' : 'Pending');
-                  const typeLabel = c.type === 'forgot_checkout' ? 'Missed Punch (Auto-Closed)' : 'Missed Checkout — Self Reported';
+                  const typeLabel = c.type === 'forgot_checkout' ? 'Missed Punch (Auto-Closed)' : c.correction ? 'Time Correction — Employee Request' : 'Missed Checkout — Self Reported';
                   const submitted = c.createdAt?.toDate ? c.createdAt.toDate() : (c.createdAt ? new Date(c.createdAt) : null);
                   return (
                     <tr key={c.id}>
@@ -2917,7 +2917,7 @@ export default function AttendanceManagement({
 
       {editingCorrection && (
         <EditAttendanceTimeModal
-          record={{ id: editingCorrection.userId, checkInTime: null, checkOutTime: null }}
+          record={{ id: editingCorrection.userId || editingCorrection.employeeId, employeeName: editingCorrection.employeeName, checkInTime: editingCorrection.requestedCheckIn || null, checkOutTime: editingCorrection.requestedCheckOut || null }}
           dateKey={editingCorrection.date}
           onClose={() => setEditingCorrection(null)}
           onSuccess={async () => {

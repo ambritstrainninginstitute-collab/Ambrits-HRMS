@@ -233,7 +233,13 @@ employeeRecordUpdateOk()
            request.resource.data.get('employeeEmail', '') == request.auth.token.email)
         )
       );
-      allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager());
+      allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager() || (
+        // An employee may withdraw their OWN request while it is still pending (no balance was deducted yet).
+        isOwner(resource.data) &&
+        resource.data.status in ['pending', 'Pending', 'Pending_Manager'] &&
+        request.resource.data.status == 'Cancelled' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'updatedAt'])
+      ));
       allow delete: if isAttendanceAdmin();
     }
 
@@ -243,7 +249,15 @@ employeeRecordUpdateOk()
     // Employees trigger alerts via Cloud Functions, not direct Firestore writes.
     match /adminAlerts/{id} {
       allow read:          if isAttendanceAdmin();
-      allow create:        if isAttendanceAdmin();
+      allow create:        if isAttendanceAdmin() || (
+        // An employee's own attendance-correction request (ESS); HR approves it in Attendance > Requests.
+        isAuthenticated() &&
+        request.resource.data.type == 'missed_checkout_reason' &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.read == false &&
+        request.resource.data.keys().hasOnly(['type', 'correction', 'userId', 'employeeId', 'employeeName', 'date',
+          'requestedCheckIn', 'requestedCheckOut', 'reason', 'message', 'createdAt', 'read'])
+      );
       allow update, delete: if isAttendanceAdmin();
     }
 

@@ -1,0 +1,59 @@
+import { OFFBOARDING_STAGES as S, initialLeaveTypes } from '../../mockData';
+
+const pendingOf = (c) => (c.assets || []).filter((a) => a.status === 'Pending').length;
+
+/** Why the case can't move to the next stage, or null. */
+export function advanceBlock(c) {
+  const n = pendingOf(c);
+  if (c.currentStage === 'Asset Return' && n > 0) return `${n} asset${n > 1 ? 's' : ''} still pending — mark them returned first.`;
+  if (c.currentStage === 'F&F Settlement' && c.fnfAmount == null) return 'Set the F&F amount before issuing the relieving letter.';
+  return null;
+}
+
+/** Case moved to `stage`; flags derive from the stage, so going back clears what that stage set. */
+export function stageCase(c, stage) {
+  const i = S.indexOf(stage);
+  return {
+    ...c,
+    currentStage: stage,
+    exitInterviewDone: i > 0,
+    hrClearance: i >= S.indexOf('Clearance'),
+    financeClearance: i >= S.indexOf('F&F Settlement'),
+    assetReturnDone: pendingOf(c) === 0,
+    fnfStatus: stage === 'Relieving Letter' ? 'Settled' : 'Pending',
+    relievingLetterIssued: stage === 'Relieving Letter',
+  };
+}
+
+export const exitPatch = (c) => ({ status: 'Relieved', separationDate: c.lastWorkingDate, exitDate: c.lastWorkingDate });
+/** Back out of 'Relieving Letter': the status the employee had before (saved on the case), dates cleared. */
+export const undoExitPatch = (c) => ({ status: c.employeeStatusBefore || 'Active', separationDate: null, exitDate: null });
+
+const DAY = 86400000;
+
+/** F&F figures from the exit case's own dates; null where a date is missing (never invented). */
+export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes = initialLeaveTypes) {
+  const baseSalary = Number(employee.baseSalary) || 0;
+  const workingDays = config.calendarPolicy?.workingDaysPerMonth || config.workingDaysPerMonth || 26;
+  const noticeRequired = Number(exitCase.noticeDays ?? config.exitPolicy?.noticePeriodDays ?? config.noticePeriodDays) || 0;
+  const perDayRate = Math.round(baseSalary / workingDays);
+  const exit = exitCase.lastWorkingDate ? new Date(exitCase.lastWorkingDate) : null;
+  const start = exitCase.resignationDate ? new Date(exitCase.resignationDate) : null;
+  const joining = employee.joiningDate || employee.dateOfJoining;
+  const tenureYears = exit && joining ? Math.max(0, Math.round(((exit - new Date(joining)) / (DAY * 365.25)) * 10) / 10) : null;
+  const daysServed = exit && start ? Math.max(0, Math.floor((exit - start) / DAY)) : null;
+  const noticeShortfall = daysServed == null ? 0 : Math.max(0, noticeRequired - daysServed);
+  const bal = employee.leaveBalance || {};
+  const unavailedLeaves = leaveTypes
+    .filter((t) => t.carryForward || t.encashable)
+    .reduce((s, t) => s + (Number(bal[t.code] ?? bal[t.id] ?? bal[t.name.split(' ')[0].toLowerCase()]) || 0), 0);
+  const isGratuityEligible = tenureYears >= 5;
+  const finalMonthPayableDays = exit ? Math.min(workingDays, exit.getDate()) : 0;
+  return {
+    baseSalary, workingDays, noticeRequired, perDayRate, tenureYears, daysServed, noticeShortfall,
+    noticeShortfallDeduction: noticeShortfall * perDayRate,
+    unavailedLeaves, leaveEncashmentAmount: unavailedLeaves * perDayRate,
+    isGratuityEligible, gratuityAmount: isGratuityEligible ? Math.round((15 * baseSalary * tenureYears) / 26) : 0,
+    finalMonthPayableDays, finalMonthSalary: Math.round((baseSalary / workingDays) * finalMonthPayableDays),
+  };
+}

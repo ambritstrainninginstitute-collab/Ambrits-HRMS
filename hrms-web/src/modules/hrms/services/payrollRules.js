@@ -15,7 +15,7 @@ export function separatedBeforeCycle(emp, cycleStartKey) {
 // allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.
 export const PER_CYCLE_FIELDS = [
   'status', 'reviewedBy', 'approvedBy', 'paidDate', 'txnId', 'payMethod', 'netSalary',
-  'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance',
+  'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
   'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',
 ];
@@ -83,16 +83,33 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const revisedBase = base + appraisal;
   const hra = amt(row.customHra, c.hra || 0);
   const allowances = amt(row.customAllowances, c.allowances || 0);
-  const overtime = (c.overtimeHours || 0) * (c.overtimeRate || 0);
+  // OT is paid only on hours HR enters (attendance-derived autoOvertimeHours is shown as a suggestion, never paid
+  // silently). Rate = HR's, else revised base / (wage days x shift hours); x Settings multiplier.
+  const otHours = amt(row.overtimeHours, c.overtimeHours || 0);
+  const shiftHours = Number(row.shiftHours) || 0;
+  const otRate = c.overtimeRate ?? (shiftHours > 0 ? revisedBase / ((Number(row.wageDays) || 26) * shiftHours) : 0);
+  const overtime = Math.round(otHours * otRate * (Number(row.overtimeMultiplier) || 1));
   const gross = revisedBase + hra + allowances + (Number(row.customBonus) || 0) + (Number(row.customIncentive) || 0) + overtime;
   const stat = calculateStatutoryBreakdown(revisedBase, gross, {
     pf: amt(row.customPf), tax: amt(row.customTax), esi: amt(row.customEsi), pt: amt(row.customPt),
   }, { overtime, autoCalculate: false });
-  const loanEmi = amt(row.customLoanEmi, c.loanEmi || 0);
+  const loanBalance = loanBalanceOf(row.loan);
+  const emi = amt(row.customLoanEmi, c.loanEmi || 0);
+  const loanEmi = loanBalance == null ? emi : Math.max(0, Math.min(emi, loanBalance)); // EMI stops at 0 owed
   const advanceRecovered = amt(row.customAdvance, c.advanceRecovered || 0);
   const deductions = (Number(row.lopDeduction) || 0) + (Number(row.otherDeduction) || 0) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
-  return { appraisal, revisedBase, hra, allowances, loanEmi, advanceRecovered, gross, stat, deductions, net: Math.max(0, gross - deductions) };
+  return { appraisal, revisedBase, hra, allowances, overtime, otHours, loanEmi, loanBalance, advanceRecovered, gross, stat, deductions, net: Math.max(0, gross - deductions) };
 }
+
+// Loan on the employee: { principal, emi, recovered }. Balance null = no loan record (plain EMI).
+export const loanBalanceOf = (loan) => (Number(loan?.principal) > 0 ? Math.max(0, Number(loan.principal) - (Number(loan.recovered) || 0)) : null);
+// Mark Paid adds the EMI deducted; undo passes it negative. Clamped to [0, principal].
+export const loanAfterPayment = (loan, amount) => (loanBalanceOf(loan) == null ? null
+  : { ...loan, recovered: Math.min(Number(loan.principal), Math.max(0, (Number(loan.recovered) || 0) + Number(amount || 0))) });
+
+// OT hours in a cycle: worked hours beyond the scheduled shift, per day.
+export const overtimeHoursInCycle = (days) =>
+  Math.round((days || []).reduce((s, d) => s + Math.max(0, (Number(d.worked) || 0) - (Number(d.shift) || 0)), 0) * 100) / 100;
 
 // Mark Paid: HR picks the real payment date and mode (it used to be "today" + "Bank Transfer" always).
 export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];

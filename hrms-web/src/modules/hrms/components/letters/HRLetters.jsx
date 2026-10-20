@@ -281,6 +281,10 @@ export default function HRLetters({ employees = [] }) {
   // Generator State
   const [selectedEmployeeId, setSelectedEmployeeId] = useState('');
   const [formData, setFormData] = useState({});
+  const [exitCases, setExitCases] = useState([]);
+  useEffect(() => {
+    Promise.resolve(db.getOffboardingCases?.()).then((d) => setExitCases(d || [])).catch(() => {});
+  }, []);
   const [previewMode, setPreviewMode] = useState(false);
   
   // View State for history
@@ -376,7 +380,9 @@ export default function HRLetters({ employees = [] }) {
           incrementPercentage: emp.appraisalPercentage || '',
           newSalary: emp.revisedBaseSalary ? (Number(emp.revisedBaseSalary) || 0) * 12 : '',
           effectiveDate: emp.appraisalDate || new Date().toISOString().split('T')[0],
-          lastWorkingDay: new Date().toISOString().split('T')[0],
+          // Exit case's LWD when one exists; today only as a fallback HR edits.
+          lastWorkingDay: exitCases.find((c) => [emp.employeeId, emp.id].includes(c.employeeId))?.lastWorkingDate
+            || new Date().toISOString().split('T')[0],
         };
         initialData.letterBody = defaultLetterBody(kindOf(selectedTemplate?.id), initialData);
         setFormData(initialData);

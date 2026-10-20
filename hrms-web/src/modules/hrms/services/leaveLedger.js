@@ -2,6 +2,19 @@
 // negative on approval), so reading it as "remaining" invented usage.
 const STORED_REMAINING_FIELD = { CL: 'casual', SL: 'sick', EL: 'earned' };
 
+const isApproved = (l) => String(l.status || '').toLowerCase() === 'approved';
+const daysOf = (rows, id) => rows.filter((l) => l.type === id || l.leaveType === id).reduce((s, l) => s + (Number(l.days) || 1), 0);
+
+/** Opening balance for `year`: quota + min(previous year's unused, cap) when
+ *  the type carries forward. Pure; no year-end job. Assumes last year's quota
+ *  equals this year's. */
+export function openingBalance(type, leaves = [], year, quota = type.totalPerYear ?? type.quota ?? 0) {
+  if (!type.carryForward) return quota;
+  const prev = String(Number(year) - 1);
+  const used = daysOf(leaves.filter((l) => isApproved(l) && String(l.startDate || l.fromDate || '').startsWith(prev)), type.id);
+  return quota + Math.min(Math.max(0, quota - used), Number(type.carryForwardCap ?? Infinity));
+}
+
 /**
  * One row per leave type for the ESS and Employee Leave Portal ledger.
  * - used: approved requests of that type starting this year.
@@ -20,8 +33,8 @@ export function buildLeaveBalanceRows(
   globalPolicy = null
 ) {
   const stored = storedBalance || {};
-  const sumDays = (rows, id) => rows.filter((l) => l.type === id || l.leaveType === id).reduce((s, l) => s + (Number(l.days) || 1), 0);
-  const approved = leaves.filter((l) => String(l.status || '').toLowerCase() === 'approved'
+  const sumDays = daysOf;
+  const approved = leaves.filter((l) => isApproved(l)
     && String(l.startDate || l.fromDate || '').startsWith(year));
   const pending = leaves.filter((l) => String(l.status || '').toLowerCase().startsWith('pending'));
 
@@ -59,11 +72,12 @@ export function buildLeaveBalanceRows(
     const globalVal = globalPolicy?.[t.id]?.quota ?? globalPolicy?.[t.id] ?? globalPolicy?.[t.code]?.quota;
     const hasGlobalQuota = globalVal != null && Number.isFinite(Number(globalVal));
 
-    const quota = hasCustomQuota
+    const baseQuota = hasCustomQuota
       ? Number(customVal)
       : hasGlobalQuota
       ? Number(globalVal)
       : (t.totalPerYear ?? t.quota ?? null);
+    const quota = baseQuota == null ? null : openingBalance(t, leaves, year, baseQuota);
 
     const used = sumDays(approved, t.id);
     const field = STORED_REMAINING_FIELD[t.id];

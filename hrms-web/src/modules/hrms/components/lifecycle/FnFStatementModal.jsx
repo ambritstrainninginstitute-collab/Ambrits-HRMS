@@ -3,40 +3,21 @@
 
 import React from 'react';
 import { formatINR } from '../../config/hrmsDefaults';
+import { computeFnF } from './offboardingRules';
 
 export default function FnFStatementModal({
   employee = {},
   config = {},
   clearanceDepartments = [],
   allCleared = false,
+  exitCase = {},
+  onSave,
   onClose,
 }) {
-  const baseSalary = Number(employee.baseSalary) || 45000;
-  const workingDays = config.calendarPolicy?.workingDaysPerMonth || config.workingDaysPerMonth || 26;
-  const noticeRequired = config.exitPolicy?.noticePeriodDays || config.noticePeriodDays || 60;
-  const perDayRate = Math.round(baseSalary / workingDays);
-
-  const joiningDate = new Date(employee.joiningDate || '2022-11-01');
-  const exitDate = new Date(employee.expectedExitDate || new Date().toISOString().split('T')[0]);
-  const tenureYears = Math.max(0, Math.round(((exitDate - joiningDate) / (1000 * 60 * 60 * 24 * 365.25)) * 10) / 10);
-
-  // Notice Period calculations
-  const noticeStart = new Date(employee.noticeStartDate || '2026-08-15');
-  const daysServed = Math.max(0, Math.floor((exitDate - noticeStart) / (1000 * 60 * 60 * 24)));
-  const noticeShortfall = Math.max(0, noticeRequired - daysServed);
-  const noticeShortfallDeduction = noticeShortfall * perDayRate;
-
-  // Leave encashment (unavailed leaves)
-  const unavailedLeaves = (employee.leaveBalance?.casual || 0) + (employee.leaveBalance?.sick || 0);
-  const leaveEncashmentAmount = unavailedLeaves * perDayRate;
-
-  // Gratuity calculation (Payment of Gratuity Act 1972: >= 5 years = 15 days salary per year of service)
-  const isGratuityEligible = tenureYears >= 5;
-  const gratuityAmount = isGratuityEligible ? Math.round((15 * baseSalary * tenureYears) / 26) : 0;
-
-  // Final month payable days (pro-rated to exit date in cycle)
-  const finalMonthPayableDays = Math.min(workingDays, exitDate.getDate());
-  const finalMonthSalary = Math.round((baseSalary / workingDays) * finalMonthPayableDays);
+  const {
+    baseSalary, noticeRequired, perDayRate, tenureYears, daysServed, noticeShortfall, noticeShortfallDeduction,
+    unavailedLeaves, leaveEncashmentAmount, isGratuityEligible, gratuityAmount, finalMonthPayableDays, finalMonthSalary,
+  } = computeFnF(employee, exitCase, config);
 
   // Asset damage / unreturned liability
   const unreturnedAssetsCost = clearanceDepartments
@@ -47,6 +28,7 @@ export default function FnFStatementModal({
   const totalGrossSettlement = finalMonthSalary + leaveEncashmentAmount + gratuityAmount;
   const totalDeductions = noticeShortfallDeduction + unreturnedAssetsCost;
   const netFnFSettlement = Math.max(0, totalGrossSettlement - totalDeductions);
+  const netPayable = Math.max(0, netFnFSettlement - 200);
 
   const handlePrint = () => {
     window.print();
@@ -72,6 +54,11 @@ export default function FnFStatementModal({
             <h3 style={{ margin: '4px 0 0 0', fontSize: '18px', fontWeight: 800 }}>Full & Final (FnF) Settlement Statement</h3>
           </div>
           <div style={{ display: 'flex', gap: '10px' }}>
+            {onSave && (
+              <button type="button" className="hrms-btn-sm btn-primary" onClick={() => onSave(netPayable)}>
+                Save {formatINR(netPayable)} as F&F amount
+              </button>
+            )}
             <button
               onClick={handlePrint}
               style={{
@@ -129,13 +116,13 @@ export default function FnFStatementModal({
               </tr>
               <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
                 <td style={{ padding: '8px 12px', fontWeight: 600, color: '#4b5563' }}>Date of Joining:</td>
-                <td style={{ padding: '8px 12px' }}>{employee.joiningDate || '2022-11-01'}</td>
+                <td style={{ padding: '8px 12px' }}>{employee.joiningDate || employee.dateOfJoining || '—'}</td>
                 <td style={{ padding: '8px 12px', fontWeight: 600, color: '#4b5563' }}>Last Working Day:</td>
-                <td style={{ padding: '8px 12px', fontWeight: 700, color: '#dc2626' }}>{employee.expectedExitDate || '2026-10-15'}</td>
+                <td style={{ padding: '8px 12px', fontWeight: 700, color: '#dc2626' }}>{exitCase.lastWorkingDate || '—'}</td>
               </tr>
               <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
                 <td style={{ padding: '8px 12px', fontWeight: 600, color: '#4b5563' }}>Tenure of Service:</td>
-                <td style={{ padding: '8px 12px' }}>{tenureYears} Years</td>
+                <td style={{ padding: '8px 12px' }}>{tenureYears == null ? '—' : `${tenureYears} Years`}</td>
                 <td style={{ padding: '8px 12px', fontWeight: 600, color: '#4b5563' }}>Last Drawn Base Salary:</td>
                 <td style={{ padding: '8px 12px', fontWeight: 700 }}>{formatINR(baseSalary)} / mo</td>
               </tr>
@@ -150,7 +137,7 @@ export default function FnFStatementModal({
               </div>
               <div style={{ fontSize: '11.5px', color: '#4b5563', lineHeight: '1.6' }}>
                 <div>• Notice Period Required: <strong>{noticeRequired} days</strong></div>
-                <div>• Notice Period Served: <strong>{daysServed} days</strong></div>
+                <div>• Notice Period Served: <strong>{daysServed == null ? '— (resignation / last working day missing)' : `${daysServed} days`}</strong></div>
                 <div>• Shortfall in Notice: <strong style={{ color: noticeShortfall > 0 ? '#dc2626' : '#15803d' }}>{noticeShortfall} days</strong></div>
                 {noticeShortfall > 0 ? (
                   <div style={{ color: '#b91c1c', marginTop: '4px' }}>
@@ -253,7 +240,7 @@ export default function FnFStatementModal({
               </div>
             </div>
             <div style={{ fontSize: '26px', fontWeight: 900, color: '#1f2937' }}>
-              {formatINR(Math.max(0, netFnFSettlement - 200))}
+              {formatINR(netPayable)}
             </div>
           </div>
 

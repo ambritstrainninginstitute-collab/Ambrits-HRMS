@@ -42,7 +42,7 @@ import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
-import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
@@ -515,6 +515,7 @@ export default function HrmsPortal() {
 
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
+  const [loanRow, setLoanRow] = useState(null); // payroll row whose loan is being set
   const [payDialog, setPayDialog] = useState(null); // { id, paidDate, payMethod, error } while Mark Paid asks for date + mode
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
   const [incentiveMonth, setIncentiveMonth] = useState(''); // 'YYYY-MM' picked in Cycle History; '' = show every past cycle
@@ -692,7 +693,7 @@ export default function HrmsPortal() {
     const inc = getAppraisalIncrement(row);
     const hra = row.customHra != null && row.customHra !== '' ? Number(row.customHra) : (c.hra || 0);
     const allowances = row.customAllowances != null && row.customAllowances !== '' ? Number(row.customAllowances) : (c.allowances || 0);
-    const loanEmi = row.customLoanEmi != null && row.customLoanEmi !== '' ? Number(row.customLoanEmi) : (c.loanEmi || 0);
+    const { loanEmi, loanBalance, overtime: overtimePay, otHours } = breakdownOf(row);
     const advanceRecovered = row.customAdvance != null && row.customAdvance !== '' ? Number(row.customAdvance) : (c.advanceRecovered || 0);
     return {
       ...row,
@@ -703,6 +704,9 @@ export default function HrmsPortal() {
       hra,
       allowances,
       loanEmi,
+      loanBalance,
+      overtimeHours: otHours,
+      overtimePay,
       advanceRecovered,
       pf: stat.employeePf,
       esi: stat.employeeEsi,
@@ -955,7 +959,8 @@ export default function HrmsPortal() {
           field === 'customHra' ||
           field === 'customAllowances' ||
           field === 'customLoanEmi' ||
-          field === 'customAdvance'
+          field === 'customAdvance' ||
+          field === 'overtimeHours'
         ) {
           const prevPay = [...payroll];
           if (typeof db.updatePayrollRecord === 'function') {
@@ -1338,7 +1343,8 @@ export default function HrmsPortal() {
 
     const net = calculateNetPay(target);
     const { txnId } = patch;
-    const updatedRow = { ...target, ...patch };
+    const loanRecovered = target.loan ? breakdownOf(target).loanEmi : 0;
+    const updatedRow = { ...target, ...patch, loanRecovered };
 
     setPayroll(prev => prev.map(row => (row.id === id ? updatedRow : row)));
 
@@ -1350,7 +1356,8 @@ export default function HrmsPortal() {
     });
 
     if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { ...patch, netSalary: net, txnId, ...frozenBonus(target) })
+      db.updatePayrollRecord(id, { ...patch, netSalary: net, txnId, loanRecovered, ...frozenBonus(target) })
+        .then(() => syncLoan(target, loanRecovered))
         .then(() => db.savePayslip(getPayslipPayload(updatedRow)).catch((e) => console.warn('[HRMS] Payslip archive save failed:', e)))
         .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
         .catch(err => {
@@ -1358,6 +1365,32 @@ export default function HrmsPortal() {
           setPayroll(prevPayroll);
           toast.error('Payment Failed', err?.message || 'Could not save payment to database');
         });
+    }
+  };
+
+  // Loan recovered moves with payment: +EMI on Paid, -EMI on undo (payrollRules.loanAfterPayment).
+  const syncLoan = async (row, amount) => {
+    const loan = loanAfterPayment(row.loan, amount);
+    if (!loan || !amount) return;
+    await db.updateEmployee(row.empDocId || row.employeeId, { loan });
+    setPayroll((prev) => prev.map((r) => (r.employeeId === row.employeeId ? { ...r, loan } : r)));
+    setEmployees((prev) => prev.map((e) => ((e.id === row.empDocId || e.employeeId === row.employeeId) ? { ...e, loan } : e)));
+  };
+
+  // Set / edit an employee's loan: total amount + amount already repaid. EMI stays the sheet's Loan EMI value.
+  const saveLoan = async ({ row, principal, recovered }) => {
+    const p = Number(principal);
+    const r = Number(recovered) || 0;
+    if (!(p >= 0) || !(r >= 0) || r > p) { toast.error('Invalid loan', 'Amount repaid cannot be more than the loan.'); return; }
+    const loan = p > 0 ? { principal: p, recovered: r, emi: Number(row.customLoanEmi) || 0 } : null;
+    try {
+      await db.updateEmployee(row.empDocId || row.employeeId, { loan });
+      setPayroll((prev) => prev.map((x) => (x.employeeId === row.employeeId ? { ...x, loan } : x)));
+      setEmployees((prev) => prev.map((e) => ((e.id === row.empDocId || e.employeeId === row.employeeId) ? { ...e, loan } : e)));
+      setLoanRow(null);
+      toast.success('Loan saved', loan ? `${row.name}: ₹${(p - r).toLocaleString('en-IN')} left to repay` : `${row.name}: loan removed`);
+    } catch (e) {
+      toast.error('Could not save loan', e?.message || 'Try again.');
     }
   };
 
@@ -1372,10 +1405,11 @@ export default function HrmsPortal() {
     // Undo payment: revert to Pending
     const prevPayroll = [...payroll];
     setPayroll(prev => prev.map(r => (
-      r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null } : r
+      r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0 } : r
     )));
     if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, ...cycleStamp(row) })
+      db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) })
+        .then(() => syncLoan(row, -(Number(row.loanRecovered) || 0)))
         .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
         .catch(err => {
           console.warn('[HRMS] Failed to undo payroll payment:', err);
@@ -2639,7 +2673,7 @@ export default function HrmsPortal() {
                 <tbody>
                   {visiblePayroll.map(row => {
                     const c = componentsOf(row.employeeId);
-                    const overtimePay = (c.overtimeHours || 0) * (c.overtimeRate || 0);
+                    const { overtime: overtimePay, otHours, loanBalance } = breakdownOf(row);
                     const gross = grossEarningsOf(row);
                     const totalDed = totalDeductionsOf(row);
                     const net = calculateNetPay(row);
@@ -2930,7 +2964,16 @@ export default function HrmsPortal() {
                         </td>
                         <td>
                           ₹{overtimePay.toLocaleString('en-IN')}
-                          {c.overtimeHours > 0 && <small className="hrms-ot-note">{c.overtimeHours}h × ₹{c.overtimeRate}</small>}
+                          <input
+                            type="number"
+                            className="hrms-cell-input"
+                            value={row.overtimeHours ?? ''}
+                            placeholder={row.autoOvertimeHours ? `${row.autoOvertimeHours} (attendance)` : '0'}
+                            onChange={(e) => handlePayrollChange(row.id, 'overtimeHours', e.target.value)}
+                            title={`Overtime hours to pay. Attendance shows ${row.autoOvertimeHours || 0}h beyond shift (suggestion only, not paid until you type it). x ${row.overtimeMultiplier || 1} multiplier`}
+                            style={{ minWidth: 50 }}
+                          />
+                          <small className="hrms-ot-note">{otHours}h OT</small>
                         </td>
                         <td>{row.daysPresent ?? '—'} / {row.workingDays ?? '—'}</td>
                         <td><strong>₹{gross.toLocaleString('en-IN')}</strong></td>
@@ -2964,6 +3007,12 @@ export default function HrmsPortal() {
                             title="Loan EMI — Dynamic client setting"
                             style={{ minWidth: 60 }}
                           />
+                          {loanBalance != null && <small className="hrms-ot-note">Balance ₹{loanBalance.toLocaleString('en-IN')}</small>}
+                          <button type="button" className="hrms-btn-sm btn-undo" style={{ fontSize: 10, padding: '1px 6px', marginTop: 2 }}
+                            title="Total loan amount: EMI is then deducted until it is repaid"
+                            onClick={() => setLoanRow(row)}>
+                            {row.loan?.principal ? 'Edit loan' : 'Set loan'}
+                          </button>
                         </td>
                         {/* Editable Salary Advance */}
                         <td>
@@ -3529,6 +3578,24 @@ export default function HrmsPortal() {
           </div>
         );
       })()}
+
+      {loanRow && (
+        <form className="hrms-modal-overlay" onClick={() => setLoanRow(null)}
+          onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); saveLoan({ row: loanRow, principal: f.get('principal'), recovered: f.get('recovered') }); }}>
+          <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360, padding: 20 }} data-testid="loan-dialog">
+            <h3 style={{ margin: '0 0 4px' }}>Loan — {loanRow.name}</h3>
+            <p className="hrms-cell-muted" style={{ margin: '0 0 12px' }}>Monthly EMI comes from the Loan EMI column and stops when the loan is repaid. 0 removes the loan.</p>
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Total loan amount (₹)</label>
+            <input name="principal" type="number" min="0" required className="hrms-cell-input" style={{ width: '100%', marginBottom: 10 }} defaultValue={loanRow.loan?.principal ?? ''} />
+            <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Already repaid (₹)</label>
+            <input name="recovered" type="number" min="0" className="hrms-cell-input" style={{ width: '100%', marginBottom: 12 }} defaultValue={loanRow.loan?.recovered ?? 0} />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setLoanRow(null)}>Cancel</button>
+              <button type="submit" className="hrms-btn-sm btn-pay">Save loan</button>
+            </div>
+          </div>
+        </form>
+      )}
 
       {/* ── DYNAMIC APPRAISAL MODAL ── */}
       {selectedAppraisalRow && (

@@ -18,6 +18,7 @@ import {
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
 import { helpdeskTicketSchema } from '../../schemas/hrmsSchemas';
 import { payrollBreakdown } from '../../services/payrollRules';
+import { correctionPatch } from '../../services/attendanceCorrection';
 
 // Paid rows keep the net actually paid; otherwise the admin sheet's own formula (HRA, allowances, statutory, loans).
 const essNetPay = (p) => (p.netSalary != null ? Number(p.netSalary) : p.netPay != null ? Number(p.netPay) : payrollBreakdown(p).net);
@@ -180,6 +181,23 @@ export default function EmployeeSelfService({
   const [isUploadingDoc, setIsUploadingDoc] = useState(false);
   const docInputRef = useRef(null);
   const [livePayroll, setLivePayroll] = useState([]);
+  const [corr, setCorr] = useState({ date: '', inTime: '', outTime: '', reason: '' });
+  const submitCorrection = async (e) => {
+    e.preventDefault();
+    try {
+      if (!corr.reason.trim()) throw new Error('Give a reason.');
+      await db.requestAttendanceCorrection({
+        ...corr,
+        ...correctionPatch(corr),
+        userId: emp.uid || emp.authUid || emp.id, // attendance record doc id, same key the admin edit modal writes
+        employeeName: emp.name,
+      });
+      setCorr({ date: '', inTime: '', outTime: '', reason: '' });
+      toast.success('Request sent', 'HR will review your attendance correction.');
+    } catch (err) {
+      toast.error('Not sent', err?.message || 'Could not send the request');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -461,6 +479,7 @@ export default function EmployeeSelfService({
       approvalStatus: 'Pending_Manager',
       appliedAt: new Date().toISOString().slice(0, 10),
       isSandwich: !!form.isSandwich,
+      halfDaySession: form.halfDaySession || null,
     });
     toast.success('Leave Applied', 'Your request was sent to your manager for approval.');
   };
@@ -677,6 +696,14 @@ export default function EmployeeSelfService({
             </tbody>
           </table>
         </div>
+        <form onSubmit={submitCorrection} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end', marginTop: 12 }}>
+          <strong style={{ width: '100%' }}>Request correction</strong>
+          <label>Date <input type="date" required max={new Date().toISOString().slice(0, 10)} value={corr.date} onChange={(e) => setCorr({ ...corr, date: e.target.value })} /></label>
+          <label>In <input type="time" required value={corr.inTime} onChange={(e) => setCorr({ ...corr, inTime: e.target.value })} /></label>
+          <label>Out <input type="time" required value={corr.outTime} onChange={(e) => setCorr({ ...corr, outTime: e.target.value })} /></label>
+          <label style={{ flex: 1, minWidth: 180 }}>Reason <input type="text" required maxLength={300} style={{ width: '100%' }} value={corr.reason} onChange={(e) => setCorr({ ...corr, reason: e.target.value })} /></label>
+          <button type="submit" className="hrms-btn-sm btn-pay">Send to HR</button>
+        </form>
       </div>
 
       {/* ── My leave ── */}

@@ -58,7 +58,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
 
   const d = payslipData;
   const num = (v) => Number(v) || 0;
-  const overtimePay = num(d.overtimeHours) * num(d.overtimeRate);
+  const overtimePay = d.overtimePay != null ? num(d.overtimePay) : num(d.overtimeHours) * num(d.overtimeRate);
 
   // Dynamic earnings list: only include active lines
   const basicLabel = num(d.appraisalPercentage) > 0
@@ -75,7 +75,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
   if (hraVal > 0) earningsList.push({ label: 'House Rent Allowance (HRA)', amount: hraVal });
   const allowVal = d.customAllowances != null && d.customAllowances !== '' ? num(d.customAllowances) : num(d.allowances);
   if (allowVal > 0) earningsList.push({ label: 'Special / Other Allowances', amount: allowVal });
-  if (overtimePay > 0) earningsList.push({ label: `Overtime (${num(d.overtimeHours)}h × ${formatINR(d.overtimeRate || 0)})`, amount: overtimePay });
+  if (overtimePay > 0) earningsList.push({ label: d.overtimeRate ? `Overtime (${num(d.overtimeHours)}h × ${formatINR(d.overtimeRate)})` : `Overtime (${num(d.overtimeHours)}h)`, amount: overtimePay });
 
   // Dynamic deductions list: only include active lines
   const deductionsList = [
@@ -86,8 +86,9 @@ export default function PayslipPrint({ payslipData, onClose }) {
   if (num(d.pf) > 0) deductionsList.push({ label: 'Provident Fund (PF)', amount: num(d.pf) });
   if (num(d.esi) > 0) deductionsList.push({ label: 'Employee State Insurance (ESI)', amount: num(d.esi) });
   if (num(d.pt) > 0 || num(d.professionalTax) > 0) deductionsList.push({ label: 'Professional Tax (PT)', amount: num(d.pt || d.professionalTax) });
-  const loanVal = d.customLoanEmi != null && d.customLoanEmi !== '' ? num(d.customLoanEmi) : num(d.loanEmi);
-  if (loanVal > 0) deductionsList.push({ label: 'Loan EMI', amount: loanVal });
+  // loanBalance set = loanEmi is already capped at what is owed (payrollBreakdown)
+  const loanVal = d.loanBalance == null && d.customLoanEmi != null && d.customLoanEmi !== '' ? num(d.customLoanEmi) : num(d.loanEmi);
+  if (loanVal > 0) deductionsList.push({ label: d.loanBalance != null ? `Loan EMI (balance before: ${formatINR(d.loanBalance)})` : 'Loan EMI', amount: loanVal });
   const advVal = d.customAdvance != null && d.customAdvance !== '' ? num(d.customAdvance) : num(d.advanceRecovered);
   if (advVal > 0) deductionsList.push({ label: 'Salary Advance Recovery', amount: advVal });
 

@@ -695,8 +695,9 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
             {filteredHistory.map((l) => {
               const statusLower = (l.status || '').toLowerCase();
               const isApproved = statusLower === 'approved';
-              const isRejected = statusLower === 'rejected';
+              const isRejected = statusLower === 'rejected' || statusLower === 'cancelled';
               const isPending = !isApproved && !isRejected;
+              const canCancel = isPending; // approved leave is cancelled by HR (it refunds the balance)
 
               return (
                 <div
@@ -755,6 +756,24 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
                     <span>Ref: <code>{l.id}</code></span>
                     <span>Applied on: {fmtDate(l.appliedOn || l.createdAt)}</span>
                     {l.approver && <span>Reviewed by: <strong>{l.approver}</strong></span>}
+                    {canCancel && (
+                      <button
+                        type="button"
+                        data-testid={`cancel-leave-${l.id}`}
+                        onClick={async () => {
+                          if (!window.confirm('Withdraw this leave request?')) return;
+                          try {
+                            await db.withdrawLeaveRequest(l.id);
+                            toast.success('Leave Withdrawn', 'Your pending request was withdrawn.');
+                          } catch (err) {
+                            toast.error('Withdraw Failed', err?.message || 'Could not cancel leave');
+                          }
+                        }}
+                        style={{ fontSize: 11, fontWeight: 700, color: '#991b1b', background: '#fee2e2', border: 'none', borderRadius: 6, padding: '3px 8px', cursor: 'pointer' }}
+                      >
+                        Withdraw
+                      </button>
+                    )}
                   </div>
                 </div>
               );

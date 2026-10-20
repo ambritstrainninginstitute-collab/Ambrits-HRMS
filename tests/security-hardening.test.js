@@ -179,3 +179,38 @@ describe('hrms_secure: server-only (ATS password hash)', () => {
     await assertFails(env.unauthenticatedContext().firestore().doc('hrms_secure/ats_password').get());
   });
 });
+
+describe('leaveRequests: employee withdraws own PENDING leave only', () => {
+  const seed = (id, data) => env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`leaveRequests/${id}`).set(data));
+  const withdraw = { status: 'Cancelled', cancelledBy: 'employee' };
+  it('own pending -> Cancelled succeeds', async () => {
+    await seed('L1', { employeeId: 'AMB-005', status: 'Pending', days: 1 });
+    await assertSucceeds(as(EMP).doc('leaveRequests/L1').update(withdraw));
+  });
+  it('own approved, other people\'s, or extra fields fail', async () => {
+    await seed('L2', { employeeId: 'AMB-005', status: 'approved', days: 1 });
+    await seed('L3', { employeeId: 'AMB-003', status: 'Pending', days: 1 });
+    await seed('L4', { employeeId: 'AMB-005', status: 'Pending', days: 1 });
+    await assertFails(as(EMP).doc('leaveRequests/L2').update(withdraw));
+    await assertFails(as(EMP).doc('leaveRequests/L3').update(withdraw));
+    await assertFails(as(EMP).doc('leaveRequests/L4').update({ status: 'approved' }));
+    await assertFails(as(EMP).doc('leaveRequests/L4').update({ ...withdraw, days: 0 }));
+  });
+});
+
+describe('adminAlerts: employee attendance-correction request', () => {
+  const req = (over = {}) => ({
+    type: 'missed_checkout_reason', correction: true, userId: EMP, employeeId: EMP, employeeName: 'E', date: '2026-10-05',
+    requestedCheckIn: 1, requestedCheckOut: 2, reason: 'r', message: 'm', read: false, ...over,
+  });
+  it('own correction request succeeds', async () => {
+    await assertSucceeds(as(EMP).collection('adminAlerts').add(req()));
+  });
+  it('other type, someone else, pre-read, or extra fields fail; still cannot read alerts', async () => {
+    await assertFails(as(EMP).collection('adminAlerts').add(req({ type: 'forgot_checkout' })));
+    await assertFails(as(EMP).collection('adminAlerts').add(req({ userId: OTHER })));
+    await assertFails(as(EMP).collection('adminAlerts').add(req({ read: true })));
+    await assertFails(as(EMP).collection('adminAlerts').add(req({ approved: true })));
+    await assertFails(as(EMP).collection('adminAlerts').get());
+  });
+});

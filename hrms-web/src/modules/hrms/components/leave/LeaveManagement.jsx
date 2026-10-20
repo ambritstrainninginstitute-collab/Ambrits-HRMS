@@ -664,7 +664,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
         // Build a map: dateStr → [{name, type, color}]
         const dayMap = {};
         requests.forEach(r => {
-          if (r.status === 'rejected') return;
+          if (['rejected', 'cancelled'].includes(String(r.status).toLowerCase())) return;
           const from = new Date(r.fromDate);
           const to = new Date(r.toDate || r.fromDate);
           const emp = staff.find(e => e.employeeId === r.employeeId);
@@ -1466,6 +1466,26 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                           <span style={{ fontSize: 11, color: '#6b7280', fontStyle: 'italic' }}>
                             "{r.adminRemark}"
                           </span>
+                        )}
+                        {!['rejected', 'cancelled'].includes(String(r.status).toLowerCase()) && (
+                          <button
+                            type="button"
+                            data-testid={`hr-cancel-leave-${r.id}`}
+                            onClick={async () => {
+                              if (!window.confirm('Cancel this leave? Deducted balance is refunded.')) return;
+                              const updated = { ...r, status: 'Cancelled', cancelledBy: 'HR' };
+                              try {
+                                await db.updateLeaveRequestStatus(r.id, updated);
+                                setRequests((prev) => prev.map((x) => (x.id === r.id ? updated : x)));
+                                toast.success('Leave Cancelled', 'Balance refunded.');
+                              } catch (err) {
+                                toast.error('Cancel Failed', err?.message || 'Could not cancel leave');
+                              }
+                            }}
+                            style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: '#991b1b', background: '#fee2e2', border: 'none', borderRadius: 6, padding: '2px 8px', cursor: 'pointer', alignSelf: 'flex-start' }}
+                          >
+                            Cancel leave
+                          </button>
                         )}
                       </div>
                     </td>

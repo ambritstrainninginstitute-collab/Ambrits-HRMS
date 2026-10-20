@@ -16,7 +16,7 @@ import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFr
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
-import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle } from './payrollRules';
+import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle, overtimeHoursInCycle } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson };
@@ -659,6 +659,23 @@ async function updateEmployee(id, patch) {
 
 // Saved copy of one employee's payslip for one month: hrms_payslips/<employeeId>_<YYYY-MM>.
 // The payslip is frozen as it was when paid, so later payroll edits never change a past month.
+// Employee withdraws their own PENDING leave (no balance was deducted). Rules allow only this exact patch.
+async function withdrawLeaveRequest(id) {
+  await updateDoc(doc(fs, 'leaveRequests', id), { status: 'Cancelled', cancelledBy: 'employee', updatedAt: serverTimestamp() });
+  return { success: true, id };
+}
+
+// ESS correction request -> the adminAlerts type the admin Attendance > Requests list reads; HR approves via the edit-time modal.
+async function requestAttendanceCorrection({ userId, employeeName, date, inTime, outTime, reason, checkInTime, checkOutTime }) {
+  const ref = await addDoc(collection(fs, 'adminAlerts'), {
+    type: 'missed_checkout_reason', correction: true, userId, employeeId: userId, employeeName: employeeName || 'Employee', date,
+    requestedCheckIn: checkInTime, requestedCheckOut: checkOutTime, reason: String(reason).trim(),
+    message: `${employeeName || 'Employee'} asks to correct ${date} to ${inTime}–${outTime}: ${String(reason).trim()}`,
+    createdAt: serverTimestamp(), read: false,
+  });
+  return { id: ref.id };
+}
+
 async function savePayslip(payload) {
   assertSafeWriteTarget(C.payslips);
   const monthKey = monthKeyOf(payload);
@@ -947,7 +964,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
     ]);
 
     // The "27th day" (unused paid casual leave). Off unless Settings turns it on, so nothing changes until the client says so.
-    const leavePolicy = (await getSettings())?.leavePolicy || {};
+    const hrSettings = await getSettings();
+    const leavePolicy = hrSettings?.leavePolicy || {};
+    const overtimeMultiplier = Number(hrSettings?.salaryPolicy?.overtimeMultiplier) || 1;
     const todayKey = localDateKey(new Date());
 
     const droppedIds = new Set();
@@ -981,6 +1000,11 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       let empLeaves = 0;
       let matchCount = 0;
       const statusByDate = {}; // this employee's attendance status per day of their cycle, for the unused-leave rule
+      const otDays = []; // { worked, shift } per attended day, for default overtime hours
+      const shiftHoursOn = (dk) => {
+        const cfg = SettingsService.getSettingsForUser(emp, new Date(`${dk}T00:00:00`));
+        return ((cfg.endHour ?? 18) * 60 + (cfg.endMinute ?? 0) - (cfg.startHour ?? 9) * 60 - (cfg.startMinute ?? 0)) / 60;
+      };
 
       Object.entries(attendanceMap || {}).forEach(([dk, dayRecords]) => {
         if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
@@ -989,6 +1013,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
             matchCount++;
             const st = (rec.status || '').toLowerCase();
             statusByDate[dk] = (rec.workStatus || '').toLowerCase() === 'on_leave' ? 'on_leave' : st;
+            if (Number(rec.totalHours ?? rec.grossHours) > 0) otDays.push({ worked: Number(rec.totalHours ?? rec.grossHours), shift: shiftHoursOn(dk) });
             if (st === 'present') empPresent++;
             else if (st === 'late') { empPresent++; empLate++; }
             else if (st === 'absent') empAbsent++;
@@ -1087,10 +1112,15 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         customAllowances: saved?.customAllowances != null ? Number(saved.customAllowances)
           : (emp.customAllowances != null ? Number(emp.customAllowances) : (emp.allowances != null ? Number(emp.allowances) : 0)),
         customLoanEmi: saved?.customLoanEmi != null ? Number(saved.customLoanEmi)
-          : (emp.customLoanEmi != null ? Number(emp.customLoanEmi) : (emp.loanEmi != null ? Number(emp.loanEmi) : 0)),
+          : (emp.customLoanEmi != null ? Number(emp.customLoanEmi) : (emp.loanEmi != null ? Number(emp.loanEmi) : (Number(emp.loan?.emi) || 0))),
         customAdvance: saved?.customAdvance != null ? Number(saved.customAdvance)
           : (emp.customAdvance != null ? Number(emp.customAdvance) : (emp.advanceRecovered != null ? Number(emp.advanceRecovered) : 0)),
         otherDeduction: saved?.otherDeduction != null ? Number(saved.otherDeduction) : 0,
+        loan: emp.loan || null,
+        autoOvertimeHours: overtimeHoursInCycle(otDays),
+        shiftHours: shiftHoursOn(empCycleStart),
+        wageDays: Number(leavePolicy.lopDivisor) || 26,
+        overtimeMultiplier,
         // A saved status is the approval chain's actual position and must win
         // over the synthesized default. Hardcoding 'Pending' here dead-ended
         // the chain: a row sent for review kept status 'In Review' in
@@ -2408,6 +2438,8 @@ export const db = {
   updateEmployee,
   getPayrollRecords,
   savePayslip,
+  withdrawLeaveRequest,
+  requestAttendanceCorrection,
   getPayslips,
   addPayrollRecord,
   updatePayrollRecord,

@@ -5,6 +5,8 @@ import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { OFFBOARDING_STAGES } from '../../mockData';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
+import FnFStatementModal from './FnFStatementModal';
+import { advanceBlock, stageCase, exitPatch, undoExitPatch } from './offboardingRules';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -28,6 +30,7 @@ export default function OffboardingPipeline({ employees = [] }) {
   const [cases, setCases] = useState([]);
   const [exitForm, setExitForm] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [fnfCase, setFnfCase] = useState(null);
 
   useEffect(() => {
     const unsubscribe = db.subscribeToOffboardingCases((data) => setCases(data || []));
@@ -77,53 +80,40 @@ export default function OffboardingPipeline({ employees = [] }) {
     }
   };
 
-  const setFnfAmount = async (c) => {
-    const raw = window.prompt(`Full & final amount payable to ${c.employeeName} (₹)`, c.fnfAmount ?? '');
-    if (raw === null) return;
-    const amount = Number(String(raw).replace(/[₹,\s]/g, ''));
-    if (!Number.isFinite(amount) || amount < 0) {
-      toast.warning('Invalid Amount', 'Enter a number in rupees.');
-      return;
-    }
+  const saveFnfAmount = async (c, amount) => {
     try {
       await db.updateOffboardingCase(c.id, { fnfAmount: amount });
       toast.success('F&F Amount Saved', inr(amount));
+      setFnfCase(null);
     } catch (err) {
       toast.error('Update Failed', err?.message || 'Could not save the amount');
     }
   };
 
-  const advance = async (id) => {
+  // step = +1 advance, -1 back one stage (flags derive from the stage, so back clears them)
+  const moveStage = async (c, step) => {
+    const block = step > 0 && advanceBlock(c);
+    if (block) { toast.warning('Cannot Advance', block); return; }
+    const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
+    const stage = OFFBOARDING_STAGES[Math.max(0, Math.min(OFFBOARDING_STAGES.length - 1, idx + step))];
+    const emp = employees.find((x) => (x.employeeId || x.id) === c.employeeId);
+    const leavingRelieved = c.currentStage === 'Relieving Letter' && stage !== 'Relieving Letter';
+    const updatedCase = stage === 'Relieving Letter' && emp ? { ...stageCase(c, stage), employeeStatusBefore: emp.status || 'Active' } : stageCase(c, stage);
     const prevCases = [...cases];
-    let updatedCase = null;
-    setCases(
-      cases.map((c) => {
-        if (c.id !== id) return c;
-        const idx = OFFBOARDING_STAGES.indexOf(c.currentStage);
-        const nextStage = OFFBOARDING_STAGES[Math.min(OFFBOARDING_STAGES.length - 1, idx + 1)];
-        const mod = {
-          ...c,
-          currentStage: nextStage,
-          exitInterviewDone: nextStage !== 'Resignation' ? true : c.exitInterviewDone,
-          assetReturnDone: ['Asset Return', 'F&F Settlement', 'Relieving Letter'].includes(nextStage) ? true : c.assetReturnDone,
-          hrClearance: ['Clearance', 'Asset Return', 'F&F Settlement', 'Relieving Letter'].includes(nextStage) ? true : c.hrClearance,
-          financeClearance: ['F&F Settlement', 'Relieving Letter'].includes(nextStage) ? true : c.financeClearance,
-          fnfStatus: nextStage === 'Relieving Letter' ? 'Settled' : c.fnfStatus,
-          relievingLetterIssued: nextStage === 'Relieving Letter',
-        };
-        updatedCase = mod;
-        return mod;
-      }),
-    );
-    if (updatedCase) {
-      try {
-        await db.updateOffboardingCase(id, updatedCase);
-        toast.success('Stage Advanced', `Employee moved to ${updatedCase.currentStage}`);
-      } catch (err) {
-        console.warn('Failed to advance exit stage:', err);
-        setCases(prevCases);
-        toast.error('Update Failed', err?.message || 'Could not persist offboarding stage');
+    setCases(cases.map((x) => (x.id === c.id ? updatedCase : x)));
+    try {
+      await db.updateOffboardingCase(c.id, updatedCase);
+      if (stage === 'Relieving Letter' && c.currentStage !== 'Relieving Letter') {
+        if (emp) await db.updateEmployee(emp.id, exitPatch(c));
+        else toast.warning('Employee Not Found', `Mark ${c.employeeName} as Relieved in the employee record.`);
+      } else if (leavingRelieved && emp) {
+        await db.updateEmployee(emp.id, undoExitPatch(c)); // mis-click undone: employee is back to their earlier status
       }
+      toast.success(step > 0 ? 'Stage Advanced' : 'Stage Reverted', `Employee moved to ${stage}`);
+    } catch (err) {
+      console.warn('Failed to change exit stage:', err);
+      setCases(prevCases);
+      toast.error('Update Failed', err?.message || 'Could not persist offboarding stage');
     }
   };
 
@@ -317,7 +307,7 @@ export default function OffboardingPipeline({ employees = [] }) {
                       : c.fnfStatus === 'Settled' ? `Settled · ${inr(c.fnfAmount)}` : `Pending · ${inr(c.fnfAmount)} payable`}
                   </span>
                   {c.fnfStatus !== 'Settled' && (
-                    <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setFnfAmount(c)}>Set amount</button>
+                    <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setFnfCase(c)}>F&amp;F statement</button>
                   )}
                 </div>
               </div>
@@ -386,13 +376,28 @@ export default function OffboardingPipeline({ employees = [] }) {
             )}
 
             {c.currentStage !== 'Relieving Letter' && (
-              <button type="button" className="hrms-btn-sm btn-pay hrms-mt" onClick={() => advance(c.id)}>
+              <button type="button" className="hrms-btn-sm btn-pay hrms-mt" onClick={() => moveStage(c, 1)}>
                 <HrmsIcon name="trendUp" size={13} /> Advance to “{OFFBOARDING_STAGES[idx + 1]}”
+              </button>
+            )}
+            {advanceBlock(c) && <p className="hrms-cell-muted">{advanceBlock(c)}</p>}
+            {idx > 0 && (
+              <button type="button" className="hrms-btn-sm btn-undo hrms-mt" onClick={() => moveStage(c, -1)}>
+                Back one stage
               </button>
             )}
           </div>
         );
       })}
+      {fnfCase && (
+        <FnFStatementModal
+          employee={employees.find((x) => (x.employeeId || x.id) === fnfCase.employeeId) || { name: fnfCase.employeeName }}
+          config={{ noticePeriodDays: HRMS_DEFAULTS.noticePeriodDays }}
+          exitCase={fnfCase}
+          onSave={(amt) => saveFnfAmount(fnfCase, amt)}
+          onClose={() => setFnfCase(null)}
+        />
+      )}
     </div>
   );
 }
