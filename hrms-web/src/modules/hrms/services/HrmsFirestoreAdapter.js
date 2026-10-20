@@ -11,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
-import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
+import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
 import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
@@ -283,7 +283,7 @@ async function getEmployees() {
             role: aimsEmp.role || attEmp.role,
             designation: aimsEmp.designation || attEmp.designation,
             department: aimsEmp.department || attEmp.department,
-            baseSalary: aimsEmp.baseSalary || attEmp.baseSalary,
+            baseSalary: attEmp.baseSalary,
             // Biometric and attendance DB authority:
             hikvisionId: attEmp.hikvisionId || aimsEmp.hikvisionId,
             attendanceUid: attEmp.id,
@@ -349,13 +349,6 @@ async function getEmployees() {
       // Final safeguard: at most ONE row for the owner (his two logins), never touching anyone else
       uniqueList.splice(0, uniqueList.length, ...keepSingleOwner(uniqueList));
 
-  // 4. Tap AIMS staff salaries (read-only)
-  let aimsMap = {};
-  try {
-    aimsMap = await getAimsStaffSalaries();
-  } catch (err) {
-    console.warn('[HrmsFirestoreAdapter] Error tapping AIMS salaries:', err);
-  }
 
   const formatted = uniqueList.map(emp => {
     const norm = normalizeEmployeeData(emp);
@@ -369,18 +362,9 @@ async function getEmployees() {
                      overridesMap[(norm.email || '').toLowerCase().trim()] ||
                      Object.values(overridesMap).find(o => areEmployeesSamePerson(o, emp)) ||
                      {};
-    const aimsRecord = aimsMap[(emp.email || '').toLowerCase().trim()] ||
-                       aimsMap[(norm.email || '').toLowerCase().trim()] ||
-                       aimsMap[(emp.aimsEmail || '').toLowerCase().trim()] ||
-                       aimsMap[(norm.employeeId || '').toLowerCase().trim()] ||
-                       aimsMap[(emp.employeeId || '').toLowerCase().trim()] ||
-                       aimsMap[(norm.name || '').toLowerCase().trim()] ||
-                       aimsMap[(emp.name || '').toLowerCase().trim()] ||
-                       aimsMap[emp.id] ||
-                       aimsMap[emp.aimsUid];
-    const inAims = Boolean(aimsRecord && aimsRecord.hasSalaryConfigured);
-    const baseSalary = inAims ? Number(aimsRecord.salary) : Number(override.baseSalary || 0);
-    const notInAims = !inAims && !override.baseSalary;
+    // Salary comes only from HRMS (hrms_employees). AIMS is read for incentives only.
+    const baseSalary = Number(override.baseSalary || 0);
+    const notInAims = !override.baseSalary; // legacy name: means "salary not set"
 
     // Real client custom salary date from workSchedule.salaryDay
     const salaryDay = Number(
@@ -518,10 +502,6 @@ function subscribeEmployees(callback) {
         }
       });
 
-      let aimsMap = {};
-      try {
-        aimsMap = await getAimsStaffSalaries();
-      } catch (_) {}
 
       // Multi-signal clustering deduplication
       const uniqueList = [];
@@ -571,18 +551,9 @@ function subscribeEmployees(callback) {
                          overridesMap[(norm.email || '').toLowerCase().trim()] ||
                          Object.values(overridesMap).find(o => areEmployeesSamePerson(o, emp)) ||
                          {};
-        const aimsRecord = aimsMap[(emp.email || '').toLowerCase().trim()] ||
-                           aimsMap[(norm.email || '').toLowerCase().trim()] ||
-                           aimsMap[(emp.aimsEmail || '').toLowerCase().trim()] ||
-                           aimsMap[(norm.employeeId || '').toLowerCase().trim()] ||
-                           aimsMap[(emp.employeeId || '').toLowerCase().trim()] ||
-                           aimsMap[(norm.name || '').toLowerCase().trim()] ||
-                           aimsMap[(emp.name || '').toLowerCase().trim()] ||
-                           aimsMap[emp.id] ||
-                           aimsMap[emp.aimsUid];
-        const inAims = Boolean(aimsRecord && aimsRecord.hasSalaryConfigured);
-        const baseSalary = inAims ? Number(aimsRecord.salary) : Number(override.baseSalary || 0);
-        const notInAims = !inAims && !override.baseSalary;
+        // Salary comes only from HRMS (hrms_employees). AIMS is read for incentives only.
+        const baseSalary = Number(override.baseSalary || 0);
+        const notInAims = !override.baseSalary; // legacy name: means "salary not set"
 
         // Real client custom salary date from workSchedule.salaryDay
         const salaryDay = Number(
@@ -963,13 +934,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
 
     // Three independent reads: run them together instead of one after the other. Each one
     // fails on its own, so a slow or failing AIMS read no longer discards the attendance read.
-    const [attendanceMap, aimsSalaries, aimsIncentives] = await Promise.all([
+    const [attendanceMap, aimsIncentives] = await Promise.all([
       AttendanceService.getRecordsInRange(startKey, endKey).catch((attErr) => {
         console.warn('[HrmsFirestoreAdapter] getRecordsInRange error:', attErr);
-        return {};
-      }),
-      getAimsStaffSalaries().catch((aimsErr) => {
-        console.warn('[HrmsFirestoreAdapter] AIMS salary read warning:', aimsErr);
         return {};
       }),
       getAimsIncentivesSummary().catch((aimsErr) => {
@@ -1043,16 +1010,13 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         statusOn: (dk) => statusByDate[dk] || '',
       });
 
-      const aimsStaff = aimsSalaries[(emp.email || '').toLowerCase().trim()] ||
-                        aimsSalaries[(emp.name || '').toLowerCase().trim()] ||
-                        aimsSalaries[emp.id];
-      const inAims = Boolean(aimsStaff && aimsStaff.hasSalaryConfigured);
-      const baseSalary = inAims ? Number(aimsStaff.salary) : (emp.baseSalary > 0 ? Number(emp.baseSalary) : 0);
-      const notInAims = !inAims && (!emp.baseSalary || emp.baseSalary === 0);
+      // Salary comes only from HRMS; AIMS is read for incentives only.
+      const baseSalary = (emp.baseSalary > 0 ? Number(emp.baseSalary) : 0);
+      const notInAims = (!emp.baseSalary || emp.baseSalary === 0);
       const aimsWarning = notInAims ? '⚠️ Salary not set' : null;
 
       const incentiveData = matchAimsIncentives(
-        { ...emp, aimsUid: aimsStaff?.uid },
+        emp,
         aimsIncentives,
         empCycleStart,
         empCycleEnd
@@ -1081,7 +1045,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         employeeId: canonicalId,
         rawEmployeeId: emp.rawEmployeeId || emp.employeeId,
         empDocId: emp.id,
-        aimsUid: aimsStaff?.uid || emp.aimsUid || null,
+        aimsUid: emp.aimsUid || null,
         email: emp.email || '',
         name: emp.name,
         role: emp.role,

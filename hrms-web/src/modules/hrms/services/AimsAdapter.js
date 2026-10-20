@@ -91,89 +91,6 @@ export async function ensureAimsAuth() {
 }
 
 /**
- * Fetch all active AIMS staff profiles and salaries.
- * Returns map keyed by lowercase email and name.
- */
-async function _getAimsStaffSalaries() {
-  if (!isAimsConfigured) return {};
-  try {
-    await ensureAimsAuth();
-    const db = getAimsDb();
-    if (!db) return {};
-
-    const [usersSnap, expensesSnap] = await Promise.all([
-      getDocs(collection(db, 'users')),
-      getDocs(collection(db, 'expenses')).catch((err) => {
-        console.warn('[AIMS Adapter] Could not fetch expenses:', err?.message);
-        return { docs: [] };
-      }),
-    ]);
-
-    const staffMap = {};
-    usersSnap.docs.forEach(d => {
-      const data = d.data();
-      const salary = Number(data.salary || data.baseSalary || data.fixedSalary || data.monthlySalary || 0);
-      const record = {
-        uid: d.id,
-        name: data.name || data.displayName || '',
-        email: (data.email || '').toLowerCase().trim(),
-        phone: data.phone || data.phoneNumber || '',
-        role: data.role || 'Staff',
-        salary: salary > 0 ? salary : null,
-        hasSalaryConfigured: salary > 0,
-        salarySource: salary > 0 ? 'AIMS Users Profile' : null,
-      };
-      if (record.email) staffMap[record.email] = record;
-      if (record.name) staffMap[record.name.toLowerCase().trim()] = record;
-      staffMap[d.id] = record;
-    });
-
-    // Tap AIMS accounting expenses for staff salaries logged under 'Salaries' category
-    const salaryExpenses = (expensesSnap.docs || [])
-      .map(d => ({ id: d.id, ...d.data() }))
-      .filter(e => {
-        const cat = String(e.category || '').toLowerCase();
-        return cat === 'salaries' || cat === 'salary';
-      })
-      .sort((a, b) => {
-        const dateA = a.expenseDate || a.date || '';
-        const dateB = b.expenseDate || b.date || '';
-        return dateB.localeCompare(dateA); // most recent first
-      });
-
-    salaryExpenses.forEach(exp => {
-      const expAmount = Number(exp.amount || 0);
-      if (expAmount <= 0) return;
-
-      const title = String(exp.title || '').toLowerCase();
-      const desc = String(exp.description || '').toLowerCase();
-      const staffName = String(exp.staffName || exp.employeeName || '').toLowerCase().trim();
-
-      Object.values(staffMap).forEach(record => {
-        if (record.hasSalaryConfigured) return;
-        const nameLower = record.name.toLowerCase().trim();
-        const firstName = nameLower.split(' ')[0];
-        const matchesStaff = (staffName && (staffName === nameLower || nameLower.includes(staffName))) ||
-                             (title && nameLower && title.includes(nameLower)) ||
-                             (desc && nameLower && desc.includes(nameLower)) ||
-                             (firstName.length > 3 && title.includes(firstName));
-
-        if (matchesStaff) {
-          record.salary = expAmount;
-          record.hasSalaryConfigured = true;
-          record.salarySource = `AIMS Expense: ${exp.title || 'Salaries'}`;
-        }
-      });
-    });
-
-    return staffMap;
-  } catch (err) {
-    console.warn('[AIMS Adapter] Error reading AIMS staff salaries (read-only):', err);
-    return {};
-  }
-}
-
-/**
  * Fetch real active faculty & staff directly from live AIMS (ambrits-training-hub) users collection.
  * Strict read-only. Zero mock data.
  */
@@ -214,7 +131,6 @@ async function _getAimsStaffUsers() {
         department: norm.department || data.department || 'Academic Faculty',
         joiningDate: data.joiningDate || '2023-04-10',
         status: data.status || 'Active',
-        baseSalary: Number(data.salary || data.baseSalary || 0),
         salaryDay: data.salaryDay || 10,
         cycleCutoffDay: data.salaryDay || 10,
       });
@@ -583,5 +499,4 @@ export async function postAimsSalaryExpense() {
   return Promise.resolve();
 }
 export const getAimsStaffUsers = () => cachedRead('users', _getAimsStaffUsers);
-export const getAimsStaffSalaries = () => cachedRead('salaries', _getAimsStaffSalaries);
 export const getAimsIncentivesSummary = () => cachedRead('incentives', _getAimsIncentivesSummary);
