@@ -65,7 +65,7 @@ Push (USER): git push hrms ui/hrms-reskin:main      # "HEAD:main" once printed "
 Production read: `HIKVISION_WEBHOOK_SECRET` now exists in Secret Manager (v3 active, v2 destroyed, v1 still enabled and unused) so default-codebase deploys no longer prompt for it.
 
 ---
-## 3. Live state (checked 2026-10-20)
+## 3. Live state (checked 2026-10-20; see the 2026-10-21 update at the end of this section)
 
 | Piece | Deployed | Note |
 |---|---|---|
@@ -78,7 +78,21 @@ Production read: `HIKVISION_WEBHOOK_SECRET` now exists in Secret Manager (v3 act
 Tests 2026-10-20 (after the loop fixes): web vitest **70 files / 766 pass**, build OK. `cd functions-alerts && node --test` (hrMail tests; count not re-read). Rules tests: `npm run test:rules` (root, needs emulator).
 No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore backups on: daily, 14 days + PITR.
 
-**Update 2026-10-20 18:05 IST (ATS server-side password, workstream C of HANDOVER_REMAINING_PLAN):** DEPLOYED and verified live: Firestore rules (new `hrms_secure` block; live == repo), `functions:alerts` (new callables `verifyAtsStagePassword`, `setAtsStagePassword`; password = salted hash in `hrms_secure/ats_password`, no client access, 5 wrong tries/15 min lockout, fails closed until the first password is set), hosting (release 12:31Z; ATS password constants gone from the bundle). Changes are NOT committed yet. **Incident:** the user ran `firestore:rules` from `Attendance-App` and published the OLD rules for ~2 min (12:21-12:23Z) until redeployed from `hrms-ui-preview`. Always `cd ...\hrms-ui-preview` first and compare live rules with the repo after any rules deploy. Gotcha: `admin.firestore.FieldValue` is undefined in prod (also still used in `functions-alerts/index.js` lines ~70, ~100: sendHrMail audit write may fail silently). Rules tests: run `jest --runInBand` (the two suites collide on one emulator).
+**Update 2026-10-21 00:45 IST (supersedes the table above). All below is DEPLOYED (rules + hosting + functions:alerts) and committed; last commit `ac47320`. User must push: `git push hrms ui/hrms-reskin:main` (agent has no GitHub auth).**
+- ATS stage password server-side: callables `verifyAtsStagePassword`/`setAtsStagePassword` (functions-alerts), salted hash in `hrms_secure/ats_password` (rules: no client access), 5 tries/15 min lockout, fails closed until set. **User still has to set the first password** (Recruitment > ATS settings > Stage Lock Password).
+- functions-alerts: `FieldValue` now from `firebase-admin/firestore` everywhere (audit log + new-application alert were failing silently).
+- Shared new-hire password `Employee@123`: removed, then **REVERTED on the user's order (client rule, do not remove again without asking)**. Webhook random-password change was reverted too.
+- `emergencyMigrate` deleted from production (user approved).
+- AIMS: salaries/expenses NO LONGER read from AIMS; salaries come only from HRMS (`hrms_employees.baseSalary`). AIMS is read only for counselor incentives + staff matching. AIMS login still in the bundle (workstream E, needs a service account).
+- Payroll: Mark Paid opens a dialog (payment date, mode Cash/Bank/UPI/Cheque); payslip + archive show Paid on/mode. Loans: "Set loan" (total + repaid) on the payroll sheet, EMI capped at balance, recovered moves with Paid/undo. Overtime: Settings multiplier applied, **paid only on HR-entered hours** (biometric hours = suggestion only, never paid silently).
+- ESS: payslip card shows only PAID (archived) payslips; unpaid new cycle shows "Payslip for <cycle> not generated yet... contact HR". Employee "Request correction" (adminAlerts `missed_checkout_reason`), HR approves in Attendance > Requests (creates the day if no punch). Employee can withdraw only PENDING leave; HR cancels approved leave (refund).
+- Leave: half-day (0.5, First/Second half), carry-forward opening balance capped by Settings.
+- Offboarding: Relieving stage sets employee `Relieved` + exit date (back one stage restores previous status), stage guards (assets pending / F&F unset), F&F modal (real resignation/LWD dates, encashment only under policy 'On Exit', PT = employee's own setting, no fixed 200); relieving/experience letters prefill LWD from the case.
+- Rules added: `leaveRequests` owner may set status `Cancelled` on own pending only; `adminAlerts` employee may create own correction request only. Rules tests 162 pass; web vitest 82 files / 829 pass; functions-alerts 36 pass.
+- **Firebase cost (measured 2026-10-20 via Cloud Monitoring):** ~₹0/month now. Reads 400-11k/day (free 50k). Sep 15-Oct 4 spike (up to 464k/day) was the adminAlerts full-read bug fixed in `52333e5`. Only one scheduled job (midnight auto-checkout), no minInstances. User wants cost under ₹100/month: never add schedules/minInstances without asking; suggest a ₹100 budget alert (not set yet).
+- **Incidents:** (1) user ran `firestore:rules` from `Attendance-App` -> old rules live ~2 min; always deploy from `hrms-ui-preview` and diff live rules vs repo after. (2) Agent removed the shared password without asking: don't act on handover-plan items that change client rules without confirming.
+- Rules tests: `npm run test:rules` now uses `--runInBand`; if you see exactly 116 failures, it is an emulator collision, rerun alone.
+- Still open: set ATS password, rotate leaked passwords (B), push, budget alert, payroll rollover check (A), AIMS service account (E), webhook secret on office PC before deploying `hikvisionWebhook`, admin-created logins via server (G).
 
 ---
 ## 4. Architecture essentials
