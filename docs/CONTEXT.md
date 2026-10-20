@@ -16,6 +16,7 @@ No secrets in this file, by design. Values live in `docs/Ambrits_HRMS_Credential
 - **Never hide fields by default**, never assume "fix" = "delete", confirm destructive intent.
 - Verify the bug report's premise before fixing (tester said grace 15m; real = 10m).
 - Check what deploy actually did: `emulator pass != prod pass` (bit us twice, §8).
+- Add new session notes to THIS file (CONTEXT.md). Another session once recreated `docs/planning/context_2026-09-15.md` and appended there; that path is now only the archive.
 - Use PowerShell for npm/npx (bash shim broken). Tear down emulator/dev servers when done. Never run `shutdown`.
 - Read-only prod checks work from the agent: reuse firebase-tools' stored login (`lib/auth.getAccessToken` + Firestore REST `runQuery`). Writes to prod = user decides.
 
@@ -68,13 +69,13 @@ Production read: `HIKVISION_WEBHOOK_SECRET` now exists in Secret Manager (v3 act
 
 | Piece | Deployed | Note |
 |---|---|---|
-| Hosting | 2026-10-19 20:17Z (= 10-20 01:47 IST), about commit `63c9f57` | **`fc526f1` (interview evaluation modal) is NOT live.** |
+| Hosting | 2026-10-20 09:25Z (= 14:55 IST), includes `fc526f1` (interview evaluation) | **Loop fixes `d24d348`, `92aa1c8`, `1de124a` (below) are committed but NOT deployed.** |
 | `sendHrMail`, `onApplicationSubmitted` (alerts) | 10-15 23:57 IST | **`1977d77` (10-18) adds `kind:'candidate_email'`, NOT deployed.** Impact small: ATS emails go as `kind:'letter'` (works); `candidate_email` is only the fallback if that throws `unknown-kind`. |
 | `resetEmployeePassword`, `updateEmployeeEmail`, `requestPasswordReset` | 10-14 18:19Z, fixed | admin Set password verified working by the user |
 | `hikvisionWebhook`, `emergencyMigrate` | **2026-09-03 (old code)** | live webhook has NO secret check; local code does (see §6) |
-| GitHub `main` | `b6646ef` (10-16) | **19 commits unpushed** (10-16 -> 10-20: ATS password guard + stage emails, interview evaluation, official offer letter text, letterhead preview, Director signature, LTR input, holiday fix, team/performance removal). |
+| GitHub `main` | `b6646ef` (10-16) | **23 commits unpushed** (10-16 -> 10-20: ATS password guard + stage emails, interview evaluation, official offer text, letterhead preview, Director signature, LTR input, holiday fix, team/performance removal, 3 loop-fix commits, 2 context rewrites). |
 
-Tests 2026-10-20: web vitest **68 files / 716 pass**. `cd functions-alerts && node --test` (hrMail tests; count not re-read). Rules tests: `npm run test:rules` (root, needs emulator).
+Tests 2026-10-20 (after the loop fixes): web vitest **70 files / 766 pass**, build OK. `cd functions-alerts && node --test` (hrMail tests; count not re-read). Rules tests: `npm run test:rules` (root, needs emulator).
 No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore backups on: daily, 14 days + PITR.
 
 ---
@@ -129,6 +130,25 @@ No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore
 9. Old Android app still has its own forgot-password that can email reset links; anyone knowing a login email can request one from Firebase directly (those addresses have no inbox, so harmless).
 10. No rate limit / App Check / CAPTCHA on the apply form (honeypot only).
 11. Meta lead tracking: manager ruled **out of scope** (10-15). Plan kept in `docs/planning/hiring_form_lead_tracking_plan.md`. Facts to repeat to the client: views can be counted but viewers cannot be named; Meta Lead Ads gives names only for the in-Facebook form; our own form already gives every submitted applicant.
+
+---
+## 7b. Loop review of the 10-15..10-20 work (2026-10-20): found, fixed, still open
+
+Method: read the user's own sections (§36/§37 of the old log), then maker/checker loop: failing test -> fix -> build + full suite. Commits `d24d348`, `92aa1c8`, `1de124a`, all local, undeployed.
+**Fixed (each with tests):**
+1. Interview result -> candidate: `candidate.rating` is 1-5 stars but the raw 1-10 score was written into it (now `ceil(score/2)`, `interviewSync.js`); handler updated the screen before saving and swallowed errors (now saves first, throws so the modal stays open); Fail rejected silently, bypassing the mandatory reason (now opens the reject modal pre-filled); Pass could drag an Offer/Joined candidate back to Selected (rolling back a Joined one withdraws the employee). Dead `recordFeedback` removed.
+2. Offer letter record saved as `status:'Issued'` BEFORE the email (unknown to HR Letters; counted a failed email as sent). Now built after sending via `offerLetterRecord.js` with the shared `statusPatch` ('Sent by email' + sentVia/sentAt/sentBy, else Draft); a failed save now warns HR.
+3. Owner identity: ~6 hand-copied checks (`name.includes('rashad')`, any `role==='admin'`) merged a namesake like "Rashad Khan" into the Director record (name, email, role admin, biometric 1, owner uid) and a "final safeguard" deleted namesake rows. Now `isOwnerAccount` / `keepSingleOwner` / `OWNER` in `hrmsAccountUtils.js` (exact employee id, email, uid or exact full name). Both owner logins verified in prod: `EMP001` and `EMP001-ALT`.
+4. Separation: "On Notice Period" set `Separated` at once; no date logic; only EmployeeDatabase knew `Separated/Absconded`, while 17 other places (attendance roster, HR dashboard, HR Reports headcounts, staff lists, leave, org, shifts, team, grace) only skipped `Relieved`. Now `isSeparatedEmployee` is effective-dated, `isInactiveEmployee` is the one filter, notice keeps status `Notice Period`.
+5. `functions-alerts`: candidate mail no longer forwards caller-supplied `html` (sent from the company mailbox). Not deployed (see §3).
+6. EmployeeSeparationModal ran hooks after an early return (Rules of Hooks).
+
+**Found, NOT changed (needs a user/client decision):**
+- **Payroll has no status filter** (`HrmsFirestoreAdapter` ~line 909 filters only `isExcludedFromPayroll`): Relieved/Separated/Absconded staff still get payroll rows every month. Rule needed: pay through the separation month (final settlement), then stop.
+- ATS stage password guard is client-side only (see §7 item 3). Candidate `email` is overwritten by the offer modal's recipient override (hurts duplicate detection by email).
+- `EmployeeProfile.jsx` also returns before its hooks (same pattern; safe only because it is rendered conditionally).
+- `index.css` forces `direction: ltr !important` on every input (deliberate; breaks right-to-left typing such as Urdu names).
+- Owner display values (phone, uid, email) are still constants in code (`OWNER`); acceptable for now, ideally data.
 
 ---
 ## 8. Gotchas (do not re-derive)
