@@ -150,3 +150,14 @@ test('candidate: builds notification email without attachment', () => {
   assert.equal(m.attachments, undefined);
 });
 
+
+test('candidate: caller-supplied html is never forwarded (mail goes out from hr@ambrits.com, plain text only)', () => {
+  const m = buildMail({
+    from: FROM,
+    replyTo: REPLY,
+    kind: 'ats_email',
+    payload: { to: 'candidate@example.com', subject: 'Hi', body: 'Plain body', html: '<a href="https://evil.example">Pay the fee</a>' },
+  });
+  assert.equal(m.html, undefined);
+  assert.equal(m.text, 'Plain body');
+});

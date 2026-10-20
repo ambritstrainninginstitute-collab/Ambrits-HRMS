@@ -1,6 +1,8 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import AtsPipeline, { STAGES, CLOSED, stageOf } from './AtsPipeline';
+import { isValidScore, interviewFollowUp } from './interviewSync';
+import { buildOfferLetterRecord } from './offerLetterRecord';
 import PipelineList from './PipelineList';
 import TalentPool from './TalentPool';
 import AddCandidateModal from './AddCandidateModal';
@@ -13,7 +15,6 @@ import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
 import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
-import { offerLetterBody } from '../letters/offerLetterPdf';
 import CandidateAvatar from './CandidateAvatar';
 import { applicantsFor, driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
@@ -622,64 +623,39 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
     onStageChange?.(candidate.id, 'Offer', candidatePatch);
 
-    // Persist official offer letter record into hrms_letters so it appears in HR Letters gallery
-    try {
-      await addDoc(collection(firestore, 'hrms_letters'), {
-        templateId: 'LT-OFF',
-        templateName: 'Offer Letter',
-        employeeId: candidate.id || '',
-        employeeName: candidate.name || 'Candidate',
-        candidateId: candidate.id || '',
-        contentData: {
-          date: new Date().toISOString().split('T')[0],
-          employeeName: candidate.name || 'Candidate',
-          employeeId: candidate.id || '',
-          department: candidate.department || 'Academic Faculty & Operations',
-          designation: candidate.position || 'Faculty Trainer',
-          salary: offerData.offeredSalary || offerData.salary,
-          joiningDate: offerData.joiningDate,
-          location: offerData.workLocation || offerData.location,
-          offerNotes: offerData.offerNotes || '',
-          recipientEmail: offerData.recipientEmail || candidate.email,
-          letterBody: offerData.letterBody || offerLetterBody({
-            employeeName: candidate.name,
-            designation: candidate.position,
-            department: candidate.department,
-            salary: offerData.offeredSalary || offerData.salary,
-            joiningDate: offerData.joiningDate,
-            location: offerData.workLocation || offerData.location,
-            offerNotes: offerData.offerNotes,
-          }),
-        },
-        status: offerData.sendEmail ? 'Issued' : 'Draft',
-        generatedBy: fbAuth.currentUser?.email || 'HR Operations',
-        createdAt: serverTimestamp(),
-      });
-    } catch (err) {
-      console.warn('[RecruitmentModule] Non-critical letter log notice:', err?.message || err);
-    }
-
+    // Email first, so the letter record below carries the true status (see offerLetterRecord.js).
+    const by = fbAuth.currentUser?.email || 'HR Operations';
+    let mailRes = null;
     if (offerData.sendEmail) {
       try {
-        const mailRes = await sendAtsCandidateEmail({
+        mailRes = await sendAtsCandidateEmail({
           candidate: { ...candidate, ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}) },
           stageKey: 'offer',
           extraData: offerData,
         });
-        const targetEmail = mailRes.recipient || offerData.recipientEmail || candidate.email;
-        if (mailRes.sent) {
-          toast.success('Offer Extended', `Moved ${candidate.name} to Offer and dispatched email to ${targetEmail}`);
-        } else if (mailRes.skipped) {
-          toast.warning('Offer Extended (Email Skipped)', `Moved ${candidate.name} to Offer (${mailRes.reason})`);
-        } else {
-          toast.error('Offer Extended (Email Failed)', `Moved ${candidate.name} to Offer, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
-        }
       } catch (err) {
         console.warn('Offer email failed:', err);
-        toast.error('Offer Extended (Email Failed)', `Moved ${candidate.name} to Offer, but email error occurred: ${err.message}`);
+        mailRes = { sent: false, error: err?.message };
       }
-    } else {
+    }
+
+    // Keep a copy in hrms_letters so the offer shows in the HR Letters gallery. A failure here must not hide the offer
+    // that was already extended, but HR is told, because the gallery will be missing it.
+    try {
+      await addDoc(collection(firestore, 'hrms_letters'), { ...buildOfferLetterRecord({ candidate, offerData, mailRes, by }), createdAt: serverTimestamp() });
+    } catch (err) {
+      console.warn('[RecruitmentModule] Offer letter record not saved:', err?.message || err);
+      toast.warning('Letter Not Filed', 'The offer went through, but its copy could not be saved to HR Letters.');
+    }
+
+    if (!offerData.sendEmail) {
       toast.info('Offer Extended', `Moved ${candidate.name} to Offer (email notification disabled)`);
+    } else if (mailRes?.sent) {
+      toast.success('Offer Extended', `Moved ${candidate.name} to Offer and dispatched email to ${mailRes.recipient || offerData.recipientEmail || candidate.email}`);
+    } else if (mailRes?.skipped) {
+      toast.warning('Offer Extended (Email Skipped)', `Moved ${candidate.name} to Offer (${mailRes.reason})`);
+    } else {
+      toast.error('Offer Extended (Email Failed)', `Moved ${candidate.name} to Offer, but mail could not be sent: ${mailRes?.error || mailRes?.reason || 'unknown error'}`);
     }
   };
 
@@ -803,71 +779,24 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
-  const handleFeedbackConfirm = async ({
-    id,
-    candidateId,
-    candidateName,
-    score,
-    outcome,
-    interviewer,
-    feedback,
-    advanceStage,
-    targetStage,
-  }) => {
-    const patch = {
-      status: 'Completed',
-      score,
-      outcome,
-      interviewer,
-      feedback,
-      completedAt: new Date().toISOString(),
-    };
+  // The evaluation modal awaits this and stays open showing the error if it throws, so HR can retry: save FIRST, and only
+  // then touch the screen state, the candidate's rating and the pipeline. (It used to update the screen before saving and
+  // swallow failures, so a refused write still looked saved and still moved the candidate.)
+  const handleFeedbackConfirm = async ({ id, candidateId, candidateName, score, outcome, interviewer, feedback, advanceStage }) => {
+    if (!id || id === 'INT-NEW') throw new Error('Schedule this interview first, then record its result.');
+    if (!isValidScore(score)) throw new Error('Score must be a whole number from 1 to 10.');
+    const patch = { status: 'Completed', score, outcome, interviewer, feedback, completedAt: new Date().toISOString() };
 
-    // Update in-memory interviews
-    setInterviews((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, ...patch } : i))
-    );
+    await db.updateInterview(id, patch); // throws -> modal shows the message, nothing else changes
+    setInterviews((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+    toast.success('Feedback Saved', `${candidateName || 'Candidate'}: ${outcome} (${score}/10)`);
 
-    // Persist to database
-    try {
-      if (id && id !== 'INT-NEW') {
-        await db.updateInterview(id, patch);
-      }
-      if (candidateId) {
-        onRatingChange?.(candidateId, score, feedback);
-      }
-      toast.success('Feedback Saved', `${candidateName || 'Candidate'}: ${outcome} (${score}/10)`);
-    } catch (err) {
-      console.warn('Failed to update interview feedback:', err);
-      toast.error('Update Failed', err?.message || 'Could not persist interview score');
-    }
-
-    // Auto-advance stage in ATS pipeline if requested
-    if (advanceStage && candidateId && targetStage) {
-      onStageChange?.(candidateId, targetStage, {
-        interviewScore: score,
-        interviewFeedback: feedback,
-        interviewResult: outcome,
-        interviewEvaluatedBy: interviewer,
-        lastInterviewCompletedAt: new Date().toISOString(),
-      });
-    }
-  };
-
-  const recordFeedback = async (id, score, feedback) => {
-    const prevInterviews = [...interviews];
-    const patch = { status: 'Completed', score, feedback };
-    setInterviews((prev) =>
-      prev.map((i) => (i.id === id ? { ...i, ...patch } : i)),
-    );
-    try {
-      await db.updateInterview(id, patch);
-      toast.success('Feedback Saved', `Candidate score: ${score}/10`);
-    } catch (err) {
-      console.warn('Failed to update interview feedback:', err);
-      setInterviews(prevInterviews);
-      toast.error('Update Failed', err?.message || 'Could not persist interview score');
-    }
+    const cand = candidates.find((c) => c.id === candidateId);
+    const step = interviewFollowUp({ candidate: cand, outcome, advanceStage, score, feedback, interviewer });
+    if (cand && step.stars) onRatingChange?.(candidateId, step.stars, cand.ratingNote || ''); // 1-5 stars, HR's own note kept
+    if (step.action === 'advance') onStageChange?.(candidateId, step.target, step.extra);
+    else if (step.action === 'reject') setRejectCandidate({ ...cand, rejectionReason: step.reason }); // mandatory-reason modal
+    else if (step.note) toast.info('Stage Unchanged', step.note);
   };
 
   // Copy a template's questions into the form being edited — used for "Start

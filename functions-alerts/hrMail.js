@@ -180,7 +180,9 @@ function buildAssetMail({ from, replyTo, to, asset, template }) {
   return { from, replyTo, to: t, subject, text, html };
 }
 
-function buildCandidateMail({ from, replyTo, to, subject, body, html }) {
+// Plain text only: no caller-supplied html. This mail is sent from the company mailbox, so an arbitrary-HTML endpoint would
+// let a stolen admin session send phishing that looks official.
+function buildCandidateMail({ from, replyTo, to, subject, body }) {
   const t = assertEmail(to);
   return {
     from,
@@ -188,7 +190,6 @@ function buildCandidateMail({ from, replyTo, to, subject, body, html }) {
     to: t,
     subject: clip(subject, MAX_SUBJECT) || 'Update regarding your application at Ambrits Training Hub',
     text: String(body || '').slice(0, MAX_BODY) || 'Notification regarding your application at Ambrits Training Hub.',
-    html: html || undefined,
   };
 }
 
