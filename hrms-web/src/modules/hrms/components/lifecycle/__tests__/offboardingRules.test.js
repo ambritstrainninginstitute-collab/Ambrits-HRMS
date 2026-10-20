@@ -44,3 +44,18 @@ describe('undoExitPatch', () => {
     expect(undoExitPatch({}).status).toBe('Active');
   });
 });
+
+describe('computeFnF: encashment policy + PT', () => {
+  const emp = { baseSalary: 26000, leaveBalance: { EL: 4 }, customPt: 150 };
+  const lt = [{ code: 'EL', name: 'Earned Leave', carryForward: true }];
+  const c = { lastWorkingDate: '2026-10-15', resignationDate: '2026-09-15' };
+  it('encashes only under On Exit (default)', () => {
+    expect(computeFnF(emp, c, {}, lt).unavailedLeaves).toBe(4);
+    expect(computeFnF(emp, c, { leavePolicy: { encashmentPolicy: 'Year End' } }, lt).leaveEncashmentAmount).toBe(0);
+    expect(computeFnF(emp, c, { leavePolicy: { encashmentPolicy: 'None' } }, lt).leaveEncashmentAmount).toBe(0);
+  });
+  it('PT is the employee setting, never a fixed 200', () => {
+    expect(computeFnF(emp, c, {}, lt).professionalTax).toBe(150);
+    expect(computeFnF({ baseSalary: 1 }, c, {}, lt).professionalTax).toBe(0);
+  });
+});

@@ -2919,6 +2919,8 @@ export default function AttendanceManagement({
         <EditAttendanceTimeModal
           record={{ id: editingCorrection.userId || editingCorrection.employeeId, employeeName: editingCorrection.employeeName, checkInTime: editingCorrection.requestedCheckIn || null, checkOutTime: editingCorrection.requestedCheckOut || null }}
           dateKey={editingCorrection.date}
+          // the employee lets approval CREATE the day when there was no punch at all
+          employee={allEmployees.find((e) => [e.authUid, e.attendanceUid, e.id, e.employeeId].includes(editingCorrection.userId || editingCorrection.employeeId)) || null}
           onClose={() => setEditingCorrection(null)}
           onSuccess={async () => {
             try {

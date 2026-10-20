@@ -44,7 +44,9 @@ export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes
   const daysServed = exit && start ? Math.max(0, Math.floor((exit - start) / DAY)) : null;
   const noticeShortfall = daysServed == null ? 0 : Math.max(0, noticeRequired - daysServed);
   const bal = employee.leaveBalance || {};
-  const unavailedLeaves = leaveTypes
+  // Settings > Encashment Policy: unused leave is paid out at exit only under 'On Exit' (the default).
+  const encashOnExit = (config.leavePolicy?.encashmentPolicy ?? config.encashmentPolicy ?? 'On Exit') === 'On Exit';
+  const unavailedLeaves = !encashOnExit ? 0 : leaveTypes
     .filter((t) => t.carryForward || t.encashable)
     .reduce((s, t) => s + (Number(bal[t.code] ?? bal[t.id] ?? bal[t.name.split(' ')[0].toLowerCase()]) || 0), 0);
   const isGratuityEligible = tenureYears >= 5;
@@ -55,5 +57,7 @@ export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes
     unavailedLeaves, leaveEncashmentAmount: unavailedLeaves * perDayRate,
     isGratuityEligible, gratuityAmount: isGratuityEligible ? Math.round((15 * baseSalary * tenureYears) / 26) : 0,
     finalMonthPayableDays, finalMonthSalary: Math.round((baseSalary / workingDays) * finalMonthPayableDays),
+    // PT as payroll applies it: the employee's own PT setting, else 0 (payroll does not auto-deduct PT).
+    professionalTax: Number(employee.customPt ?? employee.pt ?? 0) || 0,
   };
 }
