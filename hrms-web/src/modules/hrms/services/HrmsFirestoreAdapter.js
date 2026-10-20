@@ -16,7 +16,7 @@ import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFr
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
-import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle } from './payrollRules';
+import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson };
@@ -982,6 +982,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
     const leavePolicy = (await getSettings())?.leavePolicy || {};
     const todayKey = localDateKey(new Date());
 
+    const droppedIds = new Set();
     const synthesizedRecords = employees.map((emp) => {
       // Check if this employee already has a saved record in savedRecords
       const existingSavedRaw = savedRecords.find(s =>
@@ -1000,6 +1001,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       );
 
       const { start: cStart, end: cEnd, startKey: empCycleStart, endKey: empCycleEnd } = cycleDateKeys(empSalaryDay, refDate);
+      if (separatedBeforeCycle(emp, empCycleStart)) { droppedIds.add(String(emp.employeeId || '').toUpperCase()); return null; }
       // One pay-<id> doc per employee: a previous cycle's status/bonus/payment must not
       // carry into this cycle (rule in payrollRules.savedBelongsToCycle).
       const existingSaved = savedForCycle(existingSavedRaw, empCycleStart, empCycleEnd);
@@ -1177,9 +1179,10 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         // HR's saved bonus always wins, and a row that is already Paid keeps what it was paid. Otherwise the extra day shows in Bonus.
         customBonus: bonusSaved || row.status === 'Paid' ? row.customBonus : unusedLeave.amount,
       };
-    });
+    }).filter(Boolean);
 
     const unmatchedSaved = savedRecords.filter(s =>
+      !droppedIds.has(String(s.employeeId || '').toUpperCase()) &&
       !synthesizedRecords.some(r =>
         r.id === s.id ||
         (r.employeeId && s.employeeId && r.employeeId.toUpperCase() === s.employeeId.toUpperCase())

@@ -1,6 +1,15 @@
 // Pure payroll rules shared by the adapter, the admin sheet and ESS. No database.
 import { calculateStatutoryBreakdown } from './StatutoryPayrollCalculator';
 import { dateKeysBetween } from './unusedLeavePay';
+import { isSeparatedEmployee } from './hrmsAccountUtils';
+
+// Final settlement rule: a separated employee is paid through the cycle that contains their last day, then dropped.
+// No separation date on file -> keep paying (never silently stop pay on missing data).
+export function separatedBeforeCycle(emp, cycleStartKey) {
+  if (!isSeparatedEmployee(emp)) return false;
+  const d = String(emp.separationDate || emp.separatedAt || '').slice(0, 10);
+  return Boolean(d) && d < cycleStartKey;
+}
 
 // Fields that belong to ONE salary cycle. Salary structure (base, appraisal, HRA,
 // allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.

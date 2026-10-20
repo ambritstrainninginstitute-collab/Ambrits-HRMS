@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { separatedBeforeCycle } from '../payrollRules';
 import {
   savedBelongsToCycle, savedForCycle, cycleRolloverFields, cycleIncentives,
   withSavedIncentive, lopDaysInCycle, payrollBreakdown,
@@ -76,5 +77,21 @@ describe('leave normalization', () => {
     expect(l.fromDate).toBeNull();
     expect(l.endDate).toBeNull();
     expect(normalizeLeaveDoc('z', { employeeId: 'E1', leaveType: 'sl', startDate: '2026-10-01' }).type).toBe('SL');
+  });
+});
+
+describe('final settlement: separated staff', () => {
+  const cycleStart = '2026-10-10';
+  it('pays through the cycle holding the last day', () => {
+    expect(separatedBeforeCycle({ status: 'Separated', separationDate: '2026-10-15' }, cycleStart)).toBe(false);
+    expect(separatedBeforeCycle({ status: 'Separated', separationDate: '2026-10-10' }, cycleStart)).toBe(false);
+  });
+  it('drops them once their last day is before the cycle', () => {
+    expect(separatedBeforeCycle({ status: 'Separated', separationDate: '2026-09-30' }, cycleStart)).toBe(true);
+  });
+  it('keeps paying on missing date, active staff and notice period', () => {
+    expect(separatedBeforeCycle({ status: 'Separated' }, cycleStart)).toBe(false);
+    expect(separatedBeforeCycle({ status: 'Active' }, cycleStart)).toBe(false);
+    expect(separatedBeforeCycle({ status: 'Notice Period', separationDate: '2026-12-01' }, cycleStart)).toBe(false);
   });
 });
