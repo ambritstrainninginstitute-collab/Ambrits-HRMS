@@ -67,7 +67,7 @@ exports.onApplicationSubmitted = onDocumentCreated('hrms_candidates/{id}', async
   await handleApplication(
     {
       db: admin().firestore(),
-      serverTimestamp: () => admin().firestore.FieldValue.serverTimestamp(),
+      serverTimestamp: () => require('firebase-admin/firestore').FieldValue.serverTimestamp(),
       now: () => Date.now(),
       getTokens: adminTokens,
       send: push,
@@ -97,7 +97,7 @@ async function logMail(db, auth, kind, to, result, extra) {
       type: 'mail', kind: String(kind || ''), to: String(to || ''), result,
       extra: String(extra || '').slice(0, 200),
       by: (auth && auth.token && auth.token.email) || (auth && auth.uid) || 'unknown',
-      at: admin().firestore.FieldValue.serverTimestamp(),
+      at: require('firebase-admin/firestore').FieldValue.serverTimestamp(),
     });
   } catch (e) { console.error('mail audit failed:', e && e.message); } // never fail a send because the log failed
 }

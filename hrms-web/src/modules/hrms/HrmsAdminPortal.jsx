@@ -53,7 +53,6 @@ const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this chan
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
 import useTableLabels from './hooks/useTableLabels';
-import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
 import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
 import { syncHardwareAttendanceLoop } from './services/HikvisionAutoProvisioningService';
@@ -297,12 +296,6 @@ export default function HrmsPortal() {
   // Today's key, rolling over at midnight. The subscription below used to be bound to the day the portal was opened.
   const todayKeyLive = useTodayKey(getTodayKey);
   useTableLabels();
-  // New hires the biometric machine adds get the same shared password as everyone else (client's rule)
-  useSharedPasswordForNewHires({
-    onApplied: (name) => toast.success('Password set', `${name} can log in with the standard employee password.`),
-    onFailed: (name) => toast.error('Password not set', `Could not set the standard password for ${name}. Use the Set password button on the joiner banner.`),
-  });
-
   // Live real-time subscription to today's biometric / web punches
   useEffect(() => {
     let active = true;
@@ -1714,18 +1707,6 @@ export default function HrmsPortal() {
                       {pendingHardwareJoiners.map(emp => (
                         <div key={emp.id || emp.employeeId} className="hrms-hardware-joiner-chip">
                           <span><strong>{emp.name}</strong> (<code>{emp.employeeId}</code>)</span>
-                          <button
-                            type="button"
-                            className="hrms-btn-sm btn-print"
-                            title="Set the standard employee password on this person's login"
-                            onClick={() => applySharedPassword(emp.id).then(
-                              () => toast.success('Password set', `${emp.name} can log in with the standard employee password.`),
-                              (e) => toast.error('Password not set', e?.message || 'Could not set the password'),
-                            )}
-                            style={{ padding: '3px 8px', fontSize: '11px', fontWeight: 700 }}
-                          >
-                            Set password 🔑
-                          </button>
                           <button
                             type="button"
                             className="hrms-btn-sm btn-primary"

@@ -16,7 +16,8 @@ const { getFirestore } = require('firebase-admin/firestore');
 
 const APPLY = process.argv.includes('--apply');
 const pi = process.argv.indexOf('--password');
-const PASSWORD = pi > -1 ? process.argv[pi + 1] : 'Employee@123';
+const PASSWORD = pi > -1 ? process.argv[pi + 1] : '';
+if (!PASSWORD) { console.error('Pass --password <value> (no default; never commit one).'); process.exit(1); }
 const OWNERS = new Set(['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com']);
 
 if (!getApps().length) {

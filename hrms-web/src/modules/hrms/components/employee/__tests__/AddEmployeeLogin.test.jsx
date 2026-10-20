@@ -7,7 +7,6 @@ vi.mock('../../../../../context/AuthContext', () => ({ useAuth: () => ({ adminCr
 vi.mock('../../../services/HrmsDataAdapter', () => ({ db: { addEmployee } }));
 vi.mock('../../../config/HrmsConfig', () => ({ useHrmsConfig: () => ({ config: {} }) }));
 vi.mock('../../../services/loginAccountSync', () => ({ syncWfhToLogin: vi.fn() }));
-vi.mock('../../../hooks/useSharedPasswordForNewHires', () => ({ SHARED_EMPLOYEE_PASSWORD: 'Employee@123' }));
 vi.mock('../../../../../components/Toast', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 import EmployeeDatabase from '../EmployeeDatabase';
