@@ -7,6 +7,7 @@ import {
   DEFAULT_ATS_PASSWORD,
   interpolateAtsTemplate,
 } from '../../services/AtsEmailService';
+import { toast } from '../../../../components/Toast';
 
 const STAGE_KEYS = [
   { key: 'shortlisted', label: '1. Shortlisted' },
@@ -76,6 +77,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
       setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
       console.warn('Save ATS settings error:', err);
+      toast.error('Save failed', err?.message || 'Could not save ATS settings. Try again.');
     } finally {
       setSaving(false);
     }

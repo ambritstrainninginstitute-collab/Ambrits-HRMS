@@ -17,6 +17,10 @@ import {
 } from '../../mockData';
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
 import { helpdeskTicketSchema } from '../../schemas/hrmsSchemas';
+import { payrollBreakdown } from '../../services/payrollRules';
+
+// Paid rows keep the net actually paid; otherwise the admin sheet's own formula (HRA, allowances, statutory, loans).
+const essNetPay = (p) => (p.netSalary != null ? Number(p.netSalary) : p.netPay != null ? Number(p.netPay) : payrollBreakdown(p).net);
 
 // Mirrors EmployeeDocuments.jsx — same limits on both upload paths.
 const DOC_ALLOWED_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png'];
@@ -591,7 +595,7 @@ export default function EmployeeSelfService({
       <div className="hrms-kpi-card">
         <span className="hrms-kpi-label">My Payslip ({myPayslip?.cycleWindowLabel || "current cycle"})</span>
         <span className="hrms-kpi-val hrms-kpi-money" data-testid="ess-payslip-net">
-          {myPayslip ? inr(myPayslip.baseSalary + myPayslip.customBonus + myPayslip.customIncentive - myPayslip.lopDeduction - myPayslip.otherDeduction) : '—'}
+          {myPayslip ? inr(essNetPay(myPayslip)) : '—'}
         </span>
         <button type="button" className="hrms-btn-sm btn-print hrms-kpi-action" onClick={() => setPayslipOpen(true)}>
           <HrmsIcon name="downloadIn" size={13} /> Download Payslip
@@ -872,11 +876,7 @@ export default function EmployeeSelfService({
         <PayslipPrint
           payslipData={{
             ...myPayslip,
-            netPay: myPayslip.netSalary != null
-              ? Number(myPayslip.netSalary)
-              : myPayslip.netPay != null
-              ? Number(myPayslip.netPay)
-              : Math.max(0, (myPayslip.baseSalary || 0) + (myPayslip.customBonus || 0) + (myPayslip.customIncentive || 0) - (myPayslip.lopDeduction || 0) - (myPayslip.otherDeduction || 0)),
+            netPay: essNetPay(myPayslip),
           }}
           onClose={() => setPayslipOpen(false)}
         />

@@ -1,6 +1,10 @@
 import React from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 
+// Recorded outcome decides; score (or star rating) only when no outcome was recorded.
+export const interviewPassed = (outcome, score, rating) =>
+  outcome ? /^pass/i.test(outcome) : score != null ? score >= 5 : rating >= 3;
+
 const formatINR = (amount) =>
   `₹${(Number(amount) || 0).toLocaleString('en-IN')}`;
 
@@ -50,9 +54,9 @@ export default function CandidateCard({ candidate, onStageChange }) {
       {(candidate.interviewScore != null || candidate.rating != null) && (
         <div
           style={{
-            background: (candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? '#ECFDF5' : '#FEF2F2',
-            color: (candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? '#065F46' : '#991B1B',
-            border: `1px solid ${(candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? '#A7F3D0' : '#FECACA'}`,
+            background: interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? '#ECFDF5' : '#FEF2F2',
+            color: interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? '#065F46' : '#991B1B',
+            border: `1px solid ${interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? '#A7F3D0' : '#FECACA'}`,
             borderRadius: 4,
             fontSize: 10,
             padding: '2px 6px',
@@ -67,7 +71,7 @@ export default function CandidateCard({ candidate, onStageChange }) {
         >
           <span>★ {candidate.interviewScore != null ? `${candidate.interviewScore}/10` : `${candidate.rating}★`}</span>
           <span>·</span>
-          <span>{candidate.interviewResult || ((candidate.interviewScore != null ? candidate.interviewScore >= 5 : candidate.rating >= 3) ? 'Passed' : 'Failed')}</span>
+          <span>{candidate.interviewResult || (interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? 'Passed' : 'Failed')}</span>
         </div>
       )}
 

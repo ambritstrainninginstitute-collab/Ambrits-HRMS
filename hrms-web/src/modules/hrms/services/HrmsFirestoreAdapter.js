@@ -5,7 +5,7 @@
 import { firestore, auth as fbAuth, storage } from '../../../config/firebase';
 import {
   collection, doc, getDocs, updateDoc, query, where, orderBy,
-  serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit
+  serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit, deleteField
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import AttendanceService from '../../../services/AttendanceService';
@@ -16,6 +16,7 @@ import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFr
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
+import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson };
@@ -738,6 +739,15 @@ async function updatePayrollRecord(id, patch) {
     ...patch,   // an explicit employeeId/cycle from the caller still wins
     updatedAt: serverTimestamp(),
   };
+  // First write of a new cycle onto a doc still holding the previous one: clear the old
+  // per-cycle fields (else its Paid status returns under the new stamp), keep them in previousCycle.
+  if (patch.cycleEndDate) {
+    const roll = cycleRolloverFields((await getDoc(docRef)).data(), patch);
+    if (roll) {
+      roll.clear.forEach((k) => { payload[k] = deleteField(); });
+      payload.previousCycle = roll.previousCycle;
+    }
+  }
   await setDoc(docRef, payload, { merge: true });
   if (patch.status === 'Paid' && payload.employeeId) {
     await notify(payload.employeeId, { type: 'payslip', title: 'Salary paid', body: 'Your payslip for this cycle is ready.', link: '/hrms/portal/ess' });
@@ -786,10 +796,7 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
     const db = b.date || b.rawDate || '';
     return String(db).localeCompare(String(da));
   });
-  const cycleItems = allItems.filter(item => {
-    if (!item.date) return true; // Include if date is not stamped to prevent losing credit
-    return item.date >= empCycleStart && item.date <= empCycleEnd;
-  });
+  const cycleItems = cycleIncentives(allItems, empCycleStart, empCycleEnd);
   const cycleTotal = cycleItems.reduce((sum, i) => sum + (i.amount || 0), 0);
   const lifetimeTotal = allItems.reduce((sum, i) => sum + (i.amount || 0), 0);
 
@@ -894,7 +901,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           customAllowances: data.customAllowances != null ? Number(data.customAllowances) : (data.allowances != null ? Number(data.allowances) : 0),
           customLoanEmi: data.customLoanEmi != null ? Number(data.customLoanEmi) : (data.loanEmi != null ? Number(data.loanEmi) : 0),
           customAdvance: data.customAdvance != null ? Number(data.customAdvance) : (data.advanceRecovered != null ? Number(data.advanceRecovered) : 0),
-          ...incentiveData,
+          ...withSavedIncentive(data, incentiveData),
         };
       });
       savedRecords = records.filter(r => !isExcludedAccount(r) && !isExcludedFromPayroll(r));
@@ -930,7 +937,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         keys.add('appraisalIncrement'); keys.add('revisedBaseSalary'); // derived from those two
       }
       const out = { ...synth };
-      keys.forEach(k => { if (k !== 'id') out[k] = savedRow[k]; });
+      keys.forEach(k => { if (k !== 'id' && k in savedRow) out[k] = savedRow[k]; }); // `in`: fields savedForCycle dropped stay synthesized
       return out;
     };
 
@@ -977,7 +984,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
 
     const synthesizedRecords = employees.map((emp) => {
       // Check if this employee already has a saved record in savedRecords
-      const existingSaved = savedRecords.find(s =>
+      const existingSavedRaw = savedRecords.find(s =>
         (s.employeeId && emp.employeeId && s.employeeId.toUpperCase() === emp.employeeId.toUpperCase()) ||
         (s.empDocId && (s.empDocId === emp.id || s.empDocId === emp.employeeId)) ||
         (s.email && emp.email && s.email.toLowerCase() === emp.email.toLowerCase()) ||
@@ -993,6 +1000,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       );
 
       const { start: cStart, end: cEnd, startKey: empCycleStart, endKey: empCycleEnd } = cycleDateKeys(empSalaryDay, refDate);
+      // One pay-<id> doc per employee: a previous cycle's status/bonus/payment must not
+      // carry into this cycle (rule in payrollRules.savedBelongsToCycle).
+      const existingSaved = savedForCycle(existingSavedRaw, empCycleStart, empCycleEnd);
 
       // Dynamic attendance aggregation strictly within this employee's custom 30-day window
       let empPresent = 0;
@@ -1008,7 +1018,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           if (rec) {
             matchCount++;
             const st = (rec.status || '').toLowerCase();
-            statusByDate[dk] = st;
+            statusByDate[dk] = (rec.workStatus || '').toLowerCase() === 'on_leave' ? 'on_leave' : st;
             if (st === 'present') empPresent++;
             else if (st === 'late') { empPresent++; empLate++; }
             else if (st === 'absent') empAbsent++;
@@ -1021,7 +1031,15 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       // No attendance found = unknown (null, shown as "—"), never an invented
       // 22 days: a payslip must not certify days nobody recorded.
       const daysPresent = matchCount > 0 ? Math.min(workDays, empPresent) : null;
-      const absentDays = daysPresent == null ? null : Math.max(0, workDays - daysPresent);
+      // LOP days = this employee's working days so far (their schedule, holidays excluded)
+      // without present/late/approved-leave. The old `26 - present` counted future days and holidays.
+      const absentDays = daysPresent == null ? null : lopDaysInCycle({
+        startKey: empCycleStart,
+        endKey: empCycleEnd,
+        todayKey,
+        isWorkingDay: (dk) => SettingsService.isEmployeeWorkingOnDate(emp, new Date(`${dk}T00:00:00`)),
+        statusOn: (dk) => statusByDate[dk] || '',
+      });
 
       const aimsStaff = aimsSalaries[(emp.email || '').toLowerCase().trim()] ||
                         aimsSalaries[(emp.name || '').toLowerCase().trim()] ||
@@ -1053,7 +1071,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       // The saved payroll doc, if HR has edited this row before — its custom*
       // fields are the only durable copy of an admin edit and must win over
       // both `emp` (never has them) and any synthesized default below.
-      const saved = savedById.get(String(canonicalId).toUpperCase());
+      const saved = savedForCycle(savedById.get(String(canonicalId).toUpperCase()), empCycleStart, empCycleEnd);
       const row = overlaySaved({
         id: `pay-${canonicalId}`,
         // Never invent 'AMB-00n' from list position — it can be a REAL colleague's
@@ -1145,7 +1163,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         isWorkingDay: (dk) => SettingsService.isEmployeeWorkingOnDate(emp, new Date(`${dk}T00:00:00`)),
         statusOn: (dk) => statusByDate[dk] || '',
       });
-      const bonusSaved = (savedKeysById.get((existingSaved || saved)?.id) || []).includes('customBonus');
+      const savedRow = existingSaved || saved;
+      // savedForCycle dropped customBonus from a previous cycle's doc, so only this cycle's saved bonus counts
+      const bonusSaved = Boolean(savedRow && 'customBonus' in savedRow) && (savedKeysById.get(savedRow.id) || []).includes('customBonus');
       return {
         ...row,
         wageParts: Array.isArray(emp.wageParts) ? emp.wageParts : null,
@@ -1518,8 +1538,18 @@ async function getLiveAttendance(dateKey = new Date().toISOString().split('T')[0
 }
 
 // ── STRICT READ-ONLY TAP: Real Staff Leave Requests ────────────────────────
-function normalizeLeaveDoc(docId, data) {
-  const typeCode = (data.leaveType || data.type || 'CL').toUpperCase();
+// null = no employee on the doc: skipped (warned), never filed under a made-up 'AMB-001'.
+// A custom leave type stays as typed; a missing date stays null, never "today".
+export function normalizeLeaveDoc(docId, data) {
+  const employeeId = data.employeeId || data.userId;
+  if (!employeeId) {
+    console.warn('[HrmsFirestoreAdapter] leave request without employee skipped:', docId);
+    return null;
+  }
+  const rawType = data.leaveType || data.type || 'CL';
+  const typeCode = String(rawType).toUpperCase();
+  const from = data.startDate || data.fromDate || data.date || null;
+  const to = data.endDate || data.toDate || from;
   const rawStatus = (data.status || data.approvalStatus || 'Pending').toString();
   const statusNormalized =
     rawStatus.toLowerCase() === 'approved' ? 'Approved' :
@@ -1530,13 +1560,13 @@ function normalizeLeaveDoc(docId, data) {
 
   return {
     id: docId,
-    employeeId: data.employeeId || data.userId || 'AMB-001',
+    employeeId,
     name: data.employeeName || data.userName || data.name || 'Faculty',
-    type: ['CL', 'SL', 'EL', 'AL', 'LOP', 'COMP', 'ML', 'PL'].includes(typeCode) ? typeCode : 'CL',
-    fromDate: data.startDate || data.fromDate || data.date || new Date().toISOString().split('T')[0],
-    toDate: data.endDate || data.toDate || data.startDate || data.date || new Date().toISOString().split('T')[0],
-    startDate: data.startDate || data.fromDate || data.date || new Date().toISOString().split('T')[0],
-    endDate: data.endDate || data.toDate || data.startDate || data.date || new Date().toISOString().split('T')[0],
+    type: ['CL', 'SL', 'EL', 'AL', 'LOP', 'COMP', 'ML', 'PL'].includes(typeCode) ? typeCode : rawType,
+    fromDate: from,
+    toDate: to,
+    startDate: from,
+    endDate: to,
     days: Number(data.totalDays) || Number(data.days) || 1,
     totalDays: Number(data.totalDays) || Number(data.days) || 1,
     reason: data.reason || 'Personal / Academic Leave',
@@ -1553,7 +1583,7 @@ async function getLiveLeaves() {
   try {
     const snap = await getDocs(collection(fs, 'leaveRequests'));
     if (snap.empty) return [];
-    return snap.docs.map(d => normalizeLeaveDoc(d.id, d.data()));
+    return snap.docs.map(d => normalizeLeaveDoc(d.id, d.data())).filter(Boolean);
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getLiveLeaves error:', err);
     return [];
@@ -1572,7 +1602,7 @@ function subscribeToLiveLeaves(callback, { employeeIds } = {}) {
   try {
     const q = ownedBy('leaveRequests', employeeIds);
     return onSnapshot(q, (snap) => {
-      const docs = snap.docs.map(d => normalizeLeaveDoc(d.id, d.data()));
+      const docs = snap.docs.map(d => normalizeLeaveDoc(d.id, d.data())).filter(Boolean);
       docs.sort((a, b) => {
         const aT = a.createdAt?.toMillis?.() ?? (a.appliedAt ? new Date(a.appliedAt).getTime() : 0);
         const bT = b.createdAt?.toMillis?.() ?? (b.appliedAt ? new Date(b.appliedAt).getTime() : 0);
@@ -2006,13 +2036,11 @@ async function deleteDocument(id, storagePath = null) {
 async function getInterviews() {
   try {
     const snap = await getDocs(collection(fs, C.interviews));
-    if (!snap.empty) {
-      return snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    }
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (err) {
-    console.warn('[HrmsFirestoreAdapter] getInterviews notice:', err?.message || err);
+    console.warn('[HrmsFirestoreAdapter] getInterviews read failed:', err?.message || err);
+    return [];
   }
-  return initialInterviews ? initialInterviews.map(i => ({ ...i })) : [];
 }
 
 async function addInterview(interviewData) {

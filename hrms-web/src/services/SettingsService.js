@@ -159,22 +159,20 @@ class SettingsService {
     if (!userProfile) return null;
     const hik = String(userProfile.hikvisionId || '');
     const empId = String(userProfile.employeeId || userProfile.rawEmployeeId || '').toUpperCase().trim();
-    const email = String(userProfile.email || userProfile.aimsEmail || '').toLowerCase().trim();
-    const name = String(userProfile.name || userProfile.displayName || '').toLowerCase().trim();
-
-    if (hik === '3' || empId === 'AMB-01' || empId === 'AMB-002' || email.includes('alhannan') || name.includes('hannan')) {
+    // Exact hikvisionId / employeeId only: name or email fragments catch namesakes ("Syed Ali").
+    if (hik === '3' || empId === 'AMB-01' || empId === 'AMB-002') {
       return DEFAULT_STAFF_SCHEDULES['3'];
     }
-    if (hik === '2' || empId === 'AMB-001' || email.includes('habiba') || name.includes('habiba')) {
+    if (hik === '2' || empId === 'AMB-001') {
       return DEFAULT_STAFF_SCHEDULES['2'];
     }
-    if (hik === '4' || empId === 'AMB-003' || email.includes('safa') || name.includes('safa')) {
+    if (hik === '4' || empId === 'AMB-003') {
       return DEFAULT_STAFF_SCHEDULES['4'];
     }
-    if (hik === '5' || empId === 'AMB-004' || email.includes('syid') || name.includes('syid') || name.includes('syed')) {
+    if (hik === '5' || empId === 'AMB-004') {
       return DEFAULT_STAFF_SCHEDULES['5'];
     }
-    if (hik === '6' || empId === 'AMB-005' || email.includes('sabita') || name.includes('sabita')) {
+    if (hik === '6' || empId === 'AMB-005') {
       return DEFAULT_STAFF_SCHEDULES['6'];
     }
     return null;

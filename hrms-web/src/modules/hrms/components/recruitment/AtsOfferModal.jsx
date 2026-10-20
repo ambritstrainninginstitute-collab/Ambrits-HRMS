@@ -12,7 +12,7 @@ export default function AtsOfferModal({
   onConfirm,
 }) {
   const defaultJoining = useMemo(() => format(addDays(new Date(), 14), 'yyyy-MM-dd'), []);
-  const initialSalary = candidate?.offeredSalary || candidate?.salary || (candidate?.expectedSalary ? `₹${Number(candidate.expectedSalary).toLocaleString('en-IN')} / month` : '₹45,000 / month');
+  const initialSalary = candidate?.offeredSalary || candidate?.salary || (candidate?.expectedSalary ? `₹${Number(candidate.expectedSalary).toLocaleString('en-IN')} / month` : '');
 
   const [salary, setSalary] = useState(initialSalary);
   const [joiningDate, setJoiningDate] = useState(defaultJoining);
@@ -20,6 +20,7 @@ export default function AtsOfferModal({
   const [notes, setNotes] = useState('Probation period of 3 months applies with performance evaluation at end of term.');
   const [recipientEmail, setRecipientEmail] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [termsError, setTermsError] = useState('');
   const [sendEmail, setSendEmail] = useState(true);
   const [showPreview, setShowPreview] = useState(false);
   const [isCustomizingBody, setIsCustomizingBody] = useState(false);
@@ -30,7 +31,7 @@ export default function AtsOfferModal({
       const email = resolveCandidateEmail(candidate);
       setRecipientEmail(email);
       setEmailError('');
-      setSalary(candidate.offeredSalary || candidate.salary || (candidate.expectedSalary ? `₹${Number(candidate.expectedSalary).toLocaleString('en-IN')} / month` : '₹45,000 / month'));
+      setSalary(candidate.offeredSalary || candidate.salary || (candidate.expectedSalary ? `₹${Number(candidate.expectedSalary).toLocaleString('en-IN')} / month` : ''));
       setJoiningDate(candidate.joiningDate || defaultJoining);
       setLocation(candidate.workLocation || candidate.location || 'Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028');
       setNotes(candidate.offerNotes || candidate.notes || 'Probation period of 3 months applies with performance evaluation at end of term.');
@@ -59,7 +60,7 @@ export default function AtsOfferModal({
     const candidateName = candidate?.name || 'Candidate';
     const position = candidate?.position || 'Faculty Trainer';
     const department = candidate?.department || 'Academic Faculty & Operations';
-    const cleanSalary = salary || '₹45,000 / month';
+    const cleanSalary = salary;
 
     const base = {
       date: new Date().toISOString().split('T')[0],
@@ -103,6 +104,11 @@ export default function AtsOfferModal({
       }
     }
     setEmailError('');
+    if (!String(salary || '').trim() || !joiningDate) {
+      setTermsError('Offered salary and joining date are required.');
+      return;
+    }
+    setTermsError('');
     onConfirm?.({
       offeredSalary: salary,
       joiningDate,
@@ -462,6 +468,7 @@ export default function AtsOfferModal({
                 )}
               </div>
 
+              {termsError && <div role="alert" style={{ color: '#B91C1C', fontSize: 12, fontWeight: 600 }}>{termsError}</div>}
               {/* Action Buttons */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 'auto', paddingTop: 12 }}>
                 <button

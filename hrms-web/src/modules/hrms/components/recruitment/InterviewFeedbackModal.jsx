@@ -379,7 +379,7 @@ export default function InterviewFeedbackModal({
                 type="range"
                 min="1"
                 max="10"
-                step="0.5"
+                step="1"
                 value={score}
                 onChange={(e) => setScore(parseFloat(e.target.value))}
                 style={{ flex: 1, accentColor: outcome === 'Pass' ? '#10B981' : '#EF4444' }}

@@ -1,0 +1,86 @@
+// Pure payroll rules shared by the adapter, the admin sheet and ESS. No database.
+import { calculateStatutoryBreakdown } from './StatutoryPayrollCalculator';
+import { dateKeysBetween } from './unusedLeavePay';
+
+// Fields that belong to ONE salary cycle. Salary structure (base, appraisal, HRA,
+// allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.
+export const PER_CYCLE_FIELDS = [
+  'status', 'reviewedBy', 'approvedBy', 'paidDate', 'txnId', 'payMethod', 'netSalary',
+  'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance',
+  'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
+  'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',
+];
+
+// Does a saved hrms_payroll doc (one per employee, `pay-<id>`) belong to the cycle [startKey, endKey]?
+// - Stamped doc (cycleEndDate saved): only when the stamp equals this cycle's end.
+// - Legacy Paid doc (no stamp): salary is paid after its cycle ends, so a payment dated
+//   after this cycle's end is this cycle's payment; an older one is a previous cycle's
+//   (that payslip stays in hrms_payslips). No paidDate = cannot tell = previous cycle.
+// - Legacy unpaid doc (no stamp): nothing was paid yet, so it stays with the current cycle.
+export function savedBelongsToCycle(saved, startKey, endKey) {
+  if (!saved) return false;
+  if (saved.cycleEndDate) return saved.cycleEndDate === endKey;
+  if (saved.status === 'Paid') return Boolean(saved.paidDate) && String(saved.paidDate) > endKey;
+  return true;
+}
+
+// The saved doc as this cycle should see it: a previous cycle's doc keeps only its salary structure.
+export function savedForCycle(saved, startKey, endKey) {
+  if (!saved || savedBelongsToCycle(saved, startKey, endKey)) return saved;
+  const out = { ...saved };
+  PER_CYCLE_FIELDS.forEach((k) => { delete out[k]; });
+  return out;
+}
+
+// Writing a new cycle onto a doc still holding a previous cycle: the per-cycle fields the
+// patch does not set must be cleared, else the old Paid status comes back under the new stamp.
+// The old values are kept under previousCycle so nothing paid is lost.
+export function cycleRolloverFields(prev, patch) {
+  if (!prev || !patch?.cycleEndDate || savedBelongsToCycle(prev, patch.cycleStartDate, patch.cycleEndDate)) return null;
+  const old = PER_CYCLE_FIELDS.filter((k) => k in prev);
+  return {
+    clear: old.filter((k) => !(k in patch)),
+    previousCycle: Object.fromEntries(old.map((k) => [k, prev[k]])),
+  };
+}
+
+// AIMS incentive items inside the cycle. Undated items are never in a cycle: counting
+// them "to be safe" paid the same incentive every cycle.
+export const cycleIncentives = (items, startKey, endKey) =>
+  (items || []).filter((i) => i.date && i.date >= startKey && i.date <= endKey);
+
+// Live AIMS incentive fields for a saved row; an incentive HR saved by hand wins over AIMS.
+export const withSavedIncentive = (saved, aims) =>
+  (saved?.customIncentive != null ? { ...aims, customIncentive: Number(saved.customIncentive) } : aims);
+
+// LOP days: the employee's working days (schedule + holidays via isWorkingDay) from cycle
+// start up to yesterday (today is not over) or cycle end, with no present/late/leave record.
+export function lopDaysInCycle({ startKey, endKey, todayKey, isWorkingDay, statusOn }) {
+  return dateKeysBetween(startKey, endKey)
+    .filter((dk) => dk < todayKey && isWorkingDay(dk))
+    .filter((dk) => !['present', 'late', 'leave', 'on_leave'].includes(String(statusOn(dk) || '').toLowerCase()))
+    .length;
+}
+
+const amt = (v, fb = 0) => (v != null && v !== '' ? Number(v) : fb);
+
+// Gross − deductions = net, the one formula the admin sheet, payslip and ESS all use.
+// components = extra per-employee components (overtime etc.), draftBase = unsaved base typed in the sheet.
+export function payrollBreakdown(row = {}, components = {}, draftBase) {
+  const c = components || {};
+  const base = draftBase !== undefined && draftBase !== '' ? Number(draftBase) : (Number(row.baseSalary) || 0);
+  const pct = Number(row.appraisalPercentage) || 0;
+  const appraisal = pct > 0 && base > 0 ? Math.round((base * pct) / 100) : (Number(row.appraisalIncrement) || 0);
+  const revisedBase = base + appraisal;
+  const hra = amt(row.customHra, c.hra || 0);
+  const allowances = amt(row.customAllowances, c.allowances || 0);
+  const overtime = (c.overtimeHours || 0) * (c.overtimeRate || 0);
+  const gross = revisedBase + hra + allowances + (Number(row.customBonus) || 0) + (Number(row.customIncentive) || 0) + overtime;
+  const stat = calculateStatutoryBreakdown(revisedBase, gross, {
+    pf: amt(row.customPf), tax: amt(row.customTax), esi: amt(row.customEsi), pt: amt(row.customPt),
+  }, { overtime, autoCalculate: false });
+  const loanEmi = amt(row.customLoanEmi, c.loanEmi || 0);
+  const advanceRecovered = amt(row.customAdvance, c.advanceRecovered || 0);
+  const deductions = (Number(row.lopDeduction) || 0) + (Number(row.otherDeduction) || 0) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
+  return { appraisal, revisedBase, hra, allowances, loanEmi, advanceRecovered, gross, stat, deductions, net: Math.max(0, gross - deductions) };
+}

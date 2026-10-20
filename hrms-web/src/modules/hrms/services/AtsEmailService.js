@@ -245,7 +245,8 @@ export async function saveAtsSettings(settings) {
     const ref = doc(firestore, 'hrms_settings', 'ats_settings');
     await setDoc(ref, payload, { merge: true });
   } catch (err) {
-    console.warn('[AtsEmailService] Cloud save notice:', err?.message || err);
+    console.warn('[AtsEmailService] Cloud save failed:', err?.message || err);
+    throw err;
   }
 }
 
@@ -412,7 +413,10 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
     }));
     return { ok: true, sent: true, skipped: false, recipient: email, subject, messageId: res?.messageId };
   } catch (err) {
-    // If letter format fails, try direct candidate_email
+    // Only an old server that doesn't know the 'letter' kind gets the plain candidate_email retry.
+    if (!/unknown-kind/.test(err?.message || '')) {
+      return { ok: false, sent: false, skipped: false, error: err?.message || String(err) };
+    }
     try {
       const res = await callHrMail({
         kind: 'candidate_email',

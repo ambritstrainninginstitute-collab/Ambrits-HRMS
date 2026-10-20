@@ -83,7 +83,7 @@ describe('Regression Tests', () => {
   });
 
   it('7. Grace is per-employee', () => {
-    const habiba = { email: 'habiba@ambrits.test' };
+    const habiba = { email: 'habiba@ambrits.test', hikvisionId: '2' }; // known staff by exact id, not email fragment
     const other = { 
       email: 'admin@ambrits.test', 
       workSchedule: { useCustomSchedule: true, startHour: 8, startMinute: 0, lateGraceMinutes: 15, weeklySchedule: { thursday: { startHour: 8, startMinute: 0, isOff: false } } }

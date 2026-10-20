@@ -138,7 +138,7 @@ const defaultLetterBody = (kind, data) => {
     case 'salary':
       return [
         `This is to certify that ${data.employeeName || '[Employee Name]'} (PAN: ${data.panNumber || 'Not on file'}) is a bonafide employee of ${COMPANY}, working as ${data.designation || '[Designation]'} since ${fmtDate(data.joiningDate)}.`,
-        `Their current annual CTC is ${formatCurrency(data.salary)}.`,
+        `Their current annual CTC is ${formatCurrency((Number(data.salary) || 0) * 12)}.`,
         'This certificate is issued at the specific request of the employee and does not carry any financial liability on the part of the company.',
       ].join('\n\n');
     case 'coc': {
@@ -374,9 +374,9 @@ export default function HRLetters({ employees = [] }) {
           department: emp.department || '',
           designation: emp.designation || '',
           joiningDate: emp.joiningDate || emp.dateOfJoining || '',
-          // Employee records hold MONTHLY baseSalary; every template here is
-          // annual CTC. emp.salary never existed, so letters printed ₹0.
-          salary: (Number(emp.baseSalary) || 0) * 12,
+          // Employee records hold MONTHLY baseSalary; letters take monthly
+          // (salary certificate derives annual CTC itself).
+          salary: Number(emp.baseSalary) || 0,
           // Never fabricate a PAN — a fake number on a real legal letter is
           // worse than a blank field HR notices and fills in.
           panNumber: emp.panNumber || '',
@@ -714,7 +714,7 @@ export default function HRLetters({ employees = [] }) {
                     {isBlank && field('Subject (optional)', 'subject')}
                     {!isBlank && field('Employee Name', 'employeeName')}
                     {!isBlank && field('Designation', 'designation')}
-                    {is('offer', 'appointment', 'salary') && field('Annual CTC (₹)', 'salary', 'number', Number)}
+                    {is('offer', 'appointment', 'salary') && field('Monthly Salary (₹)', 'salary', 'number', Number)}
                     {is('offer', 'appointment', 'salary', 'experience') && field('Joining Date', 'joiningDate', 'date')}
                     {is('appointment') && field('Probation Period (Months)', 'probationPeriod', 'number')}
                     {is('appointment') && field('Location', 'location')}

@@ -1,6 +1,7 @@
 import React from 'react';
 import { isWalkIn, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
+import { interviewPassed } from './CandidateCard';
 
 export const STAGES = [
   { key: 'Applied',    accent: 'grey' },
@@ -91,9 +92,9 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                       {(c.interviewScore != null || c.rating != null) && (
                         <div
                           style={{
-                            background: (c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? '#ECFDF5' : '#FEF2F2',
-                            color: (c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? '#065F46' : '#991B1B',
-                            border: `1px solid ${(c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? '#A7F3D0' : '#FECACA'}`,
+                            background: interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? '#ECFDF5' : '#FEF2F2',
+                            color: interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? '#065F46' : '#991B1B',
+                            border: `1px solid ${interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? '#A7F3D0' : '#FECACA'}`,
                             borderRadius: 4,
                             fontSize: 10,
                             padding: '2px 6px',
@@ -108,7 +109,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                         >
                           <span>★ {c.interviewScore != null ? `${c.interviewScore}/10` : `${c.rating}★`}</span>
                           <span>·</span>
-                          <span>{c.interviewResult || ((c.interviewScore != null ? c.interviewScore >= 5 : c.rating >= 3) ? 'Passed' : 'Failed')}</span>
+                          <span>{c.interviewResult || (interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? 'Passed' : 'Failed')}</span>
                         </div>
                       )}
                       <div className="hrms-ats-card-meta">

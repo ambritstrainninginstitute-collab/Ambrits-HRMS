@@ -5,6 +5,7 @@ import { employeeProfileSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
 import LoginAccess from './LoginAccess';
 import EmployeeSeparationModal from './EmployeeSeparationModal';
+import { separationStatusFor } from '../../services/hrmsAccountUtils';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -152,11 +153,12 @@ export default function EmployeeProfile({
   };
 
   const handleConfirmSeparation = (sepData) => {
+    const status = separationStatusFor(sepData.separationCategory);
     const updates = {
-      status: sepData.separationCategory === 'Absconded / Did Not Report' ? 'Absconded' : 'Separated',
+      status,
       separationCategory: sepData.separationCategory,
       separationDate: sepData.separationDate,
-      separatedAt: new Date().toISOString(),
+      ...(status === 'Notice Period' ? {} : { separatedAt: new Date().toISOString() }),
       rehireEligible: Boolean(sepData.rehireEligible),
       separationRemarks: sepData.remarks,
       separationHistory: [
@@ -175,7 +177,7 @@ export default function EmployeeProfile({
       onStageChange(d.id || d.employeeId, updates);
     }
     if (typeof onUpdateEmployee === 'function') {
-      onUpdateEmployee({ ...d, ...updates });
+      onUpdateEmployee({ ...d, ...updates }, updates);
     }
     setIsSeparationModalOpen(false);
     setFlashMsg(`Corporate separation recorded for ${d.name}.`);

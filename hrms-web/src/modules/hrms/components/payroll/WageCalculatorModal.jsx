@@ -13,7 +13,7 @@ const chip = (on) => ({
 export default function WageCalculatorModal({ row, amounts, fallbackDays = 26, onSave, onApplyLop, onClose }) {
   const [parts, setParts] = useState(() => (Array.isArray(row.wageParts) ? row.wageParts : DEFAULT_WAGE_PARTS));
   const [days, setDays] = useState(() => String(safeWageDays(row.wageDays, fallbackDays)));
-  const [lopDays, setLopDays] = useState('');
+  const [lopDays, setLopDays] = useState(row?.absentDays > 0 ? String(row.absentDays) : ''); // the payslip's LOP days, so the ₹ applied matches them
   const [saving, setSaving] = useState(false);
 
   const daysOk = Number.isInteger(Number(days)) && Number(days) >= 20 && Number(days) <= 31;

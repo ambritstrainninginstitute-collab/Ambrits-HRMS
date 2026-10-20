@@ -212,7 +212,7 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
                     title="Opens in Google Drive (sign in with the Ambrits Google account)">{l.label}</a>
                 ))}
                 <button type="button" className="hrms-btn-sm btn-pay" data-testid={`reopen-${c.id}`}
-                  onClick={() => onStageChange?.(c.id, 'Applied')} title="Put this candidate back on the hiring board as Applied">Reopen</button>
+                  onClick={() => onStageChange?.(c.id, 'Applied', { rejectionReason: '', rejectedAt: null })} title="Put this candidate back on the hiring board as Applied">Reopen</button>
               </div>
             </div>
           );

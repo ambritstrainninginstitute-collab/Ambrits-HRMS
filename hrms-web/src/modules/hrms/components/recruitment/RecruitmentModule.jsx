@@ -16,6 +16,7 @@ import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
+import { interviewPassed } from './CandidateCard';
 import { applicantsFor, driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
@@ -576,6 +577,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       setInterviews((prev) => [created, ...prev]);
     } catch (err) {
       console.warn('Failed to persist interview in DB:', err);
+      toast.error('Interview not saved', err?.message || 'Could not save the interview. Nothing was changed; try again.');
+      return;
     }
 
     const candidatePatch = {
@@ -661,6 +664,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   const handleConfirmRejection = (reason) => {
     if (!rejectCandidate) return;
+    // Editing the reason only: keep the candidate's stage (and original rejectedAt).
+    if (rejectCandidate.editOnly) {
+      onStageChange?.(rejectCandidate.id, stageOf(rejectCandidate), { rejectionReason: reason });
+      setRejectCandidate(null);
+      return;
+    }
     onStageChange?.(rejectCandidate.id, 'Rejected', {
       rejectionReason: reason,
       rejectedAt: new Date().toISOString(),
@@ -1084,7 +1093,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           onStageChange={handleRequestStageChange}
           onRatingChange={onRatingChange}
           onDelete={onDeleteCandidate}
-          onEditRejection={(c) => setRejectCandidate(c)}
+          onEditRejection={(c) => setRejectCandidate({ ...c, editOnly: true })}
         />
       )}
 
@@ -1280,7 +1289,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
               ) : (
                 displayedInterviews.map((i) => {
                   const isCompleted = i.status === 'Completed';
-                  const isPass = i.outcome === 'Pass' || (i.score != null && i.score >= 5);
+                  const isPass = interviewPassed(i.outcome, i.score);
                   return (
                     <tr key={`${i.id}-${i.date}`}>
                       <td>
@@ -1476,7 +1485,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           onOpen={(c) => setOpenId(c.id)}
           onStageChange={handleRequestStageChange}
           onAdd={() => setAddMode('past')}
-          onEditRejection={(c) => setRejectCandidate(c)}
+          onEditRejection={(c) => setRejectCandidate({ ...c, editOnly: true })}
         />
       )}
       {/* ── ATS Password Protection Modal ── */}

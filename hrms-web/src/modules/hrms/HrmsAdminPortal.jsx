@@ -42,7 +42,7 @@ import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
-import { calculateStatutoryBreakdown } from './services/StatutoryPayrollCalculator';
+import { payrollBreakdown, cycleIncentives } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
@@ -640,38 +640,14 @@ export default function HrmsPortal() {
   // layered onto the balanced sheet's editable values.
   const componentsOf = (employeeId) => initialPayrollComponents[employeeId] || {};
 
-  // Dynamic Appraisal & Revised Base Helpers (Single source of truth)
-  const getAppraisalIncrement = (row) => {
-    const draft = salaryDrafts[row?.id];
-    const base = draft !== undefined && draft !== '' ? Number(draft) : (Number(row?.baseSalary) || 0);
-    const pct = Number(row?.appraisalPercentage) || 0;
-    if (pct > 0 && base > 0) {
-      return Math.round((base * pct) / 100);
-    }
-    return Number(row?.appraisalIncrement) || 0;
-  };
+  // Every payroll write carries the cycle it belongs to, so the next cycle starts fresh (payrollRules.savedBelongsToCycle).
+  const cycleStamp = (row) => (row?.cycleEndDate ? { cycleStartDate: row.cycleStartDate, cycleEndDate: row.cycleEndDate } : {});
 
-  const getRevisedBaseSalary = (row) => {
-    const draft = salaryDrafts[row?.id];
-    const base = draft !== undefined && draft !== '' ? Number(draft) : (Number(row?.baseSalary) || 0);
-    return base + getAppraisalIncrement(row);
-  };
-
-  const grossEarningsOf = (row) => {
-    const c = componentsOf(row.employeeId);
-    const overtimePay = (c.overtimeHours || 0) * (c.overtimeRate || 0);
-    const effectiveBase = getRevisedBaseSalary(row);
-    const hra = row.customHra != null && row.customHra !== '' ? Number(row.customHra) : (c.hra || 0);
-    const allowances = row.customAllowances != null && row.customAllowances !== '' ? Number(row.customAllowances) : (c.allowances || 0);
-    return (
-      effectiveBase +
-      hra +
-      allowances +
-      (Number(row.customBonus) || 0) +
-      (Number(row.customIncentive) || 0) +
-      overtimePay
-    );
-  };
+  // One gross/deductions/net formula, shared with ESS (payrollRules.payrollBreakdown).
+  const breakdownOf = (row) => payrollBreakdown(row || {}, componentsOf(row?.employeeId), salaryDrafts[row?.id]);
+  const getAppraisalIncrement = (row) => breakdownOf(row).appraisal;
+  const getRevisedBaseSalary = (row) => breakdownOf(row).revisedBase;
+  const grossEarningsOf = (row) => breakdownOf(row).gross;
 
   // Per-day wage: the parts HR ticked for this employee, over the days HR picked (default: Settings LOP divisor).
   const wageAmountsOf = (row) => {
@@ -700,41 +676,11 @@ export default function HrmsPortal() {
     toast.success('Saved', `Per-day wage setup saved for ${row.name}.`);
   };
 
-  const statutoryOf = (row) => {
-    const c = componentsOf(row.employeeId);
-    const gross = grossEarningsOf(row);
-    const overtimePay = (c.overtimeHours || 0) * (c.overtimeRate || 0);
-    const effectiveBase = getRevisedBaseSalary(row);
-    return calculateStatutoryBreakdown(
-      effectiveBase,
-      gross,
-      {
-        pf: row.customPf != null && row.customPf !== '' ? Number(row.customPf) : 0,
-        tax: row.customTax != null && row.customTax !== '' ? Number(row.customTax) : 0,
-        esi: row.customEsi != null && row.customEsi !== '' ? Number(row.customEsi) : 0,
-        pt: row.customPt != null && row.customPt !== '' ? Number(row.customPt) : 0,
-      },
-      { overtime: overtimePay, autoCalculate: false }
-    );
-  };
-
-  const totalDeductionsOf = (row) => {
-    const c = componentsOf(row.employeeId);
-    const stat = statutoryOf(row);
-    const loanEmi = row.customLoanEmi != null && row.customLoanEmi !== '' ? Number(row.customLoanEmi) : (c.loanEmi || 0);
-    const advanceRecovered = row.customAdvance != null && row.customAdvance !== '' ? Number(row.customAdvance) : (c.advanceRecovered || 0);
-    return (
-      (Number(row.lopDeduction) || 0) +
-      (Number(row.otherDeduction) || 0) +
-      loanEmi +
-      advanceRecovered +
-      stat.totalEmployeeStatutory
-    );
-  };
+  const statutoryOf = (row) => breakdownOf(row).stat;
+  const totalDeductionsOf = (row) => breakdownOf(row).deductions;
 
   // Calculate Net Pay dynamically in INR (₹): Gross − Deductions = Net.
-  const calculateNetPay = (row) =>
-    Math.max(0, grossEarningsOf(row) - totalDeductionsOf(row));
+  const calculateNetPay = (row) => breakdownOf(row).net;
 
   // Helper to construct fully hydrated canonical payslip payload
   const getPayslipPayload = (row) => {
@@ -903,6 +849,7 @@ export default function HrmsPortal() {
           appraisalIncrement: newIncrement,
           revisedBaseSalary: revisedBase,
           isCustomSalary: numVal > 0,
+          ...cycleStamp(row),
         });
       }
       if (empTargetId && typeof db.updateEmployee === 'function') {
@@ -976,6 +923,7 @@ export default function HrmsPortal() {
               revisedBaseSalary: revisedBase,
               lopDeduction,
               isCustomSalary: true,
+              ...cycleStamp(row),
             }).catch(err => {
               console.warn('[HRMS] Failed to update payroll base salary:', err);
               setPayroll(prevPay);
@@ -1021,6 +969,7 @@ export default function HrmsPortal() {
               [field]: numVal,
               employeeId: row.employeeId,
               cycle: row.cycle || 'Current Cycle',
+              ...cycleStamp(row),
             }).catch((err) => {
               setPayroll(prevPay);
               toast.error('Update Failed', err?.message || `Failed to update ${field}`);
@@ -1266,8 +1215,9 @@ export default function HrmsPortal() {
             row.allAimsIncentivesList && row.allAimsIncentivesList.length > 0
               ? row.allAimsIncentivesList
               : row.aimsIncentivesList || [];
-          const cycleInc = allInc.filter((i) => !i.date || (i.date >= startKey && i.date <= endKey));
-          const activeInc = cycleInc.length > 0 ? cycleInc : allInc;
+          // This cycle's items only: falling back to all items paid lifetime incentives in one cycle.
+          const cycleInc = cycleIncentives(allInc, startKey, endKey);
+          const activeInc = cycleInc;
           const totalInc = activeInc.reduce((s, i) => s + (i.amount || 0), 0);
 
           return {
@@ -1296,9 +1246,13 @@ export default function HrmsPortal() {
   // The extra day the unused-leave rule earned is saved with the row when it moves along the chain, so what was reviewed,
   // approved and paid stays fixed even if the Settings switch is turned off or an attendance entry is corrected later.
   // A bonus HR typed is already saved, so it adds nothing here.
-  const frozenBonus = (row) => (row?.unusedLeaveBonus > 0 && !row.customBonusSaved
-    ? { customBonus: Number(row.customBonus) || 0, unusedLeaveBonus: row.unusedLeaveBonus }
-    : {});
+  // Also stamps the row's cycle, so a bonus frozen in one cycle is not "saved" in the next (customBonusSaved is per cycle).
+  const frozenBonus = (row) => ({
+    ...cycleStamp(row),
+    ...(row?.unusedLeaveBonus > 0 && !row.customBonusSaved
+      ? { customBonus: Number(row.customBonus) || 0, unusedLeaveBonus: row.unusedLeaveBonus }
+      : {}),
+  });
 
   const sendForApproval = (ids) => {
     const prevPayroll = [...payroll];
@@ -1418,7 +1372,7 @@ export default function HrmsPortal() {
       r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null } : r
     )));
     if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null })
+      db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, ...cycleStamp(row) })
         .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
         .catch(err => {
           console.warn('[HRMS] Failed to undo payroll payment:', err);
@@ -3697,7 +3651,7 @@ export default function HrmsPortal() {
             handleLifecycleChange(id, updates);
             setSelectedProfileEmp(prev => prev ? { ...prev, ...updates } : null);
           }}
-          onUpdateEmployee={(updated) => {
+          onUpdateEmployee={(updated, patch) => {
             setEmployees(prev => {
               const next = prev.map(e => (e.id === updated.id || e.employeeId === updated.employeeId) ? updated : e);
               try {
@@ -3710,7 +3664,8 @@ export default function HrmsPortal() {
             });
             setSelectedProfileEmp(null);
             if (typeof db.updateEmployee === 'function') {
-              db.updateEmployee(updated.id || updated.employeeId, updated)
+              // Patch only when given: writing the whole merged record re-saves stale leaveBalance / AIMS baseSalary.
+              db.updateEmployee(updated.id || updated.employeeId, patch || updated)
                 .then(() => toast.success('Profile Saved', `${updated.name} updated successfully`))
                 .catch(err => toast.error('Save Failed', err?.message));
             }

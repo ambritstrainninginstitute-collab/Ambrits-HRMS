@@ -9,7 +9,11 @@ import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
 import DataTable from '../common/DataTable';
 import { useAuth } from '../../../../context/AuthContext';
-import { SHARED_EMPLOYEE_PASSWORD } from '../../hooks/useSharedPasswordForNewHires';
+// Fresh random login password per hire, shown to the admin (no shared default in the bundle).
+const randomPassword = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#';
+  return Array.from(crypto.getRandomValues(new Uint32Array(10)), (n) => chars[n % chars.length]).join('');
+};
 import { syncWfhToLogin } from '../../services/loginAccountSync';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { isSeparatedEmployee, separationStatusFor } from '../../services/hrmsAccountUtils';
@@ -77,7 +81,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     employeeId: '',
     email: '',
     personalEmail: '',
-    password: SHARED_EMPLOYEE_PASSWORD,
+    password: randomPassword(),
     biometricNo: '',
     phone: '',
     department: 'Academic Faculty & Counseling',
@@ -207,7 +211,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         } catch (_) {}
       }
       toast.success('Employee Enrolled', login
-        ? `${newEmp.name} (${newEmp.employeeId}) added. They can log in with their email and the standard employee password.`
+        ? `${newEmp.name} (${newEmp.employeeId}) added. They can log in with their email and password ${newEmpForm.password}.`
         : `${newEmp.name} (${newEmp.employeeId}) added successfully.`);
       setIsAddModalOpen(false);
       setNewEmpForm({
@@ -215,7 +219,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         employeeId: '',
         email: '',
         personalEmail: '',
-        password: SHARED_EMPLOYEE_PASSWORD,
+        password: randomPassword(),
         biometricNo: '',
         phone: '',
         department: 'Academic Faculty & Counseling',

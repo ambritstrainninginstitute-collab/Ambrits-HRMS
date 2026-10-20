@@ -78,7 +78,7 @@ describe('hrmsAccountUtils', () => {
       
       expect(matchesRecord({ id: '123' })).toBe(true);
       expect(matchesRecord({ employeeId: 'amb-05' })).toBe(true);
-      expect(matchesRecord({ name: 'John' })).toBe(true);
+      expect(matchesRecord({ name: 'John' })).toBe(false); // first-name namesake must not match
       expect(matchesRecord({ hikvisionId: '99' })).toBe(true);
       expect(matchesRecord({ email: 'john@ambrits.com' })).toBe(true);
     });
@@ -147,7 +147,7 @@ describe('hrmsAccountUtils', () => {
   describe('Legacy Seed Handling', () => {
     it('uses legacy seed for missing canonical ID', () => {
       // Habiba
-      const habiba = getEmployeeIdentityTokens({ name: 'Habiba' });
+      const habiba = getEmployeeIdentityTokens({ email: 'habiba@ambrits.com' });
       expect(habiba.idSet.has('AMB-001')).toBe(true);
     });
 

@@ -32,17 +32,10 @@ export const formatSalaryDisplay = (amount) => {
   return String(amount);
 };
 
-const formatMonthlyBreakup = (amount) => {
-  if (!amount) return '';
-  if (typeof amount === 'string' && amount.toLowerCase().includes('month')) {
-    return ''; // Already specifies monthly
-  }
-  const num = typeof amount === 'number' ? amount : Number(String(amount).replace(/[^0-9.-]+/g, ''));
-  if (!isNaN(num) && num > 0) {
-    const monthly = num > 100000 ? num / 12 : num;
-    return ` (gross ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(monthly)} per month)`;
-  }
-  return '';
+// Salary is monthly. A typed string keeps its own unit; "per month" only when none given.
+const salaryWithUnit = (amount) => {
+  const s = formatSalaryDisplay(amount);
+  return !amount || /month|annum|year|ctc|p\.\s*a|\/\s*m/i.test(s) ? s : `${s} per month`;
 };
 
 const fmtDate = (v) => {
@@ -62,8 +55,7 @@ export function offerLetterBody(data = {}) {
   const dept = data.department || 'Academic Faculty & Operations';
   const loc = data.location || data.workLocation || 'Mehdipatnam, Hyderabad';
   const joining = fmtDate(data.joiningDate);
-  const salaryStr = formatSalaryDisplay(data.salary || data.offeredSalary);
-  const grossMonthly = formatMonthlyBreakup(data.salary || data.offeredSalary);
+  const salaryStr = salaryWithUnit(data.salary || data.offeredSalary);
 
   const isTrainer = /trainer|faculty|ielts|pte|duolingo|english|instructor/i.test(desig);
 
@@ -80,7 +72,7 @@ export function offerLetterBody(data = {}) {
       `• Probation Period: Three (3) months\n` +
       `• Working Hours: As per assigned batch schedule\n` +
       `• Reporting To: Academic Head / Director (Mr. Rasshad Ahmed)\n` +
-      `• Salary: ${salaryStr} per month${grossMonthly}, payable as per Ambrits' payroll schedule.`,
+      `• Salary: ${salaryStr}, payable as per Ambrits' payroll schedule.`,
       ...(data.offerNotes ? [`Additional Terms / Notes: ${data.offerNotes}`] : []),
       `**SECTION II — ROLES & RESPONSIBILITIES**\n` +
       `• Deliver both in-person and online classes with full dedication, preparation, and sincerity, ensuring effective student learning.\n` +
@@ -121,7 +113,7 @@ export function offerLetterBody(data = {}) {
       `Contact Number: _______________________\n` +
       `Aadhaar Number: _______________________\n` +
       `Trainer's Signature: _______________________`,
-      `Warm regards,\nRasshad Ahmed\nDirector – Ambrits Training Hub\n📞 +91-9705454000 / 9298109648 | ✉️ hr@ambrits.com`,
+      `Warm regards,\nRasshad Ahmed\nDirector – Ambrits Training Hub\nPhone: +91-9705454000 / 9298109648 | Email: hr@ambrits.com`,
     ].join('\n\n');
   }
 
@@ -140,7 +132,7 @@ export function offerLetterBody(data = {}) {
     `• Working Days: Monday – Saturday\n` +
     `• Working Hours: 8:30 a.m. – 6:00 p.m. / 11:00 a.m. – 10:00 p.m.\n` +
     `• Reporting To: Director (Mr. Rasshad Ahmed)\n` +
-    `• Salary: ${salaryStr} per month${grossMonthly} during the probation period. Upon successful completion of probation, salary will be reviewed.`,
+    `• Salary: ${salaryStr} during the probation period. Upon successful completion of probation, salary will be reviewed.`,
     ...(data.offerNotes ? [`Additional Terms / Notes: ${data.offerNotes}`] : []),
     `**SECTION II — KEY RESPONSIBILITIES**\n` +
     `• Handling walk-in inquiries, phone calls, and WhatsApp queries.\n` +
@@ -176,7 +168,7 @@ export function offerLetterBody(data = {}) {
     `Contact Number: _______________________\n` +
     `Aadhaar Number: _______________________\n` +
     `Signature: _______________________`,
-    `Warm regards,\nRasshad Ahmed\nDirector – Ambrits Training Hub\n📞 9298109648 / +91-9705454000 | ✉️ hr@ambrits.com`,
+    `Warm regards,\nRasshad Ahmed\nDirector – Ambrits Training Hub\nPhone: 9298109648 / +91-9705454000 | Email: hr@ambrits.com`,
   ].join('\n\n');
 }
 

@@ -197,7 +197,7 @@ export default function ApplyPage() {
         email: String(answers.email || '').slice(0, 200),
         phone: String(answers.mobile || answers.whatsapp || '').slice(0, 20),
         position: job.title,
-        jobId,
+        jobId: job.id,
         screeningSet: job.screeningSet || '',
         documents: Object.keys(uploads),
         status: 'Applied',
@@ -205,7 +205,7 @@ export default function ApplyPage() {
         submittedAt: at,
       });
       batch.set(doc(firestore, 'hrms_application_answers', id), {
-        applicationId: id, jobId, submittedAt: at,
+        applicationId: id, jobId: job.id, submittedAt: at,
         responses: [
           ...pages.flatMap((sec) => sec.questions
             .filter((q) => q.type !== 'file' && answers[q.id] !== undefined && answers[q.id] !== '')
@@ -215,7 +215,7 @@ export default function ApplyPage() {
         ].slice(0, 60),
       });
       if (Object.keys(uploads).length) {
-        batch.set(doc(firestore, 'hrms_application_files', id), { applicationId: id, jobId, submittedAt: at, files: uploads });
+        batch.set(doc(firestore, 'hrms_application_files', id), { applicationId: id, jobId: job.id, submittedAt: at, files: uploads });
       }
       // On a weak connection the write waits for the network instead of failing. Stop waiting after a while and say so;
       // the same application id is reused, so pressing Submit again can never make a second application.

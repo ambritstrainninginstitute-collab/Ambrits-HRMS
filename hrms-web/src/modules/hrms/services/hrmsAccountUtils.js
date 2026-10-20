@@ -193,7 +193,7 @@ export function resolveCanonicalEmployeeId(record) {
     candidateIds.some((id) => match.ids.includes(id)) ||
     (hikvisionId && hikvisionId === seedHik) ||
     (email && match.emails.some((e) => email.includes(e))) ||
-    (name && match.names.some((n) => name === n || name.startsWith(`${n} `) || name.endsWith(` ${n}`)))
+    (name && match.names.includes(name))
   );
   if (seed) return seed.employeeId.toUpperCase();
 
@@ -280,9 +280,7 @@ export function areEmployeesSamePerson(empA, empB, overridesMap = {}) {
   const normB = normalizeEmployeeData(empB);
 
   // Rasshad Ahmed / Admin canonical deduplication across multiple accounts/emails
-  const isRashadA = (empA.employeeId === 'EMP001' || empA.employeeId === 'EMP001-ALT' || empA.id === 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' || empA.id === 'gSiLql452MgtRTIXsYMeZa50RZ13' || (normA.name || '').toLowerCase().includes('rashad') || (normA.name || '').toLowerCase().includes('rasshad') || (normA.email || '').includes('ambritstrainninginstitute') || (normA.email || '').includes('rashad123'));
-  const isRashadB = (empB.employeeId === 'EMP001' || empB.employeeId === 'EMP001-ALT' || empB.id === 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' || empB.id === 'gSiLql452MgtRTIXsYMeZa50RZ13' || (normB.name || '').toLowerCase().includes('rashad') || (normB.name || '').toLowerCase().includes('rasshad') || (normB.email || '').includes('ambritstrainninginstitute') || (normB.email || '').includes('rashad123'));
-  if (isRashadA && isRashadB) return true;
+  if (isOwnerAccount(empA) && isOwnerAccount(empB)) return true;
 
   // 1. Matched by canonical or raw employeeId
   const idA = (normA.employeeId || empA.employeeId || empA.rawEmployeeId || '').toUpperCase().trim();
@@ -396,13 +394,15 @@ export const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1
 // ── Separation ────────────────────────────────────────────────────────────────────────────────────────────────────────
 // Effective-dated: a person is gone FROM their separation date, not from the click. Someone serving notice (or with a
 // future-dated exit) is still working, so they stay on the roster, in attendance and in the dashboards until that day.
-const SEPARATED_STATUSES = ['Separated', 'Relieved', 'Absconded'];
+const SEPARATED_STATUSES = ['Separated', 'Resigned', 'Relieved', 'Absconded'];
 
 export function isSeparatedEmployee(emp, today = localDateKey(new Date())) {
   if (!emp) return false;
+  // Serving notice: still working until the separation date, gone from it.
+  if (emp.status === 'Notice Period') return Boolean(emp.separationDate) && String(emp.separationDate) <= today;
   const gone = SEPARATED_STATUSES.includes(emp.status) || Boolean(emp.separatedAt);
   if (!gone) return false;
-  if (emp.status === 'Separated' && emp.separationDate && String(emp.separationDate) > today) return false;
+  if (['Separated', 'Resigned'].includes(emp.status) && emp.separationDate && String(emp.separationDate) > today) return false;
   return true;
 }
 
@@ -532,19 +532,10 @@ export function getEmployeeIdentityTokens(empOrId) {
 
   // PRIORITY 1: Match by Email or Name first (deterministic identity)
   for (const alias of KNOWN_FACULTY_ALIASES) {
-    if (rawEmail && alias.emails.some(em => rawEmail.toLowerCase().includes(em.toLowerCase()) || em.toLowerCase().includes(rawEmail.toLowerCase()))) {
+    // Exact email only: a name or email fragment ("Syed Ali", "Rashad Khan") is a different person.
+    if (rawEmail && alias.emails.includes(rawEmail.trim().toLowerCase())) {
       matchedAlias = alias;
       break;
-    }
-    if (rawName) {
-      const cleanRaw = rawName.toLowerCase().replace(/[^a-z]/g, '');
-      if (alias.names.some(aname => {
-        const cleanA = aname.replace(/[^a-z]/g, '');
-        return cleanRaw.includes(cleanA) || cleanA.includes(cleanRaw);
-      })) {
-        matchedAlias = alias;
-        break;
-      }
     }
   }
 
@@ -637,21 +628,8 @@ export function getEmployeeIdentityTokens(empOrId) {
       return true;
     }
 
-    // 2. Name token matching
-    if (recName) {
-      const cleanRec = recName.replace(/[^a-z0-9]/g, '');
-      const recFirst = recName.split(/\s+/)[0];
-      if (nameTokens.has(recName) || (cleanRec && nameTokens.has(cleanRec))) return true;
-      if (recFirst && recFirst.length >= 3 && nameTokens.has(recFirst)) return true;
-
-      for (const t of nameTokens) {
-        if (t.length >= 3 && (recName.includes(t) || t.includes(recName))) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    // 2. Exact-key fallback only (same rule as payroll/AMS): never name fragments or first names.
+    return isObj ? recordMatchesEmployee(empOrId, record) : false;
   };
 
   return { idSet, nameTokens, emailSet, matchesRecord };

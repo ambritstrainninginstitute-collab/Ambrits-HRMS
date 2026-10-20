@@ -43,6 +43,13 @@ describe('Add Employee: the admin creates the login every time', () => {
     })));
   });
 
+  it('password is pre-filled with a random 10-char one, never the shared Employee@123', () => {
+    openAndFill();
+    const pw = screen.getByTestId('new-emp-password').value;
+    expect(pw).toHaveLength(10);
+    expect(pw).not.toBe('Employee@123');
+  });
+
   it('a password under 6 characters stops it: no login, nothing saved', async () => {
     openAndFill();
     fireEvent.change(screen.getByTestId('new-emp-password'), { target: { value: '123' } });

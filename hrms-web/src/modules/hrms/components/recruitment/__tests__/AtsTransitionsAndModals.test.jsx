@@ -33,6 +33,7 @@ describe('ATS Transition Modals & Back-and-Forth Resilience', () => {
         id: 'cand-abdul',
         name: 'C Abdul Rahman Telecom',
         email: 'old@example.com',
+        expectedSalary: 30000, // salary is now required (no invented fallback)
       };
       const onConfirm = vi.fn();
 
