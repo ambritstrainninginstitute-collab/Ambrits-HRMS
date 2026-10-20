@@ -78,6 +78,8 @@ Production read: `HIKVISION_WEBHOOK_SECRET` now exists in Secret Manager (v3 act
 Tests 2026-10-20 (after the loop fixes): web vitest **70 files / 766 pass**, build OK. `cd functions-alerts && node --test` (hrMail tests; count not re-read). Rules tests: `npm run test:rules` (root, needs emulator).
 No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore backups on: daily, 14 days + PITR.
 
+**Update 2026-10-20 18:05 IST (ATS server-side password, workstream C of HANDOVER_REMAINING_PLAN):** DEPLOYED and verified live: Firestore rules (new `hrms_secure` block; live == repo), `functions:alerts` (new callables `verifyAtsStagePassword`, `setAtsStagePassword`; password = salted hash in `hrms_secure/ats_password`, no client access, 5 wrong tries/15 min lockout, fails closed until the first password is set), hosting (release 12:31Z; ATS password constants gone from the bundle). Changes are NOT committed yet. **Incident:** the user ran `firestore:rules` from `Attendance-App` and published the OLD rules for ~2 min (12:21-12:23Z) until redeployed from `hrms-ui-preview`. Always `cd ...\hrms-ui-preview` first and compare live rules with the repo after any rules deploy. Gotcha: `admin.firestore.FieldValue` is undefined in prod (also still used in `functions-alerts/index.js` lines ~70, ~100: sendHrMail audit write may fail silently). Rules tests: run `jest --runInBand` (the two suites collide on one emulator).
+
 ---
 ## 4. Architecture essentials
 

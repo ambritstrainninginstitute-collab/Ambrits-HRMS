@@ -1,12 +1,10 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteField } from 'firebase/firestore';
 import { jsPDF } from 'jspdf';
 import { firestore } from '../../../config/firebase';
 import { callHrMail, letterMailData, pdfToBase64, isEmail } from './hrMailClient';
 import { buildOfficialOfferPdf } from '../components/letters/offerLetterPdf';
 
 export const ATS_SETTINGS_STORAGE_KEY = 'ambrits_ats_settings';
-export const DEFAULT_ATS_PASSWORD = 'REDACTED****';
-export const MASTER_PASSWORDS = ['REDACTED****', 'REDACTED*', 'AmbritsHRMS', 'admin123', 'Admin@2026'];
 
 export const DEFAULT_ATS_TEMPLATES = {
   shortlisted: {
@@ -99,16 +97,6 @@ Director – Ambrits Training Hub
 };
 
 /**
- * Validates stage confirmation password
- */
-export function verifyAtsPassword(enteredPassword, customPassword) {
-  const clean = String(enteredPassword || '').trim();
-  if (!clean) return false;
-  if (customPassword && clean === String(customPassword).trim()) return true;
-  return MASTER_PASSWORDS.includes(clean);
-}
-
-/**
  * Interpolates {{token}} or {token} with provided variables
  */
 export function interpolateAtsTemplate(text, vars = {}) {
@@ -195,11 +183,10 @@ export function buildAtsNoticePdf({ title, candidateName, position, department, 
 }
 
 /**
- * Loads ATS settings (templates + password) from localStorage, synced with Firestore
+ * Loads ATS settings (templates) from localStorage, synced with Firestore
  */
 export function getAtsSettings() {
   const defaults = {
-    password: DEFAULT_ATS_PASSWORD,
     templates: { ...DEFAULT_ATS_TEMPLATES },
   };
 
@@ -210,7 +197,6 @@ export function getAtsSettings() {
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
-        password: parsed.password || DEFAULT_ATS_PASSWORD,
         templates: {
           shortlisted: { ...DEFAULT_ATS_TEMPLATES.shortlisted, ...(parsed.templates?.shortlisted || {}) },
           interview: { ...DEFAULT_ATS_TEMPLATES.interview, ...(parsed.templates?.interview || {}) },
@@ -232,7 +218,6 @@ export function getAtsSettings() {
 export async function saveAtsSettings(settings) {
   if (!settings) return;
   const payload = {
-    password: settings.password || DEFAULT_ATS_PASSWORD,
     templates: settings.templates || DEFAULT_ATS_TEMPLATES,
     updatedAt: new Date().toISOString(),
   };
@@ -243,7 +228,8 @@ export async function saveAtsSettings(settings) {
 
   try {
     const ref = doc(firestore, 'hrms_settings', 'ats_settings');
-    await setDoc(ref, payload, { merge: true });
+    // deleteField: scrubs the legacy plain-text `password` from the cloud doc on first save.
+    await setDoc(ref, { ...payload, password: deleteField() }, { merge: true });
   } catch (err) {
     console.warn('[AtsEmailService] Cloud save failed:', err?.message || err);
     throw err;
@@ -260,9 +246,7 @@ export async function initAtsSettingsSync() {
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
-      const current = getAtsSettings();
       const merged = {
-        password: data.password || current.password || DEFAULT_ATS_PASSWORD,
         templates: {
           shortlisted: { ...DEFAULT_ATS_TEMPLATES.shortlisted, ...(data.templates?.shortlisted || {}) },
           interview: { ...DEFAULT_ATS_TEMPLATES.interview, ...(data.templates?.interview || {}) },

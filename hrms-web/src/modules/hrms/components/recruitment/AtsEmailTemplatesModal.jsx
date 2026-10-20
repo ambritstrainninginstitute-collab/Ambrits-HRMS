@@ -4,9 +4,9 @@ import {
   getAtsSettings,
   saveAtsSettings,
   DEFAULT_ATS_TEMPLATES,
-  DEFAULT_ATS_PASSWORD,
   interpolateAtsTemplate,
 } from '../../services/AtsEmailService';
+import { setAtsStagePassword } from '../../services/atsPasswordClient';
 import { toast } from '../../../../components/Toast';
 
 const STAGE_KEYS = [
@@ -35,7 +35,8 @@ const AVAILABLE_TOKENS = [
 export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
   const [activeTab, setActiveTab] = useState('templates'); // 'templates' | 'security'
   const [selectedStage, setSelectedStage] = useState('shortlisted');
-  const [password, setPassword] = useState(DEFAULT_ATS_PASSWORD);
+  const [newPassword, setNewPassword] = useState('');
+  const [settingPw, setSettingPw] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [templates, setTemplates] = useState(DEFAULT_ATS_TEMPLATES);
   const [saving, setSaving] = useState(false);
@@ -44,7 +45,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
   useEffect(() => {
     if (isOpen) {
       const s = getAtsSettings();
-      setPassword(s.password || DEFAULT_ATS_PASSWORD);
+      setNewPassword('');
       setTemplates(s.templates || DEFAULT_ATS_TEMPLATES);
       setSavedNotice(false);
     }
@@ -72,7 +73,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
   const handleSave = async () => {
     setSaving(true);
     try {
-      await saveAtsSettings({ password, templates });
+      await saveAtsSettings({ templates });
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
@@ -84,9 +85,19 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
   };
 
   const handleResetDefaults = () => {
-    if (window.confirm('Reset all ATS email templates and password to factory defaults?')) {
-      setTemplates(DEFAULT_ATS_TEMPLATES);
-      setPassword(DEFAULT_ATS_PASSWORD);
+    if (window.confirm('Reset all ATS email templates to factory defaults?')) setTemplates(DEFAULT_ATS_TEMPLATES);
+  };
+
+  const handleSetPassword = async () => {
+    setSettingPw(true);
+    try {
+      await setAtsStagePassword(newPassword);
+      setNewPassword('');
+      toast.success('Password updated', 'The stage authorization password was changed.');
+    } catch (err) {
+      toast.error('Could not set password', err?.message || 'Try again.');
+    } finally {
+      setSettingPw(false);
     }
   };
 
@@ -332,15 +343,17 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
 
               <div style={{ maxWidth: 420 }}>
                 <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 6 }}>
-                  Stage Transition Authorization Password *
+                  Set a new Stage Transition Authorization Password
                 </label>
                 <div style={{ position: 'relative', marginBottom: 8 }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
                     className="hrms-cell-input"
                     style={{ width: '100%', paddingRight: 40, fontSize: 14, boxSizing: 'border-box' }}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    value={newPassword}
+                    placeholder="New password (min 8 characters)"
+                    autoComplete="new-password"
+                    onChange={(e) => setNewPassword(e.target.value)}
                   />
                   <button
                     type="button"
@@ -361,9 +374,18 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
                     {showPassword ? 'Hide' : 'Show'}
                   </button>
                 </div>
-                <small style={{ color: '#64748B', fontSize: 11 }}>
-                  Default master password: <code>REDACTED****</code>. You can change it here anytime.
+                <small style={{ color: '#64748B', fontSize: 11, display: 'block', marginBottom: 10 }}>
+                  The password is stored on the server and can never be viewed again, only replaced.
                 </small>
+                <button
+                  type="button"
+                  onClick={handleSetPassword}
+                  className="hrms-btn-sm btn-pay"
+                  disabled={settingPw || newPassword.length < 8}
+                  style={{ padding: '8px 18px', fontSize: 13, fontWeight: 700 }}
+                >
+                  {settingPw ? 'Saving...' : 'Set Password'}
+                </button>
               </div>
             </div>
           )}

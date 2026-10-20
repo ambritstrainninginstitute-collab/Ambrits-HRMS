@@ -1,9 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  DEFAULT_ATS_PASSWORD,
-  MASTER_PASSWORDS,
   DEFAULT_ATS_TEMPLATES,
-  verifyAtsPassword,
   interpolateAtsTemplate,
   getAtsSettings,
   saveAtsSettings,
@@ -11,13 +8,12 @@ import {
 } from '../AtsEmailService';
 
 describe('AtsEmailService', () => {
-  it('verifyAtsPassword accepts master passwords and custom passwords', () => {
-    expect(verifyAtsPassword('REDACTED****')).toBe(true);
-    expect(verifyAtsPassword('REDACTED*')).toBe(true);
-    expect(verifyAtsPassword('wrong_password')).toBe(false);
-    expect(verifyAtsPassword('', 'Custom123')).toBe(false);
-    expect(verifyAtsPassword('Custom123', 'Custom123')).toBe(true);
-    expect(verifyAtsPassword('  Custom123  ', 'Custom123')).toBe(true);
+  it('no password constants or browser-side check are exported; settings carry no password', async () => {
+    const mod = await import('../AtsEmailService');
+    expect(mod.DEFAULT_ATS_PASSWORD).toBeUndefined();
+    expect(mod.MASTER_PASSWORDS).toBeUndefined();
+    expect(mod.verifyAtsPassword).toBeUndefined();
+    expect(mod.getAtsSettings()).not.toHaveProperty('password');
   });
 
   it('interpolateAtsTemplate replaces double and single braces correctly', () => {

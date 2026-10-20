@@ -162,3 +162,15 @@ exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, as
     throw new HttpsError('unavailable', 'Could not send the email. Please try again or send it manually.');
   }
 });
+
+// --- ATS stage password: checked here, never in the browser. Hash lives in hrms_secure/ats_password (rules: no client access). ---
+const { makeAtsHandlers } = require('./atsHandlers');
+const atsHandlers = () => {
+  const a = admin();
+  return makeAtsHandlers({
+    db: a.firestore(), HttpsError, assertAdmin,
+    now: () => Date.now(), serverTimestamp: () => require('firebase-admin/firestore').FieldValue.serverTimestamp(), // admin.firestore.FieldValue is undefined in prod (CONTEXT §8)
+  });
+};
+exports.verifyAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().verify(req));
+exports.setAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().set(req));

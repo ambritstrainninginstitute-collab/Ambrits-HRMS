@@ -48,7 +48,7 @@ NOT VERIFIED (never inspected):
 |----|------|-------|--------|-----------------|
 | A  | Check live payroll docs against the cycle rollover | user (read) + agent (analysis) | 15 min | YES |
 | B  | Rotate leaked passwords | user only | 30 min | YES |
-| C  | ATS stage password: move check server-side | agent | 60-90 min + deploy | security debt |
+| C  | ATS stage password: move check server-side | **DONE + DEPLOYED 2026-10-20** (rules, functions:alerts, hosting); user must set first password; uncommitted | deploy + user sets first password | security debt |
 | D  | Shared new-hire password: move to server | agent | 45-60 min + deploy | security debt |
 | E  | AIMS login credentials out of the browser bundle | agent + user (needs service account) | 90+ min | security debt |
 | F  | Delete `emergencyMigrate` from production | user confirms, agent runs | 5 min | no |

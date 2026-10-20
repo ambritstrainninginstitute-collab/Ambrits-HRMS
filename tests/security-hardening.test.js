@@ -167,3 +167,15 @@ describe('storage: expense receipts', () => {
     await assertFails(store(EMP).ref('hrms_expense_receipts/AMB-003/r.pdf').getDownloadURL());
   });
 });
+
+describe('hrms_secure: server-only (ATS password hash)', () => {
+  beforeEach(() => env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('hrms_secure/ats_password').set({ salt: 's', hash: 'h' })));
+  it.each([['employee', EMP], ['admin', ADMIN]])('%s client cannot read or write it', async (_n, uid) => {
+    await assertFails(as(uid).doc('hrms_secure/ats_password').get());
+    await assertFails(as(uid).doc('hrms_secure/ats_password').set({ salt: 'x', hash: 'y' }));
+    await assertFails(as(uid).doc('hrms_secure/ats_attempts_x').set({ fails: 0 }));
+  });
+  it('signed-out client cannot read it', async () => {
+    await assertFails(env.unauthenticatedContext().firestore().doc('hrms_secure/ats_password').get());
+  });
+});

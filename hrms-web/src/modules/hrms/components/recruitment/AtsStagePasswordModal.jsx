@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
-import { verifyAtsPassword, getAtsSettings } from '../../services/AtsEmailService';
+import { verifyAtsStagePassword } from '../../services/atsPasswordClient';
 
 export default function AtsStagePasswordModal({
   isOpen,
@@ -13,21 +13,36 @@ export default function AtsStagePasswordModal({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   if (!isOpen || !candidate) return null;
 
-  const handleConfirm = (e) => {
+  const handleConfirm = async (e) => {
     e?.preventDefault();
+    if (busy) return;
     setError('');
-    const settings = getAtsSettings();
-    const isValid = verifyAtsPassword(password, settings.password);
-
-    if (!isValid) {
-      setError('Incorrect authorization password. Please re-enter or check ATS settings.');
-      return;
+    setBusy(true);
+    try {
+      const res = await verifyAtsStagePassword(password);
+      if (res?.ok === true) {
+        onSuccess?.();
+        return;
+      }
+      setError(
+        res?.notSet
+          ? 'No authorization password is set. Set an authorization password in ATS settings.'
+          : 'Incorrect authorization password. Please re-enter.'
+      );
+    } catch (err) {
+      // Fail closed: any failure means "not verified".
+      setError(
+        err?.code === 'functions/resource-exhausted'
+          ? 'Too many wrong attempts. Try again in a few minutes.'
+          : 'Could not verify the password. Check your connection and try again.'
+      );
+    } finally {
+      setBusy(false);
     }
-
-    onSuccess?.();
   };
 
   return (
@@ -185,9 +200,9 @@ export default function AtsStagePasswordModal({
               type="submit"
               className="hrms-btn-sm btn-pay"
               style={{ padding: '8px 18px', fontSize: 13, fontWeight: 700 }}
-              disabled={!password.trim()}
+              disabled={!password.trim() || busy}
             >
-              Confirm Move
+              {busy ? 'Checking...' : 'Confirm Move'}
             </button>
           </div>
         </form>

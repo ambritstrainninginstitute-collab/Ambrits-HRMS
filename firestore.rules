@@ -262,6 +262,11 @@ employeeRecordUpdateOk()
       allow write: if isAttendanceAdmin();
     }
 
+    // Server-only secrets (ATS stage password hash, attempt counters): Admin SDK in functions bypasses rules; no client ever.
+    match /hrms_secure/{id} {
+      allow read, write: if false;
+    }
+
     match /hrms_employees/{id} {
       // Employees may read only their own doc; admins read all
       allow read: if isAttendanceAdmin() ||
