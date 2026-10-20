@@ -669,6 +669,7 @@ async function savePayslip(payload) {
     employeeId: payload.employeeId, name: payload.name || '', department: payload.department || '',
     monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
     cycleLabel: payload.cycleWindowLabel || '', netPay: Number(payload.netPay) || 0,
+    paidDate: payload.paidDate || '', payMethod: payload.payMethod || '',
     data: JSON.parse(JSON.stringify(slim)), publishedAt: serverTimestamp(),
   });
   return { id, monthKey };

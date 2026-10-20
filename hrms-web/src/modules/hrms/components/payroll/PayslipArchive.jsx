@@ -52,13 +52,14 @@ export default function PayslipArchive({ employeeIds, onSavePaid }) {
       ) : (
         <div className="hrms-table-container hrms-table-flush">
           <table className="hrms-table">
-            <thead><tr><th>Month</th>{admin && <th>Employee</th>}<th>Pay period</th><th className="amt">Net pay</th><th /></tr></thead>
+            <thead><tr><th>Month</th>{admin && <th>Employee</th>}<th>Pay period</th><th>Paid on</th><th className="amt">Net pay</th><th /></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} data-testid="payslip-row">
                   <td>{monthName(r.month)} {r.year}</td>
                   {admin && <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>}
                   <td>{r.cycleLabel || '—'}</td>
+                  <td>{(r.paidDate || r.data?.paidDate) ? `${r.paidDate || r.data.paidDate}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}</td>
                   <td className="amt">{inr(r.netPay)}</td>
                   <td><button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}>View</button></td>
                 </tr>

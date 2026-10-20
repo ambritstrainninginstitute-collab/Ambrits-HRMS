@@ -42,7 +42,7 @@ import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
-import { payrollBreakdown, cycleIncentives } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
@@ -515,6 +515,7 @@ export default function HrmsPortal() {
 
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
+  const [payDialog, setPayDialog] = useState(null); // { id, paidDate, payMethod, error } while Mark Paid asks for date + mode
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
   const [incentiveMonth, setIncentiveMonth] = useState(''); // 'YYYY-MM' picked in Cycle History; '' = show every past cycle
   useEffect(() => { setIncentiveMonth(''); }, [selectedIncentiveStaff?.id, selectedIncentiveStaff?.employeeId]);
@@ -1321,21 +1322,23 @@ export default function HrmsPortal() {
     else toast.success('Payslips saved', paid.length ? `${ok} paid payslip(s) are in the archive` : 'No paid salaries in this cycle yet');
   };
 
+  // Mark Paid asks HR for the real payment date and mode first (dialog below), then confirmPayrollPaid saves.
   const markPayrollPaid = (id) => {
+    if (payroll.some(row => row.id === id)) setPayDialog({ id, paidDate: getTodayKey(), payMethod: PAY_METHODS[0], error: '' });
+  };
+
+  const confirmPayrollPaid = ({ id, paidDate, payMethod }) => {
     const prevPayroll = [...payroll];
     const target = payroll.find(row => row.id === id);
     if (!target) return;
+    let patch;
+    try { patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId }, getTodayKey()); }
+    catch (e) { setPayDialog((d) => d && { ...d, error: e.message }); return; }
+    setPayDialog(null);
 
     const net = calculateNetPay(target);
-    const paidDate = new Date().toISOString().split('T')[0];
-    const txnId = `TXN-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${(target.employeeId || '00').slice(-2)}`;
-    const updatedRow = {
-      ...target,
-      status: 'Paid',
-      paidDate,
-      payMethod: 'Bank Transfer',
-      txnId,
-    };
+    const { txnId } = patch;
+    const updatedRow = { ...target, ...patch };
 
     setPayroll(prev => prev.map(row => (row.id === id ? updatedRow : row)));
 
@@ -1347,7 +1350,7 @@ export default function HrmsPortal() {
     });
 
     if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { status: 'Paid', paidDate, netSalary: net, txnId, ...frozenBonus(target) })
+      db.updatePayrollRecord(id, { ...patch, netSalary: net, txnId, ...frozenBonus(target) })
         .then(() => db.savePayslip(getPayslipPayload(updatedRow)).catch((e) => console.warn('[HRMS] Payslip archive save failed:', e)))
         .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
         .catch(err => {
@@ -3501,6 +3504,31 @@ export default function HrmsPortal() {
           onClose={() => setSelectedPayslip(null)}
         />
       )}
+
+      {payDialog && (() => {
+        const row = payroll.find((r) => r.id === payDialog.id);
+        return (
+          <div className="hrms-modal-overlay" onClick={() => setPayDialog(null)}>
+            <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380, padding: 20 }} data-testid="pay-dialog">
+              <h3 style={{ margin: '0 0 4px' }}>Mark salary as paid</h3>
+              <p className="hrms-cell-muted" style={{ margin: '0 0 14px' }}>{row?.name} · ₹{Number(row ? calculateNetPay(row) : 0).toLocaleString('en-IN')}</p>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Payment date</label>
+              <input type="date" className="hrms-cell-input" style={{ width: '100%', marginBottom: 12 }} aria-label="Payment date"
+                max={getTodayKey()} value={payDialog.paidDate} onChange={(e) => setPayDialog({ ...payDialog, paidDate: e.target.value, error: '' })} />
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Payment mode</label>
+              <select className="hrms-cell-input" style={{ width: '100%', marginBottom: 12 }} aria-label="Payment mode"
+                value={payDialog.payMethod} onChange={(e) => setPayDialog({ ...payDialog, payMethod: e.target.value, error: '' })}>
+                {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+              </select>
+              {payDialog.error && <p role="alert" style={{ color: '#DC2626', fontSize: 12, margin: '0 0 10px' }}>{payDialog.error}</p>}
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setPayDialog(null)}>Cancel</button>
+                <button type="button" className="hrms-btn-sm btn-pay" onClick={() => confirmPayrollPaid(payDialog)}>Confirm paid</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ── DYNAMIC APPRAISAL MODAL ── */}
       {selectedAppraisalRow && (

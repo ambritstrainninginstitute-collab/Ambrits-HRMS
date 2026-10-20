@@ -93,3 +93,12 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const deductions = (Number(row.lopDeduction) || 0) + (Number(row.otherDeduction) || 0) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
   return { appraisal, revisedBase, hra, allowances, loanEmi, advanceRecovered, gross, stat, deductions, net: Math.max(0, gross - deductions) };
 }
+
+// Mark Paid: HR picks the real payment date and mode (it used to be "today" + "Bank Transfer" always).
+export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];
+export function paymentPatch({ paidDate, payMethod, employeeId }, todayKey) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(paidDate || ''))) throw new Error('Pick the payment date.');
+  if (paidDate > todayKey) throw new Error('Payment date cannot be in the future.');
+  if (!PAY_METHODS.includes(payMethod)) throw new Error('Pick the payment mode.');
+  return { status: 'Paid', paidDate, payMethod, txnId: `TXN-${paidDate.replace(/-/g, '')}-${String(employeeId || '00').slice(-2)}` };
+}
