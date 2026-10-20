@@ -16,8 +16,7 @@ const { FieldValue } = require('firebase-admin/firestore'); // modular import: t
 const hikvisionWebhookSecret = defineSecret('HIKVISION_WEBHOOK_SECRET');
 // Password given to every employee account the system creates. Previously a new hire scanned on the biometric machine got a
 // different one built from their machine number (Amb<no>Pass!).
-// Random per account: nobody knows it. The admin sets the real one (HRMS profile > Login & password).
-const randomPassword = () => require('crypto').randomBytes(18).toString('base64url');
+const DEFAULT_EMPLOYEE_PASSWORD = 'Employee@123';
 
 /**
  * Constant-time secret comparison to avoid leaking match length/timing.
@@ -1102,7 +1101,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       } catch (e) {
         authUser = await getAdmin().auth().createUser({
           email: defaultEmail,
-          password: randomPassword(),
+          password: DEFAULT_EMPLOYEE_PASSWORD, // starting password; only the admin changes it later (HRMS profile > Login & password)
           displayName: cleanName,
         });
       }

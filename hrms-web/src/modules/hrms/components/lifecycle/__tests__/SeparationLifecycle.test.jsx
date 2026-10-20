@@ -39,6 +39,10 @@ vi.mock('../../../services/loginAccountSync', () => ({
   syncWfhToLogin: vi.fn(),
 }));
 
+vi.mock('../../../hooks/useSharedPasswordForNewHires', () => ({
+  SHARED_EMPLOYEE_PASSWORD: 'Employee@123',
+}));
+
 vi.mock('../../../../../components/Toast', () => ({
   toast: mockToast,
 }));

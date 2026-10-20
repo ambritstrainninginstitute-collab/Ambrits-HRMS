@@ -79,7 +79,7 @@ const H = require('./harness.cjs');
   }
 
   // ── a brand-new work-from-home hire, added by HR from the Employees section ──
-  const NEW = { email: `farhan.${Date.now()}@ambrits.test`, password: 'test-only-' + Date.now() }; // unique: the Auth emulator keeps accounts between runs
+  const NEW = { email: `farhan.${Date.now()}@ambrits.test`, password: 'Employee@123' }; // unique: the Auth emulator keeps accounts between runs
   await H.go(adm.page, '/hrms/employees', 7000);
   await adm.page.locator('button:has-text("+ Add Employee")').first().click(); await adm.page.waitForTimeout(800);
   await adm.page.locator('input[placeholder*="Farhan"]').first().fill('Farhan Siddiqui');
