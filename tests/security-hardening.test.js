@@ -214,3 +214,15 @@ describe('adminAlerts: employee attendance-correction request', () => {
     await assertFails(as(EMP).collection('adminAlerts').get());
   });
 });
+
+describe('hrms_payslips: employee sees own paid payslips (ESS My Payslips query)', () => {
+  beforeEach(() => env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc('hrms_payslips/AMB-005_2026-09').set({ employeeId: 'AMB-005', monthKey: '2026-09', netPay: 1 });
+    await ctx.firestore().doc('hrms_payslips/AMB-003_2026-09').set({ employeeId: 'AMB-003', monthKey: '2026-09', netPay: 1 });
+  }));
+  it('own query (employeeId in [AMB-005, uid]) succeeds; colleague query and writes fail', async () => {
+    await assertSucceeds(as(EMP).collection('hrms_payslips').where('employeeId', 'in', ['AMB-005', EMP]).get());
+    await assertFails(as(EMP).collection('hrms_payslips').where('employeeId', 'in', ['AMB-003']).get());
+    await assertFails(as(EMP).doc('hrms_payslips/AMB-005_2026-10').set({ employeeId: 'AMB-005' }));
+  });
+});

@@ -20,3 +20,12 @@ export const filterPayslips = (rows, { year, month, q }) => {
 };
 // 'YYYY-MM' a payslip belongs to: the month the pay cycle ends in (else the payment date).
 export const monthKeyOf = (p) => String(p.cycleEndDate || p.paidDate || '').slice(0, 7);
+
+// Employee portal payslip card: only a PAID (archived) payslip is ever shown or downloadable. If this cycle's salary
+// is not marked Paid yet, `pending` names that cycle so the employee knows to ask HR.
+export function essPayslipState(current, archived = []) {
+  const latest = [...archived].sort((a, b) => String(b.monthKey).localeCompare(String(a.monthKey)))[0] || null;
+  const curKey = current ? monthKeyOf(current) : '';
+  const paidThisCycle = current?.status === 'Paid' || (curKey && archived.some((p) => p.monthKey === curKey));
+  return { latest, pending: current && !paidThisCycle ? (current.cycleWindowLabel || current.cycle || 'this cycle') : null };
+}

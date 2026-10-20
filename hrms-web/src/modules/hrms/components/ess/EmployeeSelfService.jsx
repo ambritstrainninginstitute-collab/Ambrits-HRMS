@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
 import PayslipArchive from '../payroll/PayslipArchive';
+import { essPayslipState } from '../payroll/payslipArchiveRows';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds, isInactiveEmployee } from '../../services/hrmsAccountUtils';
@@ -17,11 +18,9 @@ import {
 } from '../../mockData';
 import { getDynamicHolidays } from '../../services/HrmsHolidayService';
 import { helpdeskTicketSchema } from '../../schemas/hrmsSchemas';
-import { payrollBreakdown } from '../../services/payrollRules';
 import { correctionPatch } from '../../services/attendanceCorrection';
 
 // Paid rows keep the net actually paid; otherwise the admin sheet's own formula (HRA, allowances, statutory, loans).
-const essNetPay = (p) => (p.netSalary != null ? Number(p.netSalary) : p.netPay != null ? Number(p.netPay) : payrollBreakdown(p).net);
 
 // Mirrors EmployeeDocuments.jsx — same limits on both upload paths.
 const DOC_ALLOWED_TYPES = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/jpeg', 'image/png'];
@@ -305,6 +304,15 @@ export default function EmployeeSelfService({
     if (liveAttendance.length > 0) return liveAttendance;
     return [];
   }, [liveAttendance, emp]);
+
+  // Paid (archived) payslips: the only ones an employee can see or download.
+  const [myArchived, setMyArchived] = useState([]);
+  useEffect(() => {
+    if (!emp) return undefined;
+    let live = true;
+    db.getPayslips({ employeeIds: ownIds(emp) }).then((r) => live && setMyArchived(r || [])).catch(() => live && setMyArchived([]));
+    return () => { live = false; };
+  }, [emp]);
 
   const myPayslip = useMemo(() => {
     if (!emp) return null;
@@ -611,15 +619,26 @@ export default function EmployeeSelfService({
         <span className="hrms-kpi-val">{myBalance.casual}</span>
         <span className="hrms-kpi-sub">Sick {myBalance.sick} · LOP {leaveBalanceRows.find((r) => r.id === 'LOP')?.used ?? 0} used</span>
       </div>
-      <div className="hrms-kpi-card">
-        <span className="hrms-kpi-label">My Payslip ({myPayslip?.cycleWindowLabel || "current cycle"})</span>
-        <span className="hrms-kpi-val hrms-kpi-money" data-testid="ess-payslip-net">
-          {myPayslip ? inr(essNetPay(myPayslip)) : '—'}
-        </span>
-        <button type="button" className="hrms-btn-sm btn-print hrms-kpi-action" onClick={() => setPayslipOpen(true)}>
-          <HrmsIcon name="downloadIn" size={13} /> Download Payslip
-        </button>
-      </div>
+      {(() => {
+        const { latest, pending } = essPayslipState(myPayslip, myArchived);
+        return (
+          <div className="hrms-kpi-card">
+            <span className="hrms-kpi-label">Latest Payslip{latest ? ` (${latest.cycleLabel || latest.monthKey})` : ''}</span>
+            <span className="hrms-kpi-val hrms-kpi-money" data-testid="ess-payslip-net">{latest ? inr(latest.netPay) : '—'}</span>
+            {latest?.paidDate && <span className="hrms-kpi-sub">Paid on {latest.paidDate}{latest.payMethod ? ` · ${latest.payMethod}` : ''}</span>}
+            {pending && (
+              <span className="hrms-kpi-sub" data-testid="ess-payslip-pending" style={{ color: '#b45309', fontWeight: 600 }}>
+                Payslip for {pending} not generated yet: salary not marked as paid. Please contact HR.
+              </span>
+            )}
+            {latest && (
+              <button type="button" className="hrms-btn-sm btn-print hrms-kpi-action" onClick={() => setPayslipOpen(true)}>
+                <HrmsIcon name="downloadIn" size={13} /> Download Payslip
+              </button>
+            )}
+          </div>
+        );
+      })()}
       <div className="hrms-kpi-card">
         <span className="hrms-kpi-label">Open HR Requests</span>
         <span className="hrms-kpi-val">{myTickets.filter((t) => t.status !== 'Resolved').length}</span>
@@ -899,12 +918,9 @@ export default function EmployeeSelfService({
       </div>
 
       {/* Payslip modal (File 5 component reused for ESS download) */}
-      {payslipOpen && myPayslip && (
+      {payslipOpen && essPayslipState(myPayslip, myArchived).latest && (
         <PayslipPrint
-          payslipData={{
-            ...myPayslip,
-            netPay: essNetPay(myPayslip),
-          }}
+          payslipData={essPayslipState(myPayslip, myArchived).latest.data}
           onClose={() => setPayslipOpen(false)}
         />
       )}
