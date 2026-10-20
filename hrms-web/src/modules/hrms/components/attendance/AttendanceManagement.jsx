@@ -22,7 +22,7 @@ import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey } from '../..
 import SettingsService from '../../../../services/SettingsService';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
-import { isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
+import { isOwnerAccount, OWNER, isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
 import { isLateBeyondGrace } from '../../services/attendanceRules';
 import {
@@ -302,9 +302,9 @@ export default function AttendanceManagement({
       // today — Reports and HR Dashboard already apply this same guard.
       if (emp.status === 'Relieved' || emp.status === 'Withdrawn') return;
       const norm = normalizeEmployeeData(emp);
-      const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.role || '').toLowerCase() === 'admin' || (norm.role || '').toLowerCase() === 'admin' || (norm.name || '').toLowerCase().includes('rashad') || (norm.name || '').toLowerCase().includes('rasshad'));
-      const canonicalEid = isOwnerOrAdmin ? 'EMP001' : (norm.employeeId || emp.employeeId || emp.id);
-      const targetId = isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.attendanceUid || emp.id || canonicalEid);
+      const isOwner = isOwnerAccount(emp) || isOwnerAccount(norm);
+      const canonicalEid = isOwner ? OWNER.employeeId : (norm.employeeId || emp.employeeId || emp.id);
+      const targetId = isOwner ? OWNER.uid : (emp.attendanceUid || emp.id || canonicalEid);
 
       if (!uniqueMap.has(canonicalEid)) {
         uniqueMap.set(canonicalEid, {
@@ -314,15 +314,15 @@ export default function AttendanceManagement({
           rawId: emp.id,
           employeeId: canonicalEid,
           rawEmployeeId: emp.employeeId || emp.id,
-          name: isOwnerOrAdmin ? 'RASSHAD AHMED' : (norm.name || emp.name || emp.displayName || 'Faculty Member'),
-          department: isOwnerOrAdmin ? 'Administration' : (norm.department || emp.department || 'Academic Faculty'),
-          role: isOwnerOrAdmin ? 'admin' : (norm.role || emp.role || emp.jobTitle || emp.designation || 'Faculty Trainer'),
-          designation: isOwnerOrAdmin ? 'Director & Founder' : (emp.designation || 'Faculty Trainer'),
+          name: isOwner ? OWNER.name : (norm.name || emp.name || emp.displayName || 'Faculty Member'),
+          department: isOwner ? OWNER.department : (norm.department || emp.department || 'Academic Faculty'),
+          role: isOwner ? 'admin' : (norm.role || emp.role || emp.jobTitle || emp.designation || 'Faculty Trainer'),
+          designation: isOwner ? OWNER.designation : (emp.designation || 'Faculty Trainer'),
           workSchedule: emp.workSchedule || { shiftName: '09:00 - 18:00' },
-          email: isOwnerOrAdmin ? 'ambritstrainninginstitute@gmail.com' : (emp.email || ''),
-          phone: isOwnerOrAdmin ? (emp.phone || '9515155541') : (emp.phone || emp.phoneNumber || ''),
+          email: isOwner ? OWNER.email : (emp.email || ''),
+          phone: isOwner ? (emp.phone || OWNER.phone) : (emp.phone || emp.phoneNumber || ''),
           avatar: emp.avatar || emp.photoURL || null,
-          hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
+          hikvisionId: isOwner ? OWNER.hikvisionId : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
           createdAt: emp.createdAt || null,
           joiningDate: emp.joiningDate || emp.joinDate || null,
         });

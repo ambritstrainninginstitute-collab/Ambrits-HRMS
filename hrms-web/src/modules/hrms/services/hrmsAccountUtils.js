@@ -3,6 +3,50 @@
 // Strictly enforces active employees roster vs Institute Owner and System accounts.
 
 /**
+ * The Director/owner, Rasshad Ahmed (EMP001). He has two login accounts (EMP001 and EMP001-ALT) that must show as ONE person.
+ * Identify him ONLY by explicit identity: employee id, email, auth uid or his exact full name. Never by a name fragment
+ * ("Rashad Khan" is someone else) and never by a generic `role === 'admin'` (every future admin would be swallowed).
+ */
+export const OWNER = Object.freeze({
+  employeeId: 'EMP001',
+  name: 'RASSHAD AHMED',
+  email: 'ambritstrainninginstitute@gmail.com',
+  uid: 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2',
+  hikvisionId: '1',
+  department: 'Administration',
+  designation: 'Director & Founder',
+  phone: '9515155541',
+});
+const OWNER_IDS = [OWNER.employeeId, 'EMP001-ALT'];
+const OWNER_EMAILS = [OWNER.email, 'ambritstraininghub@gmail.com', 'rashad123@gmail.com'];
+const OWNER_UIDS = [OWNER.uid, 'gSiLql452MgtRTIXsYMeZa50RZ13'];
+const OWNER_NAMES = ['rasshad ahmed', 'rashad ahmed'];
+
+export function isOwnerAccount(emp) {
+  if (!emp) return false;
+  const name = (emp.name || emp.displayName || emp.employeeName || emp.userName || '').toLowerCase().trim();
+  const email = (emp.email || emp.userEmail || '').toLowerCase().trim();
+  const empId = String(emp.employeeId || emp.userId || emp.id || '').toUpperCase().trim();
+  return (
+    OWNER_IDS.includes(empId) ||
+    OWNER_EMAILS.includes(email) ||
+    OWNER_NAMES.includes(name) ||
+    [emp.id, emp.uid, emp.attendanceUid, emp.authUid].some((v) => OWNER_UIDS.includes(v))
+  );
+}
+
+// One row for the owner: keep the first owner record, drop his later duplicates. Everyone else is untouched.
+export function keepSingleOwner(list) {
+  let seen = false;
+  return list.filter((e) => {
+    if (!isOwnerAccount(e)) return true;
+    if (seen) return false;
+    seen = true;
+    return true;
+  });
+}
+
+/**
  * Identify if an account represents Rashad Ahmed (Owner/Director) or ambrits (system account).
  * Both must be excluded from employee list, active staff roster, and payroll.
  */
@@ -13,17 +57,8 @@ export function isExcludedAccount(emp) {
   const empId = (emp.employeeId || emp.userId || emp.id || '').toUpperCase().trim();
   const role = (emp.role || '').toLowerCase().trim();
 
-  // 1. Rasshad Ahmed - Director & Admin (EMP001): Explicitly included to track his attendance and appear in Employee section
-  if (
-    empId === 'EMP001' ||
-    empId === 'EMP001-ALT' ||
-    email === 'ambritstrainninginstitute@gmail.com' ||
-    email === 'ambritstraininghub@gmail.com' ||
-    name === 'rasshad ahmed' ||
-    name === 'rashad ahmed'
-  ) {
-    return false;
-  }
+  // 1. Rasshad Ahmed - Director & Admin (EMP001): included, so his attendance is tracked and he appears in the Employee section
+  if (isOwnerAccount(emp)) return false;
 
   // 2. ambrits - System / automation account (AMB-QZT8, aim12@gmail.com)
   if (
@@ -66,13 +101,7 @@ export function isExcludedFromPayroll(emp) {
   const role = (emp.role || '').toLowerCase().trim();
 
   return (
-    empId === 'EMP001' ||
-    empId === 'EMP001-ALT' ||
-    email === 'ambritstrainninginstitute@gmail.com' ||
-    email === 'ambritstraininghub@gmail.com' ||
-    email === 'rashad123@gmail.com' ||
-    name === 'rasshad ahmed' ||
-    name === 'rashad ahmed' ||
+    isOwnerAccount(emp) ||
     role === 'owner' ||
     role === 'director'
   );

@@ -12,7 +12,7 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsStaffSalaries, getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
-import { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
+import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialInterviews, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
@@ -323,38 +323,30 @@ async function getEmployees() {
       const existing = uniqueList[existingIdx];
       const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
       const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
-      const isRashad = (existing.employeeId === 'EMP001' || emp.employeeId === 'EMP001' || (existing.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rashad') || (existing.name || '').toLowerCase().includes('rasshad') || (emp.name || '').toLowerCase().includes('rasshad'));
+      const isOwner = isOwnerAccount(existing) || isOwnerAccount(emp);
       uniqueList[existingIdx] = {
         ...existing,
         ...emp,
-        name: isRashad ? 'RASSHAD AHMED' : (aimsSource.name || existing.name || emp.name),
-        email: isRashad ? 'ambritstrainninginstitute@gmail.com' : (aimsSource.email || existing.email || emp.email),
-        employeeId: isRashad ? 'EMP001' : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
-        role: isRashad ? 'admin' : (aimsSource.role || existing.role || emp.role),
-        department: isRashad ? 'Administration' : (aimsSource.department || existing.department || emp.department),
-        designation: isRashad ? 'Director & Founder' : (aimsSource.designation || existing.designation || emp.designation),
-        hikvisionId: isRashad ? '1' : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
+        name: isOwner ? OWNER.name : (aimsSource.name || existing.name || emp.name),
+        email: isOwner ? OWNER.email : (aimsSource.email || existing.email || emp.email),
+        employeeId: isOwner ? OWNER.employeeId : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
+        role: isOwner ? 'admin' : (aimsSource.role || existing.role || emp.role),
+        department: isOwner ? OWNER.department : (aimsSource.department || existing.department || emp.department),
+        designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
+        hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
         workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
         salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-        attendanceUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
-        authUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.authUid || attSource.attendanceUid || attSource.id),
-        phone: isRashad ? (existing.phone || emp.phone || '9515155541') : (emp.phone || existing.phone || ''),
+        attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
+        authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
+        phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
         aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
         aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
       };
     }
   });
 
-  // Final safeguard: Guarantee strictly at most ONE record for EMP001 / Rasshad Ahmed
-  const seenEmp001Idx = uniqueList.findIndex(e => e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad'));
-  if (seenEmp001Idx !== -1) {
-    for (let i = uniqueList.length - 1; i > seenEmp001Idx; i--) {
-      const e = uniqueList[i];
-      if (e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad') || (e.email || '').includes('ambritstrainninginstitute') || (e.email || '').includes('rashad123')) {
-        uniqueList.splice(i, 1);
-      }
-    }
-  }
+      // Final safeguard: at most ONE row for the owner (his two logins), never touching anyone else
+      uniqueList.splice(0, uniqueList.length, ...keepSingleOwner(uniqueList));
 
   // 4. Tap AIMS staff salaries (read-only)
   let aimsMap = {};
@@ -401,13 +393,13 @@ async function getEmployees() {
 
     const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
 
-    const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rasshad') || (emp.role || '').toLowerCase() === 'admin');
-    const targetUid = isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.attendanceUid || emp.id);
+    const isOwner = isOwnerAccount(emp);
+    const targetUid = isOwner ? OWNER.uid : (emp.attendanceUid || emp.id);
 
     return {
       id: targetUid,
       attendanceUid: targetUid,
-      authUid: isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.authUid || emp.attendanceUid || emp.id),
+      authUid: isOwner ? OWNER.uid : (emp.authUid || emp.attendanceUid || emp.id),
       aimsUid: emp.aimsUid,
       ...override,
       // the login record decides WFH (the employee app reads it); an old copy in hrms_employees must not hide or fake it
@@ -415,21 +407,21 @@ async function getEmployees() {
       // someone the biometric machine added on its own: flagged so HR sees the New Hardware Joiner banner until they save the profile
       isHardwareDiscovered: Boolean(override.isHardwareDiscovered || emp.isHardwareDiscovered || emp.autoProvisionedFromHikvision),
       rawEmployeeId: emp.employeeId,
-      employeeId: isOwnerOrAdmin ? 'EMP001' : (emp.employeeId || norm.employeeId || emp.id),
-      name: isOwnerOrAdmin ? 'RASSHAD AHMED' : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
-      role: isOwnerOrAdmin ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
-      designation: isOwnerOrAdmin ? (emp.designation || 'Director & Founder') : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
-      department: isOwnerOrAdmin ? (emp.department || 'Administration') : (override.department || emp.department || norm.department || 'Academic Faculty'),
+      employeeId: isOwner ? OWNER.employeeId : (emp.employeeId || norm.employeeId || emp.id),
+      name: isOwner ? OWNER.name : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
+      role: isOwner ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
+      designation: isOwner ? (emp.designation || OWNER.designation) : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
+      department: isOwner ? (emp.department || OWNER.department) : (override.department || emp.department || norm.department || 'Academic Faculty'),
       email: emp.email || norm.email || emp.aimsEmail || override.email || '',
       phone: emp.phone || emp.phoneNumber || '',
       dateOfBirth: emp.dateOfBirth || emp.dob || null,
       joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
       baseSalary,
-      notInAims: isOwnerOrAdmin ? false : notInAims,
-      aimsWarning: isOwnerOrAdmin ? null : (notInAims ? '⚠️ Salary not set' : null),
+      notInAims: isOwner ? false : notInAims,
+      aimsWarning: isOwner ? null : (notInAims ? '⚠️ Salary not set' : null),
       status: override.status || emp.status || 'Active',
       avatar: emp.avatar || emp.photoURL || null,
-      hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
+      hikvisionId: isOwner ? OWNER.hikvisionId : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
       leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
       customLeaves: override.customLeaves || emp.customLeaves || null,
@@ -541,38 +533,30 @@ function subscribeEmployees(callback) {
           const existing = uniqueList[existingIdx];
           const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
           const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
-          const isRashad = (existing.employeeId === 'EMP001' || emp.employeeId === 'EMP001' || (existing.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rashad') || (existing.name || '').toLowerCase().includes('rasshad') || (emp.name || '').toLowerCase().includes('rasshad'));
+          const isOwner = isOwnerAccount(existing) || isOwnerAccount(emp);
           uniqueList[existingIdx] = {
             ...existing,
             ...emp,
-            name: isRashad ? 'RASSHAD AHMED' : (aimsSource.name || existing.name || emp.name),
-            email: isRashad ? 'ambritstrainninginstitute@gmail.com' : (aimsSource.email || existing.email || emp.email),
-            employeeId: isRashad ? 'EMP001' : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
-            role: isRashad ? 'admin' : (aimsSource.role || existing.role || emp.role),
-            department: isRashad ? 'Administration' : (aimsSource.department || existing.department || emp.department),
-            designation: isRashad ? 'Director & Founder' : (aimsSource.designation || existing.designation || emp.designation),
-            hikvisionId: isRashad ? '1' : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
+            name: isOwner ? OWNER.name : (aimsSource.name || existing.name || emp.name),
+            email: isOwner ? OWNER.email : (aimsSource.email || existing.email || emp.email),
+            employeeId: isOwner ? OWNER.employeeId : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
+            role: isOwner ? 'admin' : (aimsSource.role || existing.role || emp.role),
+            department: isOwner ? OWNER.department : (aimsSource.department || existing.department || emp.department),
+            designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
+            hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
             workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
             salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-            attendanceUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
-            authUid: isRashad ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (attSource.authUid || attSource.attendanceUid || attSource.id),
-            phone: isRashad ? (existing.phone || emp.phone || '9515155541') : (emp.phone || existing.phone || ''),
+            attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
+            authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
+            phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
             aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
             aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
           };
         }
       });
 
-      // Final safeguard: Guarantee strictly at most ONE record for EMP001 / Rasshad Ahmed
-      const seenEmp001Idx = uniqueList.findIndex(e => e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad'));
-      if (seenEmp001Idx !== -1) {
-        for (let i = uniqueList.length - 1; i > seenEmp001Idx; i--) {
-          const e = uniqueList[i];
-          if (e.employeeId === 'EMP001' || (e.name || '').toLowerCase().includes('rashad') || (e.name || '').toLowerCase().includes('rasshad') || (e.email || '').includes('ambritstrainninginstitute') || (e.email || '').includes('rashad123')) {
-            uniqueList.splice(i, 1);
-          }
-        }
-      }
+      // Final safeguard: at most ONE row for the owner (his two logins), never touching anyone else
+      uniqueList.splice(0, uniqueList.length, ...keepSingleOwner(uniqueList));
 
       const formatted = uniqueList.map(emp => {
         const norm = normalizeEmployeeData(emp);
@@ -611,31 +595,31 @@ function subscribeEmployees(callback) {
 
         const workSchedule = emp.workSchedule?.useCustomSchedule ? emp.workSchedule : (SettingsService._resolveKnownStaffSchedule(emp) || emp.workSchedule || { salaryDay });
 
-        const isOwnerOrAdmin = (emp.employeeId === 'EMP001' || emp.employeeId === 'EMP001-ALT' || (emp.name || '').toLowerCase().includes('rashad') || (emp.name || '').toLowerCase().includes('rasshad') || (emp.role || '').toLowerCase() === 'admin');
-        const targetUid = isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.attendanceUid || emp.id);
+        const isOwner = isOwnerAccount(emp);
+        const targetUid = isOwner ? OWNER.uid : (emp.attendanceUid || emp.id);
 
         return {
           id: targetUid,
           attendanceUid: targetUid,
-          authUid: isOwnerOrAdmin ? 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' : (emp.authUid || emp.attendanceUid || emp.id),
+          authUid: isOwner ? OWNER.uid : (emp.authUid || emp.attendanceUid || emp.id),
           aimsUid: emp.aimsUid,
           ...override,
           rawEmployeeId: emp.employeeId,
-          employeeId: isOwnerOrAdmin ? 'EMP001' : (emp.employeeId || norm.employeeId || emp.id),
-          name: isOwnerOrAdmin ? 'RASSHAD AHMED' : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
-          role: isOwnerOrAdmin ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
-          designation: isOwnerOrAdmin ? (emp.designation || 'Director & Founder') : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
-          department: isOwnerOrAdmin ? (emp.department || 'Administration') : (override.department || emp.department || norm.department || 'Academic Faculty'),
+          employeeId: isOwner ? OWNER.employeeId : (emp.employeeId || norm.employeeId || emp.id),
+          name: isOwner ? OWNER.name : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
+          role: isOwner ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
+          designation: isOwner ? (emp.designation || OWNER.designation) : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
+          department: isOwner ? (emp.department || OWNER.department) : (override.department || emp.department || norm.department || 'Academic Faculty'),
           email: emp.email || norm.email || emp.aimsEmail || override.email || '',
           phone: emp.phone || emp.phoneNumber || '',
           dateOfBirth: emp.dateOfBirth || emp.dob || null,
           joiningDate: emp.joiningDate || (emp.createdAt?.toDate ? emp.createdAt.toDate().toISOString().split('T')[0] : (typeof emp.createdAt === 'string' ? emp.createdAt.split('T')[0] : '2024-01-01')),
           baseSalary,
-          notInAims: isOwnerOrAdmin ? false : notInAims,
-          aimsWarning: isOwnerOrAdmin ? null : (notInAims ? '⚠️ Salary not set' : null),
+          notInAims: isOwner ? false : notInAims,
+          aimsWarning: isOwner ? null : (notInAims ? '⚠️ Salary not set' : null),
           status: override.status || emp.status || 'Active',
           avatar: emp.avatar || emp.photoURL || null,
-          hikvisionId: isOwnerOrAdmin ? '1' : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
+          hikvisionId: isOwner ? OWNER.hikvisionId : ((emp.hikvisionId && String(emp.hikvisionId).length <= 5) ? String(emp.hikvisionId) : (norm.hikvisionId || '')),
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
           leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
           customLeaves: override.customLeaves || emp.customLeaves || null,

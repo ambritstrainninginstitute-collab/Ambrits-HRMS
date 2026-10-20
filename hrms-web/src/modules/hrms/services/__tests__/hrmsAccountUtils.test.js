@@ -5,7 +5,10 @@ import {
   computeAttendanceState,
   getEmployeeIdentityTokens,
   assertSafeWriteTarget,
-  areEmployeesSamePerson
+  areEmployeesSamePerson,
+  isOwnerAccount,
+  keepSingleOwner,
+  OWNER
 } from '../hrmsAccountUtils';
 
 describe('hrmsAccountUtils', () => {
@@ -184,5 +187,56 @@ describe('hrmsAccountUtils', () => {
       expect(isExcludedAccount({ name: 'Priya Nair', email: 'sysadmin@ambrits.com', role: 'Faculty' })).toBe(false);
       expect(isExcludedAccount({ name: 'Ecosystem Manager', email: 'x@ambrits.com', role: 'Manager' })).toBe(false);
     });
+  });
+});
+
+describe('owner identity (Rasshad Ahmed, EMP001): matched by explicit identity only, never by a name fragment', () => {
+  it.each([
+    [{ employeeId: 'EMP001' }],
+    [{ employeeId: 'emp001-alt' }],
+    [{ email: 'ambritstrainninginstitute@gmail.com' }],
+    [{ email: ' AmbritsTrainingHub@gmail.com ' }],
+    [{ name: 'RASSHAD AHMED' }],
+    [{ name: ' Rashad Ahmed ' }],
+    [{ id: 'hVQmxGvDlLSX6QkVJ9zvlcxdqez2' }],
+    [{ attendanceUid: 'gSiLql452MgtRTIXsYMeZa50RZ13' }],
+  ])('%j is the owner', (emp) => {
+    expect(isOwnerAccount(emp)).toBe(true);
+  });
+
+  it.each([
+    [{ name: 'Rashad Khan', employeeId: 'AMB-010' }],
+    [{ name: 'Mohammed Rashad' }],
+    [{ name: 'Rashad' }],
+    [{ name: 'Second Admin', role: 'admin', employeeId: 'AMB-011' }],
+    [{ employeeId: 'AMB-003', name: 'Safa Mahveen' }],
+    [null],
+    [undefined],
+  ])('%j is NOT the owner (a namesake or another admin must not be merged into the Director)', (emp) => {
+    expect(isOwnerAccount(emp)).toBe(false);
+  });
+
+  it('keepSingleOwner collapses the owner\'s duplicate logins but never removes a namesake employee', () => {
+    const list = [
+      { id: 'a', name: 'Habiba', employeeId: 'AMB-001' },
+      { id: 'o1', name: 'RASSHAD AHMED', employeeId: 'EMP001' },
+      { id: 'k', name: 'Rashad Khan', employeeId: 'AMB-010' },
+      { id: 'o2', name: 'RASSHAD AHMED', employeeId: 'EMP001-ALT', email: 'ambritstraininghub@gmail.com' },
+      { id: 's', name: 'Safa Mahveen', employeeId: 'AMB-003' },
+    ];
+    const copy = JSON.parse(JSON.stringify(list));
+    const out = keepSingleOwner(list);
+    expect(out.map((e) => e.id)).toEqual(['a', 'o1', 'k', 's']);
+    expect(list).toEqual(copy); // input untouched
+  });
+
+  it('keepSingleOwner leaves a roster with no owner exactly as it is', () => {
+    const list = [{ id: 'a', name: 'Habiba' }, { id: 'k', name: 'Rashad Khan' }];
+    expect(keepSingleOwner(list)).toEqual(list);
+  });
+
+  it('OWNER carries the display values used in place of hardcoded strings', () => {
+    expect(OWNER).toMatchObject({ employeeId: 'EMP001', name: 'RASSHAD AHMED', designation: 'Director & Founder', hikvisionId: '1' });
+    expect(Object.isFrozen(OWNER)).toBe(true);
   });
 });
