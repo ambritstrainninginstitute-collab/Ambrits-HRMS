@@ -1,5 +1,6 @@
 import SettingsService from '../../../services/SettingsService';
 
+import { isInactiveEmployee } from './hrmsAccountUtils';
 const pad = (n) => String(n).padStart(2, '0');
 
 /**
@@ -27,7 +28,7 @@ export function gracePolicyRow(emp, from = new Date()) {
 
 export function gracePolicyRows(employees, from = new Date()) {
   return (employees || [])
-    .filter((e) => e && e.status !== 'Relieved')
+    .filter((e) => e && !isInactiveEmployee(e))
     .map((e) => gracePolicyRow(e, from))
     .filter(Boolean);
 }

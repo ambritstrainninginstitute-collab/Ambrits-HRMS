@@ -18,6 +18,7 @@ import {
 import CustomLeaveEditorModal from './CustomLeaveEditorModal';
 import GlobalLeavePolicyModal from './GlobalLeavePolicyModal';
 
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
@@ -43,7 +44,7 @@ const ANNUAL_QUOTA = { CL: 12, SL: 8, EL: 10, AL: 15, ML: 182, PL: 15, LOP: 30, 
  */
 export default function LeaveManagement({ employees = [], liveLeaves = null, onLeaveStatusChange = null }) {
   const staff = useMemo(() => (employees || []), [employees]);
-  const activeStaff = useMemo(() => staff.filter((x) => x.status !== 'Relieved'), [staff]);
+  const activeStaff = useMemo(() => staff.filter((x) => !isInactiveEmployee(x)), [staff]);
   const [requests, setRequests] = useState(() => (Array.isArray(liveLeaves) ? liveLeaves : []));
   const [historyFilter, setHistoryFilter] = useState('all');
   const [historySearch, setHistorySearch] = useState('');

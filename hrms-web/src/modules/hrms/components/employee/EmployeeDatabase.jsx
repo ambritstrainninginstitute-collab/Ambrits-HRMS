@@ -12,13 +12,9 @@ import { useAuth } from '../../../../context/AuthContext';
 import { SHARED_EMPLOYEE_PASSWORD } from '../../hooks/useSharedPasswordForNewHires';
 import { syncWfhToLogin } from '../../services/loginAccountSync';
 import { useHrmsConfig } from '../../config/HrmsConfig';
+import { isSeparatedEmployee, separationStatusFor } from '../../services/hrmsAccountUtils';
 
-export const isSeparatedEmployee = (emp) =>
-  Boolean(emp) &&
-  (emp.status === 'Separated' ||
-    emp.status === 'Relieved' ||
-    emp.status === 'Absconded' ||
-    Boolean(emp.separatedAt));
+export { isSeparatedEmployee }; // shared, date-aware rule (services/hrmsAccountUtils.js)
 
 const formatINR = (value) =>
   value == null || value === '' ? '—' : `₹${Number(value).toLocaleString('en-IN')}`;
@@ -295,10 +291,11 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
     const prevEmployees = [...allEmployees];
 
     const updates = {
-      status: separationData.separationCategory === 'Absconded / Did Not Report' ? 'Absconded' : 'Separated',
+      status: separationStatusFor(separationData.separationCategory),
       separationCategory: separationData.separationCategory,
       separationDate: separationData.separationDate,
-      separatedAt: new Date().toISOString(),
+      // separatedAt marks someone as gone; serving notice is not that, so it is left unset (the date check does the rest)
+      ...(separationStatusFor(separationData.separationCategory) === 'Notice Period' ? {} : { separatedAt: new Date().toISOString() }),
       rehireEligible: Boolean(separationData.rehireEligible),
       separationRemarks: separationData.remarks,
       separationHistory: [

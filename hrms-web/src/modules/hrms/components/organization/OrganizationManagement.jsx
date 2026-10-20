@@ -7,6 +7,7 @@ import { collection, onSnapshot, doc, setDoc, addDoc, deleteDoc, serverTimestamp
 import { firestore } from '../../../../config/firebase';
 import { toast } from '../../../../components/Toast';
 
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const SECTIONS = [
   { id: 'chart', label: 'Organization Chart', icon: 'sitemap' },
   { id: 'departments', label: 'Departments', icon: 'grid' },
@@ -146,7 +147,7 @@ export default function OrganizationManagement({ employees = [] }) {
 
   const deptHeadcounts = useMemo(() => {
     const counts = {};
-    staff.filter((emp) => emp.status !== 'Relieved').forEach((emp) => {
+    staff.filter((emp) => !isInactiveEmployee(emp)).forEach((emp) => {
       const key = emp.department || 'Unassigned';
       counts[key] = (counts[key] || 0) + 1;
     });
@@ -156,7 +157,7 @@ export default function OrganizationManagement({ employees = [] }) {
   const teamHeadcounts = useMemo(() => {
     const map = {};
     teams.forEach((team) => {
-      map[team.id] = staff.filter(e => e.status !== 'Relieved' && e.department === team.department).length;
+      map[team.id] = staff.filter(e => !isInactiveEmployee(e) && e.department === team.department).length;
     });
     return map;
   }, [staff, teams]);

@@ -10,6 +10,7 @@ import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, addDoc, serv
 import { firestore } from '../../../../config/firebase';
 import { deriveAssignments } from './shiftAssignment';
 
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const fmt12h = (h, m) => {
   if (h == null) return '—';
   const hour = Number(h);
@@ -96,7 +97,7 @@ export default function ShiftManagement({ employees = [] }) {
 
   const assignedEmployeeIds = new Set(assignments.map((a) => a.employeeId));
   const unassigned = staff
-    .filter((e) => e.status !== 'Relieved' && !assignedEmployeeIds.has(e.employeeId))
+    .filter((e) => !isInactiveEmployee(e) && !assignedEmployeeIds.has(e.employeeId))
     .map((e) => ({ id: e.employeeId, name: e.name }));
 
   const handleAssign = (employeeId, shiftId) => {

@@ -393,6 +393,31 @@ const KNOWN_FACULTY_ALIASES = [
 // Local yyyy-MM-dd. toISOString() is UTC: local midnight in IST (UTC+5:30) is still the PREVIOUS day there.
 export const localDateKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+// ── Separation ────────────────────────────────────────────────────────────────────────────────────────────────────────
+// Effective-dated: a person is gone FROM their separation date, not from the click. Someone serving notice (or with a
+// future-dated exit) is still working, so they stay on the roster, in attendance and in the dashboards until that day.
+const SEPARATED_STATUSES = ['Separated', 'Relieved', 'Absconded'];
+
+export function isSeparatedEmployee(emp, today = localDateKey(new Date())) {
+  if (!emp) return false;
+  const gone = SEPARATED_STATUSES.includes(emp.status) || Boolean(emp.separatedAt);
+  if (!gone) return false;
+  if (emp.status === 'Separated' && emp.separationDate && String(emp.separationDate) > today) return false;
+  return true;
+}
+
+// "Not on the team": what every roster, dashboard and attendance list must skip. (Withdrawn = an auto-created employee
+// undone when a hire was dragged back in the ATS.)
+export const isInactiveEmployee = (emp, today) => !emp || emp.status === 'Withdrawn' || isSeparatedEmployee(emp, today);
+
+// The status written when HR separates someone. Serving notice is NOT separation: it keeps the existing "Notice Period"
+// status (the person still works), so they do not vanish from attendance while still coming in.
+export const separationStatusFor = (category) => {
+  if (category === 'Absconded / Did Not Report') return 'Absconded';
+  if (category === 'On Notice Period') return 'Notice Period';
+  return 'Separated';
+};
+
 /**
  * Does this attendance record belong to this employee? Exact identity keys only: the only matches that
  * stay safe as headcount grows. Substring name matching is deliberately absent, it silently misattributes

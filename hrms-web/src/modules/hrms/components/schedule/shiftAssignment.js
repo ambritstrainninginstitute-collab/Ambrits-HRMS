@@ -1,3 +1,4 @@
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 // Which catalogue shift an employee is on: the one saved on them, else the per-person shift named for them
 // (catalogue entries carry `assignedStaff`), else the catalogue's default (general) shift.
 const words = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean);
@@ -10,7 +11,7 @@ export function resolveShiftId(emp, shifts = []) {
     || null;
 }
 export function deriveAssignments(employees, shifts) {
-  return employees.filter((e) => e.status !== 'Relieved').map((e, idx) => ({
+  return employees.filter((e) => !isInactiveEmployee(e)).map((e, idx) => ({
     id: `ASG-${e.employeeId || idx + 1}`,
     employeeId: e.employeeId,
     name: e.name,

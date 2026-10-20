@@ -8,7 +8,10 @@ import {
   areEmployeesSamePerson,
   isOwnerAccount,
   keepSingleOwner,
-  OWNER
+  OWNER,
+  isSeparatedEmployee,
+  isInactiveEmployee,
+  separationStatusFor
 } from '../hrmsAccountUtils';
 
 describe('hrmsAccountUtils', () => {
@@ -238,5 +241,40 @@ describe('owner identity (Rasshad Ahmed, EMP001): matched by explicit identity o
   it('OWNER carries the display values used in place of hardcoded strings', () => {
     expect(OWNER).toMatchObject({ employeeId: 'EMP001', name: 'RASSHAD AHMED', designation: 'Director & Founder', hikvisionId: '1' });
     expect(Object.isFrozen(OWNER)).toBe(true);
+  });
+});
+
+describe('separation is effective-dated: a person is gone from their separation date, not from the click', () => {
+  const TODAY = '2026-10-20';
+  const emp = (status, extra = {}) => ({ id: 'e1', name: 'X', status, ...extra });
+
+  it('Separated / Relieved / Absconded with no future date are separated', () => {
+    expect(isSeparatedEmployee(emp('Separated', { separationDate: '2026-10-01' }), TODAY)).toBe(true);
+    expect(isSeparatedEmployee(emp('Separated', { separationDate: TODAY }), TODAY)).toBe(true);
+    expect(isSeparatedEmployee(emp('Relieved'), TODAY)).toBe(true);
+    expect(isSeparatedEmployee(emp('Absconded', { separationDate: '2026-10-19' }), TODAY)).toBe(true);
+    expect(isSeparatedEmployee(emp('Active', { separatedAt: '2026-10-01T00:00:00Z' }), TODAY)).toBe(true);
+  });
+  it('a future separation date means still working (serving notice): not separated yet', () => {
+    expect(isSeparatedEmployee(emp('Separated', { separationDate: '2026-10-31' }), TODAY)).toBe(false);
+    expect(isInactiveEmployee(emp('Separated', { separationDate: '2026-10-31' }), TODAY)).toBe(false);
+  });
+  it('working statuses are never separated, including the existing Notice Period status', () => {
+    for (const s of ['Active', 'Probation', 'Confirmed', 'Notice Period']) {
+      expect(isSeparatedEmployee(emp(s), TODAY)).toBe(false);
+      expect(isInactiveEmployee(emp(s), TODAY)).toBe(false);
+    }
+    expect(isSeparatedEmployee(null, TODAY)).toBe(false);
+  });
+  it('isInactiveEmployee = separated OR Withdrawn (what every roster, dashboard and attendance list must skip)', () => {
+    expect(isInactiveEmployee(emp('Withdrawn'), TODAY)).toBe(true);
+    expect(isInactiveEmployee(emp('Relieved'), TODAY)).toBe(true);
+    expect(isInactiveEmployee(emp('Separated', { separationDate: '2026-09-30' }), TODAY)).toBe(true);
+    expect(isInactiveEmployee(null, TODAY)).toBe(true);
+  });
+  it('the status chosen at separation: notice stays Notice Period, absconded is immediate, the rest Separated', () => {
+    expect(separationStatusFor('On Notice Period')).toBe('Notice Period');
+    expect(separationStatusFor('Absconded / Did Not Report')).toBe('Absconded');
+    for (const c of ['Resigned (Notice Served)', 'Mutual Separation', 'Contract Concluded']) expect(separationStatusFor(c)).toBe('Separated');
   });
 });

@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
-import { computeAttendanceState } from '../../services/hrmsAccountUtils';
+import { computeAttendanceState, isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { db } from '../../services/HrmsDataAdapter';
 import { applicantsFor } from '../recruitment/candidateIntake';
 import { toast } from '../../../../components/Toast';
@@ -120,7 +120,7 @@ export default function HRDashboard({
   const todayHoliday = useMemo(() => getDynamicHolidayDetails(TODAY), [holidayRev]);
 
   const active = useMemo(
-    () => employees.filter((e) => e.status !== 'Relieved' && e.status !== 'Withdrawn'),
+    () => employees.filter((e) => !isInactiveEmployee(e)),
     [employees]
   );
 

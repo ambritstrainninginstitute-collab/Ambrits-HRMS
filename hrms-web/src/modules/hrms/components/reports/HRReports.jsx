@@ -17,6 +17,7 @@ import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { initialDepartments, initialOpenPositions, initialPayrollComponents } from '../../mockData';
 
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 
 const downloadCsv = (name, header, rows) => {
@@ -45,7 +46,7 @@ export default function HRReports({
   candidates = [],
 }) {
   const activeEmployees = useMemo(
-    () => (employees || []).filter((e) => e.status !== 'Relieved' && e.status !== 'Withdrawn'),
+    () => (employees || []).filter((e) => !isInactiveEmployee(e)),
     [employees],
   );
 
@@ -211,14 +212,14 @@ export default function HRReports({
     if (depts.size === 0) {
       return initialDepartments.map((d) => ({
         name: d.name,
-        headcount: list.filter((e) => e.department === d.name && e.status !== 'Relieved' && e.status !== 'Withdrawn').length,
+        headcount: list.filter((e) => e.department === d.name && !isInactiveEmployee(e)).length,
         budget: d.budget,
         head: list.find((e) => e.employeeId === d.head)?.name || '—',
       }));
     }
     return Array.from(depts).map((deptName) => ({
       name: deptName,
-      headcount: list.filter((e) => e.department === deptName && e.status !== 'Relieved' && e.status !== 'Withdrawn').length,
+      headcount: list.filter((e) => e.department === deptName && !isInactiveEmployee(e)).length,
       budget: '₹12,00,000',
       head: list.find((e) => e.department === deptName)?.name || 'Lead',
     }));

@@ -22,7 +22,7 @@ import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey } from '../..
 import SettingsService from '../../../../services/SettingsService';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
-import { isOwnerAccount, OWNER, isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
+import { isInactiveEmployee, isOwnerAccount, OWNER, isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
 import { isLateBeyondGrace } from '../../services/attendanceRules';
 import {
@@ -300,7 +300,7 @@ export default function AttendanceManagement({
       // Relieved/Withdrawn staff still exist in the roster for payroll/audit
       // history, but must not show up as "not punched" staff to check in
       // today — Reports and HR Dashboard already apply this same guard.
-      if (emp.status === 'Relieved' || emp.status === 'Withdrawn') return;
+      if (isInactiveEmployee(emp)) return;
       const norm = normalizeEmployeeData(emp);
       const isOwner = isOwnerAccount(emp) || isOwnerAccount(norm);
       const canonicalEid = isOwner ? OWNER.employeeId : (norm.employeeId || emp.employeeId || emp.id);

@@ -6,6 +6,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const DEFAULT_ANNUAL_QUOTA = {
   CL: { id: 'CL', name: 'Casual Leave', quota: 12, paid: true, color: '#0a4ca3' },
   SL: { id: 'SL', name: 'Sick Leave', quota: 8, paid: true, color: '#dc2626' },
@@ -26,7 +27,7 @@ export default function CustomLeaveEditorModal({
   onSaveSuccess = null,
 }) {
   const [selectedEmpId, setSelectedEmpId] = useState(employee?.employeeId || employee?.id || '');
-  const activeStaff = useMemo(() => (staff || []).filter((s) => s.status !== 'Relieved'), [staff]);
+  const activeStaff = useMemo(() => (staff || []).filter((s) => !isInactiveEmployee(s)), [staff]);
 
   const currentEmp = useMemo(() => {
     return activeStaff.find((s) => s.employeeId === selectedEmpId || s.id === selectedEmpId) || employee;

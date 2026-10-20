@@ -4,7 +4,7 @@ import PayslipPrint from '../payroll/PayslipPrint';
 import PayslipArchive from '../payroll/PayslipArchive';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { db } from '../../services/HrmsDataAdapter';
-import { ownIds } from '../../services/hrmsAccountUtils';
+import { ownIds, isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { sentLetters } from '../letters/letterStatus';
 import { checkInDate, isLateBeyondGrace } from '../../services/attendanceRules';
 import { buildLeaveBalanceRows } from '../../services/leaveLedger';
@@ -485,7 +485,7 @@ export default function EmployeeSelfService({
             onChange={(e) => setSelectedEmpId(e.target.value)}
             style={{ maxWidth: 280 }}
           >
-            {staff.filter((e) => e.status !== 'Relieved').map((e) => (
+            {staff.filter((e) => !isInactiveEmployee(e)).map((e) => (
               <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
             ))}
           </select>

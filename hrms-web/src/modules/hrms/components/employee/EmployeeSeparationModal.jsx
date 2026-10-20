@@ -11,13 +11,14 @@ export const SEPARATION_CATEGORIES = [
 ];
 
 export default function EmployeeSeparationModal({ employee, isOpen, onClose, onConfirm }) {
-  if (!isOpen || !employee) return null;
-
   const [separationCategory, setSeparationCategory] = useState('Resigned (Notice Served)');
   const [separationDate, setSeparationDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [rehireEligible, setRehireEligible] = useState(true);
   const [remarks, setRemarks] = useState('');
   const [error, setError] = useState('');
+
+  // Hooks above run on every render; bail out only after them (Rules of Hooks), so toggling isOpen can never crash.
+  if (!isOpen || !employee) return null;
 
   const initials = (employee.name || '?')
     .split(' ')

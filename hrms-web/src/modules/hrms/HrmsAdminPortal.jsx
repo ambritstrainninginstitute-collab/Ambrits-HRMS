@@ -46,7 +46,7 @@ import { calculateStatutoryBreakdown } from './services/StatutoryPayrollCalculat
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
-import { isExcludedAccount, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
+import { isExcludedAccount, isInactiveEmployee, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
 import NotificationBell from './components/common/NotificationBell';
 
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
@@ -1731,7 +1731,7 @@ export default function HrmsPortal() {
         {/* ── Executive dashboard & emergency toggle ── */}
         {activeTab === 'dashboard' && (() => {
           const pendingHardwareJoiners = employees.filter(e => e.isHardwareDiscovered && !e.profileComplete);
-          const activeEmployeesList = employees.filter(e => e.status !== 'Relieved');
+          const activeEmployeesList = employees.filter(e => !isInactiveEmployee(e));
           // Shared with HR Dashboard & Attendance page so all three always agree —
           // checkout always wins, so a late/present staffer who clocked out is
           // counted as "left" here, not still active.
@@ -1957,7 +1957,7 @@ export default function HrmsPortal() {
                   <div>
                     <div className="hrms-drawer-title">
                       <HrmsIcon name="users" size={18} />
-                      Active Institute Staff Directory ({employees.filter(e => e.status !== 'Relieved').length} Staff Members)
+                      Active Institute Staff Directory ({employees.filter(e => !isInactiveEmployee(e)).length} Staff Members)
                     </div>
                     <div className="hrms-drawer-subtitle">
                       Excluding relieved staff • Live roster across faculty, counseling, and operations
@@ -1969,7 +1969,7 @@ export default function HrmsPortal() {
                 <div className="hrms-calc-metric-pills">
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Total Active Staff</div>
-                    <div className="hrms-calc-pill-val" style={{ color: '#0a4ca3' }}>{employees.filter(e => e.status !== 'Relieved').length}</div>
+                    <div className="hrms-calc-pill-val" style={{ color: '#0a4ca3' }}>{employees.filter(e => !isInactiveEmployee(e)).length}</div>
                   </div>
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Academic & PTE Faculty</div>
@@ -2000,7 +2000,7 @@ export default function HrmsPortal() {
                       </tr>
                     </thead>
                     <tbody>
-                      {employees.filter(e => e.status !== 'Relieved').map(emp => (
+                      {employees.filter(e => !isInactiveEmployee(e)).map(emp => (
                         <tr key={emp.id || emp.employeeId}>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

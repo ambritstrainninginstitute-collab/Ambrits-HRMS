@@ -5,6 +5,7 @@ import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import { transitionApproval } from '../../services/ApprovalWorkflowEngine';
 import AttendanceService from '../../../../services/AttendanceService';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import {
   MANAGER_ID,
   initialLeaveTypes,
@@ -455,7 +456,7 @@ export default function TeamManagement({
               onChange={(e) => setSelectedManagerId(e.target.value)}
               style={{ minWidth: 220 }}
             >
-              {staff.filter(e => e.status !== 'Relieved').map(e => (
+              {staff.filter(e => !isInactiveEmployee(e)).map(e => (
                 <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.department || 'Staff'})</option>
               ))}
             </select>
@@ -819,7 +820,7 @@ export default function TeamManagement({
                   required
                 >
                   <option value="">Select an employee…</option>
-                  {staff.filter(e => e.status !== 'Relieved').map((e) => (
+                  {staff.filter(e => !isInactiveEmployee(e)).map((e) => (
                     <option key={e.employeeId || e.id} value={e.employeeId || e.id}>
                       {e.name} ({e.employeeId || e.id} • {e.department || 'Staff'})
                     </option>
@@ -853,7 +854,7 @@ export default function TeamManagement({
                   style={{ width: '100%', padding: '8px 10px', fontSize: 13 }}
                 >
                   <option value="Rashad Ahmed">Rashad Ahmed (Institute Director / Owner)</option>
-                  {staff.filter(e => e.status !== 'Relieved' && (e.employeeId || e.id) !== assignForm.employeeId).map((e) => (
+                  {staff.filter(e => !isInactiveEmployee(e) && (e.employeeId || e.id) !== assignForm.employeeId).map((e) => (
                     <option key={e.employeeId || e.id} value={e.name}>
                       {e.name} ({e.designation || e.role || 'Lead'})
                     </option>

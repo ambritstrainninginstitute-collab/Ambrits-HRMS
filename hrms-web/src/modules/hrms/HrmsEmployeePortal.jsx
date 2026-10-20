@@ -9,7 +9,7 @@ import PerformanceModule from './components/performance/PerformanceModule';
 import HrmsIcon from './components/common/HrmsIcon';
 import { useEmployees } from './context/EmployeeContext';
 import NotificationBell from './components/common/NotificationBell';
-import { ownIds } from './services/hrmsAccountUtils';
+import { ownIds, isInactiveEmployee } from './services/hrmsAccountUtils';
 import useTableLabels from './hooks/useTableLabels';
 import './HrmsPortal.css';
 
@@ -68,7 +68,7 @@ export default function HrmsEmployeePortal() {
       const match = employees.find(e => e.id === user.uid || e.userId === user.uid || e.uid === user.uid);
       if (match) return match;
     }
-    return employees.find(e => e.status !== 'Relieved') || employees[0];
+    return employees.find(e => !isInactiveEmployee(e)) || employees[0];
   }, [user, profile, employees, selectedPersonaId, isAdmin]);
 
   // Strict manager validation: counselors are staff, NOT managers.
