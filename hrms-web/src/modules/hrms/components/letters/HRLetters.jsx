@@ -57,17 +57,6 @@ const formatCurrency = (amount) => {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
 };
 
-const formatMonthlyBreakup = (salary) => {
-  if (!salary) return '';
-  if (typeof salary === 'string' && salary.toLowerCase().includes('month')) return '';
-  const num = typeof salary === 'number' ? salary : Number(String(salary).replace(/[^0-9.-]+/g, ''));
-  if (!isNaN(num) && num > 0) {
-    const monthly = num > 100000 ? num / 12 : num;
-    return ` (gross ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(monthly)} per month)`;
-  }
-  return '';
-};
-
 const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-IN');
 
 // Every letter's wording used to be hardcoded JSX — HR could fill in the

@@ -143,6 +143,13 @@ Method: read the user's own sections (§36/§37 of the old log), then maker/chec
 5. `functions-alerts`: candidate mail no longer forwards caller-supplied `html` (sent from the company mailbox). Not deployed (see §3).
 6. EmployeeSeparationModal ran hooks after an early return (Rules of Hooks).
 
+**Phases 2-4 (commit `ebf9f55` + cleanup, local, UNDEPLOYED as of 2026-10-20 16:40):**
+- ATS/letters: letter salary is monthly (no >100000 annual guess); ApplyPage saves real `jobId` for slug links; `getInterviews` returns real data; pass/fail uses recorded outcome; Reopen clears rejection; email retry only on unknown-kind; offer modal no longer invents salary.
+- Payroll (`payrollRules.js`): saved docs now belong to a cycle (`cycleEndDate` stamp). A new cycle drops per-cycle fields (copied to `previousCycle`). RISK: old Paid docs with no `paidDate` or paid before cycle end show Pending in the current cycle -> check against payslip archive before first payroll run. Also: HR incentive beats AIMS, LOP days computed, ESS net pay uses admin formula, leaves without employeeId are hidden.
+- Identity: namesakes no longer merge (exact name/email only); notice/resigned effective-dated; `emergencyMigrate` export removed from functions (deploy may ask to delete the live function); CI runs rules + functions-alerts tests; new-hire password random (shared default still in bundle via `useSharedPasswordForNewHires.js`).
+- Gates at commit: build ok, vitest 75 files / 798 pass, functions-alerts 25 pass, rules 154 pass. Production payroll data NOT inspected (read blocked by the permission classifier).
+- Still open: payroll status filter for separated staff (needs rule), server-side ATS/AIMS password guards, move shared default password to server, rotate leaked old passwords, appraisal writes not cycle-stamped, some Phase 2 tests are source-text checks, reject-reason edit untested.
+
 **Found, NOT changed (needs a user/client decision):**
 - **Payroll has no status filter** (`HrmsFirestoreAdapter` ~line 909 filters only `isExcludedFromPayroll`): Relieved/Separated/Absconded staff still get payroll rows every month. Rule needed: pay through the separation month (final settlement), then stop.
 - ATS stage password guard is client-side only (see §7 item 3). Candidate `email` is overwritten by the offer modal's recipient override (hurts duplicate detection by email).
