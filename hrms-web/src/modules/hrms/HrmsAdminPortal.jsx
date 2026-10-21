@@ -1410,6 +1410,7 @@ export default function HrmsPortal() {
     if (typeof db.updatePayrollRecord === 'function') {
       db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) })
         .then(() => syncLoan(row, -(Number(row.loanRecovered) || 0)))
+        .then(() => db.deletePayslip(row).catch((e) => console.warn('[HRMS] Payslip withdraw failed:', e)))
         .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
         .catch(err => {
           console.warn('[HRMS] Failed to undo payroll payment:', err);

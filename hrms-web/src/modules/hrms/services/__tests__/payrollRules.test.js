@@ -65,6 +65,12 @@ describe('net pay (admin and ESS share one formula)', () => {
   it('unsaved draft base overrides the row base', () => {
     expect(payrollBreakdown({ baseSalary: 1 }, {}, '10000').net).toBe(10000);
   });
+  it('negative overtime hours never reduce pay', () => {
+    const row = { baseSalary: 26000, shiftHours: 8, wageDays: 26 };
+    expect(payrollBreakdown({ ...row, overtimeHours: -5 }).overtime).toBe(0);
+    expect(payrollBreakdown({ ...row, overtimeHours: -5 }).gross).toBe(26000);
+    expect(payrollBreakdown({ ...row, overtimeHours: 5 }).overtime).toBe(625);
+  });
 });
 
 describe('leave normalization', () => {

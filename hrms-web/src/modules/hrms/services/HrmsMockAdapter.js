@@ -67,6 +67,7 @@ export const db = {
 
   savePayslip: (p) => Promise.resolve({ id: `${p.employeeId}_mock`, monthKey: '' }),
   getPayslips: () => Promise.resolve([]),
+  deletePayslip: () => Promise.resolve({ id: null }),
   withdrawLeaveRequest: (id) => Promise.resolve({ success: true, id }),
   requestAttendanceCorrection: () => Promise.resolve({ id: 'corr_mock' }),
 

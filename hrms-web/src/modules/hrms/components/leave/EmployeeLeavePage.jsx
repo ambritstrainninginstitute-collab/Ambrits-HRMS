@@ -36,6 +36,7 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [reason, setReason] = useState('');
+  const [halfDay, setHalfDay] = useState(''); // '' | 'First' | 'Second' (single date only)
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formErrors, setFormErrors] = useState({});
 
@@ -208,7 +209,8 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
     }
     setFormErrors({});
 
-    const requestedDeduction = sandwichCheck.totalDeductionDays || dateList.length || 1;
+    const isHalf = !!halfDay && dateList.length === 1;
+    const requestedDeduction = isHalf ? 0.5 : (sandwichCheck.totalDeductionDays || dateList.length || 1);
     if (currentTypeRow && currentTypeRow.remaining != null && currentTypeRow.id !== 'LOP' && requestedDeduction > currentTypeRow.remaining) {
       const confirmExceed = window.confirm(
         `You have ${currentTypeRow.remaining} days of ${currentTypeRow.name} remaining, but requested ${requestedDeduction} days. The excess days will be processed as Loss of Pay (unpaid). Do you want to proceed?`
@@ -229,9 +231,10 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
         endDate: endDate || startDate,
         days: requestedDeduction,
         totalDays: requestedDeduction,
-        requestedDays: dateList.length || 1,
+        requestedDays: isHalf ? 0.5 : (dateList.length || 1),
         totalDeductionDays: requestedDeduction,
-        isSandwich: !!sandwichCheck.sandwichPenaltyApplied,
+        isSandwich: !isHalf && !!sandwichCheck.sandwichPenaltyApplied,
+        halfDaySession: isHalf ? halfDay : null,
         reason: reason.trim(),
         status: 'Pending_Manager',
         approvalStatus: 'Pending_Manager',
@@ -242,6 +245,7 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
       setStartDate('');
       setEndDate('');
       setReason('');
+      setHalfDay('');
     } catch (err) {
       console.error('[EmployeeLeavePage] Submit error:', err);
       toast.error('Submission Failed', err?.message || 'Could not submit leave application.');
@@ -561,6 +565,26 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
                   </span>
                 )}
               </div>
+            </div>
+
+            {/* Half day: only for a single date */}
+            <div>
+              <label htmlFor="ess-leave-duration" style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#374151', marginBottom: 4 }}>
+                Duration:
+              </label>
+              <select
+                id="ess-leave-duration"
+                data-testid="ess-leave-duration"
+                value={dateList.length === 1 ? halfDay : ''}
+                disabled={dateList.length !== 1}
+                onChange={(e) => setHalfDay(e.target.value)}
+                style={{ width: '100%', padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 13 }}
+                title={dateList.length === 1 ? 'Full or half day' : 'Half day is only for a single date'}
+              >
+                <option value="">Full day</option>
+                <option value="First">Half day - First half (0.5)</option>
+                <option value="Second">Half day - Second half (0.5)</option>
+              </select>
             </div>
 
             {/* Live Sandwich Engine Breakdown */}

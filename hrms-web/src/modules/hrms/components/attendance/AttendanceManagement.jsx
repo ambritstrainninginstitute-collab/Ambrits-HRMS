@@ -156,6 +156,9 @@ const STATUS_TONE = {
   Holiday: 'att-st-holiday',
 };
 
+// 'HH:mm' of an ISO string (ESS correction requests); anything else -> null.
+const hhmm = (v) => (typeof v === 'string' && v.includes('T') && !isNaN(new Date(v)) ? format(new Date(v), 'HH:mm') : null);
+
 const SECTION_TABS = [
   { id: 'today', label: "Today's Attendance", icon: 'clock' },
   { id: 'employees', label: 'Staff Directory & Calendar', icon: 'users' },
@@ -199,6 +202,7 @@ export default function AttendanceManagement({
     const unsub = onSnapshot(q, (snap) => {
       const rows = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
+        .map((r) => ({ ...r, status: r.resolvedStatus || (r.read ? 'Approved' : 'Pending') })) // alerts have no status field; the Requests tab, counters and buttons key off it
         .sort((a, b) => ms(b.createdAt) - ms(a.createdAt));
       setCorrections(rows);
     }, (err) => console.warn('[AttendanceManagement] adminAlerts snapshot:', err.message));
@@ -2445,7 +2449,7 @@ export default function AttendanceManagement({
                           </td>
                           <td>
                             <strong style={{ fontSize: '12.5px', color: '#1f2937' }}>
-                              {c.checkInTime || c.requestedIn || '—'} → {c.checkOutTime || c.requestedOut || '—'}
+                              {hhmm(c.requestedCheckIn) || c.checkInTime || c.requestedIn || '—'} → {hhmm(c.requestedCheckOut) || c.checkOutTime || c.requestedOut || '—'}
                             </strong>
                           </td>
                           <td style={{ maxWidth: '280px', fontSize: '12px', color: '#374151' }}>
@@ -2475,7 +2479,7 @@ export default function AttendanceManagement({
                                 type="button"
                                 className="hrms-btn-sm btn-pay"
                                 disabled={!isPending}
-                                onClick={() => handleCorrection(c.id, 'Approved')}
+                                onClick={() => handleCorrection(c, 'Approved')}
                                 title="Approve missed punch correction"
                                 style={{ opacity: isPending ? 1 : 0.4, cursor: isPending ? 'pointer' : 'not-allowed' }}
                               >
@@ -2485,7 +2489,7 @@ export default function AttendanceManagement({
                                 type="button"
                                 className="hrms-btn-sm btn-undo"
                                 disabled={!isPending}
-                                onClick={() => handleCorrection(c.id, 'Rejected')}
+                                onClick={() => handleCorrection(c, 'Rejected')}
                                 title="Reject missed punch correction"
                                 style={{ opacity: isPending ? 1 : 0.4, cursor: isPending ? 'pointer' : 'not-allowed' }}
                               >

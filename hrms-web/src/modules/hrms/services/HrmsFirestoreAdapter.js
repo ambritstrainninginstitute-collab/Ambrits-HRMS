@@ -692,6 +692,16 @@ async function savePayslip(payload) {
   return { id, monthKey };
 }
 
+// Undoing a payment withdraws that month's archived payslip: the employee must not keep a "Paid on" payslip for unpaid salary.
+async function deletePayslip(payload) {
+  assertSafeWriteTarget(C.payslips);
+  const monthKey = monthKeyOf(payload);
+  if (!payload?.employeeId || !/^\d{4}-\d{2}$/.test(monthKey)) return { id: null };
+  const id = `${payload.employeeId}_${monthKey}`;
+  await deleteDoc(doc(fs, C.payslips, id));
+  return { id };
+}
+
 async function getPayslips({ employeeIds } = {}) {
   const col = collection(fs, C.payslips);
   const snap = await getDocs(employeeIds?.length ? query(col, where('employeeId', 'in', employeeIds)) : col);
@@ -2438,6 +2448,7 @@ export const db = {
   updateEmployee,
   getPayrollRecords,
   savePayslip,
+  deletePayslip,
   withdrawLeaveRequest,
   requestAttendanceCorrection,
   getPayslips,

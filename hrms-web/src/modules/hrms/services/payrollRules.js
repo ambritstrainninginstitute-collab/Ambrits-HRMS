@@ -85,7 +85,7 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const allowances = amt(row.customAllowances, c.allowances || 0);
   // OT is paid only on hours HR enters (attendance-derived autoOvertimeHours is shown as a suggestion, never paid
   // silently). Rate = HR's, else revised base / (wage days x shift hours); x Settings multiplier.
-  const otHours = amt(row.overtimeHours, c.overtimeHours || 0);
+  const otHours = Math.max(0, amt(row.overtimeHours, c.overtimeHours || 0)); // a typed minus sign must never cut pay
   const shiftHours = Number(row.shiftHours) || 0;
   const otRate = c.overtimeRate ?? (shiftHours > 0 ? revisedBase / ((Number(row.wageDays) || 26) * shiftHours) : 0);
   const overtime = Math.round(otHours * otRate * (Number(row.overtimeMultiplier) || 1));
