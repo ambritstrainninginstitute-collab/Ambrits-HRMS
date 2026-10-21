@@ -92,6 +92,8 @@ No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore
 - **Firebase cost (measured 2026-10-20 via Cloud Monitoring):** ~₹0/month now. Reads 400-11k/day (free 50k). Sep 15-Oct 4 spike (up to 464k/day) was the adminAlerts full-read bug fixed in `52333e5`. Only one scheduled job (midnight auto-checkout), no minInstances. User wants cost under ₹100/month: never add schedules/minInstances without asking; suggest a ₹100 budget alert (not set yet).
 - **Incidents:** (1) user ran `firestore:rules` from `Attendance-App` -> old rules live ~2 min; always deploy from `hrms-ui-preview` and diff live rules vs repo after. (2) Agent removed the shared password without asking: don't act on handover-plan items that change client rules without confirming.
 - Rules tests: `npm run test:rules` now uses `--runInBand`; if you see exactly 116 failures, it is an emulator collision, rerun alone.
+- 2026-10-21 10:10 IST: end-to-end scenario suite `hrms-web/tests/greybox/hr-gaps.cjs` (`node hr-gaps.cjs [1..7]`, emulator only) found + fixed: undo payment now deletes the archived payslip; Attendance > Requests approve/reject works (alerts had no status); negative OT hours floored at 0; half-day added to the employee leave page. Commit `30b2592`, hosting deployed.
+- `Attendance-App` was RENAMED to `old-attendance-app` (user, 2026-10-21) and `git worktree repair` was run; hrms-ui-preview git works. Still never deploy from old-attendance-app.
 - Still open: set ATS password, rotate leaked passwords (B), push, budget alert, payroll rollover check (A), AIMS service account (E), webhook secret on office PC before deploying `hikvisionWebhook`, admin-created logins via server (G).
 
 ---
