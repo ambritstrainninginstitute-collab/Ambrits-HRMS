@@ -18,6 +18,7 @@ export async function writeSalaryToAims(row, { net, paidDate, payMethod, monthKe
   const employeeId = String(row?.employeeId || '').trim();
   if (!employeeId) throw new Error('AIMS salary needs an employee ID.');
   if (net === '' || net == null || !Number.isFinite(Number(net)) || Number(net) < 0) throw new Error('AIMS salary amount must be a number, 0 or more.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(paidDate || ''))) throw new Error('AIMS salary needs the paid date (YYYY-MM-DD).'); // AIMS Expenses reads expenseDate.startsWith
   const aimsUser = await ensureAimsAuth();
   if (!aimsUser) return { aims: 'skipped' };
   const name = row.name || '';

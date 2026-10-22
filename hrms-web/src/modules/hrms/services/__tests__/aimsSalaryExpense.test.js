@@ -43,6 +43,7 @@ describe('writeSalaryToAims', () => {
     ['NaN amount', { net: NaN }], ['text amount', { net: 'abc' }], ['negative amount', { net: -1 }], ['empty amount', { net: '' }],
     ['missing amount', { net: undefined }], ['Infinity', { net: Infinity }], ['month 13', { monthKey: '2026-13' }], ['month 00', { monthKey: '2026-00' }],
     ['full date as month', { monthKey: '2026-10-01' }], ['no month', { monthKey: '' }], ['slash in payroll id', { payrollId: 'a/b' }],
+    ['no paid date', { paidDate: undefined }], ['paid date not YYYY-MM-DD', { paidDate: '12/10/2026' }],
   ])('rejects %s', async (_n, o) => {
     await expect(writeSalaryToAims(row, opts(o))).rejects.toThrow();
     expect(store.size).toBe(0);
