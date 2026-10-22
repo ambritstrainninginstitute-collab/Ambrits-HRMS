@@ -1,7 +1,7 @@
 'use strict';
 // A separate, tiny functions codebase on purpose: deploying it can never touch the main functions (punch machine webhook,
 // attendance alerts, chat), and it needs no secrets. Deploy: firebase deploy --only functions:alerts
-const { onDocumentCreated } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
 const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
@@ -174,3 +174,19 @@ const atsHandlers = () => {
 };
 exports.verifyAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().verify(req));
 exports.setAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().set(req));
+
+// --- AIMS (ambrits-training-hub) from the server: HRMS reads AIMS and books paid salaries there, no browser AIMS login. ---
+const { makeAims, AIMS_PROJECT_ID } = require('./aims');
+let _aims; // one per instance: keeps the 60s data cache between calls
+const aims = () => {
+  if (_aims) return _aims;
+  const a = admin();
+  // Second app on the AIMS project, same default service account (needs roles/datastore.user on ambrits-training-hub).
+  const aimsApp = a.apps.find((x) => x && x.name === 'aims') || a.initializeApp({ projectId: AIMS_PROJECT_ID }, 'aims');
+  return (_aims = makeAims({ db: a.firestore(), aimsDb: require('firebase-admin/firestore').getFirestore(aimsApp), HttpsError, assertAdmin }));
+};
+exports.aimsData = onCall({ maxInstances: 3 }, (req) => aims().data(req));
+exports.aimsSalarySync = onDocumentWritten(
+  { document: 'hrms_payslips/{id}', retry: false },
+  (e) => aims().syncSalary(e.data && e.data.before.data(), e.data && e.data.after.data(), e.params.id),
+);

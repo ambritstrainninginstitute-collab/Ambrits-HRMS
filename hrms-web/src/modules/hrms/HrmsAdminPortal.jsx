@@ -22,7 +22,6 @@ import OffboardingPipeline from './components/lifecycle/OffboardingPipeline';
 import { newHireFromCandidate } from './components/lifecycle/newHire';
 import { sourceCounts } from './components/recruitment/candidateIntake';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
-import ConnectAimsBar from './components/payroll/ConnectAimsBar';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
 import AppraisalModal from './components/payroll/AppraisalModal';
 import WageCalculatorModal from './components/payroll/WageCalculatorModal';
@@ -39,11 +38,8 @@ import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
-import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
-import { writeSalaryToAims, removeSalaryFromAims, backfillSalariesToAims } from './services/AimsExpensesPipeline';
-import { monthKeyOf } from './components/payroll/payslipArchiveRows';
 import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
@@ -154,7 +150,7 @@ const applyEmployeeOverrides = (list) => {
 export default function HrmsPortal() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout, user: authUser } = useAuth();
+  const { logout } = useAuth();
   const handleSignOut = () => { logout().catch(() => {}); };
 
   // ── URL-driven tab: derive activeTab from /hrms/{tab} ──
@@ -365,15 +361,8 @@ export default function HrmsPortal() {
       e => console.warn('[HrmsAdminPortal] payroll snapshot:', e.message),
     );
     const payrollRefreshTimer = setInterval(refreshPayroll, 60 * 60 * 1000);
-
-    // A new student / incentive in AIMS lands here without a reload. AIMS is a
-    // different Firebase project, so our hrms_payroll listener above never sees
-    // it. Burst writes are coalesced into a single refresh.
-    let aimsDebounce;
-    const unsubAims = listenAimsChanges(() => {
-      clearTimeout(aimsDebounce);
-      aimsDebounce = setTimeout(refreshPayroll, 1500);
-    });
+    // ponytail: no live AIMS change listener (the browser has no AIMS session). AIMS reads are cached 60s, so the next
+    // payroll refresh or reload after that shows new students. Add a server push if HR needs them instantly.
 
     // Live candidates via onSnapshot — real-time ATS updates
     const unsubCandidates = fsOnSnapshot(
@@ -429,8 +418,6 @@ export default function HrmsPortal() {
     return () => {
       active = false;
       clearInterval(payrollRefreshTimer);
-      clearTimeout(aimsDebounce);
-      unsubAims();
       if (typeof unsubLeaves === 'function') unsubLeaves();
       if (typeof unsubExpenses === 'function') unsubExpenses();
       if (typeof unsubCandidates === 'function') unsubCandidates();
@@ -1335,23 +1322,7 @@ export default function HrmsPortal() {
   };
 
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
-  // AIMS expense follows an HRMS pay/undo that is already committed: never awaited, never reverts HRMS, a failure only warns.
-  const aimsSync = (p, what, fix = 'Open Payroll > Payment, Connect AIMS, then Sync past payments.') => p.then((r) => {
-    // Not signed in to AIMS on this device: the salary is saved in HRMS only. Say so, never stay silent.
-    if (r?.aims === 'skipped') toast.warning('AIMS not connected', `${what}. ${fix}`);
-  }).catch((err) => {
-    console.warn(`[AIMS] ${what}:`, err);
-    toast.warning('AIMS not updated', `${what}: ${err?.message || err}`);
-  });
-  // Paid payroll rows on screen first (they carry the real paid date even if no payslip was archived), then archived payslips.
-  const syncPastPaymentsToAims = async () => {
-    const fromRows = payroll.filter((r) => r.status === 'Paid').map((r) => ({
-      payrollId: r.id, employeeId: r.employeeId, name: r.name, monthKey: monthKeyOf(getPayslipPayload(r)),
-      netPay: r.netSalary != null && r.netSalary !== '' && Number.isFinite(Number(r.netSalary)) ? Number(r.netSalary) : calculateNetPay(r), // null/'' would read as 0
-      paidDate: r.paidDate, payMethod: r.payMethod, cycleLabel: r.cycleWindowLabel,
-    }));
-    return backfillSalariesToAims([...fromRows, ...(await db.getPayslips())]);
-  };
+  // The AIMS salary expense is written/deleted on the server by the hrms_payslips trigger; the browser never writes AIMS.
   const confirmPayrollPaid = ({ id, paidDate, payMethod }) => {
     if (payBusy.current.has(id)) return;
     const prevPayroll = [...payroll];
@@ -1376,7 +1347,6 @@ export default function HrmsPortal() {
       id, patch: { ...patch, netSalary: net, txnId, loanRecovered, ...frozenBonus(target) },
       payslip, loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
     })
-      .then((r) => { aimsSync(writeSalaryToAims(updatedRow, { net, paidDate: patch.paidDate, payMethod: patch.payMethod, monthKey: monthKeyOf(payslip), payrollId: id }), 'Paid in HRMS, but AIMS expense not saved'); return r; })
       .then((r) => (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan)))
       .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
       .catch((err) => {
@@ -1439,7 +1409,6 @@ export default function HrmsPortal() {
       id, patch: { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) },
       payslip, employeeDocId: row.empDocId || row.employeeId,
     })
-      .then((r) => { aimsSync(removeSalaryFromAims(id, monthKeyOf(payslip)), 'Undone in HRMS, but AIMS expense not removed', 'The old salary entry is still in AIMS Expenses: delete it there by hand (Sync only adds, never removes).'); return r; })
       .then((r) => (!r?.loanApplied ? syncLoan(row, -(Number(row.loanRecovered) || 0)) : applyLoan(row, r?.loan)))
       .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
       .catch(err => {
@@ -2578,7 +2547,6 @@ export default function HrmsPortal() {
                 onApproveAll={approveAllPayroll}
               />
             )}
-            {payrollStage === 'payment' && <ConnectAimsBar defaultEmail={authUser?.email || ''} onSync={syncPastPaymentsToAims} />}
             {payrollStage === 'payment' && (
               <PayrollPaymentView
                 rows={payroll}

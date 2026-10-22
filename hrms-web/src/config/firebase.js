@@ -81,9 +81,8 @@ const app = initializeApp(firebaseConfig);
 // possibility of touching the client's live records.
 //
 // This is the single choke point: every adapter imports `firestore`/`auth`
-// from this file, so redirecting here redirects the whole app. AIMS is NOT
-// affected — AimsAdapter builds its own named app ('aimsApp') and stays
-// pointed at the real read-only AIMS project either way.
+// from this file, so redirecting here redirects the whole app. AIMS is read
+// only through the aimsData callable, so it follows Functions below.
 const USE_EMULATOR = import.meta.env.VITE_USE_EMULATOR === 'true';
 
 export const auth      = initializeAuth(app, { persistence: browserLocalPersistence });

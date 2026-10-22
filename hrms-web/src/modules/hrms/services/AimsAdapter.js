@@ -1,27 +1,16 @@
 // web/src/modules/hrms/services/AimsAdapter.js
-// Bridge to AIMS (ambrits-training-hub) Firestore. Reads staff and incentives. The only write is the paid-salary
-// expense (AimsExpensesPipeline.js), admin only.
+// Bridge to AIMS (ambrits-training-hub). The browser never signs in to AIMS: the admin-only 'aimsData' callable
+// (functions-alerts) reads users, students and Active|Pending incentives on the server. The client never writes AIMS;
+// the paid-salary expense is written/deleted server-side by a trigger on hrms_payslips.
 
-import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, initializeAuth, browserLocalPersistence, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { getFirestore, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../../../config/firebase';
 import { isExcludedAccount, normalizeEmployeeData } from './hrmsAccountUtils';
 
-const AIMS_CONFIG = {
-  apiKey: import.meta.env.VITE_AIMS_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_AIMS_FIREBASE_AUTH_DOMAIN,
-  projectId: import.meta.env.VITE_AIMS_FIREBASE_PROJECT_ID,
-  storageBucket: import.meta.env.VITE_AIMS_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: import.meta.env.VITE_AIMS_FIREBASE_MESSAGING_SENDER_ID,
-  appId: import.meta.env.VITE_AIMS_FIREBASE_APP_ID,
-};
+export const isAimsConfigured = true;
 
-export const isAimsConfigured = Boolean(AIMS_CONFIG.apiKey && AIMS_CONFIG.projectId);
-
-// The three big AIMS reads (staff, salaries, incentives) were each re-run by every payroll and
-// employee-list refresh, 3-4 times over. One shared result for 60s, with concurrent callers
-// awaiting the same in-flight request. listenAimsChanges() clears it the moment AIMS data
-// actually changes, so a new student still shows up straight away. Read-only, as before.
+// Every payroll and employee-list refresh reads AIMS, 3-4 times over. One shared callable result for 60s, with
+// concurrent callers awaiting the same in-flight request. Read-only, as before.
 const AIMS_CACHE_TTL_MS = 60 * 1000;
 const _aimsCache = new Map();
 function cachedRead(key, read) {
@@ -38,71 +27,26 @@ function cachedRead(key, read) {
 }
 export function invalidateAimsCache() { _aimsCache.clear(); }
 
-function getAimsApp() {
-  if (!isAimsConfigured) return null;
-  const existing = getApps().find(app => app.name === 'aimsApp');
-  if (existing) return existing;
-  return initializeApp(AIMS_CONFIG, 'aimsApp');
-}
-
-export function getAimsDb() {
-  const app = getAimsApp();
-  return app ? getFirestore(app) : null;
-}
-
-// getAuth() also wires up Google popup sign-in, which makes the browser fetch apis.google.com/js/api.js on every page. The
-// site's security policy blocks that script (and nothing here uses popup sign-in), so it only produced a console error.
-// initializeAuth with just persistence skips it. If this app's auth already exists, getAuth returns that same instance.
-function getAimsAuth(app) {
-  try { return initializeAuth(app, { persistence: browserLocalPersistence }); } catch { return getAuth(app); }
-}
-
-// No AIMS password ships in the bundle. The admin signs in to AIMS once per device from Payroll > Payment (ConnectAimsBar);
-// Firebase keeps that AIMS session on the device. Employees never connect (AuthContext signs them out of AIMS).
-// creds: { email, password }. Registered synchronously so every AIMS read started meanwhile waits for the sign-in.
-let connecting = null;
-export function connectAims(creds) {
-  if (!isAimsConfigured) return Promise.resolve(null);
-  const p = Promise.resolve(creds)
-    .then((c) => (c?.email && c?.password
-      ? signInWithEmailAndPassword(getAimsAuth(getAimsApp()), c.email, c.password).then((cred) => cred.user)
-      : null))
-    .catch((err) => { console.warn('[AIMS Adapter] AIMS not connected for this login:', err?.code || err?.message || err); return null; });
-  connecting = p;
-  p.finally(() => { if (connecting === p) connecting = null; });
-  return p;
-}
-
-export async function disconnectAims() {
-  if (!isAimsConfigured) return;
-  const auth = getAimsAuth(getAimsApp());
-  await auth.authStateReady();
-  if (auth.currentUser) await signOut(auth).catch(() => {});
-}
-
-// The signed-in AIMS user, or null when this browser is not connected to AIMS.
-export async function ensureAimsAuth() {
-  if (!isAimsConfigured) return null;
-  if (connecting) await connecting;
-  const auth = getAimsAuth(getAimsApp());
-  await auth.authStateReady();
-  return auth.currentUser;
-}
+// { users, students, incentives }: arrays of { id, ...fields }, timestamps as ISO strings. null when AIMS is unavailable
+// (not an admin -> permission-denied, offline, server error); never throws, and a failure is never cached.
+const getAimsData = () => cachedRead('aimsData', async () => {
+  try {
+    return (await httpsCallable(functions, 'aimsData')()).data || null;
+  } catch (err) {
+    console.warn('[AIMS Adapter] aimsData unavailable:', err?.code || err?.message || err);
+    return null;
+  }
+});
 
 /**
- * Fetch real active faculty & staff directly from live AIMS (ambrits-training-hub) users collection.
+ * Real active faculty & staff from the live AIMS (ambrits-training-hub) users collection.
  * Strict read-only. Zero mock data.
  */
-async function _getAimsStaffUsers() {
-  if (!isAimsConfigured) return [];
+export async function getAimsStaffUsers() {
   try {
-    if (!(await ensureAimsAuth())) return [];
-    const db = getAimsDb();
-    if (!db) return [];
-    const usersSnap = await getDocs(collection(db, 'users'));
+    const users = (await getAimsData())?.users || [];
     const staff = [];
-    usersSnap.docs.forEach(d => {
-      const data = d.data();
+    users.forEach(({ id, ...data }) => {
       if (isExcludedAccount(data)) return;
       const role = (data.role || '').toLowerCase();
       if (role === 'super_admin' || role === 'admin') return;
@@ -119,9 +63,9 @@ async function _getAimsStaffUsers() {
       });
 
       staff.push({
-        id: d.id,
-        uid: d.id,
-        employeeId: norm.employeeId || data.employeeId || `AMB-${d.id.slice(0, 4).toUpperCase()}`,
+        id,
+        uid: id,
+        employeeId: norm.employeeId || data.employeeId || `AMB-${id.slice(0, 4).toUpperCase()}`,
         name: norm.name || data.name || data.displayName || 'Staff Member',
         email: data.email || '',
         phone: data.phone || data.phoneNumber || '',
@@ -144,7 +88,7 @@ async function _getAimsStaffUsers() {
 /**
  * Returns map of lowercase email / name / employeeId → AMS user record.
  * Phase-1 bridge: HRMS resolves AMS uid by matching employee email.
- * Strict read-only. Single Firestore read shared with getAimsStaffUsers.
+ * Strict read-only. Built from getAimsStaffUsers (same cached aimsData call).
  */
 export async function getAimsStaffByEmail() {
   const staff = await getAimsStaffUsers();
@@ -167,19 +111,14 @@ export async function getAimsStaffByEmail() {
  * Strict read-only.
  */
 export async function getAimsHikvisionMap() {
-  if (!isAimsConfigured) return {};
   try {
-    if (!(await ensureAimsAuth())) return {};
-    const db = getAimsDb();
-    if (!db) return {};
-    const usersSnap = await getDocs(collection(db, 'users'));
+    const users = (await getAimsData())?.users || [];
     const map = {};
-    usersSnap.docs.forEach(d => {
-      const data = d.data();
+    users.forEach(({ id, ...data }) => {
       const hikId = String(data.hikvisionId || '').trim();
       if (!hikId || hikId === '0') return;
       map[hikId] = {
-        uid: d.id,
+        uid: id,
         name: data.name || data.displayName || '',
         email: (data.email || '').toLowerCase().trim(),
         role: data.role || 'Staff',
@@ -191,65 +130,6 @@ export async function getAimsHikvisionMap() {
     console.warn('[AIMS Adapter] getAimsHikvisionMap notice:', err?.message || err);
     return {};
   }
-}
-
-/**
- * Real-time listener for a staff member's active AIMS incentives.
- * Calls callback({ totalIncentive, items }) on every update.
- * Returns unsubscribe function — call on cleanup.
- */
-export function listenAimsIncentives(staffUid, callback) {
-  if (!isAimsConfigured || !staffUid) {
-    callback({ totalIncentive: 0, items: [] });
-    return () => {};
-  }
-
-  const q = query(
-    collection(getAimsDb(), 'incentives'),
-    where('userId', '==', staffUid),
-    where('status', 'in', ['Active', 'Pending'])
-  );
-
-  return onSnapshot(
-    q,
-    snap => {
-      const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      const totalIncentive = items.reduce((sum, i) => sum + (i.amount || 0), 0);
-      callback({ totalIncentive, items });
-    },
-    err => {
-      console.warn(`[AIMS Sync] Listener error for staff ${staffUid}:`, err?.message || err);
-      callback({ totalIncentive: 0, items: [], error: err?.message });
-    }
-  );
-}
-
-/**
- * Fires onChange whenever a student enrolment or incentive document changes in AIMS,
- * so payroll can re-derive incentives the moment a new student is added.
- * READ-ONLY listener. The first snapshot of each collection is the data that already
- * exists, not a change, so it is skipped. Listeners bill one read per changed doc.
- */
-export function listenAimsChanges(onChange) {
-  if (!isAimsConfigured) return () => {};
-  let dead = false;
-  const unsubs = [];
-  ensureAimsAuth().then((aimsUser) => {
-    const db = getAimsDb();
-    if (dead || !db || !aimsUser) return;
-    ['students', 'incentives'].forEach(name => {
-      let primed = false;
-      unsubs.push(onSnapshot(
-        collection(db, name),
-        snap => {
-          if (!primed) { primed = true; return; }
-          if (snap.docChanges().length) { invalidateAimsCache(); onChange(); }
-        },
-        err => console.warn(`[AIMS Sync] ${name} change listener:`, err?.message || err)
-      ));
-    });
-  }).catch(err => console.warn('[AIMS Sync] change listener auth:', err?.message || err));
-  return () => { dead = true; unsubs.forEach(u => u()); };
 }
 
 const KNOWN_STAFF_ALIASES = {
@@ -303,13 +183,9 @@ const KNOWN_STAFF_ALIASES = {
  * Fetch all active/pending AIMS incentives grouped by user ID and email.
  * STRICT READ-ONLY.
  */
-async function _getAimsIncentivesSummary() {
-  if (!isAimsConfigured) return {};
+export async function getAimsIncentivesSummary() {
   try {
-    if (!(await ensureAimsAuth())) return {};
-    const db = getAimsDb();
-    if (!db) return {};
-
+    const aims = await getAimsData();
     const incentiveMap = {};
 
     const addRecord = (key, item) => {
@@ -333,18 +209,12 @@ async function _getAimsIncentivesSummary() {
       aliases.forEach(a => addRecord(a, item));
     };
 
-    // 1. Fetch live student enrollments from AIMS
+    // 1. Live student enrollments from AIMS
     try {
-      const [studentsSnap, usersSnap] = await Promise.all([
-        getDocs(collection(db, 'students')),
-        getDocs(collection(db, 'users')).catch(() => ({ docs: [] })),
-      ]);
-
       // Build staff lookup (UID <-> email <-> name)
       const staffLookup = {};
-      usersSnap.docs.forEach(uDoc => {
-        const u = uDoc.data();
-        const uid = uDoc.id;
+      (aims?.users || []).forEach(u => {
+        const uid = u.id;
         const email = (u.email || '').toLowerCase().trim();
         const name = (u.name || u.displayName || '').toLowerCase().trim();
         const record = { uid, email, name };
@@ -353,8 +223,7 @@ async function _getAimsIncentivesSummary() {
         if (name) staffLookup[name] = record;
       });
 
-      studentsSnap.docs.forEach(d => {
-        const s = d.data();
+      (aims?.students || []).forEach(s => {
         const counselorId = s.counselorId || s.counsellorId || s.trainerId;
         const counselorEmail = (s.counselorEmail || '').toLowerCase().trim();
         const counselorName = (s.counselorName || '').toLowerCase().trim();
@@ -369,11 +238,8 @@ async function _getAimsIncentivesSummary() {
         const reviewBonus = s.googleReviewDone ? 25 : 0;
         const amount = baseAmount + reviewBonus;
 
-        // Parse date
+        // Parse date (the server sends Firestore timestamps as ISO strings)
         let date = s.startDate || null;
-        if (!date && s.createdAt?.toDate) {
-          try { date = s.createdAt.toDate().toISOString().split('T')[0]; } catch (_) {}
-        }
         if (!date && typeof s.createdAt === 'string') {
           date = s.createdAt.split('T')[0];
         }
@@ -382,7 +248,7 @@ async function _getAimsIncentivesSummary() {
         }
 
         const item = {
-          id: d.id,
+          id: s.id,
           studentName: s.fullName || s.name || 'Student',
           course: course || 'PTE',
           track: isFast ? 'Fast Track' : 'Regular Track',
@@ -408,22 +274,15 @@ async function _getAimsIncentivesSummary() {
       console.warn('[AIMS Adapter] Notice reading students collection:', studentErr?.message || studentErr);
     }
 
-    // 2. Also check explicit 'incentives' collection if populated
+    // 2. Also the explicit 'incentives' collection (the server sends only status Active|Pending)
     try {
-      const incentivesSnap = await getDocs(query(
-        collection(db, 'incentives'),
-        where('status', 'in', ['Active', 'Pending'])
-      ));
-      incentivesSnap.docs.forEach(d => {
-        const data = d.data();
+      (aims?.incentives || []).forEach(data => {
         const userId = data.userId || data.staffId;
         const userEmail = (data.userEmail || data.email || '').toLowerCase().trim();
         const amount = Number(data.amount || 0);
         let date = data.date || null;
-        if (!date && data.createdAt?.toDate) {
-          try { date = data.createdAt.toDate().toISOString().split('T')[0]; } catch (_) {}
-        }
-        const item = { id: d.id, ...data, amount, date };
+        if (!date && typeof data.createdAt === 'string') date = data.createdAt.split('T')[0];
+        const item = { ...data, amount, date };
         if (userId) addRecord(userId, item);
         if (userEmail) addRecord(userEmail, item);
       });
@@ -459,18 +318,13 @@ async function _getAimsIncentivesSummary() {
  * instead of a hardcoded number.
  */
 export async function getAimsMonthlyEnrollmentCount() {
-  if (!isAimsConfigured) return null;
   try {
-    if (!(await ensureAimsAuth())) return null;
-    const db = getAimsDb();
-    if (!db) return null;
-
-    const studentsSnap = await getDocs(collection(db, 'students'));
+    const students = (await getAimsData())?.students;
+    if (!students) return null;
     const now = new Date();
     const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
     let count = 0;
-    studentsSnap.docs.forEach((d) => {
-      const s = d.data();
+    students.forEach((s) => {
       const dateStr = s.startDate || s.admissionDate || '';
       if (typeof dateStr === 'string' && dateStr.startsWith(ym)) count++;
     });
@@ -497,5 +351,3 @@ export async function postAimsSalaryExpense() {
   console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
   return Promise.resolve();
 }
-export const getAimsStaffUsers = () => cachedRead('users', _getAimsStaffUsers);
-export const getAimsIncentivesSummary = () => cachedRead('incentives', _getAimsIncentivesSummary);
