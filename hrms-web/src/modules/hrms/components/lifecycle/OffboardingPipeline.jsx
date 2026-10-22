@@ -98,7 +98,7 @@ export default function OffboardingPipeline({ employees = [] }) {
     const stage = OFFBOARDING_STAGES[Math.max(0, Math.min(OFFBOARDING_STAGES.length - 1, idx + step))];
     const emp = employees.find((x) => (x.employeeId || x.id) === c.employeeId);
     const leavingRelieved = c.currentStage === 'Relieving Letter' && stage !== 'Relieving Letter';
-    const updatedCase = stage === 'Relieving Letter' && emp ? { ...stageCase(c, stage), employeeStatusBefore: emp.status || 'Active' } : stageCase(c, stage);
+    const updatedCase = stageCase(c, stage, emp ? (emp.status || 'Active') : undefined);
     const prevCases = [...cases];
     setCases(cases.map((x) => (x.id === c.id ? updatedCase : x)));
     try {

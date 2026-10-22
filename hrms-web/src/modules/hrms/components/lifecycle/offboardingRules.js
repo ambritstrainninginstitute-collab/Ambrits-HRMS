@@ -6,15 +6,17 @@ const pendingOf = (c) => (c.assets || []).filter((a) => a.status === 'Pending').
 export function advanceBlock(c) {
   const n = pendingOf(c);
   if (c.currentStage === 'Asset Return' && n > 0) return `${n} asset${n > 1 ? 's' : ''} still pending — mark them returned first.`;
-  if (c.currentStage === 'F&F Settlement' && c.fnfAmount == null) return 'Set the F&F amount before issuing the relieving letter.';
+  if (c.currentStage === 'F&F Settlement' && !Number.isFinite(c.fnfAmount)) return 'Set the F&F amount before issuing the relieving letter.';
   return null;
 }
 
 /** Case moved to `stage`; flags derive from the stage, so going back clears what that stage set. */
-export function stageCase(c, stage) {
+export function stageCase(c, stage, empStatus) {
   const i = S.indexOf(stage);
+  // Remember the pre-exit status only on ENTERING Relieving Letter, and never 'Relieved' (a repeat click would make undo a no-op).
+  const before = stage === 'Relieving Letter' && c.currentStage !== stage && empStatus && empStatus !== 'Relieved' ? { employeeStatusBefore: empStatus } : {};
   return {
-    ...c,
+    ...c, ...before,
     currentStage: stage,
     exitInterviewDone: i > 0,
     hrClearance: i >= S.indexOf('Clearance'),
@@ -37,10 +39,11 @@ export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes
   const workingDays = config.calendarPolicy?.workingDaysPerMonth || config.workingDaysPerMonth || 26;
   const noticeRequired = Number(exitCase.noticeDays ?? config.exitPolicy?.noticePeriodDays ?? config.noticePeriodDays) || 0;
   const perDayRate = Math.round(baseSalary / workingDays);
-  const exit = exitCase.lastWorkingDate ? new Date(exitCase.lastWorkingDate) : null;
-  const start = exitCase.resignationDate ? new Date(exitCase.resignationDate) : null;
+  const dt = (v) => { const d = v ? new Date(v) : null; return d && !isNaN(d) ? d : null; }; // bad date = missing, never NaN
+  const exit = dt(exitCase.lastWorkingDate);
+  const start = dt(exitCase.resignationDate);
   const joining = employee.joiningDate || employee.dateOfJoining;
-  const tenureYears = exit && joining ? Math.max(0, Math.round(((exit - new Date(joining)) / (DAY * 365.25)) * 10) / 10) : null;
+  const tenureYears = exit && dt(joining) ? Math.max(0, Math.round(((exit - new Date(joining)) / (DAY * 365.25)) * 10) / 10) : null;
   const daysServed = exit && start ? Math.max(0, Math.floor((exit - start) / DAY)) : null;
   const noticeShortfall = daysServed == null ? 0 : Math.max(0, noticeRequired - daysServed);
   const bal = employee.leaveBalance || {};

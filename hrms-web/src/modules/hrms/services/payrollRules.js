@@ -71,7 +71,8 @@ export function lopDaysInCycle({ startKey, endKey, todayKey, isWorkingDay, statu
     .length;
 }
 
-const amt = (v, fb = 0) => (v != null && v !== '' ? Number(v) : fb);
+// Text / NaN / Infinity in an amount counts as 0; money entered here is never negative (a minus would raise net pay).
+const amt = (v, fb = 0) => { const n = v != null && v !== '' ? Number(v) : fb; return Number.isFinite(n) && n > 0 ? n : 0; };
 
 // Gross − deductions = net, the one formula the admin sheet, payslip and ESS all use.
 // components = extra per-employee components (overtime etc.), draftBase = unsaved base typed in the sheet.
@@ -85,11 +86,11 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const allowances = amt(row.customAllowances, c.allowances || 0);
   // OT is paid only on hours HR enters (attendance-derived autoOvertimeHours is shown as a suggestion, never paid
   // silently). Rate = HR's, else revised base / (wage days x shift hours); x Settings multiplier.
-  const otHours = Math.max(0, amt(row.overtimeHours, c.overtimeHours || 0)); // a typed minus sign must never cut pay
+  const otHours = amt(row.overtimeHours, c.overtimeHours || 0); // a typed minus sign must never cut pay
   const shiftHours = Number(row.shiftHours) || 0;
   const otRate = c.overtimeRate ?? (shiftHours > 0 ? revisedBase / ((Number(row.wageDays) || 26) * shiftHours) : 0);
   const overtime = Math.round(otHours * otRate * (Number(row.overtimeMultiplier) || 1));
-  const gross = revisedBase + hra + allowances + (Number(row.customBonus) || 0) + (Number(row.customIncentive) || 0) + overtime;
+  const gross = revisedBase + hra + allowances + amt(row.customBonus) + amt(row.customIncentive) + overtime;
   const stat = calculateStatutoryBreakdown(revisedBase, gross, {
     pf: amt(row.customPf), tax: amt(row.customTax), esi: amt(row.customEsi), pt: amt(row.customPt),
   }, { overtime, autoCalculate: false });
@@ -97,7 +98,7 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const emi = amt(row.customLoanEmi, c.loanEmi || 0);
   const loanEmi = loanBalance == null ? emi : Math.max(0, Math.min(emi, loanBalance)); // EMI stops at 0 owed
   const advanceRecovered = amt(row.customAdvance, c.advanceRecovered || 0);
-  const deductions = (Number(row.lopDeduction) || 0) + (Number(row.otherDeduction) || 0) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
+  const deductions = amt(row.lopDeduction) + amt(row.otherDeduction) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
   return { appraisal, revisedBase, hra, allowances, overtime, otHours, loanEmi, loanBalance, advanceRecovered, gross, stat, deductions, net: Math.max(0, gross - deductions) };
 }
 
@@ -115,7 +116,27 @@ export const overtimeHoursInCycle = (days) =>
 export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];
 export function paymentPatch({ paidDate, payMethod, employeeId }, todayKey) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(paidDate || ''))) throw new Error('Pick the payment date.');
+  if (new Date(`${paidDate}T00:00:00Z`).toISOString().slice(0, 10) !== paidDate) throw new Error('Payment date is not a real calendar date.');
   if (paidDate > todayKey) throw new Error('Payment date cannot be in the future.');
   if (!PAY_METHODS.includes(payMethod)) throw new Error('Pick the payment mode.');
   return { status: 'Paid', paidDate, payMethod, txnId: `TXN-${paidDate.replace(/-/g, '')}-${String(employeeId || '00').slice(-2)}` };
+}
+
+// Adapter-side guard for hrms_payroll writes: every money field is a finite number >= 0 (overtime hours may be typed
+// negative: the breakdown floors it). Text / NaN / Infinity / minus never reach the database.
+const PAYROLL_MONEY = ['baseSalary', 'customHra', 'customAllowances', 'customBonus', 'customIncentive', 'customPf', 'customTax', 'customEsi', 'customPt',
+  'customLoanEmi', 'customAdvance', 'lopDeduction', 'otherDeduction', 'netSalary', 'loanRecovered'];
+export function assertPayrollPatch(patch = {}) {
+  [...PAYROLL_MONEY, 'overtimeHours'].forEach((k) => {
+    if (patch[k] == null || patch[k] === '') return;
+    const n = Number(patch[k]);
+    if (!Number.isFinite(n) || (n < 0 && k !== 'overtimeHours')) throw new Error(`${k} must be a number, 0 or more.`);
+  });
+}
+// A Paid row of THIS cycle is frozen: editing its money after the payslip was archived makes the sheet disagree with the payslip.
+// Undo payment first. A Paid doc of an older cycle is just structure for the new cycle and stays editable.
+export function paidRowLocked(saved, patch) {
+  if (saved?.status !== 'Paid' || 'status' in patch) return false;
+  if (!PAYROLL_MONEY.some((k) => k !== 'netSalary' && k !== 'loanRecovered' && k in patch) && !('overtimeHours' in patch)) return false;
+  return !patch.cycleEndDate || savedBelongsToCycle(saved, patch.cycleStartDate, patch.cycleEndDate);
 }

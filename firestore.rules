@@ -229,8 +229,10 @@ employeeRecordUpdateOk()
         isManager() || (
           request.resource.data.status in ['pending', 'Pending', 'Pending_Manager'] &&
           (isOwner(request.resource.data) ||
-           request.resource.data.get('userId', '') == request.auth.uid ||
-           request.resource.data.get('employeeEmail', '') == request.auth.token.email)
+           // userId / email alone only counts when the request names no other employee
+           (request.resource.data.get('employeeId', '') == '' && (
+             request.resource.data.get('userId', '') == request.auth.uid ||
+             request.resource.data.get('employeeEmail', '') == request.auth.token.email)))
         )
       );
       allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager() || (
@@ -257,6 +259,17 @@ employeeRecordUpdateOk()
         request.resource.data.read == false &&
         request.resource.data.keys().hasOnly(['type', 'correction', 'userId', 'employeeId', 'employeeName', 'date',
           'requestedCheckIn', 'requestedCheckOut', 'reason', 'message', 'createdAt', 'read'])
+      ) || (
+        // An employee's own payslip request: one deterministic doc per employee+month, so a retry cannot duplicate.
+        isAuthenticated() &&
+        request.resource.data.type == 'payslip_request' &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.read == false &&
+        isOwner(request.resource.data) &&
+        request.resource.data.monthKey is string &&
+        request.resource.data.monthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+        id == 'payslipreq_' + request.resource.data.employeeId + '_' + request.resource.data.monthKey &&
+        request.resource.data.keys().hasOnly(['type', 'userId', 'employeeId', 'employeeName', 'monthKey', 'message', 'createdAt', 'read'])
       );
       allow update, delete: if isAttendanceAdmin();
     }
@@ -395,9 +408,9 @@ employeeRecordUpdateOk()
       // Internal staff tickets (Leave Disputes, Asset Requests, Grievances)
       allow read: if isAuthenticated() && (
         isAttendanceAdmin() ||
-        (resource != null && (resource.data.employeeId == request.auth.uid || resource.data.employeeName == request.auth.token.name))
+        (resource != null && isOwner(resource.data))
       );
-      allow create: if isAuthenticated();
+      allow create: if isAttendanceAdmin() || isOwner(request.resource.data);
       allow update, delete: if isAttendanceAdmin();
     }
 
@@ -429,7 +442,7 @@ employeeRecordUpdateOk()
       // would land in HR's payout queue.
       allow create: if isAuthenticated() && (
         isManager() ||
-        request.resource.data.status in ['Draft', 'Pending_Manager']
+        (request.resource.data.status in ['Draft', 'Pending_Manager'] && isOwner(request.resource.data))
       );
       // A claimant may edit their own claim only while it is a draft, and may
       // only move it to submitted — never approve or reimburse it themselves.
@@ -438,7 +451,8 @@ employeeRecordUpdateOk()
         isManager() ||
         (resource != null && isOwner(resource.data) &&
           resource.data.status == 'Draft' &&
-          request.resource.data.status in ['Draft', 'Pending_Manager'])
+          request.resource.data.status in ['Draft', 'Pending_Manager'] &&
+          request.resource.data.get('employeeId', '') == resource.data.get('employeeId', ''))
       );
       allow delete: if isAttendanceAdmin();
     }

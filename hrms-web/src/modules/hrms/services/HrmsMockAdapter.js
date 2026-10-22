@@ -14,6 +14,7 @@ import {
   initialOpenPositions,
   initialJobDescriptions,
 } from '../mockData';
+import { validateLeaveRequest } from './leaveLedger';
 
 // In-memory mutable clones — changes survive within the session
 let _employees  = initialEmployees.map(e => ({ ...e }));
@@ -65,11 +66,16 @@ export const db = {
     return Promise.resolve();
   },
 
+  settlePayment: () => Promise.resolve({ success: true, loanApplied: false }),
+  undoPayment: () => Promise.resolve({ success: true, loanApplied: false }),
   savePayslip: (p) => Promise.resolve({ id: `${p.employeeId}_mock`, monthKey: '' }),
   getPayslips: () => Promise.resolve([]),
   deletePayslip: () => Promise.resolve({ id: null }),
   withdrawLeaveRequest: (id) => Promise.resolve({ success: true, id }),
   requestAttendanceCorrection: () => Promise.resolve({ id: 'corr_mock' }),
+  requestPayslip: ({ employeeId, monthKey }) => Promise.resolve({ id: `payslipreq_${employeeId}_${monthKey}`, deduped: false }),
+  getPayslipRequests: () => Promise.resolve([]),
+  resolvePayslipRequest: (id) => Promise.resolve({ id }),
 
   // ── ATS Candidates ─────────────────────────────────────────────────
   getCandidates: () =>
@@ -129,6 +135,7 @@ export const db = {
 
   // ── Leave Requests ──────────────────────────────────────────────────
   addLeaveRequest: (leave) => {
+    validateLeaveRequest(leave);
     const item = { id: `leave-${Date.now()}`, ...leave };
     return Promise.resolve(item);
   },

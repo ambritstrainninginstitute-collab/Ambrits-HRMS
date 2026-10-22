@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -1332,7 +1332,9 @@ export default function HrmsPortal() {
     if (payroll.some(row => row.id === id)) setPayDialog({ id, paidDate: getTodayKey(), payMethod: PAY_METHODS[0], error: '' });
   };
 
+  const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
   const confirmPayrollPaid = ({ id, paidDate, payMethod }) => {
+    if (payBusy.current.has(id)) return;
     const prevPayroll = [...payroll];
     const target = payroll.find(row => row.id === id);
     if (!target) return;
@@ -1355,17 +1357,26 @@ export default function HrmsPortal() {
       console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
     });
 
-    if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { ...patch, netSalary: net, txnId, loanRecovered, ...frozenBonus(target) })
-        .then(() => syncLoan(target, loanRecovered))
-        .then(() => db.savePayslip(getPayslipPayload(updatedRow)).catch((e) => console.warn('[HRMS] Payslip archive save failed:', e)))
-        .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
-        .catch(err => {
-          console.warn('[HRMS] Failed to mark payroll as paid:', err);
-          setPayroll(prevPayroll);
-          toast.error('Payment Failed', err?.message || 'Could not save payment to database');
-        });
-    }
+    payBusy.current.add(id);
+    // One atomic write: status + payslip + loan together. A second Mark Paid is refused by the database ("Already paid").
+    db.settlePayment({
+      id, patch: { ...patch, netSalary: net, txnId, loanRecovered, ...frozenBonus(target) },
+      payslip: getPayslipPayload(updatedRow), loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
+    })
+      .then((r) => (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan)))
+      .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
+      .catch((err) => {
+        console.warn('[HRMS] Failed to mark payroll as paid:', err);
+        setPayroll(prevPayroll);
+        toast.error('Payment Failed', err?.message || 'Could not save payment to database');
+      })
+      .finally(() => payBusy.current.delete(id));
+  };
+
+  const applyLoan = (row, loan) => {
+    if (!loan) return;
+    setPayroll((prev) => prev.map((r) => (r.employeeId === row.employeeId ? { ...r, loan } : r)));
+    setEmployees((prev) => prev.map((e) => ((e.id === row.empDocId || e.employeeId === row.employeeId) ? { ...e, loan } : e)));
   };
 
   // Loan recovered moves with payment: +EMI on Paid, -EMI on undo (payrollRules.loanAfterPayment).
@@ -1402,22 +1413,25 @@ export default function HrmsPortal() {
     if (row.status === 'In Review') return approvePayroll(id);
     if (row.status === 'Approved') return markPayrollPaid(id);
 
-    // Undo payment: revert to Pending
+    // Undo payment: revert to Pending (one atomic write: status, loan recovery reversed, payslip withdrawn)
+    if (payBusy.current.has(id)) return;
+    payBusy.current.add(id);
     const prevPayroll = [...payroll];
     setPayroll(prev => prev.map(r => (
       r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0 } : r
     )));
-    if (typeof db.updatePayrollRecord === 'function') {
-      db.updatePayrollRecord(id, { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) })
-        .then(() => syncLoan(row, -(Number(row.loanRecovered) || 0)))
-        .then(() => db.deletePayslip(row).catch((e) => console.warn('[HRMS] Payslip withdraw failed:', e)))
-        .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
-        .catch(err => {
-          console.warn('[HRMS] Failed to undo payroll payment:', err);
-          setPayroll(prevPayroll);
-          toast.error('Undo Failed', err?.message || 'Could not revert payment status');
-        });
-    }
+    db.undoPayment({
+      id, patch: { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) },
+      payslip: getPayslipPayload(row), employeeDocId: row.empDocId || row.employeeId,
+    })
+      .then((r) => (!r?.loanApplied ? syncLoan(row, -(Number(row.loanRecovered) || 0)) : applyLoan(row, r?.loan)))
+      .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
+      .catch(err => {
+        console.warn('[HRMS] Failed to undo payroll payment:', err);
+        setPayroll(prevPayroll);
+        toast.error('Undo Failed', err?.message || 'Could not revert payment status');
+      })
+      .finally(() => payBusy.current.delete(id));
   };
 
   // Move candidate through ATS stages (legacy statuses power the pipeline board)

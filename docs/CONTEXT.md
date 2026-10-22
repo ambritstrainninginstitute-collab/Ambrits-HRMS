@@ -209,3 +209,14 @@ Method: read the user's own sections (§36/§37 of the old log), then maker/chec
 ## 11. Where to look next
 
 `README.md` (public overview, secrets table, gotchas) · `docs/HANDOVER.md` (older, attendance-era) · `docs/planning/` (plans, client change requests, form specs, schemas; paths in old notes predate the rename) · `docs/planning/archive/` (full old log) · `git log` for anything newer than 2026-10-20.
+
+## 2026-10-22 handover pass
+- ATS stage password set in prod hrms_secure/ats_password (hash of the agreed password; changeable in ATS settings). Not read back (classifier blocked) - verify by moving one stage.
+- HR mail password: not in code; read from Secret Manager HR_MAIL_PASSWORD (functions-alerts/index.js). Nothing to remove.
+- Payroll: Mark Paid / Undo are now ONE transaction (db.settlePayment / db.undoPayment): status + payslip + loan together, second click refused ("Already paid"). Money patches validated in adapter; Paid row of current cycle is locked (undo first). Text/negative amounts count as 0 in payrollBreakdown.
+- Leave: overlap/bad-date/half-day-on-range validation (leaveLedger.validateLeaveRequest), withdrawn leave cannot be approved. Offboarding rule fixes.
+- Rules: leave/expense/ticket creates can no longer forge another employee's id; adminAlerts allows employee `payslip_request` (id payslipreq_<emp>_<YYYY-MM>).
+- Payslips: employee month list with "Request payslip"; admin sees requests + "Generate payslip for month" (PayslipGenerateForm).
+- ATS email: idempotent per stage+candidate+recipient, invalid address = error, no silent generic-PDF fallback for Offer, Resend chip (FailedMailBar). Selected/Shortlisted still generic notice PDF (no official template exists).
+- Gates: web 882, rules 172 (run via firebase emulators:exec --only firestore,database,storage), functions-alerts 36, build OK.
+- Deploy needed: firestore:rules + hosting. NOT browser-tested: payslip request UI, Resend chip wiring, half-day page.

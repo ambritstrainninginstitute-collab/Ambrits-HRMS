@@ -281,28 +281,40 @@ export function resolveCandidateEmail(candidate) {
     candidate.answers?.['Email Address'] ||
     candidate.answers?.['email_address'] ||
     ''
-  ).trim();
+  ).trim().toLowerCase();
+}
+
+// Idempotency per candidate+stage+recipient: concurrent calls share one send; a delivered one is never re-sent.
+// Failures are not cached, so a retry sends again.
+const inflight = new Map();
+const delivered = new Map();
+export const _resetAtsMailGuard = () => { inflight.clear(); delivered.clear(); };
+const stripTokens = (t) => String(t).replace(/\{\{\s*\w+\s*\}\}/g, '');
+
+export function sendAtsCandidateEmail(args) {
+  const { candidate, stage, stageKey: k } = args || {};
+  const email = String(args?.extraData?.recipientEmail || args?.customVars?.recipientEmail || args?.extraData?.to || resolveCandidateEmail(candidate)).trim().toLowerCase();
+  const key = `${String(stage || k || '').toLowerCase().trim()}|${candidate?.id || email}|${email}`;
+  if (delivered.has(key)) return Promise.resolve({ ...delivered.get(key), duplicate: true });
+  if (inflight.has(key)) return inflight.get(key);
+  const p = doSendAtsCandidateEmail(args).then((r) => { if (r?.sent) delivered.set(key, r); return r; }).finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
 }
 
 /**
  * Sends stage transition email to candidate
  */
-export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputStageKey, customVars = {}, extraData = {} }) {
+async function doSendAtsCandidateEmail({ candidate, stage, stageKey: inputStageKey, customVars = {}, extraData = {} }) {
   const email = String(
     extraData?.recipientEmail ||
     customVars?.recipientEmail ||
     extraData?.to ||
     resolveCandidateEmail(candidate)
-  ).trim();
+  ).trim().toLowerCase();
 
-  if (!email || !isEmail(email)) {
-    return {
-      ok: true,
-      sent: false,
-      skipped: true,
-      reason: email ? `Invalid recipient email format: "${email}"` : 'No recipient email on file',
-    };
-  }
+  if (!email) return { ok: true, sent: false, skipped: true, reason: 'No recipient email on file' };
+  if (!isEmail(email)) return { ok: false, sent: false, skipped: false, error: `Invalid recipient email address: "${email}"` };
 
   const rawStage = stage || inputStageKey || '';
   const stageKey = String(rawStage).toLowerCase().trim();
@@ -340,8 +352,8 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
     ...mergedVars,
   };
 
-  const subject = interpolateAtsTemplate(templateConfig.subject, vars);
-  const body = interpolateAtsTemplate(templateConfig.body, vars);
+  const subject = stripTokens(interpolateAtsTemplate(templateConfig.subject, vars));
+  const body = stripTokens(interpolateAtsTemplate(templateConfig.body, vars));
   const stageTitle = rawStage ? rawStage.charAt(0).toUpperCase() + rawStage.slice(1) : 'Candidate';
 
   // Generate PDF attachment: Official Ambrits letterhead offer letter for offer stage, or notice PDF for other stages
@@ -363,15 +375,8 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
       pdfBase64 = offerDoc.pdfBase64;
       fileName = offerDoc.fileName;
     } catch (err) {
-      console.warn('[AtsEmailService] Falling back to standard notice PDF for offer:', err);
-      pdfBase64 = buildAtsNoticePdf({
-        title: `Offer of Employment — Ambrits HRMS`,
-        candidateName: vars.candidateName,
-        position: vars.position,
-        department: vars.department,
-        bodyText: body,
-      });
-      fileName = `Ambrits_Offer_Letter.pdf`;
+      // Never fall back to a generic notice: the offer must carry the official letter.
+      return { ok: false, sent: false, skipped: false, error: `Official offer letter PDF failed: ${err?.message || err}` };
     }
   } else {
     pdfBase64 = buildAtsNoticePdf({
@@ -386,7 +391,7 @@ export async function sendAtsCandidateEmail({ candidate, stage, stageKey: inputS
 
   // Try send via standard letterMailData
   try {
-    const letterId = `ATS-${stageTitle}-${candidate?.id || 'cand'}-${Date.now()}`;
+    const letterId = `ATS-${stageTitle}-${candidate?.id || email}`;
     const res = await callHrMail(letterMailData({
       to: email,
       subject,

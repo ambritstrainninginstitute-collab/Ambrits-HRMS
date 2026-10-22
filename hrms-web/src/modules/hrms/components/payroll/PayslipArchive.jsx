@@ -1,50 +1,132 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
+import PayslipGenerateForm from './PayslipGenerateForm';
 import { db } from '../../services/HrmsDataAdapter';
-import { years, monthName, filterPayslips, emptyMessage } from './payslipArchiveRows';
+import { years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+const REQ_KEY = (id) => `payslipReq:${id}`;
+const readReq = (id) => { try { return JSON.parse(localStorage.getItem(REQ_KEY(id)) || '[]'); } catch (_) { return []; } };
+const saveReq = (id, v) => { try { localStorage.setItem(REQ_KEY(id), JSON.stringify(v)); } catch (_) { /* optional */ } };
 
-// Saved payslips by month. Staff pass `employeeIds` (their own only); HR passes none and also gets an employee box
-// and "Save paid payslips" (copies this cycle's Paid rows into the archive).
-export default function PayslipArchive({ employeeIds, onSavePaid }) {
+// Saved payslips by month. Staff pass `employeeIds` (their own only) + `requester` (to ask HR for a missing month);
+// HR passes none and also gets the employee box, pending requests, "Generate payslip" and "Save paid payslips".
+export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
   const [rows, setRows] = useState(null);
   const [year, setYear] = useState('');
   const [month, setMonth] = useState('');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
   const [tick, setTick] = useState(0);
+  const [reqs, setReqs] = useState([]);
+  const [gen, setGen] = useState(null); // HR form prefill: {} or { employeeId, monthKey, alertId }
+  const [busy, setBusy] = useState({});
+  const [asked, setAsked] = useState(() => (requester?.employeeId ? readReq(requester.employeeId) : []));
+  const [err, setErr] = useState('');
   const admin = !employeeIds;
 
   useEffect(() => {
     let live = true;
     db.getPayslips(admin ? {} : { employeeIds }).then((r) => live && setRows(r)).catch(() => live && setRows([]));
+    if (admin) db.getPayslipRequests().then((r) => live && setReqs(r || [])).catch(() => live && setReqs([]));
     return () => { live = false; };
   }, [admin, employeeIds?.join('|'), tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => filterPayslips(rows || [], { year, month, q }), [rows, year, month, q]);
 
+  const request = async (monthKey) => {
+    if (busy[monthKey] || !requester) return;
+    setBusy((b) => ({ ...b, [monthKey]: true })); setErr('');
+    try {
+      await db.requestPayslip({ ...requester, monthKey });
+      const next = [...new Set([...asked, monthKey])];
+      setAsked(next); saveReq(requester.employeeId, next);
+    } catch (e) { setErr(e?.message || 'Could not send the request.'); }
+    setBusy((b) => ({ ...b, [monthKey]: false }));
+  };
+
+  if (!admin) {
+    const yrs = years(rows || []);
+    const y = Number(year) || yrs[0];
+    const byKey = Object.fromEntries((rows || []).map((r) => [r.monthKey, r]));
+    return (
+      <div className="hrms-card hrms-span-2" data-testid="payslip-archive">
+        <h3 className="hrms-card-title"><HrmsIcon name="fileText" size={16} /> My Payslips</h3>
+        <div className="hrms-job-actions" style={{ margin: '8px 0 12px' }}>
+          <select className="hrms-cell-input" aria-label="Year" value={y} onChange={(e) => setYear(e.target.value)}>
+            {yrs.map((v) => <option key={v} value={v}>{v}</option>)}
+          </select>
+        </div>
+        {err && <p role="alert" style={{ color: '#b91c1c', margin: '0 0 8px' }}>{err}</p>}
+        {rows === null ? <p className="hrms-cell-muted">Loading…</p> : (
+          <ul data-testid="payslip-months" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
+            {monthKeysOfYear(y).map((k) => {
+              const st = essMonthState(k, rows, asked); const r = byKey[k];
+              return (
+                <li key={k} data-testid="payslip-month" data-state={st}
+                  style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between', padding: '10px 12px', border: '1px solid var(--hrms-border, #e5e7eb)', borderRadius: 10 }}>
+                  <div style={{ minWidth: 140 }}>
+                    <strong>{monthName(k.slice(5))} {y}</strong>
+                    <div className="hrms-cell-muted" style={{ fontSize: 12 }}>
+                      {st === 'ready' ? `Net ${inr(r.netPay)}${r.paidDate ? ` · Paid ${r.paidDate}` : ''}` : st === 'requested' ? 'Requested: HR will generate it' : 'Not generated yet'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {st === 'ready' && <>
+                      <button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}><HrmsIcon name="downloadIn" size={13} /> Download</button>
+                      <button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}>Print</button>
+                    </>}
+                    {st === 'requested' && <button type="button" className="hrms-btn-sm" disabled>Requested</button>}
+                    {st === 'missing' && requester && (
+                      <button type="button" className="hrms-btn-sm btn-pay" data-testid="payslip-request-btn" disabled={!!busy[k]} onClick={() => request(k)}>
+                        {busy[k] ? 'Sending…' : 'Request payslip'}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {open && <PayslipPrint payslipData={open} onClose={() => setOpen(null)} />}
+      </div>
+    );
+  }
+
   return (
     <div className="hrms-card hrms-span-2" data-testid="payslip-archive">
-      <h3 className="hrms-card-title"><HrmsIcon name="fileText" size={16} /> {admin ? 'Payslip Archive' : 'My Payslips'}</h3>
+      <h3 className="hrms-card-title"><HrmsIcon name="fileText" size={16} /> Payslip Archive</h3>
+      {reqs.length > 0 && (
+        <div data-testid="payslip-requests" style={{ margin: '8px 0', padding: 10, border: '1px solid #f59e0b', borderRadius: 10, background: 'rgba(245,158,11,.08)' }}>
+          <strong>Payslip requests ({reqs.length})</strong>
+          {reqs.map((a) => (
+            <div key={a.id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between', marginTop: 6 }}>
+              <span>{a.employeeName} <span className="hrms-cell-muted">{a.employeeId}</span> · {monthName(String(a.monthKey).slice(5))} {String(a.monthKey).slice(0, 4)}</span>
+              <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setGen({ employeeId: a.employeeId, monthKey: a.monthKey, alertId: a.id })}>Generate payslip</button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="hrms-job-actions" style={{ flexWrap: 'wrap', margin: '8px 0 12px' }}>
         <select className="hrms-cell-input" aria-label="Year" value={year} onChange={(e) => setYear(e.target.value)}>
           <option value="">All years</option>
-          {years(rows || []).map((y) => <option key={y} value={y}>{y}</option>)}
+          {years(rows || []).map((v) => <option key={v} value={v}>{v}</option>)}
         </select>
         <select className="hrms-cell-input" aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
           <option value="">All months</option>
           {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>)}
         </select>
-        {admin && <input className="hrms-cell-input" aria-label="Employee" placeholder="Search employee name or ID" value={q} onChange={(e) => setQ(e.target.value)} />}
-        {admin && onSavePaid && (
+        <input className="hrms-cell-input" aria-label="Employee" placeholder="Search employee name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="hrms-btn-sm btn-print" data-testid="payslip-generate" onClick={() => setGen({})}>Generate payslip for month</button>
+        {onSavePaid && (
           <button type="button" className="hrms-btn-sm btn-pay" data-testid="payslip-save-paid"
             onClick={async () => { await onSavePaid(); setTick((t) => t + 1); }}>
             Save paid payslips to archive
           </button>
         )}
       </div>
+      {gen && <PayslipGenerateForm prefill={gen} onClose={() => setGen(null)} onDone={() => { setGen(null); setTick((t) => t + 1); }} />}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : shown.length === 0 ? (
         <p className="hrms-cell-muted" data-testid="payslip-empty">
           {emptyMessage({ year, month, hasAny: rows.length > 0, admin })}
@@ -52,12 +134,12 @@ export default function PayslipArchive({ employeeIds, onSavePaid }) {
       ) : (
         <div className="hrms-table-container hrms-table-flush">
           <table className="hrms-table">
-            <thead><tr><th>Month</th>{admin && <th>Employee</th>}<th>Pay period</th><th>Paid on</th><th className="amt">Net pay</th><th /></tr></thead>
+            <thead><tr><th>Month</th><th>Employee</th><th>Pay period</th><th>Paid on</th><th className="amt">Net pay</th><th /></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} data-testid="payslip-row">
                   <td>{monthName(r.month)} {r.year}</td>
-                  {admin && <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>}
+                  <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>
                   <td>{r.cycleLabel || '—'}</td>
                   <td>{(r.paidDate || r.data?.paidDate) ? `${r.paidDate || r.data.paidDate}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}</td>
                   <td className="amt">{inr(r.netPay)}</td>

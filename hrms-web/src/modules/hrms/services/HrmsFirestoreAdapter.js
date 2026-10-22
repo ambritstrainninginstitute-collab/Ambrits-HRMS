@@ -16,7 +16,8 @@ import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFr
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
-import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle, overtimeHoursInCycle } from './payrollRules';
+import { validateLeaveRequest } from './leaveLedger';
+import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson };
@@ -661,7 +662,10 @@ async function updateEmployee(id, patch) {
 // The payslip is frozen as it was when paid, so later payroll edits never change a past month.
 // Employee withdraws their own PENDING leave (no balance was deducted). Rules allow only this exact patch.
 async function withdrawLeaveRequest(id) {
-  await updateDoc(doc(fs, 'leaveRequests', id), { status: 'Cancelled', cancelledBy: 'employee', updatedAt: serverTimestamp() });
+  // Only a still-pending request can be withdrawn; an approved one already deducted balance.
+  const ref = doc(fs, 'leaveRequests', id);
+  if (!/^pending/i.test(String((await getDoc(ref)).data()?.status || ''))) throw new Error('Only a pending leave can be withdrawn.');
+  await updateDoc(ref, { status: 'Cancelled', cancelledBy: 'employee', updatedAt: serverTimestamp() });
   return { success: true, id };
 }
 
@@ -676,20 +680,99 @@ async function requestAttendanceCorrection({ userId, employeeName, date, inTime,
   return { id: ref.id };
 }
 
-async function savePayslip(payload) {
-  assertSafeWriteTarget(C.payslips);
+// Employee asks HR for a month's payslip. Deterministic id = one request per employee+month; a repeat is refused by rules
+// (create-only) and reported as already requested. HR is notified once, on the first request.
+async function requestPayslip({ userId, employeeId, employeeName, monthKey }) {
+  if (!userId || !employeeId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(monthKey))) throw new Error('Payslip request needs an employee and a month.');
+  const id = `payslipreq_${employeeId}_${monthKey}`;
+  const name = employeeName || 'Employee';
+  const message = `${name} requests the payslip for ${monthKey}.`;
+  try {
+    await setDoc(doc(fs, 'adminAlerts', id), { type: 'payslip_request', userId, employeeId, employeeName: name, monthKey, message, read: false, createdAt: serverTimestamp() });
+  } catch (e) {
+    if (e?.code === 'permission-denied') return { id, deduped: true };
+    throw e;
+  }
+  await notify(HR_INBOX, { type: 'payslip', title: 'Payslip requested', body: message, link: '/hrms/payroll' });
+  return { id, deduped: false };
+}
+async function getPayslipRequests() {
+  const snap = await getDocs(query(collection(fs, 'adminAlerts'), where('type', '==', 'payslip_request'), where('read', '==', false)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.monthKey).localeCompare(String(b.monthKey)));
+}
+async function resolvePayslipRequest(id) {
+  await updateDoc(doc(fs, 'adminAlerts', id), { read: true, resolved: true, resolvedAt: serverTimestamp() });
+  return { id };
+}
+
+// Payslip doc id + body, shared by savePayslip and the atomic pay (settlePayment).
+function payslipDoc(payload) {
   const monthKey = monthKeyOf(payload);
   if (!payload?.employeeId || !/^\d{4}-\d{2}$/.test(monthKey)) throw new Error('Payslip needs an employee and a pay month.');
-  const id = `${payload.employeeId}_${monthKey}`;
+  const net = payload.netPay;
+  if (net === '' || net == null || !Number.isFinite(Number(net)) || Number(net) < 0) throw new Error('Payslip net pay must be a number, 0 or more.');
   const { aimsIncentivesList, allAimsIncentivesList, ...slim } = payload; // long lists the payslip never shows
-  await setDoc(doc(fs, C.payslips, id), {
+  return { id: `${payload.employeeId}_${monthKey}`, monthKey, body: {
     employeeId: payload.employeeId, name: payload.name || '', department: payload.department || '',
     monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
-    cycleLabel: payload.cycleWindowLabel || '', netPay: Number(payload.netPay) || 0,
+    cycleLabel: payload.cycleWindowLabel || '', netPay: Number(net),
     paidDate: payload.paidDate || '', payMethod: payload.payMethod || '',
     data: JSON.parse(JSON.stringify(slim)), publishedAt: serverTimestamp(),
-  });
+  } };
+}
+
+async function savePayslip(payload) {
+  assertSafeWriteTarget(C.payslips);
+  const { id, monthKey, body } = payslipDoc(payload);
+  await setDoc(doc(fs, C.payslips, id), body);
   return { id, monthKey };
+}
+
+const empIdOfPayId = (id) => (typeof id === 'string' && id.startsWith('pay-') ? id.slice(4) : null);
+
+// Mark Paid in ONE transaction: payroll status + frozen payslip + loan recovered commit together or not at all.
+// A second call (double click, second admin) finds status Paid and is refused, so the loan is recovered once.
+async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId }) {
+  assertSafeWriteTarget(C.payroll); assertSafeWriteTarget(C.payslips);
+  assertPayrollPatch(patch);
+  const slip = payslipDoc(payslip);
+  const payRef = doc(fs, C.payroll, id);
+  const empRef = loanDelta && employeeDocId ? doc(fs, C.employees, employeeDocId) : null;
+  const res = await runTransaction(fs, async (tx) => {
+    const cur = await tx.get(payRef);
+    if (cur.exists() && cur.data()?.status === 'Paid') throw new Error('Already paid.');
+    const emp = empRef ? await tx.get(empRef) : null;
+    const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, loanDelta) : null;
+    const body = { ...(empIdOfPayId(id) ? { employeeId: empIdOfPayId(id) } : {}), cycle: 'Current Cycle', ...patch, updatedAt: serverTimestamp() };
+    const roll = patch.cycleEndDate && cur.exists() ? cycleRolloverFields(cur.data(), patch) : null;
+    if (roll) { roll.clear.forEach((k) => { body[k] = deleteField(); }); body.previousCycle = roll.previousCycle; }
+    tx.set(doc(fs, C.payslips, slip.id), slip.body);
+    tx.set(payRef, body, { merge: true });
+    if (loan) tx.update(empRef, { loan });
+    return { success: true, id, loanApplied: !!loan, loan };
+  });
+  const who = empIdOfPayId(id);
+  if (who) { try { await notify(who, { type: 'payslip', title: 'Salary paid', body: 'Your payslip for this cycle is ready.', link: '/hrms/portal/ess' }); } catch (_) { /* notice only */ } }
+  return res;
+}
+
+// Undo a payment atomically: status back, loan recovery reversed, payslip withdrawn. Only a Paid row can be undone, once.
+async function undoPayment({ id, patch, payslip, employeeDocId }) {
+  assertSafeWriteTarget(C.payroll); assertSafeWriteTarget(C.payslips);
+  const slip = payslipDoc({ ...payslip, netPay: payslip?.netPay ?? 0 });
+  const payRef = doc(fs, C.payroll, id);
+  const empRef = employeeDocId ? doc(fs, C.employees, employeeDocId) : null;
+  return runTransaction(fs, async (tx) => {
+    const cur = await tx.get(payRef);
+    if (!cur.exists() || cur.data()?.status !== 'Paid') throw new Error('Not paid, nothing to undo.');
+    const back = -(Number(cur.data().loanRecovered) || 0);
+    const emp = empRef && back ? await tx.get(empRef) : null;
+    const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, back) : null;
+    tx.set(payRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+    tx.delete(doc(fs, C.payslips, slip.id));
+    if (loan) tx.update(empRef, { loan });
+    return { success: true, id, loanApplied: !!loan || !back, loan, recovered: -back };
+  });
 }
 
 // Undoing a payment withdraws that month's archived payslip: the employee must not keep a "Paid on" payslip for unpaid salary.
@@ -711,6 +794,7 @@ async function getPayslips({ employeeIds } = {}) {
 
 async function updatePayrollRecord(id, patch) {
   assertSafeWriteTarget(C.payroll);
+  assertPayrollPatch(patch);
   const docRef = doc(fs, C.payroll, id);
   // hrms_payroll starts empty by design, so this setDoc(merge) frequently
   // CREATES the doc. getPayrollRecords() only finds a saved doc via
@@ -740,8 +824,10 @@ async function updatePayrollRecord(id, patch) {
   };
   // First write of a new cycle onto a doc still holding the previous one: clear the old
   // per-cycle fields (else its Paid status returns under the new stamp), keep them in previousCycle.
-  if (patch.cycleEndDate) {
-    const roll = cycleRolloverFields((await getDoc(docRef)).data(), patch);
+  if (patch.cycleEndDate || !('status' in patch)) {
+    const saved = (await getDoc(docRef)).data();
+    if (paidRowLocked(saved, patch)) throw new Error('This salary is Paid. Undo the payment before editing it.');
+    const roll = patch.cycleEndDate ? cycleRolloverFields(saved, patch) : null;
     if (roll) {
       roll.clear.forEach((k) => { payload[k] = deleteField(); });
       payload.previousCycle = roll.previousCycle;
@@ -1756,6 +1842,10 @@ async function addLeaveRequest(leaveData) {
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  // Bad dates/days, half day on a range, overlap with the person's live leave: refuse before writing.
+  let mine = [];
+  try { mine = (await getDocs(query(collection(fs, 'leaveRequests'), where('employeeId', '==', payload.employeeId)))).docs.map((d) => d.data()); } catch (_) { /* unreadable: shape checks still run */ }
+  validateLeaveRequest(payload, mine);
   const docRef = await addDoc(collection(fs, 'leaveRequests'), payload);
 
   // Admin "Record / Grant Staff Leave" can create a request that is already
@@ -1823,6 +1913,8 @@ async function updateLeaveRequestStatus(id, statusOrPatch) {
     const empSnap = employeeRef ? await tx.get(employeeRef) : null;
     const willBeApproved = isApprovedStatus(normStatus);
     const days = Number(cur.totalDays ?? cur.days ?? rawPatch.days ?? 0);
+    // A withdrawn/cancelled request is dead: approving it would deduct balance for leave the employee withdrew.
+    if (willBeApproved && ['cancelled', 'withdrawn'].includes(String(cur.status || '').toLowerCase())) throw new Error('This leave was withdrawn by the employee.');
     tx.update(docRef, cleanPatch);
     if (isApprovedStatus(cur.status) !== willBeApproved && days > 0 && empSnap?.exists()) {
       const field = resolveBalanceField(cur.leaveType || cur.type || rawPatch.leaveType || rawPatch.type);
@@ -2448,9 +2540,14 @@ export const db = {
   updateEmployee,
   getPayrollRecords,
   savePayslip,
+  settlePayment,
+  undoPayment,
   deletePayslip,
   withdrawLeaveRequest,
   requestAttendanceCorrection,
+  requestPayslip,
+  getPayslipRequests,
+  resolvePayslipRequest,
   getPayslips,
   addPayrollRecord,
   updatePayrollRecord,

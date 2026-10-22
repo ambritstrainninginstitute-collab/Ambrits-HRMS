@@ -13,6 +13,7 @@ import AtsOfferModal from './AtsOfferModal';
 import InterviewFeedbackModal from './InterviewFeedbackModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
 import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
+import FailedMailBar from './FailedMailBar';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
@@ -453,6 +454,21 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   }, [shown, boardQ]);
 
   const [rejectCandidate, setRejectCandidate] = useState(null);
+  const [failedMails, setFailedMails] = useState({}); // key -> { candidate, stageKey, extraData }; cleared on success
+  const noteMail = (args, res) => {
+    const key = args.candidate.id + ':' + args.stageKey;
+    const ok = res && (res.sent || res.skipped);
+    setFailedMails((p) => { const n = { ...p }; if (ok) delete n[key]; else n[key] = args; return n; });
+  };
+  const resendMail = async (key) => {
+    const args = failedMails[key];
+    if (!args) return;
+    let res;
+    try { res = await sendAtsCandidateEmail(args); } catch (err) { res = { sent: false, error: err?.message }; }
+    noteMail(args, res);
+    if (res?.sent || res?.skipped) toast.success('Email Sent', 'Email sent to ' + (res.recipient || args.candidate.name));
+    else toast.error('Email Failed', res?.error || res?.reason || 'Could not send');
+  };
   const [pendingStageMove, setPendingStageMove] = useState(null); // { candidate, currentStage, targetStage, extraData }
   const [interviewCandidate, setInterviewCandidate] = useState(null); // { candidate, extraData }
   const [offerCandidate, setOfferCandidate] = useState(null); // { candidate, extraData }
@@ -503,11 +519,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     if (targetStage === 'Shortlisted') {
       onStageChange?.(candidate.id, 'Shortlisted', extraData);
       try {
-        const mailRes = await sendAtsCandidateEmail({
-          candidate,
-          stageKey: 'shortlisted',
-          extraData,
-        });
+        const mailArgs = { candidate, stageKey: 'shortlisted', extraData };
+        const mailRes = await sendAtsCandidateEmail(mailArgs);
+        noteMail(mailArgs, mailRes);
         const targetEmail = mailRes.recipient || candidate.email || candidate.personalEmail || candidate.contactEmail || candidate.answers?.email;
         if (mailRes.sent) {
           toast.success('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted and sent email to ${targetEmail || 'candidate'}`);
@@ -518,6 +532,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         }
       } catch (err) {
         console.warn('Shortlisted email failed:', err);
+        noteMail({ candidate, stageKey: 'shortlisted', extraData }, null);
         toast.error('Shortlisted (Email Failed)', `Moved ${candidate.name} to Shortlisted, but email failed: ${err.message}`);
       }
       return;
@@ -527,11 +542,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     if (targetStage === 'Selected') {
       onStageChange?.(candidate.id, 'Selected', extraData);
       try {
-        const mailRes = await sendAtsCandidateEmail({
-          candidate,
-          stageKey: 'selected',
-          extraData,
-        });
+        const mailArgs = { candidate, stageKey: 'selected', extraData };
+        const mailRes = await sendAtsCandidateEmail(mailArgs);
+        noteMail(mailArgs, mailRes);
         const targetEmail = mailRes.recipient || candidate.email || candidate.personalEmail || candidate.contactEmail || candidate.answers?.email;
         if (mailRes.sent) {
           toast.success('Candidate Selected', `Moved ${candidate.name} to Selected. Background verification email sent to ${targetEmail || 'candidate'}`);
@@ -542,6 +555,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         }
       } catch (err) {
         console.warn('Selected email failed:', err);
+        noteMail({ candidate, stageKey: 'selected', extraData }, null);
         toast.error('Selected (Email Failed)', `Moved ${candidate.name} to Selected, but email dispatch failed: ${err.message}`);
       }
       return;
@@ -591,11 +605,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
     if (interviewData.sendEmail) {
       try {
-        const mailRes = await sendAtsCandidateEmail({
-          candidate: { ...candidate, ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}) },
-          stageKey: 'interview',
-          extraData: interviewData,
-        });
+        const mailArgs = { candidate: { ...candidate, ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}) }, stageKey: 'interview', extraData: interviewData };
+        const mailRes = await sendAtsCandidateEmail(mailArgs);
+        noteMail(mailArgs, mailRes);
         const targetEmail = mailRes.recipient || interviewData.recipientEmail || candidate.email;
         if (mailRes.sent) {
           toast.success('Interview Scheduled', `Moved ${candidate.name} to Interview and sent invitation to ${targetEmail}`);
@@ -606,6 +618,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         }
       } catch (err) {
         console.warn('Interview email failed:', err);
+        noteMail({ candidate, stageKey: 'interview', extraData: interviewData }, null);
         toast.error('Interview Scheduled (Email Failed)', `Moved ${candidate.name} to Interview, but email error occurred: ${err.message}`);
       }
     } else {
@@ -629,17 +642,16 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     // Email first, so the letter record below carries the true status (see offerLetterRecord.js).
     const by = fbAuth.currentUser?.email || 'HR Operations';
     let mailRes = null;
+    let mailArgs = null;
     if (offerData.sendEmail) {
       try {
-        mailRes = await sendAtsCandidateEmail({
-          candidate: { ...candidate, ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}) },
-          stageKey: 'offer',
-          extraData: offerData,
-        });
+        mailArgs = { candidate: { ...candidate, ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}) }, stageKey: 'offer', extraData: offerData };
+        mailRes = await sendAtsCandidateEmail(mailArgs);
       } catch (err) {
         console.warn('Offer email failed:', err);
         mailRes = { sent: false, error: err?.message };
       }
+      if (mailArgs) noteMail(mailArgs, mailRes);
     }
 
     // Keep a copy in hrms_letters so the offer shows in the HR Letters gallery. A failure here must not hide the offer
@@ -910,6 +922,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   return (
     <div className="hrms-mod-stack">
+      <FailedMailBar items={failedMails} onResend={resendMail} />
       {/* ── Job openings — rich cards like the reference layout ── */}
       <div className="hrms-card">
         <div className="hrms-card-head-row">

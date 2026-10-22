@@ -107,3 +107,29 @@ export function buildLeaveBalanceRows(
   });
 }
 
+
+const DAY_MS = 86400000;
+const dayNum = (s) => { const m = /^\d{4}-\d{2}-\d{2}/.exec(String(s || '')); return m ? Date.parse(`${m[0]}T00:00:00Z`) / DAY_MS : NaN; };
+const LIVE = (l) => !['rejected', 'cancelled', 'withdrawn'].includes(String(l.status || '').toLowerCase());
+
+/** Throws if a new leave request is malformed or overlaps the same person's live leave. Pure. */
+export function validateLeaveRequest(req, existing = []) {
+  const from = dayNum(req.fromDate || req.startDate);
+  const to = dayNum(req.toDate || req.endDate || req.fromDate || req.startDate);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) throw new Error('Pick valid leave dates.');
+  if (to < from) throw new Error('End date must be on or after start date.');
+  const span = to - from + 1;
+  const days = Number(req.days ?? req.totalDays ?? 1);
+  if (!Number.isFinite(days) || days <= 0) throw new Error('Leave days must be more than 0.');
+  if (days > span + 2 * Math.ceil(span / 7)) throw new Error('Leave days exceed the dates picked.');
+  const half = req.halfDaySession || null;
+  if (half && span !== 1) throw new Error('Half day applies to a single date only.');
+  for (const l of existing) {
+    if (!LIVE(l)) continue;
+    const f = dayNum(l.fromDate || l.startDate);
+    const t = dayNum(l.toDate || l.endDate || l.fromDate || l.startDate);
+    if (!(from <= t && f <= to)) continue;
+    if (half && l.halfDaySession && l.halfDaySession !== half && f === t) continue; // other half of the same day
+    throw new Error(`Overlaps your existing leave (${l.fromDate || l.startDate} to ${l.toDate || l.endDate}).`);
+  }
+}

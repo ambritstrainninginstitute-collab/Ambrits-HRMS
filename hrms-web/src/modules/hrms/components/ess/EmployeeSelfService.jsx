@@ -645,7 +645,7 @@ export default function EmployeeSelfService({
         <span className="hrms-kpi-sub">{myTickets.length} lifetime</span>
       </div>
 
-      {emp && <PayslipArchive employeeIds={ownIds(emp)} />}
+      {emp && <PayslipArchive employeeIds={ownIds(emp)} requester={{ userId: emp.uid || emp.authUid || emp.id, employeeId: emp.employeeId, employeeName: emp.name }} />}
 
       {/* ── My leave balance (all 8 types) ── */}
       <div className="hrms-card hrms-span-2">

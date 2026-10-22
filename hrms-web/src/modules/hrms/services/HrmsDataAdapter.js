@@ -51,8 +51,13 @@ export const db = {
     isFirestoreMode() ? firestoreDb.addPayrollRecord(record) : mockDb.addPayrollRecord(record),
 
   savePayslip: async (payload) => (isFirestoreMode() ? firestoreDb.savePayslip(payload) : mockDb.savePayslip(payload)),
+  settlePayment: async (p) => (isFirestoreMode() ? firestoreDb.settlePayment(p) : mockDb.settlePayment(p)),
+  undoPayment: async (p) => (isFirestoreMode() ? firestoreDb.undoPayment(p) : mockDb.undoPayment(p)),
   deletePayslip: async (payload) => (isFirestoreMode() ? firestoreDb.deletePayslip(payload) : mockDb.deletePayslip(payload)),
   withdrawLeaveRequest: async (id) => (isFirestoreMode() ? firestoreDb.withdrawLeaveRequest(id) : mockDb.withdrawLeaveRequest(id)),
+  requestPayslip: async (r) => (isFirestoreMode() ? firestoreDb.requestPayslip(r) : mockDb.requestPayslip(r)),
+  getPayslipRequests: async () => (isFirestoreMode() ? firestoreDb.getPayslipRequests() : mockDb.getPayslipRequests()),
+  resolvePayslipRequest: async (id) => (isFirestoreMode() ? firestoreDb.resolvePayslipRequest(id) : mockDb.resolvePayslipRequest(id)),
   requestAttendanceCorrection: async (req) => (isFirestoreMode() ? firestoreDb.requestAttendanceCorrection(req) : mockDb.requestAttendanceCorrection(req)),
   getPayslips: async (opts) => (isFirestoreMode() ? firestoreDb.getPayslips(opts) : mockDb.getPayslips(opts)),
   updatePayrollRecord: async (id, patch) =>

@@ -215,6 +215,27 @@ describe('adminAlerts: employee attendance-correction request', () => {
   });
 });
 
+describe('adminAlerts: employee payslip request', () => {
+  const id = 'payslipreq_AMB-005_2026-09';
+  const req = (over = {}) => ({ type: 'payslip_request', userId: EMP, employeeId: 'AMB-005', employeeName: 'E', monthKey: '2026-09', message: 'm', read: false, ...over });
+  const put = (docId, data) => as(EMP).doc('adminAlerts/' + docId).set(data);
+  it('own request with the deterministic id succeeds; repeat (overwrite) fails', async () => {
+    await assertSucceeds(put(id, req()));
+    await assertFails(put(id, req()));
+  });
+  it('other type, colleague, extra keys, read:true, bad month, wrong id all fail', async () => {
+    await assertFails(put(id, req({ type: 'forgot_checkout' })));
+    await assertFails(put(id, req({ userId: OTHER })));
+    await assertFails(put('payslipreq_AMB-003_2026-09', req({ employeeId: 'AMB-003' })));
+    await assertFails(put(id, req({ resolved: true })));
+    await assertFails(put(id, req({ read: true })));
+    await assertFails(put('payslipreq_AMB-005_2026-13', req({ monthKey: '2026-13' })));
+    await assertFails(put('payslipreq_AMB-005_26-9', req({ monthKey: '26-9' })));
+    await assertFails(put('random-id', req()));
+    await assertFails(as(EMP).collection('adminAlerts').add(req()));
+  });
+});
+
 describe('hrms_payslips: employee sees own paid payslips (ESS My Payslips query)', () => {
   beforeEach(() => env.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().doc('hrms_payslips/AMB-005_2026-09').set({ employeeId: 'AMB-005', monthKey: '2026-09', netPay: 1 });
@@ -224,5 +245,40 @@ describe('hrms_payslips: employee sees own paid payslips (ESS My Payslips query)
     await assertSucceeds(as(EMP).collection('hrms_payslips').where('employeeId', 'in', ['AMB-005', EMP]).get());
     await assertFails(as(EMP).collection('hrms_payslips').where('employeeId', 'in', ['AMB-003']).get());
     await assertFails(as(EMP).doc('hrms_payslips/AMB-005_2026-10').set({ employeeId: 'AMB-005' }));
+  });
+});
+
+describe('security track 2: forged identity fields and spoofable claims', () => {
+  it('S1 employee cannot file leave for a colleague by stamping their own userId', async () => {
+    await assertFails(as(EMP).collection('leaveRequests').add({ employeeId: 'AMB-003', userId: EMP, status: 'Pending', days: 1 }));
+  });
+  it('S2 employee cannot file an expense claim in a colleague\'s name', async () => {
+    await assertFails(as(EMP).collection('hrms_expenses').add({ employeeId: 'AMB-003', status: 'Pending_Manager', amount: 9 }));
+  });
+  it('S2b employee cannot re-point own Draft expense at a colleague', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('hrms_expenses/e1').set({ employeeId: 'AMB-005', status: 'Draft' }));
+    await assertFails(as(EMP).doc('hrms_expenses/e1').update({ employeeId: 'AMB-003' }));
+  });
+  it('S3 display name cannot be used to read a colleague\'s tickets', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('hrms_tickets/t1').set({ employeeId: OTHER, employeeName: 'Safa', subject: 's' }));
+    await assertFails(env.authenticatedContext(EMP, { name: 'Safa' }).firestore().doc('hrms_tickets/t1').get());
+  });
+  it('S4 employee cannot open a ticket in a colleague\'s name', async () => {
+    await assertFails(as(EMP).collection('hrms_tickets').add({ employeeId: OTHER, employeeName: 'Safa', subject: 'x' }));
+  });
+  it('S5 (regression) payroll: colleague read, own write, and Paid forgery all fail', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('hrms_payroll/AMB-003_2026-09').set({ employeeId: 'AMB-003', status: 'Draft' }));
+    await assertFails(as(EMP).doc('hrms_payroll/AMB-003_2026-09').get());
+    await assertFails(as(OTHER).doc('hrms_payroll/AMB-003_2026-09').update({ status: 'Paid' }));
+    await assertFails(as(EMP).doc('hrms_payslips/AMB-005_2026-10').set({ employeeId: 'AMB-005', status: 'Paid', netPay: 99999 }));
+  });
+  it('S6 (regression) approved leave cannot be edited or re-opened by its owner', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('leaveRequests/l1').set({ employeeId: 'AMB-005', status: 'Approved', days: 1 }));
+    await assertFails(as(EMP).doc('leaveRequests/l1').update({ days: 0 }));
+    await assertFails(as(EMP).doc('leaveRequests/l1').update({ status: 'Pending' }));
+  });
+  it('S7 (regression) adminAlerts and hrms_secure stay closed to employees', async () => {
+    await assertFails(as(EMP).collection('adminAlerts').add({ type: 'x', userId: EMP, read: false }));
+    await assertFails(as(EMP).doc('hrms_secure/ats_attempts_admin-uid').set({ fails: 0, firstFail: 0 }));
   });
 });

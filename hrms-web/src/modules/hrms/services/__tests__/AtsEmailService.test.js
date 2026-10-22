@@ -163,7 +163,7 @@ describe('AtsEmailService', () => {
     expect(letterId1).toContain('ATS-Offer-cand-abdul-rahman');
     expect(letterId2).toContain('ATS-Selected-cand-abdul-rahman');
     expect(letterId3).toContain('ATS-Offer-cand-abdul-rahman');
-    expect(letterId1).not.toBe(letterId3); // Distinct timestamps prevent collision
+    expect(letterId1).toBe(letterId3); // stable id per candidate+stage (idempotent)
 
     // Offer transitions attach the official Ambrits offer letter (with merged R&R + CoC)
     expect(calls[0].payload.fileName).toContain('Official_Offer_Letter.pdf');
