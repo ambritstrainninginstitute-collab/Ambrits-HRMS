@@ -1336,7 +1336,10 @@ export default function HrmsPortal() {
 
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
   // AIMS expense follows an HRMS pay/undo that is already committed: never awaited, never reverts HRMS, a failure only warns.
-  const aimsSync = (p, what) => p.catch((err) => {
+  const aimsSync = (p, what, fix = 'Open Payroll > Payment, Connect AIMS, then Sync past payments.') => p.then((r) => {
+    // Not signed in to AIMS on this device: the salary is saved in HRMS only. Say so, never stay silent.
+    if (r?.aims === 'skipped') toast.warning('AIMS not connected', `${what}. ${fix}`);
+  }).catch((err) => {
     console.warn(`[AIMS] ${what}:`, err);
     toast.warning('AIMS not updated', `${what}: ${err?.message || err}`);
   });
@@ -1344,7 +1347,7 @@ export default function HrmsPortal() {
   const syncPastPaymentsToAims = async () => {
     const fromRows = payroll.filter((r) => r.status === 'Paid').map((r) => ({
       payrollId: r.id, employeeId: r.employeeId, name: r.name, monthKey: monthKeyOf(getPayslipPayload(r)),
-      netPay: Number.isFinite(Number(r.netSalary)) ? Number(r.netSalary) : calculateNetPay(r),
+      netPay: r.netSalary != null && r.netSalary !== '' && Number.isFinite(Number(r.netSalary)) ? Number(r.netSalary) : calculateNetPay(r), // null/'' would read as 0
       paidDate: r.paidDate, payMethod: r.payMethod, cycleLabel: r.cycleWindowLabel,
     }));
     return backfillSalariesToAims([...fromRows, ...(await db.getPayslips())]);
@@ -1420,12 +1423,12 @@ export default function HrmsPortal() {
   const advancePayrollStatus = (id) => {
     const row = payroll.find(r => r.id === id);
     if (!row) return;
+    if (payBusy.current.has(id)) return; // an Undo is in flight: a second click must not fall into the Pending -> Send for Approval branch
     if (row.status === 'Draft' || row.status === 'Pending') return sendForApproval([id]);
     if (row.status === 'In Review') return approvePayroll(id);
     if (row.status === 'Approved') return markPayrollPaid(id);
 
     // Undo payment: revert to Pending (one atomic write: status, loan recovery reversed, payslip withdrawn)
-    if (payBusy.current.has(id)) return;
     payBusy.current.add(id);
     const prevPayroll = [...payroll];
     setPayroll(prev => prev.map(r => (
@@ -1436,7 +1439,7 @@ export default function HrmsPortal() {
       id, patch: { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) },
       payslip, employeeDocId: row.empDocId || row.employeeId,
     })
-      .then((r) => { aimsSync(removeSalaryFromAims(id, monthKeyOf(payslip)), 'Undone in HRMS, but AIMS expense not removed'); return r; })
+      .then((r) => { aimsSync(removeSalaryFromAims(id, monthKeyOf(payslip)), 'Undone in HRMS, but AIMS expense not removed', 'The old salary entry is still in AIMS Expenses: delete it there by hand (Sync only adds, never removes).'); return r; })
       .then((r) => (!r?.loanApplied ? syncLoan(row, -(Number(row.loanRecovered) || 0)) : applyLoan(row, r?.loan)))
       .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
       .catch(err => {

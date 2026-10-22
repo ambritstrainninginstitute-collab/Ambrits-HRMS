@@ -57,12 +57,9 @@ function getAimsAuth(app) {
   try { return initializeAuth(app, { persistence: browserLocalPersistence }); } catch { return getAuth(app); }
 }
 
-// No AIMS password ships in the bundle. AIMS is opened with the HRMS admin's own login (same email + password as the
-// AIMS account), handed over once at sign-in by AuthContext. Firebase keeps that AIMS session on the admin's device;
-// employees never connect. ponytail: only an admin whose HRMS password equals the AIMS one connects; a separate AIMS
-// login per admin needs a 'Connect AIMS' prompt.
-// creds: { email, password } or a promise of it; null = not an admin, stay disconnected. Registered synchronously so
-// every AIMS read started meanwhile waits for the handoff.
+// No AIMS password ships in the bundle. The admin signs in to AIMS once per device from Payroll > Payment (ConnectAimsBar);
+// Firebase keeps that AIMS session on the device. Employees never connect (AuthContext signs them out of AIMS).
+// creds: { email, password }. Registered synchronously so every AIMS read started meanwhile waits for the sign-in.
 let connecting = null;
 export function connectAims(creds) {
   if (!isAimsConfigured) return Promise.resolve(null);

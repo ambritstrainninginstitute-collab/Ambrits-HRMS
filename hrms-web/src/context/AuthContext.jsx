@@ -9,7 +9,7 @@ import { doc, setDoc, getDoc, onSnapshot, collection, query, where, orderBy, lim
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
-import { connectAims, disconnectAims } from '../modules/hrms/services/AimsAdapter';
+import { disconnectAims } from '../modules/hrms/services/AimsAdapter';
 
 // ── Stay signed in ──
 // Firebase keeps the session on the device across reloads and app restarts. The old rule signed everyone out after
@@ -204,12 +204,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (identifier, password) => {
     const resolvedEmail = await resolveIdentifierToEmail(identifier);
-    const signIn = signInWithEmailAndPassword(auth, resolvedEmail, password);
-    // Admin only: open AIMS with this same login (no AIMS password in the app). AIMS reads wait for this handoff.
-    connectAims(signIn
-      .then((cred) => getDoc(doc(firestore, COLLECTIONS.USERS, cred.user.uid)))
-      .then((snap) => (snap.data()?.role === 'admin' ? { email: resolvedEmail, password } : null)));
-    return signIn;
+    return signInWithEmailAndPassword(auth, resolvedEmail, password);
   };
 
   const logout = async () => {
