@@ -39,4 +39,24 @@ describe('ConnectAimsBar', () => {
     await waitFor(() => expect(pw.value).toBe(''));
     expect(screen.queryByText(/AIMS connected/)).toBeNull();
   });
+
+  it('connected: Sync past payments button runs the sync and shows the counts', async () => {
+    ensureAimsAuth.mockResolvedValue({ uid: 'a' });
+    const onSync = vi.fn().mockResolvedValue({ written: 1, existing: 2, skipped: 0, failed: 0 });
+    render(<ConnectAimsBar defaultEmail="hr@x.com" onSync={onSync} />);
+    fireEvent.click(await screen.findByText('Sync past payments'));
+    expect(await screen.findByText(/1 added, 2 already there/)).toBeTruthy();
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('syncs past payments automatically right after a successful connect', async () => {
+    ensureAimsAuth.mockResolvedValue(null);
+    connectAims.mockResolvedValue({ uid: 'a' });
+    const onSync = vi.fn().mockResolvedValue({ written: 3, existing: 0, skipped: 0, failed: 0 });
+    render(<ConnectAimsBar defaultEmail="hr@x.com" onSync={onSync} />);
+    fireEvent.change(await screen.findByLabelText('AIMS password'), { target: { value: 'p' } });
+    fireEvent.click(screen.getByText('Connect AIMS'));
+    expect(await screen.findByText(/3 added/)).toBeTruthy();
+    expect(onSync).toHaveBeenCalledTimes(1);
+  });
 });

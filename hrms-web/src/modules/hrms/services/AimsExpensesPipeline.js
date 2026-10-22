@@ -1,7 +1,7 @@
 // Paid HRMS salary -> one AIMS 'expenses' doc (client request 2026-10-22: the only AIMS write).
 // Never reads AIMS: salaries live in HRMS payroll (client decision 2026-10-20).
 // Deterministic doc id: a double click or a second admin overwrites the same doc, never duplicates.
-import { doc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { ensureAimsAuth, getAimsDb } from './AimsAdapter';
 
 const AIMS_PAY_MODE = { Cash: 'Cash', UPI: 'UPI', Card: 'Card' }; // Bank Transfer, Cheque, anything else -> 'Bank'
@@ -38,4 +38,23 @@ export async function removeSalaryFromAims(payrollId, monthKey) {
   if (!(await ensureAimsAuth())) return { aims: 'skipped' };
   await deleteDoc(doc(getAimsDb(), 'expenses', id));
   return { aims: 'removed', id };
+}
+
+// Payments made before AIMS was connected: copy each archived payslip into AIMS with its real paid date.
+// Skips any AIMS doc that already exists, so it is safe to run again and never rewrites an entry (no created/paid stamp reset).
+// payslips = db.getPayslips() rows ({employeeId, name, monthKey, netPay, paidDate, payMethod, cycleLabel}); payroll id is pay-<employeeId>.
+export async function backfillSalariesToAims(payslips) {
+  const out = { written: 0, existing: 0, skipped: 0, failed: 0 };
+  if (!(await ensureAimsAuth())) return { ...out, aims: 'skipped' };
+  for (const p of payslips || []) {
+    try {
+      const payrollId = `pay-${p.employeeId}`;
+      const id = aimsSalaryId(payrollId, p.monthKey);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.paidDate || ''))) { out.skipped++; continue; }
+      if ((await getDoc(doc(getAimsDb(), 'expenses', id))).exists()) { out.existing++; continue; }
+      await writeSalaryToAims({ employeeId: p.employeeId, name: p.name, cycleLabel: p.cycleLabel }, { net: p.netPay, paidDate: p.paidDate, payMethod: p.payMethod, monthKey: p.monthKey, payrollId });
+      out.written++;
+    } catch { out.failed++; }
+  }
+  return out;
 }

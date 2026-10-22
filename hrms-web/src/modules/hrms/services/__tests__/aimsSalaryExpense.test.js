@@ -8,10 +8,11 @@ vi.mock('firebase/firestore', () => ({
   doc: (db, c, id) => ({ path: `${db}/${c}/${id}` }),
   setDoc: async (r, d) => { store.set(r.path, d); },
   deleteDoc: async (r) => { store.delete(r.path); },
+  getDoc: async (r) => ({ exists: () => store.has(r.path) }),
   serverTimestamp: () => 'TS',
 }));
 
-import { writeSalaryToAims, removeSalaryFromAims } from '../AimsExpensesPipeline';
+import { writeSalaryToAims, removeSalaryFromAims, backfillSalariesToAims } from '../AimsExpensesPipeline';
 
 const row = { employeeId: 'AMB-001', name: 'Asha', cycleWindowLabel: 'Sep 10 – Oct 9' };
 const opts = (o = {}) => ({ net: 25000, paidDate: '2026-10-12', payMethod: 'Bank Transfer', monthKey: '2026-10', payrollId: 'pay-AMB-001', ...o });
@@ -76,5 +77,34 @@ describe('removeSalaryFromAims', () => {
     aimsUser = { uid: 'aims-admin' };
     await expect(removeSalaryFromAims('pay-AMB-001', '2026-1')).rejects.toThrow();
     expect([...store.keys()]).toEqual([KEY]);
+  });
+});
+
+describe('backfillSalariesToAims (payments made before AIMS was connected)', () => {
+  const slip = (o = {}) => ({ employeeId: 'AMB-005', name: 'Sabita', monthKey: '2026-10', netPay: 2600, paidDate: '2026-10-09', payMethod: 'Bank Transfer', cycleLabel: 'Oct cycle', ...o });
+  const SABITA = 'AIMS/expenses/hrms_salary_pay-AMB-005_2026-10';
+
+  it('copies an archived payslip with its REAL paid date and ids', async () => {
+    expect(await backfillSalariesToAims([slip()])).toEqual({ written: 1, existing: 0, skipped: 0, failed: 0 });
+    expect(store.get(SABITA)).toMatchObject({ source: 'HRMS', category: 'Salaries', amount: 2600, expenseDate: '2026-10-09', employeeId: 'AMB-005', employeeName: 'Sabita', monthKey: '2026-10', hrmsPayrollId: 'pay-AMB-005' });
+  });
+  it('is safe to run again: existing entry is left untouched', async () => {
+    await backfillSalariesToAims([slip()]);
+    store.get(SABITA).createdBy = 'first-run';
+    expect(await backfillSalariesToAims([slip()])).toEqual({ written: 0, existing: 1, skipped: 0, failed: 0 });
+    expect(store.get(SABITA).createdBy).toBe('first-run');
+  });
+  it('skips a payslip with no paid date; one bad row does not stop the rest', async () => {
+    const r = await backfillSalariesToAims([slip({ paidDate: '' }), slip({ monthKey: 'bad' }), slip({ employeeId: 'AMB-006', name: 'Z' })]);
+    expect(r).toEqual({ written: 1, existing: 0, skipped: 1, failed: 1 });
+    expect([...store.keys()]).toEqual(['AIMS/expenses/hrms_salary_pay-AMB-006_2026-10']);
+  });
+  it('not connected to AIMS: nothing written', async () => {
+    aimsUser = null;
+    expect(await backfillSalariesToAims([slip()])).toMatchObject({ aims: 'skipped', written: 0 });
+    expect(store.size).toBe(0);
+  });
+  it('empty or missing list is a no-op', async () => {
+    expect(await backfillSalariesToAims(undefined)).toEqual({ written: 0, existing: 0, skipped: 0, failed: 0 });
   });
 });

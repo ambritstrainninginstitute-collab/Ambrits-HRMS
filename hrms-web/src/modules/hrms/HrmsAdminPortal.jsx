@@ -42,7 +42,7 @@ import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
-import { writeSalaryToAims, removeSalaryFromAims } from './services/AimsExpensesPipeline';
+import { writeSalaryToAims, removeSalaryFromAims, backfillSalariesToAims } from './services/AimsExpensesPipeline';
 import { monthKeyOf } from './components/payroll/payslipArchiveRows';
 import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
@@ -2566,7 +2566,7 @@ export default function HrmsPortal() {
                 onApproveAll={approveAllPayroll}
               />
             )}
-            {payrollStage === 'payment' && <ConnectAimsBar defaultEmail={authUser?.email || ''} />}
+            {payrollStage === 'payment' && <ConnectAimsBar defaultEmail={authUser?.email || ''} onSync={async () => backfillSalariesToAims(await db.getPayslips())} />}
             {payrollStage === 'payment' && (
               <PayrollPaymentView
                 rows={payroll}
