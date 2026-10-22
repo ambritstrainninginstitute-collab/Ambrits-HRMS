@@ -746,7 +746,8 @@ async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId 
     const body = { ...(empIdOfPayId(id) ? { employeeId: empIdOfPayId(id) } : {}), cycle: 'Current Cycle', ...patch, updatedAt: serverTimestamp() };
     const roll = patch.cycleEndDate && cur.exists() ? cycleRolloverFields(cur.data(), patch) : null;
     if (roll) { roll.clear.forEach((k) => { body[k] = deleteField(); }); body.previousCycle = roll.previousCycle; }
-    tx.set(doc(fs, C.payslips, slip.id), slip.body);
+    body.paidAt = serverTimestamp(); // server time of the Mark Paid click (paidDate = payment date HR picked); after rollover so it is never cleared
+    tx.set(doc(fs, C.payslips, slip.id), { ...slip.body, paidAt: serverTimestamp() });
     tx.set(payRef, body, { merge: true });
     if (loan) tx.update(empRef, { loan });
     return { success: true, id, loanApplied: !!loan, loan };
@@ -768,7 +769,7 @@ async function undoPayment({ id, patch, payslip, employeeDocId }) {
     const back = -(Number(cur.data().loanRecovered) || 0);
     const emp = empRef && back ? await tx.get(empRef) : null;
     const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, back) : null;
-    tx.set(payRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+    tx.set(payRef, { ...patch, paidAt: null, updatedAt: serverTimestamp() }, { merge: true });
     tx.delete(doc(fs, C.payslips, slip.id));
     if (loan) tx.update(empRef, { loan });
     return { success: true, id, loanApplied: !!loan || !back, loan, recovered: -back };
@@ -1280,7 +1281,6 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       )
     );
     const result = [...synthesizedRecords, ...unmatchedSaved];
-    console.log('[HrmsFirestoreAdapter] getPayrollRecords: returning', result.length, 'rows (synth:', synthesizedRecords.length, '+ unmatched:', unmatchedSaved.length, '). Names:', result.map(r => r.name).join(', '));
     return result;
   } catch (synthErr) {
     console.error('[HrmsFirestoreAdapter] Failed to synthesize payroll records:', synthErr);

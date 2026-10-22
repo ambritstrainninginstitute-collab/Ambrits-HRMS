@@ -144,6 +144,21 @@ describe('C. atomic pay / undo', () => {
     await expect(db.settlePayment({ id: 'pay-AMB-001', patch: { status: 'Paid', netSalary: NaN }, payslip: slip(), employeeDocId: 'AMB-001' })).rejects.toThrow();
     expect(store.get('hrms_payroll/pay-AMB-001').status).toBe('Approved');
   });
+  it('C6 pay stamps paidAt (click time) on payroll + payslip, keeps HR paidDate; undo clears paidAt', async () => {
+    seed(); await pay();
+    expect(store.get('hrms_payroll/pay-AMB-001')).toMatchObject({ paidAt: 'TS', paidDate: '2026-10-12' });
+    expect(store.get('hrms_payslips/AMB-001_2026-10')).toMatchObject({ paidAt: 'TS', paidDate: '2026-10-12' });
+    await db.undoPayment({ id: 'pay-AMB-001', patch: { status: 'Pending', paidDate: null, loanRecovered: 0 }, payslip: slip(), employeeDocId: 'AMB-001' });
+    expect(store.get('hrms_payroll/pay-AMB-001').paidAt).toBeNull();
+  });
+  it('C7 paidAt is per cycle: new cycle moves the old one to previousCycle; paying stamps a fresh one, never cleared by rollover', async () => {
+    store.set('hrms_payroll/pay-AMB-001', { status: 'Paid', paidDate: '2026-09-12', paidAt: 'OLD', cycleEndDate: '2026-09-09' });
+    await db.updatePayrollRecord('pay-AMB-001', { customBonus: 900, cycleStartDate: '2026-09-10', cycleEndDate: '2026-10-09' });
+    expect(store.get('hrms_payroll/pay-AMB-001')).toMatchObject({ paidAt: 'DEL', previousCycle: { paidAt: 'OLD' } });
+    store.set('hrms_payroll/pay-AMB-001', { status: 'Approved', paidAt: 'OLD', cycleEndDate: '2026-09-09' });
+    await db.settlePayment({ id: 'pay-AMB-001', patch: { status: 'Paid', paidDate: '2026-10-12', payMethod: 'Cash', cycleStartDate: '2026-09-10', cycleEndDate: '2026-10-09' }, payslip: slip(), employeeDocId: 'AMB-001' });
+    expect(store.get('hrms_payroll/pay-AMB-001')).toMatchObject({ paidAt: 'TS', previousCycle: { paidAt: 'OLD' } });
+  });
 });
 
 describe('D. print XSS', () => {

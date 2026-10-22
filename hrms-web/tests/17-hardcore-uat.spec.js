@@ -42,7 +42,7 @@ test.describe('HARDCORE AGGRESSIVE & REGRESSIVE UAT SUITE', () => {
     test('05. PASSES Admin authentication & redirects to dashboard', async ({ page }) => {
       await page.goto(PROD_URL + '/login', { waitUntil: 'domcontentloaded' });
       await page.fill('input[type="email"]', 'ambritstrainninginstitute@gmail.com');
-      await page.fill('input[type="password"]', 'REDACTED****');
+      await page.fill('input[type="password"]', process.env.TEST_ADMIN_PASSWORD);
       await page.click('button[type="submit"]');
       await page.waitForURL('**/admin', { timeout: 20000 });
       expect(page.url()).toContain('/admin');
@@ -54,7 +54,7 @@ test.describe('HARDCORE AGGRESSIVE & REGRESSIVE UAT SUITE', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto(PROD_URL + '/login', { waitUntil: 'domcontentloaded' });
       await page.fill('input[type="email"]', 'ambritstrainninginstitute@gmail.com');
-      await page.fill('input[type="password"]', 'REDACTED****');
+      await page.fill('input[type="password"]', process.env.TEST_ADMIN_PASSWORD);
       await page.click('button[type="submit"]');
       await page.waitForURL('**/admin', { timeout: 20000 });
     });
@@ -90,7 +90,7 @@ test.describe('HARDCORE AGGRESSIVE & REGRESSIVE UAT SUITE', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto(PROD_URL + '/login', { waitUntil: 'domcontentloaded' });
       await page.fill('input[type="email"]', 'ambritstrainninginstitute@gmail.com');
-      await page.fill('input[type="password"]', 'REDACTED****');
+      await page.fill('input[type="password"]', process.env.TEST_ADMIN_PASSWORD);
       await page.click('button[type="submit"]');
       await page.waitForURL('**/admin', { timeout: 20000 });
       await page.goto(PROD_URL + '/reports', { waitUntil: 'domcontentloaded' });
@@ -153,7 +153,7 @@ test.describe('HARDCORE AGGRESSIVE & REGRESSIVE UAT SUITE', () => {
     test.beforeEach(async ({ page }) => {
       await page.goto(PROD_URL + '/login', { waitUntil: 'domcontentloaded' });
       await page.fill('input[type="email"]', 'ambritstrainninginstitute@gmail.com');
-      await page.fill('input[type="password"]', 'REDACTED****');
+      await page.fill('input[type="password"]', process.env.TEST_ADMIN_PASSWORD);
       await page.click('button[type="submit"]');
       await page.waitForURL('**/admin', { timeout: 20000 });
       await page.goto(PROD_URL + '/settings', { waitUntil: 'domcontentloaded' });

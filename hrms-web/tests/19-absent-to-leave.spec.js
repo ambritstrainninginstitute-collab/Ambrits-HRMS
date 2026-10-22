@@ -6,7 +6,7 @@ test.describe('Admin Convert Absent to Leave Feature Specs', () => {
   test('01. Admin can view Convert to Leave button on Absent records', async ({ page }) => {
     await page.goto(PROD_URL + '/login', { waitUntil: 'domcontentloaded' });
     await page.fill('input[type="email"]', 'ambritstrainninginstitute@gmail.com');
-    await page.fill('input[type="password"]', 'REDACTED****');
+    await page.fill('input[type="password"]', process.env.TEST_ADMIN_PASSWORD);
     await page.click('button[type="submit"]');
 
     await page.waitForURL('**/admin', { timeout: 20000 });

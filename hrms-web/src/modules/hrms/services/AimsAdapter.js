@@ -1,9 +1,9 @@
 // web/src/modules/hrms/services/AimsAdapter.js
-// Lean STRICT READ-ONLY bridge → AIMS (ambrits-training-hub) Firestore.
-// Reads live salaries and incentives. ZERO WRITE OPERATIONS PERMITTED.
+// Bridge to AIMS (ambrits-training-hub) Firestore. Reads staff and incentives. The only write is the paid-salary
+// expense (AimsExpensesPipeline.js), admin only.
 
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, initializeAuth, browserLocalPersistence, signInWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, initializeAuth, browserLocalPersistence, signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { getFirestore, collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import { isExcludedAccount, normalizeEmployeeData } from './hrmsAccountUtils';
 
@@ -57,37 +57,39 @@ function getAimsAuth(app) {
   try { return initializeAuth(app, { persistence: browserLocalPersistence }); } catch { return getAuth(app); }
 }
 
-let aimsAuthPromise = null;
+// No AIMS password ships in the bundle. AIMS is opened with the HRMS admin's own login (same email + password as the
+// AIMS account), handed over once at sign-in by AuthContext. Firebase keeps that AIMS session on the admin's device;
+// employees never connect. ponytail: only an admin whose HRMS password equals the AIMS one connects; a separate AIMS
+// login per admin needs a 'Connect AIMS' prompt.
+// creds: { email, password } or a promise of it; null = not an admin, stay disconnected. Registered synchronously so
+// every AIMS read started meanwhile waits for the handoff.
+let connecting = null;
+export function connectAims(creds) {
+  if (!isAimsConfigured) return Promise.resolve(null);
+  const p = Promise.resolve(creds)
+    .then((c) => (c?.email && c?.password
+      ? signInWithEmailAndPassword(getAimsAuth(getAimsApp()), c.email, c.password).then((cred) => cred.user)
+      : null))
+    .catch((err) => { console.warn('[AIMS Adapter] AIMS not connected for this login:', err?.code || err?.message || err); return null; });
+  connecting = p;
+  p.finally(() => { if (connecting === p) connecting = null; });
+  return p;
+}
+
+export async function disconnectAims() {
+  if (!isAimsConfigured) return;
+  const auth = getAimsAuth(getAimsApp());
+  await auth.authStateReady();
+  if (auth.currentUser) await signOut(auth).catch(() => {});
+}
+
+// The signed-in AIMS user, or null when this browser is not connected to AIMS.
 export async function ensureAimsAuth() {
   if (!isAimsConfigured) return null;
-  const app = getAimsApp();
-  if (!app) return null;
-  const auth = getAimsAuth(app);
-  if (auth.currentUser) return auth.currentUser;
-  if (aimsAuthPromise) return aimsAuthPromise;
-
-  const aimsEmail = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_AIMS_AUTH_EMAIL : undefined;
-  const aimsPass = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_AIMS_AUTH_PASSWORD : undefined;
-
-  if (!aimsEmail || !aimsPass) {
-    console.warn('[AIMS Adapter] VITE_AIMS_AUTH_EMAIL / VITE_AIMS_AUTH_PASSWORD not configured — AIMS sync disabled.');
-    return null;
-  }
-
-  aimsAuthPromise = signInWithEmailAndPassword(
-    auth,
-    aimsEmail,
-    aimsPass
-  ).then(cred => {
-    aimsAuthPromise = null;
-    return cred.user;
-  }).catch(err => {
-    aimsAuthPromise = null;
-    console.warn('[AIMS Adapter] AIMS auth notice:', err?.message || err);
-    return null;
-  });
-
-  return aimsAuthPromise;
+  if (connecting) await connecting;
+  const auth = getAimsAuth(getAimsApp());
+  await auth.authStateReady();
+  return auth.currentUser;
 }
 
 /**
@@ -97,7 +99,7 @@ export async function ensureAimsAuth() {
 async function _getAimsStaffUsers() {
   if (!isAimsConfigured) return [];
   try {
-    await ensureAimsAuth();
+    if (!(await ensureAimsAuth())) return [];
     const db = getAimsDb();
     if (!db) return [];
     const usersSnap = await getDocs(collection(db, 'users'));
@@ -170,7 +172,7 @@ export async function getAimsStaffByEmail() {
 export async function getAimsHikvisionMap() {
   if (!isAimsConfigured) return {};
   try {
-    await ensureAimsAuth();
+    if (!(await ensureAimsAuth())) return {};
     const db = getAimsDb();
     if (!db) return {};
     const usersSnap = await getDocs(collection(db, 'users'));
@@ -235,9 +237,9 @@ export function listenAimsChanges(onChange) {
   if (!isAimsConfigured) return () => {};
   let dead = false;
   const unsubs = [];
-  ensureAimsAuth().then(() => {
+  ensureAimsAuth().then((aimsUser) => {
     const db = getAimsDb();
-    if (dead || !db) return;
+    if (dead || !db || !aimsUser) return;
     ['students', 'incentives'].forEach(name => {
       let primed = false;
       unsubs.push(onSnapshot(
@@ -307,7 +309,7 @@ const KNOWN_STAFF_ALIASES = {
 async function _getAimsIncentivesSummary() {
   if (!isAimsConfigured) return {};
   try {
-    await ensureAimsAuth();
+    if (!(await ensureAimsAuth())) return {};
     const db = getAimsDb();
     if (!db) return {};
 
@@ -462,7 +464,7 @@ async function _getAimsIncentivesSummary() {
 export async function getAimsMonthlyEnrollmentCount() {
   if (!isAimsConfigured) return null;
   try {
-    await ensureAimsAuth();
+    if (!(await ensureAimsAuth())) return null;
     const db = getAimsDb();
     if (!db) return null;
 

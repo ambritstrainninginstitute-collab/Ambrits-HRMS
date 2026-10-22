@@ -41,7 +41,8 @@ import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { listenAimsChanges } from './services/AimsAdapter';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
-import { pushHrmsSalaryToAims } from './services/AimsExpensesPipeline';
+import { writeSalaryToAims, removeSalaryFromAims } from './services/AimsExpensesPipeline';
+import { monthKeyOf } from './components/payroll/payslipArchiveRows';
 import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
@@ -1333,6 +1334,11 @@ export default function HrmsPortal() {
   };
 
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
+  // AIMS expense follows an HRMS pay/undo that is already committed: never awaited, never reverts HRMS, a failure only warns.
+  const aimsSync = (p, what) => p.catch((err) => {
+    console.warn(`[AIMS] ${what}:`, err);
+    toast.warning('AIMS not updated', `${what}: ${err?.message || err}`);
+  });
   const confirmPayrollPaid = ({ id, paidDate, payMethod }) => {
     if (payBusy.current.has(id)) return;
     const prevPayroll = [...payroll];
@@ -1350,19 +1356,14 @@ export default function HrmsPortal() {
 
     setPayroll(prev => prev.map(row => (row.id === id ? updatedRow : row)));
 
-    // Circular sync: Push salary payout to AIMS expenses
-    pushHrmsSalaryToAims(updatedRow, net, PAYROLL_CYCLE).then(res => {
-      console.info('[AIMS Sync] Pushed salary payout to AIMS:', res);
-    }).catch(err => {
-      console.warn('[AIMS Sync] Background sync notice:', err?.message || err);
-    });
-
     payBusy.current.add(id);
+    const payslip = getPayslipPayload(updatedRow);
     // One atomic write: status + payslip + loan together. A second Mark Paid is refused by the database ("Already paid").
     db.settlePayment({
       id, patch: { ...patch, netSalary: net, txnId, loanRecovered, ...frozenBonus(target) },
-      payslip: getPayslipPayload(updatedRow), loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
+      payslip, loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
     })
+      .then((r) => { aimsSync(writeSalaryToAims(updatedRow, { net, paidDate: patch.paidDate, payMethod: patch.payMethod, monthKey: monthKeyOf(payslip), payrollId: id }), 'Paid in HRMS, but AIMS expense not saved'); return r; })
       .then((r) => (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan)))
       .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
       .catch((err) => {
@@ -1420,10 +1421,12 @@ export default function HrmsPortal() {
     setPayroll(prev => prev.map(r => (
       r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0 } : r
     )));
+    const payslip = getPayslipPayload(row);
     db.undoPayment({
       id, patch: { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) },
-      payslip: getPayslipPayload(row), employeeDocId: row.empDocId || row.employeeId,
+      payslip, employeeDocId: row.empDocId || row.employeeId,
     })
+      .then((r) => { aimsSync(removeSalaryFromAims(id, monthKeyOf(payslip)), 'Undone in HRMS, but AIMS expense not removed'); return r; })
       .then((r) => (!r?.loanApplied ? syncLoan(row, -(Number(row.loanRecovered) || 0)) : applyLoan(row, r?.loan)))
       .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
       .catch(err => {

@@ -7,7 +7,7 @@ async function ensureEmployeeLoggedIn(page) {
     page,
     'employee',
     'alhannan_test@ambrits.com',
-    'REDACTED****',
+    process.env.TEST_ADMIN_PASSWORD,
     targetDashboardLocator
   );
   if (page.url().includes('/admin')) {

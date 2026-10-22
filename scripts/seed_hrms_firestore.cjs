@@ -217,7 +217,7 @@ const CANDIDATES_DATA = [
 async function seed() {
   console.log('Starting Firestore seed for Ambrits HRMS...');
   try {
-    await signInWithEmailAndPassword(auth, 'ambritstrainninginstitute@gmail.com', 'REDACTED****');
+    await signInWithEmailAndPassword(auth, 'ambritstrainninginstitute@gmail.com', process.env.HRMS_ADMIN_PASSWORD);
     console.log('Authenticated as Admin.');
 
     // 1. Settings

@@ -7,7 +7,7 @@ async function ensureAdminLoggedIn(page) {
     page,
     'admin',
     'ambritstrainninginstitute@gmail.com',
-    'REDACTED****',
+    process.env.TEST_ADMIN_PASSWORD,
     targetDashboardLocator
   );
   if (!page.url().includes('/admin')) {

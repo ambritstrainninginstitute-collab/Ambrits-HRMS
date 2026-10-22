@@ -14,7 +14,7 @@ export function separatedBeforeCycle(emp, cycleStartKey) {
 // Fields that belong to ONE salary cycle. Salary structure (base, appraisal, HRA,
 // allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.
 export const PER_CYCLE_FIELDS = [
-  'status', 'reviewedBy', 'approvedBy', 'paidDate', 'txnId', 'payMethod', 'netSalary',
+  'status', 'reviewedBy', 'approvedBy', 'paidDate', 'paidAt', 'txnId', 'payMethod', 'netSalary',
   'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
   'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',

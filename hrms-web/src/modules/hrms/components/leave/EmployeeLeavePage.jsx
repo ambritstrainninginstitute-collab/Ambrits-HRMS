@@ -602,7 +602,7 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
                     {sandwichCheck.sandwichPenaltyApplied ? '⚠️ Weekend Sandwich Rule Triggered' : 'Duration Breakdown'}
                   </span>
                   <span style={{ fontSize: 13, fontWeight: 800, color: sandwichCheck.sandwichPenaltyApplied ? '#dc2626' : '#0a4ca3' }}>
-                    {sandwichCheck.totalDeductionDays} Days Deduction
+                    {halfDay && dateList.length === 1 ? 0.5 : sandwichCheck.totalDeductionDays} Days Deduction
                   </span>
                 </div>
                 <div style={{ fontSize: 11.5, color: sandwichCheck.sandwichPenaltyApplied ? '#b91c1c' : '#64748b', marginTop: 3 }}>

@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const listeners = {};
 vi.mock('firebase/app', () => ({ initializeApp: vi.fn(() => ({ name: 'aimsApp' })), getApps: () => [] }));
 vi.mock('firebase/auth', () => ({
-  getAuth: vi.fn(() => ({ currentUser: { uid: 'x' } })),
+  getAuth: vi.fn(() => ({ currentUser: { uid: 'x' }, authStateReady: async () => {} })),
   signInWithEmailAndPassword: vi.fn(),
 }));
 vi.mock('firebase/firestore', () => ({

@@ -9,6 +9,7 @@ import { doc, setDoc, getDoc, onSnapshot, collection, query, where, orderBy, lim
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
+import { connectAims, disconnectAims } from '../modules/hrms/services/AimsAdapter';
 
 // ── Stay signed in ──
 // Firebase keeps the session on the device across reloads and app restarts. The old rule signed everyone out after
@@ -140,6 +141,11 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  // A non-admin must never keep an AIMS session (older builds signed every browser into AIMS).
+  useEffect(() => {
+    if (profile?.role && profile.role !== 'admin') disconnectAims().catch(() => {});
+  }, [profile?.role]);
+
   // ── Remember when the app was last used (checked at the next start, see INACTIVITY_LIMIT_MS) ──
   useEffect(() => {
     if (!user) return undefined;
@@ -198,7 +204,12 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (identifier, password) => {
     const resolvedEmail = await resolveIdentifierToEmail(identifier);
-    return signInWithEmailAndPassword(auth, resolvedEmail, password);
+    const signIn = signInWithEmailAndPassword(auth, resolvedEmail, password);
+    // Admin only: open AIMS with this same login (no AIMS password in the app). AIMS reads wait for this handoff.
+    connectAims(signIn
+      .then((cred) => getDoc(doc(firestore, COLLECTIONS.USERS, cred.user.uid)))
+      .then((snap) => (snap.data()?.role === 'admin' ? { email: resolvedEmail, password } : null)));
+    return signIn;
   };
 
   const logout = async () => {
@@ -208,6 +219,7 @@ export const AuthProvider = ({ children }) => {
       try { sessionStorage.clear(); } catch {}
       try { localStorage.removeItem('ambrits_profile_cache'); } catch {}
       try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch {}
+      await disconnectAims().catch(() => {});
       await signOut(auth);
     } catch (e) {
       console.warn('Logout error:', e);
