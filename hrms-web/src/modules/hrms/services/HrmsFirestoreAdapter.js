@@ -711,7 +711,7 @@ function payslipDoc(payload) {
   if (!payload?.employeeId || !/^\d{4}-\d{2}$/.test(monthKey)) throw new Error('Payslip needs an employee and a pay month.');
   const net = payload.netPay;
   if (net === '' || net == null || !Number.isFinite(Number(net)) || Number(net) < 0) throw new Error('Payslip net pay must be a number, 0 or more.');
-  const { aimsIncentivesList, allAimsIncentivesList, ...slim } = payload; // long lists the payslip never shows
+  const { aimsIncentivesList, allAimsIncentivesList, runningCycleStart, runningCycleEnd, runningCycleIncentiveTotal, runningCycleIncentiveCount, ...slim } = payload; // long lists + next cycle's display-only totals the payslip never shows
   return { id: `${payload.employeeId}_${monthKey}`, monthKey, body: {
     employeeId: payload.employeeId, name: payload.name || '', department: payload.department || '',
     monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
@@ -927,6 +927,21 @@ export function cycleDateKeys(salaryDay = 10, rDate = new Date()) {
   return { start, end, startKey: localDateKey(start), endKey: localDateKey(end) };
 }
 
+// Display only: the cycle after the payable one (starts the day after payableEndKey). Its incentives
+// are paid next cycle, so these fields never feed net pay or payslips.
+export function runningCycleIncentives(salaryDay, payableEndKey, allItems = []) {
+  const [y, m, d] = String(payableEndKey).split('-').map(Number);
+  const next = new Date(y, m - 1, d + 1);
+  const { startKey, endKey } = cycleDateKeys(salaryDay, new Date(next.getFullYear(), next.getMonth() + 1, 1));
+  const items = cycleIncentives(allItems, startKey, endKey);
+  return {
+    runningCycleStart: startKey,
+    runningCycleEnd: endKey,
+    runningCycleIncentiveTotal: items.reduce((s, i) => s + (i.amount || 0), 0),
+    runningCycleIncentiveCount: items.length,
+  };
+}
+
 // { employeeIds } scopes the read to one employee's own docs (ESS). Without
 // it a non-admin's query is refused outright and the payslip was synthesized
 // without HR's saved allowances, deductions or approval status.
@@ -988,6 +1003,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           customLoanEmi: data.customLoanEmi != null ? Number(data.customLoanEmi) : (data.loanEmi != null ? Number(data.loanEmi) : 0),
           customAdvance: data.customAdvance != null ? Number(data.customAdvance) : (data.advanceRecovered != null ? Number(data.advanceRecovered) : 0),
           ...withSavedIncentive(data, incentiveData),
+          ...runningCycleIncentives(empSalaryDay, empCycleEnd, incentiveData.allAimsIncentivesList),
         };
       });
       savedRecords = records.filter(r => !isExcludedAccount(r) && !isExcludedFromPayroll(r));
@@ -1200,6 +1216,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         leavesTaken: empLeaves,
         customBonus: saved?.customBonus != null ? Number(saved.customBonus) : 0,
         ...incentiveData,
+        ...runningCycleIncentives(empSalaryDay, empCycleEnd, incentiveData.allAimsIncentivesList),
         lopDeduction: saved?.lopDeduction != null ? Number(saved.lopDeduction) : lopDeduction,
         customTax: saved?.customTax != null ? Number(saved.customTax) : (Number(emp.customTax) || 0),
         customPf: saved?.customPf != null ? Number(saved.customPf) : (Number(emp.customPf) || 0),

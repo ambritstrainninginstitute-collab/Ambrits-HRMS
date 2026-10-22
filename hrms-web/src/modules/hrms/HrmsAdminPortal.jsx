@@ -2960,6 +2960,14 @@ export default function HrmsPortal() {
                             >
                               🎁 {row.cycleIncentiveCount || row.incentiveCount || 0} in AIMS 🔍
                             </button>
+                            {row.runningCycleIncentiveCount > 0 && (() => {
+                              const f = (k) => new Date(`${k}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+                              return (
+                                <span style={{ fontSize: 10, color: '#6b7280' }}>
+                                  {`Running cycle ${f(row.runningCycleStart)} – ${f(row.runningCycleEnd)} so far: ₹${(row.runningCycleIncentiveTotal || 0).toLocaleString('en-IN')} (${row.runningCycleIncentiveCount} admissions) · paid next cycle`}
+                                </span>
+                              );
+                            })()}
                           </div>
                         </td>
                         <td>
