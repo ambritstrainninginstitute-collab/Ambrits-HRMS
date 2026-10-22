@@ -224,3 +224,35 @@ Method: read the user's own sections (§36/§37 of the old log), then maker/chec
 - Minor PII logs left: AuthContext.jsx:111 (login email), AimsExpensesPipeline.js:43, HikvisionAutoProvisioningService.js:251.
 - Ponytail-review cleanups NOT applied (optional, post-handover): merge ESS branch of PayslipArchive, sendStageMail helper in RecruitmentModule, drop unused payslipReqId, it.each in attack tests.
 - Deploy needed: firestore:rules + hosting. NOT browser-tested: payslip request UI, Resend chip wiring, half-day page.
+
+## 2026-10-22/23 handover: AIMS link, secrets cleanup, payroll (READ THIS FIRST for AIMS work)
+State on 2026-10-23: HRMS main = d6371d0 (GitHub mohammed-shaz9/Ambrits-HRMS), hosting + functions:alerts deployed and verified live.
+
+### Secrets
+- Git history rewritten 2026-10-22 (all 4 remote branches force-pushed): admin/AIMS password, ATS password, old 'Adm..' password -> `REDACTED*`. Local pre-scrub backup: C:\Users\SHAZ\hrms-git-backup-2026-10-22.git (contains passwords; delete). Other old clones (intern-frontend, interns) still have old history: re-clone, never push from them. GitHub cached views not purged (needs GitHub Support).
+- No password in hrms-web/src or dist. Test/seed scripts read env: TEST_ADMIN_PASSWORD, HRMS_ADMIN_PASSWORD, ATS_PASSWORD, HRMS_ADMIN_CURRENT_PASSWORD (gitignored scripts fail fast if empty).
+- AIMS's OWN code still hardcodes the admin password (AmbritsMain src/contexts/AuthContext.tsx SUPER_ADMIN_PASSWORD, ~20 scripts) -> public in AIMS bundle. Other developer's; client should change the password.
+- Shared employee password Employee@123 untouched (client rule).
+
+### HRMS <-> AIMS (ambrits-training-hub) — server side, no browser login, no password
+- functions-alerts/aims.js + index.js: second Admin SDK app `initializeApp({projectId:'ambrits-training-hub'},'aims')`.
+  - `aimsData` (callable, us-central1): admin-only (assertAdmin); returns {users, students, incentives(status Active|Pending)}; Timestamps -> ISO strings; 60s in-memory cache. Client AimsAdapter.js calls it (60s client cache) for staff merge, incentives, enrollment count.
+  - `aimsSalarySync` (onDocumentWritten hrms_payslips/{id}, retry:false): payslip written with real paidDate -> upsert AIMS `expenses/hrms_salary_pay-<employeeId>_<YYYY-MM>` {title, category 'Salaries', amount, paymentMode, expenseDate=paidDate, description, createdBy 'hrms-functions', createdAt, source 'HRMS', employeeId, employeeName, monthKey, hrmsPayrollId, paidAt}; payslip deleted (Undo) -> AIMS doc deleted. Validation: real date, 0..1e9, names clipped, '/' or >1500-byte id skipped.
+- Access = IAM, not password: `847313092876-compute@developer.gserviceaccount.com` has roles/datastore.user on project ambrits-training-hub (set in Console). Cloud Run service `aimsdata` set to "Allow public access" manually (first deploy build failed and skipped the invoker binding; callable still checks admin). If a redeploy breaks calls with "request was not authenticated", re-set that.
+- Removed from client: AIMS Firebase client app/auth, VITE_AIMS_* usage, ConnectAimsBar, client-side AIMS writes, AuthContext AIMS handoff.
+- Cost: IAM free; functions far under free tier; AIMS reads ~500 per payroll open (cached 60s), free tier 50k/day. Run `firebase functions:artifacts:setpolicy` once. Budget alert ₹150/project recommended (not set).
+
+### Payroll
+- Mark Paid/Undo atomic (settlePayment/undoPayment); paidAt (click time) stamped on payroll + payslip; double-click Paid/Undo guarded (payBusy before status branch).
+- Cycle semantics (UNCHANGED, by design): payroll shows the FINISHED payable cycle = salaryDay last month .. salaryDay-1 this month (calcPayrollCycleWindow). On 23 Oct with salary day 19 -> 19 Sep–18 Oct. Admissions after the cycle end count next cycle.
+- d6371d0: payroll sheet Incentives cell shows display-only "Running cycle <start> – <end> so far: ₹X (n admissions) · paid next cycle" (runningCycleIncentives; stripped from payslips).
+- Verified live 23 Oct: aimsData returns 357 students; 13 admissions after 15 Oct (none on 16–18), all with counselorId.
+
+### AIMS repo (other developer's): ambritstrainninginstitute-collab/AmbritsMain
+- Our work only on branch `feature/hrms-salary-kpi` (local worktree C:\Users\SHAZ\OneDrive\Desktop\AmbritsMain-kpi), based on their main 210d93d. Commits: 7636eaa KPI card, 5ae7dbb history (replaced), 9e8d55b en-IN format, 8248148 month filter + employee search, d35e2b1 Expenses page super_admin+accountant only (route + sidebar). Hosting deployed FROM THIS BRANCH -> if they deploy from main without merging, the card disappears. PR: /pull/new/feature/hrms-salary-kpi.
+- AIMS rules NOT changed: catch-all lets any staff read/write expenses (salary rows readable by counselors via Firestore SDK; page hidden). Bill Reminders 'Salaries' category visible to counselors with canViewBillsReminder.
+- The other developer's uncommitted work in C:\Users\SHAZ\OneDrive\Desktop\AmbritsMain (attendance-filters branch) untouched.
+- AIMS test suite: 4 pre-existing failures (pte-portal, accounting-phase8) unrelated.
+
+### Gates (last run)
+hrms-web vitest 905 pass, build OK; functions-alerts 43 pass + emulator test; AIMS KPI tests 12 pass + expenses-access test; browser E2E on emulators for HRMS payroll and AIMS card passed.
