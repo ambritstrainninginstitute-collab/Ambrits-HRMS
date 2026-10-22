@@ -20,7 +20,7 @@ if (ON) {
 }
 let current = null;
 vi.mock('../AimsAdapter', () => ({ ensureAimsAuth: async () => current, getAimsDb: () => db }));
-const { writeSalaryToAims, removeSalaryFromAims } = await import('../AimsExpensesPipeline');
+const { writeSalaryToAims, removeSalaryFromAims, backfillSalariesToAims } = await import('../AimsExpensesPipeline');
 
 // Seed a users doc bypassing rules (emulator "owner" token).
 const seedUser = (uid, fields) => fetch(
@@ -78,6 +78,31 @@ describe.skipIf(!ON)('HRMS -> AIMS salary pipeline (emulator, AIMS rules)', () =
     current = (await signInWithEmailAndPassword(auth, 'ambritstrainninginstitute@gmail.com', 'emulator-only-1')).user;
     expect(await removeSalaryFromAims(opts.payrollId, month)).toMatchObject({ id });
     expect((await getDoc(doc(db, 'expenses', id))).exists()).toBe(false);
+  });
+
+  it('backfill: past months + this month copied with real paid dates, twice = no duplicates', async () => {
+    current = (await signInWithEmailAndPassword(auth, 'ambritstrainninginstitute@gmail.com', 'emulator-only-1')).user;
+    const y = now.getFullYear(), mo = now.getMonth() + 1;
+    const mk = (back) => { const d = new Date(y, mo - 1 - back, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+    const rows = [
+      { employeeId: 'AMB-005', name: 'Sabita', monthKey: mk(0), netPay: 2600, paidDate: `${mk(0)}-09`, payMethod: 'Bank Transfer', payrollId: 'pay-AMB-005' },
+      { employeeId: 'AMB-005', name: 'Sabita', monthKey: mk(1), netPay: 2500, paidDate: `${mk(1)}-10`, payMethod: 'UPI' },
+      { employeeId: 'AMB-001', name: 'Habiba', monthKey: mk(1), netPay: 31000, paidDate: `${mk(1)}-11`, payMethod: 'Bank Transfer' },
+      { employeeId: 'AMB-001', name: 'Habiba', monthKey: mk(2), netPay: 30000, paidDate: `${mk(2)}-10`, payMethod: 'Cash' },
+      { employeeId: 'AMB-009', name: 'No Date', monthKey: mk(1), netPay: 1, paidDate: '' },
+    ];
+    expect(await backfillSalariesToAims([...rows, rows[0]])).toEqual({ written: 4, existing: 0, skipped: 1, failed: 0 });
+    expect(await backfillSalariesToAims(rows)).toEqual({ written: 0, existing: 4, skipped: 1, failed: 0 });
+    const all = [];
+    for (const r of rows.slice(0, 4)) {
+      const sid = `hrms_salary_${r.payrollId || `pay-${r.employeeId}`}_${r.monthKey}`;
+      const snap = await getDoc(doc(db, 'expenses', sid));
+      expect(snap.exists()).toBe(true);
+      expect(snap.data()).toMatchObject({ source: 'HRMS', amount: r.netPay, expenseDate: r.paidDate, employeeName: r.name });
+      all.push({ id: sid, ...snap.data(), createdAt: null, paidAt: null });
+    }
+    fs.writeFileSync(process.env.AIMS_E2E_HISTORY_OUT || 'aims-e2e-history.json', JSON.stringify(all));
+    await signOut(auth);
   });
 
   it('not connected (employee browser): nothing written', async () => {

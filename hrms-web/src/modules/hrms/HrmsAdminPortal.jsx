@@ -1340,6 +1340,15 @@ export default function HrmsPortal() {
     console.warn(`[AIMS] ${what}:`, err);
     toast.warning('AIMS not updated', `${what}: ${err?.message || err}`);
   });
+  // Paid payroll rows on screen first (they carry the real paid date even if no payslip was archived), then archived payslips.
+  const syncPastPaymentsToAims = async () => {
+    const fromRows = payroll.filter((r) => r.status === 'Paid').map((r) => ({
+      payrollId: r.id, employeeId: r.employeeId, name: r.name, monthKey: monthKeyOf(getPayslipPayload(r)),
+      netPay: Number.isFinite(Number(r.netSalary)) ? Number(r.netSalary) : calculateNetPay(r),
+      paidDate: r.paidDate, payMethod: r.payMethod, cycleLabel: r.cycleWindowLabel,
+    }));
+    return backfillSalariesToAims([...fromRows, ...(await db.getPayslips())]);
+  };
   const confirmPayrollPaid = ({ id, paidDate, payMethod }) => {
     if (payBusy.current.has(id)) return;
     const prevPayroll = [...payroll];
@@ -2566,7 +2575,7 @@ export default function HrmsPortal() {
                 onApproveAll={approveAllPayroll}
               />
             )}
-            {payrollStage === 'payment' && <ConnectAimsBar defaultEmail={authUser?.email || ''} onSync={async () => backfillSalariesToAims(await db.getPayslips())} />}
+            {payrollStage === 'payment' && <ConnectAimsBar defaultEmail={authUser?.email || ''} onSync={syncPastPaymentsToAims} />}
             {payrollStage === 'payment' && (
               <PayrollPaymentView
                 rows={payroll}

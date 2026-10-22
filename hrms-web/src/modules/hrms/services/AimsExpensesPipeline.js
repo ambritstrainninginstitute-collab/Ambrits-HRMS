@@ -42,14 +42,18 @@ export async function removeSalaryFromAims(payrollId, monthKey) {
 
 // Payments made before AIMS was connected: copy each archived payslip into AIMS with its real paid date.
 // Skips any AIMS doc that already exists, so it is safe to run again and never rewrites an entry (no created/paid stamp reset).
-// payslips = db.getPayslips() rows ({employeeId, name, monthKey, netPay, paidDate, payMethod, cycleLabel}); payroll id is pay-<employeeId>.
+// payslips = {employeeId, name, monthKey, netPay, paidDate, payMethod, cycleLabel, payrollId?} rows (db.getPayslips() and paid payroll rows);
+// payroll id defaults to pay-<employeeId>. Two rows for the same month count once.
 export async function backfillSalariesToAims(payslips) {
   const out = { written: 0, existing: 0, skipped: 0, failed: 0 };
   if (!(await ensureAimsAuth())) return { ...out, aims: 'skipped' };
+  const seen = new Set();
   for (const p of payslips || []) {
     try {
-      const payrollId = `pay-${p.employeeId}`;
+      const payrollId = p.payrollId || `pay-${p.employeeId}`;
       const id = aimsSalaryId(payrollId, p.monthKey);
+      if (seen.has(id)) continue;
+      seen.add(id);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.paidDate || ''))) { out.skipped++; continue; }
       if ((await getDoc(doc(getAimsDb(), 'expenses', id))).exists()) { out.existing++; continue; }
       await writeSalaryToAims({ employeeId: p.employeeId, name: p.name, cycleLabel: p.cycleLabel }, { net: p.netPay, paidDate: p.paidDate, payMethod: p.payMethod, monthKey: p.monthKey, payrollId });
