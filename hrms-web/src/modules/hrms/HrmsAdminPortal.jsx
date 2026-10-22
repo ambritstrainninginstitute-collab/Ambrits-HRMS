@@ -22,6 +22,7 @@ import OffboardingPipeline from './components/lifecycle/OffboardingPipeline';
 import { newHireFromCandidate } from './components/lifecycle/newHire';
 import { sourceCounts } from './components/recruitment/candidateIntake';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
+import ConnectAimsBar from './components/payroll/ConnectAimsBar';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
 import AppraisalModal from './components/payroll/AppraisalModal';
 import WageCalculatorModal from './components/payroll/WageCalculatorModal';
@@ -153,7 +154,7 @@ const applyEmployeeOverrides = (list) => {
 export default function HrmsPortal() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout } = useAuth();
+  const { logout, user: authUser } = useAuth();
   const handleSignOut = () => { logout().catch(() => {}); };
 
   // ── URL-driven tab: derive activeTab from /hrms/{tab} ──
@@ -2565,6 +2566,7 @@ export default function HrmsPortal() {
                 onApproveAll={approveAllPayroll}
               />
             )}
+            {payrollStage === 'payment' && <ConnectAimsBar defaultEmail={authUser?.email || ''} />}
             {payrollStage === 'payment' && (
               <PayrollPaymentView
                 rows={payroll}
