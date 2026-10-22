@@ -94,6 +94,12 @@ describe('backfillSalariesToAims (payments made before AIMS was connected)', () 
     expect(await backfillSalariesToAims([slip()])).toEqual({ written: 0, existing: 1, skipped: 0, failed: 0 });
     expect(store.get(SABITA).createdBy).toBe('first-run');
   });
+  it('an undated archived payslip that copies a payment already handled is ignored silently (no scary count)', async () => {
+    const row = { payrollId: 'pay-AMB-005', employeeId: 'AMB-005', name: 'Sabita', monthKey: '2026-10', netPay: 2600, paidDate: '2026-10-09', payMethod: 'Bank Transfer' };
+    const copy = { employeeId: 'AMB-005', name: 'Sabita', monthKey: '2026-10', netPay: 2600, paidDate: '', payMethod: 'Bank Transfer' };
+    expect(await backfillSalariesToAims([row, copy])).toEqual({ written: 1, existing: 0, skipped: 0, failed: 0 });
+    expect(await backfillSalariesToAims([row, copy])).toEqual({ written: 0, existing: 1, skipped: 0, failed: 0 });
+  });
   it('skips a payslip with no paid date; one bad row does not stop the rest', async () => {
     const r = await backfillSalariesToAims([slip({ paidDate: '' }), slip({ monthKey: 'bad' }), slip({ employeeId: 'AMB-006', name: 'Z' })]);
     expect(r).toEqual({ written: 1, existing: 0, skipped: 1, failed: 1 });

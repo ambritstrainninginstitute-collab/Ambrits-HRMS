@@ -81,10 +81,10 @@ export async function backfillSalariesToAims(payslips) {
     try {
       const payrollId = p.payrollId || `pay-${p.employeeId}`;
       const id = aimsSalaryId(payrollId, p.monthKey);
+      const who = `${String(p.employeeId).trim()}|${p.monthKey}`; // one salary per person per month, whatever payroll id a payslip carries
+      if (seen.has(id) || seen.has(who)) continue; // a payslip copy of a payment already handled (payroll rows come first): not a problem, say nothing
       if (!realDate(p.paidDate)) { out.skipped++; continue; }
       const job = prepare({ employeeId: p.employeeId, name: p.name, cycleLabel: p.cycleLabel }, { net: p.netPay, paidDate: p.paidDate, payMethod: p.payMethod, monthKey: p.monthKey, payrollId }); // bad net -> failed, before it can block a good duplicate
-      const who = `${String(p.employeeId).trim()}|${p.monthKey}`; // one salary per person per month, whatever payroll id a payslip carries
-      if (seen.has(id) || seen.has(who)) continue;
       seen.add(id); seen.add(who);
       jobs.push({ id, job });
     } catch { out.failed++; }
