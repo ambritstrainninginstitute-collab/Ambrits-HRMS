@@ -40,7 +40,7 @@ import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
-import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment, AIMS_DOWN } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
@@ -1318,7 +1318,9 @@ export default function HrmsPortal() {
 
   // Mark Paid asks HR for the real payment date and mode first (dialog below), then confirmPayrollPaid saves.
   const markPayrollPaid = (id) => {
-    if (payroll.some(row => row.id === id)) setPayDialog({ id, paidDate: getTodayKey(), payMethod: PAY_METHODS[0], error: '' });
+    const row = payroll.find(r => r.id === id);
+    if (row?.aimsUnavailable) { toast.error(AIMS_DOWN, `${row.name}: Mark Paid is blocked until AIMS answers. Press "Refresh cycle & incentives".`); return; }
+    if (row) setPayDialog({ id, paidDate: getTodayKey(), payMethod: PAY_METHODS[0], error: '' });
   };
 
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
@@ -1329,7 +1331,7 @@ export default function HrmsPortal() {
     const target = payroll.find(row => row.id === id);
     if (!target) return;
     let patch;
-    try { patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId }, getTodayKey()); }
+    try { patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable }, getTodayKey()); }
     catch (e) { setPayDialog((d) => d && { ...d, error: e.message }); return; }
     setPayDialog(null);
 
@@ -2487,6 +2489,12 @@ export default function HrmsPortal() {
                 <HrmsIcon name="lifecycle" size={13} /> {refreshingPayroll ? 'Refreshing…' : 'Refresh cycle & incentives'}
               </button>
             </div>
+            {payroll.some((r) => r.aimsUnavailable && r.status !== 'Paid') && (
+              <div role="alert" data-testid="aims-down-banner" style={{ margin: '8px 0', padding: '10px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 13 }}>
+                <strong>{AIMS_DOWN}</strong> for {payroll.filter((r) => r.aimsUnavailable && r.status !== 'Paid').map((r) => r.name).join(', ')}.
+                {' '}Their incentive is not 0, it could not be read. Mark Paid is blocked for them until AIMS answers; press "Refresh cycle & incentives". Other staff can be paid.
+              </div>
+            )}
 
             {/* Payroll workflow: Dashboard | Attendance → Calculation → Review → Approval
                 → Payslip → Payment. Review / Approval / Payment open dedicated stage
@@ -2935,7 +2943,9 @@ export default function HrmsPortal() {
                         {/* Read-only Incentives — AIMS-verified, HR cannot type over it */}
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                            <strong style={{ fontSize: 13 }}>₹{(row.customIncentive || 0).toLocaleString('en-IN')}</strong>
+                            {row.aimsUnavailable
+                              ? <strong style={{ fontSize: 12, color: '#B91C1C' }} title="AIMS did not answer: the incentive could not be read">{AIMS_DOWN}</strong>
+                              : <strong style={{ fontSize: 13 }}>₹{(row.customIncentive || 0).toLocaleString('en-IN')}</strong>}
                             <button
                               type="button"
                               onClick={() => {

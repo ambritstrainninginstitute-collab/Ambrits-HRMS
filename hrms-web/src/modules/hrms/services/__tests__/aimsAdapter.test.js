@@ -68,9 +68,18 @@ describe('AimsAdapter via aimsData callable', () => {
     expect(await aims.getAimsStaffUsers()).toEqual([]);
     expect(await aims.getAimsStaffByEmail()).toEqual({});
     expect(await aims.getAimsHikvisionMap()).toEqual({});
-    expect(await aims.getAimsIncentivesSummary()).toEqual({});
+    expect(await aims.getAimsIncentivesSummary()).toBeNull(); // unknown, not "no incentives" (payroll must not pay a silent 0)
     expect(await aims.getAimsMonthlyEnrollmentCount()).toBeNull();
     expect(call).toHaveBeenCalledTimes(5); // a failure is never cached
     expect(String(warn.mock.calls[0])).toContain(code);
+  });
+
+  it('isAimsLinked: AIMS match, known counselor alias or counselor title; other staff stay payable when AIMS is down', () => {
+    expect(aims.isAimsLinked({ aimsUid: 'u1', name: 'Asha' })).toBe(true);
+    expect(aims.isAimsLinked({ employeeId: 'AMB-001', name: 'H' })).toBe(true); // Habiba alias
+    expect(aims.isAimsLinked({ email: 'Safa@ambrits.com' })).toBe(true);
+    expect(aims.isAimsLinked({ name: 'New', designation: 'Admission Counsellor' })).toBe(true);
+    expect(aims.isAimsLinked({ name: 'Tom', employeeId: 'AMB-090', designation: 'PTE Trainer', department: 'Academic Faculty & Counseling' })).toBe(false);
+    expect(aims.isAimsLinked(null)).toBe(false);
   });
 });

@@ -179,13 +179,23 @@ const KNOWN_STAFF_ALIASES = {
   'amb-4': ['syid@ambrits.com', 'syid', 'syed', 'amb-004', 'amb-04'],
 };
 
+// Staff whose incentives come from AIMS: matched to an AIMS user, a known counselor alias, or a counselor by title.
+// Only tells "AIMS down" apart from "no incentives" for them, so payroll never pays a silent 0.
+// ponytail: title match is a heuristic; a counselor with another title and no AIMS match is missed (add an explicit flag then).
+export function isAimsLinked(emp) {
+  if (!emp) return false;
+  const keys = [emp.aimsUid, emp.id, emp.employeeId, emp.rawEmployeeId, emp.email, emp.name].filter(Boolean).map((k) => String(k).toLowerCase().trim());
+  return Boolean(emp.aimsUid) || keys.some((k) => KNOWN_STAFF_ALIASES[k]) || /counsel/i.test(`${emp.designation || ''} ${emp.role || ''}`);
+}
+
 /**
  * Fetch all active/pending AIMS incentives grouped by user ID and email.
- * STRICT READ-ONLY.
+ * STRICT READ-ONLY. null = AIMS not reachable (incentives unknown), never a silent {} that reads as "no incentives".
  */
 export async function getAimsIncentivesSummary() {
   try {
     const aims = await getAimsData();
+    if (!aims) return null;
     const incentiveMap = {};
 
     const addRecord = (key, item) => {
@@ -308,7 +318,7 @@ export async function getAimsIncentivesSummary() {
     return incentiveMap;
   } catch (err) {
     console.warn('[AIMS Adapter] Error reading AIMS incentives (read-only):', err);
-    return {};
+    return null;
   }
 }
 

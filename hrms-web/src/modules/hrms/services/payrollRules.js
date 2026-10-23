@@ -114,7 +114,10 @@ export const overtimeHoursInCycle = (days) =>
 
 // Mark Paid: HR picks the real payment date and mode (it used to be "today" + "Bank Transfer" always).
 export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];
-export function paymentPatch({ paidDate, payMethod, employeeId }, todayKey) {
+export const AIMS_DOWN = 'AIMS not reachable — incentives unknown';
+export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable }, todayKey) {
+  // An AIMS-linked row read while AIMS was down would pay (and freeze) incentive 0: refuse until AIMS answers.
+  if (aimsUnavailable) throw new Error(`${AIMS_DOWN}. Mark Paid is blocked for this employee until AIMS answers: press "Refresh cycle & incentives".`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(paidDate || ''))) throw new Error('Pick the payment date.');
   if (new Date(`${paidDate}T00:00:00Z`).toISOString().slice(0, 10) !== paidDate) throw new Error('Payment date is not a real calendar date.');
   if (paidDate > todayKey) throw new Error('Payment date cannot be in the future.');

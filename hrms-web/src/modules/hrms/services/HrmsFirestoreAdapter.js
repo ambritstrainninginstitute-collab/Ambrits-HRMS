@@ -11,7 +11,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
-import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount } from './AimsAdapter';
+import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
 import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
@@ -860,7 +860,7 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
 
   let inc = null;
   for (const k of candidateKeys) {
-    if (aimsIncentives[k] && aimsIncentives[k].count > 0) {
+    if (aimsIncentives?.[k] && aimsIncentives[k].count > 0) {
       inc = aimsIncentives[k];
       break;
     }
@@ -960,7 +960,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       // doc (e.g. after an appraisal) must not lose its student-level
       // incentive breakdown, since that must never depend on hrms_payroll
       // state, only on live AIMS data.
-      let aimsIncentives = {};
+      let aimsIncentives = null; // null = AIMS not reachable
       try {
         aimsIncentives = await getAimsIncentivesSummary();
       } catch (aimsErr) {
@@ -1004,6 +1004,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           customLoanEmi: data.customLoanEmi != null ? Number(data.customLoanEmi) : (data.loanEmi != null ? Number(data.loanEmi) : 0),
           customAdvance: data.customAdvance != null ? Number(data.customAdvance) : (data.advanceRecovered != null ? Number(data.advanceRecovered) : 0),
           ...withSavedIncentive(data, incentiveData),
+          aimsUnavailable: aimsIncentives == null && data.customIncentive == null && isAimsLinked({ ...data, id: data.empDocId || d.id }),
           ...runningCycleIncentives(empSalaryDay, empCycleEnd, incentiveData.allAimsIncentivesList),
         };
       });
@@ -1073,7 +1074,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       }),
       getAimsIncentivesSummary().catch((aimsErr) => {
         console.warn('[HrmsFirestoreAdapter] AIMS incentive read warning:', aimsErr);
-        return {};
+        return null; // AIMS not reachable: AIMS-linked rows are marked aimsUnavailable below, never a silent 0
       }),
     ]);
 
@@ -1278,8 +1279,11 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const savedRow = existingSaved || saved;
       // savedForCycle dropped customBonus from a previous cycle's doc, so only this cycle's saved bonus counts
       const bonusSaved = Boolean(savedRow && 'customBonus' in savedRow) && (savedKeysById.get(savedRow.id) || []).includes('customBonus');
+      const incentiveSaved = Boolean(savedRow && 'customIncentive' in savedRow) && (savedKeysById.get(savedRow.id) || []).includes('customIncentive');
       return {
         ...row,
+        // AIMS down: this row's incentive is unknown, not 0 (a saved one, HR's or frozen when paid, still stands). Mark Paid is blocked.
+        aimsUnavailable: aimsIncentives == null && !incentiveSaved && isAimsLinked(row),
         wageParts: Array.isArray(emp.wageParts) ? emp.wageParts : null,
         wageDays: emp.wageDays ?? null,
         // what the rule earned, for the payslip line and the sheet's hint; once saved with the row it no longer follows the switch

@@ -16,4 +16,8 @@ describe('paymentPatch (Mark Paid: date + mode chosen by HR)', () => {
   it('rejects an unknown mode', () => {
     expect(() => paymentPatch({ paidDate: today, payMethod: 'Bitcoin' }, today)).toThrow(/mode/);
   });
+  it('AIMS-linked row read while AIMS was down: refused, never paid with incentive 0', () => {
+    expect(() => paymentPatch({ paidDate: today, payMethod: 'Cash', aimsUnavailable: true }, today)).toThrow('AIMS not reachable — incentives unknown');
+    expect(paymentPatch({ paidDate: today, payMethod: 'Cash', aimsUnavailable: false }, today).status).toBe('Paid');
+  });
 });
