@@ -256,3 +256,12 @@ State on 2026-10-23: HRMS main = d6371d0 (GitHub mohammed-shaz9/Ambrits-HRMS), h
 
 ### Gates (last run)
 hrms-web vitest 905 pass, build OK; functions-alerts 43 pass + emulator test; AIMS KPI tests 12 pass + expenses-access test; browser E2E on emulators for HRMS payroll and AIMS card passed.
+
+### 2026-10-23 edge-case review fixes (deployed: functions:alerts + hosting, pushed 333d443; AIMS 69faa90)
+- b35a333 C1: `aimsData` returned whole AIMS docs incl. staff plain-text `password` (AIMS AddStaffModal stores it) + student idNumber/address/dob. Now server-side field whitelist (FIELDS in aims.js), incentives queried `status in [Active,Pending]`, callable limited to payroll admins (owner emails or users.role 'admin'; shared assertAdmin unchanged for other callables). AIMS owner should reset staff passwords; AIMS dev should stop storing them.
+- 88a87f1 I1: aimsData failure no longer = silent ₹0 incentive. AIMS-linked rows (aimsUid match / counselor alias list / "counsel" in designation|role) show "incentives unknown" and Mark Paid is blocked until AIMS answers. Ceiling: a counselor matching none of those is not flagged -> add explicit employee flag if needed.
+- 333d443 I2: "Save paid payslips to archive" creates only missing payslips, never overwrites a paid one; Mark Paid freezes customIncentive + loan EMI. After Undo the frozen incentive stays on the payroll doc (same as frozenBonus).
+- 38b91aa I3: manual "Generate payslip" writes `source:'manual'`, aimsSalarySync skips manual payslips (create and delete); paid date has no default.
+- AIMS 69faa90: card search no-match text, selected month kept after Undo, row shows "for <payroll month>".
+- Still open (owners): AIMS rules let staff read/forge expenses; AIMS plain-text staff passwords; 12 minor review items (scratch review, not in repo); local unpushed commit 36dfd80 in Desktop\AmbritsMain attendance-filters = superseded first KPI attempt, never push/deploy from there.
+- Gates: hrms-web vitest 915/915, build OK; functions-alerts 44 pass; AIMS card tests 18/18, build OK. Live verified: bundles match, aimsData unauthenticated -> 401 "Please sign in." (public invoker intact).
