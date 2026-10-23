@@ -69,3 +69,15 @@ describe('I1: payroll when aimsData fails', () => {
     expect(r).toMatchObject({ aimsUnavailable: false, customIncentive: 700 });
   });
 });
+
+describe('I2: archive never overwrites a paid payslip', () => {
+  const payload = { employeeId: 'AMB-077', name: 'Asha', cycleEndDate: '2026-10-18', netPay: 20000, paidDate: '2026-10-20' };
+  it('createOnly keeps the payslip the payment wrote, and creates a missing one', async () => {
+    store.set('hrms_payslips/AMB-077_2026-10', { netPay: 19000, paidAt: 'TS' });
+    expect((await db.savePayslip(payload, { createOnly: true })).created).toBe(false);
+    expect(store.get('hrms_payslips/AMB-077_2026-10')).toEqual({ netPay: 19000, paidAt: 'TS' });
+    store.delete('hrms_payslips/AMB-077_2026-10');
+    expect((await db.savePayslip(payload, { createOnly: true })).created).toBe(true);
+    expect(store.get('hrms_payslips/AMB-077_2026-10').netPay).toBe(20000);
+  });
+});

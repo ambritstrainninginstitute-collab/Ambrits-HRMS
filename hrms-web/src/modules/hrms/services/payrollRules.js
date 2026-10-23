@@ -15,7 +15,7 @@ export function separatedBeforeCycle(emp, cycleStartKey) {
 // allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.
 export const PER_CYCLE_FIELDS = [
   'status', 'reviewedBy', 'approvedBy', 'paidDate', 'paidAt', 'txnId', 'payMethod', 'netSalary',
-  'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered',
+  'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered', 'paidLoanEmi',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
   'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',
 ];
@@ -96,10 +96,14 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   }, { overtime, autoCalculate: false });
   const loanBalance = loanBalanceOf(row.loan);
   const emi = amt(row.customLoanEmi, c.loanEmi || 0);
-  const loanEmi = loanBalance == null ? emi : Math.max(0, Math.min(emi, loanBalance)); // EMI stops at 0 owed
+  // A Paid row shows what was paid: the EMI and net frozen at Mark Paid, not the loan balance or salary as they are now.
+  const paid = row.status === 'Paid';
+  const loanEmi = paid && row.paidLoanEmi != null ? amt(row.paidLoanEmi)
+    : loanBalance == null ? emi : Math.max(0, Math.min(emi, loanBalance)); // EMI stops at 0 owed
   const advanceRecovered = amt(row.customAdvance, c.advanceRecovered || 0);
   const deductions = amt(row.lopDeduction) + amt(row.otherDeduction) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
-  return { appraisal, revisedBase, hra, allowances, overtime, otHours, loanEmi, loanBalance, advanceRecovered, gross, stat, deductions, net: Math.max(0, gross - deductions) };
+  const net = paid && row.netSalary != null && row.netSalary !== '' ? amt(row.netSalary) : Math.max(0, gross - deductions);
+  return { appraisal, revisedBase, hra, allowances, overtime, otHours, loanEmi, loanBalance, advanceRecovered, gross, stat, deductions, net };
 }
 
 // Loan on the employee: { principal, emi, recovered }. Balance null = no loan record (plain EMI).

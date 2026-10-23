@@ -101,3 +101,21 @@ describe('final settlement: separated staff', () => {
     expect(separatedBeforeCycle({ status: 'Notice Period', separationDate: '2026-12-01' }, cycleStart)).toBe(false);
   });
 });
+
+// Review I2: base 20000, loan 5000 with 4000 recovered, EMI 1000 -> paid net 19000. Paying recovers the last EMI,
+// so a live recompute says EMI 0 / net 20000; a Paid row must keep showing (and archiving) what was paid.
+describe('Paid row keeps the paid figures', () => {
+  const row = { baseSalary: 20000, customLoanEmi: 1000, loan: { principal: 5000, recovered: 4000 } };
+  it('before paying: EMI 1000, net 19000', () => {
+    expect(payrollBreakdown(row)).toMatchObject({ loanEmi: 1000, net: 19000 });
+  });
+  it('after paying (loan now fully recovered, AIMS incentive changed): frozen EMI and net win', () => {
+    const paid = { ...row, loan: { principal: 5000, recovered: 5000 }, customIncentive: 0, status: 'Paid', paidLoanEmi: 1000, netSalary: 19000 };
+    expect(payrollBreakdown(paid)).toMatchObject({ loanEmi: 1000, net: 19000 });
+    expect(payrollBreakdown({ ...paid, baseSalary: 25000 }).net).toBe(19000); // base edited on the employee after payment
+    expect(payrollBreakdown({ ...paid, status: 'Pending' })).toMatchObject({ loanEmi: 0, net: 20000 }); // unpaid rows stay live
+  });
+  it('legacy Paid row without frozen fields still computes', () => {
+    expect(payrollBreakdown({ ...row, status: 'Paid' }).net).toBe(19000);
+  });
+});

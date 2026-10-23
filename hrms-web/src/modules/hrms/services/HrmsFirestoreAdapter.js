@@ -722,11 +722,21 @@ export function payslipDoc(payload) {
   } };
 }
 
-async function savePayslip(payload) {
+// createOnly: archive a Paid row without ever overwriting the payslip its payment wrote (that one is what was paid).
+async function savePayslip(payload, { createOnly = false } = {}) {
   assertSafeWriteTarget(C.payslips);
   const { id, monthKey, body } = payslipDoc(payload);
-  await setDoc(doc(fs, C.payslips, id), body);
-  return { id, monthKey };
+  const ref = doc(fs, C.payslips, id);
+  if (createOnly) {
+    const created = await runTransaction(fs, async (tx) => {
+      if ((await tx.get(ref)).exists()) return false;
+      tx.set(ref, body);
+      return true;
+    });
+    return { id, monthKey, created };
+  }
+  await setDoc(ref, body);
+  return { id, monthKey, created: true };
 }
 
 const empIdOfPayId = (id) => (typeof id === 'string' && id.startsWith('pay-') ? id.slice(4) : null);

@@ -1307,13 +1307,15 @@ export default function HrmsPortal() {
     }
   };
 
-  // Archive every Paid row of this cycle (rows paid before the archive existed, or after a failed save).
+  // Archive Paid rows of this cycle that have NO payslip yet (paid before the archive existed, or after a failed save).
+  // An existing payslip is what was paid and is never overwritten; a missing one uses the frozen paid net (payrollBreakdown).
   const saveAllPaidPayslips = async () => {
     const paid = payroll.filter((r) => r.status === 'Paid');
-    const res = await Promise.allSettled(paid.map((r) => db.savePayslip(getPayslipPayload(r))));
-    const ok = res.filter((x) => x.status === 'fulfilled').length;
-    if (ok < paid.length) toast.error('Some payslips not saved', `${paid.length - ok} of ${paid.length} failed: ${res.find((x) => x.status === 'rejected')?.reason?.message || 'unknown error'}`);
-    else toast.success('Payslips saved', paid.length ? `${ok} paid payslip(s) are in the archive` : 'No paid salaries in this cycle yet');
+    const res = await Promise.allSettled(paid.map((r) => db.savePayslip(getPayslipPayload(r), { createOnly: true })));
+    const ok = res.filter((x) => x.status === 'fulfilled');
+    const created = ok.filter((x) => x.value?.created).length;
+    if (ok.length < paid.length) toast.error('Some payslips not saved', `${paid.length - ok.length} of ${paid.length} failed: ${res.find((x) => x.status === 'rejected')?.reason?.message || 'unknown error'}`);
+    else toast.success('Payslips saved', paid.length ? `${created} missing payslip(s) archived, ${ok.length - created} already in the archive (kept as paid)` : 'No paid salaries in this cycle yet');
   };
 
   // Mark Paid asks HR for the real payment date and mode first (dialog below), then confirmPayrollPaid saves.
@@ -1337,8 +1339,11 @@ export default function HrmsPortal() {
 
     const net = calculateNetPay(target);
     const { txnId } = patch;
-    const loanRecovered = target.loan ? breakdownOf(target).loanEmi : 0;
-    const updatedRow = { ...target, ...patch, loanRecovered };
+    const paidLoanEmi = breakdownOf(target).loanEmi;
+    const loanRecovered = target.loan ? paidLoanEmi : 0;
+    // Frozen with the payment (like frozenBonus): later views and archive use what was paid, not live AIMS / loan balance.
+    const frozen = { netSalary: net, customIncentive: Number(target.customIncentive) || 0, paidLoanEmi, loanRecovered };
+    const updatedRow = { ...target, ...patch, ...frozen };
 
     setPayroll(prev => prev.map(row => (row.id === id ? updatedRow : row)));
 
@@ -1346,7 +1351,7 @@ export default function HrmsPortal() {
     const payslip = getPayslipPayload(updatedRow);
     // One atomic write: status + payslip + loan together. A second Mark Paid is refused by the database ("Already paid").
     db.settlePayment({
-      id, patch: { ...patch, netSalary: net, txnId, loanRecovered, ...frozenBonus(target) },
+      id, patch: { ...patch, ...frozen, txnId, ...frozenBonus(target) },
       payslip, loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
     })
       .then((r) => (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan)))
