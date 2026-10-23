@@ -107,3 +107,16 @@ test('trigger: long names clipped', async () => {
   assert.equal(aimsDb.store[ID].employeeName.length, 120);
   assert.equal(aimsDb.store[ID].title, `Salary - ${'n'.repeat(100)} (E1)`);
 });
+
+// HR "Generate payslip" (source 'manual') documents an old month; it is not a payroll payment, so AIMS never books it,
+// and deleting one never removes the expense a real payment wrote under the same id.
+test('trigger: manual payslips never touch AIMS', async () => {
+  const manual = { ...slip, source: 'manual' };
+  const { a, aimsDb } = setup({ hrms: { 'hrms_payslips/p1': manual }, aims: { [ID]: { amount: 1 } } });
+  assert.equal((await a.syncSalary(null, manual, 'p1')).aims, 'skipped');
+  assert.equal((await a.syncSalary(slip, manual, 'p1')).aims, 'skipped');
+  assert.equal((await a.syncSalary(manual, null, 'p1')).aims, 'skipped');
+  assert.equal((await a.syncSalary(null, slip, 'p1')).aims, 'skipped'); // stale event: the payslip is manual NOW
+  assert.deepEqual(aimsDb.calls, []);
+  assert.deepEqual(aimsDb.store[ID], { amount: 1 });
+});

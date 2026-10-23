@@ -7,9 +7,10 @@ const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
 
 // HR: create a payslip for one employee+month from typed rupee amounts, then resolve the employee's request (if any).
 // Saved under employeeId_month, so re-saving the same month overwrites it rather than duplicating.
+// No default paid date: HR must pick the real one (a silent "today" dated old salaries today).
 export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const [emps, setEmps] = useState([]);
-  const [f, setF] = useState({ employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || '', basic: '', gross: '', deductions: '', paidDate: today(), payMethod: PAY_METHODS[0] });
+  const [f, setF] = useState({ employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || '', basic: '', gross: '', deductions: '', paidDate: '', payMethod: PAY_METHODS[0] });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => { db.getEmployees().then((r) => setEmps(r || [])).catch(() => setEmps([])); }, []);

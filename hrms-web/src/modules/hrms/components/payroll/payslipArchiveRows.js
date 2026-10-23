@@ -62,6 +62,6 @@ export function buildManualPayslip({ employee, monthKey, basic, gross, deduction
   return {
     employeeId: employee.employeeId, name: employee.name || '', department: employee.department || '',
     cycleEndDate: last, cycleWindowLabel: `${monthName(m)} ${y}`, baseSalary: b || g, grossSalary: g, totalDeductions: d,
-    netSalary: g - d, netPay: g - d, ...pay,
+    netSalary: g - d, netPay: g - d, ...pay, source: 'manual', // not a payroll payment: the AIMS sync skips it
   };
 }

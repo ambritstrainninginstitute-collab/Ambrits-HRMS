@@ -91,8 +91,12 @@ function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
       (aims === 'failed' ? log.error : log.log)(`aimsSalarySync ${aims} ${id || '-'}${reason ? `: ${reason}` : ''}`);
       return { aims, id, reason };
     };
+    // HR 'Generate payslip' (source 'manual') documents a past month, it is not a payment: never book it, and deleting
+    // one never removes the expense a real payment wrote under the same id.
+    const manual = (p) => Boolean(p && p.source === 'manual');
     try {
       const ev = salary(after || before);
+      if (manual(after || before)) return done('skipped', ev.id, 'manual payslip');
       if (!ev.id || (after && !ev.body)) return done('skipped', ev.id, ev.skip);
       if (before && after) {
         const b = salary(before);
@@ -103,6 +107,7 @@ function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
       const cur = payslipId ? (await db.collection('hrms_payslips').doc(payslipId).get()).data() : after;
       const job = cur ? salary(cur) : ev;
       if (!cur) { await expense(job.id).delete(); return done('deleted', job.id); }
+      if (manual(cur)) return done('skipped', job.id, 'manual payslip');
       if (!job.body) return done('skipped', job.id, job.skip);
       const t = new Date(now());
       await expense(job.id).set({ ...job.body, createdBy: 'hrms-functions', createdAt: t, paidAt: t });

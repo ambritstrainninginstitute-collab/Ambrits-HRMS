@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { payslipReqId, essMonthState, monthKeysOfYear, buildManualPayslip, validMonthKey } from '../payslipArchiveRows';
+import { payslipDoc } from '../../../services/HrmsFirestoreAdapter';
 
 const emp = { employeeId: 'AMB-005', name: 'S', department: 'Ops' };
 const ok = { employee: emp, monthKey: '2026-09', basic: '10000', gross: '20000', deductions: '1500', paidDate: '2026-10-05', payMethod: 'UPI' };
@@ -23,6 +24,10 @@ describe('payslip request', () => {
   it('manual payslip: builds net, id month, paid fields', () => {
     const p = buildManualPayslip(ok, '2026-10-20');
     expect(p).toMatchObject({ employeeId: 'AMB-005', netPay: 18500, cycleEndDate: '2026-09-30', payMethod: 'UPI', paidDate: '2026-10-05', status: 'Paid' });
+  });
+  it('manual payslip is tagged source manual on the stored doc (aimsSalarySync skips it); payroll payslips are not', () => {
+    expect(payslipDoc(buildManualPayslip(ok, '2026-10-20')).body.source).toBe('manual');
+    expect('source' in payslipDoc({ employeeId: 'AMB-005', cycleEndDate: '2026-09-30', netPay: 1 }).body).toBe(false);
   });
   it('manual payslip refuses NaN, negative, text, bad month, bad mode, future date, deductions > gross', () => {
     const bad = (o) => expect(() => buildManualPayslip({ ...ok, ...o }, '2026-10-20')).toThrow();

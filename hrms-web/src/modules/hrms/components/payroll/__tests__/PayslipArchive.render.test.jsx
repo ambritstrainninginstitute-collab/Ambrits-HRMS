@@ -100,10 +100,15 @@ describe('PayslipArchive admin branch', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Generate payslip' }));
     const form = await screen.findByTestId('payslip-generate-form');
     fireEvent.change(within(form).getByLabelText('Gross'), { target: { value: '20000' } });
+    expect(within(form).getByLabelText('Paid date').value).toBe(''); // no silent "today"
+    fireEvent.click(within(form).getByRole('button', { name: 'Save payslip' }));
+    expect((await within(form).findByRole('alert')).textContent).toMatch(/payment date/);
+    expect(db.savePayslip).not.toHaveBeenCalled();
+    fireEvent.change(within(form).getByLabelText('Paid date'), { target: { value: '2026-09-05' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Save payslip' }));
     await waitFor(() => expect(db.resolvePayslipRequest).toHaveBeenCalledWith('req1'));
     expect(db.savePayslip).toHaveBeenCalledTimes(1);
-    expect(db.savePayslip.mock.calls[0][0]).toMatchObject({ employeeId: 'AMB-005', netPay: 20000 });
+    expect(db.savePayslip.mock.calls[0][0]).toMatchObject({ employeeId: 'AMB-005', netPay: 20000, paidDate: '2026-09-05', source: 'manual' });
     await waitFor(() => expect(screen.queryByTestId('payslip-generate-form')).toBeNull());
   });
 

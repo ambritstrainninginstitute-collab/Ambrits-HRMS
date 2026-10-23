@@ -706,7 +706,7 @@ async function resolvePayslipRequest(id) {
 }
 
 // Payslip doc id + body, shared by savePayslip and the atomic pay (settlePayment).
-function payslipDoc(payload) {
+export function payslipDoc(payload) {
   const monthKey = monthKeyOf(payload);
   if (!payload?.employeeId || !/^\d{4}-\d{2}$/.test(monthKey)) throw new Error('Payslip needs an employee and a pay month.');
   const net = payload.netPay;
@@ -717,6 +717,7 @@ function payslipDoc(payload) {
     monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
     cycleLabel: payload.cycleWindowLabel || '', netPay: Number(net),
     paidDate: payload.paidDate || '', payMethod: payload.payMethod || '',
+    ...(payload.source === 'manual' ? { source: 'manual' } : {}), // HR typed it: aimsSalarySync never books it in AIMS
     data: JSON.parse(JSON.stringify(slim)), publishedAt: serverTimestamp(),
   } };
 }
