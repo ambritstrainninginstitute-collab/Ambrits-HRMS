@@ -183,7 +183,7 @@ const aims = () => {
   const a = admin();
   // Second app on the AIMS project, same default service account (needs roles/datastore.user on ambrits-training-hub).
   const aimsApp = a.apps.find((x) => x && x.name === 'aims') || a.initializeApp({ projectId: AIMS_PROJECT_ID }, 'aims');
-  return (_aims = makeAims({ db: a.firestore(), aimsDb: require('firebase-admin/firestore').getFirestore(aimsApp), HttpsError, assertAdmin }));
+  return (_aims = makeAims({ db: a.firestore(), aimsDb: require('firebase-admin/firestore').getFirestore(aimsApp), HttpsError }));
 };
 exports.aimsData = onCall({ maxInstances: 3 }, (req) => aims().data(req));
 exports.aimsSalarySync = onDocumentWritten(

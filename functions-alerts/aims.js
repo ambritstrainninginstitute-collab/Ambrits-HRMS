@@ -7,6 +7,17 @@ const AIMS_PROJECT_ID = 'ambrits-training-hub';
 const DATA_TTL_MS = 60 * 1000;
 const MAX_NET = 1e9; // far above any salary: bigger is a typo, not a payment
 const PAY_MODES = ['Cash', 'UPI', 'Card']; // Bank Transfer, Cheque, anything else -> 'Bank'
+const OWNER_EMAILS = ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com'];
+// aimsData sends ONLY what hrms-web reads (AimsAdapter.js + isExcludedAccount). AIMS user docs hold plain-text login
+// passwords, student docs ID numbers, addresses, DOB, mobiles, fees and payment proofs: none of that may leave the server.
+const FIELDS = {
+  users: ['name', 'displayName', 'employeeName', 'userName', 'email', 'userEmail', 'phone', 'phoneNumber', 'employeeId', 'userId', 'uid',
+    'role', 'department', 'designation', 'hikvisionId', 'salaryDay', 'status', 'joiningDate'],
+  students: ['counselorId', 'counsellorId', 'trainerId', 'counselorEmail', 'counselorName', 'track', 'course', 'courses',
+    'googleReviewDone', 'startDate', 'admissionDate', 'createdAt', 'status', 'fullName', 'name'],
+  incentives: ['userId', 'staffId', 'userEmail', 'email', 'amount', 'date', 'createdAt', 'status',
+    'studentName', 'course', 'track', 'googleReviewDone', 'reviewBonus'],
+};
 
 const clip = (s, n) => [...String(s ?? '')].slice(0, n).join('');
 // A real calendar day (rejects 2026-02-30), not just the YYYY-MM-DD shape.
@@ -40,18 +51,30 @@ function salary(p) {
   } };
 }
 
-function makeAims({ db, aimsDb, HttpsError, assertAdmin, now = Date.now, log = console }) {
-  const list = async (col) => (await aimsDb.collection(col).get()).docs.map((d) => ({ id: d.id, ...plain(d.data()) }));
+function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
+  const pick = (d, keys) => Object.fromEntries(keys.filter((k) => d[k] !== undefined).map((k) => [k, plain(d[k])]));
+  const list = async (col, q = (c) => c) => (await q(aimsDb.collection(col)).get()).docs.map((d) => ({ id: d.id, ...pick(d.data(), FIELDS[col]) }));
   const expense = (id) => aimsDb.collection('expenses').doc(id);
 
-  // Callable aimsData: { users, students, incentives (Active|Pending) }, admins only. One shared result per instance for 60s.
+  // Who the HRMS UI lets open Payroll (HrmsPortal isAdmin): owner emails or users/{uid}.role 'admin'. Narrower than
+  // index.js assertAdmin ('Admin', canManageAttendance), which the other callables keep.
+  async function assertPayrollAdmin(auth) {
+    if (!auth) throw new HttpsError('unauthenticated', 'Please sign in.');
+    if (OWNER_EMAILS.includes(String((auth.token && auth.token.email) || '').toLowerCase())) return;
+    const snap = await db.collection('users').doc(auth.uid).get();
+    if (snap.exists && snap.data().role === 'admin') return;
+    throw new HttpsError('permission-denied', 'HRMS payroll admins only.');
+  }
+
+  // Callable aimsData: { users, students, incentives (Active|Pending) }, payroll admins only. One shared result per instance for 60s.
   let cache = null;
   async function data(req) {
-    await assertAdmin(db, req.auth);
+    await assertPayrollAdmin(req.auth);
     if (!cache || now() - cache.at >= DATA_TTL_MS) {
       const c = { at: now() };
-      c.p = Promise.all(['users', 'students', 'incentives'].map(list)).then(([users, students, incentives]) =>
-        ({ users, students, incentives: incentives.filter((i) => i.status === 'Active' || i.status === 'Pending') }));
+      c.p = Promise.all([list('users'), list('students'),
+        list('incentives', (q) => q.where('status', 'in', ['Active', 'Pending']))]) // Paid incentives are never read
+        .then(([users, students, incentives]) => ({ users, students, incentives }));
       c.p.catch(() => { if (cache === c) cache = null; }); // never keep a failure
       cache = c;
     }

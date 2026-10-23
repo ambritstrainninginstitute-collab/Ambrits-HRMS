@@ -7,12 +7,14 @@ class HttpsError extends Error { constructor(code, msg) { super(msg); this.code 
 const ts = (iso) => ({ toDate: () => new Date(iso) });
 // Minimal Admin-SDK-shaped fake: store = { 'col/id': data }.
 function fakeDb(store = {}, calls = []) {
+  const docs = (c) => Object.entries(store).filter(([k]) => k.startsWith(`${c}/`)).map(([k, v]) => ({ id: k.slice(c.length + 1), data: () => v }));
   return {
     store, calls,
     collection: (c) => ({
-      get: async () => { calls.push(`get ${c}`); return { docs: Object.entries(store).filter(([k]) => k.startsWith(`${c}/`)).map(([k, v]) => ({ id: k.slice(c.length + 1), data: () => v })) }; },
+      get: async () => { calls.push(`get ${c}`); return { docs: docs(c) }; },
+      where: (f, op, vals) => ({ get: async () => { calls.push(`get ${c} ${f} ${op} ${vals}`); return { docs: docs(c).filter((d) => op === 'in' && vals.includes(d.data()[f])) }; } }),
       doc: (id) => ({
-        get: async () => ({ data: () => store[`${c}/${id}`] }),
+        get: async () => ({ exists: `${c}/${id}` in store, data: () => store[`${c}/${id}`] }),
         set: async (d) => { calls.push(`set ${c}/${id}`); store[`${c}/${id}`] = d; },
         delete: async () => { calls.push(`delete ${c}/${id}`); delete store[`${c}/${id}`]; },
       }),
@@ -21,40 +23,47 @@ function fakeDb(store = {}, calls = []) {
 }
 const quiet = { log() {}, error() {} };
 const T = Date.parse('2026-10-01T10:00:00Z');
-const setup = ({ hrms = {}, aims = {}, adminOk = true } = {}) => {
+const ADMIN = { uid: 'boss', token: { email: 'boss@x.com' } };
+const setup = ({ hrms = {}, aims = {} } = {}) => {
   let t = T;
-  const db = fakeDb(hrms), aimsDb = fakeDb(aims);
-  const a = makeAims({ db, aimsDb, HttpsError, now: () => t, log: quiet,
-    assertAdmin: async () => { if (!adminOk) throw new HttpsError('permission-denied', 'no'); } });
+  const db = fakeDb({ 'users/boss': { role: 'admin' }, ...hrms }), aimsDb = fakeDb(aims);
+  const a = makeAims({ db, aimsDb, HttpsError, now: () => t, log: quiet });
   return { a, db, aimsDb, tick: (ms) => { t += ms; } };
 };
 
-test('aimsData: admin only', async () => {
-  const { a, aimsDb } = setup({ adminOk: false });
-  await assert.rejects(a.data({ auth: { uid: 'x' } }), { code: 'permission-denied' });
+// Same set the HRMS UI lets into Payroll (HrmsPortal isAdmin): role 'admin' or an owner email. Not 'Admin', not canManageAttendance.
+test('aimsData: HRMS payroll admins only', async () => {
+  const { a, aimsDb } = setup({ hrms: { 'users/att': { role: 'Admin', canManageAttendance: true }, 'users/emp': { role: 'employee' } } });
+  await assert.rejects(a.data({}), { code: 'unauthenticated' });
+  for (const uid of ['att', 'emp', 'nobody']) await assert.rejects(a.data({ auth: { uid, token: {} } }), { code: 'permission-denied' }, uid);
   assert.equal(aimsDb.calls.length, 0);
+  await a.data({ auth: { uid: 'nobody', token: { email: 'AmbritsTrainingHub@gmail.com' } } });
+  await a.data({ auth: ADMIN });
 });
 
-test('aimsData: filters incentives, Timestamps -> ISO, 60s cache', async () => {
+test('aimsData: only the fields hrms-web reads (no passwords, no student PII), Timestamps -> ISO, 60s cache', async () => {
   const { a, aimsDb, tick } = setup({ aims: {
-    'users/u1': { name: 'A', at: ts('2026-01-02T03:04:05Z'), nested: { d: [ts('2026-02-01T00:00:00Z')] } },
-    'students/s1': { n: 1 },
-    'incentives/i1': { status: 'Active' }, 'incentives/i2': { status: 'Paid' }, 'incentives/i3': { status: 'Pending' },
+    'users/u1': { name: 'A', email: 'a@x.com', role: 'counselor', password: 'Secret#123', salary: 9, joiningDate: ts('2026-01-02T03:04:05Z') },
+    'students/s1': { fullName: 'S', counselorId: 'u1', track: 'Fast Track', createdAt: ts('2026-02-01T00:00:00Z'),
+      idNumber: 'X1', address: 'Street', dob: '2000-01-01', mobile: '99', fees: 1000, paymentProofs: ['u'], id: 'spoof' },
+    'incentives/i1': { status: 'Active', userId: 'u1', amount: 300, bankAccount: 'B' }, 'incentives/i2': { status: 'Paid' }, 'incentives/i3': { status: 'Pending' },
     'expenses/e1': { amount: 5 },
   } });
-  const r = await a.data({ auth: {} });
-  assert.deepEqual(r.users, [{ id: 'u1', name: 'A', at: '2026-01-02T03:04:05.000Z', nested: { d: ['2026-02-01T00:00:00.000Z'] } }]);
-  assert.deepEqual(r.students, [{ id: 's1', n: 1 }]);
-  assert.deepEqual(r.incentives.map((i) => i.id), ['i1', 'i3']);
-  assert.deepEqual(aimsDb.calls.sort(), ['get incentives', 'get students', 'get users']);
-  await a.data({ auth: {} }); assert.equal(aimsDb.calls.length, 3);
-  tick(60001); await a.data({ auth: {} }); assert.equal(aimsDb.calls.length, 6);
+  const r = await a.data({ auth: ADMIN });
+  assert.deepEqual(r.users, [{ id: 'u1', name: 'A', email: 'a@x.com', role: 'counselor', joiningDate: '2026-01-02T03:04:05.000Z' }]);
+  assert.deepEqual(r.students, [{ id: 's1', fullName: 'S', counselorId: 'u1', track: 'Fast Track', createdAt: '2026-02-01T00:00:00.000Z' }]);
+  assert.deepEqual(r.incentives, [{ id: 'i1', status: 'Active', userId: 'u1', amount: 300 }, { id: 'i3', status: 'Pending' }]);
+  assert.doesNotMatch(JSON.stringify(r), /Secret|idNumber|Street|2000-01-01|mobile|fees|paymentProofs|spoof|bankAccount/);
+  assert.deepEqual(aimsDb.calls.sort(), ['get incentives status in Active,Pending', 'get students', 'get users']); // paid incentives never read
+  await a.data({ auth: ADMIN }); assert.equal(aimsDb.calls.length, 3);
+  tick(60001); await a.data({ auth: ADMIN }); assert.equal(aimsDb.calls.length, 6);
 });
 
 test('aimsData: failure -> unavailable, not cached', async () => {
   const { a, aimsDb } = setup();
-  aimsDb.collection = () => ({ get: async () => { throw new Error('PERMISSION_DENIED'); } });
-  await assert.rejects(a.data({ auth: {} }), { code: 'unavailable' });
+  const boom = async () => { throw new Error('PERMISSION_DENIED'); };
+  aimsDb.collection = () => ({ get: boom, where: () => ({ get: boom }) });
+  await assert.rejects(a.data({ auth: ADMIN }), { code: 'unavailable' });
 });
 
 const slip = { employeeId: 'E1', monthKey: '2026-09', paidDate: '2026-10-01', netPay: 12345.678, name: 'Ali', payMethod: 'UPI', cycleLabel: 'Sep 2026' };
