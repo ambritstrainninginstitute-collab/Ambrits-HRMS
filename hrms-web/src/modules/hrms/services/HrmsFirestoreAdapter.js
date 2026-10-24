@@ -20,7 +20,7 @@ import { validateLeaveRequest } from './leaveLedger';
 import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
-export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson };
+export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, matchAimsIncentives };
 
 const fs = firestore;
 
@@ -876,15 +876,9 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
     }
   }
 
-  if (!inc) {
-    const empNameLower = (emp.name || '').toLowerCase().trim();
-    for (const [k, data] of Object.entries(aimsIncentives || {})) {
-      if (k.length >= 4 && (empNameLower.includes(k) || k.includes(empNameLower))) {
-        inc = data;
-        break;
-      }
-    }
-  }
+  // SECURITY: fuzzy substring fallback removed — it cross-assigned incentives
+  // between staff sharing name fragments (e.g. "shaik nisar" ↔ "shaik imran").
+  // Exact-match via candidateKeys + KNOWN_STAFF_ALIASES is sufficient.
 
   if (!inc) inc = { total: 0, count: 0, items: [] };
 
@@ -893,7 +887,9 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
     const db = b.date || b.rawDate || '';
     return String(db).localeCompare(String(da));
   });
-  const cycleItems = cycleIncentives(allItems, empCycleStart, empCycleEnd);
+  const sKey = empCycleStart instanceof Date ? localDateKey(empCycleStart) : String(empCycleStart || '');
+  const eKey = empCycleEnd instanceof Date ? localDateKey(empCycleEnd) : String(empCycleEnd || '');
+  const cycleItems = cycleIncentives(allItems, sKey, eKey);
   const cycleTotal = cycleItems.reduce((sum, i) => sum + (i.amount || 0), 0);
   const lifetimeTotal = allItems.reduce((sum, i) => sum + (i.amount || 0), 0);
 
@@ -908,6 +904,7 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
     aimsFastTrackCount: allItems.filter(i => i.track?.includes('Fast')).length,
     aimsReviewCount: allItems.filter(i => i.reviewBonus > 0).length,
     aimsLifetimeTotal: lifetimeTotal,
+    lifetimeIncentive: lifetimeTotal,
     aimsLifetimeCount: allItems.length,
   };
 }

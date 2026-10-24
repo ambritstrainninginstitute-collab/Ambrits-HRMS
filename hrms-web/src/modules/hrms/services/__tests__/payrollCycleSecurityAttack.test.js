@@ -6,6 +6,7 @@ import {
   cycleDateKeys,
   payoutCycleDateKeys,
   runningCycleIncentives,
+  matchAimsIncentives,
 } from '../HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonth, calendarMonthInput } from '../incentiveCycles';
 import { cycleIncentives, withSavedIncentive, payrollBreakdown } from '../payrollRules';
@@ -169,5 +170,57 @@ describe('PEN-TEST 4: Incentive Math, Anti-Tampering & Boundary Injection', () =
     // INVARIANT: In cycle tab, activeList must be empty, not showing old student!
     expect(activeList.length).toBe(0);
     expect(activeTotal).toBe(0);
+  });
+
+  it('FLAW A FIX: matchAimsIncentives prevents substring cross-assignment between staff with common name fragments', () => {
+    const aimsIncentives = {
+      'shaik imran': {
+        total: 1000,
+        count: 2,
+        items: [
+          { id: 's1', date: '2026-10-20', amount: 500 },
+          { id: 's2', date: '2026-10-21', amount: 500 },
+        ],
+      },
+    };
+
+    const imran = { name: 'Shaik Imran', employeeId: 'AMB-101' };
+    const nisar = { name: 'Shaik Nisar', employeeId: 'AMB-102' };
+
+    const imranMatch = matchAimsIncentives(imran, aimsIncentives, '2026-10-19', '2026-11-18');
+    const nisarMatch = matchAimsIncentives(nisar, aimsIncentives, '2026-10-19', '2026-11-18');
+
+    // Imran gets his incentives
+    expect(imranMatch.customIncentive).toBe(1000);
+    expect(imranMatch.incentiveCount).toBe(2);
+
+    // Nisar MUST NOT steal Imran's incentives via "shaik" substring!
+    expect(nisarMatch.customIncentive).toBe(0);
+    expect(nisarMatch.incentiveCount).toBe(0);
+  });
+
+  it('FLAW B FIX: dedupeAndSort does not drop two same-name students on same date when id is missing', () => {
+    const dedupeAndSort = (arr) => {
+      const seen = new Set();
+      const unique = [];
+      for (let idx = 0; idx < arr.length; idx++) {
+        const item = arr[idx];
+        const key = item.id || `${item.studentName}-${item.date}-${item.track}-${idx}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          unique.push(item);
+        }
+      }
+      return unique;
+    };
+
+    const studentsWithoutId = [
+      { studentName: 'Rahul', date: '2026-10-20', track: 'Regular', amount: 200 },
+      { studentName: 'Rahul', date: '2026-10-20', track: 'Regular', amount: 200 },
+    ];
+
+    const result = dedupeAndSort(studentsWithoutId);
+    expect(result.length).toBe(2);
+    expect(result.reduce((s, i) => s + i.amount, 0)).toBe(400);
   });
 });

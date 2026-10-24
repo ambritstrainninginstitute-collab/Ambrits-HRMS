@@ -3231,8 +3231,9 @@ export default function HrmsPortal() {
         const dedupeAndSort = (arr) => {
           const seen = new Set();
           const unique = [];
-          for (const item of arr) {
-            const key = item.id || `${item.studentName}-${item.date}-${item.track}`;
+          for (let idx = 0; idx < arr.length; idx++) {
+            const item = arr[idx];
+            const key = item.id || `${item.studentName}-${item.date}-${item.track}-${idx}`;
             if (!seen.has(key)) {
               seen.add(key);
               unique.push(item);
