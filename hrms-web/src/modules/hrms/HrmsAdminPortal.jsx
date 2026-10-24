@@ -2955,7 +2955,7 @@ export default function HrmsPortal() {
                               type="button"
                               onClick={() => {
                                 setSelectedIncentiveStaff(row);
-                                setIncentiveTab(row.cycleIncentiveCount > 0 ? 'cycle' : 'all');
+                                setIncentiveTab('cycle');
                               }}
                               style={{
                                 background: (row.incentiveCount > 0 || row.allAimsIncentivesList?.length > 0) ? '#E0F2FE' : '#f3f4f6',
@@ -3247,7 +3247,7 @@ export default function HrmsPortal() {
 
         const cycleList = dedupeAndSort(rawCycleList);
         const allList = dedupeAndSort(rawAllList);
-        const activeList = incentiveTab === 'cycle' && cycleList.length > 0 ? cycleList : allList;
+        const activeList = incentiveTab === 'cycle' ? cycleList : allList;
         const activeTotal = activeList.reduce((sum, i) => sum + (i.amount || 0), 0);
         const cycleTotal = cycleList.reduce((sum, i) => sum + (i.amount || 0), 0);
 
@@ -3526,8 +3526,18 @@ export default function HrmsPortal() {
                       })
                     ) : (
                       <tr>
-                        <td colSpan={5} style={{ textAlign: 'center', color: '#9ca3af', padding: '32px 0' }}>
-                          No student enrollments found for this view.
+                        <td colSpan={5} style={{ textAlign: 'center', color: '#6b7280', padding: '36px 16px' }}>
+                          <div style={{ fontSize: 24, marginBottom: 6 }}>🎓</div>
+                          <div style={{ fontWeight: 700, fontSize: 13, color: '#374151' }}>
+                            {incentiveTab === 'cycle'
+                              ? `No student enrollments in this new salary cycle window yet (${selectedIncentiveStaff.cycleStartDate || 'Cycle Start'} to ${selectedIncentiveStaff.cycleEndDate || 'Cycle End'}).`
+                              : 'No student enrollments found.'}
+                          </div>
+                          {incentiveTab === 'cycle' && allList.length > 0 && (
+                            <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 4 }}>
+                              Previous cycle enrollments are safely recorded in <strong>All Enrollments</strong> (${allList.length} lifetime) and <strong>Cycle History</strong>.
+                            </div>
+                          )}
                         </td>
                       </tr>
                     )}

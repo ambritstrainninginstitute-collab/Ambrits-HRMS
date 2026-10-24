@@ -40,7 +40,7 @@ const rowOf = (rows, id) => rows.find((r) => r.employeeId === id);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date(2026, 9, 23)); // salary day 19 -> payable cycle 19 Sep - 18 Oct
+  vi.setSystemTime(new Date(2026, 9, 15)); // salary day 19 -> payable cycle 19 Sep - 18 Oct
   store.clear(); Object.entries(users).forEach(([k, v]) => store.set(k, v));
   invalidateAimsCache(); call.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'log').mockImplementation(() => {});

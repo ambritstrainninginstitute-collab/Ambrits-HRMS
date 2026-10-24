@@ -2,11 +2,10 @@
 //  - cycleForMonth: the past-cycles list. A counselor's own salary cycle, named by the month it is paid in (salary day 10:
 //    "May" is 10 Apr to 9 May), using the same window code payroll uses so the popup and the payroll sheet cannot disagree.
 //  - calendarMonth / calendarMonthInput: the month filter. Plain calendar month, 1st to last day. No salary cycle in it.
-import { cycleDateKeys } from './HrmsFirestoreAdapter';
+import { payoutCycleDateKeys } from './HrmsFirestoreAdapter';
 
 export function cycleForMonth(salaryDay, year, monthIndex, items = []) {
-  // day 15 of the month: Date.setMonth() on the 31st overflows into the next month and skips or repeats cycles
-  const { start, end, startKey, endKey } = cycleDateKeys(salaryDay, new Date(year, monthIndex, 15));
+  const { start, end, startKey, endKey } = payoutCycleDateKeys(salaryDay, year, monthIndex);
   const inCycle = items.filter((it) => it.date && it.date >= startKey && it.date <= endKey);
   return {
     start, end, startKey, endKey,
