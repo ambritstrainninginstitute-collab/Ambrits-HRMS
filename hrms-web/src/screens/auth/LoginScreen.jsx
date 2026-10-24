@@ -26,7 +26,7 @@ const IconShieldCheck = () => (
 
 export default function LoginScreen() {
   // Same rule as the loading screen: the HRMS address shows the HRMS logo, the attendance address keeps its own.
-  const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
+  const isHrms = true;
   const logoSrc = isHrms ? '/ambrits_hrms_logo_tight.png' : '/ambrits_logo.png';
   const { login } = useAuth();
 

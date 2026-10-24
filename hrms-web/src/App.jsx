@@ -83,12 +83,6 @@ function AppRoutes() {
     return <HrmsPortal />;
   }
 
-  // hrms.ambrits.com root → HRMS, not the legacy attendance login/dashboard.
-  // Attendance's own domain is untouched — only the hrms subdomain redirects.
-  if (location.pathname === '/' && window.location.hostname.startsWith('hrms.')) {
-    return <Navigate to="/hrms" replace />;
-  }
-
   if (!user) {
     return (
       <Routes>
@@ -97,60 +91,8 @@ function AppRoutes() {
     );
   }
 
-  // Logged in on the hrms subdomain but somewhere outside /hrms (e.g. just
-  // finished the login screen, which always lands at a non-/hrms path) →
-  // send back into HRMS. Any other domain (attendance's own) is untouched.
-  if (window.location.hostname.startsWith('hrms.') && !location.pathname.startsWith('/hrms')) {
-    return <Navigate to="/hrms" replace />;
-  }
-
-  const isAdmin = profile?.role === 'admin' || user.email === 'ambritstraininghub@gmail.com' || user.email === 'ambritstrainninginstitute@gmail.com';
-  const inChat = location.pathname.startsWith('/chat/');
-
-  return (
-    <div className="app-shell">
-
-      {/* Sidebar/BottomNav */}
-      {!inChat && <BottomNav />}
-
-      <div className={`app-main-content ${inChat ? 'no-nav' : ''}`}>
-        <Routes>
-          {/* Admin Routes */}
-          {isAdmin && (
-            <>
-              <Route path="/admin" element={<AdminDashboard />} />
-              <Route path="/employees" element={<EmployeeManagement />} />
-              <Route path="/employee-detail" element={<EmployeeDetailScreen />} />
-              <Route path="/requests" element={<RequestsScreen />} />
-              <Route path="/reports" element={<ReportsScreen />} />
-              <Route path="/settings" element={<AdminSettingsScreen />} />
-              <Route path="/conversations" element={<ConversationsScreen />} />
-              <Route path="/chat/:conversationId" element={<ChatScreen />} />
-              <Route path="/profile" element={<ProfileScreen />} />
-            </>
-          )}
-
-          {/* Employee Routes */}
-          {!isAdmin && (
-            <>
-              <Route path="/dashboard" element={<EmployeeDashboard />} />
-              <Route path="/history" element={<HistoryScreen />} />
-              <Route path="/reports" element={<ReportsScreen />} />
-              <Route path="/leave" element={<LeaveScreen />} />
-              <Route path="/notifications" element={<NotificationsScreen />} />
-              <Route path="/conversations" element={<ConversationsScreen />} />
-              <Route path="/chat/:conversationId" element={<ChatScreen />} />
-              <Route path="/profile" element={<ProfileScreen />} />
-            </>
-          )}
-
-          {/* Default Redirects */}
-          <Route path="/" element={<Navigate to={isAdmin ? '/admin' : '/dashboard'} replace />} />
-          <Route path="*" element={<Navigate to={isAdmin ? '/admin' : '/dashboard'} replace />} />
-        </Routes>
-      </div>
-    </div>
-  );
+  // Complete isolation: redirect all authenticated users directly to HRMS
+  return <Navigate to="/hrms" replace />;
 }
 
 export default function App() {

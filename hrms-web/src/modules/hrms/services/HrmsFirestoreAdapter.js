@@ -629,6 +629,18 @@ async function addEmployee(employeeData) {
   return { id: empId, ...payload };
 }
 
+function stripUndefinedFields(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj instanceof Date) return obj;
+  return Object.entries(obj).reduce((acc, [k, v]) => {
+    if (v !== undefined) {
+      acc[k] = v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date)
+        ? stripUndefinedFields(v)
+        : v;
+    }
+    return acc;
+  }, {});
+}
+
 async function updateEmployee(id, patch) {
   assertSafeWriteTarget(C.employees);
   if (!id) throw new Error('updateEmployee called without an employee id');
@@ -653,9 +665,10 @@ async function updateEmployee(id, patch) {
     docRef = byUid.docs[0].ref;
   }
 
-  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
-  await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, docRef.id, patch);
-  return { success: true, id: docRef.id, patch };
+  const cleanPatch = stripUndefinedFields(patch || {});
+  await setDoc(docRef, { ...cleanPatch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, docRef.id, cleanPatch);
+  return { success: true, id: docRef.id, patch: cleanPatch };
 }
 
 // Saved copy of one employee's payslip for one month: hrms_payslips/<employeeId>_<YYYY-MM>.

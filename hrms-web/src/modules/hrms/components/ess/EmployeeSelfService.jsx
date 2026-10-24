@@ -4,6 +4,7 @@ import PayslipPrint from '../payroll/PayslipPrint';
 import PayslipArchive from '../payroll/PayslipArchive';
 import { essPayslipState } from '../payroll/payslipArchiveRows';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
+import { useHrmsConfig } from '../../config/HrmsConfig';
 import { db } from '../../services/HrmsDataAdapter';
 import { ownIds, isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { sentLetters } from '../letters/letterStatus';
@@ -65,6 +66,64 @@ export default function EmployeeSelfService({
     // Don't fall back to a random employee — return null so we render an honest empty state
     return null;
   }, [staff, selectedEmpId, currentEmployee, isAdmin]);
+
+  const { config } = useHrmsConfig();
+  const isEmergencyMode = Boolean(config?.allowManualWebPunch ?? config?.calendarPolicy?.allowManualWebPunch);
+
+  const [todayRecord, setTodayRecord] = useState(null);
+  const [isPunching, setIsPunching] = useState(false);
+
+  useEffect(() => {
+    if (!emp) return undefined;
+    return AttendanceService.subscribeToTodayRecord(emp, (rec) => {
+      setTodayRecord(rec);
+    });
+  }, [emp]);
+
+  const hasCheckInToday = Boolean(todayRecord && (todayRecord.checkInTime || todayRecord.checkInTimeMs || todayRecord.inTime));
+  const hasCheckOutToday = Boolean(todayRecord && (todayRecord.checkOutTime || todayRecord.checkOutTimeMs || todayRecord.outTime));
+
+  const todayCheckInTimeStr = useMemo(() => {
+    if (!todayRecord) return null;
+    const dt = checkInDate(todayRecord, new Date().toISOString().slice(0, 10));
+    return dt ? fmtClock(dt) : (todayRecord.inTimeStr || 'Recorded');
+  }, [todayRecord]);
+
+  const todayCheckOutTimeStr = useMemo(() => {
+    if (!todayRecord) return null;
+    const dt = checkInDate({ checkInTime: todayRecord.checkOutTime, checkInTimeMs: todayRecord.checkOutTimeMs }, new Date().toISOString().slice(0, 10));
+    return dt ? fmtClock(dt) : (todayRecord.outTimeStr || 'Recorded');
+  }, [todayRecord]);
+
+  const handleEmergencyCheckIn = async () => {
+    if (!emp) return;
+    setIsPunching(true);
+    try {
+      const uid = emp.id || emp.uid || emp.authUid || emp.employeeId;
+      await AttendanceService.webPunchCheckIn(uid, emp.name, emp);
+      toast.success('Check-In Recorded', 'Emergency web check-in has been logged for today.');
+    } catch (err) {
+      console.error('[ESS] Emergency check-in error:', err);
+      toast.error('Check-In Failed', err?.message || 'Could not record emergency check-in');
+    } finally {
+      setIsPunching(false);
+    }
+  };
+
+  const handleEmergencyCheckOut = async () => {
+    if (!emp) return;
+    setIsPunching(true);
+    try {
+      const target = todayRecord || emp.id || emp.uid || emp.employeeId;
+      await AttendanceService.checkOut(target);
+      toast.success('Check-Out Recorded', 'Emergency web checkout has been logged for today.');
+    } catch (err) {
+      console.error('[ESS] Emergency checkout error:', err);
+      toast.error('Check-Out Failed', err?.message || 'Could not record emergency checkout');
+    } finally {
+      setIsPunching(false);
+    }
+  };
 
   const [profile, setProfile] = useState({
     phone: emp ? emp.phone : '',
@@ -520,6 +579,155 @@ export default function EmployeeSelfService({
               <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>
             ))}
           </select>
+        </div>
+      )}
+
+      {/* ── Emergency Web Punch Banner (Active when Admin enables Emergency Web Mode) ── */}
+      {isEmergencyMode && (
+        <div
+          className="hrms-card hrms-span-2 hrms-emergency-web-banner"
+          style={{
+            background: 'linear-gradient(135deg, #FFFBEB 0%, #FEF2F2 100%)',
+            border: '1.5px solid #F87171',
+            borderRadius: '12px',
+            padding: '16px 22px',
+            boxShadow: '0 4px 14px rgba(220, 38, 38, 0.08)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <div
+                style={{
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '50%',
+                  background: '#FEE2E2',
+                  color: '#DC2626',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '22px',
+                  flexShrink: 0,
+                }}
+              >
+                ⚠️
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span
+                    style={{
+                      background: '#DC2626',
+                      color: '#FFFFFF',
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      padding: '2px 8px',
+                      borderRadius: '99px',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.5px',
+                    }}
+                  >
+                    Emergency Web Mode Active
+                  </span>
+                  <span style={{ fontSize: '13px', color: '#6B7280', fontWeight: 600 }}>
+                    {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+                  </span>
+                </div>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: '#111827', marginTop: '4px' }}>
+                  Biometric Terminal Outage Override
+                </div>
+                <p style={{ margin: '2px 0 0', fontSize: '13px', color: '#4B5563' }}>
+                  Hardware biometric device offline or LAN down. Clock your attendance directly from this portal.
+                </p>
+              </div>
+            </div>
+
+            {/* Emergency Action Buttons */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              {!hasCheckInToday ? (
+                <button
+                  type="button"
+                  className="hrms-btn"
+                  onClick={handleEmergencyCheckIn}
+                  disabled={isPunching}
+                  style={{
+                    background: '#16A34A',
+                    borderColor: '#15803D',
+                    color: '#FFFFFF',
+                    fontWeight: 700,
+                    padding: '10px 20px',
+                    fontSize: '14px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    borderRadius: '8px',
+                    cursor: isPunching ? 'not-allowed' : 'pointer',
+                    boxShadow: '0 2px 6px rgba(22, 163, 74, 0.3)',
+                  }}
+                >
+                  <HrmsIcon name="clock" size={16} />
+                  <span>{isPunching ? 'Clocking In...' : '🕒 Emergency Web Clock-In'}</span>
+                </button>
+              ) : !hasCheckOutToday ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                  <div
+                    style={{
+                      background: '#DCFCE7',
+                      border: '1px solid #86EFAC',
+                      color: '#166534',
+                      padding: '8px 14px',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    ✓ Clocked In: <strong>{todayCheckInTimeStr}</strong> {todayRecord?.emergencyWebPunch ? '(Web)' : '(Biometric Hardware)'}
+                  </div>
+                  <button
+                    type="button"
+                    className="hrms-btn"
+                    onClick={handleEmergencyCheckOut}
+                    disabled={isPunching}
+                    style={{
+                      background: '#DC2626',
+                      borderColor: '#B91C1C',
+                      color: '#FFFFFF',
+                      fontWeight: 700,
+                      padding: '10px 20px',
+                      fontSize: '14px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      borderRadius: '8px',
+                      cursor: isPunching ? 'not-allowed' : 'pointer',
+                      boxShadow: '0 2px 6px rgba(220, 38, 38, 0.3)',
+                    }}
+                  >
+                    <HrmsIcon name="logout" size={16} />
+                    <span>{isPunching ? 'Clocking Out...' : '🚪 Emergency Web Clock-Out'}</span>
+                  </button>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    background: '#F0FDF4',
+                    border: '1.5px solid #86EFAC',
+                    color: '#166534',
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                  }}
+                >
+                  <span>✓ Today’s Attendance Completed:</span>
+                  <span>{todayCheckInTimeStr} – {todayCheckOutTimeStr}</span>
+                  {todayRecord?.totalHours ? <span>({todayRecord.totalHours}h)</span> : null}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

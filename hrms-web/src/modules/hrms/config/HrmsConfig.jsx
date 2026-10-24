@@ -3,7 +3,7 @@
 // Merges overrides on top of HRMS_DEFAULTS. Falls back silently when offline.
 
 import { createContext, useContext, useState, useEffect } from 'react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { firestore } from '../../../config/firebase';
 import { HRMS_DEFAULTS } from './hrmsDefaults';
 
@@ -25,8 +25,9 @@ export function HrmsConfigProvider({ children }) {
   });
 
   useEffect(() => {
-    getDoc(doc(firestore, 'hrms_settings', 'config'))
-      .then(snap => {
+    let unsub = null;
+    try {
+      unsub = onSnapshot(doc(firestore, 'hrms_settings', 'config'), (snap) => {
         if (snap.exists()) {
           const merged = { ...HRMS_DEFAULTS, ...snap.data() };
           setConfig(merged);
@@ -36,8 +37,15 @@ export function HrmsConfigProvider({ children }) {
             } catch (_) {}
           }
         }
-      })
-      .catch(() => {}); // offline / mock → retain cached or defaults silently
+      }, (err) => {
+        console.warn('[HrmsConfig] onSnapshot listener notice:', err);
+      });
+    } catch (e) {
+      console.warn('[HrmsConfig] onSnapshot init error:', e);
+    }
+    return () => {
+      if (typeof unsub === 'function') unsub();
+    };
   }, []);
 
   const save = async (patch) => {

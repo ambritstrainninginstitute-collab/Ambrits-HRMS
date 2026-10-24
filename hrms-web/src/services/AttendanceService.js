@@ -386,14 +386,16 @@ class AttendanceService {
   /**
    * Check-out for today.
    */
-  async checkOut(userId) {
-    const record = await this.getTodayRecord(userId);
+  async checkOut(userIdOrRecord) {
+    let record = (userIdOrRecord && typeof userIdOrRecord === 'object' && userIdOrRecord.id)
+      ? userIdOrRecord
+      : await this.getTodayRecord(userIdOrRecord);
     if (!record)             throw new Error('No check-in found for today.');
-    if (record.checkOutTime) throw new Error('Already checked out today.');
+    if (record.checkOutTime || record.checkOutTimeMs) throw new Error('Already checked out today.');
 
     const now      = new Date();
-    const checkIn  = new Date(record.checkInTimeMs);
-    const diffMs   = now.getTime() - checkIn.getTime();
+    const inMs     = record.checkInTimeMs || (record.checkInTime?.toDate ? record.checkInTime.toDate().getTime() : (record.checkInTime ? new Date(record.checkInTime).getTime() : now.getTime()));
+    const diffMs   = Math.max(0, now.getTime() - inMs);
     const totalHrs = parseFloat((diffMs / (1000 * 60 * 60)).toFixed(2));
 
     const dateKey = record.date || getTodayKey();

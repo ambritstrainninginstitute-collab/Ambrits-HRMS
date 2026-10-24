@@ -60,7 +60,9 @@ service cloud.firestore {
     // identity, the date, the check-in or the status (present/late comes from the punch, not from the employee).
     function employeeRecordUpdateOk() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
-      return resource.data.userId == request.auth.uid
+      let isMyRecord = resource.data.userId == request.auth.uid ||
+                       (myEmployeeId() != '' && (resource.data.userId == myEmployeeId() || resource.data.employeeId == myEmployeeId()));
+      return isMyRecord
         && !changed.hasAny(['userId', 'employeeId', 'checkInTime', 'checkInTimeMs', 'date', 'status',
                             'correctedByAdmin', 'isAutoCheckedOut', 'missedCheckoutStatus', 'isManual', 'source'])
         && (!changed.hasAny(['checkOutTimeMs']) || isNow(request.resource.data.checkOutTimeMs));
