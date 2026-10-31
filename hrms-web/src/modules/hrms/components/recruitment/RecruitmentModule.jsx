@@ -14,7 +14,7 @@ import InterviewFeedbackModal from './InterviewFeedbackModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
 import { sendAtsCandidateEmail, resolveCandidateEmail } from '../../services/AtsEmailService';
 import FailedMailBar from './FailedMailBar';
-import { MAIL_STAGES, mailArgsFromChoice } from './mailChoiceRules';
+import { MAIL_STAGES, mailArgsFromChoice, manualMailTemplate } from './mailChoiceRules';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
@@ -183,8 +183,7 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
       return;
     }
     const currentStage = stageOf(c);
-    const stageKey = String(currentStage).toLowerCase();
-    const tplKey = (stageKey === 'applied' || stageKey === 'walkin' || stageKey === 'walk-in' || isWalkIn(c)) ? 'walkin' : stageKey;
+    const tplKey = manualMailTemplate(currentStage, isWalkIn(c));
     if (!window.confirm(`Send "${currentStage}" email to ${c.name} (${targetEmail})?`)) return;
     setSendingStageMail(true);
     try {
@@ -641,7 +640,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       const mailRes = await sendAtsCandidateEmail(mailArgs);
       noteMail(mailArgs, mailRes);
       const targetEmail = mailRes.recipient || resolveCandidateEmail(candidate);
-      if (mailRes.sent) toast.success(`Moved to ${targetStage}`, `${candidate.name} moved and emailed at ${targetEmail}`);
+      if (mailRes.duplicate) toast.info(`Moved to ${targetStage}`, `${candidate.name} moved. The same email already went to ${targetEmail} this session, so it was not sent again.`);
+      else if (mailRes.sent) toast.success(`Moved to ${targetStage}`, `${candidate.name} moved and emailed at ${targetEmail}`);
       else if (mailRes.skipped) toast.info(`Moved to ${targetStage}`, `${candidate.name} moved (${mailRes.reason})`);
       else toast.error(`${targetStage} (Email Failed)`, `Moved ${candidate.name}, but the mail could not be sent: ${mailRes.error || mailRes.reason}`);
     } catch (err) {
@@ -779,7 +779,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     try {
       const mailRes = await sendAtsCandidateEmail(mailArgs);
       noteMail(mailArgs, mailRes);
-      if (mailRes?.sent) toast.success('Rejection email sent', `${rejected.name} was informed at ${mailRes.recipient}`);
+      if (mailRes?.duplicate) toast.info('Rejection email not repeated', `${rejected.name} already got this email this session.`);
+      else if (mailRes?.sent) toast.success('Rejection email sent', `${rejected.name} was informed at ${mailRes.recipient}`);
       else toast.error('Rejection Email Failed', `${rejected.name} is rejected, but the mail could not be sent: ${mailRes?.error || mailRes?.reason || 'unknown error'}`);
     } catch (err) {
       noteMail(mailArgs, null);
@@ -1654,6 +1655,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       {/* ── ATS Email Templates & Security Configuration Modal ── */}
       {showTemplatesModal && (
         <AtsEmailTemplatesModal
+          canSetPassword={canHire}
           isOpen={showTemplatesModal}
           onClose={() => setShowTemplatesModal(false)}
         />

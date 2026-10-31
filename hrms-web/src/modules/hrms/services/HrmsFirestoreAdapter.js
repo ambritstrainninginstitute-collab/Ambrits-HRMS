@@ -12,7 +12,7 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
-import { isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
+import { auditActor, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
@@ -198,7 +198,7 @@ async function markNotificationRead(id) {
 
 async function logAudit(action, actor = null, entity, entityId, diff = {}) {
   // Auto-resolve actor from Firebase Auth if not explicitly provided
-  const resolvedActor = actor || fbAuth.currentUser?.email || 'unknown';
+  const resolvedActor = auditActor(actor, fbAuth.currentUser?.email);
   const payload = {
     action,
     actor: resolvedActor,

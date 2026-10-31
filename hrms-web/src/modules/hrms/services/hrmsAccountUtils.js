@@ -50,6 +50,9 @@ export function keepSingleOwner(list) {
  * Identify if an account represents Rashad Ahmed (Owner/Director) or ambrits (system account).
  * Both must be excluded from employee list, active staff roster, and payroll.
  */
+// Who an audit entry names: the signed-in email, never the bare word 'admin' (rules refuse that from a limited login, and it names nobody).
+export const auditActor = (actor, email) => (actor === 'admin' ? email || 'admin' : actor || email || 'unknown');
+
 export function isExcludedAccount(emp) {
   if (!emp) return true;
   const name = (emp.name || emp.displayName || emp.employeeName || emp.userName || '').toLowerCase().trim();
@@ -82,6 +85,7 @@ export function isExcludedAccount(emp) {
     email.endsWith('@system.internal') ||
     email.endsWith('@system.local') ||
     role === 'super_admin' ||
+    role === 'restricted_admin' || // hiring-manager / limited-admin logins (config/accessControl.js) are not staff
     (role === 'admin' && empId !== 'EMP001')
   ) {
     return true;
@@ -103,7 +107,8 @@ export function isExcludedFromPayroll(emp) {
   return (
     isOwnerAccount(emp) ||
     role === 'owner' ||
-    role === 'director'
+    role === 'director' ||
+    role === 'restricted_admin'
   );
 }
 

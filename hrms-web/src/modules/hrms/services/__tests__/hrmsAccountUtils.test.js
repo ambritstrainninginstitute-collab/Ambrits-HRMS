@@ -278,3 +278,25 @@ describe('separation is effective-dated: a person is gone from their separation 
     for (const c of ['Resigned (Notice Served)', 'Mutual Separation', 'Contract Concluded']) expect(separationStatusFor(c)).toBe('Separated');
   });
 });
+
+describe('restricted_admin logins are not staff', () => {
+  const mgr = { name: 'Hiring Manager', email: 'manager@ambrits.com', role: 'restricted_admin', employeeId: 'K3J9X2QA', moduleAccess: ['recruitment'] };
+  it('stay out of the roster, attendance, headcount and payroll like an admin login', () => {
+    expect(isExcludedAccount(mgr)).toBe(true);
+    expect(isExcludedFromPayroll(mgr)).toBe(true);
+  });
+  it('a real employee is still included', () => {
+    expect(isExcludedAccount({ name: 'Habiba', email: 'h@x.com', role: 'employee', employeeId: 'AMB-001' })).toBe(false);
+  });
+});
+
+describe('auditActor', () => {
+  it('the literal role word never hides who acted, or a limited login\'s entry would be refused by the rules', async () => {
+    const { auditActor } = await import('../hrmsAccountUtils');
+    expect(auditActor('admin', 'mgr@x.com')).toBe('mgr@x.com');
+    expect(auditActor(null, 'mgr@x.com')).toBe('mgr@x.com');
+    expect(auditActor('system', 'mgr@x.com')).toBe('system');
+    expect(auditActor('admin', null)).toBe('admin');
+    expect(auditActor(null, null)).toBe('unknown');
+  });
+});

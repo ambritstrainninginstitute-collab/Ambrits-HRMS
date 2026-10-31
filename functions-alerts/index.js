@@ -6,7 +6,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { handleApplication } = require('./applicationAlert');
-const { buildApplicantAck } = require('./applicantAck');
+const { buildApplicantAck, ackKey, ackDue } = require('./applicantAck');
 const { buildMail, sendWithRetry, isAuthError, renderRawMessage, appendToImapSent } = require('./hrMail');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
@@ -86,17 +86,22 @@ async function sendApplicantAck(id, c) {
     const db = admin().firestore();
     const { FieldValue } = require('firebase-admin/firestore');
     const ref = db.collection('hrms_candidates').doc(id);
-    const claimed = await db.runTransaction(async (t) => {
-      const s = await t.get(ref);
-      if (!s.exists || s.data().ackMailClaimedAt) return false;
-      t.update(ref, { ackMailClaimedAt: FieldValue.serverTimestamp() });
-      return true;
-    });
-    if (!claimed) return;
     let saved = null;
     try { const s = await db.collection('hrms_settings').doc('ats_settings').get(); saved = s.exists ? (s.data().templates || {}).applied || null : null; } catch (e) { /* default wording */ }
     const mail = buildApplicantAck(c, saved);
     if (!mail) { await ref.update({ ackMailError: 'no usable email' }); return; }
+    // One transaction: this event has not been handled yet (a re-delivery is a no-op) AND this address was not thanked in the last day.
+    const throttleRef = db.collection('hrms_alert_state').doc(ackKey(mail.to));
+    const claimed = await db.runTransaction(async (t) => {
+      const [s, th] = await Promise.all([t.get(ref), t.get(throttleRef)]);
+      if (!s.exists || s.data().ackMailClaimedAt) return false;
+      const now = Date.now();
+      if (!ackDue(th.exists ? Number(th.data().lastMs) || 0 : 0, now)) { t.update(ref, { ackMailError: 'skipped: this address was already thanked in the last 24 hours' }); return false; }
+      t.update(ref, { ackMailClaimedAt: FieldValue.serverTimestamp() });
+      t.set(throttleRef, { lastMs: now });
+      return true;
+    });
+    if (!claimed) return;
     const pass = HR_MAIL_PASSWORD.value();
     if (!pass) { await ref.update({ ackMailError: 'mail password not configured' }); return; }
     const message = buildMail({ from: MAIL.from, replyTo: MAIL.replyTo, kind: 'candidate_email', payload: { to: mail.to, subject: mail.subject, body: mail.body } });

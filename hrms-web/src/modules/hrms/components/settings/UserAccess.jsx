@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { collection, query, where, getDocs, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, where, getDocs, updateDoc, doc } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { useAuth } from '../../../../context/AuthContext';
 import { toast } from '../../../../components/Toast';
@@ -43,10 +43,11 @@ export default function UserAccess() {
     try { await updateDoc(doc(firestore, 'users', row.id), { moduleAccess: modules }); await load(); toast.success('Saved', `${row.name}: access updated.`); }
     catch (err) { toast.error('Not saved', err?.message || 'Try again.'); }
   };
+  // Clears the module list instead of deleting the login: the sign-in account would survive a delete and its email could never be
+  // added again. With no modules the login only sees "No modules assigned"; tick modules again to give access back.
   const remove = async (row) => {
-    if (!window.confirm(`Remove ${row.name}'s access? They will no longer be able to use HRMS.`)) return;
-    try { await deleteDoc(doc(firestore, 'users', row.id)); await load(); toast.success('Removed', `${row.name} can no longer sign in to HRMS.`); }
-    catch (err) { toast.error('Not removed', err?.message || 'Try again.'); }
+    if (!window.confirm(`Remove all of ${row.name}'s access? They will see "No modules assigned" until you tick modules again.`)) return;
+    await save(row, []);
   };
 
   const Checks = ({ value, onToggle, name }) => (
@@ -93,7 +94,7 @@ export default function UserAccess() {
               const cur = r.moduleAccess || [];
               save(r, cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
             }} />
-            <div><button type="button" className="hrms-btn-sm btn-undo" onClick={() => remove(r)}>Remove access</button></div>
+            <div><button type="button" className="hrms-btn-sm btn-undo" onClick={() => remove(r)}>Remove all access</button></div>
           </div>
         </details>
       ))}

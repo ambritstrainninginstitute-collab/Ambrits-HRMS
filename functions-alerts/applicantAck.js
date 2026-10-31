@@ -31,4 +31,10 @@ function buildApplicantAck(candidate, saved) {
   return { to, subject: fill(tpl.subject, vars).slice(0, 200), body: fill(tpl.body, vars).slice(0, 8000) };
 }
 
-module.exports = { buildApplicantAck, DEFAULT_APPLIED };
+// The form is public and the mail goes to whatever address the applicant typed, so without a limit anyone could make the
+// company mailbox write to a stranger over and over. One thank-you per address per day, keyed on the normalised address.
+const ACK_GAP_MS = 24 * 60 * 60 * 1000;
+const ackKey = (email) => `ack_${require('crypto').createHash('sha256').update(String(email || '').trim().toLowerCase()).digest('hex').slice(0, 40)}`;
+const ackDue = (lastMs, nowMs, gap = ACK_GAP_MS) => !lastMs || nowMs - lastMs >= gap;
+
+module.exports = { buildApplicantAck, DEFAULT_APPLIED, ackKey, ackDue, ACK_GAP_MS };

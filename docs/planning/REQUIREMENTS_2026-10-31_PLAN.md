@@ -103,6 +103,16 @@ Q10 late half-day setting also cuts 0.5 day.
 - G2 DONE, not deployed: hiring mail (R2-R5). New templates `applied`, `screening`, `rejected` (editable in ATS email templates). Password popup and reject popup carry a tick box + "standard template / write my own" (`MailChoice.jsx`, `mailChoiceRules.js`). Defaults: ticked on forward moves and rejections when an email exists, unticked when stepping back. Interview and Offer keep their own popups. The rejection reason is stripped from every mail variable and the popup never passes it to the mail. Careers-site applicants get a thank-you mail from `onApplicationSubmitted` (`functions-alerts/applicantAck.js`, claim-then-send so a re-delivered event cannot double send).
   Tests: web 977, functions-alerts 49, build clean. NOT proven end to end: the stage password and the mail callable need the Functions emulator / real SMTP, so a real send is verified only after `functions:alerts` is deployed. Trap hit: never name `MailChoice.jsx` and `mailChoice.js` together (Windows picks the wrong one).
   Deploy adds: `functions:alerts` must be redeployed (trigger now binds the HR_MAIL_PASSWORD secret) before hosting.
+- Senior review of G0-G2 (2026-10-31), fixed with tests:
+  1. restricted_admin logins appeared as staff (roster, attendance, payroll, headcount): `isExcludedAccount` now excludes them; greybox checks employee, payroll and attendance pages.
+  2. Their audit entries were silently refused: 17 callers log the actor as the word 'admin', and rules accept a non-admin entry only under their own email. `auditActor()` now logs the signed-in email for everyone, so admin entries change from 'admin' to the real email.
+  3. Public form + thank-you mail could be used to mail-bomb a stranger from hr@ambrits.com: one per normalised address per 24 h (`ackKey`, `ackDue`, doc in `hrms_alert_state`). Ceiling: `a+1@gmail.com` style aliases count as new addresses; App Check is still the real fix.
+  4. "Remove access" deleted the user doc, but the sign-in survived and the email could never be added again: it now clears the module list.
+  5. Reopening a Rejected or past candidate counted as a forward move and ticked "thank you for applying": fixed.
+  6. HR's manual mail button sent form applicants at Applied the walk-in "thank you for visiting" text: fixed.
+  7. A blocked duplicate reported "emailed": it now says not sent again.
+  8. Stage Lock Password tab showed for a login the server refuses: hidden.
+  Known, left: a hiring login can create an LT-OFF letter naming any employeeId; it can email any address from hr@ambrits.com (offer modal allows an override); rejection mail is ticked by default and cannot be recalled; UserAccess ticks save one by one, so very fast clicks could lose one (only one module is selectable today). A manager stage move has not been driven in a browser (needs the Functions emulator); audit-entry acceptance is covered by the unit test and the existing rule, not an end-to-end run.
 - Stale suites found, not caused by this work: `careers-ats.cjs` (stage moves now need the server password check; the stack has no functions emulator) and `ess-employee.cjs` "bonus shows in payslip" (the ESS card shows only paid payslips since 10-21). Both last edited 10-14.
 
 ## 4. Not doing unless asked

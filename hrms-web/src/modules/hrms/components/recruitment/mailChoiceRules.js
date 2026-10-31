@@ -5,7 +5,15 @@ import { resolveCandidateEmail } from '../../services/AtsEmailService';
 export const MAIL_STAGES = ['Applied', 'Screening', 'Shortlisted', 'Selected'];
 const ORDER = ['Applied', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offer', 'Joined'];
 
-export const isForwardMove = (from, to) => ORDER.indexOf(to) > ORDER.indexOf(from);
+// Both ends must be board stages: reopening a Rejected or past candidate is not progress, so no mail is ticked for it.
+export const isForwardMove = (from, to) => ORDER.includes(from) && ORDER.includes(to) && ORDER.indexOf(to) > ORDER.indexOf(from);
+
+/** Template for HR's manual "send stage email" button. Only a walk-in gets "thank you for visiting". */
+export const manualMailTemplate = (stage, walkIn) => {
+  const key = String(stage).toLowerCase();
+  if (walkIn || key === 'walkin' || key === 'walk-in') return 'walkin';
+  return key;
+};
 
 /** Forward move to a candidate with an email: ticked. Stepping back, or no email on file: not ticked (nobody gets a "moved to Screening" note for a correction). */
 export const initialMailChoice = ({ candidate, forward = true }) => ({

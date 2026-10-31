@@ -7,7 +7,8 @@ vi.mock('../../../services/hrMailClient', async (orig) => ({ ...(await orig()), 
 vi.mock('../../../services/atsPasswordClient', () => ({ verifyAtsStagePassword: vi.fn().mockResolvedValue({ ok: true }) }));
 
 import { sendAtsCandidateEmail, _resetAtsMailGuard, DEFAULT_ATS_TEMPLATES } from '../../../services/AtsEmailService';
-import { initialMailChoice, mailChoiceError, mailArgsFromChoice, isForwardMove } from '../mailChoiceRules';
+import { initialMailChoice, mailChoiceError, mailArgsFromChoice, isForwardMove, manualMailTemplate } from '../mailChoiceRules';
+import AtsEmailTemplatesModal from '../AtsEmailTemplatesModal';
 import AtsStagePasswordModal from '../AtsStagePasswordModal';
 import RejectCandidateModal from '../RejectCandidateModal';
 
@@ -78,6 +79,26 @@ describe('mailChoice', () => {
     expect(mailChoiceError({ send: false, mode: 'custom', subject: '', body: '' }, cand)).toBe('');
     expect(mailArgsFromChoice({ send: true, mode: 'global' })).toEqual({});
     expect(mailArgsFromChoice({ send: true, mode: 'custom', subject: ' S ', body: ' B ' })).toEqual({ customSubject: 'S', customBody: 'B' });
+  });
+});
+
+describe('review findings', () => {
+  it('reopening a rejected or past candidate is not a forward move: no surprise "thank you for applying"', () => {
+    ['Rejected', 'No Response', 'Previous Applicant'].forEach((from) => expect(isForwardMove(from, 'Applied')).toBe(false));
+    expect(isForwardMove('Applied', 'Rejected')).toBe(false);
+  });
+  it('a form applicant gets the applied mail, only a walk-in gets "thank you for visiting"', () => {
+    expect(manualMailTemplate('Applied', false)).toBe('applied');
+    expect(manualMailTemplate('Applied', true)).toBe('walkin');
+    expect(manualMailTemplate('Screening', false)).toBe('screening');
+  });
+  it('the stage password tab is hidden for a login the server would refuse', () => {
+    render(<AtsEmailTemplatesModal isOpen onClose={() => {}} canSetPassword={false} />);
+    expect(screen.queryByText(/Stage Lock Password/)).toBeNull();
+  });
+  it('the stage password tab stays for a super admin', () => {
+    render(<AtsEmailTemplatesModal isOpen onClose={() => {}} />);
+    expect(screen.getByText(/Stage Lock Password/)).toBeInTheDocument();
   });
 });
 

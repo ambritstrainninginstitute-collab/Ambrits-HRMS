@@ -80,6 +80,14 @@ const denied = async (fn) => { try { await fn(); return false; } catch (e) { ret
   const sb = await adm.page.innerText('body');
   H.check('super admin: User access panel lists the manager', /User access/i.test(sb) && /Hiring Manager/.test(sb));
   H.check('super admin: still sees every module', /Payroll Management/.test(await adm.page.locator('.hrms-nav').innerText()));
+  // A login is not a staff member: not in the employee list or the payroll sheet
+  await H.go(adm.page, '/hrms/employees', 7000);
+  const hasStaff = /Habiba/.test(await adm.page.innerText('body'));
+  H.check('super admin: employee list has real staff but not the manager login', hasStaff && !/Hiring Manager/.test(await adm.page.innerText('body')));
+  await H.go(adm.page, '/hrms/payroll', 9000);
+  H.check('super admin: payroll has no row for the manager login', !/Hiring Manager/.test(await adm.page.innerText('body')));
+  await H.go(adm.page, '/hrms/attendance', 7000);
+  H.check('super admin: attendance has no row for the manager login', !/Hiring Manager/.test(await adm.page.innerText('body')));
   await adm.browser.close();
 
   const ok = H.summary('manager-login');

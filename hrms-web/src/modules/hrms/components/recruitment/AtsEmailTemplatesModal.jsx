@@ -36,7 +36,7 @@ const AVAILABLE_TOKENS = [
   { token: '{{location}}', label: 'Location' },
 ];
 
-export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
+export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword = true }) {
   const [activeTab, setActiveTab] = useState('templates'); // 'templates' | 'security'
   const [selectedStage, setSelectedStage] = useState('shortlisted');
   const [newPassword, setNewPassword] = useState('');
@@ -190,14 +190,16 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose }) {
           >
             ✉️ Stage Email Templates
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('security')}
-            className={`hrms-btn-sm ${activeTab === 'security' ? 'btn-pay' : 'btn-undo'}`}
-            style={{ padding: '6px 14px', fontSize: 12, fontWeight: 700 }}
-          >
-            🔒 Stage Lock Password
-          </button>
+          {canSetPassword && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('security')}
+              className={`hrms-btn-sm ${activeTab === 'security' ? 'btn-pay' : 'btn-undo'}`}
+              style={{ padding: '6px 14px', fontSize: 12, fontWeight: 700 }}
+            >
+              🔒 Stage Lock Password
+            </button>
+          )}
 
           {savedNotice && (
             <span style={{ marginLeft: 'auto', fontSize: 12, color: '#16A34A', fontWeight: 700, alignSelf: 'center' }}>
