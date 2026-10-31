@@ -6,6 +6,7 @@ const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { handleApplication } = require('./applicationAlert');
+const { buildApplicantAck } = require('./applicantAck');
 const { buildMail, sendWithRetry, isAuthError, renderRawMessage, appendToImapSent } = require('./hrMail');
 
 setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
@@ -63,7 +64,7 @@ async function push(tokens, { title, body }, data = {}) {
 }
 
 // A new careers-site application: HR bell entry + a phone push at most every 5 minutes (see applicationAlert.js).
-exports.onApplicationSubmitted = onDocumentCreated('hrms_candidates/{id}', async (event) => {
+exports.onApplicationSubmitted = onDocumentCreated({ document: 'hrms_candidates/{id}', secrets: [HR_MAIL_PASSWORD] }, async (event) => {
   await handleApplication(
     {
       db: admin().firestore(),
@@ -74,7 +75,42 @@ exports.onApplicationSubmitted = onDocumentCreated('hrms_candidates/{id}', async
     },
     event.data && event.data.data(),
   );
+  await sendApplicantAck(event.params.id, event.data && event.data.data());
 });
+
+// The applicant's "thank you for applying" mail. Best effort: it must never fail the trigger (the HR bell above already ran).
+// The claim below makes a re-delivered event a no-op, so nobody gets two mails; a failed send is recorded, not retried.
+async function sendApplicantAck(id, c) {
+  try {
+    if (!c || c.source !== 'Careers Site') return; // walk-ins and old imports are not acknowledged from here
+    const db = admin().firestore();
+    const { FieldValue } = require('firebase-admin/firestore');
+    const ref = db.collection('hrms_candidates').doc(id);
+    const claimed = await db.runTransaction(async (t) => {
+      const s = await t.get(ref);
+      if (!s.exists || s.data().ackMailClaimedAt) return false;
+      t.update(ref, { ackMailClaimedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (!claimed) return;
+    let saved = null;
+    try { const s = await db.collection('hrms_settings').doc('ats_settings').get(); saved = s.exists ? (s.data().templates || {}).applied || null : null; } catch (e) { /* default wording */ }
+    const mail = buildApplicantAck(c, saved);
+    if (!mail) { await ref.update({ ackMailError: 'no usable email' }); return; }
+    const pass = HR_MAIL_PASSWORD.value();
+    if (!pass) { await ref.update({ ackMailError: 'mail password not configured' }); return; }
+    const message = buildMail({ from: MAIL.from, replyTo: MAIL.replyTo, kind: 'candidate_email', payload: { to: mail.to, subject: mail.subject, body: mail.body } });
+    const auth = { token: { email: 'system:applicant-ack' } };
+    try {
+      const info = await sendWithRetry(transportFor(pass), message);
+      await ref.update({ ackMailSentAt: FieldValue.serverTimestamp() });
+      await logMail(db, auth, 'applicant_ack', message.to, 'sent', (info && info.messageId) || 'ok');
+    } catch (err) {
+      await ref.update({ ackMailError: String((err && err.message) || err).slice(0, 120) });
+      await logMail(db, auth, 'applicant_ack', message.to, 'failed', err && err.message);
+    }
+  } catch (e) { console.error('applicant ack failed:', e && e.message); }
+}
 
 // --- HR mail: send a letter PDF or an asset-assignment note through the Hostinger HR mailbox (SMTP) ---------------
 // Not an open relay: admins only, fixed templates by kind, size-capped attachment, every send logged. Deploy with

@@ -10,11 +10,14 @@ import { setAtsStagePassword } from '../../services/atsPasswordClient';
 import { toast } from '../../../../components/Toast';
 
 const STAGE_KEYS = [
-  { key: 'walkin', label: '1. Walk-in Registration' },
-  { key: 'shortlisted', label: '2. Shortlisted' },
-  { key: 'interview', label: '3. Interview Invitation' },
-  { key: 'selected', label: '4. Selected (Background Verification)' },
-  { key: 'offer', label: '5. Offer of Employment' },
+  { key: 'applied', label: '1. Application Received' },
+  { key: 'walkin', label: '2. Walk-in Registration' },
+  { key: 'screening', label: '3. Moved to Screening' },
+  { key: 'shortlisted', label: '4. Shortlisted' },
+  { key: 'interview', label: '5. Interview Invitation' },
+  { key: 'selected', label: '6. Selected (Background Verification)' },
+  { key: 'offer', label: '7. Offer of Employment' },
+  { key: 'rejected', label: '8. Rejection (polite, no reason shown)' },
 ];
 
 const AVAILABLE_TOKENS = [

@@ -7,6 +7,54 @@ import { buildOfficialOfferPdf } from '../components/letters/offerLetterPdf';
 export const ATS_SETTINGS_STORAGE_KEY = 'ambrits_ats_settings';
 
 export const DEFAULT_ATS_TEMPLATES = {
+  applied: {
+    name: 'Application Received',
+    subject: 'We have received your application: {{position}}, Ambrits Training Hub',
+    body: `Dear {{candidateName}},
+
+Thank you for applying for the position of {{position}} at Ambrits Training Hub.
+
+We have received your application. Our recruitment team will review your profile and contact you if your background matches the requirements of the role. There is no need to send your documents again unless we ask for them.
+
+If you have any questions, you may write to us at hr@ambrits.com.
+
+Warm regards,
+Talent Acquisition Team
+Ambrits Training Hub
+hr@ambrits.com`,
+  },
+  screening: {
+    name: 'Moved to Screening',
+    subject: 'Your application is under screening: {{position}}, Ambrits Training Hub',
+    body: `Dear {{candidateName}},
+
+We are pleased to inform you that your application for the position of {{position}} at Ambrits Training Hub has moved to the screening stage.
+
+Our team is now reviewing your profile in more detail. We will contact you shortly if we need any further information or wish to take your application forward.
+
+If you have any questions, you may reply directly to this email.
+
+Warm regards,
+Talent Acquisition Team
+Ambrits Training Hub
+hr@ambrits.com`,
+  },
+  rejected: {
+    name: 'Application Update (Not Proceeding)',
+    subject: 'An update on your application: {{position}}, Ambrits Training Hub',
+    body: `Dear {{candidateName}},
+
+Thank you for the time and interest you have shown in the position of {{position}} at Ambrits Training Hub, and for sharing your profile with us.
+
+After careful consideration, we have decided not to take your application forward at this time. This is not a reflection of your abilities, and we truly appreciate the effort you put into the process.
+
+We will keep your profile on record and may reach out if a suitable opportunity arises in the future. We wish you every success in your career ahead.
+
+With warm regards,
+Talent Acquisition Team
+Ambrits Training Hub
+hr@ambrits.com`,
+  },
   walkin: {
     name: 'Walk-in Acknowledgment',
     subject: 'Thank You for Visiting Ambrits Training Hub — {{position}} Application',
@@ -297,11 +345,24 @@ const inflight = new Map();
 const delivered = new Map();
 export const _resetAtsMailGuard = () => { inflight.clear(); delivered.clear(); };
 const stripTokens = (t) => String(t).replace(/\{\{\s*\w+\s*\}\}/g, '');
+// Short thank-you / status mails: plain text, no PDF notice attached.
+const PLAIN_STAGES = ['walkin', 'applied', 'screening', 'rejected'];
+// Internal notes: they exist on the candidate or in extraData but must never become mail wording, even if a template names them.
+const INTERNAL_KEYS = ['rejectionReason', 'rejectedReason', 'reason', 'notes', 'rejectedAt', 'rating', 'ratingNote'];
+const hashText = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
+
+/** The wording a candidate would get from the standard template (subject + body), filled in: used to pre-fill a custom mail. */
+export function previewAtsTemplate(stageKey, candidate) {
+  const cfg = getAtsSettings().templates[String(stageKey).toLowerCase()];
+  if (!cfg) return { subject: '', body: '' };
+  const vars = { candidateName: candidate?.name || 'Candidate', position: candidate?.position || 'the role', department: candidate?.department || 'Ambrits Training Hub', company: 'Ambrits Training Hub' };
+  return { subject: stripTokens(interpolateAtsTemplate(cfg.subject, vars)), body: stripTokens(interpolateAtsTemplate(cfg.body, vars)) };
+}
 
 export function sendAtsCandidateEmail(args) {
   const { candidate, stage, stageKey: k } = args || {};
   const email = String(args?.extraData?.recipientEmail || args?.customVars?.recipientEmail || args?.extraData?.to || resolveCandidateEmail(candidate)).trim().toLowerCase();
-  const key = `${String(stage || k || '').toLowerCase().trim()}|${candidate?.id || email}|${email}`;
+  const key = `${String(stage || k || '').toLowerCase().trim()}|${candidate?.id || email}|${email}|${args?.customBody ? hashText(`${args.customSubject || ''}${args.customBody}`) : ''}`;
   if (delivered.has(key)) return Promise.resolve({ ...delivered.get(key), duplicate: true });
   if (inflight.has(key)) return inflight.get(key);
   const p = doSendAtsCandidateEmail(args).then((r) => { if (r?.sent) delivered.set(key, r); return r; }).finally(() => inflight.delete(key));
@@ -312,7 +373,7 @@ export function sendAtsCandidateEmail(args) {
 /**
  * Sends stage transition email to candidate
  */
-async function doSendAtsCandidateEmail({ candidate, stage, stageKey: inputStageKey, customVars = {}, extraData = {} }) {
+async function doSendAtsCandidateEmail({ candidate, stage, stageKey: inputStageKey, customVars = {}, extraData = {}, customSubject, customBody }) {
   const email = String(
     extraData?.recipientEmail ||
     customVars?.recipientEmail ||
@@ -359,13 +420,25 @@ async function doSendAtsCandidateEmail({ candidate, stage, stageKey: inputStageK
     ...mergedVars,
   };
 
-  const subject = stripTokens(interpolateAtsTemplate(templateConfig.subject, vars));
-  const body = stripTokens(interpolateAtsTemplate(templateConfig.body, vars));
+  INTERNAL_KEYS.forEach((k) => { delete vars[k]; });
+  // HR's own wording for this one candidate replaces the standard template; {{candidateName}} etc. still fill in.
+  const custom = String(customBody || '').trim();
+  const subject = stripTokens(interpolateAtsTemplate(custom ? (customSubject || templateConfig.subject) : templateConfig.subject, vars));
+  const body = stripTokens(interpolateAtsTemplate(custom || templateConfig.body, vars));
   const stageTitle = rawStage ? rawStage.charAt(0).toUpperCase() + rawStage.slice(1) : 'Candidate';
 
   // Generate PDF attachment: Official Ambrits letterhead offer letter for offer stage, or notice PDF for other stages
   let pdfBase64;
   let fileName;
+
+  if (PLAIN_STAGES.includes(stageKey)) {
+    try {
+      const res = await callHrMail({ kind: 'candidate_email', payload: { to: email, subject, body } });
+      return { ok: true, sent: true, skipped: false, recipient: email, subject, messageId: res?.messageId };
+    } catch (err) {
+      return { ok: false, sent: false, skipped: false, error: err?.message || String(err) };
+    }
+  }
 
   if (stageKey === 'offer') {
     try {

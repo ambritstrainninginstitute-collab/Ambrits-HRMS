@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { verifyAtsStagePassword } from '../../services/atsPasswordClient';
+import MailChoice from './MailChoice';
+import { MAIL_STAGES, initialMailChoice, mailChoiceError, isForwardMove } from './mailChoiceRules';
 
 export default function AtsStagePasswordModal({
   isOpen,
@@ -14,6 +16,8 @@ export default function AtsStagePasswordModal({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const mailStage = MAIL_STAGES.includes(targetStage);
+  const [mail, setMail] = useState(() => initialMailChoice({ candidate, forward: isForwardMove(currentStage, targetStage) }));
 
   if (!isOpen || !candidate) return null;
 
@@ -21,11 +25,13 @@ export default function AtsStagePasswordModal({
     e?.preventDefault();
     if (busy) return;
     setError('');
+    const mailErr = mailStage ? mailChoiceError(mail, candidate) : '';
+    if (mailErr) { setError(mailErr); return; } // before the password check, so a typo in the message does not use up an attempt
     setBusy(true);
     try {
       const res = await verifyAtsStagePassword(password);
       if (res?.ok === true) {
-        onSuccess?.();
+        onSuccess?.(mailStage ? mail : null);
         return;
       }
       setError(
@@ -181,8 +187,14 @@ export default function AtsStagePasswordModal({
             </button>
           </div>
 
+          {mailStage && (
+            <div style={{ marginTop: 10 }}>
+              <MailChoice candidate={candidate} stageKey={targetStage.toLowerCase()} value={mail} onChange={setMail} label={'Send "' + targetStage + '" email to candidate'} />
+            </div>
+          )}
+
           {error && (
-            <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, marginBottom: 12 }}>
+            <div style={{ fontSize: 12, color: '#DC2626', fontWeight: 600, margin: '10px 0 12px' }}>
               ⚠️ {error}
             </div>
           )}

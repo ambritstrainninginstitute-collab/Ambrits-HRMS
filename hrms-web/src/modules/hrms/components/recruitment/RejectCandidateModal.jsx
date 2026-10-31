@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import MailChoice from './MailChoice';
+import { initialMailChoice, mailChoiceError } from './mailChoiceRules';
 
 const REASON_PRESETS = [
   'Salary expectation exceeds approved budget',
@@ -20,9 +22,11 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [mail, setMail] = useState(() => initialMailChoice({ candidate }));
 
   useEffect(() => {
     if (candidate) {
+      setMail(initialMailChoice({ candidate }));
       setReason(candidate.rejectionReason || '');
       setError('');
       setSubmitting(false);
@@ -46,10 +50,12 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
       setError('Please provide a mandatory reason for declining this candidate.');
       return;
     }
+    const mailErr = candidate.editOnly ? '' : mailChoiceError(mail, candidate);
+    if (mailErr) { setError(mailErr); return; }
     setError('');
     setSubmitting(true);
     try {
-      await onConfirm(clean);
+      await onConfirm(clean, candidate.editOnly ? null : mail); // the reason stays internal: only the mail choice goes with it
       onClose?.();
     } catch (err) {
       setError(err?.message || 'Failed to record rejection. Please try again.');
@@ -246,6 +252,13 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
               <span>{reason.length} chars</span>
             </div>
           </div>
+
+          {!candidate.editOnly && (
+            <div style={{ marginBottom: 12 }}>
+              <MailChoice candidate={candidate} stageKey="rejected" value={mail} onChange={setMail} label="Send a polite rejection email" />
+              <div style={{ fontSize: 11, color: '#64748B', marginTop: 4 }}>The reason above is for your records only. It is never put in the email.</div>
+            </div>
+          )}
 
           {error && (
             <div

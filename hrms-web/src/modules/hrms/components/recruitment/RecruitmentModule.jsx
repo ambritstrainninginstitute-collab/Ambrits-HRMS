@@ -12,8 +12,9 @@ import AtsInterviewScheduleModal from './AtsInterviewScheduleModal';
 import AtsOfferModal from './AtsOfferModal';
 import InterviewFeedbackModal from './InterviewFeedbackModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
-import { sendAtsCandidateEmail } from '../../services/AtsEmailService';
+import { sendAtsCandidateEmail, resolveCandidateEmail } from '../../services/AtsEmailService';
 import FailedMailBar from './FailedMailBar';
+import { MAIL_STAGES, mailArgsFromChoice } from './mailChoiceRules';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
@@ -608,7 +609,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     });
   };
 
-  const handlePasswordVerified = async () => {
+  const handlePasswordVerified = async (mail) => {
     if (!pendingStageMove) return;
     const { candidate, targetStage, extraData } = pendingStageMove;
     setPendingStageMove(null);
@@ -625,55 +626,29 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       return;
     }
 
-    // If target is Shortlisted, send automated shortlist email with dynamic template
-    if (targetStage === 'Shortlisted') {
-      onStageChange?.(candidate.id, 'Shortlisted', extraData);
-      try {
-        const mailArgs = { candidate, stageKey: 'shortlisted', extraData };
-        const mailRes = await sendAtsCandidateEmail(mailArgs);
-        noteMail(mailArgs, mailRes);
-        const targetEmail = mailRes.recipient || candidate.email || candidate.personalEmail || candidate.contactEmail || candidate.answers?.email;
-        if (mailRes.sent) {
-          toast.success('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted and sent email to ${targetEmail || 'candidate'}`);
-        } else if (mailRes.skipped) {
-          toast.info('Candidate Shortlisted', `Moved ${candidate.name} to Shortlisted (${mailRes.reason})`);
-        } else {
-          toast.error('Shortlisted (Email Failed)', `Moved ${candidate.name} to Shortlisted, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
-        }
-      } catch (err) {
-        console.warn('Shortlisted email failed:', err);
-        noteMail({ candidate, stageKey: 'shortlisted', extraData }, null);
-        toast.error('Shortlisted (Email Failed)', `Moved ${candidate.name} to Shortlisted, but email failed: ${err.message}`);
-      }
-      return;
-    }
-
-    // If target is Selected, send automated background verification / document submission email
-    if (targetStage === 'Selected') {
-      onStageChange?.(candidate.id, 'Selected', extraData);
-      try {
-        const mailArgs = { candidate, stageKey: 'selected', extraData };
-        const mailRes = await sendAtsCandidateEmail(mailArgs);
-        noteMail(mailArgs, mailRes);
-        const targetEmail = mailRes.recipient || candidate.email || candidate.personalEmail || candidate.contactEmail || candidate.answers?.email;
-        if (mailRes.sent) {
-          toast.success('Candidate Selected', `Moved ${candidate.name} to Selected. Background verification email sent to ${targetEmail || 'candidate'}`);
-        } else if (mailRes.skipped) {
-          toast.info('Candidate Selected', `Moved ${candidate.name} to Selected (${mailRes.reason})`);
-        } else {
-          toast.error('Selected (Email Failed)', `Moved ${candidate.name} to Selected, but mail could not be sent: ${mailRes.error || mailRes.reason}`);
-        }
-      } catch (err) {
-        console.warn('Selected email failed:', err);
-        noteMail({ candidate, stageKey: 'selected', extraData }, null);
-        toast.error('Selected (Email Failed)', `Moved ${candidate.name} to Selected, but email dispatch failed: ${err.message}`);
-      }
-      return;
-    }
-
-    // Other stages (Screening, Applied, Joined, etc.)
+    // Plain-mail stages (Applied, Screening, Shortlisted, Selected): move first, then mail only if HR ticked it in the popup.
     onStageChange?.(candidate.id, targetStage, extraData);
-    toast.success('Stage Updated', `Moved ${candidate.name} to ${targetStage}`);
+    if (!MAIL_STAGES.includes(targetStage)) {
+      toast.success('Stage Updated', `Moved ${candidate.name} to ${targetStage}`);
+      return;
+    }
+    if (!mail?.send) {
+      toast.success('Stage Updated', `Moved ${candidate.name} to ${targetStage} (no email sent)`);
+      return;
+    }
+    const mailArgs = { candidate, stageKey: targetStage.toLowerCase(), extraData, ...mailArgsFromChoice(mail) };
+    try {
+      const mailRes = await sendAtsCandidateEmail(mailArgs);
+      noteMail(mailArgs, mailRes);
+      const targetEmail = mailRes.recipient || resolveCandidateEmail(candidate);
+      if (mailRes.sent) toast.success(`Moved to ${targetStage}`, `${candidate.name} moved and emailed at ${targetEmail}`);
+      else if (mailRes.skipped) toast.info(`Moved to ${targetStage}`, `${candidate.name} moved (${mailRes.reason})`);
+      else toast.error(`${targetStage} (Email Failed)`, `Moved ${candidate.name}, but the mail could not be sent: ${mailRes.error || mailRes.reason}`);
+    } catch (err) {
+      console.warn(`${targetStage} email failed:`, err);
+      noteMail(mailArgs, null);
+      toast.error(`${targetStage} (Email Failed)`, `Moved ${candidate.name}, but the email failed: ${err.message}`);
+    }
   };
 
   const handleScheduleInterviewConfirm = async (interviewData) => {
@@ -784,8 +759,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
-  const handleConfirmRejection = (reason) => {
+  const handleConfirmRejection = async (reason, mail) => {
     if (!rejectCandidate) return;
+    const rejected = rejectCandidate;
     // Editing the reason only: keep the candidate's stage (and original rejectedAt).
     if (rejectCandidate.editOnly) {
       onStageChange?.(rejectCandidate.id, stageOf(rejectCandidate), { rejectionReason: reason });
@@ -797,6 +773,18 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       rejectedAt: new Date().toISOString(),
     });
     setRejectCandidate(null);
+    if (!mail?.send) return;
+    // The mail gets the candidate and HR's chosen wording only. The internal reason is not passed anywhere near it.
+    const mailArgs = { candidate: rejected, stageKey: 'rejected', ...mailArgsFromChoice(mail) };
+    try {
+      const mailRes = await sendAtsCandidateEmail(mailArgs);
+      noteMail(mailArgs, mailRes);
+      if (mailRes?.sent) toast.success('Rejection email sent', `${rejected.name} was informed at ${mailRes.recipient}`);
+      else toast.error('Rejection Email Failed', `${rejected.name} is rejected, but the mail could not be sent: ${mailRes?.error || mailRes?.reason || 'unknown error'}`);
+    } catch (err) {
+      noteMail(mailArgs, null);
+      toast.error('Rejection Email Failed', `${rejected.name} is rejected, but the email failed: ${err.message}`);
+    }
   };
 
   // Walk-ins land in the same list as the form applicants, so every count and stage move below treats them alike.
