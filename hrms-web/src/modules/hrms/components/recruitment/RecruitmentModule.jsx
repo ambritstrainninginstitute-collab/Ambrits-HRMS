@@ -541,7 +541,7 @@ const embedCodeFor = (job) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
@@ -582,6 +582,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const target = candidates.find((c) => c.id === candId);
     if (!target) {
       onStageChange?.(candId, newStage, extraData);
+      return;
+    }
+
+    // Joined creates the employee and onboarding record (and moving back withdraws them): admin only, the rules refuse it for a hiring-only login.
+    if (!canHire && (newStage === 'Joined' || stageOf(target) === 'Joined')) {
+      toast.info('Admin only', 'Only an admin can mark a candidate Joined, or move one back from Joined.');
       return;
     }
 

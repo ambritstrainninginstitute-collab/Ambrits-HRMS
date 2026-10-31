@@ -168,6 +168,26 @@ describe('storage: expense receipts', () => {
   });
 });
 
+describe('storage: recruitment-only login', () => {
+  const MGR = 'uid-mgr-storage';
+  beforeEach(() => env.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`users/${MGR}`).set({ role: 'restricted_admin', moduleAccess: ['recruitment'] });
+    await ctx.storage().ref('careers_uploads/app1/cv.pdf').put(Buffer.from('%PDF-1.4'), { contentType: 'application/pdf' });
+    await ctx.storage().ref('hrms_documents/AMB-003/id.pdf').put(Buffer.from('%PDF-1.4'), { contentType: 'application/pdf' });
+  }));
+  it('opens an applicant file and brands the apply form', async () => {
+    await assertSucceeds(store(MGR).ref('careers_uploads/app1/cv.pdf').getDownloadURL());
+    await assertSucceeds(store(MGR).ref('form_assets/banner.png').put(Buffer.from('89504e47', 'hex'), { contentType: 'image/png' }));
+  });
+  it('an ordinary employee cannot open applicant files or brand the form', async () => {
+    await assertFails(store(EMP).ref('careers_uploads/app1/cv.pdf').getDownloadURL());
+    await assertFails(store(EMP).ref('form_assets/banner.png').put(Buffer.from('89504e47', 'hex'), { contentType: 'image/png' }));
+  });
+  it('cannot open HR documents of another employee', async () => {
+    await assertFails(store(MGR).ref('hrms_documents/AMB-003/id.pdf').getDownloadURL());
+  });
+});
+
 describe('hrms_secure: server-only (ATS password hash)', () => {
   beforeEach(() => env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('hrms_secure/ats_password').set({ salt: 's', hash: 'h' })));
   it.each([['employee', EMP], ['admin', ADMIN]])('%s client cannot read or write it', async (_n, uid) => {

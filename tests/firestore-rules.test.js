@@ -364,6 +364,77 @@ describe('HRMS employee data access', () => {
     await seed('users', NO_EMP_ID, { role: 'employee' });
   });
 
+  describe('restricted_admin (hiring-only login)', () => {
+    const MGR = 'uid-mgr';
+    const NO_MODULES = 'uid-nomods';
+    const db = (uid) => authedDb(uid);
+    beforeEach(async () => {
+      await seed('users', MGR, { role: 'restricted_admin', moduleAccess: ['recruitment'], name: 'Hiring Manager' });
+      await seed('users', NO_MODULES, { role: 'restricted_admin', moduleAccess: [] });
+      await seed('hrms_candidates', 'c1', { name: 'Asha', status: 'Applied' });
+      await seed('hrms_interviews', 'i1', { candidateId: 'c1', status: 'Scheduled' });
+      await seed('hrms_application_answers', 'c1', { responses: [] });
+      await seed('hrms_job_postings', 'j1', { title: 'Trainer', status: 'draft' });
+      await seed('hrms_payroll', 'pay-AMB-001', { employeeId: 'AMB-001', baseSalary: 30000 });
+      await seed('hrms_employees', 'AMB-001', { employeeId: 'AMB-001', uid: HABIBA });
+      await seed('hrms_settings', 'ats_settings', { templates: {} });
+      await seed('hrms_settings', 'config', { x: 1 });
+      await seed('hrms_letters', 'L1', { templateId: 'LT-INC', employeeId: 'AMB-001' });
+      await seed('leaveRequests', 'l1', { employeeId: 'AMB-001', status: 'Pending_Manager' });
+    });
+
+    it('works the hiring data: candidates, answers, interviews, vacancies', async () => {
+      await assertSucceeds(db(MGR).collection('hrms_candidates').doc('c1').get());
+      await assertSucceeds(db(MGR).collection('hrms_candidates').doc('c1').update({ status: 'Screening' }));
+      await assertSucceeds(db(MGR).collection('hrms_application_answers').doc('c1').get());
+      await assertSucceeds(db(MGR).collection('hrms_interviews').doc('i1').update({ status: 'Completed' }));
+      await assertSucceeds(db(MGR).collection('hrms_job_postings').doc('j1').get()); // a draft: only HR sides see it
+      await assertSucceeds(db(MGR).collection('hrms_job_postings').doc('j1').update({ status: 'published' }));
+    });
+
+    it('edits the ATS email templates but no other setting', async () => {
+      await assertSucceeds(db(MGR).collection('hrms_settings').doc('ats_settings').set({ templates: { walkin: {} } }));
+      await assertFails(db(MGR).collection('hrms_settings').doc('config').set({ x: 2 }));
+    });
+
+    it('files an offer letter, nothing else in the letter gallery', async () => {
+      await assertSucceeds(db(MGR).collection('hrms_letters').doc('L2').set({ templateId: 'LT-OFF', employeeId: 'c1' }));
+      await assertFails(db(MGR).collection('hrms_letters').doc('L3').set({ templateId: 'LT-INC', employeeId: 'c1' }));
+      await assertFails(db(MGR).collection('hrms_letters').doc('L1').get());
+      await assertFails(db(MGR).collection('hrms_letters').doc('L2').update({ templateId: 'LT-INC' }));
+    });
+
+    it('cannot read or write payroll, employees, or leave', async () => {
+      await assertFails(db(MGR).collection('hrms_payroll').doc('pay-AMB-001').get());
+      await assertFails(db(MGR).collection('hrms_payroll').doc('pay-AMB-001').update({ baseSalary: 1 }));
+      await assertFails(db(MGR).collection('hrms_employees').doc('AMB-001').get());
+      await assertFails(db(MGR).collection('hrms_employees').doc('AMB-001').update({ baseSalary: 1 }));
+      await assertFails(db(MGR).collection('leaveRequests').doc('l1').update({ status: 'Approved' }));
+    });
+
+    it('cannot promote anyone: no role / module edits, no new logins, no user list', async () => {
+      await assertFails(db(MGR).collection('users').doc(MGR).update({ role: 'admin' }));
+      await assertFails(db(MGR).collection('users').doc(MGR).update({ moduleAccess: ['recruitment', 'payroll'] }));
+      await assertFails(db(MGR).collection('users').doc(HABIBA).update({ role: 'admin' }));
+      await assertFails(db(MGR).collection('users').doc('uid-new').set({ role: 'admin' }));
+      await assertFails(db(MGR).collection('users').get());
+      await assertSucceeds(db(MGR).collection('users').doc(MGR).get()); // own profile, needed to sign in
+    });
+
+    it('an empty module list, or an ordinary employee, has no hiring access', async () => {
+      await assertFails(db(NO_MODULES).collection('hrms_candidates').doc('c1').get());
+      await assertFails(db(HABIBA).collection('hrms_candidates').doc('c1').get());
+      await assertFails(db(HABIBA).collection('hrms_interviews').doc('i1').get());
+      await assertFails(db(HABIBA).collection('hrms_settings').doc('ats_settings').set({ templates: {} }));
+    });
+
+    it('super admin still has everything', async () => {
+      await assertSucceeds(db(ADMIN).collection('hrms_candidates').doc('c1').update({ status: 'Offer' }));
+      await assertSucceeds(db(ADMIN).collection('hrms_payroll').doc('pay-AMB-001').get());
+      await assertSucceeds(db(ADMIN).collection('users').doc('uid-new').set({ role: 'restricted_admin', moduleAccess: ['recruitment'] }));
+    });
+  });
+
   describe('leaveRequests', () => {
     beforeEach(async () => {
       await seed('leaveRequests', 'mine', { employeeId: 'AMB-001', status: 'Pending_Manager' });

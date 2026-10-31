@@ -20,6 +20,15 @@ service cloud.firestore {
       );
     }
 
+    // Restricted admin (role 'restricted_admin' + moduleAccess list, set only by a super admin): may use ONLY the listed modules.
+    // Super admins pass every hasModule(). The list lives on users/{uid}, which a user can never edit themselves (see users update).
+    function hasModule(m) {
+      return isAttendanceAdmin() || (isAuthenticated() && (
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'restricted_admin' &&
+        m in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('moduleAccess', [])
+      ));
+    }
+
     function isManager() {
       return isAuthenticated() && (
         isAttendanceAdmin() ||
@@ -288,7 +297,7 @@ employeeRecordUpdateOk()
     // ── HRMS Enterprise Collections (Ambrits HRMS Isolation Protocol) ─────
     match /hrms_settings/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if isAttendanceAdmin() || (id == 'ats_settings' && hasModule('recruitment'));
     }
 
     // Server-only secrets (ATS stage password hash, attempt counters): Admin SDK in functions bypasses rules; no client ever.
@@ -324,7 +333,7 @@ employeeRecordUpdateOk()
     }
 
     match /hrms_candidates/{id} {
-      allow read, write: if isAttendanceAdmin();
+      allow read, write: if hasModule('recruitment');
 
       // Careers site: a signed-out applicant may CREATE one application, never
       // read or edit one. Only against a published vacancy, and position /
@@ -373,13 +382,13 @@ employeeRecordUpdateOk()
           && isNewApplication(id);
     }
     match /hrms_application_answers/{id} {
-      allow read, write: if isAttendanceAdmin();
+      allow read, write: if hasModule('recruitment');
       allow create: if isApplicationPart(id, ['applicationId', 'jobId', 'responses', 'submittedAt'])
                     && request.resource.data.responses is list
                     && request.resource.data.responses.size() <= 60;
     }
     match /hrms_application_files/{id} {
-      allow read, write: if isAttendanceAdmin();
+      allow read, write: if hasModule('recruitment');
       allow create: if isApplicationPart(id, ['applicationId', 'jobId', 'files', 'submittedAt'])
                     && request.resource.data.files is map
                     && request.resource.data.files.size() <= 5;
@@ -389,16 +398,16 @@ employeeRecordUpdateOk()
     // and only the rows HR has published. Drafts and closed roles stay
     // internal, so an unfinished vacancy can never leak to the careers site.
     match /hrms_job_postings/{id} {
-      allow get, list: if isAttendanceAdmin()
+      allow get, list: if hasModule('recruitment')
                        || (resource != null && resource.data.status == 'published');
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('recruitment');
     }
 
     // Pre-screening question sets. The careers page renders them for signed-out
     // applicants, so read is public; they hold questions only, never answers.
     match /hrms_screening_sets/{id} {
       allow read:  if true;
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('recruitment');
     }
 
     match /hrms_assets/{id} {
@@ -431,6 +440,8 @@ employeeRecordUpdateOk()
       // Increment letters state salaries, so staff read only their own.
       allow read: if isAttendanceAdmin() || isOwner(resource.data);
       allow create, update, delete: if isAttendanceAdmin();
+      // The ATS files the offer it just sent here. Recruitment-only logins may add that one letter type, never edit or read the gallery.
+      allow create: if hasModule('recruitment') && request.resource.data.templateId == 'LT-OFF';
     }
 
     match /hrms_expenses/{id} {
@@ -518,7 +529,7 @@ employeeRecordUpdateOk()
     }
 
     match /hrms_interviews/{id} {
-      allow read, write: if isAttendanceAdmin();
+      allow read, write: if hasModule('recruitment');
     }
 
     match /hrms_audit_logs/{id} {

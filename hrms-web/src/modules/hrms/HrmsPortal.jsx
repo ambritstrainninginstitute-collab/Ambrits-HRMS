@@ -5,6 +5,7 @@ import HrmsAdminPortal from './HrmsAdminPortal';
 import HrmsEmployeePortal from './HrmsEmployeePortal';
 import { HrmsConfigProvider } from './config/HrmsConfig';
 import { EmployeeProvider } from './context/EmployeeContext';
+import { accessFor } from './config/accessControl';
 
 class HrmsErrorBoundary extends React.Component {
   constructor(props) {
@@ -47,7 +48,7 @@ class HrmsErrorBoundary extends React.Component {
  */
 export default function HrmsPortal() {
   const location = useLocation();
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, logout } = useAuth();
 
   React.useEffect(() => {
     const prev = document.title;
@@ -81,6 +82,27 @@ export default function HrmsPortal() {
     path.startsWith('/hrms/ess') ||
     path === '/hrms/employee' ||
     path.startsWith('/hrms/employee/');
+
+  // Restricted admin (e.g. the hiring manager): the admin portal, but only the modules its login was given.
+  const access = isAdmin ? null : accessFor(profile);
+  if (access) {
+    if (access.size === 0) {
+      return (
+        <div style={{ padding: '60px 20px', textAlign: 'center', fontFamily: 'Poppins, sans-serif' }}>
+          <h2 style={{ margin: '0 0 8px' }}>No modules assigned</h2>
+          <p style={{ color: '#6b7280', margin: '0 0 20px' }}>Ask the owner to give this login access.</p>
+          <button type="button" className="hrms-btn-sm btn-undo" onClick={() => logout().catch(() => {})}>Sign out</button>
+        </div>
+      );
+    }
+    return (
+      <HrmsErrorBoundary>
+        <EmployeeProvider>
+          <HrmsConfigProvider><HrmsAdminPortal access={access} /></HrmsConfigProvider>
+        </EmployeeProvider>
+      </HrmsErrorBoundary>
+    );
+  }
 
   // ── HARD SECURITY GATE: Non-admins can NEVER view Admin Portal ──
   if (!isAdmin) {

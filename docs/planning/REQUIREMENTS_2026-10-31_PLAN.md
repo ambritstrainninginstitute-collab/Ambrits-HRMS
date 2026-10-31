@@ -86,8 +86,21 @@ One group per chat. Each group: failing test first on money and permission logic
 - R10: sweep to `fmtDate` in display, PDFs, payslips, letters, mail. Database keys `yyyy-MM-dd` untouched. "October 2026" stays where it means a month. **Ceiling:** native date inputs show the browser's own format and cannot be forced without a date-picker library.
 - R1: extend `letterFormat.js` with markers for font, size, align, keeping the letter a plain string so old letters are unchanged. `layoutLetter` draws them; the PDF and preview share it. Toolbar component shared by `HRLetters.jsx:732` and `AtsOfferModal.jsx:334`. jsPDF built-in fonts only: Times, Helvetica, Courier. Custom fonts would grow every PDF. Signature and stamp position tests must stay green.
 
-## 3. Questions (asked in one batch, record answers here)
-See the chat message of 2026-10-31. Answers: pending.
+## 3. Questions and decisions
+The user said "go" without answering, so the recommended default for each question is the decision. Change any of them by saying so.
+Q1 popup only, no reply inbox. Q2 toolbar on all HR letters, built-in fonts only. Q3 hiring-only login cannot mark Joined (enforced in UI + rules). Q4 new separate login.
+Q5 separate payroll password, also on Undo. Q6 only Google Pay + Cash, screenshot optional, booked in AIMS as UPI. Q7 early left: 0 grace, calendar month.
+Q8 pro-rata = present + approved paid leave days x (salary / 26), payable once the last working date is set. Q9 absent without approved paid leave = cut, HR can override.
+Q10 late half-day setting also cuts 0.5 day.
+
+## 3b. Status
+- G0 DONE (f9332e9): walk-in mail, template merge fix.
+- G1 DONE, not deployed: roles. `config/accessControl.js`, `hasModule()` in `firestore.rules`, `canRecruit()` in `storage.rules`, `assertModule` in `functions-alerts/index.js`, portal gating in `HrmsPortal.jsx` / `HrmsAdminPortal.jsx`, Settings > User access (`components/settings/UserAccess.jsx`).
+  Tests: rules 182/182 (new: 7 Firestore + 3 Storage), functions-alerts 45 pass, web 960 pass + build, greybox `manager-login.cjs` 16/16.
+  Only `recruitment` is rule-backed (`RULES_READY`). The picker lists the other modules greyed "next phase": giving an Admin login payroll or leave needs `hasModule` added to those collections first, one module at a time.
+  Ceilings: a hiring login can send any letter/candidate mail from hr@ambrits.com (the mail callable allows kinds letter, candidate_email); the HR bell is hidden for it; it cannot see the HR Letters gallery.
+  Deploy order when approved: `firestore:rules` + `storage:rules` first (additive, nothing existing loosened except for the new role), then `functions:alerts`, then hosting. Diff live rules against the repo before deploying.
+- Stale suites found, not caused by this work: `careers-ats.cjs` (stage moves now need the server password check; the stack has no functions emulator) and `ess-employee.cjs` "bonus shows in payslip" (the ESS card shows only paid payslips since 10-21). Both last edited 10-14.
 
 ## 4. Not doing unless asked
 Candidate replies inside HRMS (needs a timed mailbox check, a new schedule, against the user's cost rule) unless Q1 says so. New rich-text editor library. Full Word features.

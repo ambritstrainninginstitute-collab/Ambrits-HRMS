@@ -37,6 +37,10 @@ service firebase.storage {
     function ownsFolder(employeeId) {
       return employeeId == request.auth.uid || employeeId == me().get('employeeId', '');
     }
+    // Recruitment-only logins (role restricted_admin with 'recruitment' in moduleAccess) open candidate files and brand the apply form.
+    function canRecruit() {
+      return isHrAdmin() || (me().get('role', '') == 'restricted_admin' && 'recruitment' in me().get('moduleAccess', []));
+    }
     match /hrms_documents/{employeeId}/{fileName} {
       allow read: if request.auth != null && (isHrAdmin() || ownsFolder(employeeId));
       // request.resource is null on delete, so the size check below would
@@ -52,7 +56,7 @@ service firebase.storage {
     // Signed-out applicants may only create — never read, overwrite or delete.
     // No anonymous auth on purpose: 50+ Firestore rules trust any signed-in user.
     match /careers_uploads/{applicationId}/{fileName} {
-      allow read, delete: if request.auth != null && isHrAdmin();
+      allow read, delete: if request.auth != null && canRecruit();
       allow create: if request.resource.size < 10 * 1024 * 1024
                     && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
     }
@@ -61,10 +65,10 @@ service firebase.storage {
     // anyone may read; only HR uploads. Images only, 5 MB.
     match /form_assets/{fileName} {
       allow read: if true;
-      allow create, update: if request.auth != null && isHrAdmin()
+      allow create, update: if request.auth != null && canRecruit()
                     && request.resource.size < 5 * 1024 * 1024
                     && request.resource.contentType.matches('image/.*');
-      allow delete: if request.auth != null && isHrAdmin();
+      allow delete: if request.auth != null && canRecruit();
     }
 
     // Expense claim receipts

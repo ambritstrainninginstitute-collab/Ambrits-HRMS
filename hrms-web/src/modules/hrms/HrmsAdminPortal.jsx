@@ -50,6 +50,8 @@ import NotificationBell from './components/common/NotificationBell';
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
+import { canOpen, firstOpenable } from './config/accessControl';
+import UserAccess from './components/settings/UserAccess';
 import useTableLabels from './hooks/useTableLabels';
 import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
 import { toast } from '../../components/Toast';
@@ -147,7 +149,9 @@ const applyEmployeeOverrides = (list) => {
   }
 };
 
-export default function HrmsPortal() {
+// access = null for a super admin (everything); for a restricted login the Set of modules it may open (accessControl.js).
+export default function HrmsPortal({ access = null }) {
+  const can = (key) => canOpen(access, key);
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
@@ -170,7 +174,11 @@ export default function HrmsPortal() {
     }
   }, [urlTab, navigate]);
 
-  const activeTab = VALID_TABS.has(urlTab) ? urlTab : 'dashboard';
+  const activeTab = VALID_TABS.has(urlTab) && can(urlTab) ? urlTab : (firstOpenable(access) || 'dashboard');
+  // A restricted login typing a module it does not have lands on one it does (the rules refuse the data anyway).
+  useEffect(() => {
+    if (access && urlTab !== activeTab) navigate(`/hrms/${activeTab}`, { replace: true });
+  }, [access, urlTab, activeTab, navigate]);
   const setActiveTab = (key) => navigate(`/hrms/${key}`, { replace: false });
 
   // Settings & Emergency Toggle State
@@ -183,7 +191,7 @@ export default function HrmsPortal() {
     if (contextEmployees.length > 0) {
       const overridden = applyEmployeeOverrides(contextEmployees);
       setEmployees(overridden);
-      db.checkDueNotifications?.(overridden);
+      if (!access) db.checkDueNotifications?.(overridden); // writes HR notifications: super admin only
     }
   }, [contextEmployees]);
   const [payroll, setPayroll] = useState([]);
@@ -246,7 +254,7 @@ export default function HrmsPortal() {
 
   // ── HIKVISION BIOMETRIC HARDWARE AUTO-PROVISIONING LOOP ──
   useEffect(() => {
-    if (!employees || employees.length === 0) return;
+    if (access || !employees || employees.length === 0) return; // creates logins: super admin only
     const recordsToScan = [...(attendance || []), ...(attendanceRegister || [])];
     if (recordsToScan.length === 0) return;
 
@@ -269,6 +277,7 @@ export default function HrmsPortal() {
 
   // ── STRICT READ-ONLY TAP: Real Biometric/Web Attendance, Leaves, Shifts & Employees ───
   useEffect(() => {
+    if (!can('attendance')) return undefined;
     let active = true;
     db.getLiveAttendance(registerDate).then((liveRows) => {
       if (active && liveRows && liveRows.length > 0) {
@@ -288,6 +297,7 @@ export default function HrmsPortal() {
   // Job postings — live, so a vacancy published here shows on the careers site
   // and in the ATS without a reload. Empty stays empty.
   useEffect(() => {
+    if (!can('recruitment')) return undefined;
     const unsub = db.subscribeJobPostings(setOpenPositions);
     return () => { if (typeof unsub === 'function') unsub(); };
   }, []);
@@ -297,12 +307,14 @@ export default function HrmsPortal() {
   useTableLabels();
   // New hires the biometric machine adds get the same shared password as everyone else (client's rule)
   useSharedPasswordForNewHires({
+    enabled: !access,
     onApplied: (name) => toast.success('Password set', `${name} can log in with the standard employee password.`),
     onFailed: (name) => toast.error('Password not set', `Could not set the standard password for ${name}. Use the Set password button on the joiner banner.`),
   });
 
   // Live real-time subscription to today's biometric / web punches
   useEffect(() => {
+    if (!can('attendance')) return undefined;
     let active = true;
     const todayKey = todayKeyLive;
     setAttendance((prev) => (prev.length && prev.some((r) => r.date && r.date !== todayKey) ? [] : prev)); // new day: drop yesterday's rows
@@ -332,7 +344,7 @@ export default function HrmsPortal() {
     // day with nobody editing payroll and the cycle window silently goes
     // stale. An hourly re-fetch is cheap and re-derives it from real "now".
     const refreshPayroll = async () => {
-      if (!active) return;
+      if (!active || !can('payroll')) return;
       try {
         const allRows = await db.getPayrollRecords();
         console.log('[HrmsAdminPortal] payroll refresh: got', allRows?.length || 0, 'rows');
@@ -346,7 +358,7 @@ export default function HrmsPortal() {
     // If hrms_payroll has no rows yet (nothing generated this cycle), fall back
     // to db.getPayrollRecords(), which dynamically synthesizes rows from the
     // real Employee Database + real attendance + AIMS salary data.
-    const unsubPayroll = fsOnSnapshot(
+    const unsubPayroll = !can('payroll') ? null : fsOnSnapshot(
       collection(firestore, 'hrms_payroll'),
       async snap => {
         if (!active) return;
@@ -365,21 +377,21 @@ export default function HrmsPortal() {
     // payroll refresh or reload after that shows new students. Add a server push if HR needs them instantly.
 
     // Live candidates via onSnapshot — real-time ATS updates
-    const unsubCandidates = fsOnSnapshot(
+    const unsubCandidates = !can('recruitment') ? null : fsOnSnapshot(
       collection(firestore, 'hrms_candidates'),
       snap => { if (active) setCandidates(snap.docs.map(d => ({ id: d.id, ...d.data() }))); },
       e => console.warn('[HrmsAdminPortal] candidates snapshot:', e.message),
     );
 
     // Live assets from hrms_assets (read-only) — falls back to mock if empty
-    db.getAssets().then((liveAssets) => {
+    if (can('assets')) db.getAssets().then((liveAssets) => {
       if (active && liveAssets && liveAssets.length > 0) {
         setAssets(liveAssets);
       }
     }).catch(e => console.warn('[HrmsAdminPortal] Live assets read:', e));
 
     // Live settings from hrms_settings
-    if (typeof db.getSettings === 'function') {
+    if (can('dashboard') && typeof db.getSettings === 'function') {
       db.getSettings().then((liveSettings) => {
         if (active && liveSettings && typeof liveSettings.allowManualWebPunch === 'boolean') {
           setSettings(prev => ({ ...prev, ...liveSettings }));
@@ -389,7 +401,7 @@ export default function HrmsPortal() {
 
     // Real-time live leaves subscription (Firestore leaveRequests listener)
     let unsubLeaves = null;
-    if (typeof db.subscribeToLiveLeaves === 'function') {
+    if (!can('leave')) { /* hidden module: no read */ } else if (typeof db.subscribeToLiveLeaves === 'function') {
       unsubLeaves = db.subscribeToLiveLeaves((leaves) => {
         if (!active) return;
         setLiveLeaves(leaves || []);
@@ -405,7 +417,7 @@ export default function HrmsPortal() {
     // showing a count the Expenses page itself no longer had (deleted or
     // approved elsewhere still showed as "1 pending" until a full reload).
     let unsubExpenses = null;
-    if (typeof db.subscribeToExpenses === 'function') {
+    if (!can('expenses')) { /* hidden module: no read */ } else if (typeof db.subscribeToExpenses === 'function') {
       unsubExpenses = db.subscribeToExpenses((expenses) => {
         if (active && Array.isArray(expenses)) setExpensesList(expenses);
       });
@@ -1586,7 +1598,7 @@ export default function HrmsPortal() {
         </div>
 
         <nav className="hrms-nav">
-          {NAV_SECTIONS.map((section) => (
+          {NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => can(i.key)) })).filter((s) => s.items.length > 0).map((section) => (
             <div key={section.label} className="hrms-nav-section">
               <div className="hrms-nav-label">{section.label}</div>
               {section.items.map((item) => {
@@ -1634,7 +1646,7 @@ export default function HrmsPortal() {
           { key: 'attendance', icon: 'fingerPrint', label: 'Attendance' },
           { key: 'leave', icon: 'calendar', label: 'Leave' },
           { key: 'employees', icon: 'users', label: 'People' },
-        ].map((item) => {
+        ].filter((item) => can(item.key)).map((item) => {
           const badge = item.key === 'leave' ? approvals.filter((a) => a.module === 'leave').length : 0;
           return (
             <button
@@ -1672,7 +1684,7 @@ export default function HrmsPortal() {
           </div>
 
           <div className="hrms-header-actions">
-            <NotificationBell recipientIds={HR_BELL} />
+            {!access && <NotificationBell recipientIds={HR_BELL} />}
             {activeTab === 'attendance' && (
               <>
                 <label className="hrms-date-picker" title="Filter register by date">
@@ -3154,7 +3166,7 @@ export default function HrmsPortal() {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={handleDeleteCandidate} />
+            <RecruitmentModule canHire={!access} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={handleDeleteCandidate} />
           </div>
         )}
 
@@ -3216,6 +3228,7 @@ export default function HrmsPortal() {
         {activeTab === 'settings' && (
           <div className="hrms-tab-content">
             <HrmsSettings />
+            {!access && <UserAccess />}
           </div>
         )}
       </main>

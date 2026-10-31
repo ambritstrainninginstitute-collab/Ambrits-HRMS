@@ -91,6 +91,20 @@ async function assertAdmin(db, auth) {
   throw new HttpsError('permission-denied', 'Admins only.');
 }
 
+// A restricted admin (users/{uid}.role 'restricted_admin') may use only the modules listed in users/{uid}.moduleAccess.
+async function assertModule(db, auth, mod) {
+  if (!auth) throw new HttpsError('unauthenticated', 'Please sign in.');
+  const d = (await db.collection('users').doc(auth.uid).get()).data() || {};
+  if (d.role === 'restricted_admin' && Array.isArray(d.moduleAccess) && d.moduleAccess.includes(mod)) return;
+  throw new HttpsError('permission-denied', 'Admins only.');
+}
+// Admin, or a recruitment-only login. Same Admins-only error for everyone else.
+async function assertAdminOrModule(db, auth, mod) {
+  try { await assertAdmin(db, auth); } catch (e) { await assertModule(db, auth, mod); }
+}
+// Mail kinds the hiring flow sends (offer PDF, plain candidate mail). Asset mail stays admin-only.
+const HIRING_MAIL_KINDS = ['letter', 'candidate_email', 'ats_email'];
+
 async function logMail(db, auth, kind, to, result, extra) {
   try {
     await db.collection('hrms_audit_log').add({
@@ -109,9 +123,10 @@ function transportFor(password) {
 
 exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, async (req) => {
   const db = admin().firestore();
-  await assertAdmin(db, req.auth);
-
   const { kind, payload } = req.data || {};
+  if (HIRING_MAIL_KINDS.includes(kind)) await assertAdminOrModule(db, req.auth, 'recruitment');
+  else await assertAdmin(db, req.auth);
+
   let message;
   try {
     let customTemplate = (payload && payload.template) || null;
@@ -169,6 +184,8 @@ const atsHandlers = () => {
   const a = admin();
   return makeAtsHandlers({
     db: a.firestore(), HttpsError, assertAdmin,
+    // moving a candidate asks for the password: recruitment-only logins too. Setting it stays super admin.
+    assertVerifier: (db, auth) => assertAdminOrModule(db, auth, 'recruitment'),
     now: () => Date.now(), serverTimestamp: () => require('firebase-admin/firestore').FieldValue.serverTimestamp(), // admin.firestore.FieldValue is undefined in prod (CONTEXT §8)
   });
 };

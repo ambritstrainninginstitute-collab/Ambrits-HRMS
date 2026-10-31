@@ -291,5 +291,8 @@ Manager reported an expired certificate + "Page Not Found" on the home page. Not
 ### Tooling
 OmniRoute 3.8.52 + 5 skills installed by the user 10-23. `omniroute configure claude` sends all Claude traffic through a third-party proxy; not run as far as known.
 
+### 2026-10-31 build: requirements plan
+Plan + decisions + status: `docs/planning/REQUIREMENTS_2026-10-31_PLAN.md` (13 items, groups G0-G5). G0 and G1 (roles: super admin / restricted_admin + moduleAccess, hiring-only manager) are built and tested, NOT deployed. Next: G2 hiring mail, G3 LOP + day-wise payslip, G4 Mark Paid, G5 screens. Rules tests run with `firebase emulators:exec --only firestore,database,storage --project demo-hrms "npx jest --config tests/jest.rules.config.js --runInBand --forceExit --testTimeout=60000"` (cold emulator times out at the default 5 s; a stale java on 8080 breaks it: `npm run emulator:stop`).
+
 ### Still open
 Push `fee1fe4`; commit or drop walk-in email; user confirms incentives on live payroll; scope decision on the 13 items; AIMS: merge `feature/hrms-salary-kpi`, reset staff passwords, stop plain-text storage; delete `Downloads\ambrits-attendance-firebase-adminsdk-*.json` and `C:\Users\SHAZ\hrms-git-backup-2026-10-22.git` if still present (not checked); ₹100-150 budget alert; webhook secret on the office PC before any `hikvisionWebhook` deploy; separated-staff payroll rule (partly touched by item 12).

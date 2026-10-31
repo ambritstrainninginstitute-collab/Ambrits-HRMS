@@ -26,8 +26,9 @@ export function handleNewHires(docs, tried, { onApplied, onFailed } = {}) {
   });
 }
 
-export default function useSharedPasswordForNewHires(callbacks) {
+export default function useSharedPasswordForNewHires({ enabled = true, ...callbacks } = {}) {
   useEffect(() => {
+    if (!enabled) return undefined;
     const tried = new Set();
     return onSnapshot(
       query(collection(firestore, 'users'), where('autoProvisionedFromHikvision', '==', true)),

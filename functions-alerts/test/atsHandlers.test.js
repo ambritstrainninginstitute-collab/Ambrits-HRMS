@@ -74,3 +74,15 @@ test('set rejects short password as invalid-argument without echoing it', async 
   await assert.rejects(h.set({ auth, data: { newPassword: 'short' } }), (e) => e.code === 'invalid-argument' && !e.message.includes('short'));
   assert.equal('hrms_secure/ats_password' in db.docs, false);
 });
+
+test('verify may be opened to recruitment-only logins while set stays super-admin only', async () => {
+  const docs = { 'hrms_secure/ats_password': hashPassword(PW) };
+  const h = makeAtsHandlers({
+    db: fakeDb(docs), HttpsError,
+    assertAdmin: async () => { throw new HttpsError('permission-denied', 'Admins only.'); },
+    assertVerifier: async () => {},
+    now: () => 1000, serverTimestamp: () => 'TS',
+  });
+  assert.deepEqual(await h.verify({ auth, data: { password: PW } }), { ok: true });
+  await assert.rejects(h.set({ auth, data: { newPassword: PW } }), { code: 'permission-denied' });
+});

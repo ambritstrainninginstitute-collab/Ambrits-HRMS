@@ -257,7 +257,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   // Creates a login WITHOUT signing the admin in as the new person (REST sign-up, returnSecureToken false). Returns { uid, employeeId }.
-  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule, hikvisionId, allowWFH, minCounter }) => {
+  const adminCreateUser = async ({ name, email, password, employeeId, phone, jobTitle, department, role, workSchedule, hikvisionId, allowWFH, minCounter, moduleAccess }) => {
     const API_KEY = import.meta.env.VITE_FIREBASE_API_KEY;
     if (!API_KEY) {
       throw new Error('Missing VITE_FIREBASE_API_KEY environment variable.');
@@ -314,6 +314,7 @@ export const AuthProvider = ({ children }) => {
       workSchedule: workSchedule ?? { useCustomSchedule: false },
       hikvisionId:  hikvisionId?.trim() || null,
       ...(allowWFH ? { allowWFH: true } : {}),
+      ...(Array.isArray(moduleAccess) ? { moduleAccess } : {}), // restricted_admin only: the modules this login may open
       createdAt:    serverTimestamp(),
     });
     return { uid, employeeId: resolvedEmployeeId || uid.slice(0, 8).toUpperCase() };

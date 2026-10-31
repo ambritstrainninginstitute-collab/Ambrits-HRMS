@@ -5,11 +5,11 @@ const { hashPassword, verifyPassword, validateNewPassword } = require('./atsPass
 const MAX_FAILS = 5;
 const WINDOW_MS = 15 * 60 * 1000;
 
-function makeAtsHandlers({ db, HttpsError, assertAdmin, now, serverTimestamp }) {
+function makeAtsHandlers({ db, HttpsError, assertAdmin, assertVerifier = assertAdmin, now, serverTimestamp }) {
   const secure = (id) => db.collection('hrms_secure').doc(id);
 
   async function verify(req) {
-    await assertAdmin(db, req.auth);
+    await assertVerifier(db, req.auth);
     const uid = req.auth.uid;
     const attemptsRef = secure(`ats_attempts_${uid}`);
     const snap = await attemptsRef.get();
