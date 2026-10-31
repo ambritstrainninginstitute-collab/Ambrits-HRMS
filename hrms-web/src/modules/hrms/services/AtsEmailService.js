@@ -39,6 +39,20 @@ Talent Acquisition Team
 Ambrits Training Hub
 hr@ambrits.com`,
   },
+  joined: {
+    name: 'Welcome on Joining',
+    subject: 'Welcome to Ambrits Training Hub: {{position}}',
+    body: `Dear {{candidateName}},
+
+Welcome to Ambrits Training Hub. We are delighted to have you join us as {{position}}.
+
+Our HR team will guide you through the onboarding formalities. If you have any questions, you may reply directly to this email.
+
+Warm regards,
+HR Operations
+Ambrits Training Hub
+hr@ambrits.com`,
+  },
   rejected: {
     name: 'Application Update (Not Proceeding)',
     subject: 'An update on your application: {{position}}, Ambrits Training Hub',
@@ -342,11 +356,12 @@ export function resolveCandidateEmail(candidate) {
 // Idempotency per candidate+stage+recipient: concurrent calls share one send; a delivered one is never re-sent.
 // Failures are not cached, so a retry sends again.
 const inflight = new Map();
-const delivered = new Map();
+const delivered = new Map(); // key -> { res, at }
+const DOUBLE_CLICK_MS = 60000;
 export const _resetAtsMailGuard = () => { inflight.clear(); delivered.clear(); };
 const stripTokens = (t) => String(t).replace(/\{\{\s*\w+\s*\}\}/g, '');
 // Short thank-you / status mails: plain text, no PDF notice attached.
-const PLAIN_STAGES = ['walkin', 'applied', 'screening', 'rejected'];
+const PLAIN_STAGES = ['walkin', 'applied', 'screening', 'rejected', 'joined'];
 // Internal notes: they exist on the candidate or in extraData but must never become mail wording, even if a template names them.
 const INTERNAL_KEYS = ['rejectionReason', 'rejectedReason', 'reason', 'notes', 'rejectedAt', 'rating', 'ratingNote'];
 const hashText = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return String(h); };
@@ -356,16 +371,18 @@ export function previewAtsTemplate(stageKey, candidate) {
   const cfg = getAtsSettings().templates[String(stageKey).toLowerCase()];
   if (!cfg) return { subject: '', body: '' };
   const vars = { candidateName: candidate?.name || 'Candidate', position: candidate?.position || 'the role', department: candidate?.department || 'Ambrits Training Hub', company: 'Ambrits Training Hub' };
-  return { subject: stripTokens(interpolateAtsTemplate(cfg.subject, vars)), body: stripTokens(interpolateAtsTemplate(cfg.body, vars)) };
+  return { subject: interpolateAtsTemplate(cfg.subject, vars), body: interpolateAtsTemplate(cfg.body, vars) };
 }
 
 export function sendAtsCandidateEmail(args) {
   const { candidate, stage, stageKey: k } = args || {};
   const email = String(args?.extraData?.recipientEmail || args?.customVars?.recipientEmail || args?.extraData?.to || resolveCandidateEmail(candidate)).trim().toLowerCase();
-  const key = `${String(stage || k || '').toLowerCase().trim()}|${candidate?.id || email}|${email}|${args?.customBody ? hashText(`${args.customSubject || ''}${args.customBody}`) : ''}`;
-  if (delivered.has(key)) return Promise.resolve({ ...delivered.get(key), duplicate: true });
+  const content = hashText(JSON.stringify([args?.customSubject, args?.customBody, args?.extraData, args?.customVars]));
+  const key = `${String(stage || k || '').toLowerCase().trim()}|${candidate?.id || email}|${email}|${content}`;
+  const done = delivered.get(key);
+  if (done && Date.now() - done.at < DOUBLE_CLICK_MS) return Promise.resolve({ ...done.res, duplicate: true });
   if (inflight.has(key)) return inflight.get(key);
-  const p = doSendAtsCandidateEmail(args).then((r) => { if (r?.sent) delivered.set(key, r); return r; }).finally(() => inflight.delete(key));
+  const p = doSendAtsCandidateEmail(args).then((r) => { if (r?.sent) delivered.set(key, { res: r, at: Date.now() }); return r; }).finally(() => inflight.delete(key));
   inflight.set(key, p);
   return p;
 }

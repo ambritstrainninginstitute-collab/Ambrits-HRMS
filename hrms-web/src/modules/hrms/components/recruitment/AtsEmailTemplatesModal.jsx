@@ -17,7 +17,8 @@ const STAGE_KEYS = [
   { key: 'interview', label: '5. Interview Invitation' },
   { key: 'selected', label: '6. Selected (Background Verification)' },
   { key: 'offer', label: '7. Offer of Employment' },
-  { key: 'rejected', label: '8. Rejection (polite, no reason shown)' },
+  { key: 'joined', label: '8. Joined (welcome)' },
+  { key: 'rejected', label: '9. Rejection (polite, no reason shown)' },
 ];
 
 const AVAILABLE_TOKENS = [

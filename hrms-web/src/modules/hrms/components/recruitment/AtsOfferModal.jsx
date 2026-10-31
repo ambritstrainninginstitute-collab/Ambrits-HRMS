@@ -10,6 +10,7 @@ export default function AtsOfferModal({
   candidate,
   onClose,
   onConfirm,
+  initialSendEmail = true,
 }) {
   const defaultJoining = useMemo(() => format(addDays(new Date(), 14), 'yyyy-MM-dd'), []);
   const initialSalary = candidate?.offeredSalary || candidate?.salary || (candidate?.expectedSalary ? `₹${Number(candidate.expectedSalary).toLocaleString('en-IN')} / month` : '');
@@ -35,7 +36,7 @@ export default function AtsOfferModal({
       setJoiningDate(candidate.joiningDate || defaultJoining);
       setLocation(candidate.workLocation || candidate.location || 'Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028');
       setNotes(candidate.offerNotes || candidate.notes || 'Probation period of 3 months applies with performance evaluation at end of term.');
-      setSendEmail(true);
+      setSendEmail(initialSendEmail);
       setShowPreview(false);
       setIsCustomizingBody(false);
       setCustomBody('');

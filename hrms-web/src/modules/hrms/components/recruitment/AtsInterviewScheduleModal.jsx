@@ -8,6 +8,8 @@ export default function AtsInterviewScheduleModal({
   candidate,
   onClose,
   onConfirm,
+  initialSendEmail = true,
+  prefill = null,
 }) {
   const defaultDate = useMemo(() => format(addDays(new Date(), 3), 'yyyy-MM-dd'), []);
   const [date, setDate] = useState(defaultDate);
@@ -32,7 +34,9 @@ export default function AtsInterviewScheduleModal({
       setMode('On-site — Mehdipatnam Campus, Hyderabad (Opp. Hassan Hotel)');
       setInterviewer('AL Hannan & Faculty Panel');
       setNotes('Please bring your original academic certificates and prepare a 15-minute subject demo.');
-      setSendEmail(true);
+      setSendEmail(initialSendEmail);
+      if (prefill?.date) setDate(prefill.date);
+      if (prefill?.interviewer) setInterviewer(prefill.interviewer);
       setShowPreview(false);
     }
   }, [isOpen, candidate, defaultDate]);

@@ -7,7 +7,7 @@ vi.mock('../../../services/hrMailClient', async (orig) => ({ ...(await orig()), 
 vi.mock('../../../services/atsPasswordClient', () => ({ verifyAtsStagePassword: vi.fn().mockResolvedValue({ ok: true }) }));
 
 import { sendAtsCandidateEmail, _resetAtsMailGuard, DEFAULT_ATS_TEMPLATES } from '../../../services/AtsEmailService';
-import { initialMailChoice, mailChoiceError, mailArgsFromChoice, isForwardMove, manualMailTemplate } from '../mailChoiceRules';
+import { initialMailChoice, mailChoiceError, mailArgsFromChoice, isForwardMove, manualMailTemplate, savedStageTerms, MAIL_STAGES } from '../mailChoiceRules';
 import AtsEmailTemplatesModal from '../AtsEmailTemplatesModal';
 import AtsStagePasswordModal from '../AtsStagePasswordModal';
 import RejectCandidateModal from '../RejectCandidateModal';
@@ -82,6 +82,38 @@ describe('mailChoice', () => {
   });
 });
 
+describe('audit findings', () => {
+  it('a rescheduled interview or revised offer is a new mail, not a blocked duplicate', async () => {
+    const base = { candidate: cand, stageKey: 'interview' };
+    await sendAtsCandidateEmail({ ...base, extraData: { interviewDate: '2026-11-01' } });
+    const again = await sendAtsCandidateEmail({ ...base, extraData: { interviewDate: '2026-11-05' } });
+    expect(again.duplicate).toBeUndefined();
+    expect(sentMail()).toHaveLength(2);
+    expect(sentMail()[1].payload.body).toContain('2026-11-05');
+  });
+  it('the guard stops a double click only: the same mail can be sent again a minute later', async () => {
+    const a = { candidate: cand, stageKey: 'screening' };
+    const now = vi.spyOn(Date, 'now');
+    now.mockReturnValue(1000000);
+    await sendAtsCandidateEmail(a);
+    expect((await sendAtsCandidateEmail(a)).duplicate).toBe(true);
+    now.mockReturnValue(1000000 + 61000);
+    expect((await sendAtsCandidateEmail(a)).duplicate).toBeUndefined();
+    now.mockRestore();
+    expect(sentMail()).toHaveLength(2);
+  });
+  it('a manual re-send states the saved terms, never internal notes', async () => {
+    const c = { ...cand, offeredSalary: 41000, joiningDate: '2026-12-01', interviewDate: '2026-11-09', rejectionReason: 'x', notes: 'y', ratingNote: 'z' };
+    const t = savedStageTerms(c);
+    expect(t).toEqual({ offeredSalary: 41000, joiningDate: '2026-12-01', interviewDate: '2026-11-09' });
+    await sendAtsCandidateEmail({ candidate: c, stageKey: 'interview', extraData: t });
+    expect(sentMail()[0].payload.body).toContain('2026-11-09');
+  });
+  it('every board stage has a template, so the tick box always has something to send', () => {
+    MAIL_STAGES.forEach((s) => expect(DEFAULT_ATS_TEMPLATES[s.toLowerCase()]).toBeTruthy());
+  });
+});
+
 describe('review findings', () => {
   it('reopening a rejected or past candidate is not a forward move: no surprise "thank you for applying"', () => {
     ['Rejected', 'No Response', 'Previous Applicant'].forEach((from) => expect(isForwardMove(from, 'Applied')).toBe(false));
@@ -91,6 +123,8 @@ describe('review findings', () => {
     expect(manualMailTemplate('Applied', false)).toBe('applied');
     expect(manualMailTemplate('Applied', true)).toBe('walkin');
     expect(manualMailTemplate('Screening', false)).toBe('screening');
+    expect(manualMailTemplate('Offer', true)).toBe('offer'); // a walk-in at Offer gets the offer, not "thank you for visiting"
+    expect(manualMailTemplate('Rejected', true)).toBe('rejected');
   });
   it('the stage password tab is hidden for a login the server would refuse', () => {
     render(<AtsEmailTemplatesModal isOpen onClose={() => {}} canSetPassword={false} />);
@@ -147,9 +181,19 @@ describe('stage password popup', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
-  it('Interview and Offer have their own popups: no tick box here', () => {
-    open({ targetStage: 'Interview' });
-    expect(screen.queryByTestId('mail-choice')).toBeNull();
+  it.each(['Interview', 'Offer', 'Joined'])('%s: the tick box is here too, and hands its choice on', async (targetStage) => {
+    const onSuccess = open({ currentStage: 'Selected', targetStage });
+    fireEvent.click(screen.getByTestId('mail-send'));
+    confirm();
+    await waitFor(() => expect(onSuccess).toHaveBeenCalled());
+    expect(onSuccess.mock.calls[0][0].send).toBe(!isForwardMove('Selected', targetStage));
+  });
+
+  it('custom wording keeps tokens it cannot fill yet, so the interview date fills in at send time', () => {
+    open({ currentStage: 'Shortlisted', targetStage: 'Interview' });
+    fireEvent.click(screen.getByTestId('mail-mode-custom'));
+    expect(screen.getByTestId('mail-body').value).toMatch(/\{\{interviewDate\}\}/);
+    expect(screen.getByTestId('mail-body').value).toContain('Interview Details');
   });
 });
 

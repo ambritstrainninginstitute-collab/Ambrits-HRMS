@@ -1532,14 +1532,16 @@ export default function HrmsPortal({ access = null }) {
     };
 
     if (typeof db.updateCandidateStage === 'function') {
-      db.updateCandidateStage(id, newStage, persistPatch)
-        .then(() => toast.success('Stage Updated', `Candidate moved to ${newStage}`))
+      return db.updateCandidateStage(id, newStage, persistPatch)
+        .then(() => { toast.success('Stage Updated', `Candidate moved to ${newStage}`); return true; })
         .catch(err => {
           console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
           setCandidates(prevCandidates);
           toast.error('Stage Update Failed', err?.message || 'Could not persist stage change');
+          return false;
         });
     }
+    return undefined;
   };
 
   // Rating survives rejection so a strong candidate isn't lost — see Talent Pool tab.

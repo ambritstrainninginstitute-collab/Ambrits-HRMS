@@ -12,9 +12,9 @@ import AtsInterviewScheduleModal from './AtsInterviewScheduleModal';
 import AtsOfferModal from './AtsOfferModal';
 import InterviewFeedbackModal from './InterviewFeedbackModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
-import { sendAtsCandidateEmail, resolveCandidateEmail } from '../../services/AtsEmailService';
+import { sendAtsCandidateEmail, resolveCandidateEmail, initAtsSettingsSync } from '../../services/AtsEmailService';
 import FailedMailBar from './FailedMailBar';
-import { MAIL_STAGES, mailArgsFromChoice, manualMailTemplate } from './mailChoiceRules';
+import { MAIL_STAGES, mailArgsFromChoice, manualMailTemplate, savedStageTerms } from './mailChoiceRules';
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
@@ -187,7 +187,7 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
     if (!window.confirm(`Send "${currentStage}" email to ${c.name} (${targetEmail})?`)) return;
     setSendingStageMail(true);
     try {
-      const res = await sendAtsCandidateEmail({ candidate: { ...c, email: targetEmail }, stageKey: tplKey });
+      const res = await sendAtsCandidateEmail({ candidate: { ...c, email: targetEmail }, stageKey: tplKey, extraData: savedStageTerms(c) });
       if (res?.sent) {
         toast.success('Email Sent', `Stage notification sent to ${targetEmail}`);
       } else if (res?.skipped) {
@@ -573,6 +573,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     if (res?.sent || res?.skipped) toast.success('Email Sent', 'Email sent to ' + (res.recipient || args.candidate.name));
     else toast.error('Email Failed', res?.error || res?.reason || 'Could not send');
   };
+  useEffect(() => { initAtsSettingsSync(); }, []); // the import-time sync ran before sign-in and was refused
   const [pendingStageMove, setPendingStageMove] = useState(null); // { candidate, currentStage, targetStage, extraData }
   const [interviewCandidate, setInterviewCandidate] = useState(null); // { candidate, extraData }
   const [offerCandidate, setOfferCandidate] = useState(null); // { candidate, extraData }
@@ -580,8 +581,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   const handleRequestStageChange = (candId, newStage, extraData) => {
     const target = candidates.find((c) => c.id === candId);
-    if (!target) {
-      onStageChange?.(candId, newStage, extraData);
+    if (!target) { // writing an unknown id would create a nameless candidate
+      toast.error('Candidate not found', 'Reload the page and try again.');
       return;
     }
 
@@ -615,18 +616,20 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
     // If target is Interview, open the interview schedule popup
     if (targetStage === 'Interview') {
-      setInterviewCandidate({ candidate, extraData });
+      const { prefill, ...rest } = extraData || {}; // the form's values are for the popup, never saved on the candidate
+      setInterviewCandidate({ candidate, extraData: rest, mail, prefill });
       return;
     }
 
     // If target is Offer, open the offer details popup
     if (targetStage === 'Offer') {
-      setOfferCandidate({ candidate, extraData });
+      setOfferCandidate({ candidate, extraData, mail });
       return;
     }
 
     // Plain-mail stages (Applied, Screening, Shortlisted, Selected): move first, then mail only if HR ticked it in the popup.
-    onStageChange?.(candidate.id, targetStage, extraData);
+    // A refused write must not leave a mail behind: the handler reports false after rolling the screen back.
+    if ((await onStageChange?.(candidate.id, targetStage, extraData)) === false) return;
     if (!MAIL_STAGES.includes(targetStage)) {
       toast.success('Stage Updated', `Moved ${candidate.name} to ${targetStage}`);
       return;
@@ -653,7 +656,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   const handleScheduleInterviewConfirm = async (interviewData) => {
     if (!interviewCandidate) return;
-    const { candidate, extraData } = interviewCandidate;
+    const { candidate, extraData, mail } = interviewCandidate;
     setInterviewCandidate(null);
 
     const newInt = {
@@ -686,11 +689,11 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}),
     };
 
-    onStageChange?.(candidate.id, 'Interview', candidatePatch);
+    if ((await onStageChange?.(candidate.id, 'Interview', candidatePatch)) === false) return;
 
     if (interviewData.sendEmail) {
       try {
-        const mailArgs = { candidate: { ...candidate, ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}) }, stageKey: 'interview', extraData: interviewData };
+        const mailArgs = { candidate: { ...candidate, ...(interviewData.recipientEmail ? { email: interviewData.recipientEmail } : {}) }, stageKey: 'interview', extraData: interviewData, ...mailArgsFromChoice(mail) };
         const mailRes = await sendAtsCandidateEmail(mailArgs);
         noteMail(mailArgs, mailRes);
         const targetEmail = mailRes.recipient || interviewData.recipientEmail || candidate.email;
@@ -713,7 +716,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   const handleOfferConfirm = async (offerData) => {
     if (!offerCandidate) return;
-    const { candidate, extraData } = offerCandidate;
+    const { candidate, extraData, mail } = offerCandidate;
     setOfferCandidate(null);
 
     const candidatePatch = {
@@ -722,7 +725,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}),
     };
 
-    onStageChange?.(candidate.id, 'Offer', candidatePatch);
+    if ((await onStageChange?.(candidate.id, 'Offer', candidatePatch)) === false) return;
 
     // Email first, so the letter record below carries the true status (see offerLetterRecord.js).
     const by = fbAuth.currentUser?.email || 'HR Operations';
@@ -730,7 +733,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     let mailArgs = null;
     if (offerData.sendEmail) {
       try {
-        mailArgs = { candidate: { ...candidate, ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}) }, stageKey: 'offer', extraData: offerData };
+        mailArgs = { candidate: { ...candidate, ...(offerData.recipientEmail ? { email: offerData.recipientEmail } : {}) }, stageKey: 'offer', extraData: offerData, ...mailArgsFromChoice(mail) };
         mailRes = await sendAtsCandidateEmail(mailArgs);
       } catch (err) {
         console.warn('Offer email failed:', err);
@@ -768,12 +771,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       setRejectCandidate(null);
       return;
     }
-    onStageChange?.(rejectCandidate.id, 'Rejected', {
+    setRejectCandidate(null);
+    const saved = await onStageChange?.(rejected.id, 'Rejected', {
       rejectionReason: reason,
       rejectedAt: new Date().toISOString(),
     });
-    setRejectCandidate(null);
-    if (!mail?.send) return;
+    if (saved === false || !mail?.send) return; // refused write: the candidate is not rejected, so no mail
     // The mail gets the candidate and HR's chosen wording only. The internal reason is not passed anywhere near it.
     const mailArgs = { candidate: rejected, stageKey: 'rejected', ...mailArgsFromChoice(mail) };
     try {
@@ -890,6 +893,16 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       return;
     }
     const cand = candidates.find((c) => c.id === scheduleForm.candidateId);
+    const stageIdx = cand ? STAGES.findIndex((s) => s.key === stageOf(cand)) : -1;
+    if (cand && stageIdx < 0) { // Rejected / past: it used to bring them back silently
+      toast.warning('Candidate is closed', `Reopen ${cand.name} from Past Candidates before scheduling an interview.`);
+      return;
+    }
+    if (cand && stageIdx < 3) { // not at Interview yet: password + tick box, then the interview popup saves the round and sends the invite
+      handleRequestStageChange(cand.id, 'Interview', { prefill: { date: scheduleForm.date, interviewer: scheduleForm.interviewer } });
+      setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
+      return;
+    }
     const newInt = {
       candidateId: scheduleForm.candidateId,
       candidateName: cand ? cand.name : scheduleForm.candidateId,
@@ -908,7 +921,6 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     try {
       const created = await db.addInterview(newInt);
       setInterviews((prev) => [created, ...prev]);
-      if (cand && STAGES.findIndex((s) => s.key === stageOf(cand)) < 3) onStageChange?.(cand.id, 'Interview');
       setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
       toast.success('Interview Scheduled', `Round set for ${newInt.candidateName}`);
     } catch (err) {
@@ -934,7 +946,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const cand = candidates.find((c) => c.id === candidateId);
     const step = interviewFollowUp({ candidate: cand, outcome, advanceStage, score, feedback, interviewer });
     if (cand && step.stars) onRatingChange?.(candidateId, step.stars, cand.ratingNote || ''); // 1-5 stars, HR's own note kept
-    if (step.action === 'advance') onStageChange?.(candidateId, step.target, step.extra);
+    if (step.action === 'advance') handleRequestStageChange(candidateId, step.target, step.extra);
     else if (step.action === 'reject') setRejectCandidate({ ...cand, rejectionReason: step.reason }); // mandatory-reason modal
     else if (step.note) toast.info('Stage Unchanged', step.note);
   };
@@ -1291,12 +1303,12 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                         );
                       })}
                     </div>
-                    <div className="hrms-type-add">
+                    {canHire && <div className="hrms-type-add">
                       <input value={newType} maxLength={40} placeholder="Add your own, e.g. Weekend Batch" aria-label="New employment type"
                         onChange={(e) => setNewType(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNewType(); } }} />
                       <button type="button" className="hrms-btn-sm btn-undo" disabled={!newType.trim()} onClick={addNewType}>Add</button>
-                    </div>
+                    </div>}
                   </div>
                   {!jobForm.id && (
                     <label>Start from
@@ -1598,7 +1610,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
               <AtsPipeline
                 candidates={boardShown}
                 onStageChange={handleRequestStageChange}
-                onReject={(c) => setRejectCandidate(c)}
+                onReject={(c) => handleRequestStageChange(c.id, 'Rejected')}
                 onOpen={(c) => setOpenId(c.id)}
               />
             </div>
@@ -1607,7 +1619,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           <PipelineList
             candidates={boardShown}
             onStageChange={handleRequestStageChange}
-            onReject={(c) => setRejectCandidate(c)}
+            onReject={(c) => handleRequestStageChange(c.id, 'Rejected')}
             onOpen={(c) => setOpenId(c.id)}
           />
         </>
@@ -1637,6 +1649,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         <AtsInterviewScheduleModal
           isOpen={Boolean(interviewCandidate)}
           candidate={interviewCandidate.candidate}
+          initialSendEmail={interviewCandidate.mail ? interviewCandidate.mail.send : true}
+          prefill={interviewCandidate.prefill}
           onClose={() => setInterviewCandidate(null)}
           onConfirm={handleScheduleInterviewConfirm}
         />
@@ -1647,6 +1661,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         <AtsOfferModal
           isOpen={Boolean(offerCandidate)}
           candidate={offerCandidate.candidate}
+          initialSendEmail={offerCandidate.mail ? offerCandidate.mail.send : true}
           onClose={() => setOfferCandidate(null)}
           onConfirm={handleOfferConfirm}
         />

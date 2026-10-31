@@ -1,8 +1,8 @@
 // What HR decides when a candidate changes stage: send a mail or not, and with the standard wording or their own.
 import { resolveCandidateEmail } from '../../services/AtsEmailService';
 
-// Stages whose mail is a short plain note. Interview and Offer have their own popups (details + PDF) with their own tick box.
-export const MAIL_STAGES = ['Applied', 'Screening', 'Shortlisted', 'Selected'];
+// Every board stage has a mail. Interview and Offer collect their details in a second popup, which starts from this choice.
+export const MAIL_STAGES = ['Applied', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offer', 'Joined'];
 const ORDER = ['Applied', 'Screening', 'Shortlisted', 'Interview', 'Selected', 'Offer', 'Joined'];
 
 // Both ends must be board stages: reopening a Rejected or past candidate is not progress, so no mail is ticked for it.
@@ -11,9 +11,14 @@ export const isForwardMove = (from, to) => ORDER.includes(from) && ORDER.include
 /** Template for HR's manual "send stage email" button. Only a walk-in gets "thank you for visiting". */
 export const manualMailTemplate = (stage, walkIn) => {
   const key = String(stage).toLowerCase();
-  if (walkIn || key === 'walkin' || key === 'walk-in') return 'walkin';
+  if (key === 'walkin' || key === 'walk-in' || (key === 'applied' && walkIn)) return 'walkin';
   return key;
 };
+
+// What the interview and offer popups saved on the candidate, so a manual re-send states the real terms, not defaults. Nothing internal.
+const SAVED_TERMS = ['interviewDate', 'interviewDay', 'interviewTime', 'interviewRound', 'interviewMode', 'interviewer', 'interviewNotes',
+  'offeredSalary', 'salary', 'joiningDate', 'workLocation', 'location', 'offerNotes', 'letterBody'];
+export const savedStageTerms = (c) => Object.fromEntries(SAVED_TERMS.filter((k) => c?.[k] != null && c[k] !== '').map((k) => [k, c[k]]));
 
 /** Forward move to a candidate with an email: ticked. Stepping back, or no email on file: not ticked (nobody gets a "moved to Screening" note for a correction). */
 export const initialMailChoice = ({ candidate, forward = true }) => ({

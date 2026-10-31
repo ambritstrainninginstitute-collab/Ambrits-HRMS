@@ -9,7 +9,7 @@ const PAST_STAGES = ['Rejected', 'No Response'];
 
 const blank = (mode) => ({
   name: '', phone: '', email: '', jobId: '', otherRole: '', experience: '', salary: '',
-  date: localDate(), stage: mode === 'past' ? 'Rejected' : 'Applied', notes: '', sendEmail: true,
+  date: localDate(), stage: mode === 'past' ? 'Rejected' : 'Applied', notes: '', sendEmail: mode !== 'past',
 });
 
 /**
@@ -86,7 +86,7 @@ export default function AddCandidateModal({ mode = 'pipeline', jobs = [], candid
                   <option value={OTHER_ROLE}>Other role…</option>
                 </select>
               </label>
-              {f.email ? (
+              {f.email && mode !== 'past' ? (
                 <div style={{ gridColumn: '1 / -1', marginTop: 4 }}>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
                     <input

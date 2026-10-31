@@ -268,7 +268,7 @@ async function getEmployees() {
 
   // 1b. Live read from AIMS Firestore (ambrits-training-hub) 'users' collection
   try {
-    const aimsStaff = await getAimsStaffUsers();
+    const aimsStaff = isScopedToSelf ? [] : await getAimsStaffUsers(); // aimsData is admin-only
     if (aimsStaff && aimsStaff.length > 0) {
       aimsStaff.forEach(aimsEmp => {
         if (!aimsEmp || isExcludedAccount(aimsEmp)) return;

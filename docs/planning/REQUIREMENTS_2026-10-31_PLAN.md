@@ -113,6 +113,20 @@ Q10 late half-day setting also cuts 0.5 day.
   7. A blocked duplicate reported "emailed": it now says not sent again.
   8. Stage Lock Password tab showed for a login the server refuses: hidden.
   Known, left: a hiring login can create an LT-OFF letter naming any employeeId; it can email any address from hr@ambrits.com (offer modal allows an override); rejection mail is ticked by default and cannot be recalled; UserAccess ticks save one by one, so very fast clicks could lose one (only one module is selectable today). A manager stage move has not been driven in a browser (needs the Functions emulator); audit-entry acceptance is covered by the unit test and the existing rule, not an end-to-end run.
+- Independent audit + real end-to-end run (2026-10-31). "G0-G2 complete" was overstated. Fixed:
+  - Send guard blocked a rescheduled interview or revised offer yet reported "sent", and filed the letter as sent. It now stops only an identical mail within 60 s.
+  - Manual stage mail used default salary, date and time: it now sends the saved terms. A walk-in gets the walk-in text only at Applied.
+  - Manager could reject a Joined person, leaving the employee active: blocked.
+  - Bypasses of password + tick box closed: Schedule Interview form (it also silently revived Rejected candidates) and interview Pass auto-advance.
+  - A mail could go before the stage write settled: stage handler reports the result, and mail waits for it.
+  - Tick box + custom wording now on all 7 board stages. `joined` template added. Interview and Offer popups start from the choice.
+  - Hiring login: AIMS call removed, add-employment-type hidden (shared settings). Past walk-ins get no "we will get in touch" mail. Templates re-read after sign-in.
+  Requirement status: R2, R3, R4, R5 done, with the limits below. R7 partial: Manager done; "Admin chooses features" works only for Recruitment until other modules get rules. R8 partial: only the AIMS leg. NOT started: R1, R6, R9, R10, R11, R12. `dateFormat.js` from G0 was never created; do it in G5.
+  Limits on R2: no custom wording on the manual re-send button or the walk-in acknowledgment. Scheduling an extra round for someone already at Interview still sends no mail. Rejection has no password, as planned. No Response has no mail.
+  Open client decision: a hiring login can permanently delete candidates.
+- E2E with functions: `hrms-web/tests/greybox/hiring-e2e.cjs` 31/31, real password + mail + trigger functions, fake SMTP inside the script. Recipe: temp `firebase.e2e.json` = firebase.json without hosting, only codebase `alerts`, `emulators.functions.port` 5001, UI off. `functions-alerts/.env.local` and `.secret.local` as in the suite header. Use the GLOBAL firebase CLI (15.x) with JDK 21 (`C:\Users\SHAZ\.jdks\jdk-21.0.11+10`): local firebase-tools 13 cannot run firebase-functions v7. Delete the 3 temp files afterwards.
+- Not proven: a real send through Hostinger; deployed rules and functions; the two rerouted paths (Schedule form, interview Pass) in a browser (route is by code reading only); the `joined` mail as an admin in a browser; rule-level hiring access for the template save beyond the rules tests.
+- Stale since the 10-16 reject popup and 10-18 stage password, not caused by this work, not updated yet: `past-candidates.cjs` (1/3, aborts), `walkin-candidates.cjs` (39/41, aborts before its later checks), `careers-ats.cjs`. Their coverage of those later steps is currently missing.
 - Stale suites found, not caused by this work: `careers-ats.cjs` (stage moves now need the server password check; the stack has no functions emulator) and `ess-employee.cjs` "bonus shows in payslip" (the ESS card shows only paid payslips since 10-21). Both last edited 10-14.
 
 ## 4. Not doing unless asked
