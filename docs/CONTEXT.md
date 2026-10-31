@@ -265,3 +265,31 @@ hrms-web vitest 905 pass, build OK; functions-alerts 43 pass + emulator test; AI
 - AIMS 69faa90: card search no-match text, selected month kept after Undo, row shows "for <payroll month>".
 - Still open (owners): AIMS rules let staff read/forge expenses; AIMS plain-text staff passwords; 12 minor review items (scratch review, not in repo); local unpushed commit 36dfd80 in Desktop\AmbritsMain attendance-filters = superseded first KPI attempt, never push/deploy from there.
 - Gates: hrms-web vitest 915/915, build OK; functions-alerts 44 pass; AIMS card tests 18/18, build OK. Live verified: bundles match, aimsData unauthenticated -> 401 "Please sign in." (public invoker intact).
+
+## 2026-10-31 sync (from Claude + Antigravity chats and read-only checks; no code changed)
+Checked today: git, live site, certificate. Not checked: live Firestore rules, prod data.
+
+### State
+- `ui/hrms-reskin` HEAD = `fee1fe4` (10-24 17:01 IST: route isolation, emergency web punch, Firestore checkout; touches `firestore.rules`). **1 commit ahead of `hrms/main` (`18cb449`): not pushed.**
+- Live bundle on both domains = `index-DKGJfJ_E.js`, Last-Modified 10-24 17:03 IST, so probably the `fee1fe4` build (inferred from timing). **Whether its `firestore.rules` change was deployed is unknown: diff live vs repo before relying on it.**
+- `hrms-web/dist` = `index-jcA51FyU.js` (built 10-27 23:33 from uncommitted code). **Not live. Do not deploy it by accident; rebuild from a committed tree.**
+- `old-attendance-app` is the OLD checkout (`feature/hikvision-integration`, b310c4a, 176 commits behind `hrms/main`). Its `HRMS_Planning/context_2026-09-15.md` has §36/§37 written 10-20; those paths say `hrms-web/`, so they describe this worktree's code. This file wins.
+
+### Uncommitted in this worktree (Antigravity, 10-27): walk-in email
+`AddCandidateModal`, `AtsEmailTemplatesModal`, `RecruitmentModule`, `candidateIntake`, `AtsEmailService`, the 3 adapters (`updateCandidate`), new `__tests__/walkInEmail.test.jsx`. Adds a "Send acknowledgment email" tick box and a `walkin` template. Not live (string absent from the live bundle). Tests not re-run in this sync.
+
+### Incentive report (10-24)
+User: AL Hannan's payroll still showed the old ~₹8,600 after his cycle ended; must restart from 0 on 19 Oct and work for future counselors too. That Claude chat died on an expired login, but `bd3e313` ("dynamic salary cycle rollover and refreshed counselor incentives") and `892fc8b` (tests) landed the same day and are on `hrms/main`. **Not confirmed by the user on the live payroll screen.**
+
+### Change requests (10-27, pending management scope decision)
+Source: Antigravity `brain/b0b8c02c.../HRMS_Change_Request_Document.md`. 13 items, ~16 working days: 1 candidate-reply notification; 2 offer letter format toolbar; 3 custom email per candidate; 4 "send email" tick box on stage move; 5 polite rejection email (never the internal reason); 6 auto emails at Applied + Screening; 7 early-leaving count; 8 Super Admin / Admin / Manager (Manager = ATS only); 9 Mark Paid: password + GPay proof or Cash + AIMS sync; 10 editable org chart; 11 DD/MM/YYYY everywhere; 12 pro-rata payslip on mid-month exit; 13 auto LOP for absent days.
+Status: wait for the scope decision. Text search of the live bundle finds none of the labels for 4, 7, 8, 9, 12 (rough check only, labels may differ). Items 1-3, 5, 6, 10, 11, 13 not checked.
+
+### SSL report (10-27)
+Manager reported an expired certificate + "Page Not Found" on the home page. Not reproducing on 10-31: `hrms.ambrits.com` cert valid (Google Trust, to 2027-01-02); `ambrits.com` and `www` return 200 with the real title and verify OK. Cause not established.
+
+### Tooling
+OmniRoute 3.8.52 + 5 skills installed by the user 10-23. `omniroute configure claude` sends all Claude traffic through a third-party proxy; not run as far as known.
+
+### Still open
+Push `fee1fe4`; commit or drop walk-in email; user confirms incentives on live payroll; scope decision on the 13 items; AIMS: merge `feature/hrms-salary-kpi`, reset staff passwords, stop plain-text storage; delete `Downloads\ambrits-attendance-firebase-adminsdk-*.json` and `C:\Users\SHAZ\hrms-git-backup-2026-10-22.git` if still present (not checked); ₹100-150 budget alert; webhook secret on the office PC before any `hikvisionWebhook` deploy; separated-staff payroll rule (partly touched by item 12).

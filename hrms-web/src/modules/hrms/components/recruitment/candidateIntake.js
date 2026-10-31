@@ -153,6 +153,7 @@ export const buildWalkIn = (f, job, now = new Date()) => {
     // Today = right now; an earlier day (HR logging yesterday's walk-in) = midday of that day.
     submittedAt: f.date === localDate(now) ? now : new Date(`${f.date}T12:00:00`),
     notes: String(f.notes || '').trim().slice(0, 500),
+    sendEmail: f.sendEmail !== false,
   };
   if (f.experience !== '') row.experienceYears = Number(f.experience);
   if (f.salary !== '') row.expectedSalary = Number(f.salary);

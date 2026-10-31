@@ -66,6 +66,9 @@ export const db = {
   addCandidate: async (candidateData) =>
     isFirestoreMode() ? firestoreDb.addCandidate(candidateData) : mockDb.addCandidate(candidateData),
 
+  updateCandidate: async (id, updates = {}) =>
+    isFirestoreMode() ? firestoreDb.updateCandidate(id, updates) : mockDb.updateCandidate(id, updates),
+
   updateCandidateStage: async (id, stage, extra = {}) =>
     isFirestoreMode() ? firestoreDb.updateCandidateStage(id, stage, extra) : mockDb.updateCandidateStage(id, stage, extra),
 

@@ -7,6 +7,22 @@ import { buildOfficialOfferPdf } from '../components/letters/offerLetterPdf';
 export const ATS_SETTINGS_STORAGE_KEY = 'ambrits_ats_settings';
 
 export const DEFAULT_ATS_TEMPLATES = {
+  walkin: {
+    name: 'Walk-in Acknowledgment',
+    subject: 'Thank You for Visiting Ambrits Training Hub — {{position}} Application',
+    body: `Dear {{candidateName}},
+
+Thank you for visiting Ambrits Training Hub and submitting your application for the position of {{position}} in the {{department}} department.
+
+Your application and profile have been successfully registered in our recruitment system. Our academic and talent acquisition team will review your credentials and get in touch with you shortly regarding the next steps in our hiring process.
+
+If you have any questions or schedule constraints, you may reply directly to this email.
+
+Best regards,
+Talent Acquisition Team
+Ambrits Training Hub
+hr@ambrits.com`,
+  },
   shortlisted: {
     name: 'Shortlisted Notification',
     subject: 'Congratulations! Shortlisted for {{position}} at Ambrits Training Hub',
@@ -182,6 +198,11 @@ export function buildAtsNoticePdf({ title, candidateName, position, department, 
   return pdfToBase64(pdf);
 }
 
+// Every template key, built-in or saved: a new built-in template (walkin, rejected...) must not be dropped by an old saved copy.
+const mergeTemplates = (saved = {}) => Object.fromEntries(
+  Object.keys({ ...DEFAULT_ATS_TEMPLATES, ...saved }).map((k) => [k, { ...(DEFAULT_ATS_TEMPLATES[k] || {}), ...(saved[k] || {}) }]),
+);
+
 /**
  * Loads ATS settings (templates) from localStorage, synced with Firestore
  */
@@ -196,14 +217,7 @@ export function getAtsSettings() {
     const raw = localStorage.getItem(ATS_SETTINGS_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        templates: {
-          shortlisted: { ...DEFAULT_ATS_TEMPLATES.shortlisted, ...(parsed.templates?.shortlisted || {}) },
-          interview: { ...DEFAULT_ATS_TEMPLATES.interview, ...(parsed.templates?.interview || {}) },
-          selected: { ...DEFAULT_ATS_TEMPLATES.selected, ...(parsed.templates?.selected || {}) },
-          offer: { ...DEFAULT_ATS_TEMPLATES.offer, ...(parsed.templates?.offer || {}) },
-        },
-      };
+      return { templates: mergeTemplates(parsed.templates) };
     }
   } catch (err) {
     console.warn('[AtsEmailService] Failed to read local ATS settings:', err);
@@ -246,14 +260,7 @@ export async function initAtsSettingsSync() {
     const snap = await getDoc(ref);
     if (snap.exists()) {
       const data = snap.data();
-      const merged = {
-        templates: {
-          shortlisted: { ...DEFAULT_ATS_TEMPLATES.shortlisted, ...(data.templates?.shortlisted || {}) },
-          interview: { ...DEFAULT_ATS_TEMPLATES.interview, ...(data.templates?.interview || {}) },
-          selected: { ...DEFAULT_ATS_TEMPLATES.selected, ...(data.templates?.selected || {}) },
-          offer: { ...DEFAULT_ATS_TEMPLATES.offer, ...(data.templates?.offer || {}) },
-        },
-      };
+      const merged = { templates: mergeTemplates(data.templates) };
       localStorage.setItem(ATS_SETTINGS_STORAGE_KEY, JSON.stringify(merged));
     }
   } catch (err) {

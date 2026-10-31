@@ -87,6 +87,11 @@ export const db = {
     return Promise.resolve(row);
   },
 
+  updateCandidate: (id, updates = {}) => {
+    _candidates = _candidates.map(c => c.id === id ? { ...c, ...updates } : c);
+    return Promise.resolve({ success: true, id, ...updates });
+  },
+
   updateCandidateStage: (id, stage, extra = {}) => {
     _candidates = _candidates.map(c => c.id === id ? { ...c, status: stage, stage, ...extra } : c);
     return Promise.resolve({ success: true, id, stage, ...extra });

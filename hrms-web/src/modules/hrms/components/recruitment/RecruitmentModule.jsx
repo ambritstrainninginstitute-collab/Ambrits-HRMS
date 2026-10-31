@@ -151,6 +151,56 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
   // Answers and files live in their own collections (same id as the card);
   // records made before that split still carry them inline.
   const [details, setDetails] = useState(null);
+  const [editingEmail, setEditingEmail] = useState(false);
+  const [emailVal, setEmailVal] = useState(c.email || '');
+  const [savingEmail, setSavingEmail] = useState(false);
+  const [sendingStageMail, setSendingStageMail] = useState(false);
+
+  const handleSaveEmail = async () => {
+    const clean = emailVal.trim().toLowerCase();
+    if (clean && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      toast.error('Invalid Email', 'Please enter a valid email address.');
+      return;
+    }
+    setSavingEmail(true);
+    try {
+      await db.updateCandidate(c.id, { email: clean });
+      c.email = clean;
+      setEditingEmail(false);
+      toast.success('Email Saved', `Updated candidate email to ${clean || 'none'}`);
+    } catch (err) {
+      toast.error('Update Failed', err?.message || 'Could not update email');
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleSendCurrentStageEmail = async () => {
+    const targetEmail = c.email || emailVal.trim();
+    if (!targetEmail) {
+      toast.error('No Email Address', 'Please add and save an email for this candidate first.');
+      return;
+    }
+    const currentStage = stageOf(c);
+    const stageKey = String(currentStage).toLowerCase();
+    const tplKey = (stageKey === 'applied' || stageKey === 'walkin' || stageKey === 'walk-in' || isWalkIn(c)) ? 'walkin' : stageKey;
+    if (!window.confirm(`Send "${currentStage}" email to ${c.name} (${targetEmail})?`)) return;
+    setSendingStageMail(true);
+    try {
+      const res = await sendAtsCandidateEmail({ candidate: { ...c, email: targetEmail }, stageKey: tplKey });
+      if (res?.sent) {
+        toast.success('Email Sent', `Stage notification sent to ${targetEmail}`);
+      } else if (res?.skipped) {
+        toast.info('Email Skipped', res?.reason);
+      } else {
+        toast.error('Email Failed', res?.error || res?.reason || 'Could not dispatch email');
+      }
+    } catch (err) {
+      toast.error('Email Error', err.message);
+    } finally {
+      setSendingStageMail(false);
+    }
+  };
   useEffect(() => {
     let live = true;
     db.getApplicationDetails(c.id).then((d) => live && setDetails(d)).catch(() => {});
@@ -190,11 +240,65 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
               {c.position} · {c.source || '—'} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmtDate(c.submittedAt || c.createdAt)}
             </p>
             <p className="hrms-card-desc" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              {c.email ? (
-                <a href={`mailto:${c.email}`} style={contactLinkStyle} title={`Email ${c.email}`}>
-                  <HrmsIcon name="mail" size={14} /> {c.email}
-                </a>
-              ) : '—'}
+              {editingEmail ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <input
+                    type="email"
+                    value={emailVal}
+                    onChange={(e) => setEmailVal(e.target.value)}
+                    placeholder="Enter Gmail / email"
+                    style={{ padding: '3px 8px', fontSize: 12, borderRadius: 6, border: '1px solid #CBD5E1', minWidth: 200 }}
+                  />
+                  <button
+                    type="button"
+                    className="hrms-btn-sm btn-pay"
+                    style={{ padding: '3px 8px', fontSize: 11 }}
+                    disabled={savingEmail}
+                    onClick={handleSaveEmail}
+                  >
+                    {savingEmail ? 'Saving…' : 'Save'}
+                  </button>
+                  <button
+                    type="button"
+                    className="hrms-btn-sm btn-undo"
+                    style={{ padding: '3px 8px', fontSize: 11 }}
+                    onClick={() => { setEditingEmail(false); setEmailVal(c.email || ''); }}
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  {c.email ? (
+                    <a href={`mailto:${c.email}`} style={contactLinkStyle} title={`Email ${c.email}`}>
+                      <HrmsIcon name="mail" size={14} /> {c.email}
+                    </a>
+                  ) : (
+                    <span style={{ fontSize: 12, color: '#94A3B8', fontStyle: 'italic' }}>No email added</span>
+                  )}
+                  <button
+                    type="button"
+                    className="hrms-btn-sm btn-undo"
+                    style={{ padding: '2px 6px', fontSize: 11, borderRadius: 4 }}
+                    title="Add or change candidate email"
+                    onClick={() => setEditingEmail(true)}
+                  >
+                    {c.email ? 'Edit' : '+ Add Email'}
+                  </button>
+                  {c.email && (
+                    <button
+                      type="button"
+                      className="hrms-btn-sm btn-undo"
+                      style={{ padding: '2px 8px', fontSize: 11, borderColor: '#6366F1', color: '#4F46E5', background: '#EEF2FF', borderRadius: 4 }}
+                      disabled={sendingStageMail}
+                      title={`Send email for current stage: ${stageOf(c)}`}
+                      onClick={handleSendCurrentStageEmail}
+                    >
+                      {sendingStageMail ? 'Sending…' : '✉️ Send Stage Email'}
+                    </button>
+                  )}
+                </span>
+              )}
               <span className="hrms-cand-dot" style={{ color: '#CBD5E1' }}>·</span>
               {c.phone ? (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -691,8 +795,28 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   // Walk-ins land in the same list as the form applicants, so every count and stage move below treats them alike.
   const saveWalkIn = async (payload) => {
-    await onAddCandidate(payload);
-    toast.success('Candidate Added', `${payload.name} is ${CLOSED.includes(payload.status) ? 'in Past Candidates' : 'on the board'} as ${payload.status}`);
+    const created = await onAddCandidate(payload);
+    const target = created || payload;
+    if (payload.sendEmail && payload.email) {
+      try {
+        // Always the walk-in acknowledgment: a stage template (e.g. offer) needs data a walk-in does not have.
+        const mailArgs = { candidate: target, stageKey: 'walkin' };
+        const mailRes = await sendAtsCandidateEmail(mailArgs);
+        noteMail(mailArgs, mailRes);
+        if (mailRes?.sent) {
+          toast.success('Candidate Added & Email Sent', `Added ${payload.name} and sent email to ${payload.email}`);
+        } else if (mailRes?.skipped) {
+          toast.info('Candidate Added', `Added ${payload.name} (${mailRes.reason})`);
+        } else {
+          toast.error('Email Failed', `Added ${payload.name}, but email failed: ${mailRes?.error || mailRes?.reason}`);
+        }
+      } catch (err) {
+        console.warn('Walk-in email failed:', err);
+        toast.error('Email Failed', `Added ${payload.name}, but email failed: ${err.message}`);
+      }
+    } else {
+      toast.success('Candidate Added', `${payload.name} is ${CLOSED.includes(payload.status) ? 'in Past Candidates' : 'on the board'} as ${payload.status}`);
+    }
   };
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);

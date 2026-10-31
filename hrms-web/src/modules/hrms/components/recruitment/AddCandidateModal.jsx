@@ -9,7 +9,7 @@ const PAST_STAGES = ['Rejected', 'No Response'];
 
 const blank = (mode) => ({
   name: '', phone: '', email: '', jobId: '', otherRole: '', experience: '', salary: '',
-  date: localDate(), stage: mode === 'past' ? 'Rejected' : 'Applied', notes: '',
+  date: localDate(), stage: mode === 'past' ? 'Rejected' : 'Applied', notes: '', sendEmail: true,
 });
 
 /**
@@ -86,6 +86,20 @@ export default function AddCandidateModal({ mode = 'pipeline', jobs = [], candid
                   <option value={OTHER_ROLE}>Other role…</option>
                 </select>
               </label>
+              {f.email ? (
+                <div style={{ gridColumn: '1 / -1', marginTop: 4 }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontSize: 13, fontWeight: 600, color: '#1e293b' }}>
+                    <input
+                      type="checkbox"
+                      name="sendEmail"
+                      checked={f.sendEmail !== false}
+                      onChange={(e) => setF((p) => ({ ...p, sendEmail: e.target.checked }))}
+                      style={{ width: 16, height: 16, accentColor: '#2563eb' }}
+                    />
+                    <span>Send acknowledgment email to candidate ({f.email})</span>
+                  </label>
+                </div>
+              ) : null}
               {f.jobId === OTHER_ROLE && (
                 <label>Role*
                   <input name="otherRole" value={f.otherRole} onChange={set('otherRole')} maxLength={100} placeholder="e.g. Receptionist" />

@@ -16,6 +16,16 @@ describe('AtsEmailService', () => {
     expect(mod.getAtsSettings()).not.toHaveProperty('password');
   });
 
+  it('an old saved settings copy keeps every built-in template and its own edits', () => {
+    localStorage.setItem('ambrits_ats_settings', JSON.stringify({ templates: { offer: { subject: 'Mine' }, custom1: { name: 'X', subject: 's', body: 'b' } } }));
+    const t = getAtsSettings().templates;
+    expect(t.walkin.subject).toBe(DEFAULT_ATS_TEMPLATES.walkin.subject); // not in the saved copy: must not vanish
+    expect(t.offer.subject).toBe('Mine');
+    expect(t.offer.body).toBe(DEFAULT_ATS_TEMPLATES.offer.body);
+    expect(t.custom1.name).toBe('X');
+    localStorage.removeItem('ambrits_ats_settings');
+  });
+
   it('interpolateAtsTemplate replaces double and single braces correctly', () => {
     const text = 'Hello {{candidateName}}, you applied for {position} at {{company}} on {{date}}.';
     const result = interpolateAtsTemplate(text, {

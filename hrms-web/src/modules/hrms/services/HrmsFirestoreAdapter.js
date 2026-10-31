@@ -1395,6 +1395,14 @@ async function addCandidate(candidateData) {
   return { id: docRef.id, ...candidateData };
 }
 
+async function updateCandidate(id, patch = {}) {
+  assertSafeWriteTarget(C.candidates);
+  const docRef = doc(fs, C.candidates, id);
+  await setDoc(docRef, { ...patch, updatedAt: serverTimestamp() }, { merge: true });
+  await logAudit('UPDATE_CANDIDATE', 'admin', C.candidates, id, patch);
+  return { success: true, id, ...patch };
+}
+
 async function updateCandidateStage(id, stage, extra = {}) {
   assertSafeWriteTarget(C.candidates);
   const docRef = doc(fs, C.candidates, id);
@@ -2622,6 +2630,7 @@ export const db = {
   updatePayrollRecord,
   getCandidates,
   addCandidate,
+  updateCandidate,
   updateCandidateStage,
   updateCandidateRating,
   getScreeningSet,

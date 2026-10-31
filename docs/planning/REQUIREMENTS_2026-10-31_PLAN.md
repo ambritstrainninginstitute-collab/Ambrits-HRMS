@@ -1,0 +1,93 @@
+# Requirements plan, 2026-10-31
+
+Status: PLAN ONLY. No code until the user says go. Answers to section 3 are needed first.
+Read `docs/CONTEXT.md` first. All paths are from `hrms-ui-preview`. `hrms-web/src/modules/hrms/` is written as `hrms/`.
+Line numbers checked 2026-10-31 on `fee1fe4` plus the uncommitted walk-in work. Re-grep before editing.
+
+## 1. Each requirement against the code
+
+| # | Requirement | What exists today | Gap |
+|---|---|---|---|
+| R1 | Offer letter toolbar: bold, italic, font, size, left/center/right | HR Letters has B, I, bullet (`letters/letterFormat.js`, `HRLetters.jsx:597`). Offer popup is a plain textarea (`AtsOfferModal.jsx:334`). Both use `layoutLetter` (`letters/letterLayout.js:67`) | No font, size or alignment anywhere. No toolbar in the offer popup. Layout draws one font (Times) at one size (11.5), left aligned |
+| R2 | Custom or global mail per candidate | Global templates only (`AtsEmailTemplatesModal.jsx`, `services/AtsEmailService.js:9`) | No per-candidate wording. The send guard (`AtsEmailService.js:313`) would also block a second mail at the same stage |
+| R3 | Send-mail tick box on every move | Interview and Offer popups have one. Password popup does not (`AtsStagePasswordModal.jsx`). Shortlisted and Selected always send (`RecruitmentModule.jsx:623,646`) | Add the tick box to the password popup |
+| R4 | Rejection mail, polite, custom or global, reason never sent | Reason popup only (`RejectCandidateModal.jsx`), no mail at all (`RecruitmentModule.jsx:781`) | No template, no send. `mergedVars` (`AtsEmailService.js:345`) passes every extra field into the template, so the reason could leak |
+| R5 | Mail at Applied and Screening | Walk-in mail only, uncommitted. Screening is silent (`RecruitmentModule.jsx:668`). Public form sends nothing to the applicant (`functions-alerts/applicationAlert.js`: HR bell + push only) | Form applicants are signed out, so their mail must go from the server trigger `onApplicationSubmitted` (`functions-alerts/index.js:66`) |
+| R6 | Early-left count on Shifts page, per month | Nothing. No early-leave logic anywhere | New rule plus a column in `schedule/ShiftManagement.jsx:211` |
+| R7 | Super admin, admin with chosen modules, manager = ATS only | One admin level (`HrmsPortal.jsx:72`). `NAV_SECTIONS` is fixed (`HrmsAdminPortal.jsx:62`) | No access control below full admin. Details in section 2 G1 |
+| R8 | Mark Paid: password, GPay + screenshot or Cash, then AIMS | Date + mode dialog (`HrmsAdminPortal.jsx:3591`), atomic `settlePayment`, AIMS sync already works (`functions-alerts/aims.js`) | No password, no GPay, no proof upload. AIMS modes are Cash, UPI, Card, else Bank (`aims.js:9`), so "Google Pay" would be booked as Bank unless mapped |
+| R9 | Org chart dynamic, editable, clear lines | Built from `emp.manager` free text (`OrgChart.jsx:99`), with substring name match and hardcoded fallbacks to Hannan, Habiba, Syid, Sabita (`OrgChart.jsx:125+`). Lines are 2px `#d1d5db` (`HrmsPortal.css:1913`) | Not truly dynamic. No reports-to editor in Settings. Pale lines |
+| R10 | dd/mm/yyyy everywhere | No shared helper. 34 files mix `dd MMM yyyy`, `en-IN` long forms and others | One helper, then sweep |
+| R11 | Day-wise payslip on mid-cycle exit | Row stays through the exit cycle (`payrollRules.js:8`) but pays full salary. Per-day wage exists (`services/wageBasis.js`) | No pro-rata. Payroll shows the finished cycle, so an exit today is not payable until that cycle ends |
+| R12 | Auto LOP per absent day | LOP days are counted (`payrollRules.js:67`, adapter `:1193`) and shown, but money is `lopDeduction = 0` (adapter `:1213`). HR applies it by hand in the wage calculator | Auto amount. Count bugs below must be fixed first or staff get wrongly cut |
+
+### Count bugs that block R12 (found while reading, fix first)
+1. `lopDaysInCycle` ignores joining date: a mid-cycle joiner is "absent" before they joined.
+2. It ignores exit date: same after exit, which also breaks R11.
+3. `statusByDate` reads attendance records only (adapter `:1171-1185`). Approved leave with no attendance record counts as absent, so a paid leave would be cut.
+4. Unpaid leave counts as not-LOP (`on_leave` is excluded regardless of paid or unpaid).
+5. Half-day leave counts as a whole day. No 0.5.
+6. Forgotten punch = absent. Biometric or machine failure would cut pay silently, so HR must see the days before paying.
+7. `saved.lopDeduction != null` wins (adapter `:1269`). A saved 0 cannot be told from "HR chose 0", so a `lopManual` flag is needed.
+8. `lateCutsHalfDay` shows in Attendance only and never reaches payroll (`AttendanceManagement.jsx:499`).
+
+### Bugs in the uncommitted walk-in work
+- `getAtsSettings` and `initAtsSettingsSync` merge 4 fixed keys (`AtsEmailService.js:216,266`), so an edited `walkin` template is dropped. New templates would hit the same bug.
+- `saveWalkIn` uses the stage as the template key (`RecruitmentModule.jsx:802`). A walk-in added at Screening fails with "No email template".
+
+## 2. Build order, shared foundation first
+
+One group per chat. Each group: failing test first on money and permission logic, then build -> vitest -> rules tests -> greybox -> commit -> update `CONTEXT.md`. Push and deploy only on the user's go.
+
+### G0 Clean start
+- Fix the two walk-in bugs, run tests, commit. Push `fee1fe4` (user). Compare live rules with repo.
+- Add `hrms/services/dateFormat.js` `fmtDate()` so new code in all groups uses it.
+
+### G1 Roles (R7), first because mail and payroll both depend on it
+- **Trap:** do not use `role: 'admin'` or `role: 'manager'` for the new logins. Rules give `admin` everything (`firestore.rules:17`), and `manager` already means team lead with leave and expense rights (`firestore.rules:26`, `HrmsEmployeePortal.jsx:77`).
+- Data: `users/{uid}.role = 'restricted_admin'`, `moduleAccess: ['recruitment', ...]`. Manager = preset `['recruitment']`. Super admin = owner emails plus existing admin roles.
+- Rules: new `hasModule('recruitment')` on `hrms_candidates`, `hrms_application_answers`, `hrms_application_files`, `hrms_interviews`, `hrms_job_postings`, `hrms_letters`, `hrms_screening_sets`, `hrms_settings/ats_settings`, HR bell. Same for each other module. `storage.rules`: `careers_uploads`, `form_assets`.
+- Escalation: a restricted admin must never edit `role` or `moduleAccess`, own or anyone's. Only super admin touches `users`. Rules test required.
+- Callables: `assertAdmin` in `sendHrMail` and `verifyAtsStagePassword` must accept the recruitment module. `setAtsStagePassword` stays super admin.
+- Portal: `HrmsPortal.jsx:72`, filter `NAV_SECTIONS` + `VALID_TABS` (`HrmsAdminPortal.jsx:173`). Loads at `:273-479` (payroll, leaves, expenses, assets) must run only when the module is allowed, or each hits permission-denied. `watchUsers` off for restricted logins.
+- UI: Settings > User access, super admin only: create login (`AuthContext.adminCreateUser`), tick modules.
+- Gate: rules tests for every collection as manager; greybox login as manager sees ATS only and direct `/hrms/payroll` is refused.
+
+### G2 Hiring mail (R2, R3, R4, R5)
+- `AtsEmailService.js`: new templates `applied`, `screening`, `rejected`, `joined`. Merge all keys, not 4. `sendAtsCandidateEmail` takes `{ customSubject, customBody }`; guard key includes the body so a new custom mail can send.
+- Plain mail, no PDF, for Applied, Screening, Rejected, using existing kind `candidate_email` (`functions-alerts/hrMail.js:200`).
+- New `recruitment/MailChoice.jsx`: tick box, Global / Custom, editable subject and body, filled from the template. Used in the password popup and reject popup.
+- Interview and Offer: tick from the password popup carries into their own existing tick box, so HR is not asked twice.
+- Backward moves: tick off by default, no "you moved to Screening" mail when stepping back.
+- Rejection: reject popup keeps the mandatory reason, adds mail choice. No password added, same as today.
+- Server: `onApplicationSubmitted` sends the Applied mail once, marks `ackMailSentAt`, only for `source: 'Careers Site'`. Old imports are skipped. Trigger needs the `HR_MAIL_PASSWORD` secret.
+- Invariant test: `rejectionReason` never appears in subject or body, even if a template contains `{{rejectionReason}}`. Whitelist template variables.
+- Deploy: `functions:alerts` + hosting. No schedule added.
+
+### G3 Payroll day rules (R12, R11), pure functions first
+- `payrollRules.js`: fix `lopDaysInCycle` for joining date, exit date, approved paid leave from `leaveRequests`, half-day 0.5.
+- Auto LOP amount = per-day wage (`wageBasis.perDayWage`) x LOP days. `lopManual: true` when HR edits; HR value then wins. Paid rows never change.
+- Show which days were counted, on the row, so HR can check before paying.
+- Pro-rata: `proRataBase()` = per-day wage x payable days, used when the employee has a last working date inside the cycle.
+- Applies from the next unpaid cycle. Paid history is never recalculated.
+- Tests: joiner, leaver, 12-of-26 example, paid leave, unpaid leave, half day, holiday, Sunday, HR override, Paid frozen. Greybox `payroll.cjs`, `payroll-status.cjs`, `hr-gaps.cjs`.
+
+### G4 Mark Paid (R8)
+- Reuse the ATS password code (`functions-alerts/atsHandlers.js`) for `hrms_secure/payroll_password`: `verifyPayrollPassword`, `setPayrollPassword`, same 5-try lockout. Asked on Undo as well, since Undo deletes the AIMS expense.
+- Dialog `HrmsAdminPortal.jsx:3591`: password -> mode -> GPay screenshot or Cash confirm -> `settlePayment`.
+- `PAY_METHODS` (`payrollRules.js:120`) gets `Google Pay`. `aims.js`: `Google Pay` -> `paymentMode: 'UPI'`, the word stays in `description`. Old payslips keep their mode.
+- Screenshot: `storage.rules` new `hrms_payment_proofs/{employeeId}/`, payroll admins only, images only, 10 MB. URL saved on the payslip, viewable from the archive. Not sent to AIMS (other project, no access).
+- **Ceiling:** the password is a browser-side gate like the ATS one. Rules still allow any payroll admin to write `hrms_payroll`.
+- AIMS date + time already go: `expenseDate` = paid date, `paidAt` = server time.
+
+### G5 Screens (R6, R9, R10, R1)
+- R6: `attendanceRules.js` `isEarlyLeave(record, schedule)` against that date's shift end (`SettingsService.getSettingsForUser`). Excludes `autoCheckedOut`, leave days, no checkout. New column in Working Window table, click shows the dates. Uses existing date-partitioned attendance reads.
+- R9: store `reportsTo` (employeeId), Settings > Organization: employee -> reports-to dropdown; refuse loops. `OrgChart.jsx`: delete substring match and hardcoded fallbacks; no manager = under the Director. First read: exact-match old `manager` text to an employee, unmatched stay under Director and are listed for HR. Line colour `#0a4ca3`-family, darker and thicker. `EmployeeProfile.jsx:629` uses the same dropdown.
+- R10: sweep to `fmtDate` in display, PDFs, payslips, letters, mail. Database keys `yyyy-MM-dd` untouched. "October 2026" stays where it means a month. **Ceiling:** native date inputs show the browser's own format and cannot be forced without a date-picker library.
+- R1: extend `letterFormat.js` with markers for font, size, align, keeping the letter a plain string so old letters are unchanged. `layoutLetter` draws them; the PDF and preview share it. Toolbar component shared by `HRLetters.jsx:732` and `AtsOfferModal.jsx:334`. jsPDF built-in fonts only: Times, Helvetica, Courier. Custom fonts would grow every PDF. Signature and stamp position tests must stay green.
+
+## 3. Questions (asked in one batch, record answers here)
+See the chat message of 2026-10-31. Answers: pending.
+
+## 4. Not doing unless asked
+Candidate replies inside HRMS (needs a timed mailbox check, a new schedule, against the user's cost rule) unless Q1 says so. New rich-text editor library. Full Word features.
