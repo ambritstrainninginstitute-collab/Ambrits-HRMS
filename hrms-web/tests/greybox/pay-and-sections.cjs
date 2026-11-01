@@ -43,10 +43,10 @@ const uidOf = async () => {
   H.check('payslip stored with UPI and the screenshot path', slip && slip.payMethod === 'UPI' && /^hrms_payment_proofs\//.test(slip.paymentProof?.path || ''), JSON.stringify(slip?.paymentProof || null));
 
   await H.go(page, '/hrms/payroll/history', 6000);
-  await page.locator('[data-testid="paid-row"]').first().click();
+  await page.locator('[data-testid="paid-row"]').filter({ hasText: 'AMB-001' }).filter({ hasText: 'Screenshot' }).first().click(); // reseed keeps payslips from earlier suites, so the first row can be someone else's
   await page.waitForSelector('[data-testid="paid-detail"] img', { timeout: 15000 }).catch(() => {});
   const loaded = await page.locator('[data-testid="paid-detail"] img').evaluate((i) => new Promise((r) => { if (i.complete) r(i.naturalWidth > 0); else { i.onload = () => r(true); i.onerror = () => r(false); } })).catch(() => false);
-  H.check('Paid History shows the real screenshot', loaded);
+  H.check('Paid History shows the real screenshot', loaded, loaded ? '' : (await page.locator('[data-testid="paid-detail"]').innerText().catch(() => 'no popup')).slice(0, 300) + ' src=' + (await page.locator('[data-testid="paid-detail"] img').getAttribute('src', { timeout: 2000 }).catch(() => 'none')) + ' rows=' + (await page.locator('[data-testid="paid-row"]').allInnerTexts()).join(' / ').slice(0, 300));
   await browser.close();
 
   const uid = await uidOf();
@@ -57,8 +57,10 @@ const uidOf = async () => {
     s.page.on('console', (c) => { const t = c.text(); if (/permission|insufficient/i.test(t) && !/users list denied|aimsData unavailable/.test(t)) bad.push(t.slice(0, 120)); });
     s.page.on('pageerror', (e) => bad.push(`crash ${e.message.slice(0, 100)}`));
     await H.go(s.page, `/hrms/${m}`, 6000);
+    // reports once counted nav=0 after the fixed settle; cause not reproduced (6/6 fine with every CPU core loaded). The wait only absorbs slowness: a sidebar that stays empty still fails, and the detail prints the screen.
+    await s.page.waitForSelector('.hrms-nav button', { timeout: 30000 }).catch(() => {});
     const nav = await s.page.locator('.hrms-nav button').count();
-    H.check(`${m}: opens alone, one sidebar item, nothing refused`, s.page.url().includes(`/hrms/${m}`) && nav === 1 && bad.length === 0, bad.slice(0, 2).join(' | ') || `nav=${nav}`);
+    H.check(`${m}: opens alone, one sidebar item, nothing refused`, s.page.url().includes(`/hrms/${m}`) && nav === 1 && bad.length === 0, bad.slice(0, 2).join(' | ') || `nav=${nav}${nav === 1 ? '' : ` url=${s.page.url()} screen=${JSON.stringify((await s.page.innerText('body').catch(() => '')).slice(0, 120))}`}`);
     await s.browser.close();
   }
   process.exit(H.summary('pay-and-sections') ? 0 : 1);

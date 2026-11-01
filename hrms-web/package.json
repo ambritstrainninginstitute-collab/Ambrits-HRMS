@@ -9,6 +9,8 @@
     "dev:templates": "cross-env TEMPLATE_PREVIEW=1 vite",
     "build": "vite build && node scripts/hrms-html.cjs",
     "preview": "vite preview",
+    "verify": "npm run build && vitest run && npm --prefix ../functions-alerts test && cd .. && npx firebase emulators:exec --only firestore,database,storage --project demo-hrms \"npm run test:rules\"",
+    "test:regress": "node tests/greybox/regress.cjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:hrms-invariants": "node src/modules/hrms/test_hrms_domain_invariants.cjs && node src/modules/hrms/test_employee_privilege_isolation.cjs && node src/modules/hrms/test_priority5_modules.cjs",

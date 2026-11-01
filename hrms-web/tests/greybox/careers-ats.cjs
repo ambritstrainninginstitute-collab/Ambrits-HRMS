@@ -42,6 +42,7 @@ const refused = async (p) => { try { await p; return false; } catch { return tru
 
 async function run() {
   H.reseed();
+  await H.setStagePassword();
 
   // ── Applicant side (signed out) ─────────────────────────────────────────
   const pub = publicDb();
@@ -75,18 +76,33 @@ async function run() {
 
     // ── Shortlist via the modal ───────────────────────────────────────────
     await modal.locator('[data-testid="stage-select"]').selectOption('Shortlisted');
+    H.check('password popup sits on top of the application popup', await H.stagePopupOnTop(page));
+    await H.confirmStageMove(page);
     await page.waitForTimeout(3000);
     H.check('shortlist persisted', (await H.readDoc('hrms_candidates', id)).status === 'Shortlisted');
     await H.go(page, '/hrms/recruitment', 7000);
     H.check('shortlist survives reload on screen', (await column()) === 'stage-Shortlisted', await column().catch(() => 'missing'));
 
+    // ── The popups a stage move opens must not hide behind the application popup ──
+    for (const [stage, title] of [['Interview', 'Schedule Candidate Interview'], ['Offer', 'Extend Employment Offer']]) {
+      await card().locator('.hrms-ats-card-name').click();
+      await page.locator('[data-testid="application-modal"] [data-testid="stage-select"]').selectOption(stage);
+      await H.confirmStageMove(page);
+      const heading = page.locator(`h3:has-text("${title}")`);
+      await heading.waitFor({ timeout: 15000 });
+      H.check(`${stage} popup sits on top of the application popup`, await H.isOnTop(heading));
+      await H.go(page, '/hrms/recruitment', 7000); // leaves the stage unchanged: nothing was confirmed
+    }
+
     // ── Advance with the arrow ────────────────────────────────────────────
     await card().locator('button[title="Advance candidate to next stage"]').click();
+    await H.finishStageMove(page, 'Interview');
     await page.waitForTimeout(3000);
     H.check('arrow advance persisted', (await H.readDoc('hrms_candidates', id)).status === 'Interview');
 
     // ── Reject the seeded demo applicant ──────────────────────────────────
     await page.locator('[data-testid="candidate-APP-DEMO-02"] button[title="Reject candidate"]').click();
+    await H.confirmRejection(page);
     await page.waitForTimeout(3000);
     H.check('reject persisted', (await H.readDoc('hrms_candidates', 'APP-DEMO-02')).status === 'Rejected');
     H.check('rejected leaves the board', (await page.locator('[data-testid="candidate-APP-DEMO-02"]').count()) === 0);
@@ -96,6 +112,7 @@ async function run() {
     await card().locator('.hrms-ats-card-name').click();
     await page.waitForTimeout(1500);
     await page.locator('[data-testid="stage-select"]').selectOption('Joined');
+    await H.confirmStageMove(page);
     await page.waitForTimeout(5000);
     H.check('joined persisted', (await H.readDoc('hrms_candidates', id)).status === 'Joined');
     const hire = await H.readDoc('hrms_onboarding', `cand-${id}`);
@@ -136,9 +153,14 @@ async function run() {
     H.check('last working day = resignation + notice', exit.lastWorkingDate === '2026-10-01', exit.lastWorkingDate);
     H.check('F&F amount not invented', exit.fnfAmount === null, String(exit.fnfAmount));
 
-    await page.click('button:has-text("Set amount")');
+    // The amount now comes from the F&F statement popup: what it shows is what must land in Firestore.
+    await page.click('button:has-text("F&F statement")');
+    const saveFnf = page.locator('button:has-text("as F&F amount")');
+    const shown = Number((await saveFnf.innerText()).replace(/[^\d.]/g, ''));
+    await saveFnf.click();
     await page.waitForTimeout(3000);
-    H.check('F&F amount saved as entered', (await H.readDoc('hrms_offboarding', exit.id)).fnfAmount === 12345);
+    const savedFnf = (await H.readDoc('hrms_offboarding', exit.id)).fnfAmount;
+    H.check('F&F amount saved as shown on the statement', typeof savedFnf === 'number' && Math.abs(savedFnf - shown) < 1, `${savedFnf} vs ${shown}`);
 
     H.check('no request reached the live project', leaks.length === 0, leaks.join(' '));
   } catch (err) {

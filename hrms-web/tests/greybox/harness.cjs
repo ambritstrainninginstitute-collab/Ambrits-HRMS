@@ -15,6 +15,8 @@ const { initializeFirestore, connectFirestoreEmulator, collection, doc,
   getDoc, getDocs, query, where } = require('firebase/firestore');
 const { setDoc, deleteDoc } = require('firebase/firestore');
 const { getAuth, connectAuthEmulator, signInWithEmailAndPassword } = require('firebase/auth');
+const { getApp } = require('firebase/app');
+const { getFunctions, connectFunctionsEmulator, httpsCallable } = require('firebase/functions');
 const { execFileSync } = require('child_process');
 const path = require('path');
 
@@ -105,6 +107,54 @@ function reseed() {
     { cwd: root, stdio: 'pipe' });
 }
 
+// ── Hiring gates ─────────────────────────────────────────────────────────
+// Stage moves need the server-checked password, so these suites need the Functions emulator (see hiring-e2e.cjs).
+const STAGE_PW = 'Stage-Pass-E2e-9';
+const PAY_PW = 'Pay-Pass-E2e-9';
+let _fns = null;
+async function callFn(name, data) {
+  await db();
+  if (!_fns) { _fns = getFunctions(getApp('greybox')); connectFunctionsEmulator(_fns, EMU_FS, 5001); }
+  return httpsCallable(_fns, name)(data);
+}
+const setStagePassword = () => callFn('setAtsStagePassword', { newPassword: STAGE_PW });
+const setPayrollPassword = () => callFn('setPayrollPassword', { newPassword: PAY_PW });
+const confirmCashPayment = async (page) => {
+  await page.locator('[data-testid="pay-mode-cash"]').check();
+  await page.fill('[data-testid="pay-password"]', PAY_PW);
+  await page.click('[data-testid="pay-confirm"]');
+  await page.waitForSelector('[data-testid="pay-dialog"]', { state: 'detached', timeout: 40000 });
+};
+// The popup a stage move opens must be usable even when it was opened from the application popup.
+const isOnTop = (loc) => loc.evaluate((i) => {
+  const r = i.getBoundingClientRect();
+  return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === i;
+});
+const stagePopupOnTop = (page) => isOnTop(page.locator('input[placeholder="Enter authorization password"]'));
+// Mail is hiring-e2e's subject; here it is unticked so nothing depends on an SMTP server.
+const confirmStageMove = async (page) => {
+  const box = page.locator('input[placeholder="Enter authorization password"]');
+  await box.fill(STAGE_PW);
+  const mail = page.locator('[data-testid="mail-send"]');
+  if (await mail.count()) await mail.uncheck();
+  await page.click('button:has-text("Confirm Move")');
+  await box.waitFor({ state: 'detached', timeout: 30000 });
+};
+// Interview and Offer open their own popup after the password; the move is saved only when that is submitted.
+const finishStageMove = async (page, stage) => {
+  await confirmStageMove(page);
+  if (stage !== 'Interview' && stage !== 'Offer') return;
+  const dlg = page.locator('.hrms-modal-overlay').last();
+  await dlg.locator('input[type="date"]').first().waitFor({ timeout: 15000 });
+  if (stage === 'Offer') { const pay = dlg.locator('input').first(); if (!(await pay.inputValue())) await pay.fill('30000'); }
+  await dlg.locator('input[type="date"]').first().fill(dateKeyBack(-5));
+  await dlg.locator('button[type="submit"]').click();
+};
+const confirmRejection = async (page, reason = 'Greybox: not a fit') => {
+  await page.fill('#rejection-reason-input', reason);
+  await page.click('button:has-text("Confirm Rejection")');
+};
+
 // ── Reporting ────────────────────────────────────────────────────────────
 const results = [];
 function check(name, passed, detail = '') {
@@ -128,5 +178,5 @@ const dateKeyBack = (n) => { const d = new Date(); d.setDate(d.getDate() - n); r
 
 module.exports = {
   openApp, go, db, readDoc, readAll, readWhere, readAttendance, reseed,
-  check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
+  setStagePassword, setPayrollPassword, confirmCashPayment, isOnTop, stagePopupOnTop, confirmStageMove, finishStageMove, confirmRejection, check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
 };

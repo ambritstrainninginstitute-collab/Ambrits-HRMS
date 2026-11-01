@@ -52,7 +52,7 @@ export default function AtsStagePasswordModal({
   };
 
   return (
-    <div className="hrms-modal-overlay" onClick={onClose} style={{ zIndex: 1200 }}>
+    <div className="hrms-modal-overlay" onClick={onClose} style={{ zIndex: 10000 }}>
       <div
         className="hrms-modal-content"
         onClick={(e) => e.stopPropagation()}

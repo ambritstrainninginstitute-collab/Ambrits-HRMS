@@ -66,6 +66,7 @@ async function applyOnline(browser, me, i) {
 
 (async () => {
   H.reseed();
+  await H.setStagePassword();
   const pub = await chromium.launch({ headless: true });
   const { browser, page, leaks } = await H.openApp({ as: 'admin' });
   const pageErrors = [];
@@ -90,13 +91,13 @@ async function applyOnline(browser, me, i) {
     for (const [k, sel] of Object.entries(set)) if (v[k] !== undefined) await M.locator(sel).fill(String(v[k]));
   };
   const save = () => M.locator('[data-testid="walkin-save"]').click();
-  const saved = () => M.waitFor({ state: 'detached', timeout: 15000 });
+  const saved = () => M.waitFor({ state: 'detached', timeout: 15000 }).catch(async (e) => { throw new Error(`popup did not close: ${await errText()} / ${e.message.split(String.fromCharCode(10))[0]}`); });
   const errText = async () => (await M.locator('[data-testid="walkin-error"]').innerText().catch(() => ''));
   const addWalkIn = async (testid, v) => { await openAdd(testid); await fillWalkIn(v); await save(); await saved(); return byName(v.name); };
   const srcOptions = async () => (await page.locator('select[aria-label="Source"] option').allInnerTexts()).map((t) => t.trim());
   const cardIds = async () => page.locator('[data-testid^="candidate-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid').replace('candidate-', '')));
   const card = (c) => page.locator(`[data-testid="candidate-${c.id}"]`);
-  const advance = async (c, want) => { await card(c).locator('button[title="Advance candidate to next stage"]').click(); const ok = await waitStatus(c.id, want); await page.waitForTimeout(300); return ok; };
+  const advance = async (c, want) => { await card(c).locator('button[title="Advance candidate to next stage"]').click(); await H.finishStageMove(page, want); const ok = await waitStatus(c.id, want); await page.waitForTimeout(300); return ok; };
 
   try {
     // ── Form side: 2 real public submissions on top of the 2 seeded applicants ──
@@ -234,6 +235,7 @@ async function applyOnline(browser, me, i) {
     // ── Reopen a walk-in, then work its application ──
     await tab('Past Candidates');
     await page.locator(`[data-testid="reopen-${W4.id}"]`).click();
+    await H.confirmStageMove(page);
     H.check('Reopen puts W4 back to Applied and it is still a walk-in', (await waitStatus(W4.id, 'Applied')) && (await H.readDoc('hrms_candidates', W4.id)).source === 'Walk-in');
     await tab('Pipeline');
     H.check('W4 is back in the Applied column', (await page.locator(`[data-testid="stage-Applied"] [data-testid="candidate-${W4.id}"]`).count()) === 1);
@@ -246,6 +248,7 @@ async function applyOnline(browser, me, i) {
     let rated = false; for (let i = 0; i < 40 && !rated; i++) { const d = await H.readDoc('hrms_candidates', W4.id); rated = d?.rating === 4 && d.ratingNote === 'Good, over budget'; if (!rated) await page.waitForTimeout(250); }
     H.check('a walk-in can be rated like anyone else', rated);
     await pop.locator('[data-testid="stage-select"]').selectOption('Screening');
+    await H.confirmStageMove(page);
     H.check('the popup stage dropdown moves a walk-in', await waitStatus(W4.id, 'Screening'));
     await closeOverlay();
 
@@ -270,10 +273,13 @@ async function applyOnline(browser, me, i) {
 
     // ── Reject / no reply / interview scheduling work the same for walk-ins and forms ──
     await card(W3).locator('button[title="Reject candidate"]').click();
+    await H.confirmRejection(page);
     H.check('W3 rejected from the board', await waitStatus(W3.id, 'Rejected'));
     await card(W2).locator('button[title^="Mark as no response"]').click();
+    await H.confirmStageMove(page);
     H.check('W2 marked No response from the board', await waitStatus(W2.id, 'No Response'));
     await card(F2).locator('button[title="Reject candidate"]').click();
+    await H.confirmRejection(page);
     H.check('F2 (online) rejected from the board', await waitStatus(F2.id, 'Rejected'));
     // The rules only let a query read the HR inbox when it filters on it.
     H.check('rejecting a walk-in notifies HR like any other', JSON.stringify(await H.readWhere('hrms_notifications', 'employeeId', '==', 'HR')).includes('Walkin Three marked as Rejected'));
@@ -282,6 +288,7 @@ async function applyOnline(browser, me, i) {
     await sched.locator('select').first().selectOption(W6.id);
     await sched.locator('input[type="date"]').fill(H.dateKeyBack(-2));
     await sched.locator('button[type="submit"]').click();
+    await H.finishStageMove(page, 'Interview'); // before the Interview stage the scheduler goes through the password and the interview popup
     const interview = async () => (await H.readAll('hrms_interviews')).find((i) => i.candidateId === W6.id);
     let iv = null; for (let i = 0; i < 40 && !iv; i++) { iv = await interview(); if (!iv) await page.waitForTimeout(250); }
     H.check('an interview can be scheduled for a walk-in; it moves them to Interview', !!iv && (await waitStatus(W6.id, 'Interview')), JSON.stringify(iv));
@@ -297,7 +304,7 @@ async function applyOnline(browser, me, i) {
     H.check('All sources: the board shows every active candidate', sameSet(await cardIds(), active(cands)), `ui=${(await cardIds()).length} db=${active(cands).length}`);
     await page.selectOption('select[aria-label="Source"]', 'walkin'); await page.waitForTimeout(500);
     H.check('Walk-ins filter: exactly the active walk-ins', sameSet(await cardIds(), active(walks)), `ui=${(await cardIds()).length} db=${active(walks).length}`);
-    await page.selectOption('select[aria-label="Source"]', 'online'); await page.waitForTimeout(500);
+    await page.selectOption('select[aria-label="Source"]', 'online'); for (let i = 0; i < 20 && !sameSet(await cardIds(), active(cands.filter((c) => c.source !== 'Walk-in'))); i++) await page.waitForTimeout(250); // one run read 0 cards at a fixed 500 ms; a filter that stays wrong still fails
     H.check('Online forms filter: exactly the active online applicants', sameSet(await cardIds(), active(cands.filter((c) => c.source !== 'Walk-in'))), `ui=${(await cardIds()).length}`);
     await page.selectOption('select[aria-label="Source"]', ''); await page.waitForTimeout(500);
 
@@ -318,7 +325,7 @@ async function applyOnline(browser, me, i) {
     H.check('its summary counts match Firestore', new RegExp(`Rejected \\(${rej}\\) and No response \\(${nor}\\)`).test(await page.locator('[data-testid="past-candidates"]').innerText()));
     await page.selectOption('select[aria-label="Source"]', 'walkin'); await page.waitForTimeout(500);
     H.check('Past Candidates + Walk-ins filter: only walk-ins', sameSet(await pastIds(), closedAll.filter((c) => c.source === 'Walk-in').map((c) => c.id)));
-    await page.selectOption('select[aria-label="Source"]', 'online'); await page.waitForTimeout(500);
+    await page.selectOption('select[aria-label="Source"]', 'online'); for (let i = 0; i < 20 && !sameSet(await cardIds(), active(cands.filter((c) => c.source !== 'Walk-in'))); i++) await page.waitForTimeout(250); // one run read 0 cards at a fixed 500 ms; a filter that stays wrong still fails
     H.check('Past Candidates + Online filter: only online applicants', sameSet(await pastIds(), closedAll.filter((c) => c.source !== 'Walk-in').map((c) => c.id)));
     await page.selectOption('select[aria-label="Source"]', ''); await page.waitForTimeout(300);
 

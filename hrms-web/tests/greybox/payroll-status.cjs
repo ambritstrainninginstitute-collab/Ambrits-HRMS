@@ -48,6 +48,7 @@ const pollStatus = async (page, want) => {
 
 (async () => {
   H.reseed();
+  await H.setPayrollPassword();
   const { browser, page, leaks } = await H.openApp({ as: 'admin' });
 
   // ── 1. A row must exist in hrms_payroll before it can have a status ────
@@ -120,7 +121,7 @@ const pollStatus = async (page, want) => {
   H.check('the payment stage offers Mark as Paid', await paidBtn.count() > 0);
   if (await paidBtn.count()) {
     await paidBtn.click();
-    await page.waitForTimeout(3500);
+    await H.confirmCashPayment(page);
   }
   H.check('Mark as Paid persists status Paid to Firestore',
     await pollStatus(page, 'Paid'), `status=${(await payrollDoc())?.status}`);

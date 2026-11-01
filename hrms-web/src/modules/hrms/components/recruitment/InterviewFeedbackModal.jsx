@@ -134,7 +134,7 @@ export default function InterviewFeedbackModal({
       className="hrms-modal-overlay"
       onClick={onClose}
       style={{
-        zIndex: 1300,
+        zIndex: 10000,
         backgroundColor: 'rgba(15, 23, 42, 0.65)',
         backdropFilter: 'blur(3px)',
         display: 'flex',

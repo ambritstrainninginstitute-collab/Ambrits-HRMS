@@ -6,6 +6,7 @@ const H = require('./harness.cjs');
 const ASHA = 'APP-DEMO-01'; const IMRAN = 'APP-DEMO-02';
 (async () => {
   H.reseed();
+  await H.setStagePassword();
   const { browser, page } = await H.openApp({ as: 'admin' });
   const status = async (id) => (await H.readDoc('hrms_candidates', id))?.status;
   const waitStatus = async (id, want) => { for (let i = 0; i < 40; i++) { if ((await status(id)) === want) return true; await page.waitForTimeout(250); } return false; };
@@ -16,8 +17,10 @@ const ASHA = 'APP-DEMO-01'; const IMRAN = 'APP-DEMO-02';
     await page.locator('button:has-text("Pipeline")').first().click(); await page.waitForTimeout(800);
 
     await page.locator(`[data-testid="candidate-${IMRAN}"] button[title="Reject candidate"]`).click();
+    await H.confirmRejection(page);
     H.check('Imran rejected and saved', await waitStatus(IMRAN, 'Rejected'));
     await page.locator(`[data-testid="candidate-${ASHA}"] button[title^="Mark as no response"]`).click();
+    await H.confirmStageMove(page);
     H.check('Asha marked No Response and saved', await waitStatus(ASHA, 'No Response'));
     H.check('both leave the board', (await page.locator(`[data-testid="candidate-${IMRAN}"], [data-testid="candidate-${ASHA}"]`).count()) === 0);
     H.check('board footer lists each under its own heading', /Rejected \(1\).*Imran/s.test(await page.locator('[data-testid="rejected-list"]').innerText())
@@ -50,6 +53,7 @@ const ASHA = 'APP-DEMO-01'; const IMRAN = 'APP-DEMO-02';
     await page.mouse.click(5, 5); await page.waitForTimeout(500);
 
     await page.locator(`[data-testid="reopen-${ASHA}"]`).click();
+    await H.confirmStageMove(page);
     H.check('Reopen saves the candidate back as Applied', await waitStatus(ASHA, 'Applied'));
     H.check('Reopened candidate leaves Past Candidates', (await page.locator(`[data-testid="talent-pool-${ASHA}"]`).count()) === 0);
     await page.locator('button:has-text("Pipeline")').first().click(); await page.waitForTimeout(800);
