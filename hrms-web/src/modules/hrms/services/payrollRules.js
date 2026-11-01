@@ -15,7 +15,7 @@ export const PER_CYCLE_FIELDS = [
   'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered', 'paidLoanEmi',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
   'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',
-  'lopDays', 'lopManual', 'coveredDays', 'leaveCover', 'paidLeaveDays', 'unpaidLeaveDays', 'paymentProof', 'paidBy',
+  'lopDays', 'lopManual', 'coveredDays', 'leaveCover', 'paidLeaveDays', 'unpaidLeaveDays', 'paymentProof', 'paidBy', 'incentiveTyped',
 ];
 
 // Does a saved hrms_payroll doc (one per employee, `pay-<id>`) belong to the cycle [startKey, endKey]?
@@ -122,7 +122,9 @@ export function paymentProofProblem(payMethod, file) {
 }
 export const AIMS_DOWN = 'AIMS not reachable — incentives unknown';
 export const ATTENDANCE_DOWN = 'Attendance could not be read, so the pay cut is unknown';
-export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable, attendanceUnavailable }, todayKey) {
+export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable, attendanceUnavailable, noPayBasis }, todayKey) {
+  // Paid per day, but no attendance to count days from: paying now would pay the full month.
+  if (noPayBasis) throw new Error('Joined or left in this cycle with no attendance found. Fix the attendance or type the deduction, then pay.');
   if (attendanceUnavailable) throw new Error(`${ATTENDANCE_DOWN}. Press "Refresh cycle & incentives" and try again.`);
   // An AIMS-linked row read while AIMS was down would pay (and freeze) incentive 0: refuse until AIMS answers.
   if (aimsUnavailable) throw new Error(`${AIMS_DOWN}. Mark Paid is blocked for this employee until AIMS answers: press "Refresh cycle & incentives".`);

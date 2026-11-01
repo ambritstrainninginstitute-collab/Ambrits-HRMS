@@ -104,6 +104,23 @@ describe('B. adapter writes', () => {
   });
 });
 
+describe('review fixes', () => {
+  const PAY = { status: 'Paid', paidDate: '2026-10-12', payMethod: 'Cash', netSalary: 1000 };
+  const paid = (doc) => { store.set('hrms_payroll/pay-AMB-001', { status: 'Approved', employeeId: 'AMB-001', cycleEndDate: '2026-10-09', ...doc }); return db.settlePayment({ id: 'pay-AMB-001', patch: { ...PAY, customIncentive: 5000 }, payslip: slip() }); };
+  const undo = () => db.undoPayment({ id: 'pay-AMB-001', patch: { status: 'Pending' }, payslip: slip() });
+  it('joined or left with no attendance cannot be paid', () => {
+    expect(() => paymentPatch({ paidDate: '2026-10-20', payMethod: 'Cash', noPayBasis: true }, TODAY)).toThrow(/no attendance/);
+  });
+  it('Undo releases an AIMS incentive frozen by the payment', async () => {
+    await paid({}); await undo();
+    expect(store.get('hrms_payroll/pay-AMB-001').customIncentive).toBe('DEL');
+  });
+  it('Undo keeps an incentive HR typed', async () => {
+    await paid({ customIncentive: 5000 }); await undo();
+    expect(store.get('hrms_payroll/pay-AMB-001').customIncentive).toBe(5000);
+  });
+});
+
 describe('C. atomic pay / undo', () => {
   const seed = () => {
     store.set('hrms_payroll/pay-AMB-001', { status: 'Approved', employeeId: 'AMB-001', cycleEndDate: '2026-10-09' });

@@ -1357,12 +1357,13 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     if (payBusy.current.has(id)) return;
     const target = payroll.find(row => row.id === id);
     if (!target) return;
-    const patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable, attendanceUnavailable: target.attendanceUnavailable }, getTodayKey());
+    const patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable, attendanceUnavailable: target.attendanceUnavailable, noPayBasis: Boolean(target.noAttendance && target.partialCycle && !target.lopManual) }, getTodayKey());
     const net = calculateNetPay(target);
     const paidLoanEmi = breakdownOf(target).loanEmi;
     const loanRecovered = target.loan ? paidLoanEmi : 0;
     payBusy.current.add(id);
     let paymentProof = null;
+    let settled = false;
     try {
       if (proofFile) paymentProof = await db.uploadPaymentProof(target.employeeId, String(target.cycleEndDate || paidDate).slice(0, 7), proofFile);
       // Frozen with the payment (like frozenBonus): later views and archive use what was paid, not live AIMS / attendance / loan balance.
@@ -1379,13 +1380,15 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         payslip: getPayslipPayload(updatedRow), loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
         leaveCover: target.leaveCover || [], customLeaveQuota: Boolean(employees.find((e) => e.employeeId === target.employeeId)?.customLeaves),
       });
-      await (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan));
+      settled = true;
+      try { await (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan)); }
+      catch (e) { toast.error('Paid, but loan balance not updated', `${target.name}: correct the loan by hand. ${e?.message || ''}`); }
       setPayDialog(null);
       toast.success('Salary Paid', `${target.name} marked as paid`);
       refreshPayrollQuietly();
     } catch (err) {
       console.warn('[HRMS] Failed to mark payroll as paid:', err);
-      if (paymentProof) db.deletePaymentProof(paymentProof.path).catch(() => {});
+      if (paymentProof && !settled) db.deletePaymentProof(paymentProof.path).catch(() => {});
       throw err;
     } finally {
       payBusy.current.delete(id);

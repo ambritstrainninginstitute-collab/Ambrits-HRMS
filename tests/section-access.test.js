@@ -44,6 +44,14 @@ describe('the hard limits', () => {
     }
     await assertSucceeds(as('u-emp').doc('users/staff').update({ name: 'New' }));
   });
+  it('a section login cannot change whose login this is', async () => {
+    await seed('users/u-shift', { role: 'employee', employeeId: 'E1', moduleAccess: ['shifts'] });
+    await seed('users/staff', { role: 'employee', employeeId: 'E2' });
+    for (const patch of [{ employeeId: 'E9' }, { uid: 'x' }, { email: 'a@x.com' }]) {
+      await assertFails(as('u-shift').doc('users/u-shift').update(patch));
+      await assertFails(as('u-shift').doc('users/staff').update(patch));
+    }
+  });
   it('the Employees section creates employee logins only, never admins', async () => {
     await seed('users/u-emp', { role: 'restricted_admin', moduleAccess: ['employees'] });
     await assertSucceeds(as('u-emp').doc('users/n').set({ role: 'employee' }));

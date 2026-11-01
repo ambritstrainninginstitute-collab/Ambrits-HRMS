@@ -789,6 +789,7 @@ async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId,
     const body = { ...(empId ? { employeeId: empId } : {}), cycle: 'Current Cycle', ...patch, leaveCover, updatedAt: serverTimestamp() };
     const roll = patch.cycleEndDate && cur.exists() ? cycleRolloverFields(cur.data(), patch) : null;
     if (roll) { roll.clear.forEach((k) => { body[k] = deleteField(); }); body.previousCycle = roll.previousCycle; }
+    body.incentiveTyped = !roll && cur.exists() && cur.data().customIncentive != null; // Undo must not leave an AIMS figure frozen as if HR typed it
     body.paidAt = serverTimestamp(); // server time of the Mark Paid click (paidDate = payment date HR picked); after rollover so it is never cleared
     const empUpdate = loan ? { loan } : {};
     if (leaveCover.length) {
@@ -827,7 +828,7 @@ async function undoPayment({ id, patch, payslip, employeeDocId }) {
     proofPath = cur.data().paymentProof?.path || null;
     const emp = empRef && (back || cover.length) ? await tx.get(empRef) : null;
     const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, back) : null;
-    tx.set(payRef, { ...patch, leaveCover: [], paymentProof: null, paidBy: null, paidAt: null, updatedAt: serverTimestamp() }, { merge: true });
+    tx.set(payRef, { ...patch, ...(cur.data().incentiveTyped === false ? { customIncentive: deleteField() } : {}), incentiveTyped: deleteField(), leaveCover: [], paymentProof: null, paidBy: null, paidAt: null, updatedAt: serverTimestamp() }, { merge: true });
     tx.delete(doc(fs, C.payslips, slip.id));
     const empUpdate = loan ? { loan } : {};
     if (cover.length && emp?.exists()) {

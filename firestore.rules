@@ -137,7 +137,7 @@ service cloud.firestore {
       allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
         // Staff sections may edit an ordinary employee's login record, never anyone's access, and never an admin's record.
-        (hasAnyModule(['employees', 'shifts']) && resource.data.get('role', '') == 'employee' && noAccessKeys(changedKeys())) ||
+        (hasAnyModule(['employees', 'shifts']) && resource.data.get('role', '') == 'employee' && noAccessKeys(changedKeys()) && !changedKeys().hasAny(['employeeId', 'uid', 'email'])) ||
         (
           // Employee: own doc, harmless fields ONLY (whitelist). workSchedule, hikvisionId, name, email and allowWFH drive
           // lateness, punch routing, owner detection and WFH check-in, so they are admin-only.
