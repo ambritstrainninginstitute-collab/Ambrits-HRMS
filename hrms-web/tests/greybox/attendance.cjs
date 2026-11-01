@@ -31,7 +31,7 @@ const H = require('./harness.cjs');
   H.check('database says exactly one person is still checked in', stillIn === 1,
     `${stillIn} without checkout`);
 
-  const hero = body.match(/(\d+)\s*\/\s*5/);
+  const hero = body.match(/(\d+)\s*\/\s*\d+\s*Scheduled/);
   H.check('headline count matches the 5 people who punched today',
     hero && hero[1] === '5', hero ? hero[0] : 'no x/5 found');
 
