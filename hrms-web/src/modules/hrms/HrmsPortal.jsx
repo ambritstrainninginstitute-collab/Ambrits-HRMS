@@ -6,6 +6,7 @@ import HrmsEmployeePortal from './HrmsEmployeePortal';
 import { HrmsConfigProvider } from './config/HrmsConfig';
 import { EmployeeProvider } from './context/EmployeeContext';
 import { accessFor, seesStaff } from './config/accessControl';
+import { logClientError } from '../../services/errorLog';
 
 class HrmsErrorBoundary extends React.Component {
   constructor(props) {
@@ -17,6 +18,7 @@ class HrmsErrorBoundary extends React.Component {
   }
   componentDidCatch(error, info) {
     console.error('[HRMS ErrorBoundary] Uncaught render error:', error, info);
+    logClientError(error, 'boundary');
   }
   render() {
     if (this.state.hasError) {

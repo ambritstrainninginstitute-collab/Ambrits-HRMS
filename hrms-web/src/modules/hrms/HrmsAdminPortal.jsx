@@ -33,6 +33,7 @@ import HRReports from './components/reports/HRReports';
 import ExpenseModule from './components/expenses/ExpenseModule';
 import PerformanceModule from './components/performance/PerformanceModule';
 import HrmsSettings from './components/settings/HrmsSettings';
+import ClientErrorLog from './components/settings/ClientErrorLog';
 import AssetManagement from './components/assets/AssetManagement';
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
@@ -3272,6 +3273,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
           <div className="hrms-tab-content">
             <HrmsSettings />
             {!access && <UserAccess />}
+            {!access && <ClientErrorLog />}
           </div>
         )}
       </main>

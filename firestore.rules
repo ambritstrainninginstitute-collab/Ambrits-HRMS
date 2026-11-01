@@ -670,6 +670,30 @@ employeeRecordUpdateOk()
 
     // devices: maps Hikvision device serials to branches.
     // Only admin can manage; no employee read needed.
+    // Browser errors (hrms-web/src/services/errorLog.js). Any staff login writes one about itself, nobody edits, super admin reads.
+    match /clientErrors/{id} {
+      function isSuperAdmin() {
+        return isAuthenticated() && (
+          request.auth.token.email == 'ambritstraininghub@gmail.com' ||
+          request.auth.token.email == 'ambritstrainninginstitute@gmail.com' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'Admin']
+        );
+      }
+      function text(v, max) { return v is string && v.size() <= max; }
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly(['message', 'stack', 'route', 'source', 'uid', 'role', 'at'])
+        && request.resource.data.keys().hasAll(['message', 'stack', 'route', 'source', 'uid', 'role', 'at'])
+        && text(request.resource.data.message, 500)
+        && text(request.resource.data.stack, 2000)
+        && text(request.resource.data.route, 200)
+        && text(request.resource.data.role, 30)
+        && request.resource.data.source in ['window', 'promise', 'boundary']
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+      allow read, delete: if isSuperAdmin();
+      allow update: if false;
+    }
+
     match /devices/{deviceId} {
       allow read: if hasAnyModule(['attendance', 'settings']);
       allow write: if hasModule('settings');
