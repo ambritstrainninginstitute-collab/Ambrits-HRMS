@@ -1355,6 +1355,58 @@ async function verifyAdminRequest(req, res) {
 }
 
 /**
+ * Closes one record the midnight job found still 'working'. A biometric checkout scan keeps that status, so a record with a
+ * checkout is only marked closed: the scan's time and hours stand, and nobody forgot anything. Otherwise nobody knows when the
+ * person left: 23:59 IST goes in, flagged, and HR and the employee are told so HR can correct it.
+ */
+async function closeOpenRecord(db, doc, dateKey) {
+  const data = doc.data();
+  if (data.checkOutTimeMs || data.checkOutTime) {
+    await doc.ref.update({ workStatus: 'checked_out' });
+    return;
+  }
+
+  const checkInMs = data.checkInTimeMs || (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
+  const endOfDayIso = `${dateKey}T23:59:59+05:30`;
+  const endOfDayMs = new Date(endOfDayIso).getTime();
+  const grossHours = checkInMs > 0 ? parseFloat(((endOfDayMs - checkInMs) / 3600000).toFixed(2)) : 0;
+
+  await doc.ref.update({
+    checkOutTime: endOfDayIso,
+    checkOutTimeMs: endOfDayMs,
+    workStatus: 'checked_out',
+    autoCheckedOut: true,
+    autoCloseReason: 'Forgot to check out at midnight',
+    grossHours,
+    totalHours: grossHours
+  });
+
+  await db.collection('adminAlerts').add({
+    type: 'forgot_checkout',
+    userId: data.userId || doc.id,
+    employeeId: data.employeeId || 'N/A',
+    employeeName: data.employeeName || 'Employee',
+    date: dateKey,
+    reason: 'Forgot to check out at end of day',
+    message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
+    read: false,
+    createdAt: FieldValue.serverTimestamp()
+  });
+
+  if (data.userId) {
+    await db.collection('notifications').add({
+      userId: data.userId,
+      title: 'Forgot to Check Out',
+      body: `You forgot to check out on ${dateKey}. System auto checked you out at 11:59 PM. Admin has been notified for time adjustment.`,
+      type: 'forgot_checkout',
+      date: dateKey,
+      read: false,
+      createdAt: FieldValue.serverTimestamp()
+    });
+  }
+}
+
+/**
  * Midnight Auto Check-Out & Notification Engine
  * Auto checks out employees who forgot to check out at 11:59 PM.
  * Notifies Admin & Employee with alert.
@@ -1375,51 +1427,7 @@ exports.processMidnightAutoCheckout = onRequest(async (req, res) => {
 
     let processedCount = 0;
     for (const doc of unclosedSnap.docs) {
-      const data = doc.data();
-      const dateKey = data.date || data.dateStr;
-      
-      const checkInMs = data.checkInTimeMs || (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
-      const endOfDayIso = `${dateKey}T23:59:59.000Z`;
-      const endOfDayMs = new Date(endOfDayIso).getTime();
-
-      const grossHours = checkInMs > 0 ? parseFloat(((endOfDayMs - checkInMs) / 3600000).toFixed(2)) : 0;
-
-      await doc.ref.update({
-        checkOutTime: endOfDayIso,
-        checkOutTimeMs: endOfDayMs,
-        workStatus: 'checked_out',
-        autoCheckedOut: true,
-        autoCloseReason: 'Forgot to check out at midnight',
-        grossHours,
-        totalHours: grossHours
-      });
-
-      // 1. Alert Admin
-      await db.collection('adminAlerts').add({
-        type: 'forgot_checkout',
-        userId: data.userId || doc.id,
-        employeeId: data.employeeId || 'N/A',
-        employeeName: data.employeeName || 'Employee',
-        date: dateKey,
-        reason: 'Forgot to check out at end of day',
-        message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
-        read: false,
-        createdAt: FieldValue.serverTimestamp()
-      });
-
-      // 2. Notify Employee
-      if (data.userId) {
-        await db.collection('notifications').add({
-          userId: data.userId,
-          title: 'Forgot to Check Out',
-          body: `You forgot to check out on ${dateKey}. System auto checked you out at 11:59 PM. Admin has been notified for time adjustment.`,
-          type: 'forgot_checkout',
-          date: dateKey,
-          read: false,
-          createdAt: FieldValue.serverTimestamp()
-        });
-      }
-
+      await closeOpenRecord(db, doc, doc.data().date || doc.data().dateStr);
       processedCount++;
     }
 
@@ -1566,49 +1574,7 @@ exports.scheduledMidnightAutoCheckout = onSchedule({
 
     let processedCount = 0;
     for (const doc of unclosedSnap.docs) {
-      const data = doc.data();
-      const checkInMs = data.checkInTimeMs || (data.checkInTime ? new Date(data.checkInTime).getTime() : 0);
-      const endOfDayIso = `${dateKey}T23:59:59+05:30`;
-      const endOfDayMs = new Date(endOfDayIso).getTime();
-
-      const grossHours = checkInMs > 0 ? parseFloat(((endOfDayMs - checkInMs) / 3600000).toFixed(2)) : 0;
-
-      await doc.ref.update({
-        checkOutTime: endOfDayIso,
-        checkOutTimeMs: endOfDayMs,
-        workStatus: 'checked_out',
-        autoCheckedOut: true,
-        autoCloseReason: 'Forgot to check out at midnight',
-        grossHours,
-        totalHours: grossHours
-      });
-
-      // 1. Alert Admin
-      await db.collection('adminAlerts').add({
-        type: 'forgot_checkout',
-        userId: data.userId || doc.id,
-        employeeId: data.employeeId || 'N/A',
-        employeeName: data.employeeName || 'Employee',
-        date: dateKey,
-        reason: 'Forgot to check out at end of day',
-        message: `${data.employeeName || 'Employee'} forgot to check out on ${dateKey}. System auto checked out at 11:59 PM. Click to edit/adjust time based on CCTV.`,
-        read: false,
-        createdAt: FieldValue.serverTimestamp()
-      });
-
-      // 2. Notify Employee
-      if (data.userId) {
-        await db.collection('notifications').add({
-          userId: data.userId,
-          title: 'Forgot to Check Out',
-          body: `You forgot to check out on ${dateKey}. System auto checked you out at 11:59 PM. Admin has been notified for time adjustment.`,
-          type: 'forgot_checkout',
-          date: dateKey,
-          read: false,
-          createdAt: FieldValue.serverTimestamp()
-        });
-      }
-
+      await closeOpenRecord(db, doc, dateKey);
       processedCount++;
     }
     console.log(`[Scheduled Auto-Checkout] Successfully auto checked out ${processedCount} employees.`);
