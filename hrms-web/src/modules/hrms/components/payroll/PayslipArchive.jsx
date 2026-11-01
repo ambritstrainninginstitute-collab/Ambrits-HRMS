@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
 import PayslipGenerateForm from './PayslipGenerateForm';
 import { db } from '../../services/HrmsDataAdapter';
-import { years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear } from './payslipArchiveRows';
+import { dmy, years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear  } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const REQ_KEY = (id) => `payslipReq:${id}`;
@@ -69,7 +69,7 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
                   <div style={{ minWidth: 140 }}>
                     <strong>{monthName(k.slice(5))} {y}</strong>
                     <div className="hrms-cell-muted" style={{ fontSize: 12 }}>
-                      {st === 'ready' ? `Net ${inr(r.netPay)}${r.paidDate ? ` · Paid ${r.paidDate}` : ''}` : st === 'requested' ? 'Requested: HR will generate it' : 'Not generated yet'}
+                      {st === 'ready' ? `Net ${inr(r.netPay)}${r.paidDate ? ` · Paid ${dmy(r.paidDate)}` : ''}` : st === 'requested' ? 'Requested: HR will generate it' : 'Not generated yet'}
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -141,7 +141,7 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
                   <td>{monthName(r.month)} {r.year}</td>
                   <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>
                   <td>{r.cycleLabel || '—'}</td>
-                  <td>{(r.paidDate || r.data?.paidDate) ? `${r.paidDate || r.data.paidDate}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}</td>
+                  <td>{(r.paidDate || r.data?.paidDate) ? `${dmy(r.paidDate || r.data.paidDate)}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}</td>
                   <td className="amt">{inr(r.netPay)}</td>
                   <td><button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}>View</button></td>
                 </tr>

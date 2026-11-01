@@ -1,0 +1,36 @@
+/** Needs the Functions emulator (see hiring-e2e.cjs). Pay a finished cycle, refresh, Undo must still be reachable and reverse everything. */
+const H = require('./harness.cjs');
+const { doc, setDoc } = require('firebase/firestore');
+const { getApp } = require('firebase/app');
+const { getFunctions, connectFunctionsEmulator, httpsCallable } = require('firebase/functions');
+const PW = 'Pay-Pass-E2e-9';
+(async () => {
+  H.reseed();
+  const fs = await H.db();
+  const fns = getFunctions(getApp('greybox')); connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+  await httpsCallable(fns, 'setPayrollPassword')({ newPassword: PW });
+  await setDoc(doc(fs, 'hrms_payroll', 'pay-AMB-001'), { employeeId: 'AMB-001', cycle: 'Current Cycle', status: 'Approved' }, { merge: true });
+  const { browser, page } = await H.openApp({ as: 'admin' });
+  await H.go(page, '/hrms/payroll/payment', 9000);
+  await page.locator('tr', { hasText: /Mark as Paid/ }).first().locator('button', { hasText: 'Mark as Paid' }).click();
+  await page.locator('[data-testid="pay-mode-cash"]').check();
+  await page.fill('[data-testid="pay-password"]', PW);
+  await page.click('[data-testid="pay-confirm"]');
+  await page.waitForSelector('[data-testid="pay-dialog"]', { state: 'detached', timeout: 40000 });
+  const paid = await H.readDoc('hrms_payroll', 'pay-AMB-001');
+  H.check('paid for the finished cycle', paid.status === 'Paid' && !!paid.cycleEndDate);
+  H.check('payslip stored', (await H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-001')).length === 1);
+  await H.go(page, '/hrms/payroll', 9000);
+  const undo = page.locator('tr', { hasText: 'Habiba' }).first().locator('[data-testid="undo-earlier"]');
+  H.check('after refresh Undo is reachable', await undo.count() === 1);
+  await undo.click({ timeout: 5000 });
+  await page.fill('input[type="password"]', PW);
+  await page.locator('button:has-text("Undo"), button:has-text("Confirm")').last().click();
+  await page.waitForTimeout(8000);
+  const back = await H.readDoc('hrms_payroll', 'pay-AMB-001');
+  H.check('doc back to Pending on the same cycle', back.status === 'Pending' && back.cycleEndDate === paid.cycleEndDate, `${back.status} ${back.cycleEndDate}`);
+  H.check('that cycle\'s payslip withdrawn', (await H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-001')).length === 0);
+  await browser.close();
+  H.summary('pay-undo-refresh');
+  process.exit(H.results.some((r) => !r.passed) ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

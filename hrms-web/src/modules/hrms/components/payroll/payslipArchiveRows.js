@@ -20,6 +20,8 @@ export const filterPayslips = (rows, { year, month, q }) => {
     && (!s || `${r.name || ''} ${r.employeeId || ''}`.toLowerCase().includes(s)));
 };
 // 'YYYY-MM' a payslip belongs to: the month the pay cycle ends in (else the payment date).
+// yyyy-mm-dd key to dd/mm/yyyy for the screen.
+export const dmy = (k) => String(k || '').split('-').reverse().join('/') || '—';
 export const monthKeyOf = (p) => String(p.cycleEndDate || p.paidDate || '').slice(0, 7);
 
 // Employee portal payslip card: only a PAID (archived) payslip is ever shown or downloadable. If this cycle's salary

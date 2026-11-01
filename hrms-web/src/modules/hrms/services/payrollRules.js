@@ -39,6 +39,14 @@ export function savedForCycle(saved, startKey, endKey) {
   return out;
 }
 
+// The row moved on to the running cycle but its doc is still Paid for an earlier one: what Undo needs to reverse that payment.
+// ponytail: only while the doc still holds that payment; an edit on the running cycle rolls it into previousCycle and Undo goes.
+export function paidEarlierOf(saved, startKey, endKey) {
+  if (saved?.status !== 'Paid' || savedBelongsToCycle(saved, startKey, endKey)) return null;
+  const { cycleStartDate, cycleEndDate, cycleWindowLabel, paidDate, loanRecovered } = saved;
+  return { cycleStartDate, cycleEndDate, cycleWindowLabel, paidDate, loanRecovered };
+}
+
 // Writing a new cycle onto a doc still holding a previous cycle: the per-cycle fields the
 // patch does not set must be cleared, else the old Paid status comes back under the new stamp.
 // The old values are kept under previousCycle so nothing paid is lost.

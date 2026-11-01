@@ -44,6 +44,7 @@ import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
+import { dmy } from './components/payroll/payslipArchiveRows';
 import SalaryPaidHistory from './components/payroll/SalaryPaidHistory';
 import MarkPaidDialog, { PayrollPasswordDialog } from './components/payroll/MarkPaidDialog';
 import { isExcludedAccount, isInactiveEmployee, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
@@ -456,7 +457,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
             type: `Leave Request (${l.type || 'CL'})`,
             employee: l.name || 'Faculty',
             employeeId: l.employeeId,
-            detail: `${l.days || l.totalDays || 1} day(s) (${l.fromDate} → ${l.toDate}) — ${l.reason || 'Leave application'}`,
+            detail: `${l.days || l.totalDays || 1} day(s) (${dmy(l.fromDate)} → ${dmy(l.toDate)}) — ${l.reason || 'Leave application'}`,
             submittedAt: l.appliedAt || new Date().toISOString(),
             status: l.status,
             module: 'leave',
@@ -1440,8 +1441,9 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   };
 
   const confirmUndoPayment = async (id) => {
-    const row = payroll.find(r => r.id === id);
-    if (!row) return;
+    const found = payroll.find(r => r.id === id);
+    if (!found) return;
+    const row = { ...found, ...found.paidEarlier }; // a payment on an earlier cycle is undone against that cycle's stamp and payslip
     // Undo payment: revert to Pending (one atomic write: status, loan recovery reversed, payslip withdrawn)
     payBusy.current.add(id);
     const prevPayroll = [...payroll];
@@ -1862,7 +1864,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 <div className="hrms-live-pulse-head">
                   <div className="hrms-live-pulse-title">
                     <HrmsIcon name="clock" size={18} style={{ color: '#0a4ca3' }} />
-                    Today's Real-Time Attendance Pulse ({todayKeyLive})
+                    Today's Real-Time Attendance Pulse ({dmy(todayKeyLive)})
                   </div>
                   <Link to="/hrms/attendance" style={{ fontSize: '12.5px', fontWeight: 700, color: '#0a4ca3', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     View Live Punch Register →
@@ -3172,6 +3174,9 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                             >
                               {row.status === 'Paid' ? 'Paid ✓' : row.status === 'Draft' ? 'Review' : row.status === 'In Review' ? 'Approve' : 'Mark Paid'}
                             </button>
+                            {row.paidEarlier && (
+                              <button type="button" data-testid="undo-earlier" className="hrms-btn-sm btn-undo" title={`Paid for ${row.paidEarlier.cycleWindowLabel || 'the last cycle'}`} onClick={() => setUndoDialog({ id: row.id })}>Undo last payment</button>
+                            )}
                           </div>
                         </td>
                       </tr>

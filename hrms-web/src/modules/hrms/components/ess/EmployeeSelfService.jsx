@@ -2,7 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
 import PayslipArchive from '../payroll/PayslipArchive';
-import { essPayslipState } from '../payroll/payslipArchiveRows';
+import { essPayslipState, dmy } from '../payroll/payslipArchiveRows';
 import LeaveApplyModal from '../leave/LeaveApplyModal';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { db } from '../../services/HrmsDataAdapter';
@@ -833,7 +833,7 @@ export default function EmployeeSelfService({
           <div className="hrms-kpi-card">
             <span className="hrms-kpi-label">Latest Payslip{latest ? ` (${latest.cycleLabel || latest.monthKey})` : ''}</span>
             <span className="hrms-kpi-val hrms-kpi-money" data-testid="ess-payslip-net">{latest ? inr(latest.netPay) : '—'}</span>
-            {latest?.paidDate && <span className="hrms-kpi-sub">Paid on {latest.paidDate}{latest.payMethod ? ` · ${latest.payMethod}` : ''}</span>}
+            {latest?.paidDate && <span className="hrms-kpi-sub">Paid on {dmy(latest.paidDate)}{latest.payMethod ? ` · ${latest.payMethod}` : ''}</span>}
             {pending && (
               <span className="hrms-kpi-sub" data-testid="ess-payslip-pending" style={{ color: '#b45309', fontWeight: 600 }}>
                 Payslip for {pending} not generated yet: salary not marked as paid. Please contact HR.

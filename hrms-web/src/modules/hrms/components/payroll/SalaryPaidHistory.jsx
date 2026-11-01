@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
+import { dmy } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const timeOf = (t) => { const d = t?.toDate ? t.toDate() : null; return d ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''; };
@@ -54,7 +55,7 @@ export default function SalaryPaidHistory() {
                   <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>
                   <td>{r.cycleLabel || r.monthKey}</td>
                   <td className="amt">{inr(r.netPay)}</td>
-                  <td>{r.paidDate || '—'} {timeOf(r.paidAt)}</td>
+                  <td>{dmy(r.paidDate)} {timeOf(r.paidAt)}</td>
                   <td>{r.payMethod || '—'}</td>
                   <td>{r.paymentProof?.path ? 'Screenshot' : '—'}</td>
                 </tr>
@@ -67,7 +68,7 @@ export default function SalaryPaidHistory() {
         <div className="hrms-modal-overlay" onClick={() => setOpen(null)}>
           <div className="hrms-modal-content" data-testid="paid-detail" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480, padding: 20 }}>
             <h3 style={{ margin: '0 0 8px' }}>{open.name}: {open.cycleLabel || open.monthKey}</h3>
-            <p style={{ margin: '0 0 4px' }}>Paid <strong>{inr(open.netPay)}</strong> on {open.paidDate || '—'} {timeOf(open.paidAt)}</p>
+            <p style={{ margin: '0 0 4px' }}>Paid <strong>{inr(open.netPay)}</strong> on {dmy(open.paidDate)} {timeOf(open.paidAt)}</p>
             <p style={{ margin: '0 0 4px' }}>Mode: <strong>{open.payMethod || '—'}</strong></p>
             <p style={{ margin: '0 0 10px' }}>Marked by: {open.paidBy || '—'}</p>
             {proof.url && <a href={proof.url} target="_blank" rel="noreferrer"><img src={proof.url} alt={`Payment proof for ${open.name}`} style={{ maxWidth: '100%', maxHeight: '60vh', borderRadius: 8 }} /></a>}

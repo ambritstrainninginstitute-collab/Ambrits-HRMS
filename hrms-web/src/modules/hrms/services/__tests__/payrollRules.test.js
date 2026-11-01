@@ -1,3 +1,4 @@
+import { paidEarlierOf } from '../payrollRules';
 import { describe, it, expect } from 'vitest';
 import {
   savedBelongsToCycle, savedForCycle, cycleRolloverFields, cycleIncentives,
@@ -100,5 +101,17 @@ describe('Paid row keeps the paid figures', () => {
   });
   it('legacy Paid row without frozen fields still computes', () => {
     expect(payrollBreakdown({ ...row, status: 'Paid' }).net).toBe(19000);
+  });
+});
+
+describe('paidEarlierOf: Undo stays reachable after the row moved to the running cycle', () => {
+  const paid = { status: 'Paid', cycleStartDate: '2026-09-10', cycleEndDate: '2026-10-09', cycleWindowLabel: '10/09 – 09/10', paidDate: '2026-11-01', loanRecovered: 500, name: 'A' };
+  it('a doc still Paid for the finished cycle names that cycle, on the running row', () => {
+    expect(paidEarlierOf(paid, '2026-10-10', '2026-11-09')).toEqual({ cycleStartDate: '2026-09-10', cycleEndDate: '2026-10-09', cycleWindowLabel: '10/09 – 09/10', paidDate: '2026-11-01', loanRecovered: 500 });
+  });
+  it('nothing when the doc is for this cycle, not Paid, or missing', () => {
+    expect(paidEarlierOf(paid, '2026-09-10', '2026-10-09')).toBeNull();
+    expect(paidEarlierOf({ ...paid, status: 'Pending' }, '2026-10-10', '2026-11-09')).toBeNull();
+    expect(paidEarlierOf(undefined, '2026-10-10', '2026-11-09')).toBeNull();
   });
 });

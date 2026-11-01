@@ -18,7 +18,7 @@ import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
 import { validateLeaveRequest } from './leaveLedger';
 import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, COVER_LEAVE_TYPE } from './payrollAttendance';
-import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
+import { savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, matchAimsIncentives };
@@ -1314,6 +1314,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         cycleStartDate: empCycleStart,
         cycleEndDate: empCycleEnd,
         cycleState: plan.state,
+        paidEarlier: paidEarlierOf(savedById.get(String(canonicalId).toUpperCase()), empCycleStart, empCycleEnd),
         cycleWindowLabel: `${fmtShort(cStart)} – ${fmtShort(cEnd)}`,
         cycleDays: 30,
         baseSalary,
