@@ -34,7 +34,12 @@ export function approvedLeaveByDate(leaves = []) {
     const from = String(l.fromDate || l.startDate || '').slice(0, 10);
     const to = String(l.toDate || l.endDate || from).slice(0, 10);
     const paid = !UNPAID_LEAVE_TYPES.includes(String(l.type || l.leaveType || '').toUpperCase());
-    dateKeysBetween(from, to).forEach((dk) => { if (!out[dk]) out[dk] = { paid, half: Boolean(l.halfDaySession) }; });
+    const half = Boolean(l.halfDaySession);
+    dateKeysBetween(from, to).forEach((dk) => {
+      const prev = out[dk];
+      if (!prev) out[dk] = { paid, half };
+      else if (prev.half && half) out[dk] = { paid: prev.paid || paid, half: false, mixed: prev.paid !== paid }; // both halves of one day were taken
+    });
   });
   return out;
 }
@@ -60,16 +65,19 @@ export function cycleAttendance({ startKey, endKey, todayKey, joiningKey, exitKe
     if (st === 'present') { presentDays += 1; return; }
     if (dk >= todayKey) { upcomingDays += 1; return; } // today is not over; a future day has not happened
     if (st === 'leave') { paidLeaveDays += 1; return; } // HR converted this day: no balance is used twice
+    if (leave?.mixed) { paidLeaveDays += 0.5; unpaidLeaveDays += 0.5; return; }
     if (leave && !leave.half) { if (leave.paid) paidLeaveDays += 1; else unpaidLeaveDays += 1; return; }
     if (leave) { if (leave.paid) paidLeaveDays += 0.5; else unpaidLeaveDays += 0.5; }
     absentDates.push({ date: dk, portion: leave ? 0.5 : 1 });
   });
   const pastDays = absentDates.length + presentDays + paidLeaveDays + unpaidLeaveDays;
+  const noRecords = !anything && pastDays > 0; // nothing at all to go on: may be a machine failure, so never a silent cut and no paid leave used
+  if (noRecords) absentDates.length = 0;
   return {
     fromKey, toKey, partial: fromKey > startKey || toKey < endKey,
     presentDays, paidLeaveDays, unpaidLeaveDays, upcomingDays, absentDates,
     absentDays: absentDates.reduce((s, a) => s + a.portion, 0),
-    noRecords: !anything && pastDays > 0, // nothing at all to go on: may be a machine failure, so never a silent cut
+    noRecords,
   };
 }
 

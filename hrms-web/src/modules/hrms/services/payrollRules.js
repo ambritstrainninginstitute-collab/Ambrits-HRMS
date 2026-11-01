@@ -68,8 +68,8 @@ export function lopNote(d) {
   const dayWord = `${days} day${days === 1 ? '' : 's'}`;
   if (!days && !amount) return null;
   if (!amount) return `Loss of Pay for ${dayWord} of absence waived by management.`;
-  if (d?.partialCycle) return `Loss of Pay of ${rs} for ${dayWord} not payable in this salary period.`;
   if (d?.lopManual) return `Loss of Pay of ${rs} applied by management${days ? ` against ${dayWord} of absence` : ''}.`;
+  if (d?.partialCycle) return `Loss of Pay of ${rs} for ${dayWord} not payable in this salary period.`;
   return `Loss of Pay of ${rs} for ${dayWord} of absence beyond the paid leave entitlement.`;
 }
 
@@ -162,7 +162,7 @@ export function assertPayrollPatch(patch = {}) {
 // A Paid row of THIS cycle is frozen: editing its money after the payslip was archived makes the sheet disagree with the payslip.
 // Undo payment first. A Paid doc of an older cycle is just structure for the new cycle and stays editable.
 export function paidRowLocked(saved, patch) {
-  if (saved?.status !== 'Paid' || 'status' in patch) return false;
-  if (!PAYROLL_MONEY.some((k) => k !== 'netSalary' && k !== 'loanRecovered' && k in patch) && !('overtimeHours' in patch)) return false;
+  if (saved?.status !== 'Paid' || patch.status === 'Paid') return false;
+  if (!('status' in patch) && !PAYROLL_MONEY.some((k) => k !== 'netSalary' && k !== 'loanRecovered' && k in patch) && !('overtimeHours' in patch)) return false;
   return !patch.cycleEndDate || savedBelongsToCycle(saved, patch.cycleStartDate, patch.cycleEndDate);
 }
