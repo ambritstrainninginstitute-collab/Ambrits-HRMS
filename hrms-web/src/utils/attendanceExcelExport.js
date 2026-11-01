@@ -1,4 +1,3 @@
-import ExcelJS from 'exceljs';
 import { format, parseISO } from 'date-fns';
 import { computeWorkBreak } from '../services/AttendanceService';
 
@@ -134,6 +133,7 @@ export async function exportAttendanceWorkbook({
     throw new Error('No employee records available to export.');
   }
 
+  const { default: ExcelJS } = await import('exceljs');
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Ambrits Attendance System';
   workbook.lastModifiedBy = 'Ambrits Analytics Engine';

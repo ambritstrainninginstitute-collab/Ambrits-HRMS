@@ -152,7 +152,6 @@ export default defineConfig(({ mode }) => {
             if (id.includes('date-fns')) {
               return 'vendor-date-fns';
             }
-            return 'vendor-core';
           }
         }
       }
