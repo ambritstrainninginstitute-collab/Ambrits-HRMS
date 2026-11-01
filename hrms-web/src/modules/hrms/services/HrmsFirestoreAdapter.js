@@ -1277,7 +1277,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         empCycleStart,
         empCycleEnd
       );
-      const fmtShort = (d) => d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+      const fmtShort = (d) => d ? d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
       // Key the payroll doc by the canonical employeeId, never by emp.id.
       // emp.id is whichever Firestore doc the merge happened to win with — the
@@ -2697,7 +2697,7 @@ async function checkDueNotifications(employees) {
         await notify(HR_INBOX, {
           type: 'appraisal',
           title: `${emp.name}'s appraisal is due`,
-          body: `Last appraisal: ${monthsSince} months ago on ${lastDate.toLocaleDateString('en-IN')}`,
+          body: `Last appraisal: ${monthsSince} months ago on ${lastDate.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}`,
           link: '/hrms/performance',
         });
       }

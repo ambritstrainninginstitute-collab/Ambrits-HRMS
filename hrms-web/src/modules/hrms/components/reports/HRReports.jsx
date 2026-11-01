@@ -71,15 +71,15 @@ export default function HRReports({
     const now = new Date();
     let s, e, lbl;
     if (rangeType === 'today') {
-      s = now; e = now; lbl = format(now, 'dd MMM yyyy');
+      s = now; e = now; lbl = format(now, 'dd/MM/yyyy');
     } else if (rangeType === 'this_week') {
       s = startOfWeek(now, { weekStartsOn: 1 });
       e = endOfWeek(now, { weekStartsOn: 1 });
-      lbl = `${format(s, 'dd MMM')} - ${format(e, 'dd MMM yyyy')}`;
+      lbl = `${format(s, 'dd/MM/yyyy')} - ${format(e, 'dd/MM/yyyy')}`;
     } else if (rangeType === 'salary_cycle') {
       const cyc = getSalaryCycleRange(10, now);
       s = cyc.start; e = cyc.end;
-      lbl = `Cycle: ${format(s, 'dd MMM')} - ${format(e, 'dd MMM yyyy')}`;
+      lbl = `Cycle: ${format(s, 'dd/MM/yyyy')} - ${format(e, 'dd/MM/yyyy')}`;
     } else {
       s = startOfMonth(now); e = endOfMonth(now);
       lbl = format(now, 'MMMM yyyy');

@@ -12,7 +12,7 @@ import { leaveApplicationSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
 
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 
 const ESS_LEAVE_TYPE_CODES = {
   casual: 'CL',

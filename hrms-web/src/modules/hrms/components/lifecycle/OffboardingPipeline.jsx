@@ -10,7 +10,7 @@ import { advanceBlock, stageCase, exitPatch, undoExitPatch } from './offboarding
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso, n) => {
   const d = new Date(iso);

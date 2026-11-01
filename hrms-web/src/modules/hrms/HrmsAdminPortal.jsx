@@ -1227,7 +1227,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         ) {
           const { start, end, startKey, endKey } = cycleDateKeys(numDay, new Date());
           const fmtShort = (d) =>
-            d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
+            d ? d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
 
           // Filter student incentives for this exact 30-day window
           const allInc =
@@ -1976,7 +1976,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                     const onNotice = employees.find(e => e.status === 'Notice Period');
                     if (!onNotice) return 'No staff on notice';
                     const exit = onNotice.expectedExitDate
-                      ? new Date(onNotice.expectedExitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+                      ? new Date(onNotice.expectedExitDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
                       : '';
                     return `${onNotice.name}${exit ? ` (${exit})` : ''}`;
                   })()}
@@ -2380,8 +2380,8 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                             <td><strong>{emp.name}</strong></td>
                             <td><code>{emp.employeeId || emp.id}</code></td>
                             <td>{emp.department}</td>
-                            <td>{emp.resignationDate ? new Date(emp.resignationDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
-                            <td>{emp.expectedExitDate ? new Date(emp.expectedExitDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
+                            <td>{emp.resignationDate ? new Date(emp.resignationDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
+                            <td>{emp.expectedExitDate ? new Date(emp.expectedExitDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}</td>
                             <td>
                               <span className="hrms-badge badge-orange" style={{ fontWeight: 700 }}>
                                 {emp.expectedExitDate ? Math.max(0, Math.ceil((new Date(emp.expectedExitDate) - new Date()) / (1000 * 60 * 60 * 24))) : 60} Days Left
@@ -3014,7 +3014,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                               🎁 {row.cycleIncentiveCount || row.incentiveCount || 0} in AIMS 🔍
                             </button>
                             {row.runningCycleIncentiveCount > 0 && (() => {
-                              const f = (k) => new Date(`${k}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+                              const f = (k) => new Date(`${k}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
                               return (
                                 <span style={{ fontSize: 10, color: '#6b7280' }}>
                                   {`Running cycle ${f(row.runningCycleStart)} – ${f(row.runningCycleEnd)} so far: ₹${(row.runningCycleIncentiveTotal || 0).toLocaleString('en-IN')} (${row.runningCycleIncentiveCount} admissions) · paid next cycle`}
@@ -3310,7 +3310,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         // window, one month back at a time) with which students landed in it.
         // Built from allList — no extra AIMS read, no stored snapshots needed,
         // since a student's enrollment date never changes once it's recorded.
-        const fmtCycleDate = (d) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        const fmtCycleDate = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
         const historySalaryDay = selectedIncentiveStaff.salaryDay || 10;
         const cycleCard = (c, isCurrent) => ({
           key: c.startKey,

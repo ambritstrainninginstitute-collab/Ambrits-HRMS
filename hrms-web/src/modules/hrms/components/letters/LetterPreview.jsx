@@ -35,7 +35,7 @@ export const letterFileName = (letter = {}) =>
   `Ambrits_${(letter.employeeName || 'Employee').replace(/[^a-z0-9]+/gi, '_')}_${KIND_FILE_LABEL[kindOf(letter.templateId)] || 'Letter'}.pdf`;
 
 export const letterHeaderLines = (kind, data = {}, today = '') => {
-  const formattedToday = today || new Date(data.date || new Date()).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+  const formattedToday = today || new Date(data.date || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const recipient = data.employeeName || data.candidateName || '[Candidate Name]';
   const desig = data.designation || data.position || '';
   const isTrainer = /trainer|faculty|ielts|pte|duolingo|english|instructor/i.test(desig);
@@ -123,7 +123,7 @@ export const formatMonthlyBreakup = (salary) => {
   return '';
 };
 
-export const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-IN');
+export const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export const defaultLetterBody = (kind, data = {}) => {
   switch (kind) {
@@ -278,7 +278,7 @@ export const defaultLetterBody = (kind, data = {}) => {
 };
 
 export const layoutOf = (pdf, kind, data = {}) => {
-  const today = new Date(data.date || new Date()).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+  const today = new Date(data.date || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const body = (data.letterBody || defaultLetterBody(kind, data)).replace(/₹/g, 'Rs. ');
   return layoutLetter(pdf, { headerLines: letterHeaderLines(kind, data, today), body, company: COMPANY });
 };

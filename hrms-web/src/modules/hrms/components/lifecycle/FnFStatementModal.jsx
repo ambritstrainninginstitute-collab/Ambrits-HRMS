@@ -96,7 +96,7 @@ export default function FnFStatementModal({
               FULL & FINAL SETTLEMENT & CLEARANCE CERTIFICATE
             </div>
             <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '2px' }}>
-              Settlement Date: {new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+              Settlement Date: {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
             </div>
           </div>
 

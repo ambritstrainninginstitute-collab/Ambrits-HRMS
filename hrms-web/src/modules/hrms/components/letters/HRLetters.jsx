@@ -57,7 +57,7 @@ const formatCurrency = (amount) => {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
 };
 
-const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-IN');
+const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // Every letter's wording used to be hardcoded JSX — HR could fill in the
 // fields but never change what it actually said. This builds the same
@@ -239,7 +239,7 @@ const defaultLetterBody = (kind, data) => {
 
 // Same layout for the PDF and the preview. jsPDF's built-in Times font has no ₹ glyph (it prints a stray mark), so both use "Rs. ".
 const layoutOf = (pdf, kind, data) => {
-  const today = new Date(data.date || new Date()).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+  const today = new Date(data.date || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const body = (data.letterBody || defaultLetterBody(kind, data)).replace(/₹/g, 'Rs. ');
   return layoutLetter(pdf, { headerLines: letterHeaderLines(kind, data, today), body, company: COMPANY });
 };
@@ -629,7 +629,7 @@ export default function HRLetters({ employees = [] }) {
                 <tr key={letter.id}>
                   <td><strong>{letter.templateName}</strong></td>
                   <td>{letter.employeeName}</td>
-                  <td>{new Date(letter.createdAt).toLocaleDateString('en-IN')}</td>
+                  <td>{new Date(letter.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</td>
                   <td>
                     {/* HR picks how the letter reached the employee; the employee sees the same value, read-only, under My Letters. */}
                     <select className="hrms-stage-select" data-testid="letter-status" value={letter.status || 'Draft'}

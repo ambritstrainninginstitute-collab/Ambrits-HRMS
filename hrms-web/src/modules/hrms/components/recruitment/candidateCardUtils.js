@@ -10,7 +10,7 @@ export const fmt = (d) => {
   if (!d) return '—';
   const v = d?.toDate ? d.toDate() : d;
   const parsed = v instanceof Date ? v : new Date(v);
-  return isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return isNaN(parsed.getTime()) ? '—' : parsed.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 export const dial = (phone) => { const d = String(phone || '').replace(/\D/g, ''); return d.length === 10 ? `91${d}` : d; };
 

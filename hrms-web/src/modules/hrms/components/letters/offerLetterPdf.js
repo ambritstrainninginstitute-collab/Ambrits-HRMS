@@ -41,7 +41,7 @@ const salaryWithUnit = (amount) => {
 const fmtDate = (v) => {
   if (!v) return 'Immediate / To be scheduled';
   const d = new Date(v);
-  return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return isNaN(d.getTime()) ? String(v) : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
 /**
@@ -214,7 +214,7 @@ const loadImageSafe = (src, timeoutMs = 400) => {
  * - Official Director signature and stamp
  */
 export async function buildOfficialOfferPdf(data = {}) {
-  const today = new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' });
+  const today = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const rawBody = (data.letterBody || offerLetterBody(data)).replace(/₹/g, 'Rs. ');
   const candidateName = data.employeeName || data.candidateName || '[Candidate Name]';
   const desig = data.designation || data.position || 'Staff';

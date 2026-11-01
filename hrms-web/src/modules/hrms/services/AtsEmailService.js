@@ -234,7 +234,7 @@ export function buildAtsNoticePdf({ title, candidateName, position, department, 
   pdf.setFont('helvetica', 'bold');
   pdf.text('Date:', margin + 110, y + 6);
   pdf.setFont('helvetica', 'normal');
-  pdf.text(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }), margin + 122, y + 6);
+  pdf.text(new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }), margin + 122, y + 6);
 
   y += 30;
 

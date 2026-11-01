@@ -16,7 +16,7 @@ const WRITERS = {
   hrms_payroll: ['payroll'], hrms_payslips: ['payroll'], hrms_appraisals: ['payroll'],
   hrms_expenses: ['expenses'], hrms_helpdesk: ['helpdesk'], hrms_letters: ['letters'], hrms_documents: ['documents'],
   hrms_assets: ['assets', 'offboarding'], hrms_onboarding: ['onboarding'], hrms_offboarding: ['offboarding'],
-  hrms_departments: ['organization'], hrms_teams: ['organization'], hrms_shifts: ['shifts'], leaveRequests: ['leave'],
+  hrms_departments: ['organization'], hrms_teams: ['organization'], hrms_shifts: ['shifts', 'attendance'], leaveRequests: ['leave'],
 };
 const SECTIONS = ['dashboard', 'hrdashboard', 'attendance', 'shifts', 'leave', 'employees', 'organization', 'payroll', 'expenses', 'recruitment', 'onboarding', 'offboarding', 'documents', 'letters', 'helpdesk', 'assets', 'reports', 'settings'];
 const seed = (path, data) => env.withSecurityRulesDisabled((c) => c.firestore().doc(path).set(data));

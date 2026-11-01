@@ -188,6 +188,21 @@ describe('storage: recruitment-only login', () => {
   });
 });
 
+describe('storage: payment proof', () => {
+  const PAY = 'uid-pay-storage';
+  const img = () => Buffer.from('89504e47', 'hex');
+  beforeEach(() => env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`users/${PAY}`).set({ role: 'restricted_admin', moduleAccess: ['payroll'] })));
+  it('payroll staff upload and read it; an image only', async () => {
+    await assertSucceeds(store(PAY).ref('hrms_payment_proofs/E/a.png').put(img(), { contentType: 'image/png' }));
+    await assertSucceeds(store(PAY).ref('hrms_payment_proofs/E/a.png').getDownloadURL());
+    await assertFails(store(PAY).ref('hrms_payment_proofs/E/b.pdf').put(img(), { contentType: 'application/pdf' }));
+  });
+  it('an employee cannot read or add one, even for themselves', async () => {
+    await assertFails(store(EMP).ref('hrms_payment_proofs/AMB-005/a.png').put(img(), { contentType: 'image/png' }));
+    await assertFails(store(EMP).ref('hrms_payment_proofs/AMB-005/a.png').getDownloadURL());
+  });
+});
+
 describe('hrms_secure: server-only (ATS password hash)', () => {
   beforeEach(() => env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('hrms_secure/ats_password').set({ salt: 's', hash: 'h' })));
   it.each([['employee', EMP], ['admin', ADMIN]])('%s client cannot read or write it', async (_n, uid) => {

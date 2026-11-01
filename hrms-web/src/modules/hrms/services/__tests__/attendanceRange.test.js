@@ -13,8 +13,8 @@ describe('Last 30 Days [regression: was a fixed 14th to 14th]', () => {
     expect([s, e]).toEqual(['2026-09-03', '2026-10-02']);
   });
   it('crosses the year boundary', () => expect(span('last_30', {}, new Date(2026, 0, 5)).slice(0, 2)).toEqual(['2025-12-07', '2026-01-05']));
-  it('heading shows the same dates the numbers use', () => expect(span('last_30', {}, OCT2)[2]).toBe('Last 30 Days (3 Sep – 2 Oct 2026)'));
-  it('shows the year on both ends when it crosses a year', () => expect(span('last_30', {}, new Date(2026, 0, 5))[2]).toContain('7 Dec 2025 – 5 Jan 2026'));
+  it('heading shows the same dates the numbers use', () => expect(span('last_30', {}, OCT2)[2]).toBe('Last 30 Days (03/09/2026 – 02/10/2026)'));
+  it('shows the year on both ends when it crosses a year', () => expect(span('last_30', {}, new Date(2026, 0, 5))[2]).toContain('07/12/2025 – 05/01/2026'));
 });
 
 describe('Last 60 Days', () => {
@@ -40,7 +40,7 @@ describe('Salary Cycle [regression: heading was typed text, button said 11th-10t
   it('the heading names the whole cycle and says so far while it is still running', () => {
     const [, end, label] = span('salary_cycle', { salaryDay: 10 }, OCT2);
     expect(end).toBe('2026-10-02');
-    expect(label).toBe('Salary Cycle (10 Sep – 9 Oct 2026, so far)');
+    expect(label).toBe('Salary Cycle (10/09/2026 – 09/10/2026, so far)');
   });
 });
 

@@ -617,7 +617,7 @@ employeeRecordUpdateOk()
     // ── Shifts & work schedules ────────────────────────────────────────────
     match /hrms_shifts/{id} {
       allow read:  if isAuthenticated();
-      allow write: if hasModule('shifts');
+      allow write: if hasAnyModule(['shifts', 'attendance']);
     }
 
     // Shift swap requests: an employee may raise and read their own request;

@@ -78,7 +78,7 @@ export const getRepeatApplicantSummary = (candidate, allCandidates = []) => {
   const priorRole = latestPrior.position || 'Specified Role';
   const priorStatus = latestPrior.status || latestPrior.stage || 'Applied';
   const priorDate = latestPrior.submittedAt || latestPrior.createdAt || latestPrior.walkInDate;
-  const dateStr = priorDate ? (priorDate?.toDate ? priorDate.toDate() : new Date(priorDate)).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Previous Date';
+  const dateStr = priorDate ? (priorDate?.toDate ? priorDate.toDate() : new Date(priorDate)).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Previous Date';
   const reasonText = latestPrior.rejectionReason ? ` · Reason: "${latestPrior.rejectionReason}"` : '';
 
   return {

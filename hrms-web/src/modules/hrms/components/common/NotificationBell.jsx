@@ -10,7 +10,7 @@ const ago = (ts) => {
   if (m < 1) return 'just now';
   if (m < 60) return `${m}m ago`;
   if (m < 1440) return `${Math.round(m / 60)}h ago`;
-  return new Date(ms).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return new Date(ms).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
 /**

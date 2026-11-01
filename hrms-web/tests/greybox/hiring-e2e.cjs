@@ -239,7 +239,7 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
   await page.waitForTimeout(800);
   await advance(J);
   await page.waitForTimeout(1500);
-  H.check('manager cannot mark Joined: message, no password popup, not moved', /Only an admin can mark/.test(await page.innerText('body')) && (await page.locator('input[placeholder="Enter authorization password"]').count()) === 0 && (await stage(J)) === 'Offer');
+  H.check('manager cannot mark Joined: message, no password popup, not moved', /creates their employee record/.test(await page.innerText('body')) && (await page.locator('input[placeholder="Enter authorization password"]').count()) === 0 && (await stage(J)) === 'Offer');
 
   // Reject is blocked on a Joined person too: rejecting would leave the employee active
   await page.waitForTimeout(800);

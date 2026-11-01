@@ -631,7 +631,7 @@ export default function HRDashboard({
           <header className="hrms-hrdash-card-head">
             <h4><HrmsIcon name="shieldCheck" size={15} /> Attendance Today</h4>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span className="hrms-hrdash-date">{TODAY.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+              <span className="hrms-hrdash-date">{TODAY.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
               <button type="button" className="hrms-hrdash-link" onClick={() => go('attendance')}>
                 View register →
               </button>

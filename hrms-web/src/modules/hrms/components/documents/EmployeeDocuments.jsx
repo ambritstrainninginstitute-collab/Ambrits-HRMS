@@ -19,7 +19,7 @@ const fmtDate = (d) => {
   if (!d) return '—';
   try {
     const dateObj = d?.toDate ? d.toDate() : new Date(d);
-    return dateObj.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+    return dateObj.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   } catch(e) {
     return '—';
   }

@@ -13,7 +13,7 @@ import {
 } from '../../mockData';
 
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 
 const LEAVE_COLORS = Object.fromEntries(
   initialLeaveTypes.map((t) => [t.id, t.color]),

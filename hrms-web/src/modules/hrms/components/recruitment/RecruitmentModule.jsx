@@ -33,7 +33,7 @@ import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
 const fmtDate = (d) => {
   const v = d?.toDate ? d.toDate() : d; // Firestore Timestamp or ISO string
-  return v ? new Date(v).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  return v ? new Date(v).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 };
 
 const showAnswer = (q, v) => {

@@ -1887,7 +1887,7 @@ export default function AttendanceManagement({
                 />
               </div>
               <span style={{ fontSize: '12px', fontWeight: 700, color: '#0369A1', background: '#F0F9FF', padding: '6px 12px', borderRadius: '6px', whiteSpace: 'nowrap' }}>
-                📅 Showing: {format(startDate, 'dd-MM-yyyy')} to {format(endDate, 'dd-MM-yyyy')}
+                📅 Showing: {format(startDate, 'dd/MM/yyyy')} to {format(endDate, 'dd/MM/yyyy')}
               </span>
             </div>
 
@@ -1948,7 +1948,7 @@ export default function AttendanceManagement({
                         >
                           <span>👤 {emp.name}</span>
                           <span style={{ fontSize: '9px', background: isSelected ? '#0a4ca3' : '#f3f4f6', color: isSelected ? '#FFF' : '#6b7280', padding: '1px 5px', borderRadius: '4px', fontWeight: 800 }}>
-                            Day {sDay} ({format(cyc.start, 'dd MMM')} – {format(cyc.end, 'dd MMM')})
+                            Day {sDay} ({format(cyc.start, 'dd/MM/yyyy')} – {format(cyc.end, 'dd/MM/yyyy')})
                           </span>
                         </button>
                       );
@@ -2867,7 +2867,7 @@ export default function AttendanceManagement({
                           <>
                             <br />
                             <small className="org-sub-text">
-                              Submitted {submitted.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+                              Submitted {submitted.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
                             </small>
                           </>
                         )}

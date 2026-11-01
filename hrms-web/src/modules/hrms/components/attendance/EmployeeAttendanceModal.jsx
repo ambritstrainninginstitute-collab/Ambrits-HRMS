@@ -953,7 +953,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                     return (
                       <tr key={dk}>
                         <td>
-                          <strong>{format(d, 'dd MMM yyyy')}</strong>
+                          <strong>{format(d, 'dd/MM/yyyy')}</strong>
                         </td>
                         <td>{format(d, 'EEE')}</td>
                         <td>

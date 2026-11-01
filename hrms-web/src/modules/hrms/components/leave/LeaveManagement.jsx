@@ -21,7 +21,7 @@ import GlobalLeavePolicyModal from './GlobalLeavePolicyModal';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 
 const TYPE_META = {
   CL:   { id: 'CL',   name: 'Casual Leave',     color: '#0a4ca3', quota: 12,  paid: true,  carryForward: false },

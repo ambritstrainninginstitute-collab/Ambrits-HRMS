@@ -32,7 +32,7 @@ const ESS_LEAVE_TYPE_CODES = { casual: 'CL', sick: 'SL' };
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 const fmtClock = (d) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 
 /**
@@ -629,7 +629,7 @@ export default function EmployeeSelfService({
                     Emergency Web Mode Active
                   </span>
                   <span style={{ fontSize: '13px', color: '#6B7280', fontWeight: 600 }}>
-                    {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
                   </span>
                 </div>
                 <div style={{ fontSize: '15px', fontWeight: 700, color: '#111827', marginTop: '4px' }}>

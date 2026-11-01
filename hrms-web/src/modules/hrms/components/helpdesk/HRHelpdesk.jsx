@@ -195,7 +195,7 @@ export default function HRHelpdesk({ employees = [] }) {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
                   <span style={{ color: sla.color, fontWeight: 500 }}>{sla.text}</span>
-                  <span>{new Date(t.openedAt || t.createdAt).toLocaleDateString('en-IN', {month:'short', day:'numeric'})}</span>
+                  <span>{new Date(t.openedAt || t.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
                 </div>
               </div>
             );

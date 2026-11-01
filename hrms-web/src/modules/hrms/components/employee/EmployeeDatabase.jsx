@@ -31,11 +31,7 @@ const formatDate = (dateString) => {
   if (Number.isNaN(date.getTime())) {
     return dateString;
   }
-  return date.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 
 // Lifecycle stage → badge colour class (green default reused from payroll).

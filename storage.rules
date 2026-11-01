@@ -38,8 +38,11 @@ service firebase.storage {
       return employeeId == request.auth.uid || employeeId == me().get('employeeId', '');
     }
     // Recruitment-only logins (role restricted_admin with 'recruitment' in moduleAccess) open candidate files and brand the apply form.
+    function hasSection(m) {
+      return isHrAdmin() || m in me().get('moduleAccess', []);
+    }
     function canRecruit() {
-      return isHrAdmin() || (me().get('role', '') == 'restricted_admin' && 'recruitment' in me().get('moduleAccess', []));
+      return hasSection('recruitment');
     }
     match /hrms_documents/{employeeId}/{fileName} {
       allow read: if request.auth != null && (hasSection('documents') || ownsFolder(employeeId));
@@ -69,6 +72,14 @@ service firebase.storage {
                     && request.resource.size < 5 * 1024 * 1024
                     && request.resource.contentType.matches('image/.*');
       allow delete: if request.auth != null && canRecruit();
+    }
+
+    // Screenshot behind an online salary payment. Payroll staff only: it is HR's evidence. Never overwritten; removed only by Undo.
+    match /hrms_payment_proofs/{employeeId}/{fileName} {
+      allow read, delete: if request.auth != null && hasSection('payroll');
+      allow create: if request.auth != null && hasSection('payroll')
+                    && request.resource.size < 10 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
 
     // Expense claim receipts

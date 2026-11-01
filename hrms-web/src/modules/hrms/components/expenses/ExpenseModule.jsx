@@ -346,7 +346,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       sortable: true,
       render: (d) => (
         <span style={{ fontSize: 12, color: '#4b5563' }}>
-          {d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+          {d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'}
         </span>
       ),
     },

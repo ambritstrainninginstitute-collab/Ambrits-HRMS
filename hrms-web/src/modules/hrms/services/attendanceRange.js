@@ -31,7 +31,7 @@ export function attendanceRange(type, employee, now = new Date()) {
     title = 'Last 30 Days';
   }
   const sameYear = start.getFullYear() === end.getFullYear();
-  const dates = `${format(start, sameYear ? 'd MMM' : 'd MMM yyyy')} – ${format(end, 'd MMM yyyy')}`;
+  const dates = `${format(start, 'dd/MM/yyyy')} – ${format(end, 'dd/MM/yyyy')}`;
   const soFar = end > today;
   return {
     start,
