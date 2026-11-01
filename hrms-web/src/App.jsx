@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { BranchProvider } from './context/BranchContext';
@@ -29,8 +29,18 @@ import ChatScreen from './screens/shared/ChatScreen';
 import ProfileScreen from './screens/shared/ProfileScreen';
 
 // New HRMS Modular Portal (Isolated)
-import HrmsPortal from './modules/hrms/HrmsPortal';
-import ApplyPage from './modules/hrms/components/recruitment/ApplyPage';
+// A deploy removes the previous chunks, so an open tab's import can fail once: reload to get the new build.
+const route = (load) => lazy(() => load().then(
+  (m) => { sessionStorage.removeItem('chunkReload'); return m; },
+  (err) => {
+    if (sessionStorage.getItem('chunkReload')) throw err;
+    sessionStorage.setItem('chunkReload', '1');
+    window.location.reload();
+    return new Promise(() => {});
+  },
+));
+const HrmsPortal = route(() => import('./modules/hrms/HrmsPortal'));
+const ApplyPage = route(() => import('./modules/hrms/components/recruitment/ApplyPage'));
 
 function LoadingScreen() {
   const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
@@ -70,9 +80,11 @@ function AppRoutes() {
   // gates below: a signed-out applicant never reaches AuthProvider's user. ──
   if (location.pathname.startsWith('/apply/')) {
     return (
-      <Routes>
-        <Route path="/apply/:jobId" element={<ApplyPage />} />
-      </Routes>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route path="/apply/:jobId" element={<ApplyPage />} />
+        </Routes>
+      </Suspense>
     );
   }
 
@@ -80,7 +92,7 @@ function AppRoutes() {
 
   // ── Isolated HRMS Enterprise Portal Gateway ──
   if (location.pathname.startsWith('/hrms')) {
-    return <HrmsPortal />;
+    return <Suspense fallback={<LoadingScreen />}><HrmsPortal /></Suspense>;
   }
 
   if (!user) {
