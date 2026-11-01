@@ -60,6 +60,19 @@ export const cycleIncentives = (items, startKey, endKey) =>
 export const withSavedIncentive = (saved, aims) =>
   (saved?.customIncentive != null ? { ...aims, customIncentive: Number(saved.customIncentive) } : aims);
 
+// The sentence on the payslip explaining loss of pay, or null when there was none.
+export function lopNote(d) {
+  const days = Number(d?.lopDays) || 0;
+  const amount = Number(d?.lopDeduction) || 0;
+  const rs = `Rs. ${amount.toLocaleString('en-IN')}`;
+  const dayWord = `${days} day${days === 1 ? '' : 's'}`;
+  if (!days && !amount) return null;
+  if (!amount) return `Loss of Pay for ${dayWord} of absence waived by management.`;
+  if (d?.partialCycle) return `Loss of Pay of ${rs} for ${dayWord} not payable in this salary period.`;
+  if (d?.lopManual) return `Loss of Pay of ${rs} applied by management${days ? ` against ${dayWord} of absence` : ''}.`;
+  return `Loss of Pay of ${rs} for ${dayWord} of absence beyond the paid leave entitlement.`;
+}
+
 // Text / NaN / Infinity in an amount counts as 0; money entered here is never negative (a minus would raise net pay).
 const amt = (v, fb = 0) => { const n = v != null && v !== '' ? Number(v) : fb; return Number.isFinite(n) && n > 0 ? n : 0; };
 

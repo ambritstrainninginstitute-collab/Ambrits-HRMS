@@ -1,3 +1,5 @@
+import { monthlyQuotaOf, DEFAULT_MONTHLY_PAID_LEAVE } from '../payrollAttendance';
+import { lopNote } from '../payrollRules';
 import { describe, it, expect } from 'vitest';
 import {
   dayStatusOf, approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle,
@@ -275,5 +277,26 @@ describe('payableCycle: which cycle the row is for', () => {
     expect([c.startKey, c.endKey, c.state]).toEqual(['2026-08-19', '2026-09-18', 'exit']);
     expect(pick({ exitKey: '2026-09-01', saved: { status: 'Paid', cycleEndDate: '2026-09-18' } }).drop).toBe(true);
     expect(pick({ exitKey: '2026-09-01', saved: { status: 'Pending', cycleEndDate: '2026-10-18' } }).drop).toBe(true);
+  });
+});
+
+describe('monthly paid leave quota', () => {
+  const days = (n) => Array.from({ length: n }, (_, i) => ({ date: `2026-10-0${i + 1}`, portion: 1 }));
+  it('2-day employee: 2 absences covered, the third is cut', () => {
+    const c = allocateCover(days(3), { monthly: 2 });
+    expect([c.coveredDays, c.uncoveredDays]).toEqual([2, 1]);
+    expect(c.cover.every((x) => x.field === 'monthly')).toBe(true);
+  });
+  it('quota 0 is respected; an unset one uses the default', () => {
+    expect(monthlyQuotaOf({ monthlyPaidLeave: 0 })).toBe(0);
+    expect(monthlyQuotaOf({ monthlyPaidLeave: 2 })).toBe(2);
+    expect(monthlyQuotaOf({})).toBe(DEFAULT_MONTHLY_PAID_LEAVE);
+  });
+});
+describe('payslip LOP sentence', () => {
+  it('deducted, waived, none', () => {
+    expect(lopNote({ lopDays: 2, lopDeduction: 2000 })).toBe('Loss of Pay of Rs. 2,000 for 2 days of absence beyond the paid leave entitlement.');
+    expect(lopNote({ lopDays: 1, lopDeduction: 0, lopManual: true })).toBe('Loss of Pay for 1 day of absence waived by management.');
+    expect(lopNote({ lopDays: 0, lopDeduction: 0 })).toBe(null);
   });
 });

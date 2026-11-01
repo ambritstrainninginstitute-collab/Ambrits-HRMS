@@ -84,7 +84,19 @@ describe('the row', () => {
     away = ['2026-09-21', '2026-09-22'];
     const r = await row();
     expect(r).toMatchObject({ absentDays: 2, coveredDays: 1, lopDays: 1, lopDeduction: 1000 });
-    expect(r.leaveCover).toEqual([{ date: '2026-09-21', portion: 1, field: 'casual' }]);
+    expect(r.leaveCover).toEqual([{ date: '2026-09-21', portion: 1, field: 'monthly' }]);
+  });
+
+  it('the quota is per employee: 2 a month covers both, 0 covers none, and approved leave uses it up', async () => {
+    away = ['2026-09-21', '2026-09-22'];
+    empDoc().monthlyPaidLeave = 2;
+    expect(await row()).toMatchObject({ coveredDays: 2, lopDays: 0, lopDeduction: 0 });
+    empDoc().monthlyPaidLeave = 0;
+    expect(await row()).toMatchObject({ coveredDays: 0, lopDays: 2, lopDeduction: 2000 });
+    empDoc().monthlyPaidLeave = 1;
+    away = ['2026-09-21', '2026-09-22', '2026-09-23'];
+    store.set('leaveRequests/L9', { employeeId: EMP, status: 'approved', type: 'CL', fromDate: '2026-09-21', toDate: '2026-09-21', days: 1 });
+    expect(await row()).toMatchObject({ coveredDays: 0, lopDays: 2 });
   });
 
   it('HR corrects absent to present: the cut is gone on the next read', async () => {
@@ -165,8 +177,8 @@ describe('Mark Paid and Undo', () => {
   it('uses the leave, files it, freezes the row and moves on to the running cycle', async () => {
     away = ['2026-09-21', '2026-09-22'];
     await pay(await row());
-    expect(empDoc().leaveBalance.casual).toBe(0);
-    const leave = store.get(`leaveRequests/autoleave_${EMP}_2026-09-21_casual`);
+    expect(empDoc().leaveBalance.casual).toBe(1); // the monthly quota leaves the old balance alone
+    const leave = store.get(`leaveRequests/autoleave_${EMP}_2026-09-21_monthly`);
     expect(leave).toMatchObject({ status: 'approved', type: 'CL', source: 'absent-conversion', employeeId: EMP, days: 1 });
     expect(store.get(`hrms_payslips/${EMP}_2026-10`)).toMatchObject({ payMethod: 'Cash', netPay: 25000 });
     const next = await row();
@@ -180,22 +192,12 @@ describe('Mark Paid and Undo', () => {
     expect(await row()).toMatchObject({ status: 'Paid', lopDeduction: 1000, lopDays: 1, absentDays: 2 });
   });
 
-  it('refuses if the balance changed after the sheet was worked out', async () => {
-    away = ['2026-09-21'];
-    const r = await row();
-    empDoc().leaveBalance.casual = 0;
-    await expect(pay(r)).rejects.toThrow(/leave balance changed/);
-    expect(store.get(`hrms_payslips/${EMP}_2026-10`)).toBeUndefined();
-    expect(store.get(`leaveRequests/autoleave_${EMP}_2026-09-21_casual`)).toBeUndefined();
-  });
-
   it('Undo gives the leave back, removes its record, the payslip and the proof, and the cut is live again', async () => {
     away = ['2026-09-21', '2026-09-22'];
     const r = await row();
     await pay(r, { paymentProof: { path: 'hrms_payment_proofs/AMB-001/x.png' }, paidBy: 'hr@x.com' });
     await db.undoPayment({ id: r.id, patch: { status: 'Pending', paidDate: null, txnId: null, payMethod: null, cycleStartDate: r.cycleStartDate, cycleEndDate: r.cycleEndDate }, payslip: { ...r, netPay: 25000 }, employeeDocId: EMP });
-    expect(empDoc().leaveBalance.casual).toBe(1);
-    expect(store.get(`leaveRequests/autoleave_${EMP}_2026-09-21_casual`)).toBeUndefined();
+    expect(store.get(`leaveRequests/autoleave_${EMP}_2026-09-21_monthly`)).toBeUndefined();
     expect(store.get(`hrms_payslips/${EMP}_2026-10`)).toBeUndefined();
     expect(deleted).toEqual(['hrms_payment_proofs/AMB-001/x.png']);
     expect(await row()).toMatchObject({ status: 'Pending', cycleState: 'finished', coveredDays: 1, lopDeduction: 1000 });
@@ -206,6 +208,6 @@ describe('Mark Paid and Undo', () => {
     const r = await row();
     await pay(r);
     await expect(pay(r)).rejects.toThrow(/Already paid/);
-    expect(empDoc().leaveBalance.casual).toBe(0);
+    expect(store.get(`leaveRequests/autoleave_${EMP}_2026-09-21_monthly`)).toBeTruthy();
   });
 });

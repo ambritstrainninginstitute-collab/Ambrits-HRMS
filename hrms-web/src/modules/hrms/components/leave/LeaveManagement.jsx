@@ -19,6 +19,7 @@ import CustomLeaveEditorModal from './CustomLeaveEditorModal';
 import GlobalLeavePolicyModal from './GlobalLeavePolicyModal';
 
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
+import { monthlyQuotaOf } from '../../services/payrollAttendance';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
   d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
@@ -42,6 +43,20 @@ const ANNUAL_QUOTA = { CL: 12, SL: 8, EL: 10, AL: 15, ML: 182, PL: 15, LOP: 30, 
  * (Employee → Apply → Manager → Approve/Reject → Balance Updated)
  * and the institute holiday calendar.
  */
+// The owner's per-employee paid leave days each salary month.
+async function saveMonthlyQuota(emp, value) {
+  const n = Number(value);
+  if (value === '' || !Number.isFinite(n) || n < 0 || n > 31) { toast.error('Invalid quota', 'Enter 0 to 31 days.'); return; }
+  if (n === monthlyQuotaOf(emp) && emp.monthlyPaidLeave != null) return;
+  try {
+    await db.updateEmployee(emp.id || emp.employeeId, { monthlyPaidLeave: n });
+    emp.monthlyPaidLeave = n;
+    toast.success('Quota saved', `${emp.name}: ${n} paid leave day(s) a month`);
+  } catch (err) {
+    toast.error('Quota not saved', err?.message || 'Try again.');
+  }
+}
+
 export default function LeaveManagement({ employees = [], liveLeaves = null, onLeaveStatusChange = null }) {
   const staff = useMemo(() => (employees || []), [employees]);
   const activeStaff = useMemo(() => staff.filter((x) => !isInactiveEmployee(x)), [staff]);
@@ -1097,6 +1112,15 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <label style={{ fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 4 }} onClick={(e) => e.stopPropagation()}>
+                        Paid leave / month
+                        <input
+                          type="number" min="0" max="31" step="0.5" style={{ width: 52 }}
+                          aria-label={`Paid leave per month for ${x.name}`}
+                          defaultValue={monthlyQuotaOf(x)}
+                          onBlur={(e) => saveMonthlyQuota(x, e.target.value)}
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={(e) => {

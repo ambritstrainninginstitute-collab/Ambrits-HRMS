@@ -1,5 +1,6 @@
 import React from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { lopNote } from '../../services/payrollRules';
 
 const PAYSLIP_COMPANY = 'Ambrits Training Hub';
 const PAYSLIP_ADDRESS = 'Mehdipatnam, Hyderabad, Telangana — 500028';
@@ -118,6 +119,8 @@ export default function PayslipPrint({ payslipData, onClose }) {
     ['Department', d.department || '—'],
     ['Working Days', d.workingDays ?? '—'],
     ['Days Present', d.daysPresent ?? '—'],
+    ['Days Absent', d.absentDays ?? '—'],
+    ['Paid Leave Used', d.absentDays != null ? (Number(d.coveredDays) || 0) + (Number(d.paidLeaveDays) || 0) : '—'],
     ['Loss of Pay (LOP) Days', d.lopDays ?? d.absentDays ?? '—'],
     ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
     ['Paid On', d.paidDate || 'Not paid yet'],
@@ -155,6 +158,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
                 </div>
               ))}
             </div>
+            {lopNote(d) && <p data-testid="lop-note" style={{ margin: '8px 0', fontSize: 12 }}>{lopNote(d)}</p>}
 
             <table className="payslip-table">
               <thead>

@@ -13,11 +13,11 @@ import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
 import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
-import { initialNewHires, initialExitCases, initialExpenses, initialLeaveTypes } from '../mockData';
+import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
-import { validateLeaveRequest, buildLeaveBalanceRows } from './leaveLedger';
-import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, COVER_LEAVE_TYPE } from './payrollAttendance';
+import { validateLeaveRequest } from './leaveLedger';
+import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, COVER_LEAVE_TYPE } from './payrollAttendance';
 import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
@@ -412,6 +412,7 @@ async function getEmployees() {
       assignedAssets: override.assignedAssets || emp.assignedAssets || [],
       leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
       customLeaves: override.customLeaves || emp.customLeaves || null,
+      monthlyPaidLeave: override.monthlyPaidLeave ?? emp.monthlyPaidLeave ?? null,
       performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
       workSchedule,
       salaryDay,
@@ -597,6 +598,7 @@ function subscribeEmployees(callback) {
           assignedAssets: override.assignedAssets || emp.assignedAssets || [],
           leaveBalance: override.leaveBalance || emp.leaveBalance || { ...DEFAULT_LEAVE_BALANCE },
           customLeaves: override.customLeaves || emp.customLeaves || null,
+          monthlyPaidLeave: override.monthlyPaidLeave ?? emp.monthlyPaidLeave ?? null,
           performanceScore: override.performanceScore ?? emp.performanceScore ?? null, // no invented score
           workSchedule,
           salaryDay,
@@ -795,12 +797,14 @@ async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId,
     if (leaveCover.length) {
       const balance = { ...DEFAULT_LEAVE_BALANCE, ...(emp?.data()?.leaveBalance || {}) };
       leaveCover.forEach((c) => {
-        // The sheet was worked out from this balance; if it moved since, what HR saw is no longer true. Custom quotas live elsewhere.
-        if (!customLeaveQuota && Number(balance[c.field]) < c.portion) throw new Error('This employee\'s leave balance changed. Press "Refresh cycle & incentives" and check the row.');
-        balance[c.field] = Math.max(0, Number(balance[c.field]) - c.portion);
+        if (c.field !== 'monthly') {
+          // The sheet was worked out from this balance; if it moved since, what HR saw is no longer true. Custom quotas live elsewhere.
+          if (!customLeaveQuota && Number(balance[c.field]) < c.portion) throw new Error('This employee\'s leave balance changed. Press "Refresh cycle & incentives" and check the row.');
+          balance[c.field] = Math.max(0, Number(balance[c.field]) - c.portion);
+        }
         tx.set(doc(fs, 'leaveRequests', autoLeaveId(empId, c)), coverLeaveDoc(empId, patch.name || payslip?.name || '', c, patch.paidBy || 'HR'));
       });
-      empUpdate.leaveBalance = balance;
+      if (leaveCover.some((c) => c.field !== 'monthly')) empUpdate.leaveBalance = balance;
     }
     tx.set(doc(fs, C.payslips, slip.id), { ...slip.body, paidAt: serverTimestamp() });
     tx.set(payRef, body, { merge: true });
@@ -834,10 +838,10 @@ async function undoPayment({ id, patch, payslip, employeeDocId }) {
     if (cover.length && emp?.exists()) {
       const balance = { ...DEFAULT_LEAVE_BALANCE, ...(emp.data().leaveBalance || {}) };
       cover.forEach((c) => {
-        balance[c.field] = Number(balance[c.field]) + c.portion;
+        if (c.field !== 'monthly') balance[c.field] = Number(balance[c.field]) + c.portion;
         tx.delete(doc(fs, 'leaveRequests', autoLeaveId(empId, c)));
       });
-      empUpdate.leaveBalance = balance;
+      if (cover.some((c) => c.field !== 'monthly')) empUpdate.leaveBalance = balance;
     }
     if (Object.keys(empUpdate).length) tx.update(empRef, empUpdate);
     return { success: true, id, loanApplied: !!loan || !back, loan, recovered: -back };
@@ -1391,12 +1395,10 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         statusOn: (dk) => statusByDate[dk] || '',
       });
       const savedRow = existingSaved || saved;
-      // The pay cut. An absence uses paid leave first (the ledger the employee sees), the rest is cut. A Paid row keeps what was
+      // The pay cut. An absence uses paid leave first (this employee's monthly quota), the rest is cut. A Paid row keeps what was
       // paid; HR's typed LOP wins until they switch back to automatic (a saved amount from before lopManual existed was typed too).
-      const stored = { ...DEFAULT_LEAVE_BALANCE, ...(emp.leaveBalance || {}) };
-      const ledger = buildLeaveBalanceRows(initialLeaveTypes, stored, myLeaves, todayKey.slice(0, 4), emp.customLeaves);
-      const left = (id) => ledger.find((r) => r.id === id)?.remaining ?? 0;
-      const cover = allocateCover(facts.absentDates, { casual: left('CL'), earned: left('EL'), sick: left('SL') });
+      // Approved paid leave in this cycle uses the month's quota first; absences take what is left.
+      const cover = allocateCover(facts.absentDates, { monthly: Math.max(0, monthlyQuotaOf(emp) - facts.paidLeaveDays) });
       const lop = lopFor({ facts, coveredDays: cover.coveredDays, wage, fixedTotal: rowBase + rowAppraisal + (Number(row.customHra) || 0) + (Number(row.customAllowances) || 0) });
       const savedLop = savedRow && 'lopDeduction' in savedRow && (savedKeysById.get(savedRow.id) || []).includes('lopDeduction') ? Number(savedRow.lopDeduction) || 0 : null;
       const lopManual = savedLop != null && (savedRow.lopManual === true || (savedRow.lopManual === undefined && savedLop > 0));
@@ -1405,7 +1407,8 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         daysWorked: daysPresent,
         absentDays,
         lateArrivals: empLate,
-        lopDays: lopManual ? null : lop.lopDays,
+        lopDays: lop.lopDays,
+        monthlyPaidLeave: monthlyQuotaOf(emp),
         coveredDays: cover.coveredDays,
         leaveCover: cover.cover,
         paidLeaveDays: facts.paidLeaveDays,

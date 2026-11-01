@@ -1,6 +1,7 @@
 // web/src/modules/hrms/components/leave/EmployeeLeavePage.jsx
 // Dedicated Full-Page Employee Leave & Dynamic Balance Management
 
+import { monthlyQuotaOf } from '../../services/payrollAttendance';
 import React, { useState, useEffect, useMemo } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
@@ -296,6 +297,10 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
           <p style={{ margin: '6px 0 0', fontSize: 13.5, color: '#bfdbfe' }}>
             Personal leave ledger for <strong>{emp.name}</strong> ({emp.employeeId}) • {emp.designation} ({emp.department})
           </p>
+        </div>
+
+        <div style={{ fontSize: 13, fontWeight: 700 }}>
+          Paid leave: {monthlyQuotaOf(emp)} day(s) each salary month. Absence beyond this is Loss of Pay.
         </div>
 
         {emp.customLeaves && (
