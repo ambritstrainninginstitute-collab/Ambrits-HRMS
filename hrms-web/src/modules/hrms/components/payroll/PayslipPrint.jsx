@@ -1,6 +1,7 @@
 import React from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { lopNote } from '../../services/payrollRules';
+import { dmy } from './payslipArchiveRows';
 
 const PAYSLIP_COMPANY = 'Ambrits Training Hub';
 const PAYSLIP_ADDRESS = 'Mehdipatnam, Hyderabad, Telangana — 500028';
@@ -63,7 +64,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
 
   // Dynamic earnings list: only include active lines
   const basicLabel = num(d.appraisalPercentage) > 0
-    ? `Basic Monthly Salary (Incl. +${d.appraisalPercentage}% Appraisal${d.appraisalDate ? ' on ' + d.appraisalDate : ''})`
+    ? `Basic Monthly Salary (Incl. +${d.appraisalPercentage}% Appraisal${d.appraisalDate ? ' on ' + dmy(d.appraisalDate) : ''})`
     : 'Basic Monthly Salary';
   const earningsList = [
     { label: basicLabel, amount: num(d.baseSalary) },
@@ -123,7 +124,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
     ['Paid Leave Used', d.absentDays != null ? (Number(d.coveredDays) || 0) + (Number(d.paidLeaveDays) || 0) : '—'],
     ['Loss of Pay (LOP) Days', d.lopDays ?? d.absentDays ?? '—'],
     ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
-    ['Paid On', d.paidDate || 'Not paid yet'],
+    ['Paid On', d.paidDate ? dmy(d.paidDate) : 'Not paid yet'],
     ['Payment Mode', d.payMethod || '—'],
   ];
 
