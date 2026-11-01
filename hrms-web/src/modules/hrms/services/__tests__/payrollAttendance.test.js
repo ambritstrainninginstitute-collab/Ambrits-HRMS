@@ -98,6 +98,18 @@ describe('cycleAttendance', () => {
     const f = facts({ leaves: { '2026-09-14': { paid: true, half: true } } });
     expect(f.absentDays).toBe(0);
   });
+  it('half a day of unpaid leave with a punch: the half is cut', () => {
+    const f = facts({ leaves: { '2026-09-14': { paid: false, half: true } } });
+    expect(f.presentDays).toBe(25.5);
+    expect(f.unpaidLeaveDays).toBe(0.5);
+    expect(lopFor({ facts: f, wage }).lopDeduction).toBe(500);
+  });
+  it('half a day of paid leave with a punch: uses half a day of paid leave, no cut', () => {
+    const f = facts({ leaves: { '2026-09-14': { paid: true, half: true } } });
+    expect(f.presentDays).toBe(25.5);
+    expect(f.paidLeaveDays).toBe(0.5);
+    expect(lopFor({ facts: f, wage }).lopDeduction).toBe(0);
+  });
   it('came in on an approved leave day: present wins', () => {
     const f = facts({ leaves: { '2026-09-14': { paid: true, half: false } } });
     expect(f.paidLeaveDays).toBe(0);

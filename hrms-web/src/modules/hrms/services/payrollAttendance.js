@@ -62,7 +62,13 @@ export function cycleAttendance({ startKey, endKey, todayKey, joiningKey, exitKe
     const st = dayStatusOf(recordOn(dk));
     const leave = leaveOn(dk);
     if (st || leave) anything = true;
-    if (st === 'present') { presentDays += 1; return; }
+    if (st === 'present') {
+      // Worked the other half of an approved half-day: the leave half still counts, as paid leave or as a cut.
+      if (!leave?.half) { presentDays += 1; return; }
+      presentDays += 0.5;
+      if (leave.paid) paidLeaveDays += 0.5; else unpaidLeaveDays += 0.5;
+      return;
+    }
     if (dk >= todayKey) { upcomingDays += 1; return; } // today is not over; a future day has not happened
     if (st === 'leave') { paidLeaveDays += 1; return; } // HR converted this day: no balance is used twice
     if (leave?.mixed) { paidLeaveDays += 0.5; unpaidLeaveDays += 0.5; return; }
