@@ -703,7 +703,7 @@ function EmployeeProfileBody({
                   <EditableField icon="wallet" label="Monthly Base Salary (₹)" type="number" value={formData.baseSalary} error={formErrors.baseSalary} onChange={(v) => handleChange('baseSalary', v)} />
                   <EditableField icon="fileText" label="Pay Structure" value={formData.salaryStructure} error={formErrors.salaryStructure} onChange={(v) => handleChange('salaryStructure', v)} />
                   <EditableField icon="calendar" label="Salary Credit Day" value={formData.payDay} error={formErrors.payDay} onChange={(v) => handleChange('payDay', v)} />
-                  <EditableField icon="calendar" label="Salary Cycle Anchor Day (1–28, 30-Day Window)" type="number" value={formData.cycleCutoffDay} error={formErrors.cycleCutoffDay} onChange={(v) => handleChange('cycleCutoffDay', v)} />
+                  <EditableField icon="calendar" label="Salary Cycle Anchor Day (1–28)" type="number" value={formData.cycleCutoffDay} error={formErrors.cycleCutoffDay} onChange={(v) => handleChange('cycleCutoffDay', v)} />
                   <EditableField icon="building" label="Bank Name" value={formData.bankName} error={formErrors.bankName} onChange={(v) => handleChange('bankName', v)} />
                   <EditableField icon="user" label="Account Holder" value={formData.accountHolder} error={formErrors.accountHolder} onChange={(v) => handleChange('accountHolder', v)} />
                   <EditableField icon="creditCard" label="Account Number" value={formData.accountNumber} error={formErrors.accountNumber} onChange={(v) => handleChange('accountNumber', v)} />
@@ -720,7 +720,7 @@ function EmployeeProfileBody({
                     value={(() => {
                       const day = Number(d.salaryDay || d.workSchedule?.salaryDay || d.salary?.cycleCutoffDay || d.cycleCutoffDay || 10);
                       const endDay = day - 1 === 0 ? 30 : day - 1;
-                      return `Day ${day} Anchor (${day}th to ${endDay}th • 30-Day Window)`;
+                      return `Day ${day} Anchor (${day}th to ${endDay}th)`;
                     })()}
                   />
                   <Field icon="building" label="Bank Name" value={d.bank?.bankName} />

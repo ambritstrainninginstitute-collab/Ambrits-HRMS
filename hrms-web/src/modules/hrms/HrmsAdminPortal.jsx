@@ -1711,7 +1711,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         <header className="hrms-header">
           <div>
             <h1 className="hrms-page-title">{TAB_TITLES[activeTab]}</h1>
-            <p className="hrms-page-subtitle">Ambrits Training Hub • Production Isolated Portal</p>
+            <p className="hrms-page-subtitle">Ambrits Training Hub</p>
           </div>
 
           <div className="hrms-header-actions">
@@ -1941,7 +1941,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 <span className="hrms-kpi-val">
                   ₹{payroll.reduce((s, r) => s + calculateNetPay(r), 0).toLocaleString('en-IN')}
                 </span>
-                <span className="hrms-kpi-sub">{PAYROLL_CYCLE} cycle</span>
+                <span className="hrms-kpi-sub">{PAYROLL_CYCLE}</span>
                 <span className="hrms-kpi-hint">{expandedKpi === 'payroll' ? '▲ Click to collapse' : '▼ Click for calculation breakdown'}</span>
               </div>
 
@@ -2095,7 +2095,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         Monthly Net Payroll Breakdown & Calculation (₹{netPayrollTotal.toLocaleString('en-IN')})
                       </div>
                       <div className="hrms-drawer-subtitle">
-                        Current 30-Day Cycle • Formula: Net Payable = Total Base Salary + Total (Incentive) − Total Deductions
+                        Current salary cycle • Formula: Net Payable = Total Base Salary + Total (Incentive) − Total Deductions
                       </div>
                     </div>
                     <button type="button" className="hrms-drawer-close" onClick={() => setExpandedKpi(null)}>✕ Close</button>
@@ -2761,10 +2761,10 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                               </span>
                             ) : null}
                           </div>
-                          {/* Dynamic 30-Day Custom Salary Cycle Window */}
+                          {/* Salary cycle window */}
                           <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 4, flexWrap: 'wrap' }}>
                             <span style={{ fontSize: 10, color: '#4b5563', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 3 }}>
-                              📅 {row.cycleWindowLabel || (row.cycleStartDate && row.cycleEndDate ? `${row.cycleStartDate.slice(5)} – ${row.cycleEndDate.slice(5)}` : '30-Day Cycle')}
+                              📅 {row.cycleWindowLabel || (row.cycleStartDate && row.cycleEndDate ? `${row.cycleStartDate.slice(5)} – ${row.cycleEndDate.slice(5)}` : 'Salary cycle')}
                             </span>
                             <span style={{ fontSize: 9, color: '#0369A1', background: '#E0F2FE', padding: '1px 5px', borderRadius: 3, fontWeight: 800 }}>
                               Day {row.salaryDay || 10}

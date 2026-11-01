@@ -1547,9 +1547,9 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             onChange={(e) => setScheduleForm({ ...scheduleForm, round: e.target.value })}>
             {['Round 1 — Screening Call', 'Round 1 — Teaching Demo', 'Round 2 — Panel', 'Final — Director'].map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
-          <input type="date" className="hrms-cell-input" value={scheduleForm.date}
+          <input type="date" className="hrms-cell-input" style={{ width: 'auto' }} value={scheduleForm.date}
             onChange={(e) => setScheduleForm({ ...scheduleForm, date: e.target.value })} />
-          <input type="time" className="hrms-cell-input" value={scheduleForm.time}
+          <input type="time" className="hrms-cell-input" style={{ width: 'auto' }} value={scheduleForm.time}
             onChange={(e) => setScheduleForm({ ...scheduleForm, time: e.target.value })} />
           <select className="hrms-stage-select" value={scheduleForm.mode}
             onChange={(e) => setScheduleForm({ ...scheduleForm, mode: e.target.value })}>

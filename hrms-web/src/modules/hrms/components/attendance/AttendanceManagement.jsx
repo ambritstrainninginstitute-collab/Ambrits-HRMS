@@ -1891,7 +1891,7 @@ export default function AttendanceManagement({
               </span>
             </div>
 
-            {/* Dynamic Employee 30-Day Salary Cycle Quick Selector */}
+            {/* Employee salary cycle quick selector */}
             {dateRangeType === 'salary_cycle' && (() => {
               const cycleRef = new Date();
               cycleRef.setMonth(cycleRef.getMonth() + cycleMonthOffset);
@@ -1916,7 +1916,7 @@ export default function AttendanceManagement({
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: '#4b5563', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>
-                      👥 30-Day Cycles:
+                      👥 Salary Cycles:
                     </span>
                     {allEmployees.map((emp) => {
                       const sDay = Number(emp.salaryDay || emp.workSchedule?.salaryDay || 10);

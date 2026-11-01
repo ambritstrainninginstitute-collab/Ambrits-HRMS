@@ -1,6 +1,6 @@
 // web/src/modules/hrms/mockData.js
 // Ambrits HRMS — Master Production & Fallback Data Store (INR / ₹ Standard)
-// Real Active Faculty & Staff + Dynamic 30-Day Salary Cycles + Mock ATS Recruitment Pipeline
+// Real Active Faculty & Staff + Salary Cycles + Mock ATS Recruitment Pipeline
 
 export const initialOfficeSettings = {
   allowManualWebPunch: false, // Emergency fallback toggle controlled by Admin
@@ -12,7 +12,7 @@ export const initialOfficeSettings = {
   standardWorkingHours: 9,
 };
 
-export const PAYROLL_CYCLE = 'Current 30-Day Cycle';
+export const PAYROLL_CYCLE = 'Current Salary Cycle';
 
 // ═══════════════════════════════════════════════════════════
 // REAL ACTIVE AMBRITS EMPLOYEES & FACULTY
