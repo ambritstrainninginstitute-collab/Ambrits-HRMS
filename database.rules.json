@@ -2,20 +2,20 @@
   "rules": {
     "users": {
       "$uid": {
-        ".read": "auth != null",
+        ".read": "auth != null && root.child('users/' + auth.uid).exists()",
         ".write": "false"
       }
     },
     "announcementGroups": {
       "$groupId": {
-        ".read": "auth != null",
+        ".read": "auth != null && root.child('users/' + auth.uid).exists()",
         ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')"
       }
     },
     "chats": {
       "broadcast": {
         "messages": {
-          ".read": "auth != null",
+          ".read": "auth != null && root.child('users/' + auth.uid).exists()",
           ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
           ".indexOn": [
             "timestamp"
@@ -24,13 +24,17 @@
       },
       "$chatId": {
         "messages": {
-          ".read": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
-          ".write": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin') && newData.exists()",
+          ".read": "auth != null && ((!$chatId.contains('_') && root.child('users/' + auth.uid).exists()) || $chatId.contains(auth.uid) || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin'))",
           ".indexOn": [
             "timestamp"
           ],
           "$msgId": {
-            ".validate": "newData.child('senderId').val() === auth.uid"
+            ".write": "auth != null && ((!$chatId.contains('_') && root.child('users/' + auth.uid).exists()) || $chatId.contains(auth.uid) || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')) && ((!data.exists() && newData.child('senderId').val() === auth.uid) || (data.exists() && newData.exists() && newData.child('senderId').val() === data.child('senderId').val() && (data.child('senderId').val() === auth.uid || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin'))))",
+            "readBy": {
+              "$reader": {
+                ".write": "auth != null && ((!$chatId.contains('_') && root.child('users/' + auth.uid).exists()) || $chatId.contains(auth.uid) || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')) && $reader === auth.uid"
+              }
+            }
           }
         }
       }
@@ -38,13 +42,17 @@
     "directChats": {
       "$chatId": {
         "messages": {
-          ".read": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
-          ".write": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin') && newData.exists()",
+          ".read": "auth != null && ((!$chatId.contains('_') && root.child('users/' + auth.uid).exists()) || $chatId.contains(auth.uid) || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin'))",
           ".indexOn": [
             "timestamp"
           ],
           "$msgId": {
-            ".validate": "newData.child('senderId').val() === auth.uid"
+            ".write": "auth != null && ((!$chatId.contains('_') && root.child('users/' + auth.uid).exists()) || $chatId.contains(auth.uid) || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')) && ((!data.exists() && newData.child('senderId').val() === auth.uid) || (data.exists() && newData.exists() && newData.child('senderId').val() === data.child('senderId').val() && (data.child('senderId').val() === auth.uid || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin'))))",
+            "readBy": {
+              "$reader": {
+                ".write": "auth != null && ((!$chatId.contains('_') && root.child('users/' + auth.uid).exists()) || $chatId.contains(auth.uid) || (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')) && $reader === auth.uid"
+              }
+            }
           }
         }
       }
@@ -52,7 +60,7 @@
     "announcementChats": {
       "$groupId": {
         "messages": {
-          ".read": "auth != null",
+          ".read": "auth != null && root.child('users/' + auth.uid).exists()",
           ".write": "auth != null && (root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
           ".indexOn": [
             "timestamp"

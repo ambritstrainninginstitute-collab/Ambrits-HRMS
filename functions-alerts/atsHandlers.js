@@ -12,18 +12,21 @@ function makeAtsHandlers({ db, HttpsError, assertAdmin, assertVerifier = assertA
     await assertVerifier(db, req.auth);
     const uid = req.auth.uid;
     const attemptsRef = secure(`${attemptsPrefix}${uid}`);
-    const snap = await attemptsRef.get();
-    let a = snap.exists ? snap.data() : { fails: 0, firstFail: 0 };
-    if (now() - a.firstFail > WINDOW_MS) a = { fails: 0, firstFail: 0 };
-    // ponytail: read-then-write, not transactional; parallel guesses can slip a few extra. Use a transaction if it matters.
-    if (a.fails >= MAX_FAILS) throw new HttpsError('resource-exhausted', 'Too many wrong attempts. Try again later.');
+    // The guess is counted in a transaction before it is checked, so parallel guesses cannot get past the limit.
+    const before = await db.runTransaction(async (tx) => {
+      const snap = await tx.get(attemptsRef);
+      let a = snap.exists ? snap.data() : { fails: 0, firstFail: 0 };
+      if (now() - a.firstFail > WINDOW_MS) a = { fails: 0, firstFail: 0 };
+      if (a.fails >= MAX_FAILS) throw new HttpsError('resource-exhausted', 'Too many wrong attempts. Try again later.');
+      tx.set(attemptsRef, { fails: a.fails + 1, firstFail: a.fails ? a.firstFail : now() });
+      return a;
+    });
 
     const stored = await secure(secretId).get();
-    if (!stored.exists) return { ok: false, notSet: true }; // fail closed
-    const ok = verifyPassword(req.data && req.data.password, stored.data());
-    if (ok) { if (a.fails) await attemptsRef.set({ fails: 0, firstFail: 0 }); return { ok: true }; }
-    await attemptsRef.set({ fails: a.fails + 1, firstFail: a.fails ? a.firstFail : now() });
-    return { ok: false };
+    if (!stored.exists) { await attemptsRef.set(before); return { ok: false, notSet: true }; } // fail closed; no password to guess yet
+    if (!verifyPassword(req.data && req.data.password, stored.data())) return { ok: false };
+    await attemptsRef.set({ fails: 0, firstFail: 0 });
+    return { ok: true };
   }
 
   async function set(req) {

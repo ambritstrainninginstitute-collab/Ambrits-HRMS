@@ -148,6 +148,7 @@ describe('realtime database (chat)', () => {
     await assertFails(rtdb(EMP).ref('chats/conv1/messages/m1').set({ senderId: OTHER, text: 'pay me' }));
   });
   it('can post as yourself', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`users/${EMP}`).set({ role: 'employee' })); // what onUserCreatedSyncToRTDB leaves for real staff; group chats now require it
     await assertSucceeds(rtdb(EMP).ref('chats/conv1/messages/m2').set({ senderId: EMP, text: 'hi' }));
   });
   it('cannot read someone else\'s inbox', async () => {

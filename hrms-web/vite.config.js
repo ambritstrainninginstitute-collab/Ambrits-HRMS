@@ -30,13 +30,9 @@ export default defineConfig(({ mode }) => {
   plugins: [
     react(),
     tailwindcss(),
-    // Emulator mode only: the page's CSP allows connect-src to Google domains
-    // and 'self', but the emulator is a different origin (localhost:8080 vs the
-    // dev server's port), so every Firestore request was blocked by the browser
-    // before it left the page — surfacing misleadingly as "Could not reach
-    // Cloud Firestore backend". Production's CSP is untouched.
+    // Emulator mode only: clears a leftover service worker.
     mode === 'emulator' && {
-      name: 'csp-allow-local-emulator',
+      name: 'emulator-sw-purge',
       transformIndexHtml(html) {
         // Anyone who previously opened the app against the production-mode dev
         // server has a Workbox service worker cached for this origin. That SW
@@ -58,14 +54,7 @@ export default defineConfig(({ mode }) => {
     }).catch(function () {});
   })();
 </script>`;
-        return html
-          .replace(
-          /(connect-src[^;]*)/,
-          '$1 http://localhost:5001 http://127.0.0.1:5001 http://localhost:8080 http://127.0.0.1:8080 http://localhost:9099 http://127.0.0.1:9099 ws://localhost:8080 ws://127.0.0.1:8080 http://localhost:9000 http://127.0.0.1:9000 ws://localhost:9000 ws://127.0.0.1:9000 http://localhost:9199 http://127.0.0.1:9199'
-        // Form logos/banners are <img> from the Storage emulator; production
-        // img-src already allows firebasestorage.googleapis.com.
-        ).replace(/(img-src[^;]*)/, '$1 http://localhost:9199 http://127.0.0.1:9199')
-          .replace('</head>', swPurge + '</head>');
+        return html.replace('</head>', swPurge + '</head>');
       },
     },
     /* istanbul({

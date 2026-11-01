@@ -14,6 +14,7 @@ function fakeDb(docs = {}) {
   });
   return {
     docs, audit,
+    runTransaction: (fn) => fn({ get: (r) => r.get(), set: (r, v) => r.set(v) }),
     collection: (c) => ({ doc: (id) => ref(`${c}/${id}`), add: async (d) => { audit.push(d); } }),
   };
 }

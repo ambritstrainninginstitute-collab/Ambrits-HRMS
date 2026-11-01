@@ -1593,15 +1593,13 @@ exports.scheduledMidnightAutoCheckout = onSchedule({
  * flow that needs a new employee ID. The webhook's auto-provisioning uses it
  * too (server-side, via direct db.runTransaction to avoid the callable overhead).
  *
- * Requires authenticated caller. Admin check is skipped so that the frontend
- * Hikvision provisioning flow (which runs in a background listener, not as
- * an admin action) can still allocate an ID — the rate limit on auto-
- * provisioning is enforced by the caller.
+ * Super admin only: the provisioning loop in HrmsAdminPortal runs only for a super admin, since it creates logins.
  */
 exports.allocateEmployeeId = onCall({ cors: true }, async (request) => {
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Must be signed in to allocate an employee ID.');
   }
+  await verifyAdmin(request);
   const db = getDb();
   const admin = getAdmin();
   const counterRef = db.collection('config').doc('employeeCounter');
