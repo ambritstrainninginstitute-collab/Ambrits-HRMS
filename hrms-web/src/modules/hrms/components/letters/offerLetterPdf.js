@@ -5,7 +5,7 @@
 // - Subject_ Offer of Employment – Admin _ Counselor (Marketing Executive) Position.docx
 
 import { jsPDF } from 'jspdf';
-import { PAGE, layoutLetter, fontOf, IMG_COMPRESSION } from './letterLayout';
+import { PAGE, layoutLetter, drawRun, IMG_COMPRESSION } from './letterLayout';
 import { pdfToBase64 } from '../../services/hrMailClient';
 
 const COMPANY = 'Ambrits Training Hub';
@@ -256,12 +256,7 @@ export async function buildOfficialOfferPdf(data = {}) {
       pdf.line(PAGE.left, 32, PAGE.w - PAGE.left, 32);
     }
 
-    pg.runs.forEach((r) => {
-      pdf.setFont('times', fontOf(r));
-      pdf.setFontSize(r.size);
-      pdf.setTextColor(...r.color);
-      pdf.text(r.text, r.x, r.y);
-    });
+    pg.runs.forEach((r) => drawRun(pdf, r));
   });
 
   // Safe load of signatory signature

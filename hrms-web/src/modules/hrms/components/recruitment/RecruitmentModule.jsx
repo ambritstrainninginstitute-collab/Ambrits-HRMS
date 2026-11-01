@@ -541,7 +541,7 @@ const embedCodeFor = (job) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true, canSetSharedSettings = true }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
@@ -588,7 +588,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
     // Joined creates the employee and onboarding record (and moving back withdraws them): admin only, the rules refuse it for a hiring-only login.
     if (!canHire && (newStage === 'Joined' || stageOf(target) === 'Joined')) {
-      toast.info('Admin only', 'Only an admin can mark a candidate Joined, or move one back from Joined.');
+      toast.info('Admin only', 'Marking someone Joined creates their employee record: it needs the Employees or Onboarding section.');
       return;
     }
 
@@ -1303,7 +1303,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
                         );
                       })}
                     </div>
-                    {canHire && <div className="hrms-type-add">
+                    {canSetSharedSettings && <div className="hrms-type-add">
                       <input value={newType} maxLength={40} placeholder="Add your own, e.g. Weekend Batch" aria-label="New employment type"
                         onChange={(e) => setNewType(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNewType(); } }} />

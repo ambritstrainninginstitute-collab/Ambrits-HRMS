@@ -86,3 +86,14 @@ test('verify may be opened to recruitment-only logins while set stays super-admi
   assert.deepEqual(await h.verify({ auth, data: { password: PW } }), { ok: true });
   await assert.rejects(h.set({ auth, data: { newPassword: PW } }), { code: 'permission-denied' });
 });
+
+test('a second secret is fully separate: the stage password does not open payroll', async () => {
+  const docs = { 'hrms_secure/ats_password': hashPassword(PW) };
+  const make = (extra) => makeAtsHandlers({ db: fakeDb(docs), HttpsError, assertAdmin: async () => {}, now: () => 1000, serverTimestamp: () => 'TS', ...extra });
+  const pay = make({ secretId: 'payroll_password', attemptsPrefix: 'payroll_attempts_', auditType: 'payroll_password' });
+  assert.deepEqual(await pay.verify({ auth, data: { password: PW } }), { ok: false, notSet: true });
+  await pay.set({ auth, data: { newPassword: 'another-pass-77' } });
+  assert.deepEqual(await pay.verify({ auth, data: { password: PW } }), { ok: false });
+  assert.deepEqual(await pay.verify({ auth, data: { password: 'another-pass-77' } }), { ok: true });
+  assert.deepEqual(await make({}).verify({ auth, data: { password: PW } }), { ok: true });
+});

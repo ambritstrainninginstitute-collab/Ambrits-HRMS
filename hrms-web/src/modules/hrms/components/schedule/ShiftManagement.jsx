@@ -1,16 +1,27 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { format } from 'date-fns';
 import HrmsIcon from '../common/HrmsIcon';
+import ModalHero from '../common/ModalHero';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
 import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
 import { gracePolicyRows } from '../../services/gracePolicy';
 import { initialShifts, initialShiftAssignments } from '../../mockData';
 import SettingsService from '../../../../services/SettingsService';
-import { collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
+import AttendanceService from '../../../../services/AttendanceService';
+import { normalizeLeaveDoc } from '../../services/HrmsFirestoreAdapter';
+import { earlyLeaveSummary } from '../../services/attendanceRules';
+import { collection, onSnapshot, getDocs, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { deriveAssignments } from './shiftAssignment';
 
-import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
+import { isInactiveEmployee, localDateKey } from '../../services/hrmsAccountUtils';
+
+const FIRST_ATTENDANCE_MONTH = '2026-07'; // AttendanceService holds nothing before go-live (27 Jul 2026)
+const thisMonth = () => localDateKey(new Date()).slice(0, 7);
+const empKey = (e) => e.employeeId || e.id;
+const hMm = (mins) => (mins == null ? '—' : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`);
+
 const fmt12h = (h, m) => {
   if (h == null) return '—';
   const hour = Number(h);
@@ -89,6 +100,40 @@ export default function ShiftManagement({ employees = [] }) {
     }, err => console.warn('[ShiftManagement] swaps onSnapshot:', err.message));
     return unsub;
   }, []);
+
+  // Left early: read when the page opens and when the month changes, no listener. Both reads reject on failure so the column
+  // can say so: getRecordsInRange skips a failed day and db.getLiveLeaves returns [], either of which would show a wrong count.
+  const [earlyMonth, setEarlyMonth] = useState(thisMonth);
+  const [earlyData, setEarlyData] = useState({ status: 'loading' });
+  const [earlyPopupEmp, setEarlyPopupEmp] = useState(null);
+  useEffect(() => {
+    let active = true;
+    setEarlyData({ status: 'loading' });
+    const [y, m] = earlyMonth.split('-').map(Number);
+    Promise.all([
+      AttendanceService.getRecordsForPay(`${earlyMonth}-01`, localDateKey(new Date(y, m, 0))),
+      getDocs(collection(firestore, 'leaveRequests')),
+    ]).then(([records, leaveSnap]) => {
+      if (active) setEarlyData({ status: 'ready', records, leaves: leaveSnap.docs.map((d) => normalizeLeaveDoc(d.id, d.data())).filter(Boolean) });
+    }).catch((err) => {
+      console.warn('[ShiftManagement] left-early read:', err.message);
+      if (active) setEarlyData({ status: 'error' });
+    });
+    return () => { active = false; };
+  }, [earlyMonth]);
+
+  const earlyByEmp = useMemo(() => (earlyData.status === 'ready'
+    ? Object.fromEntries(staff.map((e) => [empKey(e), earlyLeaveSummary(e, earlyData.records, earlyData.leaves)]))
+    : null), [staff, earlyData]);
+  const earlyPopup = earlyPopupEmp && earlyByEmp?.[empKey(earlyPopupEmp)];
+  const earlyMonthLabel = format(new Date(`${earlyMonth}-01T00:00:00`), 'MMMM yyyy');
+
+  useEffect(() => {
+    if (!earlyPopupEmp) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setEarlyPopupEmp(null); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [earlyPopupEmp]);
 
   const shiftById = useMemo(
     () => Object.fromEntries(shifts.map((s) => [s.id, s])),
@@ -203,8 +248,31 @@ export default function ShiftManagement({ employees = [] }) {
               Live work schedules from Firestore. Inspect or customize individual timings, grace periods, minimum hours, and off days.
             </p>
           </div>
-          <span className="hrms-badge badge-paid">{staff.length} Faculty Profiles Loaded</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#6b7280' }}>
+              Left early in
+              <input
+                type="month"
+                className="hrms-cell-input"
+                style={{ width: 'auto' }}
+                value={earlyMonth}
+                min={FIRST_ATTENDANCE_MONTH}
+                max={thisMonth()}
+                onChange={(e) => {
+                  const v = e.target.value; // typed values can be empty or outside min/max
+                  if (v && v >= FIRST_ATTENDANCE_MONTH && v <= thisMonth()) setEarlyMonth(v);
+                }}
+              />
+            </label>
+            {earlyData.status === 'loading' && <small className="org-sub-text" role="status">Loading…</small>}
+            <span className="hrms-badge badge-paid">{staff.length} Faculty Profiles Loaded</span>
+          </div>
         </div>
+        {earlyData.status === 'error' && (
+          <p role="alert" className="hrms-card-desc" style={{ color: '#b91c1c' }}>
+            Could not read attendance or leave for {earlyMonthLabel}, so early departures are not shown. Reload the page to try again.
+          </p>
+        )}
 
         <div className="hrms-table-container hrms-table-flush">
           <table className="hrms-table">
@@ -213,6 +281,7 @@ export default function ShiftManagement({ employees = [] }) {
                 <th>Faculty Member</th>
                 <th>Schedule Mode</th>
                 <th>Working Window</th>
+                <th>Left early</th>
                 <th>Grace &amp; Min Hours</th>
                 <th>Weekly Off</th>
                 <th>WFH Access</th>
@@ -224,6 +293,7 @@ export default function ShiftManagement({ employees = [] }) {
                 const sched = emp.workSchedule || {};
                 const isCustom = Boolean(sched.useCustomSchedule || emp.hikvisionId);
                 const timingStr = SettingsService.getShiftSummary(emp);
+                const early = earlyByEmp?.[empKey(emp)];
 
                 // Off days calculation
                 let offDaysStr = 'Sunday';
@@ -248,6 +318,20 @@ export default function ShiftManagement({ employees = [] }) {
                     </td>
                     <td>
                       <strong style={{ color: '#1f2937', fontSize: '13px' }}>{timingStr}</strong>
+                    </td>
+                    <td>
+                      {early ? (
+                        <button
+                          type="button"
+                          className="hrms-btn-sm btn-print"
+                          aria-label={`${emp.name}: left early ${early.earlyCount} times in ${earlyMonthLabel}. Show days`}
+                          onClick={() => setEarlyPopupEmp(emp)}
+                        >
+                          {early.earlyCount}
+                        </button>
+                      ) : (
+                        <span className="hrms-cell-muted">{earlyData.status === 'loading' ? '…' : '—'}</span>
+                      )}
                     </td>
                     <td>
                       <span>{sched.lateGraceMinutes ?? 15}m grace</span>
@@ -277,7 +361,7 @@ export default function ShiftManagement({ employees = [] }) {
               })}
               {staff.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="hrms-cell-muted">No faculty members found in current directory</td>
+                  <td colSpan={8} className="hrms-cell-muted">No faculty members found in current directory</td>
                 </tr>
               )}
             </tbody>
@@ -348,6 +432,55 @@ export default function ShiftManagement({ employees = [] }) {
           ))}
         </div>
       </div>
+
+      {/* ── Left early: one person's month ── */}
+      {earlyPopup && (
+        <div className="hrms-modal-overlay" onClick={() => setEarlyPopupEmp(null)}>
+          <div
+            className="hrms-modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Early departures: ${earlyPopupEmp.name}`}
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: '900px', padding: 24 }}
+          >
+            <ModalHero
+              inset={24}
+              icon="clock"
+              title={`${earlyPopupEmp.name}: left early ${earlyPopup.earlyCount} times`}
+              subtitle={`${earlyMonthLabel}, against their own shift for each date`}
+              onClose={() => setEarlyPopupEmp(null)}
+            />
+            <p className="hrms-card-desc">
+              {earlyPopup.totalMinutesEarly} min early in total · <span data-testid="early-short-days">Short days: <strong>{earlyPopup.shortDays}</strong></span> ({earlyPopup.totalShortMinutes} min)
+            </p>
+            {earlyPopup.days.length === 0 ? (
+              <p className="hrms-cell-muted">No early departures this month.</p>
+            ) : (
+              <div className="hrms-table-container hrms-table-flush">
+                <table className="hrms-table">
+                  <thead>
+                    <tr><th>Date</th><th>Shift</th><th>In</th><th>Out</th><th>Left early</th><th>Worked</th><th>Short</th></tr>
+                  </thead>
+                  <tbody>
+                    {earlyPopup.days.map((d) => (
+                      <tr key={d.dateKey}>
+                        <td>{d.dateKey.split('-').reverse().join('/')}</td>
+                        <td>{d.window}</td>
+                        <td>{d.inTime || '—'}</td>
+                        <td>{d.outTime || '—'}</td>
+                        <td>{d.leftEarly ? `left ${d.minutesEarly} min before shift end` : '—'}</td>
+                        <td>{`worked ${hMm(d.workedMinutes)} of ${hMm(d.windowMinutes)}`}</td>
+                        <td>{d.shortMinutes == null ? '—' : `${d.shortMinutes} min short`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ── Custom Schedule Editor Modal ── */}
       {selectedEmpForSchedule && (

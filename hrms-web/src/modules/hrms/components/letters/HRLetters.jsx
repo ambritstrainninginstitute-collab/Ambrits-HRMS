@@ -6,9 +6,9 @@ import { db } from '../../services/HrmsDataAdapter';
 import HrmsIcon from '../common/HrmsIcon';
 import { toast } from '../../../../components/Toast';
 import { LETTER_TEMPLATES } from '../../mockData';
-import { PAGE, layoutLetter, fontOf, IMG_COMPRESSION } from './letterLayout';
+import { PAGE, layoutLetter, drawRun, cssFont, IMG_COMPRESSION } from './letterLayout';
 import { statusChoices, statusPatch } from './letterStatus';
-import { toggleWrap, toggleBullet } from './letterFormat';
+import LetterToolbar from './LetterToolbar';
 import { pdfToBase64, letterMailData, recipientEmail, callHrMail } from '../../services/hrMailClient';
 import { emailTemplate, fillEmail } from './letterEmail';
 import LetterEmailDialog from './LetterEmailDialog';
@@ -257,7 +257,7 @@ function LetterPreview({ templateId, data }) {
             <image href="/ambrits_letterhead.png" x="0" y="0" width={PAGE.w} height={PAGE.h} preserveAspectRatio="none" />
             {pg.runs.map((r, j) => (
               <text key={j} x={r.x} y={r.y} fontSize={mm(r.size)} fontWeight={r.bold ? 700 : 400} fontStyle={r.italic ? 'italic' : 'normal'} fill={`rgb(${r.color.join(',')})`}
-                fontFamily="'Times New Roman', Times, serif" xmlSpace="preserve">{r.text}</text>
+                fontFamily={cssFont(r.font)} style={{ fontKerning: 'none' }} xmlSpace="preserve">{r.text}</text>
             ))}
             {pg.signature && <image href="/ambrits_signature.png" x={pg.signature.x} y={pg.signature.y} width={pg.signature.w} height={pg.signature.h} />}
             {pg.stamp && <image href="/ambrits_stamp_seal.png" x={pg.stamp.x} y={pg.stamp.y} width={pg.stamp.w} height={pg.stamp.h} opacity="0.92" style={{ mixBlendMode: 'multiply' }} />}
@@ -292,7 +292,7 @@ export default function HRLetters({ employees = [] }) {
   const [sendingId, setSendingId] = useState(null); // letter being emailed right now — blocks a double send
   const [emailDialog, setEmailDialog] = useState(null); // { mode: 'send' | 'template', kind, title, letter?, initialTo? }
   const [savedEmails, setSavedEmails] = useState({}); // HR's email templates per letter type (hrms_settings/letterEmails)
-  const bodyRef = useRef(null); // the letter text box, so the B / I / bullet buttons know what is selected
+  const bodyRef = useRef(null); // the letter text box, so the toolbar knows what is selected
 
   useEffect(() => onSnapshot(doc(firestore, 'hrms_settings', 'letterEmails'),
     (snap) => setSavedEmails((snap.exists() && snap.data().templates) || {}),
@@ -467,12 +467,7 @@ export default function HRLetters({ employees = [] }) {
     pages.forEach((pg, i) => {
       if (i) pdf.addPage();
       pdf.addImage(img, 'PNG', 0, 0, PAGE.w, PAGE.h, 'letterhead', IMG_COMPRESSION); // alias: one copy shared by every page
-      pg.runs.forEach((r) => {
-        pdf.setFont('times', fontOf(r));
-        pdf.setFontSize(r.size);
-        pdf.setTextColor(...r.color);
-        pdf.text(r.text, r.x, r.y);
-      });
+      pg.runs.forEach((r) => drawRun(pdf, r));
     });
 
     // Signatory's signature: already a transparent PNG, drawn straight onto the last page.
@@ -580,25 +575,6 @@ export default function HRLetters({ employees = [] }) {
   );
   const is = (...kinds) => kinds.includes(kindOf(selectedTemplate?.id));
   const isBlank = is('blank');
-
-  // Toolbar: only adds or removes the **bold** / *italic* / "• " markers in the text; the selection is put back on the same words.
-  const format = (fn, ...args) => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const r = fn(formData.letterBody ?? '', el.selectionStart, el.selectionEnd, ...args);
-    setFormData((f) => ({ ...f, letterBody: r.text }));
-    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(r.start, r.end); });
-  };
-  const onBodyKey = (e) => { // Ctrl+B and Ctrl+I, as in Word
-    if (!(e.ctrlKey || e.metaKey)) return;
-    const k = e.key.toLowerCase();
-    if (k === 'b' || k === 'i') { e.preventDefault(); format(toggleWrap, k === 'b' ? 2 : 1); }
-  };
-  const FORMAT_BUTTONS = [
-    ['bold', 'B', 'Bold (Ctrl+B)', () => format(toggleWrap, 2), { fontWeight: 800 }],
-    ['italic', 'I', 'Italic (Ctrl+I)', () => format(toggleWrap, 1), { fontStyle: 'italic', fontFamily: 'Georgia, serif' }],
-    ['bullet', '•', 'Bullet list', () => format(toggleBullet), { fontSize: 20, lineHeight: 1 }],
-  ];
 
   // Styled with the shared design system — this screen was written against
   // Tailwind, which this project does not ship, so it rendered as raw HTML.
@@ -729,17 +705,9 @@ export default function HRLetters({ employees = [] }) {
                         <HrmsIcon name="lifecycle" size={12} /> {isBlank ? 'Clear' : 'Reset wording'}
                       </button>
                     </div>
-                    <div role="toolbar" aria-label="Text formatting" data-testid="letter-toolbar" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                      {FORMAT_BUTTONS.map(([id, label, title, onClick, extra]) => (
-                        <button key={id} type="button" data-testid={`letter-fmt-${id}`} title={title} aria-label={title}
-                          onMouseDown={(e) => e.preventDefault()} onClick={onClick}
-                          style={{ width: 40, height: 40, border: '1.5px solid #cbd5e1', borderRadius: 6, background: '#fff', color: '#0f172a', cursor: 'pointer', fontSize: 16, ...extra }}>{label}</button>
-                      ))}
-                      <span className="hrms-cell-muted" style={{ fontSize: 11.5, flex: '1 1 160px' }}>Select text, then B or I. Enter starts a new line; a blank line starts a new paragraph.</span>
-                    </div>
+                    <LetterToolbar targetRef={bodyRef} value={formData.letterBody ?? ''} onChange={(t) => setFormData((f) => ({ ...f, letterBody: t }))} />
                     <textarea ref={bodyRef} data-testid="letter-body" className="hrms-cell-input" rows={11} style={{ minHeight: 200, lineHeight: 1.5 }}
                       placeholder={isBlank ? 'Type or paste your letter here. It prints on the letterhead with the signature and stamp.' : undefined}
-                      onKeyDown={onBodyKey}
                       value={formData.letterBody ?? ''} onChange={(e) => setFormData({ ...formData, letterBody: e.target.value })} />
                   </>
                 )}

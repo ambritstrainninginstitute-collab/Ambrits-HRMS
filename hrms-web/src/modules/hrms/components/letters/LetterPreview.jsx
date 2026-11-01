@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { jsPDF } from 'jspdf';
-import { PAGE, layoutLetter } from './letterLayout';
+import { PAGE, layoutLetter, cssFont } from './letterLayout';
 import { offerLetterBody } from './offerLetterPdf';
 
 export const COMPANY = 'Ambrits Training Hub';
@@ -322,7 +322,8 @@ export default function LetterPreview({ templateId = 'LT-OFF', data = {}, classN
                 fontWeight={r.bold ? 700 : 400}
                 fontStyle={r.italic ? 'italic' : 'normal'}
                 fill={`rgb(${r.color.join(',')})`}
-                fontFamily="'Times New Roman', Times, serif"
+                fontFamily={cssFont(r.font)}
+                style={{ fontKerning: 'none' }}
                 xmlSpace="preserve"
               >
                 {r.text}

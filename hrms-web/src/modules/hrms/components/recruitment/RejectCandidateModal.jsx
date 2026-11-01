@@ -22,11 +22,11 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [mail, setMail] = useState(() => initialMailChoice({ candidate }));
+  const [mail, setMail] = useState(() => initialMailChoice({ candidate, forward: false }));
 
   useEffect(() => {
     if (candidate) {
-      setMail(initialMailChoice({ candidate }));
+      setMail(initialMailChoice({ candidate, forward: false }));
       setReason(candidate.rejectionReason || '');
       setError('');
       setSubmitting(false);

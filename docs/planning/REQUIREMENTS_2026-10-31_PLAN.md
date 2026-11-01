@@ -93,6 +93,23 @@ Q5 separate payroll password, also on Undo. Q6 only Google Pay + Cash, screensho
 Q8 pro-rata = present + approved paid leave days x (salary / 26), payable once the last working date is set. Q9 absent without approved paid leave = cut, HR can override.
 Q10 late half-day setting also cuts 0.5 day.
 
+## 3a. USER'S ANSWERS, 2026-10-31 (these OVERRIDE section 3 wherever they differ)
+A1 Absent with paid leave left: the absence converts to paid leave automatically. Paid leave finished: it is an absence, and that day's salary is cut (salary / 26).
+A2 One day's pay = monthly salary / 26.
+A3 Leaver: per-day salary x the days they worked. Weekly offs are not paid.
+A4 Forgot to punch: auto-cut, HR sees the days first. When HR corrects absent to present in the calendar, the whole system must follow immediately, payroll included.
+A5 Late half-day: NO pay cut. The client only wants to SEE who is late. Display only.
+A6 Payment options: UPI or Cash. UPI needs a screenshot as proof, stored in Firebase. Cash is a plain confirm.
+A7 The UPI / Google Pay screenshot is COMPULSORY.
+A8 Separate payroll password (also on Undo).
+A9 A hiring manager MAY permanently delete candidates. Keep as is.
+A10 Rejection mail UNTICKED by default: HR ticks to send.
+A11 "Pop up and reply" = popup with the tick box only. After a candidate's form is saved in our system, a professional "we received your details, thank you for applying" mail goes to them. Screening mail keeps them updated. No reply inbox.
+A12 Early left: show how many minutes before shift end AND, in the working window, hours worked and minutes short of completing it. Both, tied to each person's own custom shift.
+NEW N1 Salary Paid History (does not exist): HR opens a cycle, clicks a person, sees paid date, mode, and for online payments the stored screenshot, to show as proof if an employee disputes payment.
+NEW N2 Super admin can create many admins/managers and give ANY login a toggle for EVERY sidebar feature. On = shown, off = hidden. Example: give an employee the hiring section so they call candidates and take interviews instead of the client. "Next phase" greying is no longer acceptable: all modules must work.
+Instruction: if an existing part of the system design is missing or weak, correct it at the same time.
+
 ## 3b. Status
 - G0 DONE (f9332e9): walk-in mail, template merge fix.
 - G1 DONE, not deployed: roles. `config/accessControl.js`, `hasModule()` in `firestore.rules`, `canRecruit()` in `storage.rules`, `assertModule` in `functions-alerts/index.js`, portal gating in `HrmsPortal.jsx` / `HrmsAdminPortal.jsx`, Settings > User access (`components/settings/UserAccess.jsx`).

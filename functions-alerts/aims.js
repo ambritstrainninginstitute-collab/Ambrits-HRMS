@@ -63,6 +63,8 @@ function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
     if (OWNER_EMAILS.includes(String((auth.token && auth.token.email) || '').toLowerCase())) return;
     const snap = await db.collection('users').doc(auth.uid).get();
     if (snap.exists && snap.data().role === 'admin') return;
+    const sections = snap.exists ? snap.data().moduleAccess : null;
+    if (Array.isArray(sections) && sections.some((m) => ['payroll', 'dashboard', 'hrdashboard', 'reports'].includes(m))) return;
     throw new HttpsError('permission-denied', 'HRMS payroll admins only.');
   }
 

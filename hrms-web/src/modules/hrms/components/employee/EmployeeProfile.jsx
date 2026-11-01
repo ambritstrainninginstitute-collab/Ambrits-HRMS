@@ -5,7 +5,9 @@ import { employeeProfileSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
 import LoginAccess from './LoginAccess';
 import EmployeeSeparationModal from './EmployeeSeparationModal';
-import { separationStatusFor } from '../../services/hrmsAccountUtils';
+import { isOwnerAccount, separationStatusFor } from '../../services/hrmsAccountUtils';
+import { useEmployees } from '../../context/EmployeeContext';
+import { idOf, LOOP_MESSAGE, reportingOptions, reportingPatch, reportingValue, wouldCreateCycle } from '../organization/orgHierarchy';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -52,6 +54,8 @@ function EmployeeProfileBody({
   onReactivateEmployee,
 }) {
   const d = employee;
+  const { employees } = useEmployees();
+  const currentReport = reportingValue(employees, idOf(d));
   const initials = (d.name || '?')
     .split(' ')
     .filter(Boolean)
@@ -238,6 +242,14 @@ function EmployeeProfileBody({
     }
     setFormErrors({});
 
+    // Only a real change touches the reporting fields: saving a phone number must not overwrite a manager HR has yet to place.
+    const reportingChanged = formData.reportsTo !== undefined && formData.reportsTo !== currentReport;
+    if (reportingChanged && wouldCreateCycle(employees, idOf(d), formData.reportsTo)) {
+      setFormErrors({ manager: LOOP_MESSAGE });
+      toast.error('Reporting loop', LOOP_MESSAGE);
+      return;
+    }
+
     const updated = {
       ...d,
       name: formData.name,
@@ -257,6 +269,7 @@ function EmployeeProfileBody({
       role: formData.designation,
       department: formData.department,
       manager: formData.manager,
+      ...(reportingChanged ? reportingPatch(employees, formData.reportsTo) : {}),
       joiningDate: formData.joiningDate,
       employmentType: formData.employmentType,
       workLocation: formData.workLocation,
@@ -626,7 +639,16 @@ function EmployeeProfileBody({
                   <Field icon="idCard" label="Employee ID" value={d.employeeId} />
                   <EditableField icon="building" label="Department" value={formData.department} error={formErrors.department} onChange={(v) => handleChange('department', v)} />
                   <EditableField icon="briefcase" label="Designation" value={formData.designation} error={formErrors.designation} onChange={(v) => handleChange('designation', v)} />
-                  <EditableField icon="user" label="Reporting Manager" value={formData.manager} error={formErrors.manager} onChange={(v) => handleChange('manager', v)} />
+                  {!isOwnerAccount(d) && (
+                    <EditableField
+                      icon="user"
+                      label="Reporting Manager"
+                      value={formData.reportsTo ?? currentReport}
+                      options={reportingOptions(employees, idOf(d))}
+                      error={formErrors.manager}
+                      onChange={(v) => handleChange('reportsTo', v)}
+                    />
+                  )}
                   <EditableField icon="calendar" label="Joining Date" type="date" value={formData.joiningDate} error={formErrors.joiningDate} onChange={(v) => handleChange('joiningDate', v)} />
                   <EditableField
                     icon="fileText"
@@ -783,7 +805,7 @@ function EditableField({ icon, label, value, onChange, type = 'text', full, opti
           {options.map((opt) => {
             const val = typeof opt === 'object' ? opt.value : opt;
             const lbl = typeof opt === 'object' ? opt.label : opt;
-            return <option key={val} value={val}>{lbl}</option>;
+            return <option key={val} value={val} disabled={opt.disabled}>{lbl}</option>;
           })}
         </select>
       ) : (

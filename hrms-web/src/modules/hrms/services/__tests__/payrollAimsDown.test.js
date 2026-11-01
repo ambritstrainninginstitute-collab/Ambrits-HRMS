@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { store, call } = vi.hoisted(() => ({ store: new Map(), call: vi.fn() }));
 vi.mock('../../../../config/firebase', () => ({ firestore: {}, auth: { currentUser: null }, storage: {}, functions: 'FN' }));
 vi.mock('firebase/functions', () => ({ httpsCallable: () => call }));
-vi.mock('../../../../services/AttendanceService', () => ({ default: { getRecordsInRange: async () => ({}) } }));
+vi.mock('../../../../services/AttendanceService', () => ({ default: { getRecordsInRange: async () => ({}), getRecordsForPay: async () => ({}) } }));
 vi.mock('../../../../services/SettingsService', () => ({ default: { getSettingsForUser: () => ({ startHour: 9, endHour: 18 }), isEmployeeWorkingOnDate: () => true, _resolveKnownStaffSchedule: () => null } }));
 vi.mock('firebase/firestore', async (orig) => {
   const snap = (path, v) => ({ id: path.split('/').pop(), exists: () => v !== undefined, data: () => v });
@@ -19,6 +19,7 @@ vi.mock('firebase/firestore', async (orig) => {
     where: (f, op, val) => ({ f, op, val }),
     doc: (_fs, col, id) => ({ path: `${col}/${id}` }),
     getDocs: async (q) => { const docs = docsOf(q.col, q.clauses); return { docs, empty: !docs.length, size: docs.length, forEach: (fn) => docs.forEach(fn) }; },
+    getDocsFromServer: async (q) => { const docs = docsOf(q.col, q.clauses); return { docs, empty: !docs.length, size: docs.length, forEach: (fn) => docs.forEach(fn) }; },
     getDoc: async (r) => snap(r.path, store.get(r.path)),
     setDoc: async (r, d) => { store.set(r.path, d); },
     runTransaction: async (_fs, fn) => fn({
@@ -40,7 +41,7 @@ const rowOf = (rows, id) => rows.find((r) => r.employeeId === id);
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date(2026, 9, 15)); // salary day 19 -> payable cycle 19 Sep - 18 Oct
+  vi.setSystemTime(new Date(2026, 9, 20)); // salary day 19 -> the cycle owed is 19 Sep - 18 Oct
   store.clear(); Object.entries(users).forEach(([k, v]) => store.set(k, v));
   invalidateAimsCache(); call.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -63,6 +64,7 @@ describe('I1: payroll when aimsData fails', () => {
   });
 
   it('AIMS down but the incentive is saved on the payroll doc (frozen when paid): known, not flagged', async () => {
+    vi.setSystemTime(new Date(2026, 9, 15)); // that cycle is still the row
     store.set('hrms_payroll/pay-AMB-077', { employeeId: 'AMB-077', cycle: 'Current Cycle', cycleStartDate: '2026-09-19', cycleEndDate: '2026-10-18', status: 'Paid', paidDate: '2026-10-20', customIncentive: 700, netSalary: 20700 });
     call.mockRejectedValue(new Error('down'));
     const r = rowOf(await db.getPayrollRecords(), 'AMB-077');

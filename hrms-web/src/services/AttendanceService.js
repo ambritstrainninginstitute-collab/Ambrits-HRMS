@@ -27,6 +27,7 @@ import {
   orderBy,
   limit,
   getDocs,
+  getDocsFromServer,
   getDoc,
   updateDoc,
   onSnapshot,
@@ -232,10 +233,13 @@ function workStatusLabel(status) {
 // Export helpers for use in screens
 export { fmtMins, computeWorkBreak, buildTimeline, workStatusColor, workStatusLabel, getTodayKey };
 
+const FRESH_PAY_READ_MS = 5 * 60 * 1000;
+
 class AttendanceService {
   _dateRecordsCache = new Map();
   _historyCache = new Map();
   _todayRecordsCache = {};
+  _freshReads = new Map(); // dateKey -> { records, at }: the pay read, see getRecordsForPay
 
   getCachedRecords(dateKey) {
     if (!dateKey) return null;
@@ -785,6 +789,7 @@ class AttendanceService {
     try {
       const fn = httpsCallable(functions, 'convertAbsentToLeave');
       const res = await fn({ dateKey, employeeId, reason });
+      this.invalidateDate(dateKey);
       return res.data;
     } catch (cloudErr) {
       console.warn('[AttendanceService] Cloud function fallback, updating Firestore directly:', cloudErr);
@@ -799,6 +804,7 @@ class AttendanceService {
         adminReason: reason || 'Absent converted to Approved Leave by Admin',
         convertedAt: new Date().toISOString()
       }, { merge: true });
+      this.invalidateDate(dateKey);
       return { success: true, message: 'Absent converted to Approved Leave.' };
     }
   }
@@ -920,6 +926,39 @@ class AttendanceService {
   }
 
   /**
+   * Attendance that decides pay. Unlike getRecordsInRange it never trusts browser storage (another device may have corrected a
+   * day) and a failed read rejects instead of looking like an empty, absent day. A day is re-read at most every 5 minutes, so
+   * HR editing the sheet does not re-read the month on each keystroke; invalidateDate makes a correction here show at once.
+   */
+  async getRecordsForPay(startDateKey, endDateKey) {
+    const todayKey = getTodayKey();
+    const effectiveStart = startDateKey < '2026-07-27' ? '2026-07-27' : startDateKey;
+    const days = eachDayOfInterval({ start: new Date(`${effectiveStart}T00:00:00`), end: new Date(`${endDateKey}T00:00:00`) });
+    const map = {};
+    await Promise.all(days.map(async (d) => {
+      const dk = format(d, 'yyyy-MM-dd');
+      if (dk > todayKey) { map[dk] = []; return; }
+      const known = this._freshReads.get(dk);
+      if (known && Date.now() - known.at < FRESH_PAY_READ_MS) { map[dk] = known.records; return; }
+      const snap = await getDocsFromServer(recordsRef(dk));
+      const records = snap.docs.map((r) => ({ id: r.id, ...r.data(), date: dk }));
+      this._freshReads.set(dk, { records, at: Date.now() });
+      this._dateRecordsCache.set(dk, { records, fetchedAt: Date.now() });
+      if (dk < todayKey) { try { localStorage.setItem(`ambrits_att_${dk}`, JSON.stringify(records)); } catch (_) { /* cache only */ } }
+      map[dk] = records;
+    }));
+    return map;
+  }
+
+  /** HR changed this day: drop every cached copy so payroll, the calendar and the register all read it again. */
+  invalidateDate(dateKey) {
+    this._freshReads.delete(dateKey);
+    this._dateRecordsCache.delete(dateKey);
+    delete this._todayRecordsCache[dateKey];
+    try { localStorage.removeItem(`ambrits_att_${dateKey}`); } catch (_) { /* cache only */ }
+  }
+
+  /**
    * Auto-closes any open attendance record from past days at 11:59 PM (23:59:59)
    * and flags it so admin can inspect camera footage and correct the exact departure time.
    */
@@ -1023,6 +1062,7 @@ class AttendanceService {
     }
 
     await updateDoc(recordRef, updateObj);
+    this.invalidateDate(dateKey);
   }
 
   /**
@@ -1157,6 +1197,7 @@ class AttendanceService {
       }
 
       await batch.commit();
+      this.invalidateDate(dateKey);
 
       await setDoc(doc(firestore, COLLECTIONS.ATTENDANCE, dateKey), {
         date: dateKey,
@@ -1228,6 +1269,7 @@ class AttendanceService {
       }
 
       await batch.commit();
+      this.invalidateDate(dateKey);
 
       await setDoc(doc(firestore, COLLECTIONS.ATTENDANCE, dateKey), {
         date: dateKey,
@@ -1452,6 +1494,7 @@ class AttendanceService {
       } else {
         await updateDoc(docRef, status ? { ...updatePayload, status } : updatePayload);
       }
+      this.invalidateDate(dateKey);
 
       // Notify employee
       const targetUserId = recordData.userId || recordData.employeeId || uid || docId;

@@ -118,7 +118,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
     ['Department', d.department || '—'],
     ['Working Days', d.workingDays ?? '—'],
     ['Days Present', d.daysPresent ?? '—'],
-    ['Loss of Pay (LOP) Days', d.absentDays ?? '—'],
+    ['Loss of Pay (LOP) Days', d.lopDays ?? d.absentDays ?? '—'],
     ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
     ['Paid On', d.paidDate || 'Not paid yet'],
     ['Payment Mode', d.payMethod || '—'],

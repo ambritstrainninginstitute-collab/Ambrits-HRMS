@@ -42,12 +42,12 @@ service firebase.storage {
       return isHrAdmin() || (me().get('role', '') == 'restricted_admin' && 'recruitment' in me().get('moduleAccess', []));
     }
     match /hrms_documents/{employeeId}/{fileName} {
-      allow read: if request.auth != null && (isHrAdmin() || ownsFolder(employeeId));
+      allow read: if request.auth != null && (hasSection('documents') || ownsFolder(employeeId));
       // request.resource is null on delete, so the size check below would
       // refuse every delete — HR deletes get their own rule.
-      allow delete: if request.auth != null && isHrAdmin();
+      allow delete: if request.auth != null && hasSection('documents');
       allow create, update: if request.auth != null
-                   && (isHrAdmin() || ownsFolder(employeeId))
+                   && (hasSection('documents') || ownsFolder(employeeId))
                    && request.resource.size < 10 * 1024 * 1024
                    && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
     }
@@ -74,10 +74,10 @@ service firebase.storage {
     // Expense claim receipts
     // Own folder or HR; create only, so nobody can overwrite another person's evidence
     match /hrms_expense_receipts/{employeeId}/{fileName} {
-      allow read: if request.auth != null && (isHrAdmin() || ownsFolder(employeeId));
-      allow delete: if request.auth != null && isHrAdmin();
+      allow read: if request.auth != null && (hasSection('expenses') || ownsFolder(employeeId));
+      allow delete: if request.auth != null && hasSection('expenses');
       allow create: if request.auth != null
-                   && (isHrAdmin() || ownsFolder(employeeId))
+                   && (hasSection('expenses') || ownsFolder(employeeId))
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*|application/pdf');
     }

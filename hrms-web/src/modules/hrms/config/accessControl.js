@@ -1,6 +1,6 @@
 // Who may open which HRMS module.
 // Super admin = today's admin (role 'admin', owner emails): everything, no list.
-// Restricted admin = users/{uid}.role 'restricted_admin' + users/{uid}.moduleAccess (a list of module keys), set only by a super admin.
+// Section access = users/{uid}.moduleAccess (module keys), set only by a super admin, on a separate login (role 'restricted_admin', not staff) or on an employee's own login.
 // firestore.rules / storage.rules / functions-alerts enforce the same list; this file only decides what the screen shows.
 // Do NOT reuse role 'admin' or 'manager' for these logins: rules give 'admin' everything and 'manager' already means team lead.
 
@@ -17,26 +17,30 @@ export const MODULES = [
   { key: 'assets', label: 'Institute Assets' }, { key: 'reports', label: 'HR Reports' }, { key: 'settings', label: 'Policy Rules & Settings' },
 ];
 
-// Modules whose Firestore/Storage rules already honour moduleAccess. A module outside this list is hidden for restricted logins even if
-// ticked: the rules would refuse its data anyway. Add a key here only in the same change that adds hasModule('<key>') to the rules.
-export const RULES_READY = ['recruitment'];
-
 export const PRESETS = {
   manager: { label: 'Manager (hiring only)', modules: ['recruitment'] },
-  admin: { label: 'Admin (choose modules)', modules: [] },
+  admin: { label: 'Admin (choose sections)', modules: [] },
 };
 
 const KNOWN = new Set(MODULES.map((m) => m.key));
 
-/** null = everything (super admin); otherwise the Set of module keys this login may open (possibly empty = no access). */
+/**
+ * null = no section list applies (super admin is decided by the caller; an ordinary employee just has their portal).
+ * Otherwise the Set of sections this login may open. A separate login with an empty list opens nothing;
+ * an employee keeps their portal and gets the sections on top.
+ */
 export function accessFor(profile) {
-  if (profile?.role !== ROLE_RESTRICTED) return null;
-  const list = Array.isArray(profile.moduleAccess) ? profile.moduleAccess : [];
-  return new Set(list.filter((k) => KNOWN.has(k) && RULES_READY.includes(k)));
+  const list = Array.isArray(profile?.moduleAccess) ? profile.moduleAccess : [];
+  const known = list.filter((k) => KNOWN.has(k));
+  if (profile?.role === ROLE_RESTRICTED) return new Set(known);
+  return known.length > 0 ? new Set(known) : null;
 }
 
 /** access is accessFor()'s result. */
 export const canOpen = (access, key) => !access || access.has(key);
+export const canOpenAny = (access, keys) => !access || keys.some((k) => access.has(k));
+// Sections that show staff: all but hiring. Rules: canSeeStaff().
+export const seesStaff = (access) => !access || [...access].some((k) => k !== 'recruitment');
 
 /** First module a restricted login can open, in sidebar order; null when none. */
 export const firstOpenable = (access) => (access ? MODULES.find((m) => access.has(m.key))?.key ?? null : 'dashboard');

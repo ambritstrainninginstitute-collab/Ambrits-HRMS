@@ -132,11 +132,11 @@ async function assertAdmin(db, auth) {
   throw new HttpsError('permission-denied', 'Admins only.');
 }
 
-// A restricted admin (users/{uid}.role 'restricted_admin') may use only the modules listed in users/{uid}.moduleAccess.
+// A login may use only the sections listed in users/{uid}.moduleAccess.
 async function assertModule(db, auth, mod) {
   if (!auth) throw new HttpsError('unauthenticated', 'Please sign in.');
   const d = (await db.collection('users').doc(auth.uid).get()).data() || {};
-  if (d.role === 'restricted_admin' && Array.isArray(d.moduleAccess) && d.moduleAccess.includes(mod)) return;
+  if (Array.isArray(d.moduleAccess) && d.moduleAccess.includes(mod)) return;
   throw new HttpsError('permission-denied', 'Admins only.');
 }
 // Admin, or a recruitment-only login. Same Admins-only error for everyone else.
@@ -165,7 +165,10 @@ function transportFor(password) {
 exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, async (req) => {
   const db = admin().firestore();
   const { kind, payload } = req.data || {};
-  if (HIRING_MAIL_KINDS.includes(kind)) await assertAdminOrModule(db, req.auth, 'recruitment');
+  // Each mail belongs to a section. A letter is sent from HR Letters or as the offer from hiring.
+  if (kind === 'asset_assigned') await assertAdminOrModule(db, req.auth, 'assets');
+  else if (kind === 'letter') { try { await assertAdminOrModule(db, req.auth, 'recruitment'); } catch (e) { await assertModule(db, req.auth, 'letters'); } }
+  else if (HIRING_MAIL_KINDS.includes(kind)) await assertAdminOrModule(db, req.auth, 'recruitment');
   else await assertAdmin(db, req.auth);
 
   let message;
@@ -232,6 +235,19 @@ const atsHandlers = () => {
 };
 exports.verifyAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().verify(req));
 exports.setAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().set(req));
+
+// The same mechanism with its own secret: asked on Mark Paid and on Undo.
+const payrollHandlers = () => {
+  const a = admin();
+  return makeAtsHandlers({
+    db: a.firestore(), HttpsError, assertAdmin,
+    assertVerifier: (db, auth) => assertAdminOrModule(db, auth, 'payroll'),
+    now: () => Date.now(), serverTimestamp: () => require('firebase-admin/firestore').FieldValue.serverTimestamp(),
+    secretId: 'payroll_password', attemptsPrefix: 'payroll_attempts_', auditType: 'payroll_password',
+  });
+};
+exports.verifyPayrollPassword = onCall({ maxInstances: 5 }, (req) => payrollHandlers().verify(req));
+exports.setPayrollPassword = onCall({ maxInstances: 5 }, (req) => payrollHandlers().set(req));
 
 // --- AIMS (ambrits-training-hub) from the server: HRMS reads AIMS and books paid salaries there, no browser AIMS login. ---
 const { makeAims, AIMS_PROJECT_ID } = require('./aims');

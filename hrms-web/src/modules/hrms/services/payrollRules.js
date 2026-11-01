@@ -1,14 +1,11 @@
 // Pure payroll rules shared by the adapter, the admin sheet and ESS. No database.
 import { calculateStatutoryBreakdown } from './StatutoryPayrollCalculator';
-import { dateKeysBetween } from './unusedLeavePay';
 import { isSeparatedEmployee } from './hrmsAccountUtils';
 
-// Final settlement rule: a separated employee is paid through the cycle that contains their last day, then dropped.
-// No separation date on file -> keep paying (never silently stop pay on missing data).
-export function separatedBeforeCycle(emp, cycleStartKey) {
-  if (!isSeparatedEmployee(emp)) return false;
-  const d = String(emp.separationDate || emp.separatedAt || '').slice(0, 10);
-  return Boolean(d) && d < cycleStartKey;
+// A person's last working day, if one is on file. Reactivating someone clears it. No date = keep paying (never silently stop pay on missing data).
+export function exitKeyOf(emp) {
+  const d = String(emp?.separationDate || emp?.exitDate || (isSeparatedEmployee(emp) ? emp?.separatedAt : '') || '').slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
 }
 
 // Fields that belong to ONE salary cycle. Salary structure (base, appraisal, HRA,
@@ -18,6 +15,7 @@ export const PER_CYCLE_FIELDS = [
   'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered', 'paidLoanEmi',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
   'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',
+  'lopDays', 'lopManual', 'coveredDays', 'leaveCover', 'paidLeaveDays', 'unpaidLeaveDays', 'paymentProof', 'paidBy',
 ];
 
 // Does a saved hrms_payroll doc (one per employee, `pay-<id>`) belong to the cycle [startKey, endKey]?
@@ -61,15 +59,6 @@ export const cycleIncentives = (items, startKey, endKey) =>
 // Live AIMS incentive fields for a saved row; an incentive HR saved by hand wins over AIMS.
 export const withSavedIncentive = (saved, aims) =>
   (saved?.customIncentive != null ? { ...aims, customIncentive: Number(saved.customIncentive) } : aims);
-
-// LOP days: the employee's working days (schedule + holidays via isWorkingDay) from cycle
-// start up to yesterday (today is not over) or cycle end, with no present/late/leave record.
-export function lopDaysInCycle({ startKey, endKey, todayKey, isWorkingDay, statusOn }) {
-  return dateKeysBetween(startKey, endKey)
-    .filter((dk) => dk < todayKey && isWorkingDay(dk))
-    .filter((dk) => !['present', 'late', 'leave', 'on_leave'].includes(String(statusOn(dk) || '').toLowerCase()))
-    .length;
-}
 
 // Text / NaN / Infinity in an amount counts as 0; money entered here is never negative (a minus would raise net pay).
 const amt = (v, fb = 0) => { const n = v != null && v !== '' ? Number(v) : fb; return Number.isFinite(n) && n > 0 ? n : 0; };
@@ -117,9 +106,24 @@ export const overtimeHoursInCycle = (days) =>
   Math.round((days || []).reduce((s, d) => s + Math.max(0, (Number(d.worked) || 0) - (Number(d.shift) || 0)), 0) * 100) / 100;
 
 // Mark Paid: HR picks the real payment date and mode (it used to be "today" + "Bank Transfer" always).
+// PAY_METHODS: every mode a payslip may carry (a manual payslip can document an old bank payment). Mark Paid offers only UPI and Cash.
 export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];
+export const MARK_PAID_METHODS = ['UPI', 'Cash'];
+const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+export const PROOF_MAX_BYTES = 10 * 1024 * 1024;
+/** '' when fine. A UPI / Google Pay payment must carry its screenshot; cash needs nothing. */
+export function paymentProofProblem(payMethod, file) {
+  if (!MARK_PAID_METHODS.includes(payMethod)) return 'Pick UPI or Cash.';
+  if (payMethod !== 'UPI') return '';
+  if (!file) return 'Upload the UPI / Google Pay screenshot as proof.';
+  if (!PROOF_TYPES.includes(file.type)) return 'The screenshot must be a JPG, PNG or WEBP image.';
+  if (file.size > PROOF_MAX_BYTES) return 'The screenshot is over 10 MB.';
+  return '';
+}
 export const AIMS_DOWN = 'AIMS not reachable — incentives unknown';
-export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable }, todayKey) {
+export const ATTENDANCE_DOWN = 'Attendance could not be read, so the pay cut is unknown';
+export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable, attendanceUnavailable }, todayKey) {
+  if (attendanceUnavailable) throw new Error(`${ATTENDANCE_DOWN}. Press "Refresh cycle & incentives" and try again.`);
   // An AIMS-linked row read while AIMS was down would pay (and freeze) incentive 0: refuse until AIMS answers.
   if (aimsUnavailable) throw new Error(`${AIMS_DOWN}. Mark Paid is blocked for this employee until AIMS answers: press "Refresh cycle & incentives".`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(paidDate || ''))) throw new Error('Pick the payment date.');

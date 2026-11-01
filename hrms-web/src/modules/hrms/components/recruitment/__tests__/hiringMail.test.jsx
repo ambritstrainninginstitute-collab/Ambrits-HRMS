@@ -201,7 +201,8 @@ describe('reject popup', () => {
   it('passes the mail choice with the reason; the choice itself holds no reason', async () => {
     const onConfirm = vi.fn().mockResolvedValue();
     render(<RejectCandidateModal isOpen candidate={cand} onClose={() => {}} onConfirm={onConfirm} />);
-    expect(screen.getByTestId('mail-send')).toBeChecked();
+    expect(screen.getByTestId('mail-send')).not.toBeChecked(); // client: HR ticks to send
+    fireEvent.click(screen.getByTestId('mail-send'));
     fireEvent.click(screen.getByRole('button', { name: /confirm rejection/i }));
     await waitFor(() => expect(onConfirm).toHaveBeenCalled());
     const [reason, mail] = onConfirm.mock.calls[0];

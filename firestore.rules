@@ -20,13 +20,29 @@ service cloud.firestore {
       );
     }
 
-    // Restricted admin (role 'restricted_admin' + moduleAccess list, set only by a super admin): may use ONLY the listed modules.
-    // Super admins pass every hasModule(). The list lives on users/{uid}, which a user can never edit themselves (see users update).
+    // Section access: users/{uid}.moduleAccess, one key per sidebar item, on a separate login or on an employee's own login.
+    // Super admins pass everything. Only a super admin can edit the list (see users update).
     function hasModule(m) {
-      return isAttendanceAdmin() || (isAuthenticated() && (
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'restricted_admin' &&
-        m in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('moduleAccess', [])
-      ));
+      return isAttendanceAdmin() || (isAuthenticated() && m in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('moduleAccess', []));
+    }
+    function hasAnyModule(list) {
+      return isAttendanceAdmin() || (isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('moduleAccess', []).hasAny(list));
+    }
+    // Sections that show staff: all but hiring. They need the staff list.
+    function canSeeStaff() {
+      return hasAnyModule(['dashboard', 'hrdashboard', 'attendance', 'shifts', 'leave', 'employees', 'organization', 'payroll', 'expenses',
+                           'onboarding', 'offboarding', 'documents', 'letters', 'helpdesk', 'assets', 'reports', 'settings']);
+    }
+    // Sections whose screens total up other sections' data, read-only.
+    function canSeeSummaries() {
+      return hasAnyModule(['dashboard', 'hrdashboard', 'reports']);
+    }
+    // Who holds access is a super admin's decision alone; salary is the payroll or employees section's.
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+    function noAccessKeys(keys) {
+      return !keys.hasAny(['role', 'moduleAccess', 'canManageAttendance']);
     }
 
     function isManager() {
@@ -87,36 +103,41 @@ service cloud.firestore {
 
     match /config/officeSettings {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('settings');
     }
 
     match /config/employeeCounter {
       // Admins: full access.
       // Employees: can only increment by exactly 1 (self-registration AMB-xxx flow).
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin(); // only admins create logins (client rule 2026-10-14)
+      allow write: if hasModule('employees'); // only admins create logins (client rule 2026-10-14)
     }
 
     // ── Departments ────────────────────────────────────────────────────────
     match /departments/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('organization');
     }
 
     // ── Users ──────────────────────────────────────────────────────────────
     match /users/{userId} {
       // Only admins create logins. (Self-create let any public sign-up write canManageAttendance:true = admin.)
-      allow create: if isAttendanceAdmin();
+      allow create: if isAttendanceAdmin() || (
+        hasModule('employees') && request.resource.data.role == 'employee' &&
+        !request.resource.data.keys().hasAny(['moduleAccess', 'canManageAttendance'])
+      );
 
       // Own profile OR admin — single doc get
       allow get: if isAuthenticated() &&
-        (request.auth.uid == userId || isAttendanceAdmin());
+        (request.auth.uid == userId || canSeeStaff());
 
       // List/collection scan — admin only (needed for email→UID bridge)
-      allow list: if isAttendanceAdmin();
+      allow list: if canSeeStaff();
 
       allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
+        // Staff sections may edit an ordinary employee's login record, never anyone's access, and never an admin's record.
+        (hasAnyModule(['employees', 'shifts']) && resource.data.get('role', '') == 'employee' && noAccessKeys(changedKeys())) ||
         (
           // Employee: own doc, harmless fields ONLY (whitelist). workSchedule, hikvisionId, name, email and allowWFH drive
           // lateness, punch routing, owner detection and WFH check-in, so they are admin-only.
@@ -140,13 +161,13 @@ service cloud.firestore {
     // Now: employees can read + create own records. Only admins can update/delete.
     match /attendance/{dateKey} {
       allow read, list: if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('attendance');
 
       match /records/{recordId} {
         allow read, list: if isAuthenticated();
         // Employees: only their own check-in, today, now (WFH). Doc id = their employeeId, date field = path date.
         allow create: if isAuthenticated() && (
-          isAttendanceAdmin() || (
+          hasModule('attendance') || (
             request.resource.data.userId == request.auth.uid &&
             request.resource.data.date == dateKey &&
             isTodayIST(dateKey) &&
@@ -157,12 +178,12 @@ service cloud.firestore {
         );
         // Admins can update/delete; employees can update their own records (checkout/status/breaks)
         allow update: if isAuthenticated() && (
-          isAttendanceAdmin() ||
+          hasModule('attendance') ||
           (
 employeeRecordUpdateOk()
           )
         );
-        allow delete: if isAttendanceAdmin();
+        allow delete: if hasModule('attendance');
       }
     }
 
@@ -170,19 +191,19 @@ employeeRecordUpdateOk()
     match /{path=**}/records/{recordId} {
       allow read, list: if isAuthenticated();
       allow update: if isAuthenticated() && (
-        isAttendanceAdmin() ||
+        hasModule('attendance') ||
         (
 employeeRecordUpdateOk()
         )
       );
-      allow delete: if isAttendanceAdmin();
+      allow delete: if hasModule('attendance');
     }
 
     // ── Notifications ───────────────────────────────────────────────────────
     match /notifications/{id} {
       allow read: if isAuthenticated() &&
         (resource.data.userId == request.auth.uid || isAttendanceAdmin());
-      allow create: if isAttendanceAdmin();
+      allow create: if hasModule('attendance');
       allow update: if isAuthenticated() &&
         (resource.data.userId == request.auth.uid || isAttendanceAdmin());
       allow delete: if isAttendanceAdmin();
@@ -228,8 +249,8 @@ employeeRecordUpdateOk()
       allow read: if isAuthenticated() && (
         isOwner(resource.data) ||
         resource.data.employeeEmail == request.auth.token.email ||
-        isAttendanceAdmin() ||
-        isManager()
+        isManager() ||
+        hasAnyModule(['leave', 'payroll', 'attendance', 'shifts', 'employees']) || canSeeSummaries()
       );
       // Non-managers may only file a request that still needs approval. The
       // client deducts balance for an already-approved leave in
@@ -237,7 +258,9 @@ employeeRecordUpdateOk()
       // this, an employee could create their own approved leave with no
       // balance deduction. Mobile app files 'pending', ESS 'Pending_Manager'.
       allow create: if isAuthenticated() && (
-        isManager() || (
+        isManager() || hasModule('leave') ||
+        // Mark Paid turning an absent day into paid leave
+        (hasModule('payroll') && request.resource.data.get('source', '') == 'absent-conversion') || (
           request.resource.data.status in ['pending', 'Pending', 'Pending_Manager'] &&
           (isOwner(request.resource.data) ||
            // userId / email alone only counts when the request names no other employee
@@ -246,14 +269,14 @@ employeeRecordUpdateOk()
              request.resource.data.get('employeeEmail', '') == request.auth.token.email)))
         )
       );
-      allow update: if isAuthenticated() && (isAttendanceAdmin() || isManager() || (
+      allow update: if isAuthenticated() && (hasModule('leave') || isManager() || (
         // An employee may withdraw their OWN request while it is still pending (no balance was deducted yet).
         isOwner(resource.data) &&
         resource.data.status in ['pending', 'Pending', 'Pending_Manager'] &&
         request.resource.data.status == 'Cancelled' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledBy', 'updatedAt'])
       ));
-      allow delete: if isAttendanceAdmin();
+      allow delete: if hasModule('leave') || (hasModule('payroll') && resource.data.get('source', '') == 'absent-conversion');
     }
 
     // ── Admin alerts ───────────────────────────────────────────────────────
@@ -261,8 +284,8 @@ employeeRecordUpdateOk()
     // Now restricted: only Cloud Functions (server-side) or admins can create.
     // Employees trigger alerts via Cloud Functions, not direct Firestore writes.
     match /adminAlerts/{id} {
-      allow read:          if isAttendanceAdmin();
-      allow create:        if isAttendanceAdmin() || (
+      allow read:          if hasAnyModule(['attendance', 'payroll']) || canSeeSummaries();
+      allow create:        if hasAnyModule(['attendance', 'payroll']) || (
         // An employee's own attendance-correction request (ESS); HR approves it in Attendance > Requests.
         isAuthenticated() &&
         request.resource.data.type == 'missed_checkout_reason' &&
@@ -282,12 +305,12 @@ employeeRecordUpdateOk()
         id == 'payslipreq_' + request.resource.data.employeeId + '_' + request.resource.data.monthKey &&
         request.resource.data.keys().hasOnly(['type', 'userId', 'employeeId', 'employeeName', 'monthKey', 'message', 'createdAt', 'read'])
       );
-      allow update, delete: if isAttendanceAdmin();
+      allow update, delete: if hasAnyModule(['attendance', 'payroll']);
     }
 
     // ── Hikvision integration collections ──────────────────────────────────
     match /hikvisionLogs/{id} {
-      allow read, write: if isAttendanceAdmin();
+      allow read, write: if hasModule('attendance');
     }
 
     match /cooldowns/{id} {
@@ -297,7 +320,8 @@ employeeRecordUpdateOk()
     // ── HRMS Enterprise Collections (Ambrits HRMS Isolation Protocol) ─────
     match /hrms_settings/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin() || (id == 'ats_settings' && hasModule('recruitment'));
+      allow write: if hasModule('settings') || (id == 'ats_settings' && hasModule('recruitment')) ||
+        (id == 'letterEmails' && hasModule('letters')) || (id == 'asset_email_template' && hasModule('assets'));
     }
 
     // Server-only secrets (ATS stage password hash, attempt counters): Admin SDK in functions bypasses rules; no client ever.
@@ -307,18 +331,25 @@ employeeRecordUpdateOk()
 
     match /hrms_employees/{id} {
       // Employees may read only their own doc; admins read all
-      allow read: if isAttendanceAdmin() ||
+      allow read: if canSeeStaff() ||
         (isAuthenticated() && (
           resource.data.uid == request.auth.uid ||
           id == request.auth.uid
         ));
-      allow write: if isAttendanceAdmin();
+      allow create: if hasAnyModule(['employees', 'onboarding']);
+      allow delete: if hasModule('employees');
+      // ponytail: reading cannot be limited by field, so any staff section can technically read salary fields through dev tools.
+      // Writing can: only Employees and Payroll touch pay, and nobody below a super admin touches access.
+      allow update: if hasAnyModule(['employees', 'payroll']) && noAccessKeys(changedKeys()) ||
+        (hasAnyModule(['leave', 'organization', 'settings', 'onboarding', 'offboarding', 'assets', 'shifts']) && noAccessKeys(changedKeys()) &&
+         !changedKeys().hasAny(['baseSalary', 'previousBaseSalary', 'revisedBaseSalary', 'appraisalIncrement', 'appraisalPercentage', 'isCustomSalary', 'loan',
+                                'customHra', 'customAllowances', 'customTax', 'customPf', 'customPt', 'customLoanEmi', 'wageParts', 'wageDays', 'salaryDay']));
     }
 
     match /hrms_payslips/{id} {
       // Saved monthly payslips: staff read only their own; HR reads and writes all.
-      allow read: if isAuthenticated() && (isAttendanceAdmin() || (resource != null && isOwner(resource.data)));
-      allow write: if isAttendanceAdmin();
+      allow read: if isAuthenticated() && (hasModule('payroll') || canSeeSummaries() || (resource != null && isOwner(resource.data)));
+      allow write: if hasModule('payroll');
     }
 
     match /hrms_payroll/{id} {
@@ -326,14 +357,15 @@ employeeRecordUpdateOk()
       // Payroll docs carry the business employeeId, so ownership goes through
       // isOwner — the old uid-only comparison hid every payslip from its owner.
       allow read: if isAuthenticated() && (
-        isAttendanceAdmin() ||
+        hasModule('payroll') || canSeeSummaries() ||
         (resource != null && (isOwner(resource.data) || resource.data.uid == request.auth.uid))
       );
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('payroll');
     }
 
     match /hrms_candidates/{id} {
-      allow read, write: if hasModule('recruitment');
+      allow read: if hasAnyModule(['recruitment', 'onboarding']) || canSeeSummaries();
+      allow write: if hasModule('recruitment');
 
       // Careers site: a signed-out applicant may CREATE one application, never
       // read or edit one. Only against a published vacancy, and position /
@@ -398,7 +430,7 @@ employeeRecordUpdateOk()
     // and only the rows HR has published. Drafts and closed roles stay
     // internal, so an unfinished vacancy can never leak to the careers site.
     match /hrms_job_postings/{id} {
-      allow get, list: if hasModule('recruitment')
+      allow get, list: if hasAnyModule(['recruitment', 'onboarding']) || canSeeSummaries()
                        || (resource != null && resource.data.status == 'published');
       allow write: if hasModule('recruitment');
     }
@@ -412,41 +444,41 @@ employeeRecordUpdateOk()
 
     match /hrms_assets/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasAnyModule(['assets', 'offboarding']);
     }
 
     match /hrms_tickets/{id} {
       // Internal staff tickets (Leave Disputes, Asset Requests, Grievances)
       allow read: if isAuthenticated() && (
-        isAttendanceAdmin() ||
+        hasModule('helpdesk') || canSeeSummaries() ||
         (resource != null && isOwner(resource.data))
       );
-      allow create: if isAttendanceAdmin() || isOwner(request.resource.data);
-      allow update, delete: if isAttendanceAdmin();
+      allow create: if hasModule('helpdesk') || isOwner(request.resource.data);
+      allow update, delete: if hasModule('helpdesk');
     }
 
     match /hrms_helpdesk/{id} {
       allow read: if isAuthenticated() && (
-        isAttendanceAdmin() ||
+        hasModule('helpdesk') || canSeeSummaries() ||
         (resource != null && (isOwner(resource.data) || resource.data.employeeEmail == request.auth.token.email))
       );
       // Staff raise tickets only under their own id — no filing in a colleague's name.
-      allow create: if isAttendanceAdmin() || isOwner(request.resource.data);
-      allow update, delete: if isAttendanceAdmin();
+      allow create: if hasModule('helpdesk') || isOwner(request.resource.data);
+      allow update, delete: if hasModule('helpdesk');
     }
 
     match /hrms_letters/{id} {
       // Admin-generated letter history (offer, appointment, increment, etc.)
       // Increment letters state salaries, so staff read only their own.
-      allow read: if isAttendanceAdmin() || isOwner(resource.data);
-      allow create, update, delete: if isAttendanceAdmin();
+      allow read: if hasAnyModule(['letters', 'offboarding']) || isOwner(resource.data);
+      allow create, update, delete: if hasModule('letters');
       // The ATS files the offer it just sent here. Recruitment-only logins may add that one letter type, never edit or read the gallery.
       allow create: if hasModule('recruitment') && request.resource.data.templateId == 'LT-OFF';
     }
 
     match /hrms_expenses/{id} {
       allow read: if isAuthenticated() && (
-        isAttendanceAdmin() ||
+        hasModule('expenses') || canSeeSummaries() ||
         isManager() ||
         (resource != null && (isOwner(resource.data) || resource.data.employeeEmail == request.auth.token.email))
       );
@@ -454,20 +486,20 @@ employeeRecordUpdateOk()
       // this, an employee could write a claim straight in as 'Approved' and it
       // would land in HR's payout queue.
       allow create: if isAuthenticated() && (
-        isManager() ||
+        isManager() || hasModule('expenses') ||
         (request.resource.data.status in ['Draft', 'Pending_Manager'] && isOwner(request.resource.data))
       );
       // A claimant may edit their own claim only while it is a draft, and may
       // only move it to submitted — never approve or reimburse it themselves.
       allow update: if isAuthenticated() && (
-        isAttendanceAdmin() ||
+        hasModule('expenses') ||
         isManager() ||
         (resource != null && isOwner(resource.data) &&
           resource.data.status == 'Draft' &&
           request.resource.data.status in ['Draft', 'Pending_Manager'] &&
           request.resource.data.get('employeeId', '') == resource.data.get('employeeId', ''))
       );
-      allow delete: if isAttendanceAdmin();
+      allow delete: if hasModule('expenses');
     }
 
     match /hrms_performance_goals/{id} {
@@ -478,18 +510,18 @@ employeeRecordUpdateOk()
     match /hrms_appraisals/{id} {
       // Holds salary hikes (amounts, new base salary) as well as reviews, so
       // staff read only their own.
-      allow read:  if isAttendanceAdmin() || isManager() || isOwner(resource.data);
-      allow write: if isAttendanceAdmin() || isManager();
+      allow read:  if hasModule('payroll') || canSeeSummaries() || isManager() || isOwner(resource.data);
+      allow write: if hasModule('payroll') || isManager();
     }
 
     match /hrms_onboarding/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('onboarding');
     }
 
     match /hrms_offboarding/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('offboarding');
     }
 
     // In-app notifications. employeeId = recipient: a staff member's business
@@ -502,7 +534,7 @@ employeeRecordUpdateOk()
       // Anyone signed in may notify HR (filing leave/expense/ticket); only
       // HR or managers may notify a staff member. Always created unread.
       allow create: if isAuthenticated() && request.resource.data.read == false && (
-        request.resource.data.employeeId == 'HR' || isManager()
+        request.resource.data.employeeId == 'HR' || isManager() || canSeeStaff()
       );
       // The recipient may only mark it read — never edit or reassign it.
       allow update: if isAuthenticated() && isRecipient(resource.data) &&
@@ -521,11 +553,11 @@ employeeRecordUpdateOk()
 
     match /hrms_documents/{id} {
       // KYC/ID documents with download URLs — staff read only their own.
-      allow read:  if isAttendanceAdmin() || isOwner(resource.data);
+      allow read:  if hasModule('documents') || isOwner(resource.data);
       // Staff may file a document under their own id (ESS upload) — before
       // this every employee upload was refused. Editing/deleting stays HR's.
-      allow create: if isAttendanceAdmin() || isOwner(request.resource.data);
-      allow update, delete: if isAttendanceAdmin();
+      allow create: if hasModule('documents') || isOwner(request.resource.data);
+      allow update, delete: if hasModule('documents');
     }
 
     match /hrms_interviews/{id} {
@@ -569,23 +601,23 @@ employeeRecordUpdateOk()
     // client's first-load seed write is denied and the module shows 0 counts.
     match /hrms_departments/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('organization');
     }
 
     match /hrms_teams/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('organization');
     }
 
     match /hrms_designations/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('organization');
     }
 
     // ── Shifts & work schedules ────────────────────────────────────────────
     match /hrms_shifts/{id} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('shifts');
     }
 
     // Shift swap requests: an employee may raise and read their own request;
@@ -593,7 +625,7 @@ employeeRecordUpdateOk()
     match /hrms_shift_swaps/{id} {
       allow read: if isAuthenticated();
       allow create: if isAuthenticated();
-      allow update, delete: if isManager();
+      allow update, delete: if isManager() || hasModule('shifts');
     }
 
     // ── Performance feedback ───────────────────────────────────────────────
@@ -608,13 +640,14 @@ employeeRecordUpdateOk()
     // only global admin can create/edit/deactivate branches.
     match /branches/{branchId} {
       allow read:  if isAuthenticated();
-      allow write: if isAttendanceAdmin();
+      allow write: if hasModule('settings');
     }
 
     // devices: maps Hikvision device serials to branches.
     // Only admin can manage; no employee read needed.
     match /devices/{deviceId} {
-      allow read, write: if isAttendanceAdmin();
+      allow read: if hasAnyModule(['attendance', 'settings']);
+      allow write: if hasModule('settings');
     }
   }
 }

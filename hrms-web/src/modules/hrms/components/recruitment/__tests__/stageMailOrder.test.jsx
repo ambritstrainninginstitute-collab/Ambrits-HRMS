@@ -16,6 +16,7 @@ const reject = async (onStageChange, c = cand()) => {
   render(<RecruitmentModule candidates={[c]} onStageChange={onStageChange} />);
   fireEvent.click(screen.getAllByTitle('Reject candidate')[0]);
   fireEvent.change(await screen.findByLabelText(/Detailed Reason/i), { target: { value: 'internal' } });
+  fireEvent.click(await screen.findByTestId('mail-send'));
   fireEvent.click(screen.getByRole('button', { name: /confirm rejection/i }));
 };
 

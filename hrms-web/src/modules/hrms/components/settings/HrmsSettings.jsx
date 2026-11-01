@@ -3,6 +3,7 @@ import { useHrmsConfig } from '../../config/HrmsConfig';
 import { formatINR } from '../../config/hrmsDefaults';
 import { toast } from '../../../../components/Toast';
 import HrmsIcon from '../common/HrmsIcon';
+import ReportingHierarchyEditor from '../organization/ReportingHierarchyEditor';
 
 const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, placeholder }) => (
   <div style={{ marginBottom: '16px' }}>
@@ -492,6 +493,16 @@ export default function HrmsSettings({ employees = [] }) {
         <Toggle label="Leave Approval Notifications" value={form.notifyLeaveApprovals} onChange={v => set('notifyLeaveApprovals', v)} />
         <Toggle label="Payroll Processing Alerts" value={form.notifyPayroll} onChange={v => set('notifyPayroll', v)} />
         <Toggle label="Document Expiry Warning" value={form.notifyDocExpiry} onChange={v => set('notifyDocExpiry', v)} />
+      </SectionCard>
+
+      <SectionCard
+        title="Reporting hierarchy"
+        description="Who reports to whom. Each change saves straight away and shows on the organization chart."
+        icon="sitemap"
+        isExpanded={expandedSection === 'hierarchy'}
+        onToggle={() => setExpandedSection(expandedSection === 'hierarchy' ? '' : 'hierarchy')}
+      >
+        <ReportingHierarchyEditor />
       </SectionCard>
 
       {/* Danger Zone */}

@@ -1,103 +1,121 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { collection, query, where, getDocs, updateDoc, doc } from 'firebase/firestore';
+import { collection, getDocs, updateDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { useAuth } from '../../../../context/AuthContext';
 import { toast } from '../../../../components/Toast';
-import { MODULES, PRESETS, RULES_READY, ROLE_RESTRICTED } from '../../config/accessControl';
+import { MODULES, PRESETS, ROLE_RESTRICTED } from '../../config/accessControl';
+import { setPayrollPassword } from '../../services/atsPasswordClient';
 
-const EMPTY = { name: '', email: '', password: '', preset: 'manager', modules: [...PRESETS.manager.modules] };
+const EMPTY = { name: '', email: '', password: '', preset: 'manager' };
+const isSuper = (u) => u.role === 'admin' || u.role === 'Admin' || u.canManageAttendance === true;
 
-// Super admin only (the portal does not render it for a restricted login). Creates and edits logins that can open only some modules.
+const Switch = ({ on, label, testid, onChange }) => (
+  <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, cursor: 'pointer' }}>
+    <input type="checkbox" role="switch" data-testid={testid} checked={on} onChange={onChange} style={{ width: 34, height: 18, accentColor: '#0a4ca3' }} />
+    {label}
+  </label>
+);
+
+// Super admin only (the portal does not render it for anyone else). One switch per sidebar section, on any login: a separate
+// manager or admin login, or an existing employee who keeps their own portal. Rules enforce the same list.
 export default function UserAccess() {
   const { adminCreateUser } = useAuth();
-  const [rows, setRows] = useState([]);
+  const [users, setUsers] = useState([]);
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [pick, setPick] = useState('');
+  const [pw, setPw] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const snap = await getDocs(query(collection(firestore, 'users'), where('role', '==', ROLE_RESTRICTED)));
-      setRows(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      const snap = await getDocs(collection(firestore, 'users'));
+      setUsers(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } catch (e) { toast.error('Could not load logins', e?.message || 'Try again.'); }
   }, []);
   useEffect(() => { load(); }, [load]);
-
-  const pickPreset = (preset) => setF((p) => ({ ...p, preset, modules: [...PRESETS[preset].modules] }));
-  const toggle = (k) => setF((p) => ({ ...p, modules: p.modules.includes(k) ? p.modules.filter((x) => x !== k) : [...p.modules, k] }));
 
   const create = async (e) => {
     e.preventDefault();
     if (busy) return;
     if (!f.name.trim() || !f.email.trim() || f.password.length < 8) { toast.error('Check the form', 'Name, email and a password of 8+ characters are needed.'); return; }
-    if (f.modules.length === 0) { toast.error('Pick a module', 'A login with no module cannot open anything.'); return; }
     setBusy(true);
     try {
-      await adminCreateUser({ name: f.name, email: f.email, password: f.password, role: ROLE_RESTRICTED, moduleAccess: f.modules, jobTitle: PRESETS[f.preset].label });
+      await adminCreateUser({ name: f.name, email: f.email, password: f.password, role: ROLE_RESTRICTED, moduleAccess: PRESETS[f.preset].modules, jobTitle: PRESETS[f.preset].label });
       toast.success('Login created', `${f.name} can sign in at hrms.ambrits.com.`);
       setF(EMPTY);
       await load();
     } catch (err) { toast.error('Not created', err?.message || 'Try again.'); } finally { setBusy(false); }
   };
 
-  const save = async (row, modules) => {
-    try { await updateDoc(doc(firestore, 'users', row.id), { moduleAccess: modules }); await load(); toast.success('Saved', `${row.name}: access updated.`); }
-    catch (err) { toast.error('Not saved', err?.message || 'Try again.'); }
+  // arrayUnion/arrayRemove: two quick switches can never overwrite each other.
+  const toggle = async (u, key, on) => {
+    const had = u.moduleAccess || [];
+    setUsers((p) => p.map((x) => (x.id === u.id ? { ...x, moduleAccess: on ? [...new Set([...(x.moduleAccess || []), key])] : (x.moduleAccess || []).filter((k) => k !== key) } : x)));
+    try {
+      await updateDoc(doc(firestore, 'users', u.id), { moduleAccess: on ? arrayUnion(key) : arrayRemove(key) });
+    } catch (err) {
+      setUsers((p) => p.map((x) => (x.id === u.id ? { ...x, moduleAccess: had } : x)));
+      toast.error('Not saved', err?.message || 'Try again.');
+    }
   };
-  // Clears the module list instead of deleting the login: the sign-in account would survive a delete and its email could never be
-  // added again. With no modules the login only sees "No modules assigned"; tick modules again to give access back.
-  const remove = async (row) => {
-    if (!window.confirm(`Remove all of ${row.name}'s access? They will see "No modules assigned" until you tick modules again.`)) return;
-    await save(row, []);
+  // Clears the list instead of deleting the login: the sign-in account would survive a delete and its email could never be added again.
+  const removeAll = async (u) => {
+    if (!window.confirm(`Remove all of ${u.name}'s section access?`)) return;
+    try { await updateDoc(doc(firestore, 'users', u.id), { moduleAccess: [] }); await load(); } catch (err) { toast.error('Not saved', err?.message || 'Try again.'); }
   };
 
-  const Checks = ({ value, onToggle, name }) => (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(210px, 100%), 1fr))', gap: 6 }}>
-      {MODULES.map((m) => {
-        const ready = RULES_READY.includes(m.key);
-        return (
-          <label key={m.key} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, opacity: ready ? 1 : 0.5 }} title={ready ? '' : 'Needs its access rules first (next phase)'}>
-            <input type="checkbox" name={name} disabled={!ready} checked={value.includes(m.key)} onChange={() => onToggle(m.key)} />
-            {m.label}{ready ? '' : ' (next phase)'}
-          </label>
-        );
-      })}
-    </div>
+  const savePw = async (e) => {
+    e.preventDefault();
+    try { await setPayrollPassword(pw); setPw(''); toast.success('Payroll password set', 'Mark Paid and Undo now ask for it.'); }
+    catch (err) { toast.error('Not set', err?.message || 'Try again.'); }
+  };
+
+  const withAccess = users.filter((u) => !isSuper(u) && (u.role === ROLE_RESTRICTED || (u.moduleAccess || []).length > 0));
+  const others = users.filter((u) => !isSuper(u) && !withAccess.includes(u));
+  const pickedUser = others.find((u) => u.id === pick);
+  const row = (u) => (
+    <details key={u.id} open={u.id === pick} data-testid={`access-${u.id}`} style={{ borderTop: '1px solid #e5e7eb', padding: '8px 0' }}>
+      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+        {u.name} <span className="hrms-cell-muted" style={{ fontWeight: 400 }}>· {u.email} · {(u.moduleAccess || []).length} section(s)</span>
+      </summary>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(210px, 100%), 1fr))', gap: 8, padding: '8px 0' }}>
+        {MODULES.map((m) => (
+          <Switch key={m.key} testid={`toggle-${m.key}`} label={m.label} on={(u.moduleAccess || []).includes(m.key)} onChange={(e) => toggle(u, m.key, e.target.checked)} />
+        ))}
+      </div>
+      <button type="button" className="hrms-btn-sm btn-undo" onClick={() => removeAll(u)}>Remove all access</button>
+    </details>
   );
 
   return (
     <div className="hrms-card" data-testid="user-access" style={{ marginTop: 16 }}>
       <h3 style={{ margin: '0 0 4px' }}>User access</h3>
-      <p className="hrms-cell-muted" style={{ margin: '0 0 12px', fontSize: 12.5 }}>
-        Super admin (you) sees everything. Add a manager or admin who can open only the modules you tick.
-      </p>
+      <p className="hrms-cell-muted" style={{ margin: '0 0 12px', fontSize: 12.5 }}>You are the super admin and see everything. For anyone else, switch on the sidebar sections they should see.</p>
 
-      <form onSubmit={create} style={{ display: 'grid', gap: 10, marginBottom: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 8 }}>
-          <input className="hrms-cell-input" placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          <input className="hrms-cell-input" type="email" placeholder="Login email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-          <input className="hrms-cell-input" type="text" autoComplete="new-password" placeholder="Password (8+ characters)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-          <select className="hrms-cell-input" value={f.preset} onChange={(e) => pickPreset(e.target.value)} aria-label="Login type">
-            {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
-          </select>
-        </div>
-        <Checks value={f.modules} onToggle={toggle} name="new-module" />
-        <div><button type="submit" className="hrms-btn-sm btn-pay" disabled={busy}>{busy ? 'Creating…' : 'Create login'}</button></div>
+      <form onSubmit={create} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 8, marginBottom: 12 }}>
+        <input className="hrms-cell-input" placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <input className="hrms-cell-input" type="email" placeholder="Login email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        <input className="hrms-cell-input" type="text" autoComplete="new-password" placeholder="Password (8+ characters)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        <select className="hrms-cell-input" value={f.preset} onChange={(e) => setF({ ...f, preset: e.target.value })} aria-label="Login type">
+          {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+        </select>
+        <button type="submit" className="hrms-btn-sm btn-pay" disabled={busy}>{busy ? 'Creating…' : 'Create login'}</button>
       </form>
 
-      {rows.length === 0 ? <p className="hrms-cell-muted">No manager or admin logins yet.</p> : rows.map((r) => (
-        <details key={r.id} style={{ borderTop: '1px solid #e5e7eb', padding: '8px 0' }}>
-          <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
-            {r.name} <span className="hrms-cell-muted" style={{ fontWeight: 400 }}>· {r.email} · {(r.moduleAccess || []).length} module(s)</span>
-          </summary>
-          <div style={{ padding: '8px 0', display: 'grid', gap: 8 }}>
-            <Checks name={`mod-${r.id}`} value={r.moduleAccess || []} onToggle={(k) => {
-              const cur = r.moduleAccess || [];
-              save(r, cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
-            }} />
-            <div><button type="button" className="hrms-btn-sm btn-undo" onClick={() => remove(r)}>Remove all access</button></div>
-          </div>
-        </details>
-      ))}
+      <label style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>Or give an existing employee a section:{' '}
+        <select className="hrms-cell-input" data-testid="access-pick" value={pick} onChange={(e) => setPick(e.target.value)}>
+          <option value="">Choose employee</option>
+          {others.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+      </label>
+      {pickedUser && row(pickedUser)}
+      {withAccess.map(row)}
+
+      <form onSubmit={savePw} style={{ borderTop: '1px solid #e5e7eb', marginTop: 12, paddingTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+        <strong style={{ fontSize: 13 }}>Payroll password</strong>
+        <input className="hrms-cell-input" data-testid="payroll-password-new" type="password" autoComplete="new-password" placeholder="New password (asked on Mark Paid and Undo)" value={pw} onChange={(e) => setPw(e.target.value)} />
+        <button type="submit" className="hrms-btn-sm btn-pay" disabled={pw.length < 8}>Set</button>
+      </form>
     </div>
   );
 }

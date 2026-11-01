@@ -1,8 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { format, addDays } from 'date-fns';
 import HrmsIcon from '../common/HrmsIcon';
 import { getAtsSettings, interpolateAtsTemplate, DEFAULT_ATS_TEMPLATES, resolveCandidateEmail } from '../../services/AtsEmailService';
 import LetterPreview from '../letters/LetterPreview';
+import LetterToolbar from '../letters/LetterToolbar';
 import { offerLetterBody } from '../letters/offerLetterPdf';
 
 export default function AtsOfferModal({
@@ -26,6 +27,7 @@ export default function AtsOfferModal({
   const [showPreview, setShowPreview] = useState(false);
   const [isCustomizingBody, setIsCustomizingBody] = useState(false);
   const [customBody, setCustomBody] = useState('');
+  const bodyRef = useRef(null);
 
   useEffect(() => {
     if (isOpen && candidate) {
@@ -332,7 +334,9 @@ export default function AtsOfferModal({
                 </div>
                 {isCustomizingBody && (
                   <div>
+                    <LetterToolbar targetRef={bodyRef} value={customBody} onChange={setCustomBody} />
                     <textarea
+                      ref={bodyRef}
                       rows={5}
                       className="hrms-cell-input"
                       style={{ width: '100%', boxSizing: 'border-box', fontSize: 11.5, fontFamily: 'monospace' }}

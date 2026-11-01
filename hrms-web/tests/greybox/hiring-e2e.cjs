@@ -181,7 +181,8 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
   const SECRET = 'SECRET-REASON-budget-too-high';
   await card(A).locator('button[title="Reject candidate"]').click();
   await page.fill('#rejection-reason-input', SECRET);
-  H.check('reject popup offers the polite mail, ticked', await page.locator('[data-testid="mail-send"]').isChecked());
+  H.check('reject popup offers the polite mail, unticked', !(await page.locator('[data-testid="mail-send"]').isChecked()));
+  await page.locator('[data-testid="mail-send"]').check();
   await page.click('button:has-text("Confirm Rejection")');
   await until(async () => (await stage(A)) === 'Rejected');
   const rej = await until(() => mailsTo(addr('a'))[2]);

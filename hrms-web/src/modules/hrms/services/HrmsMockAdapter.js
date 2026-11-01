@@ -106,6 +106,9 @@ export const db = {
   getApplicationDetails: () => Promise.resolve(null),
   deleteCandidate: (id) => Promise.resolve({ success: true, id }),
   uploadFormAsset: () => Promise.reject(new Error('Image upload needs the live database.')),
+  uploadPaymentProof: () => Promise.reject(new Error('Upload needs the live database.')),
+  getPaymentProofUrl: () => Promise.reject(new Error('Needs the live database.')),
+  deletePaymentProof: () => Promise.resolve(),
   getCareersFileUrl: () => Promise.reject(new Error('File viewing needs the live database.')),
 
   // ── Job postings ───────────────────────────────────────────────────

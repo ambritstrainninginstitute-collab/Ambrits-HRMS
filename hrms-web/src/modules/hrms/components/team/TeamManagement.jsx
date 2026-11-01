@@ -6,6 +6,7 @@ import { toast } from '../../../../components/Toast';
 import { transitionApproval } from '../../services/ApprovalWorkflowEngine';
 import AttendanceService from '../../../../services/AttendanceService';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
+import { idOf, LOOP_MESSAGE, wouldCreateCycle } from '../organization/orgHierarchy';
 import {
   MANAGER_ID,
   initialLeaveTypes,
@@ -199,9 +200,16 @@ export default function TeamManagement({
       toast.error('Invalid Assignment', 'An employee cannot be assigned to report to themselves.');
       return;
     }
+    // reportsTo is what the org chart reads first, so it must move with the name. No match (Director, old text) = empty: the chart then reads the name.
+    const reportsTo = idOf(staff.find((emp) => emp.name === assignForm.manager));
+    if (wouldCreateCycle(staff, assignForm.employeeId, reportsTo)) {
+      toast.error('Invalid Assignment', LOOP_MESSAGE);
+      return;
+    }
     const updates = {
       department: assignForm.department,
       manager: assignForm.manager,
+      reportsTo,
       ...(assignForm.designation ? { designation: assignForm.designation, role: assignForm.designation } : {}),
     };
 

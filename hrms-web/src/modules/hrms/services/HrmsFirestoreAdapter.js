@@ -4,7 +4,7 @@
 
 import { firestore, auth as fbAuth, storage } from '../../../config/firebase';
 import {
-  collection, doc, getDocs, updateDoc, query, where, orderBy,
+  collection, doc, getDocs, getDocsFromServer, updateDoc, query, where, orderBy,
   serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit, deleteField
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -12,12 +12,13 @@ import AttendanceService from '../../../services/AttendanceService';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
-import { auditActor, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
-import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
+import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
+import { initialNewHires, initialExitCases, initialExpenses, initialLeaveTypes } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
-import { validateLeaveRequest } from './leaveLedger';
-import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, lopDaysInCycle, separatedBeforeCycle, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
+import { validateLeaveRequest, buildLeaveBalanceRows } from './leaveLedger';
+import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, COVER_LEAVE_TYPE } from './payrollAttendance';
+import { savedForCycle, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, matchAimsIncentives };
@@ -730,6 +731,7 @@ export function payslipDoc(payload) {
     monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
     cycleLabel: payload.cycleWindowLabel || '', netPay: Number(net),
     paidDate: payload.paidDate || '', payMethod: payload.payMethod || '',
+    paymentProof: payload.paymentProof || null, paidBy: payload.paidBy || null,
     ...(payload.source === 'manual' ? { source: 'manual' } : {}), // HR typed it: aimsSalarySync never books it in AIMS
     data: JSON.parse(JSON.stringify(slim)), publishedAt: serverTimestamp(),
   } };
@@ -756,48 +758,110 @@ const empIdOfPayId = (id) => (typeof id === 'string' && id.startsWith('pay-') ? 
 
 // Mark Paid in ONE transaction: payroll status + frozen payslip + loan recovered commit together or not at all.
 // A second call (double click, second admin) finds status Paid and is refused, so the loan is recovered once.
-async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId }) {
-  assertSafeWriteTarget(C.payroll); assertSafeWriteTarget(C.payslips);
+const autoLeaveId = (empId, c) => `autoleave_${empId}_${c.date}_${c.field}`;
+
+// One approved leave per converted day, so the employee's ledger and the leave screens show where the balance went.
+function coverLeaveDoc(empId, name, c, by) {
+  const type = COVER_LEAVE_TYPE[c.field];
+  return {
+    employeeId: empId, employeeName: name, name, userName: name, type, leaveType: type,
+    fromDate: c.date, toDate: c.date, startDate: c.date, endDate: c.date,
+    days: c.portion, totalDays: c.portion, halfDaySession: c.portion < 1 ? 'Auto' : null,
+    status: 'approved', source: 'absent-conversion', approver: by,
+    reason: 'Absent day converted to paid leave when salary was paid.',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+}
+
+async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId, leaveCover = [], customLeaveQuota = false }) {
+  assertSafeWriteTarget(C.payroll); assertSafeWriteTarget(C.payslips); assertSafeWriteTarget('leaveRequests');
   assertPayrollPatch(patch);
   const slip = payslipDoc(payslip);
   const payRef = doc(fs, C.payroll, id);
-  const empRef = loanDelta && employeeDocId ? doc(fs, C.employees, employeeDocId) : null;
+  const empId = empIdOfPayId(id);
+  const empRef = (loanDelta || leaveCover.length) && employeeDocId ? await resolveEmployeeDocRef(employeeDocId) : null;
+  if (leaveCover.length && !empRef) throw new Error('No employee record to take the paid leave from.');
   const res = await runTransaction(fs, async (tx) => {
     const cur = await tx.get(payRef);
     if (cur.exists() && cur.data()?.status === 'Paid') throw new Error('Already paid.');
     const emp = empRef ? await tx.get(empRef) : null;
     const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, loanDelta) : null;
-    const body = { ...(empIdOfPayId(id) ? { employeeId: empIdOfPayId(id) } : {}), cycle: 'Current Cycle', ...patch, updatedAt: serverTimestamp() };
+    const body = { ...(empId ? { employeeId: empId } : {}), cycle: 'Current Cycle', ...patch, leaveCover, updatedAt: serverTimestamp() };
     const roll = patch.cycleEndDate && cur.exists() ? cycleRolloverFields(cur.data(), patch) : null;
     if (roll) { roll.clear.forEach((k) => { body[k] = deleteField(); }); body.previousCycle = roll.previousCycle; }
     body.paidAt = serverTimestamp(); // server time of the Mark Paid click (paidDate = payment date HR picked); after rollover so it is never cleared
+    const empUpdate = loan ? { loan } : {};
+    if (leaveCover.length) {
+      const balance = { ...DEFAULT_LEAVE_BALANCE, ...(emp?.data()?.leaveBalance || {}) };
+      leaveCover.forEach((c) => {
+        // The sheet was worked out from this balance; if it moved since, what HR saw is no longer true. Custom quotas live elsewhere.
+        if (!customLeaveQuota && Number(balance[c.field]) < c.portion) throw new Error('This employee\'s leave balance changed. Press "Refresh cycle & incentives" and check the row.');
+        balance[c.field] = Math.max(0, Number(balance[c.field]) - c.portion);
+        tx.set(doc(fs, 'leaveRequests', autoLeaveId(empId, c)), coverLeaveDoc(empId, patch.name || payslip?.name || '', c, patch.paidBy || 'HR'));
+      });
+      empUpdate.leaveBalance = balance;
+    }
     tx.set(doc(fs, C.payslips, slip.id), { ...slip.body, paidAt: serverTimestamp() });
     tx.set(payRef, body, { merge: true });
-    if (loan) tx.update(empRef, { loan });
+    if (Object.keys(empUpdate).length) tx.update(empRef, empUpdate);
     return { success: true, id, loanApplied: !!loan, loan };
   });
   const who = empIdOfPayId(id);
-  if (who) { try { await notify(who, { type: 'payslip', title: 'Salary paid', body: 'Your payslip for this cycle is ready.', link: '/hrms/portal/ess' }); } catch (_) { /* notice only */ } }
+  if (who) { try { await notify(who, { type: 'payslip', title: 'Salary paid', body: 'Your payslip for this cycle is ready.', link: '/hrms/portal/ess' }); } catch (_) { /* notify is best effort */ } }
   return res;
 }
 
-// Undo a payment atomically: status back, loan recovery reversed, payslip withdrawn. Only a Paid row can be undone, once.
+// Undo a payment atomically: status back, loan recovery reversed, converted leave given back, payslip withdrawn. Only a Paid row can be undone, once.
 async function undoPayment({ id, patch, payslip, employeeDocId }) {
-  assertSafeWriteTarget(C.payroll); assertSafeWriteTarget(C.payslips);
+  assertSafeWriteTarget(C.payroll); assertSafeWriteTarget(C.payslips); assertSafeWriteTarget('leaveRequests');
   const slip = payslipDoc({ ...payslip, netPay: payslip?.netPay ?? 0 });
   const payRef = doc(fs, C.payroll, id);
-  const empRef = employeeDocId ? doc(fs, C.employees, employeeDocId) : null;
-  return runTransaction(fs, async (tx) => {
+  const empId = empIdOfPayId(id);
+  const empRef = employeeDocId ? await resolveEmployeeDocRef(employeeDocId) : null;
+  let proofPath = null;
+  const res = await runTransaction(fs, async (tx) => {
     const cur = await tx.get(payRef);
     if (!cur.exists() || cur.data()?.status !== 'Paid') throw new Error('Not paid, nothing to undo.');
     const back = -(Number(cur.data().loanRecovered) || 0);
-    const emp = empRef && back ? await tx.get(empRef) : null;
+    const cover = Array.isArray(cur.data().leaveCover) ? cur.data().leaveCover : [];
+    proofPath = cur.data().paymentProof?.path || null;
+    const emp = empRef && (back || cover.length) ? await tx.get(empRef) : null;
     const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, back) : null;
-    tx.set(payRef, { ...patch, paidAt: null, updatedAt: serverTimestamp() }, { merge: true });
+    tx.set(payRef, { ...patch, leaveCover: [], paymentProof: null, paidBy: null, paidAt: null, updatedAt: serverTimestamp() }, { merge: true });
     tx.delete(doc(fs, C.payslips, slip.id));
-    if (loan) tx.update(empRef, { loan });
+    const empUpdate = loan ? { loan } : {};
+    if (cover.length && emp?.exists()) {
+      const balance = { ...DEFAULT_LEAVE_BALANCE, ...(emp.data().leaveBalance || {}) };
+      cover.forEach((c) => {
+        balance[c.field] = Number(balance[c.field]) + c.portion;
+        tx.delete(doc(fs, 'leaveRequests', autoLeaveId(empId, c)));
+      });
+      empUpdate.leaveBalance = balance;
+    }
+    if (Object.keys(empUpdate).length) tx.update(empRef, empUpdate);
     return { success: true, id, loanApplied: !!loan || !back, loan, recovered: -back };
   });
+  if (proofPath) await deletePaymentProof(proofPath).catch((e) => console.warn('[HrmsFirestoreAdapter] proof not removed:', e?.message || e));
+  return res;
+}
+
+// The screenshot behind an online salary payment. Only payroll staff can read it (storage.rules): it is HR's evidence if a payment is disputed.
+async function uploadPaymentProof(employeeId, monthKey, file) {
+  if (!storage) throw new Error('File storage is not configured for this project.');
+  const safeName = String(file?.name || 'proof').replace(/[^\w.-]/g, '_');
+  const path = `hrms_payment_proofs/${employeeId}/${monthKey}_${Date.now()}_${safeName}`;
+  await uploadBytes(ref(storage, path), file, { contentType: file.type });
+  return { path, fileName: file.name || safeName, contentType: file.type, uploadedAt: new Date().toISOString() };
+}
+
+async function getPaymentProofUrl(path) {
+  if (!storage || !String(path || '').startsWith('hrms_payment_proofs/')) throw new Error('This file is not a payment proof.');
+  return getDownloadURL(ref(storage, path));
+}
+
+async function deletePaymentProof(path) {
+  if (!storage || !String(path || '').startsWith('hrms_payment_proofs/')) return;
+  await deleteObject(ref(storage, path));
 }
 
 // Undoing a payment withdraws that month's archived payslip: the employee must not keep a "Paid on" payslip for unpaid salary.
@@ -1106,61 +1170,62 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       }
     }
 
-    // Wide query window covering all custom anchor dates (45 days window)
-    const queryStartDate = new Date(refDate.getFullYear(), refDate.getMonth() - 2, 1);
-    const queryEndDate = new Date(refDate.getFullYear(), refDate.getMonth() + 1, 5);
-    const startKey = queryStartDate.toISOString().split('T')[0];
-    const endKey = queryEndDate.toISOString().split('T')[0];
+    const savedFor = (emp) => savedRecords.find((s) =>
+      (s.employeeId && emp.employeeId && s.employeeId.toUpperCase() === emp.employeeId.toUpperCase()) ||
+      (s.empDocId && (s.empDocId === emp.id || s.empDocId === emp.employeeId)) ||
+      (s.email && emp.email && s.email.toLowerCase() === emp.email.toLowerCase()) ||
+      (s.name && emp.name && s.name.toLowerCase() === emp.name.toLowerCase()));
+    const salaryDayOf = (emp) => Number(emp.salaryDay || emp.workSchedule?.salaryDay || emp.salary?.cycleCutoffDay || emp.cycleCutoffDay || 10);
+    const joiningKeyOf = (emp) => String(emp.joiningDate || '').slice(0, 10);
 
-    // Three independent reads: run them together instead of one after the other. Each one
-    // fails on its own, so a slow or failing AIMS read no longer discards the attendance read.
-    const [attendanceMap, aimsIncentives] = await Promise.all([
-      AttendanceService.getRecordsInRange(startKey, endKey).catch((attErr) => {
-        console.warn('[HrmsFirestoreAdapter] getRecordsInRange error:', attErr);
-        return {};
-      }),
+    // Which cycle each row is for comes first: only those days of attendance are read.
+    const viewingCurrent = !cycle || cycle === 'Current Cycle';
+    const plans = new Map(employees.map((emp) => {
+      const day = salaryDayOf(emp);
+      return [emp, viewingCurrent
+        ? payableCycle({ today: refDate, windowOf: (d) => cycleDateKeys(day, d), joiningKey: joiningKeyOf(emp), exitKey: exitKeyOf(emp), saved: savedFor(emp) })
+        : { ...cycleDateKeys(day, refDate), state: 'chosen' }];
+    }));
+    const livePlans = [...plans.values()].filter((p) => !p.drop);
+    const todayKey = localDateKey(new Date());
+    const startKey = livePlans.reduce((m, p) => (p.startKey < m ? p.startKey : m), todayKey);
+    const endKey = livePlans.reduce((m, p) => (p.endKey > m ? p.endKey : m), todayKey);
+
+    // The sheet decides pay, so it reads the server and a failed read is reported, never taken for an absent day. ESS only shows its own row.
+    const forPay = !employeeIds?.length;
+    let attendanceFailed = false;
+    const readFailed = (what) => (err) => { console.warn(`[HrmsFirestoreAdapter] ${what} read failed:`, err); attendanceFailed = true; return null; };
+    const [attendanceRead, aimsIncentives, leaveRead] = await Promise.all([
+      (forPay ? AttendanceService.getRecordsForPay(startKey, endKey) : AttendanceService.getRecordsInRange(startKey, endKey)).catch(readFailed('attendance')),
       getAimsIncentivesSummary().catch((aimsErr) => {
         console.warn('[HrmsFirestoreAdapter] AIMS incentive read warning:', aimsErr);
         return null; // AIMS not reachable: AIMS-linked rows are marked aimsUnavailable below, never a silent 0
       }),
+      (forPay ? getDocsFromServer : getDocs)(ownedBy('leaveRequests', employeeIds)).catch(readFailed('leave')),
     ]);
+    const attendanceMap = attendanceRead || {};
+    const allLeaves = leaveRead ? leaveRead.docs.map((d) => normalizeLeaveDoc(d.id, d.data())).filter(Boolean) : [];
 
     // The "27th day" (unused paid casual leave). Off unless Settings turns it on, so nothing changes until the client says so.
     const hrSettings = await getSettings();
     const leavePolicy = hrSettings?.leavePolicy || {};
     const overtimeMultiplier = Number(hrSettings?.salaryPolicy?.overtimeMultiplier) || 1;
-    const todayKey = localDateKey(new Date());
 
     const droppedIds = new Set();
     const synthesizedRecords = employees.map((emp) => {
-      // Check if this employee already has a saved record in savedRecords
-      const existingSavedRaw = savedRecords.find(s =>
-        (s.employeeId && emp.employeeId && s.employeeId.toUpperCase() === emp.employeeId.toUpperCase()) ||
-        (s.empDocId && (s.empDocId === emp.id || s.empDocId === emp.employeeId)) ||
-        (s.email && emp.email && s.email.toLowerCase() === emp.email.toLowerCase()) ||
-        (s.name && emp.name && s.name.toLowerCase() === emp.name.toLowerCase())
-      );
-      // Dynamic custom 30-day salary date anchor per employee
-      const empSalaryDay = Number(
-        emp.salaryDay ||
-        emp.workSchedule?.salaryDay ||
-        emp.salary?.cycleCutoffDay ||
-        emp.cycleCutoffDay ||
-        10
-      );
-
-      const { start: cStart, end: cEnd, startKey: empCycleStart, endKey: empCycleEnd } = cycleDateKeys(empSalaryDay, refDate);
-      if (separatedBeforeCycle(emp, empCycleStart)) { droppedIds.add(String(emp.employeeId || '').toUpperCase()); return null; }
+      const existingSavedRaw = savedFor(emp);
+      const empSalaryDay = salaryDayOf(emp);
+      const plan = plans.get(emp);
+      if (plan.drop) { droppedIds.add(String(emp.employeeId || '').toUpperCase()); return null; }
+      const { start: cStart, end: cEnd, startKey: empCycleStart, endKey: empCycleEnd } = plan;
       // One pay-<id> doc per employee: a previous cycle's status/bonus/payment must not
       // carry into this cycle (rule in payrollRules.savedBelongsToCycle).
       const existingSaved = savedForCycle(existingSavedRaw, empCycleStart, empCycleEnd);
 
-      // Dynamic attendance aggregation strictly within this employee's custom 30-day window
-      let empPresent = 0;
+      // This employee's attendance inside their own cycle.
       let empLate = 0;
-      let empAbsent = 0;
-      let empLeaves = 0;
       let matchCount = 0;
+      const recordByDate = {};
       const statusByDate = {}; // this employee's attendance status per day of their cycle, for the unused-leave rule
       const otDays = []; // { worked, shift } per attended day, for default overtime hours
       const shiftHoursOn = (dk) => {
@@ -1168,35 +1233,38 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         return ((cfg.endHour ?? 18) * 60 + (cfg.endMinute ?? 0) - (cfg.startHour ?? 9) * 60 - (cfg.startMinute ?? 0)) / 60;
       };
 
-      Object.entries(attendanceMap || {}).forEach(([dk, dayRecords]) => {
+      Object.entries(attendanceMap).forEach(([dk, dayRecords]) => {
         if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
           const rec = dayRecords.find(r => recordMatchesEmployee(emp, r));
           if (rec) {
             matchCount++;
+            recordByDate[dk] = rec;
             const st = (rec.status || '').toLowerCase();
             statusByDate[dk] = (rec.workStatus || '').toLowerCase() === 'on_leave' ? 'on_leave' : st;
             if (Number(rec.totalHours ?? rec.grossHours) > 0) otDays.push({ worked: Number(rec.totalHours ?? rec.grossHours), shift: shiftHoursOn(dk) });
-            if (st === 'present') empPresent++;
-            else if (st === 'late') { empPresent++; empLate++; }
-            else if (st === 'absent') empAbsent++;
-            else if (st === 'on_leave' || (rec.workStatus || '').toLowerCase() === 'on_leave') empLeaves++;
+            if (st === 'late') empLate++;
           }
         }
       });
 
-      const workDays = 26;
-      // No attendance found = unknown (null, shown as "—"), never an invented
-      // 22 days: a payslip must not certify days nobody recorded.
-      const daysPresent = matchCount > 0 ? Math.min(workDays, empPresent) : null;
-      // LOP days = this employee's working days so far (their schedule, holidays excluded)
-      // without present/late/approved-leave. The old `26 - present` counted future days and holidays.
-      const absentDays = daysPresent == null ? null : lopDaysInCycle({
+      const myIds = ownIds(emp);
+      const myLeaves = allLeaves.filter((l) => myIds.includes(l.employeeId));
+      const leaveOnDate = approvedLeaveByDate(myLeaves);
+      const facts = cycleAttendance({
         startKey: empCycleStart,
         endKey: empCycleEnd,
         todayKey,
+        joiningKey: joiningKeyOf(emp),
+        exitKey: exitKeyOf(emp),
         isWorkingDay: (dk) => SettingsService.isEmployeeWorkingOnDate(emp, new Date(`${dk}T00:00:00`)),
-        statusOn: (dk) => statusByDate[dk] || '',
+        recordOn: (dk) => recordByDate[dk] || null,
+        leaveOn: (dk) => leaveOnDate[dk] || null,
       });
+      const workDays = 26;
+      // No attendance found = unknown (null, shown as "—"), never an invented
+      // 22 days: a payslip must not certify days nobody recorded.
+      const daysPresent = matchCount > 0 ? Math.min(workDays, facts.presentDays) : null;
+      const absentDays = daysPresent == null ? null : facts.absentDays;
 
       // Salary comes only from HRMS; AIMS is read for incentives only.
       const baseSalary = (emp.baseSalary > 0 ? Number(emp.baseSalary) : 0);
@@ -1209,9 +1277,6 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         empCycleStart,
         empCycleEnd
       );
-      // Off-shift / LOP is dynamic, admin-controlled; default to 0 (no synthetic deductions)
-      const lopDeduction = 0;
-
       const fmtShort = (d) => d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '';
 
       // Key the payroll doc by the canonical employeeId, never by emp.id.
@@ -1243,6 +1308,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         salaryDay: empSalaryDay,
         cycleStartDate: empCycleStart,
         cycleEndDate: empCycleEnd,
+        cycleState: plan.state,
         cycleWindowLabel: `${fmtShort(cStart)} – ${fmtShort(cEnd)}`,
         cycleDays: 30,
         baseSalary,
@@ -1262,11 +1328,11 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         daysPresent,
         absentDays,
         lateArrivals: empLate,
-        leavesTaken: empLeaves,
+        leavesTaken: facts.paidLeaveDays + facts.unpaidLeaveDays,
         customBonus: saved?.customBonus != null ? Number(saved.customBonus) : 0,
         ...incentiveData,
-        ...runningCycleIncentives(empSalaryDay, empCycleEnd, incentiveData.allAimsIncentivesList),
-        lopDeduction: saved?.lopDeduction != null ? Number(saved.lopDeduction) : lopDeduction,
+        ...(plan.state === 'finished' ? runningCycleIncentives(empSalaryDay, empCycleEnd, incentiveData.allAimsIncentivesList) : { runningCycleStart: null, runningCycleEnd: null, runningCycleIncentiveTotal: 0, runningCycleIncentiveCount: 0 }),
+        lopDeduction: saved?.lopDeduction != null ? Number(saved.lopDeduction) : 0,
         customTax: saved?.customTax != null ? Number(saved.customTax) : (Number(emp.customTax) || 0),
         customPf: saved?.customPf != null ? Number(saved.customPf) : (Number(emp.customPf) || 0),
         customPt: saved?.customPt != null ? Number(saved.customPt) : (Number(emp.customPt) || 0),
@@ -1324,11 +1390,39 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         statusOn: (dk) => statusByDate[dk] || '',
       });
       const savedRow = existingSaved || saved;
+      // The pay cut. An absence uses paid leave first (the ledger the employee sees), the rest is cut. A Paid row keeps what was
+      // paid; HR's typed LOP wins until they switch back to automatic (a saved amount from before lopManual existed was typed too).
+      const stored = { ...DEFAULT_LEAVE_BALANCE, ...(emp.leaveBalance || {}) };
+      const ledger = buildLeaveBalanceRows(initialLeaveTypes, stored, myLeaves, todayKey.slice(0, 4), emp.customLeaves);
+      const left = (id) => ledger.find((r) => r.id === id)?.remaining ?? 0;
+      const cover = allocateCover(facts.absentDates, { casual: left('CL'), earned: left('EL'), sick: left('SL') });
+      const lop = lopFor({ facts, coveredDays: cover.coveredDays, wage, fixedTotal: rowBase + rowAppraisal + (Number(row.customHra) || 0) + (Number(row.customAllowances) || 0) });
+      const savedLop = savedRow && 'lopDeduction' in savedRow && (savedKeysById.get(savedRow.id) || []).includes('lopDeduction') ? Number(savedRow.lopDeduction) || 0 : null;
+      const lopManual = savedLop != null && (savedRow.lopManual === true || (savedRow.lopManual === undefined && savedLop > 0));
+      const payFacts = row.status === 'Paid' ? {} : {
+        daysPresent,
+        daysWorked: daysPresent,
+        absentDays,
+        lateArrivals: empLate,
+        lopDays: lopManual ? null : lop.lopDays,
+        coveredDays: cover.coveredDays,
+        leaveCover: cover.cover,
+        paidLeaveDays: facts.paidLeaveDays,
+        unpaidLeaveDays: facts.unpaidLeaveDays,
+        payableDays: lop.payableDays,
+        partialCycle: facts.partial ? { fromKey: facts.fromKey, toKey: facts.toKey } : null,
+        noAttendance: facts.noRecords,
+        attendanceUnavailable: attendanceFailed,
+        lopManual,
+        lopAuto: lop.lopDeduction,
+        lopDeduction: lopManual ? savedLop : (attendanceFailed || facts.noRecords ? 0 : lop.lopDeduction),
+      };
       // savedForCycle dropped customBonus from a previous cycle's doc, so only this cycle's saved bonus counts
       const bonusSaved = Boolean(savedRow && 'customBonus' in savedRow) && (savedKeysById.get(savedRow.id) || []).includes('customBonus');
       const incentiveSaved = Boolean(savedRow && 'customIncentive' in savedRow) && (savedKeysById.get(savedRow.id) || []).includes('customIncentive');
       return {
         ...row,
+        ...payFacts,
         // AIMS down: this row's incentive is unknown, not 0 (a saved one, HR's or frozen when paid, still stands). Mark Paid is blocked.
         aimsUnavailable: aimsIncentives == null && !incentiveSaved && isAimsLinked(row),
         wageParts: Array.isArray(emp.wageParts) ? emp.wageParts : null,
@@ -1740,6 +1834,8 @@ export function normalizeLeaveDoc(docId, data) {
     endDate: to,
     days: Number(data.totalDays) || Number(data.days) || 1,
     totalDays: Number(data.totalDays) || Number(data.days) || 1,
+    halfDaySession: data.halfDaySession || null,
+    source: data.source || null,
     reason: data.reason || 'Personal / Academic Leave',
     status: statusNormalized,
     rawStatus: data.status,
@@ -2638,6 +2734,9 @@ export const db = {
   getApplicationDetails,
   deleteCandidate,
   uploadFormAsset,
+  uploadPaymentProof,
+  getPaymentProofUrl,
+  deletePaymentProof,
   getJobPostings,
   subscribeJobPostings,
   addJobPosting,

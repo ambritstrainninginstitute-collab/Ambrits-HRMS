@@ -5,7 +5,7 @@ import HrmsAdminPortal from './HrmsAdminPortal';
 import HrmsEmployeePortal from './HrmsEmployeePortal';
 import { HrmsConfigProvider } from './config/HrmsConfig';
 import { EmployeeProvider } from './context/EmployeeContext';
-import { accessFor } from './config/accessControl';
+import { accessFor, seesStaff } from './config/accessControl';
 
 class HrmsErrorBoundary extends React.Component {
   constructor(props) {
@@ -95,10 +95,12 @@ export default function HrmsPortal() {
         </div>
       );
     }
+    // An employee given sections still has their own portal.
+    const ownPortal = profile?.role === 'employee' && isEmpPortal;
     return (
       <HrmsErrorBoundary>
-        <EmployeeProvider>
-          <HrmsConfigProvider><HrmsAdminPortal access={access} /></HrmsConfigProvider>
+        <EmployeeProvider watchUsers={!ownPortal && seesStaff(access)}>
+          <HrmsConfigProvider>{ownPortal ? <HrmsEmployeePortal /> : <HrmsAdminPortal access={access} ownPortalLink={profile?.role === 'employee'} />}</HrmsConfigProvider>
         </EmployeeProvider>
       </HrmsErrorBoundary>
     );

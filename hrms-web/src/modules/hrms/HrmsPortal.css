@@ -1898,10 +1898,12 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
   align-items: center;
 }
 
-.org-tree-root > .org-tree-node { width: 300px; }
+.org-tree-root > .org-tree-node { min-width: 300px; } /* grows with the tree, so the canvas can scroll to every card */
+.org-tree-root > .org-tree-node > .org-node-card { width: 300px; }
 
 /* Child level: a horizontal row centred under its parent */
 .org-children {
+  --org-wire: 3px solid #0a4ca3; /* every segment; the -1.5px offsets below are half its width */
   position: relative;
   flex-direction: row;
   align-items: flex-start;
@@ -1915,53 +1917,46 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
   position: absolute;
   top: 0;
   left: 50%;
-  transform: translateX(-50%);
-  width: 2px;
+  margin-left: -1.5px;
   height: 26px;
-  background: #d1d5db;
+  border-left: var(--org-wire);
 }
 
 .org-children > .org-tree-node {
   position: relative;
-  width: 280px;
+  min-width: 280px; /* a column grows with its branch, so neighbouring branches never overlap */
   padding: 26px 12px 0;
   box-sizing: border-box;
 }
+.org-children > .org-tree-node > .org-node-card { width: 256px; }
 
-/* Left half of the sibling bus */
-.org-children > .org-tree-node::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 50%;
-  width: 50%;
-  height: 26px;
-  border-top: 2px solid #d1d5db;
-}
-
-/* Stem down into each child card */
+/* Both halves of the sibling bus; ::after also draws the stem into the child card */
+.org-children > .org-tree-node::before,
 .org-children > .org-tree-node::after {
   content: '';
   position: absolute;
   top: 0;
-  left: 50%;
+  width: 50%;
   height: 26px;
-  border-left: 2px solid #d1d5db;
+  border-top: var(--org-wire);
 }
+.org-children > .org-tree-node::before { right: 50%; }
+.org-children > .org-tree-node::after { left: 50%; width: calc(50% + 1.5px); margin-left: -1.5px; border-left: var(--org-wire); }
 
 /* Trim the bus at the row edges; round the outer elbows */
-.org-children > .org-tree-node:first-child::before { border-top: 0 none; }
+.org-children > .org-tree-node:first-child::before { display: none; }
 .org-children > .org-tree-node:first-child::after { border-radius: 8px 0 0 0; }
 .org-children > .org-tree-node:last-child::before {
-  border-top: 2px solid #d1d5db;
-  border-right: 2px solid #d1d5db;
+  width: calc(50% + 1.5px);
+  margin-right: -1.5px;
+  border-right: var(--org-wire);
   border-radius: 0 8px 0 0;
 }
-.org-children > .org-tree-node:last-child::after { border-left: 0 none; }
+.org-children > .org-tree-node:last-child::after { display: none; }
 
 /* Single child: straight stem, no bus */
-.org-children > .org-tree-node:only-child::before,
-.org-children > .org-tree-node:only-child::after { display: none; }
+.org-children > .org-tree-node:only-child::before { display: none; }
+.org-children > .org-tree-node:only-child::after { display: block; border-top: 0; border-radius: 0; }
 
 .org-node-card {
   display: flex;
@@ -2105,12 +2100,14 @@ button.hrms-status-badge:hover { filter: brightness(0.95); }
 .org-zoom .hrms-filter-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 @media (max-width: 640px) {
-  .org-children > .org-tree-node { width: 236px; }
+  .org-children > .org-tree-node { min-width: 236px; }
+  .org-children > .org-tree-node > .org-node-card { width: 212px; }
   .org-chart-actions { flex-wrap: wrap; }
 }
 
 @media (max-width: 480px) {
-  .org-children > .org-tree-node { width: 212px; }
+  .org-children > .org-tree-node { min-width: 212px; }
+  .org-children > .org-tree-node > .org-node-card { width: 188px; }
   .org-node-card { padding: 7px 9px; gap: 8px; }
   .org-node-avatar { width: 30px; height: 30px; }
   .org-node-avatar-fallback { font-size: 11px; }

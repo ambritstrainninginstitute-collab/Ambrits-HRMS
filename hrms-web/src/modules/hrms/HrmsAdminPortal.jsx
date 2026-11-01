@@ -39,18 +39,20 @@ import { db } from './services/HrmsDataAdapter';
 import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
-import { firestore } from '../../config/firebase';
-import { payrollBreakdown, cycleIncentives, PAY_METHODS, paymentPatch, loanAfterPayment, AIMS_DOWN } from './services/payrollRules';
+import { firestore, auth as fbAuth } from '../../config/firebase';
+import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
+import SalaryPaidHistory from './components/payroll/SalaryPaidHistory';
+import MarkPaidDialog, { PayrollPasswordDialog } from './components/payroll/MarkPaidDialog';
 import { isExcludedAccount, isInactiveEmployee, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
 import NotificationBell from './components/common/NotificationBell';
 
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
-import { canOpen, firstOpenable } from './config/accessControl';
+import { canOpen, canOpenAny, firstOpenable, seesStaff } from './config/accessControl';
 import UserAccess from './components/settings/UserAccess';
 import useTableLabels from './hooks/useTableLabels';
 import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
@@ -150,8 +152,10 @@ const applyEmployeeOverrides = (list) => {
 };
 
 // access = null for a super admin (everything); for a restricted login the Set of modules it may open (accessControl.js).
-export default function HrmsPortal({ access = null }) {
+export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   const can = (key) => canOpen(access, key);
+  const SUMMARIES = ['dashboard', 'hrdashboard', 'reports']; // these screens total up other sections' data
+  const canRead = (key, ...more) => canOpenAny(access, [key, ...more, ...SUMMARIES]);
   const navigate = useNavigate();
   const location = useLocation();
   const { logout } = useAuth();
@@ -277,7 +281,7 @@ export default function HrmsPortal({ access = null }) {
 
   // ── STRICT READ-ONLY TAP: Real Biometric/Web Attendance, Leaves, Shifts & Employees ───
   useEffect(() => {
-    if (!can('attendance')) return undefined;
+    if (!seesStaff(access)) return undefined;
     let active = true;
     db.getLiveAttendance(registerDate).then((liveRows) => {
       if (active && liveRows && liveRows.length > 0) {
@@ -297,7 +301,7 @@ export default function HrmsPortal({ access = null }) {
   // Job postings — live, so a vacancy published here shows on the careers site
   // and in the ATS without a reload. Empty stays empty.
   useEffect(() => {
-    if (!can('recruitment')) return undefined;
+    if (!canRead('recruitment', 'onboarding')) return undefined;
     const unsub = db.subscribeJobPostings(setOpenPositions);
     return () => { if (typeof unsub === 'function') unsub(); };
   }, []);
@@ -314,7 +318,7 @@ export default function HrmsPortal({ access = null }) {
 
   // Live real-time subscription to today's biometric / web punches
   useEffect(() => {
-    if (!can('attendance')) return undefined;
+    if (!seesStaff(access)) return undefined;
     let active = true;
     const todayKey = todayKeyLive;
     setAttendance((prev) => (prev.length && prev.some((r) => r.date && r.date !== todayKey) ? [] : prev)); // new day: drop yesterday's rows
@@ -344,7 +348,7 @@ export default function HrmsPortal({ access = null }) {
     // day with nobody editing payroll and the cycle window silently goes
     // stale. An hourly re-fetch is cheap and re-derives it from real "now".
     const refreshPayroll = async () => {
-      if (!active || !can('payroll')) return;
+      if (!active || !canRead('payroll')) return;
       try {
         const allRows = await db.getPayrollRecords();
         console.log('[HrmsAdminPortal] payroll refresh: got', allRows?.length || 0, 'rows');
@@ -358,7 +362,7 @@ export default function HrmsPortal({ access = null }) {
     // If hrms_payroll has no rows yet (nothing generated this cycle), fall back
     // to db.getPayrollRecords(), which dynamically synthesizes rows from the
     // real Employee Database + real attendance + AIMS salary data.
-    const unsubPayroll = !can('payroll') ? null : fsOnSnapshot(
+    const unsubPayroll = !canRead('payroll') ? null : fsOnSnapshot(
       collection(firestore, 'hrms_payroll'),
       async snap => {
         if (!active) return;
@@ -377,21 +381,21 @@ export default function HrmsPortal({ access = null }) {
     // payroll refresh or reload after that shows new students. Add a server push if HR needs them instantly.
 
     // Live candidates via onSnapshot — real-time ATS updates
-    const unsubCandidates = !can('recruitment') ? null : fsOnSnapshot(
+    const unsubCandidates = !canRead('recruitment', 'onboarding') ? null : fsOnSnapshot(
       collection(firestore, 'hrms_candidates'),
       snap => { if (active) setCandidates(snap.docs.map(d => ({ id: d.id, ...d.data() }))); },
       e => console.warn('[HrmsAdminPortal] candidates snapshot:', e.message),
     );
 
     // Live assets from hrms_assets (read-only) — falls back to mock if empty
-    if (can('assets')) db.getAssets().then((liveAssets) => {
+    if (seesStaff(access)) db.getAssets().then((liveAssets) => {
       if (active && liveAssets && liveAssets.length > 0) {
         setAssets(liveAssets);
       }
     }).catch(e => console.warn('[HrmsAdminPortal] Live assets read:', e));
 
     // Live settings from hrms_settings
-    if (can('dashboard') && typeof db.getSettings === 'function') {
+    if (seesStaff(access) && typeof db.getSettings === 'function') {
       db.getSettings().then((liveSettings) => {
         if (active && liveSettings && typeof liveSettings.allowManualWebPunch === 'boolean') {
           setSettings(prev => ({ ...prev, ...liveSettings }));
@@ -401,7 +405,7 @@ export default function HrmsPortal({ access = null }) {
 
     // Real-time live leaves subscription (Firestore leaveRequests listener)
     let unsubLeaves = null;
-    if (!can('leave')) { /* hidden module: no read */ } else if (typeof db.subscribeToLiveLeaves === 'function') {
+    if (!canRead('leave', 'payroll', 'attendance', 'shifts', 'employees')) { /* hidden module: no read */ } else if (typeof db.subscribeToLiveLeaves === 'function') {
       unsubLeaves = db.subscribeToLiveLeaves((leaves) => {
         if (!active) return;
         setLiveLeaves(leaves || []);
@@ -417,7 +421,7 @@ export default function HrmsPortal({ access = null }) {
     // showing a count the Expenses page itself no longer had (deleted or
     // approved elsewhere still showed as "1 pending" until a full reload).
     let unsubExpenses = null;
-    if (!can('expenses')) { /* hidden module: no read */ } else if (typeof db.subscribeToExpenses === 'function') {
+    if (!canRead('expenses')) { /* hidden module: no read */ } else if (typeof db.subscribeToExpenses === 'function') {
       unsubExpenses = db.subscribeToExpenses((expenses) => {
         if (active && Array.isArray(expenses)) setExpensesList(expenses);
       });
@@ -484,6 +488,10 @@ export default function HrmsPortal({ access = null }) {
 
   // ponytail: payroll already fetched in [] effect above — removed duplicate [employees] re-fetch
 
+  // Attendance corrected elsewhere: opening Payroll re-reads, so the row follows at once.
+  const refreshPayrollQuietly = () => db.getPayrollRecords().then((rows) => setPayroll(rows || [])).catch((e) => console.warn('[HrmsAdminPortal] payroll refresh:', e));
+  useEffect(() => { if (activeTab === 'payroll' && can('payroll')) refreshPayrollQuietly(); }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [refreshingPayroll, setRefreshingPayroll] = useState(false);
   const refreshPayrollNow = async () => {
     setRefreshingPayroll(true);
@@ -517,7 +525,8 @@ export default function HrmsPortal({ access = null }) {
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [loanRow, setLoanRow] = useState(null); // payroll row whose loan is being set
-  const [payDialog, setPayDialog] = useState(null); // { id, paidDate, payMethod, error } while Mark Paid asks for date + mode
+  const [payDialog, setPayDialog] = useState(null); // { id } while Mark Paid asks for password + mode
+  const [undoDialog, setUndoDialog] = useState(null); // { id } while Undo asks for the password
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
   const [incentiveMonth, setIncentiveMonth] = useState(''); // 'YYYY-MM' picked in Cycle History; '' = show every past cycle
   useEffect(() => { setIncentiveMonth(''); }, [selectedIncentiveStaff?.id, selectedIncentiveStaff?.employeeId]);
@@ -734,7 +743,7 @@ export default function HrmsPortal({ access = null }) {
   // Attendance → Payroll Calculation → Review → Approval → Payslip → Payment
   // Every step is CLICKABLE and opens that stage's dedicated screen
   // ── URL-driven payroll workflow stage: /hrms/payroll/:stage ──
-  const PAYROLL_STAGES = new Set(['sheet', 'appraisals', 'review', 'approval', 'payslip', 'payment']);
+  const PAYROLL_STAGES = new Set(['sheet', 'appraisals', 'review', 'approval', 'payslip', 'payment', 'history']);
   const pathStage = urlTab === 'payroll' && PAYROLL_STAGES.has(pathSegments[1]) ? pathSegments[1] : null;
   const [internalPayrollStage, setInternalPayrollStage] = useState('sheet');
   const payrollStage = pathStage || internalPayrollStage;
@@ -762,7 +771,10 @@ export default function HrmsPortal({ access = null }) {
       blurb: 'Printable A4 payslips for reviewed and approved rows.' },
     { key: 'payment', label: 'Payment', icon: 'creditCard', done: paidCount === payroll.length,
       sub: `${paidCount}/${payroll.length} paid`,
-      blurb: 'Bank transfers for approved salaries — “Mark as Paid” settles with a TXN ID.' },
+      blurb: 'Approved salaries: "Mark as Paid" asks for the payroll password, then UPI with its screenshot, or Cash.' },
+    { key: 'history', label: 'Paid History', icon: 'clipboard', done: true,
+      sub: 'proof of payment',
+      blurb: 'Every salary paid, cycle by cycle: date, mode and the stored screenshot.' },
   ];
   const firstPendingFlow = payrollFlow.findIndex((s) => !s.done);
   const activeFlowStep = payrollFlow.find((s) => s.key === payrollStage) || null;
@@ -886,7 +898,7 @@ export default function HrmsPortal({ access = null }) {
     setPayroll(prev => prev.map(row => {
       if (row.id === id) {
         const numVal = parseFloat(value) || 0;
-        let updated = { ...row, [field]: numVal };
+        let updated = { ...row, [field]: numVal, ...(field === 'lopDeduction' ? { lopManual: true } : {}) };
 
         if (field === 'baseSalary') {
           const lopDeduction = row.lopDeduction || 0;
@@ -927,7 +939,6 @@ export default function HrmsPortal({ access = null }) {
               previousBaseSalary: numVal,
               appraisalIncrement: newIncrement,
               revisedBaseSalary: revisedBase,
-              lopDeduction,
               isCustomSalary: true,
               ...cycleStamp(row),
             }).catch(err => {
@@ -974,6 +985,7 @@ export default function HrmsPortal({ access = null }) {
             // screen silently reverted the value back to 0/default within ~2s.
             db.updatePayrollRecord(row.id, {
               [field]: numVal,
+              ...(field === 'lopDeduction' ? { lopManual: true } : {}), // HR typed it: automatic LOP stops for this row
               employeeId: row.employeeId,
               cycle: row.cycle || 'Current Cycle',
               ...cycleStamp(row),
@@ -1330,50 +1342,54 @@ export default function HrmsPortal({ access = null }) {
     else toast.success('Payslips saved', paid.length ? `${created} missing payslip(s) archived, ${ok.length - created} already in the archive (kept as paid)` : 'No paid salaries in this cycle yet');
   };
 
-  // Mark Paid asks HR for the real payment date and mode first (dialog below), then confirmPayrollPaid saves.
+  // Mark Paid asks for the payroll password and how it was paid (dialog below), then confirmPayrollPaid saves.
   const markPayrollPaid = (id) => {
     const row = payroll.find(r => r.id === id);
     if (row?.aimsUnavailable) { toast.error(AIMS_DOWN, `${row.name}: Mark Paid is blocked until AIMS answers. Press "Refresh cycle & incentives".`); return; }
-    if (row) setPayDialog({ id, paidDate: getTodayKey(), payMethod: PAY_METHODS[0], error: '' });
+    if (row?.attendanceUnavailable) { toast.error(ATTENDANCE_DOWN, `${row.name}: press "Refresh cycle & incentives" and try again.`); return; }
+    if (row) setPayDialog({ id });
   };
 
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
   // The AIMS salary expense is written/deleted on the server by the hrms_payslips trigger; the browser never writes AIMS.
-  const confirmPayrollPaid = ({ id, paidDate, payMethod }) => {
+  // Throws on failure, so the dialog stays open and says why. The screenshot goes up first; a failed payment removes it again.
+  const confirmPayrollPaid = async (id, { paidDate, payMethod, proofFile }) => {
     if (payBusy.current.has(id)) return;
-    const prevPayroll = [...payroll];
     const target = payroll.find(row => row.id === id);
     if (!target) return;
-    let patch;
-    try { patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable }, getTodayKey()); }
-    catch (e) { setPayDialog((d) => d && { ...d, error: e.message }); return; }
-    setPayDialog(null);
-
+    const patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable, attendanceUnavailable: target.attendanceUnavailable }, getTodayKey());
     const net = calculateNetPay(target);
-    const { txnId } = patch;
     const paidLoanEmi = breakdownOf(target).loanEmi;
     const loanRecovered = target.loan ? paidLoanEmi : 0;
-    // Frozen with the payment (like frozenBonus): later views and archive use what was paid, not live AIMS / loan balance.
-    const frozen = { netSalary: net, customIncentive: Number(target.customIncentive) || 0, paidLoanEmi, loanRecovered };
-    const updatedRow = { ...target, ...patch, ...frozen };
-
-    setPayroll(prev => prev.map(row => (row.id === id ? updatedRow : row)));
-
     payBusy.current.add(id);
-    const payslip = getPayslipPayload(updatedRow);
-    // One atomic write: status + payslip + loan together. A second Mark Paid is refused by the database ("Already paid").
-    db.settlePayment({
-      id, patch: { ...patch, ...frozen, txnId, ...frozenBonus(target) },
-      payslip, loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
-    })
-      .then((r) => (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan)))
-      .then(() => toast.success('Salary Paid', `${target.name} marked as paid`))
-      .catch((err) => {
-        console.warn('[HRMS] Failed to mark payroll as paid:', err);
-        setPayroll(prevPayroll);
-        toast.error('Payment Failed', err?.message || 'Could not save payment to database');
-      })
-      .finally(() => payBusy.current.delete(id));
+    let paymentProof = null;
+    try {
+      if (proofFile) paymentProof = await db.uploadPaymentProof(target.employeeId, String(target.cycleEndDate || paidDate).slice(0, 7), proofFile);
+      // Frozen with the payment (like frozenBonus): later views and archive use what was paid, not live AIMS / attendance / loan balance.
+      const frozen = {
+        netSalary: net, customIncentive: Number(target.customIncentive) || 0, paidLoanEmi, loanRecovered,
+        lopDeduction: Number(target.lopDeduction) || 0, lopManual: Boolean(target.lopManual), lopDays: target.lopDays ?? null,
+        absentDays: target.absentDays ?? null, coveredDays: target.coveredDays || 0, daysPresent: target.daysPresent ?? null,
+        paidLeaveDays: target.paidLeaveDays || 0, unpaidLeaveDays: target.unpaidLeaveDays || 0,
+        paymentProof, paidBy: fbAuth.currentUser?.email || 'HR', name: target.name,
+      };
+      const updatedRow = { ...target, ...patch, ...frozen };
+      const r = await db.settlePayment({
+        id, patch: { ...patch, ...frozen, ...frozenBonus(target) },
+        payslip: getPayslipPayload(updatedRow), loanDelta: loanRecovered, employeeDocId: target.empDocId || target.employeeId,
+        leaveCover: target.leaveCover || [], customLeaveQuota: Boolean(employees.find((e) => e.employeeId === target.employeeId)?.customLeaves),
+      });
+      await (loanRecovered && !r?.loanApplied ? syncLoan(target, loanRecovered) : applyLoan(target, r?.loan));
+      setPayDialog(null);
+      toast.success('Salary Paid', `${target.name} marked as paid`);
+      refreshPayrollQuietly();
+    } catch (err) {
+      console.warn('[HRMS] Failed to mark payroll as paid:', err);
+      if (paymentProof) db.deletePaymentProof(paymentProof.path).catch(() => {});
+      throw err;
+    } finally {
+      payBusy.current.delete(id);
+    }
   };
 
   const applyLoan = (row, loan) => {
@@ -1417,6 +1433,12 @@ export default function HrmsPortal({ access = null }) {
     if (row.status === 'In Review') return approvePayroll(id);
     if (row.status === 'Approved') return markPayrollPaid(id);
 
+    setUndoDialog({ id }); // Undo needs the payroll password
+  };
+
+  const confirmUndoPayment = async (id) => {
+    const row = payroll.find(r => r.id === id);
+    if (!row) return;
     // Undo payment: revert to Pending (one atomic write: status, loan recovery reversed, payslip withdrawn)
     payBusy.current.add(id);
     const prevPayroll = [...payroll];
@@ -1424,16 +1446,16 @@ export default function HrmsPortal({ access = null }) {
       r.id === id ? { ...r, status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0 } : r
     )));
     const payslip = getPayslipPayload(row);
-    db.undoPayment({
+    return db.undoPayment({
       id, patch: { status: 'Pending', paidDate: null, txnId: null, payMethod: null, reviewedBy: null, approvedBy: null, loanRecovered: 0, ...cycleStamp(row) },
       payslip, employeeDocId: row.empDocId || row.employeeId,
     })
       .then((r) => (!r?.loanApplied ? syncLoan(row, -(Number(row.loanRecovered) || 0)) : applyLoan(row, r?.loan)))
-      .then(() => toast.success('Payment Undone', `${row.name} reverted to Pending`))
+      .then(() => { setUndoDialog(null); toast.success('Payment Undone', `${row.name} reverted to Pending`); refreshPayrollQuietly(); })
       .catch(err => {
         console.warn('[HRMS] Failed to undo payroll payment:', err);
         setPayroll(prevPayroll);
-        toast.error('Undo Failed', err?.message || 'Could not revert payment status');
+        throw err;
       })
       .finally(() => payBusy.current.delete(id));
   };
@@ -1625,6 +1647,7 @@ export default function HrmsPortal({ access = null }) {
             </div>
           ))}
         </nav>
+        {ownPortalLink && <button type="button" className="hrms-nav-item" data-testid="own-portal" onClick={() => { closeNav(); navigate('/hrms/portal/ess'); }}><HrmsIcon name="users" size={16} /><span>My employee portal</span></button>}
         <div className="hrms-drawer-footer">
           <button type="button" className="hrms-drawer-signout" onClick={handleSignOut}>
             <HrmsIcon name="logout" size={16} /> Sign out
@@ -2553,6 +2576,7 @@ export default function HrmsPortal({ access = null }) {
               />
             )}
             {payrollStage === 'payslip' && <PayslipArchive onSavePaid={saveAllPaidPayslips} />}
+            {payrollStage === 'history' && <SalaryPaidHistory />}
             {payrollStage === 'review' && (
               <PayrollReviewView
                 rows={payroll}
@@ -2584,7 +2608,7 @@ export default function HrmsPortal({ access = null }) {
             )}
 
             {/* ── Dashboard stage: the full payroll sheet ── */}
-            {payrollStage !== 'review' && payrollStage !== 'approval' && payrollStage !== 'payment' && payrollStage !== 'appraisals' && (
+            {payrollStage !== 'review' && payrollStage !== 'approval' && payrollStage !== 'payment' && payrollStage !== 'history' && payrollStage !== 'appraisals' && (
             <>
               {/* Dynamic Salary Appraisal Quick Bar */}
               <div
@@ -3012,7 +3036,10 @@ export default function HrmsPortal({ access = null }) {
                           />
                           <small className="hrms-ot-note">{otHours}h OT</small>
                         </td>
-                        <td>{row.daysPresent ?? '—'} / {row.workingDays ?? '—'}</td>
+                        <td>
+                          {row.daysPresent ?? '—'} / {row.workingDays ?? '—'}
+                          <small className="hrms-ot-note" data-testid="cycle-note">{row.cycleWindowLabel}{row.cycleState === 'finished' ? ' · ended, pay this first' : ''}</small>
+                        </td>
                         <td><strong>₹{gross.toLocaleString('en-IN')}</strong></td>
                         {/* Deductions */}
                         {/* Editable LOP */}
@@ -3023,6 +3050,12 @@ export default function HrmsPortal({ access = null }) {
                             value={row.lopDeduction}
                             onChange={(e) => handlePayrollChange(row.id, 'lopDeduction', e.target.value)}
                           />
+                          <small className="hrms-ot-note" data-testid="lop-note" title={(row.leaveCover || []).map((c) => c.date).join(', ')}>
+                            {row.attendanceUnavailable ? 'Attendance not read: refresh' : row.noAttendance ? 'No attendance found: nothing cut, check' : row.lopManual ? 'Typed by HR' : row.partialCycle ? `${row.payableDays} payable day(s)` : `${row.absentDays || 0} absent, ${row.coveredDays || 0} from leave, ${row.lopDays || 0} cut`}
+                          </small>
+                          {row.lopManual && row.status !== 'Paid' && (
+                            <button type="button" className="hrms-btn-sm btn-undo" data-testid="lop-auto" onClick={() => db.updatePayrollRecord(row.id, { lopManual: false, employeeId: row.employeeId, cycle: row.cycle || 'Current Cycle', ...cycleStamp(row) }).then(refreshPayrollQuietly).catch((e) => toast.error('Update Failed', e?.message || 'Try again.'))}>Use automatic</button>
+                          )}
                           <button
                             type="button"
                             data-testid="wage-open"
@@ -3168,7 +3201,7 @@ export default function HrmsPortal({ access = null }) {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule canHire={!access} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={handleDeleteCandidate} />
+            <RecruitmentModule canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={handleDeleteCandidate} />
           </div>
         )}
 
@@ -3605,27 +3638,14 @@ export default function HrmsPortal({ access = null }) {
 
       {payDialog && (() => {
         const row = payroll.find((r) => r.id === payDialog.id);
-        return (
-          <div className="hrms-modal-overlay" onClick={() => setPayDialog(null)}>
-            <div className="hrms-modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 380, padding: 20 }} data-testid="pay-dialog">
-              <h3 style={{ margin: '0 0 4px' }}>Mark salary as paid</h3>
-              <p className="hrms-cell-muted" style={{ margin: '0 0 14px' }}>{row?.name} · ₹{Number(row ? calculateNetPay(row) : 0).toLocaleString('en-IN')}</p>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Payment date</label>
-              <input type="date" className="hrms-cell-input" style={{ width: '100%', marginBottom: 12 }} aria-label="Payment date"
-                max={getTodayKey()} value={payDialog.paidDate} onChange={(e) => setPayDialog({ ...payDialog, paidDate: e.target.value, error: '' })} />
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, marginBottom: 4 }}>Payment mode</label>
-              <select className="hrms-cell-input" style={{ width: '100%', marginBottom: 12 }} aria-label="Payment mode"
-                value={payDialog.payMethod} onChange={(e) => setPayDialog({ ...payDialog, payMethod: e.target.value, error: '' })}>
-                {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
-              {payDialog.error && <p role="alert" style={{ color: '#DC2626', fontSize: 12, margin: '0 0 10px' }}>{payDialog.error}</p>}
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button type="button" className="hrms-btn-sm btn-undo" onClick={() => setPayDialog(null)}>Cancel</button>
-                <button type="button" className="hrms-btn-sm btn-pay" onClick={() => confirmPayrollPaid(payDialog)}>Confirm paid</button>
-              </div>
-            </div>
-          </div>
-        );
+        if (!row) return null;
+        return <MarkPaidDialog row={row} netPay={calculateNetPay(row)} today={getTodayKey()} onCancel={() => setPayDialog(null)} onConfirm={(d) => confirmPayrollPaid(row.id, d)} />;
+      })()}
+
+      {undoDialog && (() => {
+        const row = payroll.find((r) => r.id === undoDialog.id);
+        if (!row) return null;
+        return <PayrollPasswordDialog title={`Undo payment: ${row.name}`} body="The payslip and AIMS expense are removed and any leave used is given back." onCancel={() => setUndoDialog(null)} onConfirm={() => confirmUndoPayment(row.id)} />;
       })()}
 
       {loanRow && (

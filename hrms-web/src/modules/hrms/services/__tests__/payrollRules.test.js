@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { separatedBeforeCycle } from '../payrollRules';
 import {
   savedBelongsToCycle, savedForCycle, cycleRolloverFields, cycleIncentives,
-  withSavedIncentive, lopDaysInCycle, payrollBreakdown,
+  withSavedIncentive, payrollBreakdown, exitKeyOf,
 } from '../payrollRules';
 import { normalizeLeaveDoc } from '../HrmsFirestoreAdapter';
 
@@ -44,18 +43,6 @@ describe('incentives', () => {
   });
 });
 
-describe('LOP days', () => {
-  it('working days so far minus present, late, leave; holidays/off days via isWorkingDay', () => {
-    const status = { '2026-09-10': 'present', '2026-09-11': 'late', '2026-09-12': 'on_leave', '2026-09-14': 'absent' };
-    const n = lopDaysInCycle({
-      startKey: S, endKey: E, todayKey: '2026-09-16',
-      isWorkingDay: (dk) => dk !== '2026-09-13' && dk !== '2026-09-15', // Sunday + holiday
-      statusOn: (dk) => status[dk] || '',
-    });
-    expect(n).toBe(1); // only the 14th; 13th/15th off, 16th is today
-  });
-});
-
 describe('net pay (admin and ESS share one formula)', () => {
   it('includes HRA, allowances, appraisal, statutory and loan deductions', () => {
     const b = payrollBreakdown({ baseSalary: 20000, appraisalPercentage: 10, customHra: 5000, customAllowances: 1000, customPf: 1800, customLoanEmi: 500, lopDeduction: 300 });
@@ -86,24 +73,20 @@ describe('leave normalization', () => {
   });
 });
 
-describe('final settlement: separated staff', () => {
-  const cycleStart = '2026-10-10';
-  it('pays through the cycle holding the last day', () => {
-    expect(separatedBeforeCycle({ status: 'Separated', separationDate: '2026-10-15' }, cycleStart)).toBe(false);
-    expect(separatedBeforeCycle({ status: 'Separated', separationDate: '2026-10-10' }, cycleStart)).toBe(false);
+describe('exitKeyOf: the last working day on file', () => {
+  it('a separation or exit date is the last working day, notice period included', () => {
+    expect(exitKeyOf({ status: 'Separated', separationDate: '2026-10-15' })).toBe('2026-10-15');
+    expect(exitKeyOf({ status: 'Notice Period', separationDate: '2026-12-01' })).toBe('2026-12-01');
+    expect(exitKeyOf({ status: 'Relieved', exitDate: '2026-10-20T00:00:00' })).toBe('2026-10-20');
   });
-  it('drops them once their last day is before the cycle', () => {
-    expect(separatedBeforeCycle({ status: 'Separated', separationDate: '2026-09-30' }, cycleStart)).toBe(true);
-  });
-  it('keeps paying on missing date, active staff and notice period', () => {
-    expect(separatedBeforeCycle({ status: 'Separated' }, cycleStart)).toBe(false);
-    expect(separatedBeforeCycle({ status: 'Active' }, cycleStart)).toBe(false);
-    expect(separatedBeforeCycle({ status: 'Notice Period', separationDate: '2026-12-01' }, cycleStart)).toBe(false);
+  it('no date on file: keep paying, never silently stop pay', () => {
+    expect(exitKeyOf({ status: 'Separated' })).toBe('');
+    expect(exitKeyOf({ status: 'Active' })).toBe('');
+    expect(exitKeyOf({ status: 'Relieved', separationDate: null })).toBe('');
+    expect(exitKeyOf({ status: 'Relieved', separationDate: 'junk' })).toBe('');
   });
 });
 
-// Review I2: base 20000, loan 5000 with 4000 recovered, EMI 1000 -> paid net 19000. Paying recovers the last EMI,
-// so a live recompute says EMI 0 / net 20000; a Paid row must keep showing (and archiving) what was paid.
 describe('Paid row keeps the paid figures', () => {
   const row = { baseSalary: 20000, customLoanEmi: 1000, loan: { principal: 5000, recovered: 4000 } };
   it('before paying: EMI 1000, net 19000', () => {

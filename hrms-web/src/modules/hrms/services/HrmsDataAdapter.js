@@ -100,6 +100,9 @@ export const db = {
   getScreeningSet: async (id) =>
     isFirestoreMode() ? firestoreDb.getScreeningSet(id) : mockDb.getScreeningSet(id),
 
+  uploadPaymentProof: async (...a) => (isFirestoreMode() ? firestoreDb.uploadPaymentProof(...a) : mockDb.uploadPaymentProof(...a)),
+  getPaymentProofUrl: async (p) => (isFirestoreMode() ? firestoreDb.getPaymentProofUrl(p) : mockDb.getPaymentProofUrl(p)),
+  deletePaymentProof: async (p) => (isFirestoreMode() ? firestoreDb.deletePaymentProof(p) : mockDb.deletePaymentProof(p)),
   uploadFormAsset: async (file) =>
     isFirestoreMode() ? firestoreDb.uploadFormAsset(file) : mockDb.uploadFormAsset(file),
 

@@ -72,7 +72,8 @@ export function PayrollReviewView({
             <tbody>
               {pending.map((row) => {
                 const issues = [];
-                if ((row.absentDays || 0) > 0) issues.push(`${row.absentDays} absent day(s) — LOP applied`);
+                if ((row.absentDays || 0) > 0) issues.push(`${row.absentDays} absent day(s): ${row.coveredDays || 0} from paid leave, ${row.lopDays || 0} cut`);
+                if (row.noAttendance) issues.push('No attendance found for this cycle');
                 if ((row.lopDeduction || 0) > 0) issues.push('LOP deduction present');
                 if ((row.otherDeduction || 0) > 0) issues.push('Other deduction present');
                 return (
