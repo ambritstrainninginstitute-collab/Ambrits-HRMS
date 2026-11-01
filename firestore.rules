@@ -81,6 +81,21 @@ service cloud.firestore {
       return request.time >= midnightUtc - duration.value(330, 'm') && request.time < midnightUtc + duration.value(1110, 'm');
     }
 
+    function isNowTs(t) {
+      return t is timestamp && t > request.time - duration.value(15, 'm') && t < request.time + duration.value(15, 'm');
+    }
+
+    // Hours may not exceed check-in to check-out (plus rounding). Old records with no millisecond check-in have nothing to compare.
+    function workedHoursOk() {
+      return !(resource.data.get('checkInTimeMs', null) is int)
+        || request.resource.data.totalHours <= (request.resource.data.checkOutTimeMs - resource.data.checkInTimeMs) / 3600000.0 + 0.02;
+    }
+
+    // Stored links reach window.open and href on HR's screen; javascript: there would run in HR's session.
+    function isWebLink(u) {
+      return u == null || (u is string && u.matches('https?://.*'));
+    }
+
     // What an employee may change on their OWN attendance record: checkout, work status, breaks, sessions. Never the
     // identity, the date, the check-in or the status (present/late comes from the punch, not from the employee).
     function employeeRecordUpdateOk() {
@@ -88,9 +103,11 @@ service cloud.firestore {
       let isMyRecord = resource.data.userId == request.auth.uid ||
                        (myEmployeeId() != '' && (resource.data.userId == myEmployeeId() || resource.data.employeeId == myEmployeeId()));
       return isMyRecord
-        && !changed.hasAny(['userId', 'employeeId', 'checkInTime', 'checkInTimeMs', 'date', 'status',
-                            'correctedByAdmin', 'isAutoCheckedOut', 'missedCheckoutStatus', 'isManual', 'source'])
-        && (!changed.hasAny(['checkOutTimeMs']) || isNow(request.resource.data.checkOutTimeMs));
+        && changed.hasOnly(['checkOutTime', 'checkOutTimeMs', 'totalHours', 'workStatus', 'sessions', 'statusHistory', 'breaks',
+                            'missedCheckout', 'pendingVerification', 'updatedAt'])
+        && (!changed.hasAny(['checkOutTimeMs']) || isNow(request.resource.data.checkOutTimeMs))
+        && (!changed.hasAny(['checkOutTime']) || isNowTs(request.resource.data.checkOutTime))
+        && (!changed.hasAny(['totalHours']) || workedHoursOk());
     }
 
     // ── Config ─────────────────────────────────────────────────────────────
@@ -171,6 +188,11 @@ service cloud.firestore {
             request.resource.data.userId == request.auth.uid &&
             request.resource.data.date == dateKey &&
             isTodayIST(dateKey) &&
+            request.resource.data.get('status', '') in ['present', 'late'] &&
+            request.resource.data.get('checkOutTime', null) == null &&
+            request.resource.data.get('checkOutTimeMs', null) == null &&
+            request.resource.data.get('totalHours', null) == null &&
+            !request.resource.data.keys().hasAny(['correctedByAdmin', 'isAutoCheckedOut', 'autoCheckedOut', 'missedCheckoutStatus', 'isManual', 'approvedByAdmin', 'adminNote', 'grossHours', 'overtimeHours']) &&
             recordId == request.resource.data.employeeId &&
             (request.resource.data.employeeId == myEmployeeId() || request.resource.data.employeeId == request.auth.uid) &&
             isNow(request.resource.data.checkInTimeMs)
@@ -262,6 +284,7 @@ employeeRecordUpdateOk()
         // Mark Paid turning an absent day into paid leave
         (hasModule('payroll') && request.resource.data.get('source', '') == 'absent-conversion') || (
           request.resource.data.status in ['pending', 'Pending', 'Pending_Manager'] &&
+          request.resource.data.get('source', '') != 'absent-conversion' &&
           (isOwner(request.resource.data) ||
            // userId / email alone only counts when the request names no other employee
            (request.resource.data.get('employeeId', '') == '' && (
@@ -290,6 +313,7 @@ employeeRecordUpdateOk()
         isAuthenticated() &&
         request.resource.data.type == 'missed_checkout_reason' &&
         request.resource.data.userId == request.auth.uid &&
+        request.resource.data.get('employeeId', request.auth.uid) in [request.auth.uid, myEmployeeId()] &&
         request.resource.data.read == false &&
         request.resource.data.keys().hasOnly(['type', 'correction', 'userId', 'employeeId', 'employeeName', 'date',
           'requestedCheckIn', 'requestedCheckOut', 'reason', 'message', 'createdAt', 'read'])
@@ -487,7 +511,7 @@ employeeRecordUpdateOk()
       // would land in HR's payout queue.
       allow create: if isAuthenticated() && (
         isManager() || hasModule('expenses') ||
-        (request.resource.data.status in ['Draft', 'Pending_Manager'] && isOwner(request.resource.data))
+        (request.resource.data.status in ['Draft', 'Pending_Manager'] && isOwner(request.resource.data) && isWebLink(request.resource.data.get('receiptUrl', null)))
       );
       // A claimant may edit their own claim only while it is a draft, and may
       // only move it to submitted — never approve or reimburse it themselves.
@@ -497,6 +521,7 @@ employeeRecordUpdateOk()
         (resource != null && isOwner(resource.data) &&
           resource.data.status == 'Draft' &&
           request.resource.data.status in ['Draft', 'Pending_Manager'] &&
+          isWebLink(request.resource.data.get('receiptUrl', null)) &&
           request.resource.data.get('employeeId', '') == resource.data.get('employeeId', ''))
       );
       allow delete: if hasModule('expenses');
@@ -556,7 +581,7 @@ employeeRecordUpdateOk()
       allow read:  if hasModule('documents') || isOwner(resource.data);
       // Staff may file a document under their own id (ESS upload) — before
       // this every employee upload was refused. Editing/deleting stays HR's.
-      allow create: if hasModule('documents') || isOwner(request.resource.data);
+      allow create: if hasModule('documents') || (isOwner(request.resource.data) && isWebLink(request.resource.data.get('downloadUrl', null)));
       allow update, delete: if hasModule('documents');
     }
 

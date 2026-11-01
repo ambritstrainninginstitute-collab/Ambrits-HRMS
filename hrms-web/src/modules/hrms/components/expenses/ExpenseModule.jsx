@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '../../../../utils/safeUrl';
 import React, { useState, useEffect, useMemo } from 'react';
 import { z } from 'zod';
 import HrmsIcon from '../common/HrmsIcon';
@@ -307,7 +308,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
           <strong style={{ color: '#1f2937', display: 'block', fontSize: 13 }}>
             {r.title}{' '}
             {r.receiptUrl && (
-              <a href={r.receiptUrl} target="_blank" rel="noopener noreferrer" title="View Receipt" onClick={(e) => e.stopPropagation()} style={{ color: '#0a4ca3' }}>
+              <a href={safeHttpUrl(r.receiptUrl)} target="_blank" rel="noopener noreferrer" title="View Receipt" onClick={(e) => e.stopPropagation()} style={{ color: '#0a4ca3' }}>
                 <HrmsIcon name="fileText" size={12} />
               </a>
             )}
@@ -790,7 +791,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
               </div>
               <div style={{ marginTop: 6 }}>
                 {reviewTarget.receiptUrl ? (
-                  <a href={reviewTarget.receiptUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#0a4ca3', fontWeight: 600, fontSize: 11 }}>
+                  <a href={safeHttpUrl(reviewTarget.receiptUrl)} target="_blank" rel="noopener noreferrer" style={{ color: '#0a4ca3', fontWeight: 600, fontSize: 11 }}>
                     View Receipt →
                   </a>
                 ) : (

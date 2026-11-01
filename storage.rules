@@ -1,23 +1,32 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
+    // Staff = has a users doc. Anyone on the internet can open a bare Auth account, with any unverified email on it.
+    function isStaff() {
+      return request.auth != null && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
     // Default: deny all
     match /{allPaths=**} {
       allow read, write: if false;
     }
 
     // Chat media: authenticated users can upload, anyone authenticated can read
+    // Direct chat ids are "uidA_uidB": only those two (or HR). Group ids have no underscore: any staff. Nobody overwrites a sent file.
     match /chat/{conversationId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
+      function chatMember() {
+        return !conversationId.matches('.*_.*') || conversationId.matches('.*' + request.auth.uid + '.*') || isHrAdmin();
+      }
+      allow read: if isStaff() && chatMember();
+      allow create: if isStaff() && chatMember() && resource == null
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*|application/pdf');
     }
 
     // Profile photos
     match /profiles/{userId}/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
+      allow read: if isStaff();
+      allow write: if isStaff()
                    && request.auth.uid == userId
                    && request.resource.size < 2 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
@@ -30,12 +39,12 @@ service firebase.storage {
       return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
     }
     function isHrAdmin() {
-      return request.auth.token.email in ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com']
+      return (isStaff() && request.auth.token.email in ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com'])
           || me().get('role', '') in ['admin', 'Admin']
           || me().get('canManageAttendance', false) == true;
     }
     function ownsFolder(employeeId) {
-      return employeeId == request.auth.uid || employeeId == me().get('employeeId', '');
+      return isStaff() && (employeeId == request.auth.uid || employeeId == me().get('employeeId', ''));
     }
     // Recruitment-only logins (role restricted_admin with 'recruitment' in moduleAccess) open candidate files and brand the apply form.
     function hasSection(m) {
@@ -60,7 +69,7 @@ service firebase.storage {
     // No anonymous auth on purpose: 50+ Firestore rules trust any signed-in user.
     match /careers_uploads/{applicationId}/{fileName} {
       allow read, delete: if request.auth != null && canRecruit();
-      allow create: if request.resource.size < 10 * 1024 * 1024
+      allow create: if resource == null && request.resource.size < 10 * 1024 * 1024
                     && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
     }
 
@@ -77,7 +86,7 @@ service firebase.storage {
     // Screenshot behind an online salary payment. Payroll staff only: it is HR's evidence. Never overwritten; removed only by Undo.
     match /hrms_payment_proofs/{employeeId}/{fileName} {
       allow read, delete: if request.auth != null && hasSection('payroll');
-      allow create: if request.auth != null && hasSection('payroll')
+      allow create: if request.auth != null && hasSection('payroll') && resource == null
                     && request.resource.size < 10 * 1024 * 1024
                     && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
@@ -87,7 +96,7 @@ service firebase.storage {
     match /hrms_expense_receipts/{employeeId}/{fileName} {
       allow read: if request.auth != null && (hasSection('expenses') || ownsFolder(employeeId));
       allow delete: if request.auth != null && hasSection('expenses');
-      allow create: if request.auth != null
+      allow create: if request.auth != null && resource == null
                    && (hasSection('expenses') || ownsFolder(employeeId))
                    && request.resource.size < 5 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*|application/pdf');

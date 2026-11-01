@@ -3,7 +3,8 @@
 // index.js owns the transport and the secret. Mirrors applicationAlert.js: everything is a plain function so it
 // runs under `node --test` with nodemailer's JSON transport (no real send). See test/hrMail.test.js.
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// One plain address. Commas and the like would let nodemailer read one "to" as a list, or a quoted name as a different domain.
+const EMAIL_RE = /^[^\s@,;:<>"'()[\]\\]+@[^\s@,;:<>"'()[\]\\]+\.[^\s@,;:<>"'()[\]\\]+$/;
 const MAX_SUBJECT = 200;
 const MAX_BODY = 5000;
 // The callable request limit is 10 MB. base64 is ~1.33x the bytes, plus the JSON envelope, so cap the raw PDF well under.
@@ -195,9 +196,9 @@ function buildCandidateMail({ from, replyTo, to, subject, body }) {
 
 // One entry point. Throws invalid-argument for an unknown kind.
 function buildMail({ from, replyTo, kind, payload = {} }) {
-  if (kind === 'letter') return buildLetterMail({ from, replyTo, ...payload });
+  if (kind === 'letter') return buildLetterMail({ ...payload, from, replyTo }); // the sender is ours, never the caller's
   if (kind === 'asset_assigned') return buildAssetMail({ from, replyTo, to: payload.to, asset: payload.asset, template: payload.template });
-  if (kind === 'candidate_email' || kind === 'ats_email') return buildCandidateMail({ from, replyTo, ...payload });
+  if (kind === 'candidate_email' || kind === 'ats_email') return buildCandidateMail({ ...payload, from, replyTo });
   throw fail('invalid-argument', 'unknown-kind');
 }
 

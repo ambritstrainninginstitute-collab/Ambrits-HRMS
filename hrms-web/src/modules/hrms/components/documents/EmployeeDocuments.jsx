@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '../../../../utils/safeUrl';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import ModalHero from '../common/ModalHero';
@@ -224,8 +225,8 @@ export default function EmployeeDocuments({ employees = [] }) {
   };
 
   const downloadFile = (doc) => {
-    if (doc.downloadUrl) {
-      window.open(doc.downloadUrl, '_blank');
+    if (safeHttpUrl(doc.downloadUrl)) {
+      window.open(doc.downloadUrl, '_blank', 'noopener,noreferrer');
       return true;
     }
     // No fake placeholder file — that would silently hand HR the wrong

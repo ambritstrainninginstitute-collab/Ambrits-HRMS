@@ -24,8 +24,8 @@
       },
       "$chatId": {
         "messages": {
-          ".read": "auth != null",
-          ".write": "auth != null",
+          ".read": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
+          ".write": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin') && newData.exists()",
           ".indexOn": [
             "timestamp"
           ],
@@ -38,8 +38,8 @@
     "directChats": {
       "$chatId": {
         "messages": {
-          ".read": "auth != null",
-          ".write": "auth != null",
+          ".read": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin')",
+          ".write": "auth != null && (!$chatId.contains('_') || $chatId.contains(auth.uid) || root.child('users/' + auth.uid + '/role').val() === 'admin' || root.child('users/' + auth.uid + '/role').val() === 'Admin') && newData.exists()",
           ".indexOn": [
             "timestamp"
           ],
@@ -63,7 +63,7 @@
     "userInbox": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null"
+        ".write": "auth != null && auth.uid === $uid"
       }
     }
   }

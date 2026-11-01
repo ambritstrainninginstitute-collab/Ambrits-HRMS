@@ -1,3 +1,4 @@
+import { safeHttpUrl } from '../../../../utils/safeUrl';
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from '../payroll/PayslipPrint';
@@ -987,7 +988,7 @@ export default function EmployeeSelfService({
               <HrmsIcon name="fileText" size={14} />
               <span className="hrms-doc-name">{d.name}</span>
               <span className="hrms-badge badge-draft">{d.category}</span>
-              {d.downloadUrl ? (
+              {safeHttpUrl(d.downloadUrl) ? (
                 <button
                   type="button"
                   className="hrms-btn-sm btn-print"

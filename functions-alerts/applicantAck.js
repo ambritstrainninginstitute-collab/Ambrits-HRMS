@@ -18,7 +18,7 @@ Ambrits Training Hub
 hr@ambrits.com`,
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const { EMAIL_RE } = require('./hrMail');
 const clip = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
 const fill = (t, vars) => String(t || '').replace(/\{\{?(\w+)\}?\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : ''));
 
