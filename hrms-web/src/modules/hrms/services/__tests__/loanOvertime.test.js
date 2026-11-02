@@ -5,10 +5,10 @@ import { correctionPatch } from '../attendanceCorrection';
 describe('loan balance', () => {
   const loan = { principal: 10000, emi: 3000, recovered: 9000 };
   it('caps EMI at remaining balance, override too', () => {
-    expect(payrollBreakdown({ customLoanEmi: 3000, loan }).loanEmi).toBe(1000);
-    expect(payrollBreakdown({ customLoanEmi: 500, loan }).loanEmi).toBe(500);
+    expect(payrollBreakdown({ baseSalary: 20000, customLoanEmi: 3000, loan }).loanEmi).toBe(1000);
+    expect(payrollBreakdown({ baseSalary: 20000, customLoanEmi: 500, loan }).loanEmi).toBe(500);
     expect(payrollBreakdown({ customLoanEmi: 3000, loan: { ...loan, recovered: 10000 } }).loanEmi).toBe(0);
-    expect(payrollBreakdown({ customLoanEmi: 3000, loan }).loanBalance).toBe(1000);
+    expect(payrollBreakdown({ baseSalary: 20000, customLoanEmi: 3000, loan }).loanBalance).toBe(1000);
     expect(payrollBreakdown({ customLoanEmi: 700 }).loanEmi).toBe(700); // no loan record: plain EMI
   });
   it('paid adds, undo subtracts, never below 0 or above principal', () => {
