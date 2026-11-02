@@ -25,7 +25,7 @@ const expenseClaimSchema = z.object({
     'Software & Subscriptions',
     'Miscellaneous',
   ]),
-  amount: z.number({ invalid_type_error: 'Amount is required' }).positive('Amount must be greater than ₹0'),
+  amount: z.number({ error: 'Amount is required' }).positive('Amount must be greater than ₹0'),
   incurredDate: z.string().min(1, 'Incurred date is required'),
   merchant: z.string().trim().min(2, 'Merchant / vendor name is required'),
   description: z.string().trim().max(300, 'Description cannot exceed 300 characters').optional(),

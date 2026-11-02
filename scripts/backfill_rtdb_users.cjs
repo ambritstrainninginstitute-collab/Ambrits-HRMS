@@ -1,6 +1,6 @@
 /**
  * One-off, before deploying database.rules.json: group chats now need the users/{uid} entry that onUserCreatedSyncToRTDB and
- * onUserSyncToRTDB keep. Staff not written since those triggers existed have none. Dry run by default, lists who is missing;
+ * onUserSyncToRTDB keep. Staff not written since those triggers existed have none. Dry run by default, counts who is missing;
  * --write adds them with the triggers' own fields. Never overwrites an entry.
  */
 const admin = require('../functions/node_modules/firebase-admin');
