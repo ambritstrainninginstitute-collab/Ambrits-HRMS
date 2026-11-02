@@ -6,13 +6,15 @@ import { auth, firestore } from '../config/firebase';
 const MAX_PER_PAGE = 5;
 const seen = new Set();
 
-const SENSITIVE = /\b(pass(word|wd|code)?|pwd|otp|token|secret|api[-_]?key|authorization|salary|ctc|basic|net|gross|amount|bank|account|ifsc|pan|aadhaar|value)\b["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&})]+)/gi;
+// Joined-up names count too (newPassword, id_token, baseSalary). cleanSecrets drops long runs first, which keeps \w* here short.
+const SENSITIVE = /\b(\w*(?:pass(?:word|wd|code)?|pwd|otp|token|secret|api[-_]?key|authorization|salary|ctc|basic|net|gross|amount|bank|account|ifsc|pan|aadhaar|value)\w*)["']?\s*[:=]\s*("[^"]*"|'[^']*'|[^\s,;&})]+)/gi;
 const cleanSecrets = (s) => s
   .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]*/g, '[removed]')
-  .replace(SENSITIVE, '$1=[removed]')
-  .replace(/[A-Za-z0-9+/_-]{32,}/g, '[removed]');
+  .replace(/[A-Za-z0-9+/_-]{32,}/g, '[removed]')
+  .replace(SENSITIVE, '$1=[removed]');
 // Figures and addresses only in the message: a stack's line numbers are figures too, and frames hold no user data.
 const cleanMessage = (s) => cleanSecrets(s)
+  .replace(/"[\s\S]*"/, '"[removed]"') // double quotes hold what the code was handed: JSON.parse repeats its input, a form value included
   .replace(/\S+@\S+\.\S+/g, '[email]')
   .replace(/(₹|rs\.?\s*)?\d[\d,.]{3,}/gi, '#')
   .slice(0, 500);

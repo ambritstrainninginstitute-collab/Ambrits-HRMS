@@ -10,6 +10,7 @@ import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
 import { clearPayDays } from '../services/payDayStore';
+import { toast } from '../components/Toast';
 
 // ── Stay signed in ──
 // Firebase keeps the session on the device across reloads and app restarts. The old rule signed everyone out after
@@ -123,13 +124,29 @@ export const AuthProvider = ({ children }) => {
           },
           (err) => {
             console.error('Profile snapshot error:', err);
-            setLoading(false);
+            if (err?.code !== 'permission-denied') { setLoading(false); return; }
+            // The rules refuse your own record only when it is gone (login deleted, or a bare sign-up), and this listener is now dead.
+            // Asked once more, because a token race right after sign-in reads the same.
+            setTimeout(async () => {
+              if (auth.currentUser?.uid !== firebaseUser.uid) return;
+              try {
+                const again = await getDoc(docRef);
+                if (again.exists()) setProfile({ id: again.id, email: again.data().email || emailLower, ...again.data() });
+              } catch (e) {
+                if (e?.code === 'permission-denied') {
+                  toast.error('Login not active', 'This login has no staff record any more. Please ask HR.');
+                  signOut(auth).catch(() => {});
+                }
+              }
+              setLoading(false);
+            }, 1500);
           },
         );
       } else {
         setUser(null);
         setProfile(null);
-        try { sessionStorage.removeItem('ambrits_profile_cache'); } catch {}
+        // Also when the session ended in another tab, with no logout() here: the next login in this tab must not start from this one's staff list.
+        try { Object.keys(sessionStorage).filter((k) => k.startsWith('ambrits_')).forEach((k) => sessionStorage.removeItem(k)); } catch {}
         setLoading(false);
       }
     });

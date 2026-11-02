@@ -5,7 +5,7 @@ import HrmsAdminPortal from './HrmsAdminPortal';
 import HrmsEmployeePortal from './HrmsEmployeePortal';
 import { HrmsConfigProvider } from './config/HrmsConfig';
 import { EmployeeProvider } from './context/EmployeeContext';
-import { accessFor, seesStaff } from './config/accessControl';
+import { accessFor, seesStaff, ROLE_RESTRICTED } from './config/accessControl';
 import { logClientError } from '../../services/errorLog';
 
 class HrmsErrorBoundary extends React.Component {
@@ -97,12 +97,14 @@ export default function HrmsPortal() {
         </div>
       );
     }
-    // An employee given sections still has their own portal.
-    const ownPortal = profile?.role === 'employee' && isEmpPortal;
+    // Staff given sections (employee, team lead) still have their own portal; a separate login has none.
+    const hasOwnPortal = profile?.role !== ROLE_RESTRICTED;
+    const ownPortal = hasOwnPortal && isEmpPortal;
+    // key: the portal's screens load their data once, for the sections held at mount, so a toggle has to reload them.
     return (
       <HrmsErrorBoundary>
         <EmployeeProvider watchUsers={!ownPortal && seesStaff(access)}>
-          <HrmsConfigProvider>{ownPortal ? <HrmsEmployeePortal /> : <HrmsAdminPortal access={access} ownPortalLink={profile?.role === 'employee'} />}</HrmsConfigProvider>
+          <HrmsConfigProvider>{ownPortal ? <HrmsEmployeePortal /> : <HrmsAdminPortal key={[...access].sort().join()} access={access} ownPortalLink={hasOwnPortal} />}</HrmsConfigProvider>
         </EmployeeProvider>
       </HrmsErrorBoundary>
     );

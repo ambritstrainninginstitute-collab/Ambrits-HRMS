@@ -28,6 +28,24 @@ describe('client error log', () => {
     for (const secret of ['hunter2', 'abc"', '45000', '45,000', 'a@b.com', 'eyJhbGciOi', '90000']) expect(all).not.toContain(secret);
   });
 
+  it('removes values behind joined-up field names and the form text a JSON error repeats', async () => {
+    const { logClientError } = await load();
+    logClientError(new Error('bad newPassword=hunter2 confirm_password: s3cret accessToken=tok1 id_token="tok2" baseSalary: 900 netPay=800'), 'window');
+    logClientError(new Error(`Unexpected token 'h', "typed form value" is not valid JSON`), 'promise');
+    logClientError(new Error('Expected a comma, "{"nickname":"zz9"... is not valid JSON'), 'promise');
+    const all = JSON.stringify(sent());
+    for (const secret of ['hunter2', 's3cret', 'tok1', 'tok2', '900', '800', 'typed form value', 'zz9']) expect(all).not.toContain(secret);
+  });
+
+  it('keeps the message useful and stays fast on a huge single word', async () => {
+    const { logClientError } = await load();
+    logClientError(new Error("Cannot read properties of undefined (reading 'foo')"), 'window');
+    expect(sent()[0].message).toBe("Cannot read properties of undefined (reading 'foo')");
+    const t = performance.now();
+    logClientError(new Error(`${'a'.repeat(200000)}=x`), 'window');
+    expect(performance.now() - t).toBeLessThan(1000);
+  });
+
   it('never serializes a rejected object, which could be a form', async () => {
     const { logClientError } = await load();
     logClientError({ email: 'a@b.com', password: 'x', salary: 1 }, 'promise');
