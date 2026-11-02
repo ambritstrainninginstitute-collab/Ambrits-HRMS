@@ -24,7 +24,7 @@ import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
 import { isInactiveEmployee, isOwnerAccount, OWNER, isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
-import { isLateBeyondGrace } from '../../services/attendanceRules';
+import { devicePunchesToday, isLateBeyondGrace } from '../../services/attendanceRules';
 import {
   initialShifts,
   initialBiometricDevices,
@@ -695,17 +695,8 @@ export default function AttendanceManagement({
   }, [employeeStats, allEmployees, isSingleDay, singleDateKey, corrections]);
 
   // Live biometric device cards: static device metadata + live punch counts from today's records.
-  const liveDeviceCards = useMemo(() => {
-    const punchCount = todayRecords.filter((r) => r.checkInTimeMs || r.checkInTime).length;
-    const latestMs = todayRecords.reduce((m, r) => Math.max(m, r.checkInTimeMs || 0), 0);
-    return initialBiometricDevices.map((dev) => ({
-      ...dev,
-      punchesToday: punchCount,
-      lastSync: latestMs > 0 ? new Date(latestMs).toISOString() : new Date().toISOString(),
-      status: 'Online',
-    }));
-  }, [todayRecords]);
-  const devicesOnline = liveDeviceCards.filter((d) => d.status === 'Online').length === liveDeviceCards.length;
+  const devicePunches = useMemo(() => devicePunchesToday(todayRecords), [todayRecords]);
+  const lastPunchLabel = devicePunches.lastPunchMs ? format(new Date(devicePunches.lastPunchMs), 'HH:mm') : 'none yet today';
 
   // ── AMS Attendance Sync State & Handler ──
   const [syncingAms, setSyncingAms] = useState(false);
@@ -1226,10 +1217,10 @@ export default function AttendanceManagement({
           {/* Top Controls: Live Hardware Status & View Switcher */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', background: '#fff', borderRadius: '14px', padding: '12px 18px', border: '1px solid #ECEAE3' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#2BA974', display: 'inline-block' }} />
+              <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: devicePunches.lastPunchMs ? '#2BA974' : '#9CA3AF', display: 'inline-block' }} />
               <div>
-                <span style={{ fontSize: '12px', fontWeight: 800, color: '#0E0E10' }}>Hikvision DS-K1T341AMF Biometric Live Sync Active</span>
-                <span style={{ fontSize: '11px', color: '#7A7A82', marginLeft: '8px' }}>Punches stream live from hardware terminal</span>
+                <span style={{ fontSize: '12px', fontWeight: 800, color: '#0E0E10' }}>Hikvision DS-K1T341AMF Biometric</span>
+                <span style={{ fontSize: '11px', color: '#7A7A82', marginLeft: '8px' }}>Last punch received: {lastPunchLabel}</span>
               </div>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2755,45 +2746,30 @@ export default function AttendanceManagement({
           <div>
             <h4 style={{ fontSize: '14px', fontWeight: 700, marginBottom: '10px', color: '#1f2937' }}>Biometric Terminals &amp; Hardware</h4>
             <div className="org-locations-grid">
-              {liveDeviceCards.map((dev) => {
-                const online = dev.status === 'Online';
-                return (
-                  <div key={dev.id} className={`hrms-card att-device-card ${!online ? 'att-device-offline' : ''}`}>
-                    <div className="org-location-head">
-                      <span className={`org-location-icon ${online ? '' : 'att-device-icon-off'}`}>
-                        <HrmsIcon name={online ? 'fingerPrint' : 'alertTriangle'} size={16} />
-                      </span>
-                      <div>
-                        <h4 className="hrms-card-title">{dev.name}</h4>
-                        <span className="org-location-type">{dev.model}</span>
-                      </div>
-                      <span className={`hrms-badge ${online ? 'badge-paid' : 'badge-danger'} att-device-badge`}>
-                        {dev.status}
-                      </span>
-                    </div>
-                    <p className="org-location-address">
-                      <HrmsIcon name="mapPin" size={12} /> {dev.location}
-                    </p>
-                    <div className="org-location-meta">
-                      <span>
-                        <HrmsIcon name="clock" size={12} /> Last sync:{' '}
-                        <strong>
-                          {new Date(dev.lastSync).toLocaleString('en-IN', {
-                            day: 'numeric',
-                            month: 'short',
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </strong>
-                      </span>
-                      <span>
-                        <HrmsIcon name="users" size={12} /> Punches today:{' '}
-                        <strong>{dev.punchesToday}</strong>
-                      </span>
+              {initialBiometricDevices.map((dev) => (
+                <div key={dev.id} className="hrms-card att-device-card">
+                  <div className="org-location-head">
+                    <span className="org-location-icon">
+                      <HrmsIcon name="fingerPrint" size={16} />
+                    </span>
+                    <div>
+                      <h4 className="hrms-card-title">{dev.name}</h4>
+                      <span className="org-location-type">{dev.model}</span>
                     </div>
                   </div>
-                );
-              })}
+                  <p className="org-location-address">
+                    <HrmsIcon name="mapPin" size={12} /> {dev.location}
+                  </p>
+                  <div className="org-location-meta">
+                    <span>
+                      <HrmsIcon name="clock" size={12} /> Last punch: <strong>{lastPunchLabel}</strong>
+                    </span>
+                    <span>
+                      <HrmsIcon name="users" size={12} /> Punches today: <strong>{devicePunches.punchesToday}</strong>
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 

@@ -582,10 +582,7 @@ export const initialBiometricDevices = [
     id: 'DEV-01',
     name: 'Main Entrance Terminal (Banjara Hills)',
     model: 'Hikvision DS-K1T341AMF Face & Fingerprint',
-    status: 'Online',
     location: 'Banjara Hills Main Reception',
-    lastSync: '2026-09-08T09:15:00',
-    punchesToday: 6,
   },
 ];
 

@@ -11,3 +11,12 @@ describe('no fabricated approvals', () => {
     expect(src('mockData.js')).not.toMatch(/initialApprovals/);
   });
 });
+
+describe('no unmeasured device status', () => {
+  it('says what the machine sent, never that it is online', () => {
+    const screen = src('components/attendance/AttendanceManagement.jsx');
+    expect(screen).not.toMatch(/'Online'|Live Sync Active|stream live/);
+    expect(screen).toMatch(/devicePunchesToday\(todayRecords\)/);
+    expect(src('mockData.js')).not.toMatch(/punchesToday|lastSync/);
+  });
+});

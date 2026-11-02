@@ -86,6 +86,13 @@ export function earlyLeaveForDay(rec, schedule, dateKey, onApprovedLeave = false
   return { ...early, workedMinutes, shortMinutes: windowMinutes - workedMinutes };
 }
 
+/** The machine, from what it sent today. Nothing measures whether it is switched on, so nothing here claims it. */
+export function devicePunchesToday(records = []) {
+  const punches = records.filter((r) => r.devicePunch || r.platform === 'biometric');
+  const times = punches.flatMap((r) => [checkInDate(r), realCheckOut(r)]).filter(Boolean).map((d) => d.getTime());
+  return { punchesToday: punches.length, lastPunchMs: times.length ? Math.max(...times) : null };
+}
+
 const clock = (h, m) => `${String(h).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
 
 /**
