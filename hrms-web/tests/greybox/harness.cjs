@@ -60,7 +60,15 @@ const readAttendance = async (dateKey) => {
 };
 
 // ── Browser ──────────────────────────────────────────────────────────────
+// What onUserCreatedSyncToRTDB / onUserSyncToRTDB do in production: every staff login has an RTDB entry, and database.rules.json
+// gives chat only to those. That trigger lives in the default functions codebase, which this stack does not run.
+async function mirrorUsersToRtdb() {
+  const entries = Object.fromEntries((await readAll('users')).map(({ id, role, name, photoURL }) => [id, { role: role || 'employee', name: name || '', photoURL: photoURL || '' }]));
+  await fetch('http://127.0.0.1:9000/users.json?ns=ambrits-attendance-default-rtdb', { method: 'PUT', headers: { Authorization: 'Bearer owner' }, body: JSON.stringify(entries) });
+}
+
 async function openApp({ as = 'admin', creds = null } = {}) {
+  await mirrorUsersToRtdb();
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   // The payroll sheet opens in its 8-column Summary view; the edit suites need every editable box, so they start in "All columns".

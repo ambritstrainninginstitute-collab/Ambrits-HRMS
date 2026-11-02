@@ -64,7 +64,9 @@ const openPay = async (page) => {
   // A payroll-only login, on a person nobody touched: the check must not refuse it, and the payment goes straight through.
   const email = 'payonly@ambrits.test';
   const authHost = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=emu';
-  const made = await (await fetch(authHost, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'PayOnly123!', returnSecureToken: true }) })).json();
+  const account = (url) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'PayOnly123!', returnSecureToken: true }) }).then((r) => r.json());
+  let made = await account(authHost);
+  if (!made.localId) made = await account(authHost.replace('accounts:signUp', 'accounts:signInWithPassword')); // already there from an earlier run
   await setDoc(doc(fs, 'users', made.localId), { name: 'Pay Clerk', email, role: 'restricted_admin', moduleAccess: ['payroll'], status: 'active' });
   await setDoc(doc(fs, 'hrms_payroll', 'pay-AMB-002'), { employeeId: 'AMB-002', cycle: 'Current Cycle', status: 'Approved' }, { merge: true });
   const clerk = await H.openApp({ creds: { email, password: 'PayOnly123!' } });
@@ -74,5 +76,6 @@ const openPay = async (page) => {
   const other = await H.readDoc('hrms_payroll', 'pay-AMB-002');
   H.check('a payroll-only login with no change pays straight through', other.status === 'Paid', other.status);
   await clerk.browser.close();
+  await deleteDoc(doc(fs, 'users', made.localId));
   process.exit(H.summary('pay-fresh') ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -103,7 +103,8 @@ async function fillPage(page) {
     H.check('HR sees the candidate\'s photo at the top of the popup', (await img.count()) === 1 && await img.evaluate((i) => i.complete && i.naturalWidth > 0).catch(() => false));
     const text = await modal.innerText();
     H.check('answers are grouped by the form\'s pages', /Education & Certification/.test(text) && /Skill Assessment/.test(text) && /Availability & Salary/.test(text));
-    H.check('CV and certificate buttons are there', /cv/i.test(text) && /certificates/i.test(text));
+    // Buttons are named for the file, not the form's question: labelOf in RecruitmentModule.jsx.
+    H.check('CV and certificate buttons are there', /View CV/.test(text) && /View certificate/.test(text), text.slice(-300));
     await hr.browser.close();
   } catch (err) {
     H.check('suite ran without throwing', false, err.message);

@@ -55,7 +55,8 @@ const H = require('./harness.cjs');
     lateKpi && lateKpi[1] === '0', lateKpi ? lateKpi[0] : 'not found');
 
   // ── 3. Yesterday ───────────────────────────────────────────────────────
-  const yesterday = H.dateKeyBack(1);
+  // The seeder skips Sundays, so on a Monday the day before has no fixture: the same calendar reason as the month-back case below.
+  const yesterday = H.dateKeyBack(new Date().getDay() === 1 ? 2 : 1);
   const dbYesterday = await H.readAttendance(yesterday);
   const dateInput = await page.$('input[type="date"]');
   if (dateInput) {
@@ -81,7 +82,7 @@ const H = require('./harness.cjs');
     body = await page.innerText('body');
     H.check('picking a date a month back shows those historical records',
       dbMonth.every(r => body.includes(r.userName)),
-      `${dbMonth.length} records on ${monthBack}`);
+      `${dbMonth.length} records on ${monthBack}; missing: ${dbMonth.filter((r) => !body.includes(r.userName)).map((r) => r.userName || r.id).join(",")}`);
     H.check('historical view does not silently fall back to today',
       !body.includes('No records') || dbMonth.length === 0);
   } else {
