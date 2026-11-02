@@ -963,8 +963,8 @@ class AttendanceService {
       const known = this._freshReads.get(dk);
       if (known && Date.now() - known.at < FRESH_PAY_READ_MS) { map[dk] = known.records; return; }
       if (!this._payReadsInFlight.has(dk)) {
-        const read = this._readPayDay(dk, dk < firstOpenDay ? stampsOnce : null, todayKey)
-          .finally(() => this._payReadsInFlight.delete(dk));
+        const read = this._readPayDay(dk, dk < firstOpenDay ? stampsOnce : null, todayKey, () => this._payReadsInFlight.get(dk) === read)
+          .finally(() => { if (this._payReadsInFlight.get(dk) === read) this._payReadsInFlight.delete(dk); });
         this._payReadsInFlight.set(dk, read);
       }
       map[dk] = await this._payReadsInFlight.get(dk);
@@ -972,19 +972,20 @@ class AttendanceService {
     return map;
   }
 
-  async _readPayDay(dk, stampsOnce, todayKey) {
+  async _readPayDay(dk, stampsOnce, todayKey, stillWanted) {
     // The stamp is read before the records: a correction landing in between leaves an old stamp on new data, which only costs a re-read.
     const stamps = stampsOnce ? await stampsOnce() : null;
     const stamp = stamps ? (stamps[dk] || '') : null;
     if (stamps) {
       const copy = await getPayDay(dk);
       if (copy && copy.stamp === stamp && Date.now() - copy.at < CLOSED_COPY_MS) {
-        this._freshReads.set(dk, { records: copy.records, at: Date.now() });
+        if (stillWanted()) this._freshReads.set(dk, { records: copy.records, at: Date.now() });
         return copy.records;
       }
     }
     const snap = await getDocsFromServer(recordsRef(dk));
     const records = snap.docs.map((r) => plainRecord(r.id, r.data(), dk));
+    if (!stillWanted()) return records; // the day was corrected while this read was out (invalidateDate), so it may be older than that: no cache gets it
     this._freshReads.set(dk, { records, at: Date.now() });
     this._dateRecordsCache.set(dk, { records, fetchedAt: Date.now() });
     if (stamps) putPayDay(dk, { records, stamp, at: Date.now() });
@@ -1023,6 +1024,7 @@ class AttendanceService {
 
   /** HR changed this day: drop every cached copy so payroll, the calendar and the register all read it again. */
   invalidateDate(dateKey) {
+    this._payReadsInFlight.delete(dateKey);
     this._freshReads.delete(dateKey);
     this._dateRecordsCache.delete(dateKey);
     deletePayDay(dateKey);

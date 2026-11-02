@@ -74,6 +74,41 @@ describe('getRecordsForPay', () => {
     expect(server).toHaveBeenCalledTimes(4);
   });
 
+  const held = () => { let release; server.mockImplementationOnce(() => new Promise((r) => { release = r; })); return (v) => release(v); };
+
+  it('a correction while a read is out: the late old result refills nothing', async () => {
+    const releaseOld = held();
+    const first = AttendanceService.getRecordsForPay('2026-09-14', '2026-09-14');
+    await vi.waitFor(() => expect(server).toHaveBeenCalledTimes(1));
+    AttendanceService.invalidateDate('2026-09-14');
+    expect(AttendanceService._payReadsInFlight.has('2026-09-14')).toBe(false);
+    releaseOld(snap('old'));
+    await first;
+    expect(AttendanceService._freshReads.has('2026-09-14')).toBe(false);
+    expect(AttendanceService._dateRecordsCache.has('2026-09-14')).toBe(false);
+    expect(localStorage.getItem('ambrits_att_2026-09-14')).toBeNull();
+    server.mockResolvedValue(snap('new'));
+    const next = await AttendanceService.getRecordsForPay('2026-09-14', '2026-09-14');
+    expect(next['2026-09-14'].map((r) => r.id)).toEqual(['new']);
+  });
+
+  it('the read after a correction stands, even if the old one lands first', async () => {
+    const releaseOld = held();
+    const first = AttendanceService.getRecordsForPay('2026-09-14', '2026-09-14');
+    await vi.waitFor(() => expect(server).toHaveBeenCalledTimes(1));
+    AttendanceService.invalidateDate('2026-09-14');
+    const releaseNew = held();
+    const second = AttendanceService.getRecordsForPay('2026-09-14', '2026-09-14');
+    await vi.waitFor(() => expect(server).toHaveBeenCalledTimes(2));
+    releaseOld(snap('old'));
+    await first;
+    expect(AttendanceService._payReadsInFlight.has('2026-09-14')).toBe(true); // the old read must not clear the new one's entry
+    releaseNew(snap('new'));
+    expect((await second)['2026-09-14'].map((r) => r.id)).toEqual(['new']);
+    expect(AttendanceService._freshReads.get('2026-09-14').records.map((r) => r.id)).toEqual(['new']);
+    expect(AttendanceService._payReadsInFlight.has('2026-09-14')).toBe(false);
+  });
+
   it('a correction on this device shows at once: only that day is read again', async () => {
     server.mockResolvedValue(snap('a'));
     await AttendanceService.getRecordsForPay('2026-09-14', '2026-09-15');
