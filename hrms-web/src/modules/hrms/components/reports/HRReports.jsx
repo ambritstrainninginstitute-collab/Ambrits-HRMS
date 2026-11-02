@@ -15,7 +15,8 @@ import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import { initialDepartments, initialOpenPositions, initialPayrollComponents } from '../../mockData';
+import { initialDepartments, initialOpenPositions } from '../../mockData';
+import { payrollBreakdown } from '../../services/payrollRules';
 
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -185,10 +186,7 @@ export default function HRReports({
     let totalGross = 0; let totalDed = 0; let totalNet = 0;
 
     records.forEach(r => {
-      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
-      const gross = Number(r.baseSalary || 0) + Number(r.customBonus || 0) + Number(r.customIncentive || 0) + Number(r.hra || c.hra || 0) + Number(r.allowances || c.allowances || 0);
-      const ded = Number(r.lopDeduction || 0) + Number(r.otherDeduction || 0) + Number(r.tax || r.tds || c.tax || 0) + Number(r.pf || c.pf || 0) + Number(r.loanEmi || c.loanEmi || 0);
-      const net = Math.max(0, gross - ded);
+      const { gross, deductions: ded, net } = payrollBreakdown(r);
       
       totalGross += gross; totalDed += ded; totalNet += net;
       
@@ -256,10 +254,8 @@ export default function HRReports({
   const handleExportPayroll = () => {
     const header = 'Employee,Department,Gross,Deductions,Net';
     const rows = payrollSummary.records.map((r) => {
-      const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
-      const gross = Number(r.baseSalary || 0) + Number(r.customBonus || 0) + Number(r.customIncentive || 0) + Number(r.hra || c.hra || 0) + Number(r.allowances || c.allowances || 0);
-      const ded = Number(r.lopDeduction || 0) + Number(r.otherDeduction || 0) + Number(r.tax || r.tds || c.tax || 0) + Number(r.pf || c.pf || 0) + Number(r.loanEmi || c.loanEmi || 0);
-      return [r.name, r.department || '-', gross, ded, Math.max(0, gross - ded)];
+      const { gross, deductions, net } = payrollBreakdown(r);
+      return [r.name, r.department || '-', gross, deductions, net];
     });
     downloadCsv(`Payroll_Summary.csv`, header, rows);
   };
@@ -524,10 +520,7 @@ export default function HRReports({
               </thead>
               <tbody>
                 {payrollSummary.records.map(r => {
-                  const c = (initialPayrollComponents && initialPayrollComponents[r.employeeId]) || r.components || {};
-                  const gross = Number(r.baseSalary || 0) + Number(r.customBonus || 0) + Number(r.customIncentive || 0) + Number(r.hra || c.hra || 0) + Number(r.allowances || c.allowances || 0);
-                  const ded = Number(r.lopDeduction || 0) + Number(r.otherDeduction || 0) + Number(r.tax || r.tds || c.tax || 0) + Number(r.pf || c.pf || 0) + Number(r.loanEmi || c.loanEmi || 0);
-                  const net = Math.max(0, gross - ded);
+                  const { gross, deductions: ded, net } = payrollBreakdown(r);
                   return (
                     <tr key={r.id}>
                       <td><strong>{r.name}</strong></td>
