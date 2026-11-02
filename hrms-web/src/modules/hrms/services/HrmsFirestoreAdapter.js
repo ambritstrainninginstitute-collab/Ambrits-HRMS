@@ -5,7 +5,7 @@
 import { firestore, auth as fbAuth, storage } from '../../../config/firebase';
 import {
   collection, doc, getDocs, getDocsFromServer, updateDoc, query, where, orderBy,
-  serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit, deleteField
+  serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit, deleteField, or
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import AttendanceService from '../../../services/AttendanceService';
@@ -1063,22 +1063,37 @@ export function runningCycleIncentives(salaryDay, payableEndKey, allItems = []) 
 // The records each payroll row on screen was worked out from, by row id: a saved doc can replace a row's employeeId, never its id.
 // Kept here, not on the row: rows get saved.
 const payBasis = new Map();
-function rememberPayBasis(rowId, emp, startKey, endKey, recordByDate) {
+// One person's approved leave in a cycle, as far as it decides pay (approvedLeaveByDate). autoleave_ records are written by paying, so they are never news.
+function leavePrint(emp, leaves, startKey, endKey) {
+  const mine = ownIds(emp);
+  const day = (v) => String(v || '').slice(0, 10);
+  return leaves
+    .filter((l) => mine.includes(l.employeeId) && !l.id.startsWith('autoleave_') && String(l.status).toLowerCase() === 'approved'
+      && day(l.fromDate) <= endKey && day(l.toDate) >= startKey)
+    .map((l) => [l.type, day(l.fromDate), day(l.toDate), l.halfDaySession].join('|'))
+    .sort().join();
+}
+function rememberPayBasis(rowId, emp, startKey, endKey, recordByDate, leaves) {
   const prints = Object.fromEntries(Object.entries(recordByDate).map(([dk, rec]) => [dk, recordPrint(rec)]));
-  payBasis.set(rowId, { emp, startKey, endKey, prints });
+  payBasis.set(rowId, { emp, startKey, endKey, prints, leaves: leavePrint(emp, leaves, startKey, endKey) });
 }
 
 /**
- * Payment gate: re-reads this person's cycle from the server, nothing cached, and returns the days that differ from what the row
- * on screen was worked out from (those days are dropped from every cache). Empty = safe to pay. No basis = unknown, so not safe.
- * A failed read rejects, so the payment stops.
+ * Payment gate: re-reads this person's cycle and leave from the server, nothing cached, and returns the days that differ from what
+ * the row on screen was worked out from (those days are dropped from every cache), plus 'leave' if their approved leave differs.
+ * Empty = safe to pay. No basis = unknown, so not safe. A failed read rejects, so the payment stops.
  */
 async function attendanceChangedSince(rowId) {
   const basis = payBasis.get(rowId);
   if (!basis) return ['unknown'];
   const { emp } = basis;
   const ids = [...new Set([...ownIds(emp), emp.id, emp.attendanceUid, emp.rawEmployeeId].filter(Boolean))];
-  const fresh = await AttendanceService.readOwnRecordsFresh(basis.startKey, basis.endKey, ids, emp.name, emp.hikvisionId);
+  const myIds = ownIds(emp);
+  const [fresh, leaveSnap] = await Promise.all([
+    AttendanceService.readOwnRecordsFresh(basis.startKey, basis.endKey, ids, emp.name, emp.hikvisionId),
+    // Both fields normalizeLeaveDoc takes the owner from. No ids: the sheet found no leave for them either, and `in` refuses an empty list.
+    myIds.length ? getDocsFromServer(query(collection(fs, 'leaveRequests'), or(where('employeeId', 'in', myIds), where('userId', 'in', myIds)))) : { docs: [] },
+  ]);
   const differs = (dk, recs) => recordPrint(recs.find((r) => recordMatchesEmployee(emp, r))) !== (basis.prints[dk] ?? null);
   // A difference is judged on the whole day: the matcher knows more than that query can ask (an email, a differently cased name),
   // so a record the query missed must not block a good payment for ever. Only a real difference ever costs this extra read.
@@ -1086,7 +1101,8 @@ async function attendanceChangedSince(rowId) {
     .filter(([dk, recs]) => differs(dk, recs))
     .map(async ([dk]) => (differs(dk, await AttendanceService.readDayFresh(dk)) ? dk : null)))).filter(Boolean);
   changed.forEach((dk) => AttendanceService.invalidateDate(dk));
-  return changed;
+  const leavesNow = leaveSnap.docs.map((d) => normalizeLeaveDoc(d.id, d.data())).filter(Boolean);
+  return leavePrint(emp, leavesNow, basis.startKey, basis.endKey) === basis.leaves ? changed : [...changed, 'leave'];
 }
 
 // { employeeIds } scopes the read to one employee's own docs (ESS). Without
@@ -1323,7 +1339,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       // (updatePayrollRecord(`pay-${payrollDocTarget}`)) already avoids by
       // keying on employeeId. Both writers must agree or edits silently split.
       const canonicalId = emp.employeeId || emp.rawEmployeeId || emp.id;
-      if (forPay) rememberPayBasis(`pay-${canonicalId}`, emp, empCycleStart, empCycleEnd, recordByDate);
+      if (forPay) rememberPayBasis(`pay-${canonicalId}`, emp, empCycleStart, empCycleEnd, recordByDate, myLeaves);
       // The saved payroll doc, if HR has edited this row before — its custom*
       // fields are the only durable copy of an admin edit and must win over
       // both `emp` (never has them) and any synthesized default below.

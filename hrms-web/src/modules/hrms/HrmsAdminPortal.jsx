@@ -1371,7 +1371,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     let paymentProof = null;
     let settled = false;
     try {
-      // Never settle on cached attendance: the row must match the server right now.
+      // Never settle on cached attendance or leave: the row must match the server right now.
       const changedDays = await db.attendanceChangedSince(target.id);
       if (changedDays.length) {
         refreshPayrollQuietly();

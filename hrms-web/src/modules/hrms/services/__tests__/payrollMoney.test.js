@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import portalSource from '../../HrmsAdminPortal.jsx?raw';
 
-const { store, attendance, deleted, invalidateDate, ownFresh, dayFresh } = vi.hoisted(() => ({ store: new Map(), attendance: vi.fn(), deleted: [], invalidateDate: vi.fn(), ownFresh: vi.fn(), dayFresh: vi.fn() }));
+const { store, attendance, deleted, invalidateDate, ownFresh, dayFresh, leaveDown } = vi.hoisted(() => ({ store: new Map(), attendance: vi.fn(), deleted: [], invalidateDate: vi.fn(), ownFresh: vi.fn(), dayFresh: vi.fn(), leaveDown: { on: false } }));
 vi.mock('../../../../config/firebase', () => ({ firestore: {}, auth: { currentUser: null }, storage: {}, functions: 'FN' }));
 vi.mock('firebase/functions', () => ({ httpsCallable: () => async () => ({ data: { users: [], students: [], incentives: [] } }) }));
 vi.mock('firebase/storage', () => ({ ref: (_s, path) => ({ path }), uploadBytes: async () => ({}), getDownloadURL: async () => 'url', deleteObject: async (r) => { deleted.push(r.path); }, getStorage: () => ({}) }));
@@ -15,15 +15,16 @@ vi.mock('../../../../services/SettingsService', () => ({ default: {
 vi.mock('firebase/firestore', async (orig) => {
   const snap = (path, v) => ({ id: path.split('/').pop(), exists: () => v !== undefined, data: () => v });
   const docsOf = (col, clauses = []) => [...store].filter(([k]) => k.startsWith(`${col}/`) && !k.slice(col.length + 1).includes('/'))
-    .filter(([, v]) => clauses.every(({ f, op, val }) => (op === 'in' ? val.includes(v[f]) : v[f] === val)))
+    .filter(([, v]) => clauses.every((c) => (c.or || [c]).some(({ f, op, val }) => (op === 'in' ? val.includes(v[f]) : v[f] === val))))
     .map(([k, v]) => snap(k, v));
-  const read = async (q) => { const docs = docsOf(q.col, q.clauses); return { docs, empty: !docs.length, size: docs.length, forEach: (fn) => docs.forEach(fn) }; };
+  const read = async (q) => { if (leaveDown.on && q.col === 'leaveRequests') throw new Error('leave offline'); const docs = docsOf(q.col, q.clauses); return { docs, empty: !docs.length, size: docs.length, forEach: (fn) => docs.forEach(fn) }; };
   const put = (r, d, o) => { store.set(r.path, o?.merge ? { ...store.get(r.path), ...d } : d); };
   return {
     ...(await orig()),
     collection: (_fs, col) => ({ col }),
     query: (q, ...clauses) => ({ col: q.col, clauses }),
     where: (f, op, val) => ({ f, op, val }),
+    or: (...filters) => ({ or: filters }),
     doc: (_fs, col, id) => ({ path: `${col}/${id}` }),
     getDocs: read,
     getDocsFromServer: read,
@@ -64,7 +65,7 @@ const pay = (r, extra = {}) => db.settlePayment({
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 20, 10, 0, 0));
-  store.clear(); deleted.length = 0; away = [];
+  store.clear(); deleted.length = 0; away = []; leaveDown.on = false;
   seed();
   invalidateAimsCache();
   attendance.mockReset();
@@ -244,6 +245,70 @@ describe('the check at the moment of payment', () => {
     await row();
     ownFresh.mockRejectedValue(new Error('offline'));
     await expect(db.attendanceChangedSince(ROW)).rejects.toThrow('offline');
+  });
+});
+
+describe('the check also covers approved leave, which decides the cut without touching attendance', () => {
+  const LEAVE = 'leaveRequests/L1';
+  const approved = (extra = {}) => ({ employeeId: EMP, status: 'approved', type: 'CL', fromDate: '2026-09-21', toDate: '2026-09-21', days: 1, ...extra });
+
+  it('HR B approves after HR A loaded the sheet: changed, and a refresh clears it', async () => {
+    empDoc().monthlyPaidLeave = 0;
+    away = ['2026-09-21'];
+    store.set(LEAVE, approved({ status: 'pending' }));
+    expect((await row()).lopDays).toBe(1);
+    store.set(LEAVE, approved());
+    expect(await db.attendanceChangedSince(ROW)).toEqual(['leave']);
+    expect((await row()).lopDays).toBe(0);
+    expect(await db.attendanceChangedSince(ROW)).toEqual([]);
+  });
+
+  it.each([
+    ['approval taken back', { status: 'rejected' }],
+    ['other dates', { fromDate: '2026-09-22', toDate: '2026-09-22' }],
+    ['a longer stretch', { toDate: '2026-09-22' }],
+    ['another type', { type: 'LOP', leaveType: 'LOP' }],
+    ['half day', { halfDaySession: 'First Half' }],
+  ])('%s counts as changed', async (_, patch) => {
+    store.set(LEAVE, approved());
+    await row();
+    store.set(LEAVE, approved(patch));
+    expect(await db.attendanceChangedSince(ROW)).toEqual(['leave']);
+  });
+
+  it('a leave record filed under the uid only, approved later, is seen', async () => {
+    store.set(LEAVE, { ...approved({ status: 'pending', userId: 'u-a' }), employeeId: undefined });
+    await row();
+    store.set(LEAVE, { ...approved({ userId: 'u-a' }), employeeId: undefined });
+    expect(await db.attendanceChangedSince(ROW)).toEqual(['leave']);
+  });
+
+  it('nothing that decides pay moved: no block', async () => {
+    store.set(LEAVE, approved({ adminRemark: 'ok' }));
+    await row();
+    store.set(LEAVE, approved({ adminRemark: 'reworded', updatedAt: 'later' }));
+    store.set('leaveRequests/L2', approved({ status: 'pending', fromDate: '2026-09-22', toDate: '2026-09-22' })); // nobody approved it
+    store.set('leaveRequests/L3', approved({ fromDate: '2026-11-10', toDate: '2026-11-10' })); // another cycle
+    store.set('leaveRequests/L4', approved({ employeeId: 'AMB-999', fromDate: '2026-09-23', toDate: '2026-09-23' })); // someone else
+    expect(await db.attendanceChangedSince(ROW)).toEqual([]);
+  });
+
+  it('this payment\'s own autoleave records are not a change, while they stand or once gone', async () => {
+    away = ['2026-09-21', '2026-09-22'];
+    await pay(await row());
+    const own = `leaveRequests/autoleave_${EMP}_2026-09-21_monthly`;
+    expect(store.get(own)).toBeTruthy();
+    expect(await db.attendanceChangedSince(ROW)).toEqual([]);
+    store.delete(`hrms_payroll/${ROW}`); // owed again with the record still on file, so the next basis is worked out with it
+    await row();
+    store.delete(own);
+    expect(await db.attendanceChangedSince(ROW)).toEqual([]);
+  });
+
+  it('a failed leave read stops the payment', async () => {
+    await row();
+    leaveDown.on = true;
+    await expect(db.attendanceChangedSince(ROW)).rejects.toThrow('leave offline');
   });
 });
 

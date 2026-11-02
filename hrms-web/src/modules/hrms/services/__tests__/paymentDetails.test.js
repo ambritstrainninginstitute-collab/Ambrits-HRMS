@@ -4,6 +4,7 @@ import { PAY_METHODS, paymentPatch, payGateMessage } from '../payrollRules';
 describe('payGateMessage (why a payment was stopped at the last attendance check)', () => {
   it('a real change asks HR to check the new figures', () => {
     expect(payGateMessage(['2026-10-05'])).toMatch(/changed since this sheet/);
+    expect(payGateMessage(['leave'])).toMatch(/leave for this person changed since this sheet/i);
   });
   it('a row with nothing to compare says how to get out, and does not claim attendance changed', () => {
     const msg = payGateMessage(['unknown']);
