@@ -1050,8 +1050,9 @@ class AttendanceService {
         const rec = d.data();
         const recDate = rec.date || d.ref.parent?.parent?.id;
         const hasOut = !!(rec.checkOutTime || rec.checkOutTimeMs);
+        const hasIn = !!(rec.checkInTime || rec.checkInTimeMs); // a leave day has no check-in, so nobody forgot to check out
 
-        if (!hasOut && recDate && recDate < todayKey) {
+        if (hasIn && !hasOut && recDate && recDate < todayKey) {
           const autoOutDate = new Date(recDate + 'T23:59:59');
           const updateObj = {
             checkOutTime: autoOutDate,
