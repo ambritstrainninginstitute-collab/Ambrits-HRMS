@@ -80,7 +80,8 @@ export function cycleAttendance({ startKey, endKey, todayKey, joiningKey, exitKe
   const noRecords = !anything && pastDays > 0; // nothing at all to go on: may be a machine failure, so never a silent cut and no paid leave used
   if (noRecords) absentDates.length = 0;
   return {
-    fromKey, toKey, partial: fromKey > startKey || toKey < endKey,
+    fromKey, toKey, partial: allDays.some((dk) => (dk < fromKey || dk > toKey) && isWorkingDay(dk)), // a Sunday or holiday outside their dates misses nothing
+   
     presentDays, paidLeaveDays, unpaidLeaveDays, upcomingDays, absentDates,
     absentDays: absentDates.reduce((s, a) => s + a.portion, 0),
     noRecords,

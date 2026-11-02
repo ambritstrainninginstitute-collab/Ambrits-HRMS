@@ -5,6 +5,7 @@ import { computeAttendanceState, isInactiveEmployee } from '../../services/hrmsA
 import { db } from '../../services/HrmsDataAdapter';
 import { applicantsFor } from '../recruitment/candidateIntake';
 import { toast } from '../../../../components/Toast';
+import { payrollBreakdown } from '../../services/payrollRules';
 
 /**
  * HR Dashboard — quick overview of the workforce and important HR activities.
@@ -310,13 +311,7 @@ export default function HRDashboard({
   // ── Payroll status ──
   const paid = payroll.filter((r) => r.status === 'Paid').length;
   const draft = payroll.filter((r) => r.status !== 'Paid').length;
-  const netTotal = payroll.reduce(
-    (sum, r) =>
-      sum +
-      Math.max(0, (r.baseSalary || 0) + (r.customBonus || 0) + (r.customIncentive || 0) -
-        (r.lopDeduction || 0) - (r.otherDeduction || 0)),
-    0
-  );
+  const netTotal = payroll.reduce((sum, r) => sum + payrollBreakdown(r).net, 0);
 
   const openPositionsCount = positions.reduce((n, p) => n + p.openings, 0);
 

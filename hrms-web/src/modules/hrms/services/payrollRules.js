@@ -108,10 +108,12 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const emi = amt(row.customLoanEmi, c.loanEmi || 0);
   // A Paid row shows what was paid: the EMI and net frozen at Mark Paid, not the loan balance or salary as they are now.
   const paid = row.status === 'Paid';
-  const loanEmi = paid && row.paidLoanEmi != null ? amt(row.paidLoanEmi)
-    : loanBalance == null ? emi : Math.max(0, Math.min(emi, loanBalance)); // EMI stops at 0 owed
   const advanceRecovered = amt(row.customAdvance, c.advanceRecovered || 0);
-  const deductions = amt(row.lopDeduction) + amt(row.otherDeduction) + loanEmi + advanceRecovered + stat.totalEmployeeStatutory;
+  const otherDeductions = amt(row.lopDeduction) + amt(row.otherDeduction) + advanceRecovered + stat.totalEmployeeStatutory;
+  // A tracked loan comes down only by what this pay can really hold back, and stops at 0 owed. The rest stays owed.
+  const loanEmi = paid && row.paidLoanEmi != null ? amt(row.paidLoanEmi)
+    : loanBalance == null ? emi : Math.min(emi, loanBalance, Math.max(0, gross - otherDeductions));
+  const deductions = otherDeductions + loanEmi;
   const net = paid && row.netSalary != null && row.netSalary !== '' ? amt(row.netSalary) : Math.max(0, gross - deductions);
   return { appraisal, revisedBase, hra, allowances, overtime, otHours, loanEmi, loanBalance, advanceRecovered, gross, stat, deductions, net };
 }
