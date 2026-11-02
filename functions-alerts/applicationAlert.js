@@ -35,7 +35,7 @@ function pushFor(c, waiting) {
  *   getTokens    async () => device tokens of the admins
  *   send         async (tokens, {title, body}, data) => void
  */
-async function handleApplication({ db, serverTimestamp, now, getTokens, send }, c) {
+async function alertHr({ db, serverTimestamp, now, getTokens, send }, c) {
   if (!c || c.source !== 'Careers Site') return { notified: false };
   const a = alertFor(c);
   // 1. the HR bell (HR staff see it in the HRMS header, newest first, unread count on the bell)
@@ -62,5 +62,8 @@ async function handleApplication({ db, serverTimestamp, now, getTokens, send }, 
   }
   return { notified: true, pushed: true, waiting };
 }
+
+// Never rejects: the trigger goes on to the applicant's mail after this, and nothing retries it.
+const handleApplication = (deps, c) => alertHr(deps, c).catch((e) => { console.error('application alert failed:', e && e.message); return { notified: false }; });
 
 module.exports = { alertFor, pushDue, pushFor, handleApplication, PUSH_GAP_MS };

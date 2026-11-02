@@ -179,8 +179,9 @@ Director – Ambrits Training Hub
  */
 export function interpolateAtsTemplate(text, vars = {}) {
   if (!text) return '';
-  return String(text).replace(/\{\{?(\w+)\}?\}/g, (match, key) => {
-    return vars[key] !== undefined && vars[key] !== null ? String(vars[key]) : match;
+  return String(text).replace(/\{\{?\s*(\w+)\s*\}?\}/g, (match, key) => {
+    // Date inputs give yyyy-mm-dd; candidates read dd/mm/yyyy.
+    return vars[key] !== undefined && vars[key] !== null ? String(vars[key]).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : match;
   });
 }
 
@@ -341,8 +342,8 @@ if (typeof window !== 'undefined') {
 export function resolveCandidateEmail(candidate) {
   if (!candidate) return '';
   return String(
+    candidate.email || // the current address; recipientEmail is only the copy an earlier interview or offer popup saved
     candidate.recipientEmail ||
-    candidate.email ||
     candidate.personalEmail ||
     candidate.contactEmail ||
     candidate.answers?.email ||
@@ -359,7 +360,7 @@ const inflight = new Map();
 const delivered = new Map(); // key -> { res, at }
 const DOUBLE_CLICK_MS = 60000;
 export const _resetAtsMailGuard = () => { inflight.clear(); delivered.clear(); };
-const stripTokens = (t) => String(t).replace(/\{\{\s*\w+\s*\}\}/g, '');
+const stripTokens = (t) => String(t).replace(/\{\{?\s*\w+\s*\}?\}/g, '');
 // Short thank-you / status mails: plain text, no PDF notice attached.
 const PLAIN_STAGES = ['walkin', 'applied', 'screening', 'rejected', 'joined'];
 // Internal notes: they exist on the candidate or in extraData but must never become mail wording, even if a template names them.

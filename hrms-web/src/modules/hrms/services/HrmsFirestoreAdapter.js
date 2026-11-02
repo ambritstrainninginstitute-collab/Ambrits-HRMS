@@ -1620,7 +1620,7 @@ async function getApplicationDetails(id) {
   };
 }
 
-// Removes one application completely: the card, its answers, its file list and the uploaded files. Admin only (database and
+// Removes one application completely: the card, its answers, its file list, its interview records and the uploaded files. Hiring logins too (database and
 // storage rules). It cannot be undone, so the screen asks first. The card goes last: if anything above fails, the card is
 // still there and the delete can simply be run again.
 async function deleteCandidate(id) {
@@ -1632,7 +1632,9 @@ async function deleteCandidate(id) {
   for (const p of paths) {
     try { await deleteObject(ref(storage, p)); } catch (e) { if (e?.code !== 'storage/object-not-found') throw e; }
   }
+  const interviews = await getDocs(query(collection(fs, C.interviews), where('candidateId', '==', id)));
   await Promise.all([
+    ...interviews.docs.map((d) => deleteDoc(d.ref)),
     deleteDoc(doc(fs, 'hrms_application_files', id)),
     deleteDoc(doc(fs, 'hrms_application_answers', id)),
   ]);

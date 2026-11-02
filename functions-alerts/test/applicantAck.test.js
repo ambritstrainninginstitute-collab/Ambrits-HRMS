@@ -39,3 +39,9 @@ test('one thank-you per address per day, and case or spaces do not make a new ad
   assert.equal(ackDue(t0, t0 + 23 * 3600_000), false);
   assert.equal(ackDue(t0, t0 + 24 * 3600_000), true);
 });
+
+test('a template HR typed with spaces in the braces still fills, never shows a raw token', () => {
+  const m = buildApplicantAck(c, { subject: 'Hi {{ candidateName }}', body: 'Role {{ position }} {{ nope }}' });
+  assert.equal(m.subject, 'Hi Asha Rao');
+  assert.equal(m.body, 'Role IELTS Trainer ');
+});

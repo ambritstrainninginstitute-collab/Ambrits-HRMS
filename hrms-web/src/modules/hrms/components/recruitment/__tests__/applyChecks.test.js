@@ -113,3 +113,8 @@ describe('editable short links (slug)', () => {
     expect(slugProblem('driver', 'y', [{ id: 'y', slug: 'driver' }])).toBe('');
   });
 });
+
+describe('emailOk refuses what the mail server would refuse, so the applied mail is never silently lost', () => {
+  it.each(['name@gmail.com,', 'name@gmail.com;', 'name@gmail.com.', 'name@gmail..com', '<name@gmail.com>', 'na,me@gmail.com'])('rejects %s', (v) => expect(emailOk(v)).toBe(false));
+  it.each(["d'souza@example.in", 'first.last@sub.example.co.in'])('accepts %s', (v) => expect(emailOk(v)).toBe(true));
+});

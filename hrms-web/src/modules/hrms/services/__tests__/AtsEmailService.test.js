@@ -34,7 +34,7 @@ describe('AtsEmailService', () => {
       company: 'Ambrits',
       date: '2026-10-20',
     });
-    expect(result).toBe('Hello Zainab, you applied for Academic Counselor at Ambrits on 2026-10-20.');
+    expect(result).toBe('Hello Zainab, you applied for Academic Counselor at Ambrits on 20/10/2026.');
   });
 
   it('interpolateAtsTemplate leaves missing tokens untouched without crashing', () => {
@@ -100,7 +100,7 @@ describe('AtsEmailService', () => {
     expect(res.sent).toBe(true);
     expect(res.skipped).toBe(false);
     expect(res.recipient).toBe('zainab@example.com');
-    expect(res.subject).toContain('2026-10-25');
+    expect(res.subject).toContain('25/10/2026');
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -115,7 +115,7 @@ describe('AtsEmailService', () => {
     expect(resolveCandidateEmail({ answers: { email: 'form@ambrits.com' } })).toBe('form@ambrits.com');
     expect(resolveCandidateEmail({ answers: { Email: 'form_upper@ambrits.com' } })).toBe('form_upper@ambrits.com');
     expect(resolveCandidateEmail({ answers: { 'Email Address': 'form_address@ambrits.com' } })).toBe('form_address@ambrits.com');
-    expect(resolveCandidateEmail({ recipientEmail: 'override@ambrits.com', email: 'old@ambrits.com' })).toBe('override@ambrits.com');
+    expect(resolveCandidateEmail({ recipientEmail: 'saved@ambrits.com' })).toBe('saved@ambrits.com'); // only when no current email: see hiringAuditDefects.test.jsx
   });
 
   it('sendAtsCandidateEmail prioritizes extraData.recipientEmail and generates distinct letterIds on back-and-forth transitions', async () => {
