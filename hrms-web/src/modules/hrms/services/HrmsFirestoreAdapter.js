@@ -17,6 +17,7 @@ import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedA
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
+import { dayRecordOf } from './attendanceRules';
 import { validateLeaveRequest } from './leaveLedger';
 import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, COVER_LEAVE_TYPE } from './payrollAttendance';
 import { savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
@@ -1094,7 +1095,7 @@ async function attendanceChangedSince(rowId) {
     // Both fields normalizeLeaveDoc takes the owner from. No ids: the sheet found no leave for them either, and `in` refuses an empty list.
     myIds.length ? getDocsFromServer(query(collection(fs, 'leaveRequests'), or(where('employeeId', 'in', myIds), where('userId', 'in', myIds)))) : { docs: [] },
   ]);
-  const differs = (dk, recs) => recordPrint(recs.find((r) => recordMatchesEmployee(emp, r))) !== (basis.prints[dk] ?? null);
+  const differs = (dk, recs) => recordPrint(dayRecordOf(recs.filter((r) => recordMatchesEmployee(emp, r)), dk)) !== (basis.prints[dk] ?? null);
   // A difference is judged on the whole day: the matcher knows more than that query can ask (an email, a differently cased name),
   // so a record the query missed must not block a good payment for ever. Only a real difference ever costs this extra read.
   const changed = (await Promise.all(Object.entries(fresh)
@@ -1287,7 +1288,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
 
       Object.entries(attendanceMap).forEach(([dk, dayRecords]) => {
         if (dk >= empCycleStart && dk <= empCycleEnd && Array.isArray(dayRecords)) {
-          const rec = dayRecords.find(r => recordMatchesEmployee(emp, r));
+          const rec = dayRecordOf(dayRecords.filter(r => recordMatchesEmployee(emp, r)), dk);
           if (rec) {
             matchCount++;
             recordByDate[dk] = rec;

@@ -1,3 +1,4 @@
+import { dayRecordOf } from './attendanceRules';
 // web/src/modules/hrms/services/AmsAttendancePushService.js
 // Computes monthly attendance summaries from HRMS Firestore attendance records
 // and writes them to the isolated 'hrms_ams_attendance_sync' collection.
@@ -70,7 +71,7 @@ export async function computeMonthStats(employee, year, month) {
   // this employee under errors instead of writing zeros as if they were real.
   const byDay = await AttendanceService.getRecordsInRange(fmt(firstDay), fmt(lastDay));
   const records = Object.entries(byDay || {}).flatMap(([date, recs]) =>
-    (Array.isArray(recs) ? recs : []).filter((r) => recordMatchesEmployee(employee, r)).map((r) => ({ ...r, date })));
+    [dayRecordOf((Array.isArray(recs) ? recs : []).filter((r) => recordMatchesEmployee(employee, r)), date)].filter(Boolean).map((r) => ({ ...r, date })));
 
   let presentDays = 0;
   let absentDays = 0;

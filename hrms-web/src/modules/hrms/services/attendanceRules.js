@@ -60,6 +60,23 @@ function realCheckOut(rec, dateKey) {
 }
 
 /**
+ * One person's day from all their records on it: a web check-in is stored under the employee id and the machine's punch under the
+ * uid, so a day can hold two. The earliest arrival and the last departure stand, an empty record never hides a punch, an HR
+ * correction is the answer, and hours come from one record only so a day is never counted twice.
+ */
+export function dayRecordOf(records = [], dateKey) {
+  if (records.length < 2) return records[0];
+  const corrected = records.find((r) => r.editedByAdmin || r.correctedByAdmin);
+  if (corrected) return corrected;
+  const firstBy = (time, sign) => records.filter((r) => time(r, dateKey)).sort((a, b) => sign * (time(a, dateKey) - time(b, dateKey)))[0];
+  const inRec = firstBy(checkInDate, 1);
+  const outRec = firstBy(realCheckOut, -1);
+  if (!inRec && !outRec) return records[0];
+  if (!inRec || !outRec || inRec === outRec) return outRec || inRec;
+  return { ...outRec, checkInTime: inRec.checkInTime, checkInTimeMs: inRec.checkInTimeMs, inTimeStr: inRec.inTimeStr, status: inRec.status };
+}
+
+/**
  * One day against that day's shift, zero grace. `schedule` is SettingsService.getSettingsForUser(emp, that date).
  * Early = checkout before shift end. Worked = time inside the working window, so arriving early or staying late does not
  * make up for time missed inside it (except a coverLateTime person, who may stay the late minutes extra).
@@ -108,7 +125,7 @@ export function earlyLeaveSummary(emp, recordsByDate, leaves = []) {
 
   const days = [];
   Object.keys(recordsByDate || {}).sort().forEach((dateKey) => {
-    const rec = recordsByDate[dateKey].find(isOwn);
+    const rec = dayRecordOf(recordsByDate[dateKey].filter(isOwn), dateKey);
     if (!rec) return;
     const schedule = SettingsService.getSettingsForUser(emp, new Date(`${dateKey}T00:00:00`));
     const onLeave = approved.some((l) => l.fromDate && dateKey >= l.fromDate && dateKey <= (l.toDate || l.fromDate));
