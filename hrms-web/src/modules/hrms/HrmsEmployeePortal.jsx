@@ -11,6 +11,7 @@ import { useEmployees } from './context/EmployeeContext';
 import NotificationBell from './components/common/NotificationBell';
 import { ownIds, isInactiveEmployee } from './services/hrmsAccountUtils';
 import useTableLabels from './hooks/useTableLabels';
+import { accessFor } from './config/accessControl';
 import './HrmsPortal.css';
 
 export default function HrmsEmployeePortal() {
@@ -68,27 +69,12 @@ export default function HrmsEmployeePortal() {
       const match = employees.find(e => e.id === user.uid || e.userId === user.uid || e.uid === user.uid);
       if (match) return match;
     }
-    return employees.find(e => !isInactiveEmployee(e)) || employees[0];
+    // Only a super admin may land on someone else. Anyone else with no record of their own sees "profile not set up", never a colleague's pay.
+    return isAdmin ? (employees.find(e => !isInactiveEmployee(e)) || employees[0]) : undefined;
   }, [user, profile, employees, selectedPersonaId, isAdmin]);
 
-  // Strict manager validation: counselors are staff, NOT managers.
-  const isManager = useMemo(() => {
-    if (isAdmin) return true;
-    if (profile?.role === 'manager' || profile?.role === 'lead') return true;
-    const roleStr = String(currentFaculty?.role || currentFaculty?.designation || '').toLowerCase();
-    if (roleStr.includes('lead') || roleStr.includes('manager') || roleStr.includes('director') || roleStr.includes('head')) {
-      return true;
-    }
-    const myName = String(currentFaculty?.name || '').trim().toLowerCase();
-    const myId = String(currentFaculty?.employeeId || currentFaculty?.id || '').trim().toLowerCase();
-    if (!myName && !myId) return false;
-    return employees.some(e => {
-      if (e.id === currentFaculty?.id || e.employeeId === currentFaculty?.employeeId) return false;
-      const mgrName = String(e.manager || e.manager?.name || '').trim().toLowerCase();
-      const mgrId = String(e.managerId || e.reportingTo || '').trim().toLowerCase();
-      return (mgrName && (mgrName === myName || mgrName.includes(myName))) || (mgrId && mgrId === myId);
-    });
-  }, [isAdmin, profile, currentFaculty, employees]);
+  // Same test as isManager() in the rules: a job title alone does not open the team's claims, the rules would refuse them.
+  const isManager = isAdmin || profile?.role === 'manager' || profile?.role === 'lead';
 
   // If a non-manager tries to access manager-only tabs, lock back to 'ess'
   const isManagerTab = rawActiveTab === 'team_expenses';
@@ -182,6 +168,13 @@ export default function HrmsEmployeePortal() {
               <span>My Expense Claims</span>
             </button>
           </div>
+
+          {accessFor(profile) && (
+            <button type="button" className="hrms-nav-item" data-testid="my-sections" onClick={() => { closeNav(); navigateEmp('/hrms'); }}>
+              <HrmsIcon name="grid" size={16} />
+              <span>My HR sections</span>
+            </button>
+          )}
 
           {isManager && (
             <div className="hrms-nav-section">
