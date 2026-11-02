@@ -110,7 +110,7 @@ export function allocateCover(absentDates = [], balance = {}) {
  * The pay cut for a cycle.
  * Whole cycle: uncovered absences + approved unpaid leave, at the per-day wage (salary / 26).
  * Joined or left inside it: paid per day for the days payable, on every fixed part of the salary (HRA does not stay whole).
- * Days payable never push pay above the month: 26 or more days means no cut.
+ * Days payable never push pay above the month: 26 or more days means no cut. The cut never passes the fixed salary either.
  */
 export function lopFor({ facts, coveredDays = 0, wage, fixedTotal = 0 }) {
   const payableDays = facts.presentDays + facts.paidLeaveDays + coveredDays + facts.upcomingDays;
@@ -121,7 +121,9 @@ export function lopFor({ facts, coveredDays = 0, wage, fixedTotal = 0 }) {
     return { lopDays, lopDeduction: Math.round((lopDays * (Number(fixedTotal) || 0)) / days), payableDays };
   }
   const lopDays = Math.max(0, facts.absentDays - coveredDays) + facts.unpaidLeaveDays;
-  return { lopDays, lopDeduction: Math.round(lopDays * (Number(wage?.perDay) || 0)), payableDays };
+  const cut = Math.round(lopDays * (Number(wage?.perDay) || 0));
+  const fixed = Number(fixedTotal) || 0;
+  return { lopDays, lopDeduction: fixed > 0 ? Math.min(cut, fixed) : cut, payableDays }; // more absences than paid days must not eat incentive
 }
 
 const isPaidFor = (saved, cycle) => saved?.status === 'Paid' && savedBelongsToCycle(saved, cycle.startKey, cycle.endKey);

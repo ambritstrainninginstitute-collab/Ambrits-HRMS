@@ -312,3 +312,17 @@ describe('payslip LOP sentence', () => {
     expect(lopNote({ lopDays: 0, lopDeduction: 0 })).toBe(null);
   });
 });
+
+describe('the automatic cut stops at the fixed salary', () => {
+  const whole = (absentDays, unpaidLeaveDays = 0) => ({ presentDays: 0, paidLeaveDays: 0, upcomingDays: 0, unpaidLeaveDays, absentDays, partial: false, noRecords: false });
+  const cut = (f) => lopFor({ facts: f, wage: { perDay: 1000, days: 26 }, fixedTotal: 26000 });
+
+  it('27 absences cut 26000 from a 26000 salary, so incentive is not eaten', () => {
+    expect(cut(whole(27))).toMatchObject({ lopDays: 27, lopDeduction: 26000 });
+    expect(cut(whole(20, 8))).toMatchObject({ lopDays: 28, lopDeduction: 26000 });
+  });
+
+  it('under the salary the cut is still days x wage', () => {
+    expect(cut(whole(20)).lopDeduction).toBe(20000);
+  });
+});
