@@ -300,34 +300,6 @@ const generateHistoryRegister = () => {
 export const initialAttendanceRegister = generateHistoryRegister();
 
 // Approvals Queue — Default active requests
-export const initialApprovals = [
-  {
-    id: 'APP-01',
-    type: 'Regularization',
-    employeeId: 'AMB-M4QR',
-    employeeName: 'Safa Mahveen',
-    department: 'Academic Faculty',
-    date: getRelativeDate(-1),
-    requestedTime: '18:05',
-    reason: 'Biometric device timeout during evening departure. Completed student feedback session.',
-    status: 'Pending',
-    submittedAt: `${getRelativeDate(-1)}T18:15:00`,
-  },
-  {
-    id: 'APP-02',
-    type: 'Leave',
-    employeeId: 'AMB-002',
-    employeeName: 'AL Hannan',
-    department: 'Student Counseling & Admissions',
-    leaveType: 'Casual Leave',
-    fromDate: getRelativeDate(3),
-    toDate: getRelativeDate(4),
-    days: 2,
-    reason: 'Family event out of station. Work handover aligned with student counseling team.',
-    status: 'Pending',
-    submittedAt: `${getRelativeDate(-1)}T11:00:00`,
-  },
-];
 
 // ═══════════════════════════════════════════════════════════
 // ORGANIZATION & CAMPUS STRUCTURE

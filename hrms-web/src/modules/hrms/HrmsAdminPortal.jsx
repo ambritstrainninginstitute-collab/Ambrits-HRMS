@@ -5,7 +5,6 @@ import {
   initialOfficeSettings,
   initialPayrollComponents,
   initialAssets,
-  initialApprovals,
   PAYROLL_CYCLE,
 } from './mockData';
 import AttendanceManagement from './components/attendance/AttendanceManagement';
@@ -212,7 +211,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     } catch {}
     return [];
   });
-  const [approvals, setApprovals] = useState(initialApprovals);
+  const [approvals, setApprovals] = useState([]);
   const [liveLeaves, setLiveLeaves] = useState([]);
   const [expensesList, setExpensesList] = useState([]);
   const [openPositions, setOpenPositions] = useState([]);

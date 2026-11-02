@@ -18,7 +18,7 @@ import { payrollBreakdown } from '../../services/payrollRules';
  * Props:
  *   employees  = employee list (mockData.initialEmployees)
  *   attendance = today's attendance rows (mockData.initialAttendanceToday)
- *   approvals  = pending approvals (mockData.initialApprovals)
+ *   approvals  = pending approvals (live leave and expense requests)
  *   positions  = open job positions (mockData.initialOpenPositions)
  *   candidates = every applicant, online form and walk-in alike (the "N applied" chip counts them per vacancy)
  *   payroll    = payroll records (mockData.initialPayrollRecords)
