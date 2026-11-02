@@ -1,11 +1,11 @@
 // [money] The whole path on the real adapter with an in-memory Firestore: attendance + leave -> row -> Mark Paid -> Undo.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { store, attendance, deleted } = vi.hoisted(() => ({ store: new Map(), attendance: vi.fn(), deleted: [] }));
+const { store, attendance, deleted, invalidateDate, ownFresh, dayFresh } = vi.hoisted(() => ({ store: new Map(), attendance: vi.fn(), deleted: [], invalidateDate: vi.fn(), ownFresh: vi.fn(), dayFresh: vi.fn() }));
 vi.mock('../../../../config/firebase', () => ({ firestore: {}, auth: { currentUser: null }, storage: {}, functions: 'FN' }));
 vi.mock('firebase/functions', () => ({ httpsCallable: () => async () => ({ data: { users: [], students: [], incentives: [] } }) }));
 vi.mock('firebase/storage', () => ({ ref: (_s, path) => ({ path }), uploadBytes: async () => ({}), getDownloadURL: async () => 'url', deleteObject: async (r) => { deleted.push(r.path); }, getStorage: () => ({}) }));
-vi.mock('../../../../services/AttendanceService', () => ({ default: { getRecordsForPay: (s, e) => attendance(s, e), getRecordsInRange: (s, e) => attendance(s, e) } }));
+vi.mock('../../../../services/AttendanceService', () => ({ default: { getRecordsForPay: (s, e) => attendance(s, e), getRecordsInRange: (s, e) => attendance(s, e), invalidateDate, readOwnRecordsFresh: (...a) => ownFresh(...a), readDayFresh: (...a) => dayFresh(...a) } }));
 vi.mock('../../../../services/SettingsService', () => ({ default: {
   getSettingsForUser: () => ({ startHour: 9, endHour: 18 }),
   isEmployeeWorkingOnDate: (_e, d) => d.getDay() !== 0,
@@ -67,6 +67,9 @@ beforeEach(() => {
   invalidateAimsCache();
   attendance.mockReset();
   attendance.mockImplementation(async (s, e) => Object.fromEntries(daysOf(s, e).map((d) => [d, d >= '2026-10-20' || away.includes(d) || sundays.includes(d) ? [] : [{ id: EMP, employeeId: EMP, userId: 'u-a', status: 'present', checkInTime: `${d}T09:00:00` }]])));
+  invalidateDate.mockReset();
+  ownFresh.mockReset(); ownFresh.mockImplementation((s, e) => attendance(s, e));
+  dayFresh.mockReset(); dayFresh.mockImplementation(async (d) => (await attendance(d, d))[d]);
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -170,6 +173,57 @@ describe('leaver and joiner', () => {
     expect(r.absentDays).toBe(0);
     expect(r.payableDays).toBe(12); // 5..17 Oct minus Sunday 11 Oct
     expect(26000 - r.lopDeduction).toBe(12000);
+  });
+});
+
+describe('the check at the moment of payment', () => {
+  it('nothing changed: empty, so the payment goes ahead, and no full day is read', async () => {
+    await row();
+    expect(await db.attendanceChangedSince(EMP)).toEqual([]);
+    expect(dayFresh).not.toHaveBeenCalled();
+    expect(invalidateDate).not.toHaveBeenCalled();
+  });
+
+  it('a correction from another device: that day is named and dropped from every cache', async () => {
+    away = ['2026-09-21'];
+    await row();
+    away = [];
+    expect(await db.attendanceChangedSince(EMP)).toEqual(['2026-09-21']);
+    expect(invalidateDate).toHaveBeenCalledWith('2026-09-21');
+  });
+
+  it('a status changed on an existing record counts too', async () => {
+    await row();
+    const before = attendance.getMockImplementation();
+    attendance.mockImplementation(async (s, e) => {
+      const map = await before(s, e);
+      if (map['2026-09-22']) map['2026-09-22'] = [{ ...map['2026-09-22'][0], status: 'late' }];
+      return map;
+    });
+    expect(await db.attendanceChangedSince(EMP)).toEqual(['2026-09-22']);
+  });
+
+  it('a record only the wider matcher finds (no id fields) does not block a good payment for ever', async () => {
+    const onlyEmail = (d) => [{ id: 'legacy-doc', email: 'asha@x.com', status: 'present', checkInTime: `${d}T09:00:00` }];
+    attendance.mockImplementation(async (s, e) => Object.fromEntries(daysOf(s, e).map((d) => [d, sundays.includes(d) || d >= '2026-10-20' ? [] : onlyEmail(d)])));
+    await row();
+    ownFresh.mockImplementation(async (s, e) => Object.fromEntries(daysOf(s, e).map((d) => [d, []])));
+    expect(await db.attendanceChangedSince(EMP)).toEqual([]);
+    expect(dayFresh).toHaveBeenCalled();
+  });
+
+  it('asks for every id the matcher knows, so a correction under any of them is seen', async () => {
+    await row();
+    await db.attendanceChangedSince(EMP);
+    const [, , ids] = ownFresh.mock.calls[0];
+    expect(ids).toEqual(expect.arrayContaining([EMP, 'u-a']));
+  });
+
+  it('a row never worked out here is unknown, so not safe; a failed read stops the payment', async () => {
+    expect(await db.attendanceChangedSince('AMB-404')).toEqual(['unknown']);
+    await row();
+    ownFresh.mockRejectedValue(new Error('offline'));
+    await expect(db.attendanceChangedSince(EMP)).rejects.toThrow('offline');
   });
 });
 

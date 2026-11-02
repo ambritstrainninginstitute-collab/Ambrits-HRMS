@@ -249,6 +249,14 @@ const payrollHandlers = () => {
 exports.verifyPayrollPassword = onCall({ maxInstances: 5 }, (req) => payrollHandlers().verify(req));
 exports.setPayrollPassword = onCall({ maxInstances: 5 }, (req) => payrollHandlers().set(req));
 
+// Keeps the browser's copies of closed attendance days honest (see attendanceChanges.js). Past-day edits only, so very few writes.
+const { makeAttendanceChangeHandler } = require('./attendanceChanges');
+let _attendanceChange;
+exports.onAttendanceRecordWritten = onDocumentWritten({ document: 'attendance/{date}/records/{id}', maxInstances: 5 }, (event) => {
+  _attendanceChange ||= makeAttendanceChangeHandler({ write: (patch) => admin().firestore().collection('config').doc('attendanceChanges').set(patch, { merge: true }) });
+  return _attendanceChange({ date: event.params.date, eventId: event.id });
+});
+
 // --- AIMS (ambrits-training-hub) from the server: HRMS reads AIMS and books paid salaries there, no browser AIMS login. ---
 const { makeAims, AIMS_PROJECT_ID } = require('./aims');
 let _aims; // one per instance: keeps the 60s data cache between calls

@@ -123,6 +123,12 @@ service cloud.firestore {
       allow write: if hasModule('settings');
     }
 
+    // Written only by functions-alerts (onAttendanceRecordWritten): which past attendance days changed, for payroll's copies.
+    match /config/attendanceChanges {
+      allow read: if canSeeStaff();
+      allow write: if false;
+    }
+
     match /config/employeeCounter {
       // Admins: full access.
       // Employees: can only increment by exactly 1 (self-registration AMB-xxx flow).

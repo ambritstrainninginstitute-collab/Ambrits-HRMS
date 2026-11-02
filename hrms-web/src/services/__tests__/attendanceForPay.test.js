@@ -13,6 +13,8 @@ vi.mock('firebase/firestore', () => ({
   query: (...a) => a, where: (...a) => a, orderBy: (...a) => a, limit: (...a) => a,
   getDocs: vi.fn(),
   getDocsFromServer: (...a) => server(...a),
+  getDocFromServer: async () => ({ exists: () => false }), // stamps doc absent: nothing is reused, as these tests expect
+  or: (...a) => a,
 }));
 vi.mock('../../config/constants', () => ({
   COLLECTIONS: { ATTENDANCE: 'attendance', USERS: 'users' },

@@ -28,6 +28,8 @@ import {
   limit,
   getDocs,
   getDocsFromServer,
+  getDocFromServer,
+  or,
   getDoc,
   updateDoc,
   onSnapshot,
@@ -38,6 +40,7 @@ import {
 } from 'firebase/firestore';
 import { format, eachDayOfInterval, subDays } from 'date-fns';
 import { firestore } from '../config/firebase';
+import { getPayDay, putPayDay, deletePayDay } from './payDayStore';
 import { COLLECTIONS, ATTENDANCE_STATUS, WORK_STATUS } from '../config/constants';
 import { getEmployeeIdentityTokens } from './employeeIdentityUtils';
 import { isDynamicHoliday, getDynamicHolidayDetails } from '../modules/hrms/services/HrmsHolidayService';
@@ -234,12 +237,24 @@ function workStatusLabel(status) {
 export { fmtMins, computeWorkBreak, buildTimeline, workStatusColor, workStatusLabel, getTodayKey };
 
 const FRESH_PAY_READ_MS = 5 * 60 * 1000;
+const CLOSED_COPY_MS = 7 * 24 * 60 * 60 * 1000; // backstop only: the stamp is what catches a correction, this catches a lost trigger
+
+// Timestamps as ISO text at any depth, so a record reads the same fresh from the server and from a stored copy.
+const plainValue = (v) => {
+  if (v === null || typeof v !== 'object') return v;
+  if (typeof v.toDate === 'function') return v.toDate().toISOString();
+  if (Array.isArray(v)) return v.map(plainValue);
+  if (typeof v.toJSON === 'function') return v.toJSON();
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plainValue(x)]));
+};
+const plainRecord = (id, data, dk) => ({ ...plainValue(data), id, date: dk });
 
 class AttendanceService {
   _dateRecordsCache = new Map();
   _historyCache = new Map();
   _todayRecordsCache = {};
   _freshReads = new Map(); // dateKey -> { records, at }: the pay read, see getRecordsForPay
+  _payReadsInFlight = new Map();
 
   getCachedRecords(dateKey) {
     if (!dateKey) return null;
@@ -926,34 +941,91 @@ class AttendanceService {
   }
 
   /**
-   * Attendance that decides pay. Unlike getRecordsInRange it never trusts browser storage (another device may have corrected a
-   * day) and a failed read rejects instead of looking like an empty, absent day. A day is re-read at most every 5 minutes, so
-   * HR editing the sheet does not re-read the month on each keystroke; invalidateDate makes a correction here show at once.
+   * Attendance that decides pay. A failed read rejects instead of looking like an empty, absent day. A day is re-read at most
+   * every 5 minutes in a session, so HR editing the sheet does not re-read the month on each keystroke; invalidateDate makes a
+   * correction here show at once. Across page opens a closed day (before yesterday) comes from a stored copy, but only while its
+   * stamp in config/attendanceChanges, read from the server each time, still matches: functions-alerts moves the stamp on any
+   * write to a past day, from any device. No stamps doc or no copy: the server. Paying re-reads regardless, see readOwnRecordsFresh.
    */
   async getRecordsForPay(startDateKey, endDateKey) {
     const todayKey = getTodayKey();
     const effectiveStart = startDateKey < '2026-07-27' ? '2026-07-27' : startDateKey;
     const days = eachDayOfInterval({ start: new Date(`${effectiveStart}T00:00:00`), end: new Date(`${endDateKey}T00:00:00`) });
+    const firstOpenDay = format(subDays(new Date(`${todayKey}T00:00:00`), 1), 'yyyy-MM-dd');
+    let stamps = null;
+    const stampsOnce = () => (stamps ||= getDocFromServer(doc(firestore, 'config', 'attendanceChanges'))
+      .then((s) => (s.exists() && s.data().live ? s.data() : null))
+      .catch(() => null));
     const map = {};
     await Promise.all(days.map(async (d) => {
       const dk = format(d, 'yyyy-MM-dd');
       if (dk > todayKey) { map[dk] = []; return; }
       const known = this._freshReads.get(dk);
       if (known && Date.now() - known.at < FRESH_PAY_READ_MS) { map[dk] = known.records; return; }
-      const snap = await getDocsFromServer(recordsRef(dk));
-      const records = snap.docs.map((r) => ({ id: r.id, ...r.data(), date: dk }));
-      this._freshReads.set(dk, { records, at: Date.now() });
-      this._dateRecordsCache.set(dk, { records, fetchedAt: Date.now() });
-      if (dk < todayKey) { try { localStorage.setItem(`ambrits_att_${dk}`, JSON.stringify(records)); } catch (_) { /* cache only */ } }
-      map[dk] = records;
+      if (!this._payReadsInFlight.has(dk)) {
+        const read = this._readPayDay(dk, dk < firstOpenDay ? stampsOnce : null, todayKey)
+          .finally(() => this._payReadsInFlight.delete(dk));
+        this._payReadsInFlight.set(dk, read);
+      }
+      map[dk] = await this._payReadsInFlight.get(dk);
     }));
     return map;
+  }
+
+  async _readPayDay(dk, stampsOnce, todayKey) {
+    // The stamp is read before the records: a correction landing in between leaves an old stamp on new data, which only costs a re-read.
+    const stamps = stampsOnce ? await stampsOnce() : null;
+    const stamp = stamps ? (stamps[dk] || '') : null;
+    if (stamps) {
+      const copy = await getPayDay(dk);
+      if (copy && copy.stamp === stamp && Date.now() - copy.at < CLOSED_COPY_MS) {
+        this._freshReads.set(dk, { records: copy.records, at: Date.now() });
+        return copy.records;
+      }
+    }
+    const snap = await getDocsFromServer(recordsRef(dk));
+    const records = snap.docs.map((r) => plainRecord(r.id, r.data(), dk));
+    this._freshReads.set(dk, { records, at: Date.now() });
+    this._dateRecordsCache.set(dk, { records, fetchedAt: Date.now() });
+    if (stamps) putPayDay(dk, { records, stamp, at: Date.now() });
+    if (dk < todayKey) { try { localStorage.setItem(`ambrits_att_${dk}`, JSON.stringify(records)); } catch (_) { /* cache only */ } }
+    return records;
+  }
+
+  /**
+   * One person's records straight from the server, nothing cached, for the moment of payment. A failed read rejects.
+   * One query a day, so about 31 reads a payment.
+   */
+  async readOwnRecordsFresh(startDateKey, endDateKey, ids, name, hikvisionId) {
+    const todayKey = getTodayKey();
+    const effectiveStart = startDateKey < '2026-07-27' ? '2026-07-27' : startDateKey;
+    const end = endDateKey > todayKey ? todayKey : endDateKey;
+    if (effectiveStart > end) return {};
+    const days = eachDayOfInterval({ start: new Date(`${effectiveStart}T00:00:00`), end: new Date(`${end}T00:00:00`) });
+    const clauses = [where('employeeId', 'in', ids), where('userId', 'in', ids)];
+    if (name) clauses.push(where('employeeName', '==', name));
+    // ponytail: a legacy record carrying only an email is not seen here until its day's stamp moves; current writers all store these ids.
+    if (hikvisionId != null && hikvisionId !== '') clauses.push(where('hikvisionId', 'in', [String(hikvisionId), Number(hikvisionId)].filter((h) => h === h)));
+    const map = {};
+    await Promise.all(days.map(async (d) => {
+      const dk = format(d, 'yyyy-MM-dd');
+      const snap = await getDocsFromServer(query(recordsRef(dk), or(...clauses)));
+      map[dk] = snap.docs.map((r) => plainRecord(r.id, r.data(), dk));
+    }));
+    return map;
+  }
+
+  /** One whole day straight from the server, nothing cached. */
+  async readDayFresh(dk) {
+    const snap = await getDocsFromServer(recordsRef(dk));
+    return snap.docs.map((r) => plainRecord(r.id, r.data(), dk));
   }
 
   /** HR changed this day: drop every cached copy so payroll, the calendar and the register all read it again. */
   invalidateDate(dateKey) {
     this._freshReads.delete(dateKey);
     this._dateRecordsCache.delete(dateKey);
+    deletePayDay(dateKey);
     delete this._todayRecordsCache[dateKey];
     try { localStorage.removeItem(`ambrits_att_${dateKey}`); } catch (_) { /* cache only */ }
   }

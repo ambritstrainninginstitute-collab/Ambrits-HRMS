@@ -154,6 +154,8 @@ const applyEmployeeOverrides = (list) => {
 };
 
 // access = null for a super admin (everything); for a restricted login the Set of modules it may open (accessControl.js).
+const PAYROLL_SCREENS = new Set(['payroll', 'dashboard', 'hrdashboard', 'reports']);
+
 export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   const can = (key) => canOpen(access, key);
   const SUMMARIES = ['dashboard', 'hrdashboard', 'reports']; // these screens total up other sections' data
@@ -201,6 +203,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     }
   }, [contextEmployees]);
   const [payroll, setPayroll] = useState([]);
+  const payrollWanted = useRef(false);
   const [candidates, setCandidates] = useState([]);
   const [assets, setAssets] = useState([]);
   const [attendance, setAttendance] = useState(() => {
@@ -350,7 +353,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     // day with nobody editing payroll and the cycle window silently goes
     // stale. An hourly re-fetch is cheap and re-derives it from real "now".
     const refreshPayroll = async () => {
-      if (!active || !canRead('payroll')) return;
+      if (!active || !canRead('payroll') || !payrollWanted.current) return;
       try {
         const allRows = await db.getPayrollRecords();
         console.log('[HrmsAdminPortal] payroll refresh: got', allRows?.length || 0, 'rows');
@@ -490,9 +493,10 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
 
   // ponytail: payroll already fetched in [] effect above — removed duplicate [employees] re-fetch
 
+  // Payroll rows read a whole cycle of everyone's attendance, so they load on the first screen that shows them, not on every page.
   // Attendance corrected elsewhere: opening Payroll re-reads, so the row follows at once.
   const refreshPayrollQuietly = () => db.getPayrollRecords().then((rows) => setPayroll(rows || [])).catch((e) => console.warn('[HrmsAdminPortal] payroll refresh:', e));
-  useEffect(() => { if (activeTab === 'payroll' && can('payroll')) refreshPayrollQuietly(); }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (PAYROLL_SCREENS.has(activeTab) && can('payroll') && (activeTab === 'payroll' || !payrollWanted.current)) { payrollWanted.current = true; refreshPayrollQuietly(); } }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [refreshingPayroll, setRefreshingPayroll] = useState(false);
   const refreshPayrollNow = async () => {
@@ -1367,6 +1371,12 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     let paymentProof = null;
     let settled = false;
     try {
+      // Never settle on cached attendance: the row must match the server right now.
+      const changedDays = await db.attendanceChangedSince(target.employeeId);
+      if (changedDays.length) {
+        refreshPayrollQuietly();
+        throw new Error('Attendance for this person changed since this sheet was worked out. Check the updated figures, then pay again.');
+      }
       if (proofFile) paymentProof = await db.uploadPaymentProof(target.employeeId, String(target.cycleEndDate || paidDate).slice(0, 7), proofFile);
       // Frozen with the payment (like frozenBonus): later views and archive use what was paid, not live AIMS / attendance / loan balance.
       const frozen = {

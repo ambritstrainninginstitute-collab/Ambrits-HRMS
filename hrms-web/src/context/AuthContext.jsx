@@ -9,6 +9,7 @@ import { doc, setDoc, getDoc, onSnapshot, collection, query, where, orderBy, lim
 import { auth, firestore } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 import NotificationService from '../services/NotificationService';
+import { clearPayDays } from '../services/payDayStore';
 
 // ── Stay signed in ──
 // Firebase keeps the session on the device across reloads and app restarts. The old rule signed everyone out after
@@ -208,6 +209,7 @@ export const AuthProvider = ({ children }) => {
       try { sessionStorage.clear(); } catch {}
       try { localStorage.removeItem('ambrits_profile_cache'); } catch {}
       try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch {}
+      clearPayDays();
       await signOut(auth);
     } catch (e) {
       console.warn('Logout error:', e);

@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import AttendanceService from '../../../services/AttendanceService';
+import { recordPrint } from '../../../services/payDayStore';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
@@ -1059,6 +1060,34 @@ export function runningCycleIncentives(salaryDay, payableEndKey, allItems = []) 
   };
 }
 
+// The records each payroll row on screen was worked out from, by employee id. Kept here, not on the row: rows get saved.
+const payBasis = new Map();
+function rememberPayBasis(emp, startKey, endKey, recordByDate) {
+  const prints = Object.fromEntries(Object.entries(recordByDate).map(([dk, rec]) => [dk, recordPrint(rec)]));
+  payBasis.set(String(emp.employeeId), { emp, startKey, endKey, prints });
+}
+
+/**
+ * Payment gate: re-reads this person's cycle from the server, nothing cached, and returns the days that differ from what the row
+ * on screen was worked out from (those days are dropped from every cache). Empty = safe to pay. No basis = unknown, so not safe.
+ * A failed read rejects, so the payment stops.
+ */
+async function attendanceChangedSince(employeeId) {
+  const basis = payBasis.get(String(employeeId));
+  if (!basis) return ['unknown'];
+  const { emp } = basis;
+  const ids = [...new Set([...ownIds(emp), emp.id, emp.attendanceUid, emp.rawEmployeeId].filter(Boolean))];
+  const fresh = await AttendanceService.readOwnRecordsFresh(basis.startKey, basis.endKey, ids, emp.name, emp.hikvisionId);
+  const differs = (dk, recs) => recordPrint(recs.find((r) => recordMatchesEmployee(emp, r))) !== (basis.prints[dk] ?? null);
+  // A difference is judged on the whole day: the matcher knows more than that query can ask (an email, a differently cased name),
+  // so a record the query missed must not block a good payment for ever. Only a real difference ever costs this extra read.
+  const changed = (await Promise.all(Object.entries(fresh)
+    .filter(([dk, recs]) => differs(dk, recs))
+    .map(async ([dk]) => (differs(dk, await AttendanceService.readDayFresh(dk)) ? dk : null)))).filter(Boolean);
+  changed.forEach((dk) => AttendanceService.invalidateDate(dk));
+  return changed;
+}
+
 // { employeeIds } scopes the read to one employee's own docs (ESS). Without
 // it a non-admin's query is refused outright and the payslip was synthesized
 // without HR's saved allowances, deductions or approval status.
@@ -1194,7 +1223,8 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
     const livePlans = [...plans.values()].filter((p) => !p.drop);
     const todayKey = localDateKey(new Date());
     const startKey = livePlans.reduce((m, p) => (p.startKey < m ? p.startKey : m), todayKey);
-    const endKey = livePlans.reduce((m, p) => (p.endKey > m ? p.endKey : m), todayKey);
+    // Only days inside someone's cycle are ever used, so a finished cycle stops at its own end, not at today.
+    const endKey = livePlans.reduce((m, p) => (p.endKey > m ? p.endKey : m), livePlans.length ? livePlans[0].endKey : todayKey);
 
     // The sheet decides pay, so it reads the server and a failed read is reported, never taken for an absent day. ESS only shows its own row.
     const forPay = !employeeIds?.length;
@@ -1251,6 +1281,8 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           }
         }
       });
+
+      if (forPay) rememberPayBasis(emp, empCycleStart, empCycleEnd, recordByDate);
 
       const myIds = ownIds(emp);
       const myLeaves = allLeaves.filter((l) => myIds.includes(l.employeeId));
@@ -2719,6 +2751,7 @@ export const db = {
   getPayrollRecords,
   savePayslip,
   settlePayment,
+  attendanceChangedSince,
   undoPayment,
   deletePayslip,
   withdrawLeaveRequest,

@@ -26,6 +26,7 @@ vi.mock('firebase/firestore', async (orig) => ({
   onSnapshot: listen,
   getDocs: read,
   getDocsFromServer: read,
+  getDocFromServer: async () => ({ exists: () => false }),
 }));
 
 import ShiftManagement from '../ShiftManagement';
@@ -48,6 +49,7 @@ beforeEach(() => {
   Object.assign(store, { days: {}, leaves: [], fail: new Set(), gate: {} });
   AttendanceService._dateRecordsCache?.clear();
   AttendanceService._freshReads?.clear();
+  AttendanceService._payReadsInFlight?.clear();
   AttendanceService._todayRecordsCache = {};
   localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });

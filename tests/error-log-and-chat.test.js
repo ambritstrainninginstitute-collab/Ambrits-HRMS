@@ -7,7 +7,7 @@ process.env.GCLOUD_PROJECT = 'demo-hrms';
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
 const { readFileSync } = require('fs');
 const { resolve } = require('path');
-const { allocateEmployeeId } = require('../functions/index.js');
+const { allocateEmployeeId, convertAbsentToLeave } = require('../functions/index.js');
 
 const ADMIN = 'adminuid', EMP = 'empuid', OTHER = 'otheruid', SEC = 'secuid', BARE = 'bareuid';
 let env;
@@ -123,5 +123,36 @@ describe('allocateEmployeeId', () => {
   });
   it('still allocates for the super admin, who runs the new-employee provisioning', async () => {
     expect((await call(ADMIN)).employeeId).toBe('AMB-001');
+  });
+});
+
+describe('convertAbsentToLeave', () => {
+  const DAY = '2026-10-05';
+  const call = (uid, data) => convertAbsentToLeave.run({ auth: { uid, token: {} }, data });
+  it('turns an absent day into approved leave and tells the employee', async () => {
+    await call(ADMIN, { dateKey: DAY, employeeId: EMP, reason: 'Medical' });
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const d = (await ctx.firestore().doc(`attendance/${DAY}/records/${EMP}`).get()).data();
+      expect([d.status, d.workStatus, d.approvedByAdmin]).toEqual(['leave', 'on_leave', true]);
+      expect((await ctx.firestore().collection('notifications').where('userId', '==', EMP).get()).size).toBe(1);
+    });
+  });
+  it('refuses a present day, and an employee doing it to themselves', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`attendance/${DAY}/records/${OTHER}`).set({ status: 'present' }));
+    await expect(call(ADMIN, { dateKey: DAY, employeeId: OTHER })).rejects.toThrow(/Cannot convert/);
+    await expect(call(EMP, { dateKey: DAY, employeeId: EMP })).rejects.toThrow();
+  });
+});
+describe('config/attendanceChanges', () => {
+  it('staff screens read it; nobody can write it from a browser, so copies cannot be kept alive by hand', async () => {
+    await assertSucceeds(getDoc(doc(fs(ADMIN), 'config/attendanceChanges')));
+    await assertSucceeds(getDoc(doc(fs(SEC), 'config/attendanceChanges')));
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc('users/payonly').set({ role: 'restricted_admin', name: 'Pay', moduleAccess: ['payroll'] }));
+    await assertSucceeds(getDoc(doc(fs('payonly'), 'config/attendanceChanges')));
+    // The payment check: one person's records for a day, straight from the server.
+    const { query, where, or, getDocsFromServer } = require('firebase/firestore');
+    await assertSucceeds(getDocsFromServer(query(collection(fs('payonly'), 'attendance/2026-10-05/records'), or(where('employeeId', 'in', ['AMB-001']), where('userId', 'in', ['AMB-001'])))));
+    await assertFails(getDoc(doc(fs(BARE), 'config/attendanceChanges')));
+    await assertFails(setDoc(doc(fs(ADMIN), 'config/attendanceChanges'), { live: true }));
   });
 });

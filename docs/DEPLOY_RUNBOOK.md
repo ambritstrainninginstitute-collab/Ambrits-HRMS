@@ -31,6 +31,14 @@ firebase firestore:indexes --project ambrits-attendance
 firebase deploy --only firestore:indexes --project ambrits-attendance
 # Wait until every index shows Enabled in the console. Queries needing a building index fail until then.
 
+# 2a. First deploy after 2026-11-01 only: group chats now need each person's RTDB users/{uid} entry. Dry run lists who lacks one; --write adds them. Needs DATABASE_URL and admin credentials.
+node scripts/backfill_rtdb_users.cjs
+node scripts/backfill_rtdb_users.cjs --write
+
+# Payroll's closed-day copies (config/attendanceChanges, written by functions:alerts onAttendanceRecordWritten): deploy order is safe
+# either way. With no stamps doc, or no "live" field, or a rule refusing the read, nothing is reused and payroll reads every day from
+# the server as it did before. Copies begin after the trigger is deployed and sees its first attendance write.
+
 # 2. Rules: all three targets exist in firebase.json
 firebase deploy --only firestore:rules,storage,database --project ambrits-attendance
 
