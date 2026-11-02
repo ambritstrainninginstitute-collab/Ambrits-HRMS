@@ -952,6 +952,78 @@ exports.onAttendanceRecordUpdated = onDocumentUpdated(
   }
 );
 
+// A scan this soon after a shift that runs past midnight is that shift's checkout, not the next day's check-in.
+const OVERNIGHT_CHECKOUT_GRACE_MINS = 240;
+
+/**
+ * When a scan happened. The device writes office time, normally with its offset; with no offset the text still means IST, not
+ * this server's UTC. An unreadable time falls back to the moment it arrived.
+ */
+function parsePunchTime(dateTime) {
+  const text = String(dateTime).trim();
+  const at = new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : `${text}+05:30`);
+  return Number.isNaN(at.getTime()) ? new Date() : at;
+}
+
+// A stored time as epoch ms, whichever shape it has: a number, ISO text, or a Firestore Timestamp (the web checkout writes one).
+function timeMs(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === 'function') return value.toMillis();
+  const ms = typeof value === 'number' ? value : new Date(value).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+/**
+ * What one more scan changes on a day that already has a record, or null when it changes nothing. Scans arrive late, twice and
+ * out of order (the poller replays after an outage), so a day is always its earliest scan in and latest scan out, whatever the
+ * delivery order. HR's corrected times outrank the machine, and a system close (23:59, forced) gives way to a real scan.
+ */
+function scanPatch(rec, scanMs) {
+  if (/leave/i.test(rec.status || '') || rec.workStatus === 'on_leave') return null; // stands until HR cancels the leave
+  const iso = (ms) => new Date(ms).toISOString();
+  const inMs = timeMs(rec.checkInTimeMs) || timeMs(rec.checkInTime);
+  if (!inMs) return { checkInTime: iso(scanMs), checkInTimeMs: scanMs, status: 'present', workStatus: 'working' };
+
+  const hrCorrected = rec.editedByAdmin || rec.correctedByAdmin;
+  const systemClosed = !hrCorrected && (rec.autoCheckedOut || rec.isAutoCheckedOut || rec.autoCloseReason);
+  const outMs = systemClosed ? timeMs(rec.lastScanTime) : timeMs(rec.checkOutTimeMs) || timeMs(rec.checkOutTime);
+  if (hrCorrected && (outMs || scanMs <= inMs)) return null;
+
+  let newIn = inMs;
+  let newOut = outMs;
+  if (scanMs < inMs) {
+    newIn = scanMs;
+    newOut = outMs || inMs;
+  } else if (scanMs > Math.max(inMs, outMs)) {
+    newOut = scanMs;
+  } else {
+    return null; // a replay, or a scan between the first and the last
+  }
+
+  const breakMs = (rec.breaks || []).reduce(
+    (sum, b) => sum + (b.startTime && b.endTime ? new Date(b.endTime).getTime() - new Date(b.startTime).getTime() : 0),
+    0,
+  );
+  const grossHours = parseFloat(((newOut - newIn) / 3600000).toFixed(2));
+  const breakHours = parseFloat((breakMs / 3600000).toFixed(2));
+  return {
+    ...(newIn !== inMs ? { checkInTime: iso(newIn), checkInTimeMs: newIn } : {}),
+    checkOutTime: iso(newOut),
+    checkOutTimeMs: newOut,
+    lastScanTime: iso(newOut),
+    grossHours,
+    breakHours,
+    totalHours: parseFloat(Math.max(0, grossHours - breakHours).toFixed(2)),
+    ...(systemClosed ? {
+      autoCheckedOut: false,
+      isAutoCheckedOut: false,
+      missedCheckout: false,
+      autoCloseReason: FieldValue.delete(),
+      missedCheckoutStatus: FieldValue.delete(),
+    } : {}),
+  };
+}
+
 // ── Hikvision Webhook Integration Endpoint ──
 // DS-K1T343 sends multipart/form-data with boundary=MIME_boundary
 // Part 1: AccessControllerEvent (JSON) — attendance event data
@@ -997,18 +1069,12 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       }
     } else if (contentType.includes('json')) {
       eventData = req.body;
-      // Handle wrapped format from poller script
-      if (eventData.EventNotificationAlert) {
-        const alert = eventData.EventNotificationAlert;
-        eventData = alert.AccessControllerEvent || alert;
-        if (alert.dateTime) eventData.dateTime = alert.dateTime;
-      }
+      // The poller's wrapper. Keep the wrapper itself: eventType and dateTime sit on it, the person in its AccessControllerEvent.
+      if (eventData.EventNotificationAlert) eventData = eventData.EventNotificationAlert;
     } else if (contentType.includes('xml') || (typeof req.body === 'string' && req.body.trim().startsWith('<'))) {
       const parser = new xml2js.Parser({ explicitArray: false });
       const parsed = await parser.parseStringPromise(typeof req.body === 'string' ? req.body : req.rawBody.toString('utf8'));
-      const alert = parsed.EventNotificationAlert || parsed;
-      eventData = alert.AccessControllerEvent || alert;
-      if (alert.dateTime) eventData.dateTime = alert.dateTime;
+      eventData = parsed.EventNotificationAlert || parsed;
     }
 
     if (!eventData) {
@@ -1047,7 +1113,28 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
     }
 
     // ── Resolve employee by hikvisionId or Auto-Provision if unknown ──
-    const userSnap = await db.collection('users').where('hikvisionId', '==', String(employeeNo)).limit(1).get();
+    const userSnap = await db.collection('users').where('hikvisionId', '==', String(employeeNo)).get();
+    // One number, one person. Never guess: a wrong guess puts a day on someone else's pay. The scan stays in the log and HR is told.
+    if (userSnap.size > 1) {
+      await db.collection('adminAlerts').add({
+        type: 'biometric_unmatched',
+        employeeName: empName,
+        date: String(dateTime).slice(0, 10),
+        message: `Machine number ${employeeNo} is set on ${userSnap.size} staff, so the scan at ${dateTime} was not added to anyone. Keep it on one.`,
+        read: false,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      await db.collection('hikvisionLogs').add({
+        employeeNo: String(employeeNo),
+        employeeName: empName,
+        dateTime,
+        deviceSerial,
+        verifyMode,
+        mapped: false,
+        timestamp: FieldValue.serverTimestamp(),
+      });
+      return res.status(200).send('Punch not attached.');
+    }
     let userId;
     let userData;
 
@@ -1079,7 +1166,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       console.log(`[Hikvision] Unknown employeeNo: ${employeeNo} (${empName}). Auto-provisioning employee profile...`);
       const cleanName = (empName || `Employee ${employeeNo}`).trim();
       const emailPrefix = cleanName.toLowerCase().replace(/[^a-z0-9]/g, '') || `emp${employeeNo}`;
-      const defaultEmail = `${emailPrefix}@ambrits.local`;
+      let defaultEmail = `${emailPrefix}@ambrits.local`;
 
       // Allocate canonical ID via transactional counter (same counter used by AuthContext/admin flows).
       // Do NOT derive the ID from employeeNo — the hardware number is an opaque device identifier
@@ -1095,10 +1182,15 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       });
 
       // 1. Provision Firebase Auth account
-      let authUser;
-      try {
-        authUser = await getAdmin().auth().getUserByEmail(defaultEmail);
-      } catch (e) {
+      // The email comes from the name, so a login already on it can be a different person with that name: never merge into it.
+      // A login with no staff record is this number's own half-finished earlier try, and is reused.
+      const findLogin = (email) => getAdmin().auth().getUserByEmail(email).catch(() => null);
+      let authUser = await findLogin(defaultEmail);
+      if (authUser && (await db.collection('users').doc(authUser.uid).get()).exists) {
+        defaultEmail = `${emailPrefix}.${employeeNo}@ambrits.local`;
+        authUser = await findLogin(defaultEmail);
+      }
+      if (!authUser) {
         authUser = await getAdmin().auth().createUser({
           email: defaultEmail,
           password: DEFAULT_EMPLOYEE_PASSWORD, // starting password; only the admin changes it later (HRMS profile > Login & password)
@@ -1140,10 +1232,7 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       userId = userDoc.id;
       userData = userDoc.data();
     }
-    let eventDate = new Date(dateTime);
-    if (isNaN(eventDate.getTime())) {
-      eventDate = new Date();
-    }
+    const eventDate = parsePunchTime(dateTime);
 
     // 1. Cooldown Engine (60-second threshold to suppress instant double-taps)
     const cooldownRef = db.collection('cooldowns').doc(userId);
@@ -1152,7 +1241,10 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       const coolDoc = await tx.get(cooldownRef);
       if (coolDoc.exists) {
         const lastPunchTime = coolDoc.data().lastPunchTime || 0;
-        if (Math.abs(eventDate.getTime() - lastPunchTime) < 60000) { proceed = false; return; }
+        // The very same scan again is a retry, not a double-tap, and its first try may have failed before saving anything.
+        // Letting it through is safe: scanPatch ignores a scan the record already holds.
+        const gap = Math.abs(eventDate.getTime() - lastPunchTime);
+        if (gap > 0 && gap < 60000) { proceed = false; return; }
       }
       tx.set(cooldownRef, { lastPunchTime: eventDate.getTime() }, { merge: true });
     });
@@ -1161,35 +1253,41 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       return res.status(200).send('Cooldown active.');
     }
 
-    // Parse local time components (IST +05:30)
-    const match = dateTime.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})/);
-    let dateKey, hour, minute;
-    if (match) {
-      dateKey = `${match[1]}-${match[2]}-${match[3]}`;
-      hour = parseInt(match[4], 10);
-      minute = parseInt(match[5], 10);
-    } else {
-      // IST (+5:30) timezone fallback
-      const istDate = new Date(eventDate.getTime() + (5.5 * 3600 * 1000));
-      const pad = (n) => String(n).padStart(2, '0');
-      dateKey = `${istDate.getUTCFullYear()}-${pad(istDate.getUTCMonth()+1)}-${pad(istDate.getUTCDate())}`;
-      hour = istDate.getUTCHours();
-      minute = istDate.getUTCMinutes();
-    }
+    // The date and clock time in IST, whatever offset the time was written with.
+    const ist = new Date(eventDate.getTime() + 5.5 * 3600 * 1000);
+    const dateKey = ist.toISOString().slice(0, 10);
+    const hour = ist.getUTCHours();
+    const minute = ist.getUTCMinutes();
 
     // Fetch today's record
-    const recordRef = db.collection('attendance').doc(dateKey).collection('records').doc(userId);
-    const recordSnap = await recordRef.get();
+    let recordRef = db.collection('attendance').doc(dateKey).collection('records').doc(userId);
+    let recordSnap = await recordRef.get();
 
+    let globalConfig = null;
     if (!recordSnap.exists) {
-      // ── FIRST SCAN OF THE DAY = CHECK-IN ──
-      let globalConfig = null;
       if (!(userData.workSchedule || {}).useCustomSchedule) {
         const settingsSnap = await db.collection('config').doc('officeSettings').get();
         if (settingsSnap.exists) globalConfig = settingsSnap.data();
       }
+      const lastNightKey = new Date(Date.parse(`${dateKey}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+      const lastNightDate = new Date(`${lastNightKey}T00:00:00`);
+      const lastNight = getScheduleForDay(userData, lastNightDate.getDay(), globalConfig, lastNightDate);
+      const shiftEnd = lastNight.endHour * 60 + lastNight.endMinute;
+      const crossesMidnight = !lastNight.isOff && shiftEnd < lastNight.startHour * 60 + lastNight.startMinute;
+      if (crossesMidnight && hour * 60 + minute <= shiftEnd + OVERNIGHT_CHECKOUT_GRACE_MINS) {
+        const lastNightRef = db.collection('attendance').doc(lastNightKey).collection('records').doc(userId);
+        const lastNightSnap = await lastNightRef.get();
+        if (lastNightSnap.exists) {
+          recordRef = lastNightRef;
+          recordSnap = lastNightSnap;
+        }
+      }
+    }
+
+    if (!recordSnap.exists) {
+      // ── FIRST SCAN OF THE DAY = CHECK-IN ──
       const localDate = new Date(dateKey + 'T00:00:00');
-      const daySchedule = getScheduleForDay(userData, localDate.getDay(), globalConfig);
+      const daySchedule = getScheduleForDay(userData, localDate.getDay(), globalConfig, localDate);
 
       // If today is employee's off day, still record check-in but mark as present (not late)
       const isLate = daySchedule.isOff
@@ -1229,46 +1327,27 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
       }
       console.log(`[Hikvision] ✅ FIRST SCAN (CHECK-IN): ${userData.name} (${employeeNo}) at ${dateTime} [${isLate ? 'LATE' : 'ON TIME'}]`);
     } else {
-      // ── SUBSEQUENT SCANS OF THE DAY = UPDATE LATEST CHECK-OUT TIME ──
-      const recordData = recordSnap.data();
-      const diffMs = eventDate.getTime() - recordData.checkInTimeMs;
-      if (diffMs < 0) return res.status(400).send('Scan time is earlier than check-in time.');
+      // ── LATER SCANS OF THE DAY ──
+      const patch = scanPatch(recordSnap.data(), eventDate.getTime());
+      if (patch) await recordRef.update(patch);
 
-      const grossHours = parseFloat((diffMs / 3600000).toFixed(2));
+      // Only a scan that really became the checkout tells the employee anything: a replay must not send the summary again.
+      if (patch?.checkOutTimeMs === eventDate.getTime()) {
+        const { totalHours } = patch;
+        const pad = (n) => String(n).padStart(2, '0');
+        const wholeHours = Math.floor(totalHours);
+        const remainingMins = Math.round((totalHours - wholeHours) * 60);
+        const durationStr = wholeHours > 0 ? `${wholeHours}h ${remainingMins}m` : `${remainingMins}m`;
 
-      // Calculate breaks
-      let breakMs = 0;
-      const breaks = recordData.breaks || [];
-      for (const b of breaks) {
-        if (b.startTime && b.endTime) {
-          breakMs += (new Date(b.endTime).getTime() - new Date(b.startTime).getTime());
-        }
+        // Employee notification: Daily Work Summary on Checkout
+        await sendEmployeeNotification(userId, 'daily_summary', {
+          title: '🏁 Work Summary for Today',
+          body: `Checked out at ${pad(hour)}:${pad(minute)}. You worked ${durationStr} today. Great job!`,
+          data: { date: dateKey, totalHours: String(totalHours), durationStr }
+        });
       }
-      const breakHours = parseFloat((breakMs / 3600000).toFixed(2));
-      const totalHours = parseFloat(Math.max(0, grossHours - breakHours).toFixed(2));
 
-      await recordRef.update({
-        checkOutTime: eventDate.toISOString(),
-        checkOutTimeMs: eventDate.getTime(),
-        grossHours,
-        breakHours,
-        totalHours,
-        lastScanTime: eventDate.toISOString(),
-      });
-
-      const pad = (n) => String(n).padStart(2, '0');
-      const wholeHours = Math.floor(totalHours);
-      const remainingMins = Math.round((totalHours - wholeHours) * 60);
-      const durationStr = wholeHours > 0 ? `${wholeHours}h ${remainingMins}m` : `${remainingMins}m`;
-
-      // Employee notification: Daily Work Summary on Checkout
-      await sendEmployeeNotification(userId, 'daily_summary', {
-        title: '🏁 Work Summary for Today',
-        body: `Checked out at ${pad(hour)}:${pad(minute)}. You worked ${durationStr} today. Great job!`,
-        data: { date: dateKey, totalHours: String(totalHours), durationStr }
-      });
-
-      console.log(`[Hikvision] 🔄 LATEST SCAN (CHECK-OUT UPDATED): ${userData.name} (${employeeNo}) at ${dateTime}. Net Hours: ${totalHours}h`);
+      console.log(`[Hikvision] ${patch ? '🔄 SCAN APPLIED' : 'SCAN ALREADY COUNTED'}: ${userData.name} (${employeeNo}) at ${dateTime}`);
     }
 
     // Log transaction
