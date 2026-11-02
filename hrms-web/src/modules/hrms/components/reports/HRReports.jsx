@@ -10,6 +10,7 @@ import {
   subDays,
 } from 'date-fns';
 import HrmsIcon from '../common/HrmsIcon';
+import { dmy } from '../payroll/payslipArchiveRows';
 import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
@@ -473,7 +474,7 @@ export default function HRReports({
                     <td><span className="hrms-badge badge-draft">{l.type}</span></td>
                     <td>{l.days}</td>
                     <td><span className={`hrms-badge ${l.status === 'Approved' ? 'badge-paid' : 'badge-danger'}`}>{l.status || 'Pending'}</span></td>
-                    <td>{l.fromDate} to {l.toDate}</td>
+                    <td>{dmy(l.fromDate)} to {dmy(l.toDate)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -566,7 +567,7 @@ export default function HRReports({
                     <tr key={m.employeeId || m.id || i}>
                       <td>
                         <strong>{m.name}</strong><br/>
-                        <span style={{ fontSize: '11px', color: '#6b7280' }}>{m.date}</span>
+                        <span style={{ fontSize: '11px', color: '#6b7280' }}>{dmy(m.date.slice(0, 10))}</span>
                       </td>
                       <td style={{ textAlign: 'right' }}>
                         <span className={`hrms-badge ${m.type === 'Joiner' ? 'badge-paid' : 'badge-danger'}`}>

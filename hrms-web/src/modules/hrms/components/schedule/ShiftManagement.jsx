@@ -14,6 +14,7 @@ import { earlyLeaveSummary } from '../../services/attendanceRules';
 import { collection, onSnapshot, getDocs, doc, setDoc, updateDoc, deleteDoc, addDoc, serverTimestamp } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { deriveAssignments } from './shiftAssignment';
+import { dmy } from '../payroll/payslipArchiveRows';
 
 import { isInactiveEmployee, localDateKey } from '../../services/hrmsAccountUtils';
 
@@ -385,7 +386,7 @@ export default function ShiftManagement({ employees = [] }) {
                 <div className="hrms-swap-main">
                   <strong>{s.requesterName}</strong>
                   <span className="hrms-swap-arrow">⇄ {s.targetName}</span>
-                  <small>{s.date} — {s.reason}</small>
+                  <small>{dmy(s.date)} — {s.reason}</small>
                 </div>
                 {s.status === 'Pending' ? (
                   <div className="hrms-swap-actions">

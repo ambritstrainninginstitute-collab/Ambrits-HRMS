@@ -20,3 +20,11 @@ describe('no unmeasured device status', () => {
     expect(src('mockData.js')).not.toMatch(/punchesToday|lastSync/);
   });
 });
+
+describe('dates on screen read dd/mm/yyyy', () => {
+  it('sends the stored keys through dmy()', () => {
+    expect(src('components/attendance/AttendanceManagement.jsx')).not.toMatch(/hrms-dept-pill">\{c\.date\}/);
+    expect(src('components/reports/HRReports.jsx')).not.toMatch(/\{m\.date\}|\{l\.(from|to)Date\}/);
+    expect(src('components/schedule/ShiftManagement.jsx')).not.toMatch(/\{s\.date\}/);
+  });
+});

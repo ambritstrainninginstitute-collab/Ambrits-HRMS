@@ -24,6 +24,7 @@ import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
 import { isInactiveEmployee, isOwnerAccount, OWNER, isExcludedAccount, normalizeEmployeeData, getEmployeeIdentityTokens, areEmployeesSamePerson, computeAttendanceState } from '../../services/hrmsAccountUtils';
 import { pushMonthlyAttendanceToAms } from '../../services/AmsAttendancePushService';
+import { dmy } from '../payroll/payslipArchiveRows';
 import { devicePunchesToday, isLateBeyondGrace } from '../../services/attendanceRules';
 import {
   initialShifts,
@@ -2432,7 +2433,7 @@ export default function AttendanceManagement({
                               <code>{c.employeeId || '—'}</code> · {c.department || 'Faculty'}
                             </small>
                           </td>
-                          <td><span className="hrms-dept-pill">{c.date}</span></td>
+                          <td><span className="hrms-dept-pill">{dmy(c.date)}</span></td>
                           <td>
                             <span style={{ fontWeight: 600, fontSize: '12px', color: '#0a4ca3' }}>
                               {c.type}
@@ -2848,7 +2849,7 @@ export default function AttendanceManagement({
                           </>
                         )}
                       </td>
-                      <td><span className="hrms-dept-pill">{c.date}</span></td>
+                      <td><span className="hrms-dept-pill">{dmy(c.date)}</span></td>
                       <td>{typeLabel}</td>
                       <td className="att-reason-cell">{c.message}</td>
                       <td>
