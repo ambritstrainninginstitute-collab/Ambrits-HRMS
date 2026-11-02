@@ -92,6 +92,8 @@ export const db = {
 
   // No mock fallback on payroll: fake salaries on a real payslip are worse
   // than an empty one.
+  getLeaverFinalDays: async (emp, exitKey) =>
+    isFirestoreMode() ? firestoreDb.getLeaverFinalDays(emp, exitKey) : { days: null, paidOnSheet: false },
   getPayrollRecords: async (cycle, opts) =>
     isFirestoreMode() ? (await firestoreDb.getPayrollRecords(cycle, opts)) || [] : mockDb.getPayrollRecords(),
 

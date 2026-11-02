@@ -33,8 +33,8 @@ export const undoExitPatch = (c) => ({ status: c.employeeStatusBefore || 'Active
 
 const DAY = 86400000;
 
-/** F&F figures from the exit case's own dates; null where a date is missing (never invented). */
-export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes = initialLeaveTypes) {
+/** F&F figures from the exit case's own dates and the attendance days handed in; null where a date is missing (never invented). */
+export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes = initialLeaveTypes, finalDays = 0) {
   const baseSalary = Number(employee.baseSalary) || 0;
   const workingDays = config.calendarPolicy?.workingDaysPerMonth || config.workingDaysPerMonth || 26;
   const noticeRequired = Number(exitCase.noticeDays ?? config.exitPolicy?.noticePeriodDays ?? config.noticePeriodDays) || 0;
@@ -53,7 +53,9 @@ export function computeFnF(employee = {}, exitCase = {}, config = {}, leaveTypes
     .filter((t) => t.carryForward || t.encashable)
     .reduce((s, t) => s + (Number(bal[t.code] ?? bal[t.id] ?? bal[t.name.split(' ')[0].toLowerCase()]) || 0), 0);
   const isGratuityEligible = tenureYears >= 5;
-  const finalMonthPayableDays = exit ? Math.min(workingDays, exit.getDate()) : 0;
+  // The days of the leaver's last cycle attendance pays (payrollAttendance.leaverPayableDays), as on their sheet row. Never the calendar
+  // date: the 12th is not 12 days when the cycle began on the 11th, the days before that were paid on the earlier sheet.
+  const finalMonthPayableDays = Math.min(workingDays, Number(finalDays) || 0);
   return {
     baseSalary, workingDays, noticeRequired, perDayRate, tenureYears, daysServed, noticeShortfall,
     noticeShortfallDeduction: noticeShortfall * perDayRate,

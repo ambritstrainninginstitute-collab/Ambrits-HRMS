@@ -1,9 +1,10 @@
 // web/src/modules/hrms/components/lifecycle/FnFStatementModal.jsx
 // Statutory Full & Final (FnF) Settlement Statement & A4 Printable Clearance Certificate.
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { formatINR } from '../../config/hrmsDefaults';
 import { computeFnF } from './offboardingRules';
+import { db } from '../../services/HrmsDataAdapter';
 
 export default function FnFStatementModal({
   employee = {},
@@ -14,11 +15,29 @@ export default function FnFStatementModal({
   onSave,
   onClose,
 }) {
+  // A settlement must not be saved on days nobody read: Save waits for this read and stays off if it fails.
+  const [finalCycle, setFinalCycle] = useState({ status: 'loading' });
+  useEffect(() => {
+    const exitKey = String(exitCase.lastWorkingDate || '').slice(0, 10);
+    if (!exitKey) { setFinalCycle({ status: 'ready', days: null }); return undefined; }
+    let active = true;
+    db.getLeaverFinalDays(employee, exitKey)
+      .then((r) => { if (active) setFinalCycle({ status: 'ready', ...r }); })
+      .catch((err) => { console.warn('[FnFStatementModal] final month read:', err?.message); if (active) setFinalCycle({ status: 'error' }); });
+    return () => { active = false; };
+  }, [employee.employeeId, exitCase.lastWorkingDate]);
+
   const {
     baseSalary, noticeRequired, perDayRate, tenureYears, daysServed, noticeShortfall, noticeShortfallDeduction,
     unavailedLeaves, leaveEncashmentAmount, isGratuityEligible, gratuityAmount, finalMonthPayableDays, finalMonthSalary,
     professionalTax,
-  } = computeFnF(employee, exitCase, config);
+  } = computeFnF(employee, exitCase, config, undefined, finalCycle.days);
+
+  const finalMonthLabel = finalCycle.status === 'loading' ? 'reading attendance'
+    : finalCycle.status === 'error' ? 'attendance could not be read'
+    : finalCycle.paidOnSheet ? 'paid on the salary sheet'
+    : finalCycle.days == null ? 'no attendance on file'
+    : `${finalMonthPayableDays} Days`;
 
   // Asset damage / unreturned liability
   const unreturnedAssetsCost = clearanceDepartments
@@ -56,7 +75,7 @@ export default function FnFStatementModal({
           </div>
           <div style={{ display: 'flex', gap: '10px' }}>
             {onSave && (
-              <button type="button" className="hrms-btn-sm btn-primary" onClick={() => onSave(netPayable)}>
+              <button type="button" className="hrms-btn-sm btn-primary" disabled={finalCycle.status !== 'ready'} onClick={() => onSave(netPayable)}>
                 Save {formatINR(netPayable)} as F&F amount
               </button>
             )}
@@ -177,7 +196,7 @@ export default function FnFStatementModal({
               <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
                 <tbody>
                   <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                    <td style={{ padding: '8px 12px' }}>Final Month Salary ({finalMonthPayableDays} Days)</td>
+                    <td style={{ padding: '8px 12px' }}>Final Month Salary ({finalMonthLabel})</td>
                     <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }}>{formatINR(finalMonthSalary)}</td>
                   </tr>
                   <tr style={{ borderBottom: '1px solid #e5e7eb' }}>

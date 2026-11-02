@@ -126,6 +126,13 @@ export function lopFor({ facts, coveredDays = 0, wage, fixedTotal = 0 }) {
   return { lopDays, lopDeduction: fixed > 0 ? Math.min(cut, fixed) : cut, payableDays }; // more absences than paid days must not eat incentive
 }
 
+/** The days a leaver's last cycle pays, by the same rules as their sheet row. null = no attendance to go on. */
+export function leaverPayableDays({ monthlyQuota, ...cycle }) {
+  const facts = cycleAttendance(cycle);
+  const { coveredDays } = allocateCover(facts.absentDates, { monthly: Math.max(0, monthlyQuota - facts.paidLeaveDays) });
+  return lopFor({ facts, coveredDays }).payableDays;
+}
+
 const isPaidFor = (saved, cycle) => saved?.status === 'Paid' && savedBelongsToCycle(saved, cycle.startKey, cycle.endKey);
 
 /**

@@ -19,7 +19,7 @@ import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
 import { dayRecordOf } from './attendanceRules';
 import { validateLeaveRequest } from './leaveLedger';
-import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, COVER_LEAVE_TYPE } from './payrollAttendance';
+import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, leaverPayableDays, COVER_LEAVE_TYPE } from './payrollAttendance';
 import { savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 
@@ -1074,6 +1074,32 @@ function leavePrint(emp, leaves, startKey, endKey) {
     .map((l) => [l.type, day(l.fromDate), day(l.toDate), l.halfDaySession].join('|'))
     .sort().join();
 }
+// What F&F pays as the final month: the leaver's last cycle, read the way their sheet row reads it. Nothing once that row is Paid.
+async function getLeaverFinalDays(emp, exitKey) {
+  const salaryDay = Number(emp.salaryDay || emp.workSchedule?.salaryDay || emp.salary?.cycleCutoffDay || emp.cycleCutoffDay || 10);
+  const { startKey, endKey } = cycleDateKeys(salaryDay, new Date(`${exitKey}T00:00:00`));
+  const saved = await getDoc(doc(fs, C.payroll, `pay-${emp.employeeId || emp.rawEmployeeId || emp.id}`));
+  if (saved.exists() && savedForCycle(saved.data(), startKey, endKey)?.status === 'Paid') return { days: 0, paidOnSheet: true };
+
+  const todayKey = localDateKey(new Date());
+  const myIds = ownIds(emp);
+  const [records, leaveSnap] = await Promise.all([
+    AttendanceService.getRecordsForPay(startKey, exitKey < todayKey ? exitKey : todayKey),
+    myIds.length ? getDocsFromServer(query(collection(fs, 'leaveRequests'), or(where('employeeId', 'in', myIds), where('userId', 'in', myIds)))) : { docs: [] },
+  ]);
+  const leaves = leaveSnap.docs.map((d) => normalizeLeaveDoc(d.id, d.data())).filter((l) => l && myIds.includes(l.employeeId));
+  const leaveOnDate = approvedLeaveByDate(leaves);
+  const days = leaverPayableDays({
+    startKey, endKey, todayKey, exitKey,
+    joiningKey: String(emp.joiningDate || '').slice(0, 10),
+    isWorkingDay: (dk) => SettingsService.isEmployeeWorkingOnDate(emp, new Date(`${dk}T00:00:00`)),
+    recordOn: (dk) => dayRecordOf((records[dk] || []).filter((r) => recordMatchesEmployee(emp, r)), dk),
+    leaveOn: (dk) => leaveOnDate[dk] || null,
+    monthlyQuota: monthlyQuotaOf(emp),
+  });
+  return { days, paidOnSheet: false };
+}
+
 function rememberPayBasis(rowId, emp, startKey, endKey, recordByDate, leaves) {
   const prints = Object.fromEntries(Object.entries(recordByDate).map(([dk, rec]) => [dk, recordPrint(rec)]));
   payBasis.set(rowId, { emp, startKey, endKey, prints, leaves: leavePrint(emp, leaves, startKey, endKey) });
@@ -2768,6 +2794,7 @@ export const db = {
   addEmployee,
   updateEmployee,
   getPayrollRecords,
+  getLeaverFinalDays,
   savePayslip,
   settlePayment,
   attendanceChangedSince,
