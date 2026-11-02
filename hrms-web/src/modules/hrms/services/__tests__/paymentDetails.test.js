@@ -1,5 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { PAY_METHODS, paymentPatch } from '../payrollRules';
+import { PAY_METHODS, paymentPatch, payGateMessage } from '../payrollRules';
+
+describe('payGateMessage (why a payment was stopped at the last attendance check)', () => {
+  it('a real change asks HR to check the new figures', () => {
+    expect(payGateMessage(['2026-10-05'])).toMatch(/changed since this sheet/);
+  });
+  it('a row with nothing to compare says how to get out, and does not claim attendance changed', () => {
+    const msg = payGateMessage(['unknown']);
+    expect(msg).not.toMatch(/changed/);
+    expect(msg).toMatch(/Refresh cycle/);
+    expect(msg).toMatch(/staff list/);
+  });
+});
 
 describe('paymentPatch (Mark Paid: date + mode chosen by HR)', () => {
   const today = '2026-10-20';

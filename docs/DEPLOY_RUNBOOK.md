@@ -45,6 +45,8 @@ firebase deploy --only firestore:rules,storage,database --project ambrits-attend
 # 3. Functions: only what changed
 firebase deploy --only functions:alerts --project ambrits-attendance
 firebase deploy --only functions:default:<name> --project ambrits-attendance
+# This release, by name: the midnight checkout fix and the employee ID guard do nothing until these three ship.
+firebase deploy --only functions:default:processMidnightAutoCheckout,functions:default:scheduledMidnightAutoCheckout,functions:default:allocateEmployeeId --project ambrits-attendance
 
 # 4. Web
 cd hrms-web && npm run build && cd ..
@@ -60,11 +62,11 @@ Read from `functions*/index.js`; check against the file before relying on it.
 | Target | Functions | Secret |
 |---|---|---|
 | `functions:alerts` | `onApplicationSubmitted`, `sendHrMail` | `HR_MAIL_PASSWORD` |
-| `functions:alerts` | `verifyAtsStagePassword`, `setAtsStagePassword`, `verifyPayrollPassword`, `setPayrollPassword`, `aimsData`, `aimsSalarySync` | none declared with `defineSecret` |
+| `functions:alerts` | `verifyAtsStagePassword`, `setAtsStagePassword`, `verifyPayrollPassword`, `setPayrollPassword`, `aimsData`, `aimsSalarySync`, `onAttendanceRecordWritten` | none declared with `defineSecret` |
 | `functions:default:hikvisionWebhook` | Biometric punches | `HIKVISION_WEBHOOK_SECRET` |
 | `functions:default:<name>` | All other exports in `functions/index.js`, including triggers and `scheduledMidnightAutoCheckout` | none declared with `defineSecret` |
 
-Region is `us-central1`. The web CSP names that host, so a new region also needs CSP changes in both places (README gotcha 2).
+Region is `us-central1`. The web CSP names that host, so a new region also needs the CSP header in `firebase.json` changed (the one policy; `index.html` no longer carries one).
 
 ## Secrets and env
 
@@ -123,7 +125,7 @@ Check PITR in the console. RTDB and Storage backups are not documented anywhere 
 
 ## Known gaps
 
-- **Monitoring:** the repo has no client error reporting and no alert policy, only `ErrorBoundary` and Cloud Logging. A failed scheduled function alerts nobody.
-- **CSP:** `script-src` allows `'unsafe-inline'`, and the `firebase.json` header also allows `'unsafe-eval'`. CSP lives in two places that differ.
+- **Monitoring:** browser errors go to `clientErrors`, read by a super admin in Settings; nobody is notified, someone must look. There is no alert policy, so a failed scheduled function alerts nobody.
+- **CSP:** one policy, the `firebase.json` header, and `script-src` is `'self'` only. `style-src` still allows `'unsafe-inline'`. Checked in a browser against the local build only, so open the app after deploy and watch the console for blocked requests.
 - **CI:** `.github/workflows/ci.yml` tests but does not deploy. Deploys are manual.
 - **Service worker precache:** every visitor downloads about 4.3 MB in the background, including exceljs and the HRMS code, even on `/apply`.

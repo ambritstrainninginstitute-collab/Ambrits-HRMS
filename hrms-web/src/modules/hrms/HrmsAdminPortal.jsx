@@ -41,7 +41,7 @@ import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../config/firebase';
-import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive from './components/payroll/PayslipArchive';
@@ -1375,7 +1375,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       const changedDays = await db.attendanceChangedSince(target.employeeId);
       if (changedDays.length) {
         refreshPayrollQuietly();
-        throw new Error('Attendance for this person changed since this sheet was worked out. Check the updated figures, then pay again.');
+        throw new Error(payGateMessage(changedDays));
       }
       if (proofFile) paymentProof = await db.uploadPaymentProof(target.employeeId, String(target.cycleEndDate || paidDate).slice(0, 7), proofFile);
       // Frozen with the payment (like frozenBonus): later views and archive use what was paid, not live AIMS / attendance / loan balance.

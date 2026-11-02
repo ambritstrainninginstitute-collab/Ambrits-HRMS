@@ -143,6 +143,11 @@ export function paymentProofProblem(payMethod, file) {
 }
 export const AIMS_DOWN = 'AIMS not reachable — incentives unknown';
 export const ATTENDANCE_DOWN = 'Attendance could not be read, so the pay cut is unknown';
+// Why the last attendance check stopped a payment. 'unknown' = no sheet figures to compare with, so "changed" would send HR round in circles.
+export const payGateMessage = (changedDays) => (changedDays.includes('unknown')
+  ? 'This person\'s attendance could not be checked against the sheet. Press "Refresh cycle & incentives", then pay again. If this repeats, they are not on the current staff list: check their employee record.'
+  : 'Attendance for this person changed since this sheet was worked out. Check the updated figures, then pay again.');
+
 export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable, attendanceUnavailable, noPayBasis }, todayKey) {
   // Paid per day, but no attendance to count days from: paying now would pay the full month.
   if (noPayBasis) throw new Error('Joined or left in this cycle with no attendance found. Fix the attendance or type the deduction, then pay.');
