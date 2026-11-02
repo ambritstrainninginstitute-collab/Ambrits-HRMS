@@ -1,5 +1,6 @@
 // [money] The whole path on the real adapter with an in-memory Firestore: attendance + leave -> row -> Mark Paid -> Undo.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import portalSource from '../../HrmsAdminPortal.jsx?raw';
 
 const { store, attendance, deleted, invalidateDate, ownFresh, dayFresh } = vi.hoisted(() => ({ store: new Map(), attendance: vi.fn(), deleted: [], invalidateDate: vi.fn(), ownFresh: vi.fn(), dayFresh: vi.fn() }));
 vi.mock('../../../../config/firebase', () => ({ firestore: {}, auth: { currentUser: null }, storage: {}, functions: 'FN' }));
@@ -42,6 +43,7 @@ import { paymentPatch } from '../payrollRules';
 
 // Salary day 19, today 20 Oct: the cycle owed is 19 Sep - 18 Oct, whose working days are every day but Sundays.
 const EMP = 'AMB-001';
+const ROW = `pay-${EMP}`;
 const empDoc = () => store.get(`hrms_employees/${EMP}`);
 const sundays = ['2026-09-20', '2026-09-27', '2026-10-04', '2026-10-11', '2026-10-18'];
 const daysOf = (from, to) => { const out = []; for (let d = new Date(`${from}T00:00:00`), e = new Date(`${to}T00:00:00`); d <= e; d.setDate(d.getDate() + 1)) out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); return out; };
@@ -177,9 +179,27 @@ describe('leaver and joiner', () => {
 });
 
 describe('the check at the moment of payment', () => {
+  it.each([
+    ['another id, matched by email', { employeeId: 'LEGACY-9', email: 'asha@x.com' }],
+    ['another id, matched by name', { employeeId: 'LEGACY-9', name: 'ASHA RAO' }],
+    ['another id, matched by empDocId', { employeeId: 'LEGACY-9', empDocId: EMP }],
+    ['the same id in another case', { employeeId: 'amb-001' }],
+  ])('a saved doc under %s: the row still finds its basis, so this person can be paid', async (_, saved) => {
+    store.set('hrms_payroll/pay-legacy', { cycle: 'Current Cycle', ...saved });
+    const r = (await db.getPayrollRecords()).find((x) => x.id === ROW);
+    expect(r.employeeId).toBe(saved.employeeId); // the saved doc's id won on the row
+    expect(await db.attendanceChangedSince(r.id)).toEqual([]);
+    away = ['2026-09-21']; // and a real change still shows
+    expect(await db.attendanceChangedSince(r.id)).toEqual(['2026-09-21']);
+  });
+
+  it('the portal asks by the row id, the one thing a saved doc cannot replace', () => {
+    expect(portalSource).toContain('db.attendanceChangedSince(target.id)');
+  });
+
   it('nothing changed: empty, so the payment goes ahead, and no full day is read', async () => {
     await row();
-    expect(await db.attendanceChangedSince(EMP)).toEqual([]);
+    expect(await db.attendanceChangedSince(ROW)).toEqual([]);
     expect(dayFresh).not.toHaveBeenCalled();
     expect(invalidateDate).not.toHaveBeenCalled();
   });
@@ -188,7 +208,7 @@ describe('the check at the moment of payment', () => {
     away = ['2026-09-21'];
     await row();
     away = [];
-    expect(await db.attendanceChangedSince(EMP)).toEqual(['2026-09-21']);
+    expect(await db.attendanceChangedSince(ROW)).toEqual(['2026-09-21']);
     expect(invalidateDate).toHaveBeenCalledWith('2026-09-21');
   });
 
@@ -200,7 +220,7 @@ describe('the check at the moment of payment', () => {
       if (map['2026-09-22']) map['2026-09-22'] = [{ ...map['2026-09-22'][0], status: 'late' }];
       return map;
     });
-    expect(await db.attendanceChangedSince(EMP)).toEqual(['2026-09-22']);
+    expect(await db.attendanceChangedSince(ROW)).toEqual(['2026-09-22']);
   });
 
   it('a record only the wider matcher finds (no id fields) does not block a good payment for ever', async () => {
@@ -208,22 +228,22 @@ describe('the check at the moment of payment', () => {
     attendance.mockImplementation(async (s, e) => Object.fromEntries(daysOf(s, e).map((d) => [d, sundays.includes(d) || d >= '2026-10-20' ? [] : onlyEmail(d)])));
     await row();
     ownFresh.mockImplementation(async (s, e) => Object.fromEntries(daysOf(s, e).map((d) => [d, []])));
-    expect(await db.attendanceChangedSince(EMP)).toEqual([]);
+    expect(await db.attendanceChangedSince(ROW)).toEqual([]);
     expect(dayFresh).toHaveBeenCalled();
   });
 
   it('asks for every id the matcher knows, so a correction under any of them is seen', async () => {
     await row();
-    await db.attendanceChangedSince(EMP);
+    await db.attendanceChangedSince(ROW);
     const [, , ids] = ownFresh.mock.calls[0];
     expect(ids).toEqual(expect.arrayContaining([EMP, 'u-a']));
   });
 
   it('a row never worked out here is unknown, so not safe; a failed read stops the payment', async () => {
-    expect(await db.attendanceChangedSince('AMB-404')).toEqual(['unknown']);
+    expect(await db.attendanceChangedSince('pay-AMB-404')).toEqual(['unknown']);
     await row();
     ownFresh.mockRejectedValue(new Error('offline'));
-    await expect(db.attendanceChangedSince(EMP)).rejects.toThrow('offline');
+    await expect(db.attendanceChangedSince(ROW)).rejects.toThrow('offline');
   });
 });
 

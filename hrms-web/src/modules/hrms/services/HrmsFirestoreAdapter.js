@@ -1060,11 +1060,12 @@ export function runningCycleIncentives(salaryDay, payableEndKey, allItems = []) 
   };
 }
 
-// The records each payroll row on screen was worked out from, by employee id. Kept here, not on the row: rows get saved.
+// The records each payroll row on screen was worked out from, by row id: a saved doc can replace a row's employeeId, never its id.
+// Kept here, not on the row: rows get saved.
 const payBasis = new Map();
-function rememberPayBasis(emp, startKey, endKey, recordByDate) {
+function rememberPayBasis(rowId, emp, startKey, endKey, recordByDate) {
   const prints = Object.fromEntries(Object.entries(recordByDate).map(([dk, rec]) => [dk, recordPrint(rec)]));
-  payBasis.set(String(emp.employeeId), { emp, startKey, endKey, prints });
+  payBasis.set(rowId, { emp, startKey, endKey, prints });
 }
 
 /**
@@ -1072,8 +1073,8 @@ function rememberPayBasis(emp, startKey, endKey, recordByDate) {
  * on screen was worked out from (those days are dropped from every cache). Empty = safe to pay. No basis = unknown, so not safe.
  * A failed read rejects, so the payment stops.
  */
-async function attendanceChangedSince(employeeId) {
-  const basis = payBasis.get(String(employeeId));
+async function attendanceChangedSince(rowId) {
+  const basis = payBasis.get(rowId);
   if (!basis) return ['unknown'];
   const { emp } = basis;
   const ids = [...new Set([...ownIds(emp), emp.id, emp.attendanceUid, emp.rawEmployeeId].filter(Boolean))];
@@ -1282,8 +1283,6 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         }
       });
 
-      if (forPay) rememberPayBasis(emp, empCycleStart, empCycleEnd, recordByDate);
-
       const myIds = ownIds(emp);
       const myLeaves = allLeaves.filter((l) => myIds.includes(l.employeeId));
       const leaveOnDate = approvedLeaveByDate(myLeaves);
@@ -1324,6 +1323,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       // (updatePayrollRecord(`pay-${payrollDocTarget}`)) already avoids by
       // keying on employeeId. Both writers must agree or edits silently split.
       const canonicalId = emp.employeeId || emp.rawEmployeeId || emp.id;
+      if (forPay) rememberPayBasis(`pay-${canonicalId}`, emp, empCycleStart, empCycleEnd, recordByDate);
       // The saved payroll doc, if HR has edited this row before — its custom*
       // fields are the only durable copy of an admin edit and must win over
       // both `emp` (never has them) and any synthesized default below.

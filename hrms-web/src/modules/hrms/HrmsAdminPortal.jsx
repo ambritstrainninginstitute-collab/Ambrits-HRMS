@@ -1372,7 +1372,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     let settled = false;
     try {
       // Never settle on cached attendance: the row must match the server right now.
-      const changedDays = await db.attendanceChangedSince(target.employeeId);
+      const changedDays = await db.attendanceChangedSince(target.id);
       if (changedDays.length) {
         refreshPayrollQuietly();
         throw new Error(payGateMessage(changedDays));
