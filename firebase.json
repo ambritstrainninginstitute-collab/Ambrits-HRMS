@@ -44,7 +44,7 @@
       { "source": "/apply/**", "destination": "/hrms.html" },
       { "source": "/hrms{,/**}", "destination": "/hrms.html" },
       {
-        "source": "**",
+        "source": "!/assets/**",
         "destination": "/index.html"
       }
     ],

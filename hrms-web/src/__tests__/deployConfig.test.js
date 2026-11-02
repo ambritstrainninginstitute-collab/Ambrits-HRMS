@@ -42,6 +42,13 @@ describe('firebase.json hosting cache', () => {
   });
 });
 
+describe('firebase.json hosting rewrites', () => {
+  it('leaves a missing /assets file a 404: the SPA rewrite would serve index.html under the immutable header', () => {
+    expect(hosting.rewrites.map((r) => r.source)).not.toContain('**');
+    expect(hosting.rewrites.at(-1)).toEqual({ source: '!/assets/**', destination: '/index.html' });
+  });
+});
+
 describe('first-load bundle', () => {
   const src = (f) => readFileSync(resolve(process.cwd(), 'src', f), 'utf8');
 
