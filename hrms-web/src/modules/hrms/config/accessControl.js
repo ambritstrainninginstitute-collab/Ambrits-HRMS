@@ -39,6 +39,11 @@ export function accessFor(profile) {
 /** access is accessFor()'s result. */
 export const canOpen = (access, key) => !access || access.has(key);
 export const canOpenAny = (access, keys) => !access || keys.some((k) => access.has(k));
+// These screens total up other sections' data, so a login with one of them reads those sections too.
+export const SUMMARIES = ['dashboard', 'hrdashboard', 'reports'];
+const PAYROLL_SCREENS = new Set(['payroll', ...SUMMARIES]);
+// Payroll rows read a whole cycle of everyone's attendance, so they load on the first screen that shows them; opening Payroll itself re-reads.
+export const loadsPayroll = (access, tab, loaded) => PAYROLL_SCREENS.has(tab) && canOpenAny(access, ['payroll', ...SUMMARIES]) && (tab === 'payroll' || !loaded);
 // Sections that show staff: all but hiring. Rules: canSeeStaff().
 export const seesStaff = (access) => !access || [...access].some((k) => k !== 'recruitment');
 

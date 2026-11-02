@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { accessFor, canOpen, canOpenAny, seesStaff, firstOpenable, MODULES, PRESETS } from '../accessControl';
+import { loadsPayroll } from '../accessControl';
 
 describe('accessControl', () => {
   it('super admin and employees get no list (null = decided elsewhere), restricted gets a Set', () => {
@@ -47,5 +48,21 @@ describe('accessControl', () => {
     const keys = new Set(MODULES.map((m) => m.key));
     Object.values(PRESETS).forEach((p) => p.modules.forEach((k) => expect(keys.has(k)).toBe(true)));
     expect(PRESETS.manager.modules).toEqual(['recruitment']);
+  });
+});
+
+describe('loadsPayroll (payroll rows are read on the first screen that shows them)', () => {
+  const summaryOnly = new Set(['dashboard']);
+  it('a summary-only login reads them on its summary screen, once', () => {
+    expect(loadsPayroll(summaryOnly, 'dashboard', false)).toBe(true);
+    expect(loadsPayroll(summaryOnly, 'dashboard', true)).toBe(false);
+  });
+  it('the Payroll screen re-reads each time it opens', () => {
+    expect(loadsPayroll(new Set(['payroll']), 'payroll', true)).toBe(true);
+    expect(loadsPayroll(null, 'payroll', true)).toBe(true);
+  });
+  it('no payroll or summary module, or a screen that shows no payroll: nothing is read', () => {
+    expect(loadsPayroll(new Set(['leave']), 'dashboard', false)).toBe(false);
+    expect(loadsPayroll(null, 'leave', false)).toBe(false);
   });
 });

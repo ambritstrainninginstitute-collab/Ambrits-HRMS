@@ -54,7 +54,7 @@ import NotificationBell from './components/common/NotificationBell';
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
-import { canOpen, canOpenAny, firstOpenable, seesStaff } from './config/accessControl';
+import { canOpen, canOpenAny, firstOpenable, seesStaff, SUMMARIES, loadsPayroll } from './config/accessControl';
 import UserAccess from './components/settings/UserAccess';
 import useTableLabels from './hooks/useTableLabels';
 import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
@@ -154,11 +154,9 @@ const applyEmployeeOverrides = (list) => {
 };
 
 // access = null for a super admin (everything); for a restricted login the Set of modules it may open (accessControl.js).
-const PAYROLL_SCREENS = new Set(['payroll', 'dashboard', 'hrdashboard', 'reports']);
 
 export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   const can = (key) => canOpen(access, key);
-  const SUMMARIES = ['dashboard', 'hrdashboard', 'reports']; // these screens total up other sections' data
   const canRead = (key, ...more) => canOpenAny(access, [key, ...more, ...SUMMARIES]);
   const navigate = useNavigate();
   const location = useLocation();
@@ -496,7 +494,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   // Payroll rows read a whole cycle of everyone's attendance, so they load on the first screen that shows them, not on every page.
   // Attendance corrected elsewhere: opening Payroll re-reads, so the row follows at once.
   const refreshPayrollQuietly = () => db.getPayrollRecords().then((rows) => setPayroll(rows || [])).catch((e) => console.warn('[HrmsAdminPortal] payroll refresh:', e));
-  useEffect(() => { if (PAYROLL_SCREENS.has(activeTab) && can('payroll') && (activeTab === 'payroll' || !payrollWanted.current)) { payrollWanted.current = true; refreshPayrollQuietly(); } }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loadsPayroll(access, activeTab, payrollWanted.current)) { payrollWanted.current = true; refreshPayrollQuietly(); } }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [refreshingPayroll, setRefreshingPayroll] = useState(false);
   const refreshPayrollNow = async () => {
