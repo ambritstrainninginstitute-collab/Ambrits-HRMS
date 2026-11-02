@@ -13,7 +13,7 @@ Project `ambrits-attendance`, Hosting site `ambrits-attendance`. Commands come f
    npm run verify
    ```
    This needs Java for the emulators.
-3. Confirm `hrms-web/.env` exists and holds the keys in `.env.example`. A build without the three required Firebase keys fails, unless `CI=true`. `src/config/firebase.js` also throws at runtime on a missing `VITE_FIREBASE_API_KEY`, so never build production with `CI=true` and no env.
+3. Confirm `hrms-web/.env` exists and holds the keys in `.env.example`. A build missing any of the six required Firebase keys fails, unless `CI=true`. `src/config/firebase.js` throws at load on the same six and the page stays blank, so never build production with `CI=true` and no env.
 4. Record the current state for rollback:
    ```
    git rev-parse HEAD
@@ -31,7 +31,8 @@ firebase firestore:indexes --project ambrits-attendance
 firebase deploy --only firestore:indexes --project ambrits-attendance
 # Wait until every index shows Enabled in the console. Queries needing a building index fail until then.
 
-# 2a. First deploy after 2026-11-01 only: group chats now need each person's RTDB users/{uid} entry. Dry run lists who lacks one; --write adds them. Needs DATABASE_URL and admin credentials.
+# 2a. First deploy after 2026-11-01 only: group chats now need each person's RTDB users/{uid} entry. Dry run prints counts only and writes nothing; --write adds the missing entries and never touches an existing one, so a re-run is safe. Needs DATABASE_URL=https://ambrits-attendance-default-rtdb.firebaseio.com, admin credentials and functions/node_modules. It targets production unless GCLOUD_PROJECT says otherwise.
+# [UNVERIFIED] Never run against production. `firebase functions:list` must show onUserCreatedSyncToRTDB and onUserSyncToRTDB, or anyone added later gets no entry.
 node scripts/backfill_rtdb_users.cjs
 node scripts/backfill_rtdb_users.cjs --write
 
@@ -78,7 +79,7 @@ Region is `us-central1`. The web CSP names that host, so a new region also needs
 | `VITE_FIREBASE_*`, `VITE_VAPID_KEY` | `hrms-web/.env` (gitignored) | Template: `hrms-web/.env.example` |
 | `HR_MAIL_HOST`, `_PORT`, `_SECURE`, `_USER`, `_FROM`, `_REPLYTO`, `_IMAP_HOST`, `_IMAP_PORT` | Optional env for `functions-alerts` | Code has defaults |
 
-**[UNVERIFIED]** README lists `VITE_AIMS_*`, but `.env.example` does not. Confirm whether they are still used.
+README lists `VITE_AIMS_*`, but no app code reads them: AIMS goes through the `aimsData` callable. Leave them out.
 
 ## Biometric webhook
 
@@ -103,7 +104,7 @@ Per README gotcha 6, the deployed webhook may not check the shared secret, while
 - `registerType: 'autoUpdate'` activates the new service worker on its own. An open tab keeps old code until reload, and an installed PWA may need one extra refresh.
 - `/assets/*` is content-hashed. `sw.js`, the manifest and HTML routes are no-cache.
 - SPA routes other than `/`, `/hrms` and `/apply` keep Hosting's default cache. The service worker serves them for returning users.
-- If an open tab's lazy chunk has gone, `App.jsx` reloads once. A second failure shows the error boundary.
+- If an open tab's lazy chunk has gone, `App.jsx` reloads once. A second failure shows the error boundary. The Excel export's own chunk does not reload: it tells the user to refresh.
 
 ## Rollback
 
@@ -127,5 +128,7 @@ Check PITR in the console. RTDB and Storage backups are not documented anywhere 
 
 - **Monitoring:** browser errors go to `clientErrors`, read by a super admin in Settings; nobody is notified, someone must look. There is no alert policy, so a failed scheduled function alerts nobody.
 - **CSP:** one policy, the `firebase.json` header, and `script-src` is `'self'` only. `style-src` still allows `'unsafe-inline'`. Checked in a browser against the local build only, so open the app after deploy and watch the console for blocked requests.
+- **CSP, `firebase.json` still to change (code reading, not run in a browser):** the Careers "Embed Code" button gives an iframe for `/apply/...`, but `X-Frame-Options: DENY` and `frame-ancestors 'none'` cover every path, so it stays blank on the client's site; `/apply/**` needs its own headers naming that site. RTDB's long-polling fallback loads scripts from `*.firebaseio.com`, which `script-src` refuses, so chat fails on networks that block websockets.
+- **Missing chunks return HTML (config reading, not exercised):** the `**` rewrite answers a removed `/assets/*` request with `index.html`, and the `/assets/**` rule marks that answer immutable for a year. After a Hosting rollback, a browser that saw the HTML keeps it for that URL. Excluding `/assets/**` from the rewrite fixes it.
 - **CI:** `.github/workflows/ci.yml` tests but does not deploy. Deploys are manual.
 - **Service worker precache:** every visitor downloads about 4.3 MB in the background, including exceljs and the HRMS code, even on `/apply`.
