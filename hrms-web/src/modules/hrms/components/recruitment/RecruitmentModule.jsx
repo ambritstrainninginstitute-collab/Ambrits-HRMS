@@ -1233,7 +1233,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           candidate={openCand}
           allCandidates={candidates}
           form={openPositions.find((j) => j.id === openCand.jobId)}
-          onClose={() => setOpenId(null)}
+          onClose={() => { const closing = openCand.id; setOpenId((cur) => (cur === closing ? null : cur)); }} // a delete finishes after its card has gone: it must not close the next popup HR opened
           onStageChange={handleRequestStageChange}
           onRatingChange={onRatingChange}
           onDelete={onDeleteCandidate}
