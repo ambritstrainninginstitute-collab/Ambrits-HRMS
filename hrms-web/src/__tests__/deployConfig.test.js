@@ -49,6 +49,17 @@ describe('firebase.json hosting rewrites', () => {
   });
 });
 
+describe('firebase.json CSP', () => {
+  // @firebase/database 1.1.5 long-polls through <script src="https://<host>/.lp?..."> in a blank iframe, which inherits this CSP.
+  // Only our own host: the RTDB REST API has ?callback= JSONP, so *.firebaseio.com would let anyone's database run script here.
+  it('lets the RTDB long-poll fallback load its script from our own database host only', () => {
+    const csp = hosting.headers.flatMap((h) => h.headers).find((x) => x.key === 'Content-Security-Policy').value;
+    const scriptSrc = csp.split(';').map((s) => s.trim()).find((s) => s.startsWith('script-src ')).split(' ');
+    expect(scriptSrc).toContain('https://ambrits-attendance-default-rtdb.firebaseio.com');
+    expect(scriptSrc.filter((s) => s.includes('*'))).toEqual([]);
+  });
+});
+
 describe('first-load bundle', () => {
   const src = (f) => readFileSync(resolve(process.cwd(), 'src', f), 'utf8');
 
