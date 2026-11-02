@@ -89,7 +89,7 @@ describe('audit findings', () => {
     const again = await sendAtsCandidateEmail({ ...base, extraData: { interviewDate: '2026-11-05' } });
     expect(again.duplicate).toBeUndefined();
     expect(sentMail()).toHaveLength(2);
-    expect(sentMail()[1].payload.body).toContain('2026-11-05');
+    expect(sentMail()[1].payload.body).toContain('05/11/2026');
   });
   it('the guard stops a double click only: the same mail can be sent again a minute later', async () => {
     const a = { candidate: cand, stageKey: 'screening' };
@@ -107,7 +107,7 @@ describe('audit findings', () => {
     const t = savedStageTerms(c);
     expect(t).toEqual({ offeredSalary: 41000, joiningDate: '2026-12-01', interviewDate: '2026-11-09' });
     await sendAtsCandidateEmail({ candidate: c, stageKey: 'interview', extraData: t });
-    expect(sentMail()[0].payload.body).toContain('2026-11-09');
+    expect(sentMail()[0].payload.body).toContain('09/11/2026');
   });
   it('every board stage has a template, so the tick box always has something to send', () => {
     MAIL_STAGES.forEach((s) => expect(DEFAULT_ATS_TEMPLATES[s.toLowerCase()]).toBeTruthy());

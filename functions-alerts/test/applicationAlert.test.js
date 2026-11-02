@@ -113,3 +113,12 @@ test('no admin devices registered: the bell still works, nothing crashes', async
   assert.equal(sent.length, 0);
   assert.equal(r.pushed, true);
 });
+
+test('a failing HR bell or counter never rejects: the trigger must still go on to the applicant mail', async () => {
+  const c = { source: 'Careers Site', name: 'Asha', position: 'Trainer' };
+  const base = { serverTimestamp: () => 'ts', now: () => 0, getTokens: async () => [], send: async () => {} };
+  const noBell = { collection: () => ({ add: async () => { throw new Error('bell down'); } }) };
+  assert.equal((await handleApplication({ ...base, db: noBell }, c)).notified, false);
+  const noCounter = { collection: () => ({ add: async () => ({}), doc: () => ({}) }), runTransaction: async () => { throw new Error('contention'); } };
+  assert.equal((await handleApplication({ ...base, db: noCounter }, c)).notified, false);
+});

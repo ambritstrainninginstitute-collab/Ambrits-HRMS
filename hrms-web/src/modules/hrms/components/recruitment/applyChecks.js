@@ -1,9 +1,10 @@
 // Small pure checks used by the public application form (kept out of the page so they can be tested with hundreds of inputs).
 
-// One address, no spaces, an @, and a dot in the domain. Not a full RFC check: it only stops typos that make a candidate unreachable.
+// One address, no spaces, an @, and a dot in the domain. Not a full RFC check: it only stops typos that make a candidate unreachable,
+// including the separators the mail server refuses (hrMail.js EMAIL_RE). An apostrophe stays allowed: d'souza@ is real, the application saves, only the automatic mail skips it.
 export const emailOk = (v) => {
   const s = String(v ?? '').trim();
-  return s.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+  return s.length <= 200 && !s.includes('..') && /^[^\s@,;:<>"()[\]\\]+@[^\s@,;:<>"()[\]\\]+\.[^\s@,;:<>"()[\]\\.]{2,}$/.test(s);
 };
 
 // Mobile numbers people really type: "98765 12345", "+91 98765-12345", "(040) 2345 6789". 10 to 15 digits, nothing else but separators.

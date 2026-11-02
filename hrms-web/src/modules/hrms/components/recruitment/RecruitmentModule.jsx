@@ -846,6 +846,13 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     return () => { active = false; };
   }, []);
 
+  // The interview records go with the candidate (db.deleteCandidate): the table must not keep a row that no longer exists.
+  const deleteCandidate = async (id) => {
+    const ok = await onDeleteCandidate(id);
+    if (ok) setInterviews((prev) => prev.filter((i) => i.candidateId !== id));
+    return ok;
+  };
+
   const scheduled = useMemo(() => {
     const pending = interviews.filter((i) => i.status === 'Scheduled');
     if (!scheduleForm.candidateId || !scheduleForm.date) return pending;
@@ -1236,7 +1243,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           onClose={() => { const closing = openCand.id; setOpenId((cur) => (cur === closing ? null : cur)); }} // a delete finishes after its card has gone: it must not close the next popup HR opened
           onStageChange={handleRequestStageChange}
           onRatingChange={onRatingChange}
-          onDelete={onDeleteCandidate}
+          onDelete={onDeleteCandidate && deleteCandidate}
           onEditRejection={(c) => setRejectCandidate({ ...c, editOnly: true })}
         />
       )}

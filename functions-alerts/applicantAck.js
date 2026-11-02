@@ -20,7 +20,7 @@ hr@ambrits.com`,
 
 const { EMAIL_RE } = require('./hrMail');
 const clip = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
-const fill = (t, vars) => String(t || '').replace(/\{\{?(\w+)\}?\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : ''));
+const fill = (t, vars) => String(t || '').replace(/\{\{?\s*(\w+)\s*\}?\}/g, (_, k) => (vars[k] !== undefined ? vars[k] : ''));
 
 /** { to, subject, body } for this applicant, or null when they left no usable email. `saved` = the ATS settings template, if any. */
 function buildApplicantAck(candidate, saved) {
