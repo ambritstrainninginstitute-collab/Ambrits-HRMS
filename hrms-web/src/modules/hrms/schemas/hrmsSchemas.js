@@ -154,7 +154,7 @@ export const helpdeskTicketSchema = z.object({
     .min(1, 'Please select a ticket category'),
   priority: z
     .enum(['Low', 'Medium', 'High', 'Urgent'], {
-      errorMap: () => ({ message: 'Invalid priority selection' }),
+      error: 'Invalid priority selection',
     }),
   detail: z
     .string()

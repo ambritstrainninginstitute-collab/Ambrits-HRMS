@@ -133,7 +133,8 @@ export async function exportAttendanceWorkbook({
     throw new Error('No employee records available to export.');
   }
 
-  const { default: ExcelJS } = await import('exceljs');
+  // A deploy removes the old chunk, so a tab left open across it cannot load this one.
+  const { default: ExcelJS } = await import('exceljs').catch(() => { throw new Error('The app was updated. Please refresh this page and try again.'); });
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'Ambrits Attendance System';
   workbook.lastModifiedBy = 'Ambrits Analytics Engine';

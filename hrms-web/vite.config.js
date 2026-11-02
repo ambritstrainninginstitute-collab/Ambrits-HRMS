@@ -12,7 +12,10 @@ export default defineConfig(({ mode }) => {
   const requiredVars = [
     'VITE_FIREBASE_API_KEY',
     'VITE_FIREBASE_AUTH_DOMAIN',
-    'VITE_FIREBASE_PROJECT_ID'
+    'VITE_FIREBASE_PROJECT_ID',
+    'VITE_FIREBASE_STORAGE_BUCKET',
+    'VITE_FIREBASE_MESSAGING_SENDER_ID',
+    'VITE_FIREBASE_APP_ID'
   ];
   
   const missing = requiredVars.filter(v => !env[v]);
@@ -21,7 +24,7 @@ export default defineConfig(({ mode }) => {
     throw new Error(
       `\n\n❌ BUILD FAILED: Missing required environment variables:\n` +
       `   ${missing.join(', ')}\n` +
-      `   Please set these in web/.env or system environment variables before building.\n\n`
+      `   Please set these in hrms-web/.env or system environment variables before building.\n\n`
     );
   }
 
