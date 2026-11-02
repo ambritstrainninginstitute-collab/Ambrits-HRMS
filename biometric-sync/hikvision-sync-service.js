@@ -373,8 +373,9 @@ async function syncCycle() {
       }
     }
 
-    // 3. Update state
-    state.lastSyncTime = endTimeStr;
+    // 3. Update state. With a failed punch the window stays put so the next cycle sends it again: the webhook ignores
+    //    the ones it already has. Moving on anyway would lose that punch for good.
+    if (failed === 0) state.lastSyncTime = endTimeStr;
     state.totalSynced = (state.totalSynced || 0) + pushed;
     state.lastRunAt = new Date().toISOString();
     state.lastRunPushed = pushed;
@@ -431,7 +432,11 @@ process.on('SIGTERM', () => {
   process.exit(0);
 });
 
-main().catch((e) => {
-  log('ERROR', 'Service crashed', { error: e.message, stack: e.stack });
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((e) => {
+    log('ERROR', 'Service crashed', { error: e.message, stack: e.stack });
+    process.exit(1);
+  });
+}
+
+module.exports = { syncCycle, CONFIG };
