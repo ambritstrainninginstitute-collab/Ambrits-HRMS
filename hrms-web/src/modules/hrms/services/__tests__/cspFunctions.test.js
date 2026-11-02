@@ -18,3 +18,22 @@ describe('CSP lets the page reach Cloud Functions', () => {
     expect(connectSrc(read('../../../../../../firebase.json'))).toContain(FN_HOST);
   });
 });
+
+// The hosting policy also covers /sw.js and /firebase-messaging-sw.js, and a worker runs under its own script's header: an import it
+// blocks fails the whole worker, so no offline and no background push.
+describe('CSP lets the service worker load what it imports', () => {
+  const policy = JSON.parse(read('../../../../../../firebase.json')).hosting.headers.flatMap((h) => h.headers).find((h) => h.key === 'Content-Security-Policy').value;
+  const scriptSrc = policy.match(/script-src([^;]*)/)[1].trim().split(/\s+/);
+  const imported = [...read('../../../../../public/firebase-messaging-sw.js').matchAll(/importScripts\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  // A source ending in / covers everything under that path; without a path, the whole origin.
+  const allowed = (url) => scriptSrc.some((s) => (s.endsWith('/') ? url.startsWith(s) : s === new URL(url).origin));
+
+  it('every script the worker imports is allowed by script-src', () => {
+    expect(imported.length).toBeGreaterThan(0);
+    imported.forEach((url) => expect(allowed(url), url).toBe(true));
+  });
+
+  it('only the Firebase SDK path is opened, not all of www.gstatic.com for every page', () => {
+    expect(scriptSrc).toEqual(["'self'", 'https://www.gstatic.com/firebasejs/']);
+  });
+});
