@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { accessFor, canOpen, canOpenAny, seesStaff, firstOpenable, MODULES, PRESETS } from '../accessControl';
+import { accessFor, canOpen, canOpenAny, seesStaff, firstOpenable, MODULES, PRESETS, canReadAims } from '../accessControl';
 import { loadsPayroll } from '../accessControl';
 
 describe('accessControl', () => {
@@ -64,5 +64,32 @@ describe('loadsPayroll (payroll rows are read on the first screen that shows the
   it('no payroll or summary module, or a screen that shows no payroll: nothing is read', () => {
     expect(loadsPayroll(new Set(['leave']), 'dashboard', false)).toBe(false);
     expect(loadsPayroll(null, 'leave', false)).toBe(false);
+  });
+});
+
+
+describe('canReadAims (matches functions-alerts/aims.js assertPayrollAdmin)', () => {
+  it('employee -> no aimsData call', () => {
+    expect(canReadAims({ role: 'employee', email: 'habiba@ambrits.test' })).toBe(false);
+    expect(canReadAims(null)).toBe(false);
+  });
+
+  it('admin -> call', () => {
+    expect(canReadAims({ role: 'admin', email: 'admin@ambrits.test' })).toBe(true);
+    expect(canReadAims({ email: 'ambritstraininghub@gmail.com' })).toBe(true);
+    expect(canReadAims({ email: 'ambritstrainninginstitute@gmail.com' })).toBe(true);
+  });
+
+  it("moduleAccess ['payroll'] -> call", () => {
+    expect(canReadAims({ role: 'restricted_admin', moduleAccess: ['payroll'] })).toBe(true);
+    expect(canReadAims({ role: 'restricted_admin', moduleAccess: ['dashboard'] })).toBe(true);
+    expect(canReadAims({ role: 'restricted_admin', moduleAccess: ['hrdashboard'] })).toBe(true);
+    expect(canReadAims({ role: 'restricted_admin', moduleAccess: ['reports'] })).toBe(true);
+  });
+
+  it("moduleAccess ['leave'] -> no call", () => {
+    expect(canReadAims({ role: 'restricted_admin', moduleAccess: ['leave'] })).toBe(false);
+    expect(canReadAims({ role: 'restricted_admin', moduleAccess: ['recruitment'] })).toBe(false);
+    expect(canReadAims({ role: 'employee', moduleAccess: ['leave'] })).toBe(false);
   });
 });

@@ -47,5 +47,21 @@ export const loadsPayroll = (access, tab, loaded) => PAYROLL_SCREENS.has(tab) &&
 // Sections that show staff: all but hiring. Rules: canSeeStaff().
 export const seesStaff = (access) => !access || [...access].some((k) => k !== 'recruitment');
 
+export const OWNER_EMAILS = ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com'];
+
+/**
+ * Matches functions-alerts/aims.js assertPayrollAdmin:
+ * Owner email OR users/<uid>.role === 'admin' OR moduleAccess includes one of
+ * ['payroll', 'dashboard', 'hrdashboard', 'reports'].
+ */
+export function canReadAims(profile) {
+  if (!profile) return false;
+  const email = String(profile.email || '').toLowerCase().trim();
+  if (OWNER_EMAILS.includes(email)) return true;
+  if (profile.role === 'admin') return true;
+  const list = Array.isArray(profile.moduleAccess) ? profile.moduleAccess : [];
+  return list.some((m) => ['payroll', ...SUMMARIES].includes(m));
+}
+
 /** First module a restricted login can open, in sidebar order; null when none. */
 export const firstOpenable = (access) => (access ? MODULES.find((m) => access.has(m.key))?.key ?? null : 'dashboard');

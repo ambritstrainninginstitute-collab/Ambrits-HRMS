@@ -22,6 +22,7 @@ import { validateLeaveRequest } from './leaveLedger';
 import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, leaverPayableDays, COVER_LEAVE_TYPE } from './payrollAttendance';
 import { savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
+import { canReadAims } from '../config/accessControl';
 
 export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, matchAimsIncentives };
 
@@ -222,9 +223,23 @@ async function logAudit(action, actor = null, entity, entityId, diff = {}) {
 }
 
 // ── Employees (Live Read-Only Tap from 'users' + Isolated Overrides) ─────────
+function getCallerProfile(ownDoc = null) {
+  if (ownDoc) return ownDoc;
+  try {
+    const raw = typeof window !== 'undefined' && window.sessionStorage?.getItem('ambrits_profile_cache');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && (p.role || p.email || p.moduleAccess)) return p;
+    }
+  } catch (_) {}
+  const u = fbAuth.currentUser;
+  return u ? { id: u.uid, email: u.email } : null;
+}
+
 async function getEmployees() {
   let rawList = [];
   let isScopedToSelf = false;
+  let ownProfile = null;
 
   // 1. Live read from production 'users' collection
   try {
@@ -246,10 +261,19 @@ async function getEmployees() {
     if (uid) {
       try {
         const own = await getDoc(doc(fs, COLLECTIONS.USERS, uid));
-        if (own.exists()) rawList = [{ id: own.id, ...own.data() }];
+        if (own.exists()) {
+          rawList = [{ id: own.id, ...own.data() }];
+          ownProfile = { id: own.id, ...own.data() };
+        }
       } catch (_) {}
     }
   }
+
+  if (!ownProfile && fbAuth.currentUser?.uid) {
+    const me = rawList.find(d => d.id === fbAuth.currentUser.uid);
+    if (me) ownProfile = me;
+  }
+  const callerProfile = getCallerProfile(ownProfile);
 
   // 2. Read isolated HRMS overrides and standalone employees from 'hrms_employees'
   const overridesMap = {};
@@ -271,7 +295,7 @@ async function getEmployees() {
 
   // 1b. Live read from AIMS Firestore (ambrits-training-hub) 'users' collection
   try {
-    const aimsStaff = isScopedToSelf ? [] : await getAimsStaffUsers(); // aimsData is admin-only
+    const aimsStaff = canReadAims(callerProfile) ? await getAimsStaffUsers() : []; // aimsData is payroll-admin only
     if (aimsStaff && aimsStaff.length > 0) {
       aimsStaff.forEach(aimsEmp => {
         if (!aimsEmp || isExcludedAccount(aimsEmp)) return;
@@ -474,9 +498,12 @@ function subscribeEmployees(callback) {
         });
       } catch (_) {}
 
+      const me = rawList.find(d => d.id === fbAuth.currentUser?.uid);
+      const callerProfile = getCallerProfile(me || null);
+
       // 1. Fetch real active faculty & staff from AIMS users collection
       try {
-        const aimsStaff = await getAimsStaffUsers();
+        const aimsStaff = canReadAims(callerProfile) ? await getAimsStaffUsers() : [];
         if (aimsStaff && aimsStaff.length > 0) {
           aimsStaff.forEach(aimsEmp => {
             if (!aimsEmp || isExcludedAccount(aimsEmp)) return;

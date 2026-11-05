@@ -4,10 +4,23 @@
 // the paid-salary expense is written/deleted server-side by a trigger on hrms_payslips.
 
 import { httpsCallable } from 'firebase/functions';
-import { functions } from '../../../config/firebase';
+import { functions, auth } from '../../../config/firebase';
 import { isExcludedAccount, normalizeEmployeeData } from './hrmsAccountUtils';
+import { canReadAims } from '../config/accessControl';
 
 export const isAimsConfigured = true;
+
+function getCallerProfile() {
+  try {
+    const raw = typeof window !== 'undefined' && window.sessionStorage?.getItem('ambrits_profile_cache');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (p && (p.role || p.email || p.moduleAccess)) return p;
+    }
+  } catch (_) {}
+  const u = auth?.currentUser;
+  return u ? { id: u.uid, email: u.email } : null;
+}
 
 // Every payroll and employee-list refresh reads AIMS, 3-4 times over. One shared callable result for 60s, with
 // concurrent callers awaiting the same in-flight request. Read-only, as before.
@@ -30,6 +43,9 @@ export function invalidateAimsCache() { _aimsCache.clear(); }
 // { users, students, incentives }: arrays of { id, ...fields }, timestamps as ISO strings. null when AIMS is unavailable
 // (not an admin -> permission-denied, offline, server error); never throws, and a failure is never cached.
 const getAimsData = () => cachedRead('aimsData', async () => {
+  if (!canReadAims(getCallerProfile())) {
+    return null;
+  }
   try {
     return (await httpsCallable(functions, 'aimsData')()).data || null;
   } catch (err) {
