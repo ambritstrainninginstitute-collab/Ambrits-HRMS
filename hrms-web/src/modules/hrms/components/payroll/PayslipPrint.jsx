@@ -122,7 +122,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
     ['Days Present', d.daysPresent ?? '—'],
     ['Days Absent', d.absentDays ?? '—'],
     ['Paid Leave Used', d.absentDays != null ? (Number(d.coveredDays) || 0) + (Number(d.paidLeaveDays) || 0) : '—'],
-    ['Loss of Pay (LOP) Days', d.lopDays ?? d.absentDays ?? '—'],
+    [d.partialCycle ? 'Days Not Payable (part period)' : 'Loss of Pay (LOP) Days', d.lopDays ?? d.absentDays ?? '—'],
     ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
     ['Paid On', d.paidDate ? dmy(d.paidDate) : 'Not paid yet'],
     ['Payment Mode', d.payMethod || '—'],

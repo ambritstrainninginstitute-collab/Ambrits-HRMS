@@ -33,7 +33,8 @@ describe('CSP lets the service worker load what it imports', () => {
     imported.forEach((url) => expect(allowed(url), url).toBe(true));
   });
 
-  it('only the Firebase SDK path is opened, not all of www.gstatic.com for every page', () => {
-    expect(scriptSrc).toEqual(["'self'", 'https://www.gstatic.com/firebasejs/']);
+  it('only the Firebase SDK path and our own database host are opened as script sources, not all of gstatic', () => {
+    // The database host: the realtime SDK's long-poll fallback loads its replies as script tags from it.
+    expect(scriptSrc).toEqual(["'self'", 'https://www.gstatic.com/firebasejs/', 'https://ambrits-attendance-default-rtdb.firebaseio.com']);
   });
 });

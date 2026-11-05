@@ -93,8 +93,9 @@ Per README gotcha 6, the deployed webhook may not check the shared secret, while
    curl -I https://hrms.ambrits.com/sw.js
    ```
    Both must show `no-cache`. Files under `/assets/` must show `immutable`. **[UNVERIFIED]** The local Hosting emulator returned no `Cache-Control` value, so the new header rules have been checked as config only.
-2. Open `/hrms`, `/apply/<a job id>`, and an attendance Excel export. The last two load separate chunks.
-3. Check the function logs for errors after the first scheduled auto-checkout:
+2. Hosting rewrite check: `curl -I https://hrms.ambrits.com/some/route` must be 200 and `curl -I https://hrms.ambrits.com/assets/nope.js` must be 404. The catch-all rewrite source is `!/assets/**`; the local Hosting emulator accepts it, **[UNVERIFIED]** on live Hosting. If real routes return 404, set that rewrite source back to `**` in `firebase.json` and redeploy hosting.
+3. Open `/hrms`, `/apply/<a job id>`, and an attendance Excel export. The last two load separate chunks.
+4. Check the function logs for errors after the first scheduled auto-checkout:
    ```
    firebase functions:log --only scheduledMidnightAutoCheckout --project ambrits-attendance
    ```
