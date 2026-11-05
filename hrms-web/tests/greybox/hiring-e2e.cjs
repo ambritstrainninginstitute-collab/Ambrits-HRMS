@@ -204,7 +204,7 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
   await until(async () => (await stage(I)) === 'Interview');
   const im = await until(() => mailsTo(addr('i'))[0]);
   H.check('manager schedules an interview: saved, moved, invitation mailed', (await stage(I)) === 'Interview' && Boolean(im) && (await H.readWhere('hrms_interviews', 'candidateId', '==', I)).length === 1, `stage=${await stage(I)} mail=${Boolean(im)}`);
-  H.check('custom interview mail: HR wording, with the date filled at send time', Boolean(im) && /Custom invite for E2E I on 20\d\d-\d\d-\d\d\./.test(im.text), im ? im.text.slice(-160) : '');
+  H.check('custom interview mail: HR wording, with the date filled at send time', Boolean(im) && /Custom invite for E2E I on \d\d\/\d\d\/20\d\d\./.test(im.text), im ? im.text.slice(-160) : '');
 
   // Unticked in the password popup: the interview popup starts unticked, nothing is mailed
   await page.waitForTimeout(800);
