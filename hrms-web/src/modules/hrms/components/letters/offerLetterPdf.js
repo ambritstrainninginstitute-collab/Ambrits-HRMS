@@ -113,7 +113,7 @@ export function offerLetterBody(data = {}) {
       `Contact Number: _______________________\n` +
       `Aadhaar Number: _______________________\n` +
       `Trainer's Signature: _______________________`,
-      `Warm regards,\nRasshad Ahmed\nDirector – Ambrits Training Hub\nPhone: +91-9705454000 / 9298109648 | Email: hr@ambrits.com`,
+      `Phone: +91-9705454000 / 9298109648 | Email: hr@ambrits.com`,
     ].join('\n\n');
   }
 
@@ -168,7 +168,7 @@ export function offerLetterBody(data = {}) {
     `Contact Number: _______________________\n` +
     `Aadhaar Number: _______________________\n` +
     `Signature: _______________________`,
-    `Warm regards,\nRasshad Ahmed\nDirector – Ambrits Training Hub\nPhone: 9298109648 / +91-9705454000 | Email: hr@ambrits.com`,
+    `Phone: 9298109648 / +91-9705454000 | Email: hr@ambrits.com`,
   ].join('\n\n');
 }
 

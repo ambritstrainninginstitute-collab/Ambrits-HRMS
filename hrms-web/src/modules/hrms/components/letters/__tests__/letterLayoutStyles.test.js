@@ -34,8 +34,8 @@ describe('letters written before the font and size markers lay out exactly as th
     expect(Object.fromEntries(Object.entries(BEFORE).map(([k, v]) => [k, fingerprint(lay(v))]))).toEqual({
       plain: '4702689d661d588e7d4869639f96a76777652170',
       oneLinePerClause: 'c4582198ccca05b41bafe021cb5de6861faf2650',
-      offerTrainer: '1c0688173bc3cfa2f4a8730afa5be0d4e4fe04e3',
-      offerCounsellor: '8230c353c1c7986374bac5ac82def0727cce5678',
+      offerTrainer: '782c6cc0839c961e84a3dc167bab1437d64ded86',
+      offerCounsellor: 'c4a4082911dcd93a0507658b96c98a90fe4bf0ee',
       boldAndItalic: '12a3cb2c0db2941e61a8d92c0dbdc383b9970b5c',
       longAddress: 'aa7ef41be9fbb0dfda528bf32f4dc69748e913b0',
       oddText: 'ba4e34b4efd401ac45386dd5ab7e333790334a5a',

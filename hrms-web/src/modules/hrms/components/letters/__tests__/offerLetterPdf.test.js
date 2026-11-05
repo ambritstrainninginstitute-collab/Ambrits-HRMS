@@ -39,7 +39,32 @@ describe('offerLetterPdf & unified offer letter', () => {
     expect(body).toContain('10. Protect Ambrits\' confidential materials, student information, and reputation.');
     expect(body).toContain('ACCEPTANCE & ACKNOWLEDGMENT');
     expect(body).toContain('Trainer\'s Signature:');
-    expect(body).toContain('Rasshad Ahmed');
+    expect(body).toContain('Mr. Rasshad Ahmed');
+  });
+
+  it('offerLetterBody does not contain Rasshad Ahmed as a standalone closing line for both variants', () => {
+    const trainerBody = offerLetterBody({
+      employeeName: 'Mohammed Zeeshan',
+      designation: 'Senior Faculty Trainer',
+    });
+    const generalBody = offerLetterBody({
+      employeeName: 'Fatima Begum',
+      designation: 'Admission Counselor',
+    });
+
+    // Reporting To line MUST stay
+    expect(trainerBody).toContain('Mr. Rasshad Ahmed');
+    expect(generalBody).toContain('Mr. Rasshad Ahmed');
+
+    // Neither body should contain "Rasshad Ahmed" as a standalone closing line or "Warm regards"
+    expect(trainerBody).not.toMatch(/^Rasshad Ahmed$/m);
+    expect(trainerBody).not.toContain('Warm regards');
+    expect(generalBody).not.toMatch(/^Rasshad Ahmed$/m);
+    expect(generalBody).not.toContain('Warm regards');
+
+    // Phone / email contact line is preserved
+    expect(trainerBody).toMatch(/Phone:.*Email: hr@ambrits\.com/);
+    expect(generalBody).toMatch(/Phone:.*Email: hr@ambrits\.com/);
   });
 
   it('offerLetterBody merges Offer Terms, Section II (Key Responsibilities), and Section III (Code of Conduct) for Counsellor / Admin', () => {
@@ -69,7 +94,7 @@ describe('offerLetterPdf & unified offer letter', () => {
     expect(body).toContain('The employee shall serve a two (2) month notice period before resigning from employment.');
     expect(body).toContain('ACCEPTANCE & ACKNOWLEDGMENT');
     expect(body).toContain('Signature:');
-    expect(body).toContain('Director – Ambrits Training Hub');
+    expect(body).toContain('Reporting To: Director (Mr. Rasshad Ahmed)');
   });
 
   it('buildOfficialOfferPdf generates official PDF with base64 and standard filename without crashing', async () => {
