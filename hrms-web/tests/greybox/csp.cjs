@@ -1,7 +1,7 @@
 /**
  * Loads a real build under the exact CSP header in firebase.json and reports anything it blocks. The only difference from
  * production: localhost emulators are added to connect-src. Needs `npx vite build --mode emulator --outDir dist-csp` first
- * and the emulators running. Serves hosting's rewrites itself.
+ * (plus copying dist-csp/index.html to dist-csp/hrms.html if not created) and the emulators running. Serves hosting's rewrites itself.
  */
 const http = require('http');
 const fs = require('fs');
