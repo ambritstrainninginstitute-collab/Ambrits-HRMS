@@ -75,14 +75,6 @@ export default function HRDashboard({
   onNavigate,
   onOpenProfile,
 }) {
-  if (loading) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 320, gap: 16, color: 'var(--text-muted)' }}>
-        <span className="spinner spinner-dark" style={{ width: 32, height: 32 }} />
-        <span style={{ fontSize: '0.9rem' }}>Loading dashboard…</span>
-      </div>
-    );
-  }
   const go = (tab) => typeof onNavigate === 'function' && onNavigate(tab);
   const handleEmpClick = (e) => (typeof onOpenProfile === 'function' ? onOpenProfile(e) : go('employees'));
   const [expandedKpi, setExpandedKpi] = useState(null);
@@ -360,6 +352,15 @@ export default function HRDashboard({
     if (!active.length) return 0;
     return Math.round((present.length / active.length) * 100);
   }, [active, present]);
+
+  if (loading) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: 320, gap: 16, color: 'var(--text-muted)' }}>
+        <span className="spinner spinner-dark" style={{ width: 32, height: 32 }} />
+        <span style={{ fontSize: '0.9rem' }}>Loading dashboard…</span>
+      </div>
+    );
+  }
 
   const todayBirthdays = birthdays.filter(e => e.inDays === 0);
   const todayAnniversaries = anniversaries.filter(e => e.inDays === 0);

@@ -51,6 +51,9 @@ import { isExcludedAccount, isInactiveEmployee, computeAttendanceState, HR_INBOX
 import NotificationBell from './components/common/NotificationBell';
 
 const HR_BELL = [HR_INBOX]; // stable ref: the bell re-subscribes when this changes
+
+// English ordinal suffix: 1st, 2nd, 3rd, 4th … but 11th, 12th, 13th.
+const ordinal = (n) => { const r = n % 100; return /^(11|12|13)$/.test(r) ? 'th' : ['st', 'nd', 'rd'][r % 10 - 1] || 'th'; };
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
 import { canOpen, canOpenAny, firstOpenable, seesStaff, SUMMARIES, loadsPayroll } from './config/accessControl';
@@ -2792,7 +2795,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                               title="Dynamic 30-day salary anchor day. Select day to adjust."
                             >
                               {Array.from({ length: 28 }, (_, i) => i + 1).map((d) => (
-                                <option key={d} value={d}>Anchor: {d}th</option>
+                                <option key={d} value={d}>Anchor: {d}{ordinal(d)}</option>
                               ))}
                             </select>
                           </div>

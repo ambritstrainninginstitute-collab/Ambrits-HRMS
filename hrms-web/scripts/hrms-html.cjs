@@ -2,7 +2,7 @@
 // Crawlers don't run JS, so the right name must be in the HTML itself. firebase.json serves it for /apply/** and /hrms/**.
 const fs = require('fs');
 const path = require('path');
-const f = path.join(__dirname, '..', 'dist');
+const f = path.join(__dirname, '..', process.argv[2] || 'dist'); // optional outDir, e.g. dist-csp
 const og = (p, c) => `<meta property="${p}" content="${c}" />`;
 const tags = [
   og('og:site_name', 'Ambrits HRMS'), og('og:type', 'website'),

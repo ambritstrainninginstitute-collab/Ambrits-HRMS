@@ -448,7 +448,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
 
     if (typeof db.updateEmployee === 'function' && targetId) {
       const before = prevEmployees.find((emp) => emp.id === targetId || emp.employeeId === targetId);
-      const wfhChanged = before && Boolean(before.allowWFH) !== Boolean(updated.allowWFH);
+      // Sync whenever the profile carries the setting, not only when it differs from this record: the login's copy can be ahead
+      // (Shift rules toggled it), and a "Revoked" matching a stale HRMS value would otherwise never reach the login.
+      const wfhChanged = Boolean(before) && updated.allowWFH !== undefined;
       db.updateEmployee(targetId, updated)
         // the employee app reads the WFH permission from the person's login record, so a change made here must reach it
         .then(() => (wfhChanged ? syncWfhToLogin(updated, updated.allowWFH) : null))

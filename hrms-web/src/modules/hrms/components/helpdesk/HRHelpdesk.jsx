@@ -269,7 +269,7 @@ export default function HRHelpdesk({ employees = [] }) {
       {/* Main Content Area */}
       {viewMode === 'kanban' ? (
         <div style={{ display: 'flex', gap: '16px', overflowX: 'auto', paddingBottom: '12px' }}>
-          {FLOW.map(s => renderKanbanCol(s))}
+          {FLOW.map(s => <React.Fragment key={s}>{renderKanbanCol(s)}</React.Fragment>)} {/* each column needs a key on the list item */}
         </div>
       ) : (
         <div className="hrms-table-container">

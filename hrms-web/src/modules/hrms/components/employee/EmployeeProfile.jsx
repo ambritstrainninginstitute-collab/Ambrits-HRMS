@@ -261,8 +261,7 @@ function EmployeeProfileBody({
         phone: formData.emergencyPhone,
         relation: formData.emergencyRelation,
       },
-      designation: formData.designation,
-      role: formData.designation,
+      designation: formData.designation, // not `role` too: the rules refuse role writes on an employee record, which failed the whole save
       department: formData.department,
       manager: formData.manager,
       ...(reportingChanged ? reportingPatch(employees, formData.reportsTo) : {}),

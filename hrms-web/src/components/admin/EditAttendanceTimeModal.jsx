@@ -47,7 +47,7 @@ export default function EditAttendanceTimeModal({ record, dateKey, onClose, onSu
         ...(employee ? {
           status: statusForCheckIn(inTimeStr, shift),
           employee: {
-            uid: employee.authUid || employee.attendanceUid || employee.id,
+            uid: employee.authUid || employee.attendanceUid || employee.uid || employee.id,
             employeeId: employee.employeeId,
             name: employee.name,
             hikvisionId: employee.hikvisionId,

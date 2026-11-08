@@ -35,7 +35,8 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
   const submit = async (e) => {
     e.preventDefault();
     if (busy) return;
-    const bad = paymentProofProblem(payMethod, proofFile) || (password ? '' : 'Enter the payroll password.');
+    const dateBad = !paidDate ? 'Choose the payment date.' : paidDate > today ? 'The payment date cannot be in the future.' : '';
+    const bad = dateBad || paymentProofProblem(payMethod, proofFile) || (password ? '' : 'Enter the payroll password.');
     if (bad) { setError(bad); return; }
     setBusy(true); setError('');
     try {
@@ -49,7 +50,7 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
 
   return (
     <div className="hrms-modal-overlay" onClick={busy ? undefined : onCancel}>
-      <form className="hrms-modal-content" data-testid="pay-dialog" onClick={(e) => e.stopPropagation()} onSubmit={submit} style={{ maxWidth: 420, padding: 20 }}>
+      <form className="hrms-modal-content" data-testid="pay-dialog" noValidate onClick={(e) => e.stopPropagation()} onSubmit={submit} style={{ maxWidth: 420, padding: 20 }}>
         <h3 style={{ margin: '0 0 4px' }}>Mark as Paid: {row.name}</h3>
         <p className="hrms-cell-muted" style={{ margin: '0 0 10px' }}>{row.cycleWindowLabel} · Net pay <strong>{inr(netPay)}</strong></p>
         {row.cycleState === 'running' && !row.partialCycle && (

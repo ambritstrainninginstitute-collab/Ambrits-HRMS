@@ -317,6 +317,7 @@ export default function AttendanceManagement({
           uid: targetId,
           attendanceUid: targetId,
           rawId: emp.id,
+          loginUid: emp.uid || emp.authUid || null, // the Auth uid: a correction request names the employee by it
           employeeId: canonicalEid,
           rawEmployeeId: emp.employeeId || emp.id,
           name: isOwner ? OWNER.name : (norm.name || emp.name || emp.displayName || 'Faculty Member'),
@@ -2901,7 +2902,7 @@ export default function AttendanceManagement({
           record={{ id: editingCorrection.userId || editingCorrection.employeeId, employeeName: editingCorrection.employeeName, checkInTime: editingCorrection.requestedCheckIn || null, checkOutTime: editingCorrection.requestedCheckOut || null }}
           dateKey={editingCorrection.date}
           // the employee lets approval CREATE the day when there was no punch at all
-          employee={allEmployees.find((e) => [e.authUid, e.attendanceUid, e.id, e.employeeId].includes(editingCorrection.userId || editingCorrection.employeeId)) || null}
+          employee={allEmployees.find((e) => [e.loginUid, e.attendanceUid, e.id, e.employeeId].includes(editingCorrection.userId || editingCorrection.employeeId)) || null}
           onClose={() => setEditingCorrection(null)}
           onSuccess={async () => {
             try {

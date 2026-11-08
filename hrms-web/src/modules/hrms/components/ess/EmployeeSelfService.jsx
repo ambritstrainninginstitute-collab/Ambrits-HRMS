@@ -13,6 +13,7 @@ import { checkInDate, isLateBeyondGrace } from '../../services/attendanceRules';
 import { buildLeaveBalanceRows } from '../../services/leaveLedger';
 import { toast } from '../../../../components/Toast';
 import AttendanceService from '../../../../services/AttendanceService';
+import { useAuth } from '../../../../context/AuthContext';
 import {
   initialLeaveTypes,
 
@@ -100,7 +101,8 @@ export default function EmployeeSelfService({
     if (!emp) return;
     setIsPunching(true);
     try {
-      const uid = emp.id || emp.uid || emp.authUid || emp.employeeId;
+      // The rules want the login's uid as userId; emp.id can be the HR record key (AMB-001), so uid first like the other ESS writes.
+      const uid = emp.uid || emp.authUid || emp.id || emp.employeeId;
       await AttendanceService.webPunchCheckIn(uid, emp.name, emp);
       toast.success('Check-In Recorded', 'Emergency web check-in has been logged for today.');
     } catch (err) {
@@ -109,6 +111,31 @@ export default function EmployeeSelfService({
     } finally {
       setIsPunching(false);
     }
+  };
+
+  // Work from home: HR gives the person the permission (users/{uid}.allowWFH, set in Shift rules or the profile). Only for the
+  // logged-in person's own page, never an admin looking at someone else, and not while Emergency Web Mode already offers a punch.
+  const { user: authUser, profile: login } = useAuth();
+  const wfhOn = Boolean(login?.allowWFH) && !isEmergencyMode && Boolean(emp) && String(login?.employeeId || '') === String(emp.employeeId || '');
+  const handleWfhCheckIn = async () => {
+    setIsPunching(true);
+    try {
+      await AttendanceService.wfhCheckIn(authUser?.uid || emp.uid || emp.id, emp.name, emp);
+      toast.success('Check-In Recorded', 'Work-from-home check-in has been logged for today.');
+    } catch (err) {
+      console.error('[ESS] WFH check-in error:', err);
+      toast.error('Check-In Failed', err?.message || 'Could not record the check-in');
+    } finally { setIsPunching(false); }
+  };
+  const handleWfhCheckOut = async () => {
+    setIsPunching(true);
+    try {
+      await AttendanceService.checkOut(todayRecord || authUser?.uid || emp.id);
+      toast.success('Check-Out Recorded', 'Work-from-home check-out has been logged for today.');
+    } catch (err) {
+      console.error('[ESS] WFH check-out error:', err);
+      toast.error('Check-Out Failed', err?.message || 'Could not record the check-out');
+    } finally { setIsPunching(false); }
   };
 
   const handleEmergencyCheckOut = async () => {
@@ -583,6 +610,31 @@ export default function EmployeeSelfService({
         </div>
       )}
 
+      {wfhOn && (
+        <div className="hrms-card hrms-span-2" data-testid="wfh-card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+          <div>
+            <h3 className="hrms-card-title" style={{ margin: 0 }}>Work from home</h3>
+            <p className="hrms-card-desc" style={{ margin: '2px 0 0' }}>HR has allowed you to clock in from home. Your attendance is marked as work from home.</p>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {!hasCheckInToday ? (
+              <button type="button" className="hrms-btn-sm btn-pay" data-testid="wfh-checkin-btn" disabled={isPunching} onClick={handleWfhCheckIn}>
+                {isPunching ? 'Clocking in…' : 'WFH Check In'}
+              </button>
+            ) : (
+              <>
+                <span style={{ fontSize: 13 }}>Clocked in {todayCheckInTimeStr}{hasCheckOutToday ? ` · out ${todayCheckOutTimeStr}` : ''}</span>
+                {!hasCheckOutToday && (
+                  <button type="button" className="hrms-btn-sm btn-undo" data-testid="wfh-checkout-btn" disabled={isPunching} onClick={handleWfhCheckOut}>
+                    {isPunching ? 'Clocking out…' : 'WFH Check Out'}
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* ── Emergency Web Punch Banner (Active when Admin enables Emergency Web Mode) ── */}
       {isEmergencyMode && (
         <div
@@ -944,7 +996,7 @@ export default function EmployeeSelfService({
             <div key={l.id} className="hrms-holiday-row" data-testid={`ess-leave-${l.id}`}>
               <span className="hrms-holiday-date">{fmtDate(l.fromDate)}</span>
               <span>{l.type} · {l.days}d</span>
-              <span className={`hrms-badge ${l.status === 'Approved' ? 'badge-paid' : l.status === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{l.status}</span>
+              <span className={`hrms-badge ${l.status === 'Approved' ? 'badge-paid' : l.status === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{String(l.status).replace(/_/g, ' ')}</span>
             </div>
           ))}
           {myLeave.length === 0 && <div className="hrms-kanban-empty">No leave applications yet</div>}
@@ -1120,7 +1172,7 @@ export default function EmployeeSelfService({
                 {a.title}
               </div>
               <p>{a.body}</p>
-              <small>{a.author} · {fmtDate(a.date)}</small>
+              <small>{a.author}{a.date ? ` · ${fmtDate(a.date)}` : ''}</small>
             </div>
           ))}
         </div>
