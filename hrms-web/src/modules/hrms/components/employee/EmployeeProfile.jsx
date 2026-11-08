@@ -8,6 +8,8 @@ import EmployeeSeparationModal from './EmployeeSeparationModal';
 import { isOwnerAccount, separationStatusFor } from '../../services/hrmsAccountUtils';
 import { useEmployees } from '../../context/EmployeeContext';
 import { idOf, LOOP_MESSAGE, reportingOptions, reportingPatch, reportingValue, wouldCreateCycle } from '../organization/orgHierarchy';
+import { useAuth } from '../../../../context/AuthContext';
+import { accessFor, canOpen } from '../../config/accessControl';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -51,6 +53,10 @@ function EmployeeProfileBody({
 }) {
   const d = employee;
   const { employees } = useEmployees();
+  // Salary and bank details follow the Payroll switch in Settings > User access: an HR admin without Payroll never sees them.
+  let login = null;
+  try { login = useAuth().profile; } catch { /* rendered outside the auth provider (unit tests): full view */ }
+  const canSeePay = canOpen(accessFor(login), 'payroll');
   const currentReport = reportingValue(employees, idOf(d));
   const initials = (d.name || '?')
     .split(' ')
@@ -688,6 +694,7 @@ function EmployeeProfileBody({
           </section>
 
           {/* ── Salary & Bank ── */}
+          {canSeePay && (
           <section className="hrms-profile-card">
             <h4><HrmsIcon name="wallet" size={15} /> Salary &amp; Bank</h4>
             <div className="hrms-salary-box">
@@ -730,6 +737,7 @@ function EmployeeProfileBody({
               )}
             </div>
           </section>
+          )}
 
           {/* ── Documents ── */}
           <section className="hrms-profile-card">

@@ -9,6 +9,7 @@ import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
 import DataTable from '../common/DataTable';
 import { useAuth } from '../../../../context/AuthContext';
+import { accessFor, canOpen } from '../../config/accessControl';
 // Fresh random login password per hire, shown to the admin (no shared default in the bundle).
 const randomPassword = () => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789@#';
@@ -70,7 +71,9 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
   const [separatingEmp, setSeparatingEmp] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { adminCreateUser } = useAuth();
+  const { adminCreateUser, profile: login } = useAuth();
+  // Salary follows the Payroll switch in Settings > User access: without it, no salary column, export field or new-hire salary box.
+  const canSeePay = canOpen(accessFor(login), 'payroll');
   const [newEmpForm, setNewEmpForm] = useState({
     workFromHome: false,
     name: '',
@@ -92,7 +95,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
   });
 
   const handleExportCSV = () => {
-    const headers = ['Employee ID', 'Name', 'Designation', 'Department', 'Email', 'Phone', 'Joined', 'Base Salary', 'Status'];
+    const headers = ['Employee ID', 'Name', 'Designation', 'Department', 'Email', 'Phone', 'Joined', ...(canSeePay ? ['Base Salary'] : []), 'Status'];
     const rows = filteredEmployees.map((e) => [
       e.employeeId || e.id || '',
       `"${(e.name || '').replace(/"/g, '""')}"`,
@@ -101,7 +104,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
       e.email || '',
       e.phone || '',
       e.joiningDate || '',
-      e.baseSalary ?? e.salary?.baseSalary ?? 0,
+      ...(canSeePay ? [e.baseSalary ?? e.salary?.baseSalary ?? 0] : []),
       e.status || 'Active',
     ]);
     const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
@@ -939,7 +942,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
 
       {/* Generic Data Table Component */}
       <DataTable
-        columns={statusFilter === 'Separated' ? separatedColumns : columns}
+        columns={(statusFilter === 'Separated' ? separatedColumns : columns).filter((c) => canSeePay || c.key !== 'baseSalary')}
         data={filteredEmployees}
         searchKeys={['employeeId', 'name', 'department', 'designation', 'separationCategory']}
         searchPlaceholder={statusFilter === 'Separated' ? 'Search separated talent archive...' : 'Search name, ID, department, email...'}
@@ -1102,6 +1105,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                     ))}
                   </select>
                 </label>
+                {canSeePay && (
                 <label>
                   Monthly Base Salary (₹)
                   <input
@@ -1114,6 +1118,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                     onChange={(e) => setNewEmpForm({ ...newEmpForm, baseSalary: e.target.value })}
                   />
                 </label>
+                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
