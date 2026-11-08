@@ -65,28 +65,6 @@ jobs:
           npm ci
           node --test
 
-      - name: Install Playwright Browsers
-        run: |
-          cd hrms-web
-          npx playwright install --with-deps chromium
-
-      # The browser specs click through real screens and submit leave requests
-      # and punches. They must run against the local Firebase emulator, never
-      # the client's project: `npm run dev` uses the production Firebase config,
-      # so the app would write to live client data even though Playwright's
-      # baseURL is localhost. `dev:emulator` is what points the app at the
-      # emulator.
-      # ubuntu-latest ships a JDK, which the Firestore and Database emulators
-      # require. firebase-tools and firebase-admin are root devDependencies.
-      - name: Start Firebase Emulator
-        run: |
-          npx firebase emulators:start --only firestore,auth,database --project ambrits-attendance &
-          cd hrms-web && npx wait-on tcp:8080 tcp:9099 tcp:9000 && cd ..
-          node scripts/seed_emulator.cjs --emulator
-
-      - name: Run Playwright E2E Tests
-        run: |
-          cd hrms-web
-          npm run dev:emulator -- --port 3000 &
-          npx wait-on http://localhost:3000
-          npx playwright test
+      # Browser coverage for the HRMS screens lives in hrms-web/tests/greybox/*.cjs (run locally against the
+      # emulator stack, see BUILD_AND_DEPLOY.md). The old Playwright specs targeted the retired attendance
+      # screens (/admin) and were removed from CI.
