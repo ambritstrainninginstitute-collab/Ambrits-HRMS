@@ -38,7 +38,7 @@ Two owner logins exist; each biometric ID maps to exactly one account.
 ---
 ## 2. Repo, folders, deploy (READ THIS, it caused a live incident)
 
-Repo `github.com/mohammed-shaz9/Ambrits-HRMS`, branch `main`. Remote name `hrms`.
+Repo `github.com/ambritstrainninginstitute-collab/Ambrits-HRMS`, branch `main`. Remote name `hrms`.
 Work folder: `C:\Users\SHAZ\OneDrive\Desktop\attendance\hrms-ui-preview`, branch `ui/hrms-reskin`.
 
 ```
@@ -226,7 +226,7 @@ Method: read the user's own sections (§36/§37 of the old log), then maker/chec
 - Deploy needed: firestore:rules + hosting. NOT browser-tested: payslip request UI, Resend chip wiring, half-day page.
 
 ## 2026-10-22/23 handover: AIMS link, secrets cleanup, payroll (READ THIS FIRST for AIMS work)
-State on 2026-10-23: HRMS main = d6371d0 (GitHub mohammed-shaz9/Ambrits-HRMS), hosting + functions:alerts deployed and verified live.
+State on 2026-10-23: HRMS main = d6371d0 (GitHub ambritstrainninginstitute-collab/Ambrits-HRMS), hosting + functions:alerts deployed and verified live.
 
 ### Secrets
 - Git history rewritten 2026-10-22 (all 4 remote branches force-pushed): admin/AIMS password, ATS password, old 'Adm..' password -> `REDACTED*`. Local pre-scrub backup: C:\Users\SHAZ\hrms-git-backup-2026-10-22.git (contains passwords; delete). Other old clones (intern-frontend, interns) still have old history: re-clone, never push from them. GitHub cached views not purged (needs GitHub Support).
