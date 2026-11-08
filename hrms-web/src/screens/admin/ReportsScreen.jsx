@@ -4,7 +4,7 @@ import { collection, getDocs } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService, { computeWorkBreak, buildTimeline, fmtMins, getTodayKey } from '../../services/AttendanceService';
-import SettingsService from '../../services/settingsService';
+import SettingsService from '../../services/SettingsService';
 import { COLLECTIONS } from '../../config/constants';
 import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
 import { pushMonthlyAttendanceToAms } from '../../modules/hrms/services/AmsAttendancePushService';

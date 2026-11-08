@@ -31,7 +31,7 @@ vi.mock('../../services/LeaveService', () => ({
     subscribeToMyRequests: vi.fn(() => () => {}),
   },
 }));
-vi.mock('../../services/settingsService', () => ({
+vi.mock('../../services/SettingsService', () => ({
   default: {
     calculateCoveredEndTime: vi.fn(() => ({ requiresCoverage: false })),
     isEmployeeWorkingOnDate: vi.fn(() => true),

@@ -4,7 +4,7 @@ import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
 import AttendanceService, { getTodayKey, fmtMins } from '../../services/AttendanceService';
-import settingsService from '../../services/settingsService';
+import settingsService from '../../services/SettingsService';
 import { subscribeWebPunch } from '../../services/emergencyWebPunch';
 import LeaveService from '../../services/LeaveService';
 import EmployeeHeader from '../../components/EmployeeHeader';

@@ -6,7 +6,7 @@ import { firestore } from '../../config/firebase';
 import { COLLECTIONS, ATTENDANCE_STATUS } from '../../config/constants';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import LeaveService from '../../services/LeaveService';
-import settingsService from '../../services/settingsService';
+import settingsService from '../../services/SettingsService';
 import './AdminDashboard.css';
 
 const D = {
