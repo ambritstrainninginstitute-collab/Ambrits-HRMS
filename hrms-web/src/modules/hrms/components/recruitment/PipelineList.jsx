@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import { isWalkIn, driveLinks, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
-import { stars, when, fmt, dial } from './candidateCardUtils';
+import { stars, when, fmt, dial, PERIODS, inPeriod, monthLabel } from './candidateCardUtils';
 
 // Colour of the stage badge, reusing the kanban accent for the stage.
 const STAGE_BADGE = { Applied: 'badge-draft', Screening: 'badge-review', Shortlisted: 'badge-review', Interview: 'badge-draft', Selected: 'badge-draft', Offer: 'badge-approved', Joined: 'badge-paid' };
@@ -19,20 +19,23 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange, o
   const [minRating, setMinRating] = useState(0);
   const [position, setPosition] = useState('');
   const [q, setQ] = useState('');
+  const [period, setPeriod] = useState('30'); // the current round; older applicants are one choice away
 
   const active = useMemo(() => candidates.filter((c) => !CLOSED.includes(stageOf(c))), [candidates]);
+  const inRound = useMemo(() => active.filter((c) => inPeriod(c, period)), [active, period]);
   const positions = useMemo(() => [...new Set(active.map((c) => c.position).filter(Boolean))], [active]);
-  const count = (s) => active.filter((c) => stageOf(c) === s).length;
+  const count = (s) => inRound.filter((c) => stageOf(c) === s).length;
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return active
+    return inRound
       .filter((c) => !stage || stageOf(c) === stage)
       .filter((c) => (c.rating || 0) >= minRating)
       .filter((c) => !position || c.position === position)
       .filter((c) => !s || [c.name, c.email, c.phone, c.position].some((v) => String(v || '').toLowerCase().includes(s)))
       .sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
-  }, [active, stage, minRating, position, q]);
+  }, [inRound, stage, minRating, position, q]);
+  const perMonth = useMemo(() => list.reduce((m, c) => { const k = monthLabel(when(c)); m[k] = (m[k] || 0) + 1; return m; }, {}), [list]);
 
   const move = (c, dir) => {
     const idx = STAGES.findIndex((s) => s.key === stageOf(c));
@@ -50,6 +53,9 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange, o
       <div style={{ display: 'flex', gap: 10, margin: '10px 0', flexWrap: 'wrap' }}>
         <input className="hrms-stage-select" type="search" placeholder="Search name, phone, email, role" value={q}
           onChange={(e) => setQ(e.target.value)} aria-label="Search applicants" data-testid="pipeline-list-search" style={{ minWidth: 220 }} />
+        <select className="hrms-stage-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Applied" data-testid="pipeline-period">
+          {PERIODS.map(([k, label]) => <option key={k} value={k}>{label} ({active.filter((c) => inPeriod(c, k)).length})</option>)}
+        </select>
         <select className="hrms-stage-select" value={stage} onChange={(e) => setStage(e.target.value)} aria-label="Stage">
           <option value="">All stages</option>
           {STAGES.map((s) => <option key={s.key} value={s.key}>{s.key} ({count(s.key)})</option>)}
@@ -68,18 +74,24 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange, o
 
       {list.length === 0 && (
         <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: 40 }}>
-          {active.length === 0 ? 'No one in the pipeline yet. Form applicants and walk-ins show here as they apply.' : 'No applicant matches this filter.'}
+          {active.length === 0 ? 'No one in the pipeline yet. Form applicants and walk-ins show here as they apply.'
+            : inRound.length === 0 ? `Nobody applied in this period. ${active.length} applicant(s) are in "Earlier" or "All time".` : 'No applicant matches this filter.'}
         </div>
       )}
 
       <div className="hrms-ats-scroll" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {list.map((c) => {
+        {list.map((c, i) => {
           const s = stageOf(c);
           const idx = STAGES.findIndex((st) => st.key === s);
           const num = dial(c.phone);
           const repeatSummary = getRepeatApplicantSummary(c, candidates);
+          const month = monthLabel(when(c));
           return (
-            <div key={c.id} className="hrms-ats-card" data-testid={`pipeline-row-${c.id}`} style={{ width: '100%', boxSizing: 'border-box' }}>
+            <React.Fragment key={c.id}>
+            {(i === 0 || month !== monthLabel(when(list[i - 1]))) && (
+              <h4 data-testid="pipeline-month" style={{ margin: i === 0 ? '4px 0 0' : '14px 0 0', fontSize: 13, color: '#475569' }}>{month} · {perMonth[month]}</h4>
+            )}
+            <div className="hrms-ats-card" data-testid={`pipeline-row-${c.id}`} style={{ width: '100%', boxSizing: 'border-box' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span className="hrms-ats-who">
                   <CandidateAvatar candidate={c} />
@@ -144,6 +156,7 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange, o
                   onClick={() => (onReject ? onReject(c) : onStageChange?.(c.id, 'Rejected'))} title="Reject candidate">Reject</button>
               </div>
             </div>
+            </React.Fragment>
           );
         })}
       </div>
