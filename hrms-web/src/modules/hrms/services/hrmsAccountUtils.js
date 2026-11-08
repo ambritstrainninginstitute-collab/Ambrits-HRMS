@@ -117,7 +117,7 @@ export function isExcludedFromPayroll(emp) {
  * identity fields being stored on their hrms_employees docs.
  *
  * This exists ONLY to bridge records that have not yet been backfilled by
- * scripts/backfill_employee_identity.cjs. Stored values always win over a
+ * the one-time identity backfill (already run). Stored values always win over a
  * seed entry, so once every employee doc carries its own canonical
  * employeeId/hikvisionId/department this table can be deleted outright.
  *

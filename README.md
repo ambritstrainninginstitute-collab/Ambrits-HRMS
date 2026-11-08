@@ -31,7 +31,6 @@ Plus:
 - **Public careers forms** (`/apply/...`): candidates apply without logging in; applications land in Recruitment.
 - **Hikvision biometric** devices post punches to a Cloud Function webhook.
 - **HR mail**: letters and asset notices are emailed from `hr@ambrits.com` (Hostinger SMTP) with the PDF attached.
-- **Android app** (`/legacy-attendance-app`, React Native / Expo — retired): the original attendance app; the web PWA is now the main product.
 
 ## Architecture
 
@@ -81,7 +80,6 @@ Top-level folders are grouped by **what is live** and **what is retired**:
 | `functions/` | **LIVE** | Cloud Functions, codebase `default` (biometric webhook, attendance, push, admin) |
 | `functions-alerts/` | **LIVE** | Cloud Functions, codebase `alerts` (HR mail over SMTP, candidate alerts) |
 | `biometric-sync/` | **LIVE** | Bridge that polls the Hikvision device and posts scans to the webhook. Runs on an office PC, not on Firebase |
-| `legacy-attendance-app/` | **RETIRED** | The original React Native / Expo Android app. Kept for reference; not built or shipped |
 | `scripts/` | tooling | Emulator seeding, data migrations, one-off admin scripts |
 | `tests/` | tooling | Firestore security-rules tests |
 | `docs/` | docs | Guides, planning history, PDFs |
@@ -111,7 +109,6 @@ tooling and the retired app.
 ├── functions-alerts/             Cloud Functions, codebase "alerts"
 ├── biometric-sync/               Hikvision → webhook bridge (runs on an office PC)
 │
-├── legacy-attendance-app/        RETIRED React Native app (see its README)
 │   ├── src/  android/  plugins/
 │   ├── app.json  metro.config.js  babel.config.js  eas.json  tsconfig.json
 │   └── __tests__/  __e2e__/
@@ -217,6 +214,6 @@ Nothing secret is stored in this repo. Ask the project owner for access.
 
 - [`docs/HANDOVER.md`](docs/HANDOVER.md): original handover notes (attendance app era)
 - [`docs/BUILD_AND_DEPLOY.md`](docs/BUILD_AND_DEPLOY.md) · [`docs/DEVELOPER_WORKFLOW.md`](docs/DEVELOPER_WORKFLOW.md) · [`docs/TEST_INFRA.md`](docs/TEST_INFRA.md)
-- [`docs/CONTEXT.md`](docs/CONTEXT.md): **start here.** Dense current-state brief (live vs undeployed, open problems, gotchas, decisions). Full old log: [`docs/planning/archive/`](docs/planning/archive/context_2026-09-15_FULL_LOG.md)
+- [`docs/CONTEXT.md`](docs/CONTEXT.md): **start here.** Dense current-state brief (live vs undeployed, open problems, gotchas, decisions).
 - [`docs/planning/DATABASE_STRUCTURE.md`](docs/planning/DATABASE_STRUCTURE.md): Firestore collections
 - [`hrms-web/src/modules/hrms/README.md`](hrms-web/src/modules/hrms/README.md): HRMS module notes

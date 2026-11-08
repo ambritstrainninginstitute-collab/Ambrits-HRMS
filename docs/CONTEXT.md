@@ -1,6 +1,6 @@
 # Ambrits HRMS: cold-start context
 
-Rewritten 2026-10-20 from 1,900 lines of session logs (kept in `docs/planning/archive/context_2026-09-15_FULL_LOG.md`).
+Rewritten 2026-10-20 from 1,900 lines of session logs (the old logs were removed from the repository).
 Give this file to a new Claude session first. Everything here was checked against code/prod on 2026-10-20 unless marked **(unverified)**.
 No secrets in this file, by design. Values live in `docs/Ambrits_HRMS_Credentials.docx` (gitignored, local only, 7 blanks still to fill).
 
@@ -42,13 +42,13 @@ Repo `github.com/mohammed-shaz9/Ambrits-HRMS`, branch `main`. Remote name `hrms`
 Work folder: `C:\Users\SHAZ\OneDrive\Desktop\attendance\hrms-ui-preview`, branch `ui/hrms-reskin`.
 
 ```
-hrms-web/               LIVE product (was web/)         legacy-attendance-app/  RETIRED React Native app
+hrms-web/               LIVE product (was web/)
 functions/              LIVE, codebase "default"        biometric-sync/         LIVE Hikvision poller (office PC)
 functions-alerts/       LIVE, codebase "alerts"         scripts/ tests/ docs/   tooling, rules tests, docs
 firebase.json .firebaserc firestore.rules storage.rules database.rules.json firestore.indexes.json package.json  (shared, root)
 docs/CONTEXT.md (this)  docs/HANDOVER.md BUILD_AND_DEPLOY.md ...  docs/planning/ (history + plans)  docs/pdf/
 ```
-Root `package.json` serves emulator/rules tests AND the retired RN app (jest paths point into `legacy-attendance-app/`). RN CLI cannot run from the subfolder as-is (see its README).
+Root `package.json` holds only the emulator scripts and the security-rules tests (`npm run test:rules`); the web app has its own `hrms-web/package.json`.
 
 **TRAP: `Attendance-App` is the SAME git repo** (main `.git` lives there; `hrms-ui-preview` is a linked worktree), on old branch `feature/hikvision-integration`, frozen before 10-14. Deploying from it publishes the OLD site (happened 10-14). It holds the only copies of: `AttendanceApp-release.apk`, `app.apk`, `GoogleService-Info.plist` (has keys), `Complete_Conversation_History.txt`. A `_READ-ME-FIRST-DO-NOT-USE.txt` sits there. Renaming it is safe only if followed by `git worktree repair`; deleting it destroys history. Rename needs VS Code closed (folder lock). Not done yet.
 
@@ -144,7 +144,7 @@ No Firestore/Storage rules changes since 10-14: nothing pending there. Firestore
 5. **Deploy gaps:** `fc526f1` hosting, `1977d77` functions-alerts (§3). Ask the user for "deploy".
 6. **Biometric mapping not built;** `deviceSerial` bug (§6).
 7. **Test data in prod:** blank junk row in `hrms_employees` (checked 10-20, still there); test asset `AST-4012`; test letters; 4 ATS cards named "ZZ TEST - delete me" (status unknown). User deletes or approves a delete.
-8. **Handover leftovers:** fill the 7 blanks in the credentials .docx; remove branches `UI_1`, `branch1`; local `main` is ~97 commits behind `hrms/main`; rename `Attendance-App` (+`git worktree repair`); move `04-builds` keystore credentials; decide fate of `legacy-attendance-app/`. The Android app and old web attendance app are NOT in use (user, 10-14).
+8. **Handover leftovers:** fill the 7 blanks in the credentials .docx; remove branches `UI_1`, `branch1`; local `main` is ~97 commits behind `hrms/main`; rename `Attendance-App` (+`git worktree repair`); move `04-builds` keystore credentials; The Android app and old web attendance app are NOT in use (user, 10-14).
 9. Old Android app still has its own forgot-password that can email reset links; anyone knowing a login email can request one from Firebase directly (those addresses have no inbox, so harmless).
 10. No rate limit / App Check / CAPTCHA on the apply form (honeypot only).
 11. Meta lead tracking: manager ruled **out of scope** (10-15). Plan kept in `docs/planning/hiring_form_lead_tracking_plan.md`. Facts to repeat to the client: views can be counted but viewers cannot be named; Meta Lead Ads gives names only for the in-Facebook form; our own form already gives every submitted applicant.
@@ -208,7 +208,7 @@ Method: read the user's own sections (§36/§37 of the old log), then maker/chec
 
 ## 11. Where to look next
 
-`README.md` (public overview, secrets table, gotchas) · `docs/HANDOVER.md` (older, attendance-era) · `docs/planning/` (plans, client change requests, form specs, schemas; paths in old notes predate the rename) · `docs/planning/archive/` (full old log) · `git log` for anything newer than 2026-10-20.
+`README.md` (public overview, secrets table, gotchas) · `docs/HANDOVER.md` (older, attendance-era) · `docs/planning/` (plans, client change requests, form specs, schemas; paths in old notes predate the rename) · `git log` for anything newer than 2026-10-20.
 
 ## 2026-10-22 handover pass
 - ATS stage password set in prod hrms_secure/ats_password (hash of the agreed password; changeable in ATS settings). Not read back (classifier blocked) - verify by moving one stage.

@@ -278,7 +278,6 @@ Attendance-App/
 ## 📞 Support
 
 For detailed information, see:
-- `PLAY_STORE_SECURITY.md` - Full setup guide
 - `android/app/build.gradle` - Build configuration
 - `firestore.rules` - Security rules
 - `src/context/AuthContext.js` - Auth implementation

@@ -158,7 +158,6 @@ hrms-web/dist/
 hrms-web/dev-dist/
 test-results/
 playwright-report/
-legacy-attendance-app/android/app/src/main/assets/index.android.bundle
 *.log
 crash_log*.txt
 *.exe
@@ -177,7 +176,6 @@ crash_log*.txt
 /ORIGINAL_REQUEST.md
 /clean_guide.html
 /diag_attendance.js
-/legacy-attendance-app/install.cmd
 /installed_check.png
 /prefs.xml
 /salary_cycle_redesign_live.png
