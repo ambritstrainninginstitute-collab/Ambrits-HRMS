@@ -50,7 +50,7 @@ const H = require('./harness.cjs');
     H.check('the record is marked work-from-home', r.isWFH === true, `isWFH=${r.isWFH}`);
     H.check('status follows the shift rules (present or late) with a time', ['present', 'late'].includes(r.status) && !!r.checkInTimeMs, `status=${r.status}`);
     emp.page.on('dialog', (d) => d.accept());
-    const out = emp.page.locator('[data-testid="checkout-btn"]');
+    const out = emp.page.locator('[data-testid="wfh-checkout-btn"]');
     H.check('Check Out is offered after WFH check-in', (await out.count()) > 0);
     if (await out.count()) {
       await out.click(); await emp.page.waitForTimeout(4000);
@@ -96,7 +96,13 @@ const H = require('./harness.cjs');
   H.check('the employee list shows the new person once (no duplicate)', nameCount === 1, `seen ${nameCount}x`);
 
   // the new hire logs in with email + the standard password, checks in and out from home
-  const hire = await H.openApp({ creds: NEW });
+  // In production a server function (default codebase, not run in this stack) gives the new login the owner's standard password.
+  // Do the same through the Auth emulator so the check below still proves "log in with the standard password, see the WFH card".
+  if (login) {
+    const call = (path, body) => fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/${path}?key=fake`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer owner' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const upd = await call('accounts:update', { localId: login.id, password: NEW.password });
+    if (upd.error) await call('accounts:signUp', { localId: login.id, email: NEW.email, password: NEW.password });
+  }  const hire = await H.openApp({ creds: NEW });
   const hireBtn = hire.page.locator('[data-testid="wfh-checkin-btn"]');
   // a first-ever login can be slow: wait for the dashboard, and give it one reload before judging
   for (let i = 0; i < 2 && !(await hireBtn.count()); i++) {
@@ -104,13 +110,13 @@ const H = require('./harness.cjs');
     if (!(await hireBtn.count()) && i === 0) await hire.page.reload({ waitUntil: 'domcontentloaded' });
   }
   if ((await hireBtn.count()) === 0) { const errs = []; hire.page.on('pageerror', (e) => errs.push(e.message.slice(0, 160))); hire.page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); }); await hire.page.reload({ waitUntil: 'domcontentloaded' }); await hire.page.waitForTimeout(9000); console.log('HIRE ERRORS:', errs.slice(0, 5).join(' || ')); console.log('HIRE PAGE:', page_text = (await hire.page.innerText('body')).replace(/s+/g, ' ').slice(0, 240), '| url', hire.page.url()); }
-  H.check('the new hire can log in with the standard password and sees WFH Check In', (await hireBtn.count()) > 0, (await hire.page.innerText('body')).replace(/s+/g, ' ').slice(0, 80));
+  H.check('the new hire can log in with the standard password and sees WFH Check In', (await hireBtn.count()) > 0, hire.page.url() + ' | ' + (await hire.page.innerText('body')).replace(/\s+/g, ' ').slice(0, 160));
   if (await hireBtn.count()) {
     await hireBtn.click(); await hire.page.waitForTimeout(9000);
     let hr = (await H.readAttendance(today)).find((x) => /farhan/i.test(`${x.employeeName || ''}${x.userName || ''}`)) || {};
     H.check('their WFH check-in is a work-from-home record', hr.isWFH === true && !!hr.checkInTimeMs, `isWFH=${hr.isWFH}`);
     hire.page.on('dialog', (d) => d.accept());
-    await hire.page.locator('[data-testid="checkout-btn"]').first().click(); await hire.page.waitForTimeout(7000);
+    await hire.page.locator('[data-testid="wfh-checkout-btn"]').first().click(); await hire.page.waitForTimeout(7000);
     hr = (await H.readAttendance(today)).find((x) => /farhan/i.test(`${x.employeeName || ''}${x.userName || ''}`)) || {};
     H.check('their check-out is saved', !!hr.checkOutTimeMs);
     await H.go(adm.page, '/hrms/attendance', 8000);

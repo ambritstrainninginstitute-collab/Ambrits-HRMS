@@ -71,10 +71,11 @@ async function buildSheet() {
 }
 
 const runImporter = (...extra) => execFileSync('node', [path.join(ROOT, 'scripts', 'import_old_trainer_applicants.cjs'), '--file', FILE, ...extra], { cwd: ROOT, encoding: 'utf8' });
-const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayText = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }); // dd/mm/yyyy, as the screen shows it (R10)
 
 (async () => {
   H.reseed();
+  await H.setStagePassword(); // Reopen is a stage move: it asks for this password
   await buildSheet();
 
   // 1. Dry run touches nothing.
@@ -126,7 +127,7 @@ const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 's
     H.check('summary counts the previous applicants', /Previous applicants from the old Google Form \(5\)/.test(t) && /Past Candidates — 5 applied before/.test(t), t.split('\n').slice(0, 3).join(' | '));
     H.check('all 5 cards are shown, newest first', (await page.locator('[data-testid^="talent-pool-old-trainer-"]').count()) === 5);
     const names = await page.locator('[data-testid^="talent-pool-old-trainer-"] .hrms-ats-card-name').allInnerTexts();
-    H.check('rated person first, then newest to oldest', JSON.stringify(names.map((n) => n.trim())) === JSON.stringify(['Test Applicant One', 'Late Person', 'Grid Slots Person', 'Repeat Person', 'Repeat Person']), names.join(' > '));
+    H.check('newest to oldest; the rated person is not lifted to the top', JSON.stringify(names.map((n) => n.trim())) === JSON.stringify(['Late Person', 'Grid Slots Person', 'Repeat Person', 'Repeat Person', 'Test Applicant One']), names.join(' > '));
 
     const card = page.locator(`[data-testid="talent-pool-${one.id}"]`);
     const ct = await card.innerText();
@@ -160,6 +161,7 @@ const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 's
 
     const repeat = by('Repeat Person')[0];
     await page.locator(`[data-testid="reopen-${repeat.id}"]`).click();
+    await H.confirmStageMove(page);
     for (let i = 0; i < 40 && (await H.readDoc('hrms_candidates', repeat.id)).status !== 'Applied'; i++) await page.waitForTimeout(250);
     H.check('Reopen puts an old applicant back on the board as Applied', (await H.readDoc('hrms_candidates', repeat.id)).status === 'Applied');
     await page.locator('button:has-text("Pipeline")').first().click(); await page.waitForTimeout(800);

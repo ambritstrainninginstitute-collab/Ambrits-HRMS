@@ -59,7 +59,9 @@ const IDS = [...Object.values(MAIN).map((m) => m.id), ...EXTRAS.map((e) => e.id)
     documents: [], status: 'No Response', source: 'Careers Site', submittedAt: new Date(), ...extra,
   });
   await put(MAIN.photo.id, 'photo-me.png', 'image/png', PHOTO, 'photo');
-  await card(MAIN.photo.id, MAIN.photo.name, { documents: ['photo'], status: 'Rejected', rating: 5 });
+  // Past Candidates lists the newest first (rejection date, else application date; rating no longer lifts anyone). Farah is the
+  // freshest rejection, so she is the first card and on screen when the list opens: the lazy-load and keyboard checks need that.
+  await card(MAIN.photo.id, MAIN.photo.name, { documents: ['photo'], status: 'Rejected', rating: 5, rejectedAt: new Date(Date.now() + 6e4) });
   await put(MAIN.pdf.id, 'resume-cv.pdf', 'application/pdf', Buffer.from('%PDF-1.4 dummy'), 'resume');
   await card(MAIN.pdf.id, MAIN.pdf.name, { documents: ['resume'], status: 'Rejected', rating: 4 });
   await card(MAIN.walk.id, MAIN.walk.name, { source: 'Walk-in', walkInDate: H.todayKey(), rating: 3 });
@@ -117,6 +119,7 @@ const IDS = [...Object.values(MAIN).map((m) => m.id), ...EXTRAS.map((e) => e.id)
     // ── Past Candidates (1)(4) ──
     await p.locator('button:has-text("Past Candidates")').click(); await p.waitForTimeout(3000);
     const photoAv = av(MAIN.photo.id);
+    await photoAv.scrollIntoViewIfNeeded(); // the list opens wherever the page was scrolled; photos load only for people on screen
     const isLoaded = await loaded(`[data-testid="talent-pool-${MAIN.photo.id}"] .hrms-avatar img`);
     const aBox = await photoAv.boundingBox(); const nBox = await pastCard(MAIN.photo.id).locator('.hrms-ats-card-name').boundingBox();
     H.check('past: the photo candidate has a round <img> avatar next to the name, loaded',
@@ -141,7 +144,9 @@ const IDS = [...Object.values(MAIN).map((m) => m.id), ...EXTRAS.map((e) => e.id)
     await p.mouse.move(640, 500);
     const lastExtra = av(EXTRAS[EXTRAS.length - 1].id);
     for (let i = 0; i < 80 && !(await lastExtra.evaluate((e) => { const r = e.getBoundingClientRect(); return r.top < innerHeight; }).catch(() => false)); i++) { await p.mouse.wheel(0, 500); await p.waitForTimeout(120); }
-    for (let i = 0; i < 30 && loadedExtras() < 40; i++) await p.waitForTimeout(300);
+    // The app fetches 6 at a time and the Storage rules look the user up in Firestore for every read, so the emulator drains only ~2 photos a second:
+    // wait for the real state (all 40 asked for) and stop the moment it is reached, not after a fixed 9 s.
+    for (let i = 0; i < 200 && loadedExtras() < 40; i++) await p.waitForTimeout(300);
     H.check('lazy: scrolling down loads the rest, one photo per candidate', loadedExtras() === 40 && firstMeta < loadedExtras(),
       `extras loaded: ${loadedExtras()}/40, missing: ${EXTRAS.filter((e) => !meta.has(e.id)).map((e) => e.id).join(',')}`);
     // away and back: nothing is fetched again
@@ -212,6 +217,8 @@ const IDS = [...Object.values(MAIN).map((m) => m.id), ...EXTRAS.map((e) => e.id)
         return JSON.stringify(now) === JSON.stringify(col1) && new Set(now).size === 1 && now[0] === 'rgb(203, 213, 225)'; })());
 
     // ── keyboard (7) ──
+    // After the reload the avatar starts as a silhouette (not focusable) and becomes the button once its photo has loaded: wait for that, or Tab runs past it.
+    await photoAv.scrollIntoViewIfNeeded(); await loaded(`[data-testid="talent-pool-${MAIN.photo.id}"] .hrms-avatar img`);
     await p.focus('select[aria-label="Position"]');
     let reached = false;
     for (let i = 0; i < 40 && !reached; i++) { await p.keyboard.press('Tab'); reached = await focusedIsAvatar(MAIN.photo.id); }

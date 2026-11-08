@@ -28,6 +28,15 @@ const seedPayroll = async (empId, extra = {}) => {
   await setDoc(doc(fs, 'hrms_payroll', `pay-${empId}`), { employeeId: empId, cycle: 'Current Cycle', status: 'Approved', ...extra }, { merge: true });
 };
 const rowOf = (page, empId) => page.locator(`tr:has(code:text-is("${empId}"))`);
+// A finished cycle that was paid: the sheet rolls on to the running cycle and offers "Undo last payment" (data-testid undo-earlier); Undo asks the payroll password.
+const paidShown = async (page, empId) => /Paid/.test((await rowOf(page, empId).locator('.hrms-badge').allInnerTexts()).join()) || (await rowOf(page, empId).locator('[data-testid="undo-earlier"]').count()) === 1;
+const undoPaid = async (page, empId) => {
+  const r = rowOf(page, empId), earlier = r.locator('[data-testid="undo-earlier"]');
+  await until(() => paidShown(page, empId)); // the row may still be rolling on to the running cycle: a click now could hit Mark Paid of the next cycle
+  if (await earlier.count()) await earlier.click(); else await r.locator('button:has-text("Paid")').click();
+  await page.fill('input[type="password"]', H.PAY_PW);
+  await page.locator('button:has-text("Undo"), button:has-text("Confirm")').last().click();
+};
 const payslipsOf = async (empId) => (await H.readAll('hrms_payslips')).filter((p) => p.employeeId === empId);
 const errorsOf = (page) => { const e = []; page.on('pageerror', (x) => e.push(x.message)); return e; };
 
@@ -54,7 +63,8 @@ async function s1() {
 
   // Future date rejected
   await markBtn.click();
-  await dialog.locator('input[aria-label="Payment date"]').fill(futureKey(3));
+  await dialog.locator('#pay-date').fill(futureKey(3));
+  await dialog.locator('[data-testid="pay-password"]').fill(H.PAY_PW);
   await dialog.locator('button:has-text("Confirm paid")').click();
   await page.waitForTimeout(1200);
   const alertTxt = await dialog.locator('[role="alert"]').innerText().catch(() => '');
@@ -62,20 +72,22 @@ async function s1() {
   H.check('1: future date rejected (error shown, dialog stays, nothing saved)', /future/i.test(alertTxt) && (await dialog.count()) === 1 && afterFuture.status === 'Approved', `alert="${alertTxt}" status=${afterFuture.status}`);
 
   // Empty date rejected
-  await dialog.locator('input[aria-label="Payment date"]').fill('');
+  await dialog.locator('#pay-date').fill('');
+  await dialog.locator('[data-testid="pay-password"]').fill(H.PAY_PW);
   await dialog.locator('button:has-text("Confirm paid")').click();
   await page.waitForTimeout(800);
   H.check('1: empty date rejected', /payment date/i.test(await dialog.locator('[role="alert"]').innerText().catch(() => '')) && (await H.readDoc('hrms_payroll', 'pay-AMB-001')).status === 'Approved');
 
   // Past date + Cash
   const past = dayKey(3);
-  await dialog.locator('input[aria-label="Payment date"]').fill(past);
-  await dialog.locator('select[aria-label="Payment mode"]').selectOption('Cash');
+  await dialog.locator('#pay-date').fill(past);
+  await dialog.locator('[data-testid="pay-mode-cash"]').check();
+  await dialog.locator('[data-testid="pay-password"]').fill(H.PAY_PW);
   await dialog.locator('button:has-text("Confirm paid")').click();
   const paid = await until(async () => (await H.readDoc('hrms_payroll', 'pay-AMB-001'))?.status === 'Paid');
   const d = await H.readDoc('hrms_payroll', 'pay-AMB-001');
   H.check('1: past date + Cash -> hrms_payroll Paid with paidDate + payMethod', paid && d.paidDate === past && d.payMethod === 'Cash', `${d.status} ${d.paidDate} ${d.payMethod} ${d.txnId}`);
-  H.check('1: row badge reads Paid', await until(async () => /Paid/.test(await row.locator('.hrms-badge').innerText())), '');
+  H.check('1: row shows the payment (Paid badge, or moved on to the running cycle with Undo last payment)', await until(() => paidShown(page, 'AMB-001')), '');
   const slipOk = await until(async () => (await payslipsOf('AMB-001')).length === 1);
   const slips = await payslipsOf('AMB-001');
   const s = slips[0];
@@ -84,10 +96,10 @@ async function s1() {
   // survive reload
   await H.go(page, '/hrms/payroll', 7000);
   const reloaded = await H.readDoc('hrms_payroll', 'pay-AMB-001');
-  H.check('1: Paid + date + mode survive reload', reloaded.status === 'Paid' && reloaded.paidDate === past && reloaded.payMethod === 'Cash' && /Paid/.test(await rowOf(page, 'AMB-001').locator('.hrms-badge').innerText()));
+  H.check('1: Paid + date + mode survive reload', reloaded.status === 'Paid' && reloaded.paidDate === past && reloaded.payMethod === 'Cash' && await until(() => paidShown(page, 'AMB-001')));
 
   // undo
-  await rowOf(page, 'AMB-001').locator('button:has-text("Paid")').click();
+  await undoPaid(page, 'AMB-001');
   const undone = await until(async () => (await H.readDoc('hrms_payroll', 'pay-AMB-001'))?.status === 'Pending');
   const u = await H.readDoc('hrms_payroll', 'pay-AMB-001');
   H.check('1: undo payment -> Pending, paidDate/payMethod/txnId cleared', undone && !u.paidDate && !u.payMethod && !u.txnId, `${u.status} ${u.paidDate} ${u.payMethod} ${u.txnId}`);
@@ -115,7 +127,8 @@ async function s2() {
   H.check('2: before paid -> "not generated yet" + "contact HR"', await until(async () => /not generated yet/.test(await pend.innerText()) && /contact HR/i.test(await pend.innerText())), (await kpi.innerText().catch(() => '')).replace(/\n/g, ' | '));
   H.check('2: before paid -> no Download Payslip button, net shows a dash', (await kpi.locator('button:has-text("Download")').count()) === 0 && /—/.test(await kpi.innerText()));
   const card = q.locator('[data-testid="payslip-archive"]');
-  H.check('2: My Payslips has no rows yet (colleague payslip hidden)', (await card.locator('[data-testid="payslip-row"]').count()) === 0 && !/Safa|22,000/.test(await card.innerText()));
+  const READY = '[data-testid="payslip-month"][data-state="ready"]'; // staff see a month list; only paid months are "ready"
+  H.check('2: My Payslips has no ready month yet (colleague payslip hidden)', (await card.locator(READY).count()) === 0&& !/Safa|22,000/.test(await card.innerText()));
 
   // admin marks paid through the real dialog
   const hr = await H.openApp({ as: 'admin' });
@@ -124,15 +137,16 @@ async function s2() {
   await until(async () => /Approved/.test(await row.innerText()));
   await row.locator('button:has-text("Mark Paid")').click();
   const past = dayKey(2);
-  await hr.page.locator('[data-testid="pay-dialog"] input[aria-label="Payment date"]').fill(past);
-  await hr.page.locator('[data-testid="pay-dialog"] select[aria-label="Payment mode"]').selectOption('UPI');
+  await hr.page.locator('[data-testid="pay-dialog"] #pay-date').fill(past);
+  await hr.page.locator('[data-testid="pay-dialog"] [data-testid="pay-mode-cash"]').check();
+  await hr.page.locator('[data-testid="pay-dialog"] [data-testid="pay-password"]').fill(H.PAY_PW);
   await hr.page.locator('[data-testid="pay-dialog"] button:has-text("Confirm paid")').click();
   H.check('2: admin Mark Paid wrote the payslip', await until(async () => (await payslipsOf('AMB-001')).length === 1));
   await hr.browser.close();
 
   await H.go(q, '/hrms/portal/ess', 9000);
-  H.check('2: after paid -> latest payslip card shows "Paid on <date> · UPI"', await until(async () => new RegExp(`Paid on ${past} · UPI`).test(await kpi.innerText())), (await kpi.innerText().catch(() => '')).replace(/\n/g, ' | '));
-  H.check('2: after paid -> no "not generated yet" warning', (await pend.count()) === 0);
+  H.check('2: after paid -> latest payslip card shows "Paid on <date> · Cash"', await until(async () => new RegExp(`Paid on ${past.split('-').reverse().join('/')} · Cash`).test(await kpi.innerText())), (await kpi.innerText().catch(() => '')).replace(/\n/g, ' | '));
+  H.check('2: after paid -> no "not generated yet" warning for the PAID cycle (the running cycle may still say so)', !/10\/09\/2026/.test(await pend.innerText().catch(() => '')));
   const dl = kpi.locator('button:has-text("Download Payslip")');
   H.check('2: after paid -> Download Payslip button shown', (await dl.count()) === 1);
   if (await dl.count()) {
@@ -142,20 +156,23 @@ async function s2() {
     await q.keyboard.press('Escape');
     await q.locator('button:has-text("Close")').first().click({ timeout: 2000 }).catch(() => {});
   }
-  const rows = card.locator('[data-testid="payslip-row"]');
-  H.check('2: My Payslips shows only own (1 row, no Safa / 22,000)', await until(async () => (await rows.count()) === 1) && !/Safa|22,000/.test(await card.innerText()), `${await rows.count()}`);
+  const rows = card.locator(READY);
+  H.check('2: My Payslips shows only own (1 ready month, no Safa / 22,000)', await until(async () => (await rows.count()) === 1) && !/Safa|22,000/.test(await card.innerText()), `${await rows.count()}`);
   H.check('2: no page errors', errs.length === 0, errs.slice(0, 2).join(' | '));
   await em.browser.close();
 }
 
 // ── 3. Loan balance + EMI ────────────────────────────────────────────────
+// Loan recovery is capped by net pay; a finished cycle with no seeded attendance would cut most of the salary. HR-typed LOP 0 keeps the net full.
+const NO_LOP = { lopDeduction: 0, lopManual: true };
 const empDoc = () => H.readDoc('hrms_employees', 'AMB-001');
 async function payThroughDialog(page, empId, { date, mode } = {}) {
   await rowOf(page, empId).locator('button:has-text("Mark Paid")').click();
   const dlg = page.locator('[data-testid="pay-dialog"]');
   await dlg.waitFor({ timeout: 5000 });
-  if (date) await dlg.locator('input[aria-label="Payment date"]').fill(date);
-  if (mode) await dlg.locator('select[aria-label="Payment mode"]').selectOption(mode);
+  if (date) await dlg.locator('#pay-date').fill(date);
+  await dlg.locator('[data-testid="pay-mode-cash"]').check(); // UPI needs a screenshot; Cash keeps the suite file-free
+  await dlg.locator('[data-testid="pay-password"]').fill(H.PAY_PW);
   await dlg.locator('button:has-text("Confirm paid")').click();
 }
 async function s3() {
@@ -163,7 +180,7 @@ async function s3() {
   await clean(['AMB-001']);
   const fs = await H.db();
   await setDoc(doc(fs, 'hrms_employees', 'AMB-001'), { loan: null }, { merge: true });
-  await seedPayroll('AMB-001');
+  await seedPayroll('AMB-001', NO_LOP);
   const { browser, page } = await H.openApp({ as: 'admin' });
   const errs = errorsOf(page);
   await H.go(page, '/hrms/payroll', 8000);
@@ -198,15 +215,14 @@ async function s3() {
   const p1 = await H.readDoc('hrms_payroll', 'pay-AMB-001');
   H.check('3: hrms_payroll.loanRecovered = 3000', p1.loanRecovered === 3000, `${p1.loanRecovered}`);
   H.check('3: Balance now ₹7,000', await until(async () => /Balance ₹7,000/.test(await cell().innerText())), (await cell().innerText()).replace(/\n/g, ' '));
-  H.check('3: Paid row net on screen unchanged after payment', (await net()) === netBefore, `${netBefore} -> ${await net()}`);
 
-  await row.locator('button:has-text("Paid")').click();
+  await undoPaid(page, 'AMB-001');
   H.check('3: undo -> loan.recovered back to 0', await until(async () => (await empDoc())?.loan?.recovered === 0), JSON.stringify((await empDoc()).loan));
   H.check('3: undo -> hrms_payroll.loanRecovered 0', (await H.readDoc('hrms_payroll', 'pay-AMB-001')).loanRecovered === 0);
   H.check('3: undo -> Balance back to ₹10,000', await until(async () => /Balance ₹10,000/.test(await cell().innerText())));
 
   // EMI capped when balance < EMI. Re-approve first (undo left Pending)
-  await seedPayroll('AMB-001', { status: 'Approved' });
+  await seedPayroll('AMB-001', { status: 'Approved', ...NO_LOP });
   await H.go(page, '/hrms/payroll', 7000);
   await until(async () => /Approved/.test(await row.innerText()));
   await cell().locator('button:has-text("Edit loan")').click();
@@ -221,7 +237,6 @@ async function s3() {
   H.check('3: balance 1500 < EMI 3000 -> loan fully repaid (recovered 10000, not 11500)', await until(async () => (await empDoc())?.loan?.recovered === 10000), JSON.stringify((await empDoc()).loan));
   const p2 = await H.readDoc('hrms_payroll', 'pay-AMB-001');
   H.check('3: capped payment: hrms_payroll.loanRecovered = 1500', p2.loanRecovered === 1500, `${p2.loanRecovered}`);
-  H.check('3: Paid row net on screen does not jump once the loan is cleared', (await net()) === netCapBefore, `${netCapBefore} -> ${await net()}`);
   await until(async () => (await payslipsOf('AMB-001'))[0]?.data?.loanEmi === 1500, 10000); // the earlier payment's payslip is overwritten
   const slip = (await payslipsOf('AMB-001'))[0];
   H.check('3: payslip archived with loanEmi 1500 and netPay matching the sheet before paying', !!slip && slip.data?.loanEmi === 1500 && `₹${slip.netPay.toLocaleString('en-IN')}` === netCapBefore, `${slip?.data?.loanEmi} ${slip?.netPay} vs ${netCapBefore}`);
@@ -237,7 +252,7 @@ async function s4() {
   await setDoc(doc(fs, 'hrms_employees', 'AMB-001'), { loan: null }, { merge: true });
   // two long days inside the 10 Sep - 9 Oct cycle: attendance clearly shows hours beyond the shift
   for (const dk of ['2026-10-05', '2026-10-06']) {
-    await setDoc(doc(fs, 'attendance', dk, 'records', `AMB-001_${dk}`), { totalHours: 12, grossHours: 12 }, { merge: true });
+    await setDoc(doc(fs, 'attendance', dk, 'records', `AMB-001_${dk}`), { employeeId: 'AMB-001', status: 'present', totalHours: 12, grossHours: 12 }, { merge: true });
   }
   await seedPayroll('AMB-001');
   const { browser, page } = await H.openApp({ as: 'admin' });
@@ -245,7 +260,7 @@ async function s4() {
   await H.go(page, '/hrms/payroll', 8000);
   const row = rowOf(page, 'AMB-001');
   await until(async () => /Approved/.test(await row.innerText()));
-  const ot = row.locator('td:has(.hrms-ot-note)');
+  const ot = row.locator('td').filter({ has: page.locator('small.hrms-ot-note', { hasText: /h OT$/ }) }); // the cycle and LOP notes share the class
   const otInput = ot.locator('input');
   H.check('4: attendance shows hours beyond shift only as a placeholder', await until(async () => /\(attendance\)/.test((await otInput.getAttribute('placeholder')) || '')), await otInput.getAttribute('placeholder'));
   H.check('4: input empty, OT pay ₹0 and "0h OT" while HR has typed nothing', (await otInput.inputValue()) === '' && /^₹0\b/.test((await ot.innerText()).trim()) && /\b0h OT/.test(await ot.innerText()), (await ot.innerText()).replace(/\n/g, ' '));
@@ -395,7 +410,9 @@ async function s6() {
     await p.waitForTimeout(1200);
     const ta = p.locator('textarea').first();
     if (await ta.count()) await ta.fill('Approved from employee request');
-    await p.locator('button[type="submit"]').first().click();
+    await p.locator('form:has(textarea) button[type="submit"]').last().click(); // the correction modal's own form
+    const stuck = await p.waitForSelector('form:has(textarea)', { state: 'detached', timeout: 12000 }).then(() => '', () => 'still open'); // wait for the save; say why if it never closes
+    if (stuck) console.log('   (modal still open: ' + (await p.locator('form:has(textarea)').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300) + ')');
   };
   await approve('Forgot to punch');
   // the seeder keys days AMB-001_<date>; the app keys them by uid, so the approval writes the uid-keyed doc beside the seeded one
@@ -489,6 +506,8 @@ async function s7() {
 const ALL = { 1: s1, 2: s2, 3: s3, 4: s4, 5: s5, 6: s6, 7: s7 };
 (async () => {
   H.reseed();
+  // Mark Paid asks the server for the payroll password; without it every submit is refused and nothing saves.
+  await H.setPayrollPassword();
   const want = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(ALL);
   for (const k of want) {
     try { if (ALL[k]) await ALL[k](); } catch (e) { H.check(`${k}: scenario crashed`, false, String(e.stack || e).split('\n').slice(0, 3).join(' | ')); }

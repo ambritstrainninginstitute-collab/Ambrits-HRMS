@@ -70,12 +70,20 @@ const H = require('./harness.cjs');
     await btn.click(); await page.waitForTimeout(3000);
     const inc = await page.evaluate(() => {
       const body = document.querySelector('.hrms-inc-students'); if (!body) return null;
+      // The emulator has no AIMS students, so the table holds only its one-line empty message. Fill it with 8 rows built like the app's own
+      // (number, avatar + name + email, course, date, amount) so the real phone CSS is what gets measured.
+      let fixture = false;
+      if (body.querySelector('tbody td[colspan]')) {
+        fixture = true;
+        body.querySelector('tbody').innerHTML = Array.from({ length: 8 }, (_, i) => `<tr><td>${i + 1}</td><td><div style="display:flex;align-items:center;gap:10px"><div style="width:28px;height:28px;border-radius:50%;flex-shrink:0">S</div><div><strong style="display:block">Student ${i + 1}</strong><small>student${i}@example.com</small></div></div></td><td>IELTS Academic · Regular</td><td>12/10/2026</td><td>Rs 200</td></tr>`).join('');
+      }
       const rows = [...body.querySelectorAll('tbody tr')].map((r) => r.getBoundingClientRect()).filter((r) => r.height > 0);
       const visible = rows.filter((r) => r.top >= 0 && r.bottom <= innerHeight);
       const m = document.querySelector('.hrms-inc-modal').getBoundingClientRect();
-      return { total: rows.length, visible: visible.length, maxRight: Math.round(Math.max(...rows.map((r) => r.right))), rowH: Math.round(rows[0] ? rows[0].height : 0), modalH: Math.round(m.height) };
+      return { fixture, total: rows.length, visible: visible.length, maxRight: Math.round(Math.max(...rows.map((r) => r.right))), rowH: Math.round(rows[0] ? rows[0].height : 0), modalH: Math.round(m.height) };
     });
     if (inc && inc.total > 0) {
+      if (inc.fixture) console.log('NOTE  incentive rows: AIMS has no students in the emulator, so 8 rows built like the real ones were measured against the real phone CSS');
       H.check('incentive list shows several students at once (a list, not one name)', inc.visible >= 5, `visible=${inc.visible} of ${inc.total}`);
       H.check('no student row runs past the right edge', inc.maxRight <= VW, `rightmost=${inc.maxRight}px`);
       H.check('each student row is compact (under 90px)', inc.rowH > 0 && inc.rowH <= 90, `row height=${inc.rowH}px`);

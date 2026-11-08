@@ -42,11 +42,12 @@ const rowOf = (rows, id) => rows.find((r) => r.employeeId === id);
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 9, 20)); // salary day 19 -> the cycle owed is 19 Sep - 18 Oct
+  sessionStorage.setItem('ambrits_profile_cache', JSON.stringify({ role: 'admin', email: 'hr@x.com' })); // the portal only asks AIMS for a login the server would allow
   store.clear(); Object.entries(users).forEach(([k, v]) => store.set(k, v));
   invalidateAimsCache(); call.mockReset();
   vi.spyOn(console, 'warn').mockImplementation(() => {}); vi.spyOn(console, 'log').mockImplementation(() => {});
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { sessionStorage.removeItem('ambrits_profile_cache'); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe('I1: payroll when aimsData fails', () => {
   it('AIMS up: counselor incentive counted, nobody flagged', async () => {

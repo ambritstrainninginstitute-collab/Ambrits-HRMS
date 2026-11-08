@@ -97,7 +97,7 @@ async function run() {
     // ── Advance with the arrow ────────────────────────────────────────────
     await card().locator('button[title="Advance candidate to next stage"]').click();
     await H.finishStageMove(page, 'Interview');
-    await page.waitForTimeout(3000);
+    for (let i = 0; i < 30 && (await H.readDoc('hrms_candidates', id)).status !== 'Interview'; i++) await page.waitForTimeout(500); // poll the save, not a fixed pause
     H.check('arrow advance persisted', (await H.readDoc('hrms_candidates', id)).status === 'Interview');
 
     // ── Reject the seeded demo applicant ──────────────────────────────────

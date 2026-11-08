@@ -186,5 +186,5 @@ const dateKeyBack = (n) => { const d = new Date(); d.setDate(d.getDate() - n); r
 
 module.exports = {
   openApp, go, db, readDoc, readAll, readWhere, readAttendance, reseed,
-  setStagePassword, setPayrollPassword, confirmCashPayment, isOnTop, stagePopupOnTop, confirmStageMove, finishStageMove, confirmRejection, check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
+  setStagePassword, setPayrollPassword, PAY_PW, confirmCashPayment, isOnTop, stagePopupOnTop, confirmStageMove, finishStageMove, confirmRejection, check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
 };

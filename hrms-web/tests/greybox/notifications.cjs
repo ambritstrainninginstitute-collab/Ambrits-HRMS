@@ -53,28 +53,29 @@ const openBell = async (page) => {
 
   // ── 1. Habiba files leave through the real ESS modal ───────────────────
   const emp = await H.openApp({ as: 'employee' });
-  await H.go(emp.page, '/hrms/portal/ess', 9000);
+  await H.go(emp.page, '/hrms/portal/leaves', 9000); // the employee leave page (ESS no longer carries the button)
 
   H.check('her bell starts empty', (await bellCount(emp.page)) === 0);
 
-  await emp.page.locator('button:has-text("Apply for Leave")').first().click();
+  // The leave page now carries the form inline (heading "Apply for Faculty Leave"); an older build opened it from a button.
+  const opener = emp.page.locator('button:has-text("Apply for Leave")');
+  if (await opener.count()) await opener.first().click();
   await emp.page.waitForTimeout(2000);
   // LeaveApplyModal is fully inline-styled — no class to scope to, and ESS
   // has a second date/submit pair behind it (the helpdesk form). Scope to the
   // form that owns the submit button instead.
-  const modal = emp.page.locator('form:has(button:has-text("Submit Application"))');
-  await modal.locator('button:has-text("Sick Leave")').first().click();
+  // The employee leave page's own form: type select, two dates, a reason, one submit button.
+  const modal = emp.page.locator('form:has(input[type="date"])').first();
+  const sick = await modal.locator('select option').evaluateAll((os) => os.find((o) => /sick/i.test(o.textContent))?.value);
+  if (sick) await modal.locator('select').first().selectOption(sick);
   const dates = modal.locator('input[type="date"]');
   await dates.nth(0).fill('2026-12-22');
   await dates.nth(1).fill('2026-12-23');
-  // Zod requires a reason — submitting without one only raises a validation
-  // toast and writes nothing.
-  await modal.locator('textarea, input[placeholder*="Medical" i]').first().fill('Greybox: seasonal flu');
+  await modal.locator('textarea, input[type="text"]').first().fill('Greybox: seasonal flu');
   await emp.page.waitForTimeout(1500);
 
-  const submit = modal.locator('button:has-text("Submit Application")');
-  H.check('submit enables once real dates are chosen', await submit.isEnabled());
-  await submit.click();
+  const submit = modal.locator('button[type="submit"]').first();
+  H.check('submit enables once real dates are chosen', await submit.isEnabled());  await submit.click();
   await emp.page.waitForTimeout(7000);
 
   // The seed already contains one pending leave for AMB-001 (LV-DEMO-01, for the Requests screen); count only the new one.
@@ -83,7 +84,7 @@ const openBell = async (page) => {
   const leaveId = filed[0]?.id;
 
   // ── 2. HR is told, without anyone refreshing ───────────────────────────
-  const hrNotes = await notesFor(admin, 'HR');
+  const hrNotes = (await notesFor(admin, 'HR')).filter((n) => n.type === 'leave'); // other events (new applicants, helpdesk) also write to the HR inbox
   H.check('filing leave notifies the HR inbox', hrNotes.length === 1, `${hrNotes.length} notes`);
   H.check('the HR notification names the employee and the leave',
     /Habiba/.test(hrNotes[0]?.body || ''), hrNotes[0]?.body);
@@ -138,5 +139,5 @@ const openBell = async (page) => {
 
   await emp.browser.close();
   await adm.browser.close();
-  H.summary('NOTIFICATIONS');
+  process.exit(H.summary('NOTIFICATIONS') ? 0 : 1); // open Firestore listeners would keep node alive and hang a run queue
 })();

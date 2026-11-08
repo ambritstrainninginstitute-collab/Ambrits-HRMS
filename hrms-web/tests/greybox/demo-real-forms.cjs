@@ -149,7 +149,7 @@ async function fillPage(page) {
     say('Opening the uploaded CV');
     const [cvTab] = await Promise.all([
       hr.context().waitForEvent('page', { timeout: 15000 }).catch(() => null),
-      hr.locator('[data-testid="application-modal"] button', { hasText: /resume/i }).first().click(),
+      hr.locator('[data-testid="application-modal"] button', { hasText: /resume|view cv/i }).first().click(),
     ]);
     H.check('HR can open the uploaded CV', !!cvTab, 'no tab opened');
 

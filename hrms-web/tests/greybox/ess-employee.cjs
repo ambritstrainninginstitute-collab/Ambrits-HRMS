@@ -94,7 +94,8 @@ const money = (s) => Number(String(s || '').replace(/[^\d.-]/g, '')) || 0;
   await page.locator('[data-testid="ess-payslip-net"]')
     .filter({ hasText: /\d/ }).first().waitFor({ timeout: 20000 }).catch(() => {});
   const after = money(await page.locator('[data-testid="ess-payslip-net"]').innerText());
-  H.check('a bonus HR saved shows up in her payslip', after - before === 7777, `before=${before} after=${after}`);
+  // Since 2026-10-21 staff see PAID payslips only, so a bonus HR has saved but not yet paid must NOT change what she sees (it appears once paid: unused-leave-pay check 7).
+  H.check('a bonus HR saved but not yet paid does not change her payslip', after === before, `before=${before} after=${after}`);
 
   // ── 6. My Expenses: her claims only ──────────────────────────────────
   await H.go(page, '/hrms/portal/my_expenses', 8000);

@@ -1,10 +1,13 @@
 /**
- * Moves the 30 applicants made by bulk-applicants.cjs through the hiring board (NO reseed — run right after it).
+ * Moves the 30 applicants made by bulk-applicants.cjs through the hiring board. Runs bulk-applicants.cjs itself first (it reseeds):
+ * a suite run in between (bulk-screening) reseeds and wipes them.
  * Per form: 3 stay Applied, 3 -> Screening, 2 -> Shortlisted, 2 -> Interview, 1 -> Selected, 1 -> Offer, 1 -> Joined (hired),
  * 1 -> Rejected via the ✕ button, 1 moved forward then rejected, and one stepped back with ←.
  * After each batch: Firestore status, column placement on a fresh page load, rejected list, "filled" count on the job.
  */
 const { chromium } = require('playwright');
+const { spawnSync } = require('child_process');
+const path = require('path');
 const H = require('./harness.cjs');
 const URL = H.APP_URL;
 const N = 15;
@@ -16,6 +19,8 @@ const back = 6; // #6 goes Applied -> Screening -> Shortlisted, then ← to Scre
 const lateReject = 15; // #15 goes to Interview first, then ✕
 
 (async () => {
+  spawnSync('node', [path.join(__dirname, 'bulk-applicants.cjs')], { stdio: 'ignore' }); // its own checks report in its own run; found-30 below catches a short set
+  await H.setStagePassword();
   const browser = await chromium.launch({ headless: true });
   const hr = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
   const board = async () => { await hr.goto(URL + '/hrms/recruitment', { waitUntil: 'domcontentloaded' }); await hr.waitForTimeout(6500); };
@@ -40,7 +45,9 @@ const lateReject = 15; // #15 goes to Interview first, then ✕
     const card = (c) => hr.locator(`[data-testid="candidate-${c.id}"]`);
     const stageNow = async (c) => (await H.readAll('hrms_candidates')).find((x) => x.id === c.id)?.status;
     const waitFor = async (c, want) => { for (let k = 0; k < 40; k++) { if ((await stageNow(c)) === want) return true; await hr.waitForTimeout(250); } return false; };
-    const click = async (c, title, want) => { await card(c).locator(`button[title="${title}"]`).click(); await waitFor(c, want); await hr.waitForTimeout(400); };
+    // Every move asks for the stage password (Interview / Offer then their own popup); a rejection asks for its reason.
+    const confirm = (want) => (want === 'Rejected' ? H.confirmRejection(hr) : H.finishStageMove(hr, want));
+    const click = async (c, title, want) => { await card(c).locator(`button[title="${title}"]`).click(); await confirm(want); await waitFor(c, want); await hr.waitForTimeout(400); };
     const advance = async (c, steps, from = 0) => { for (let s = 0; s < steps; s++) await click(c, 'Advance candidate to next stage', STAGES[from + s + 1]); };
 
     for (const tag of ['A', 'T']) {
@@ -108,8 +115,10 @@ const lateReject = 15; // #15 goes to Interview first, then ✕
     await hr.waitForTimeout(1200);
     const sel = hr.locator('[data-testid="application-modal"] select').first();
     await sel.selectOption('Interview');
+    await confirm('Interview');
     H.check('popup dropdown moves A1 to Interview', await waitFor(c1, 'Interview'), await stageNow(c1));
     await sel.selectOption('Rejected');
+    await confirm('Rejected');
     H.check('popup dropdown rejects A1', await waitFor(c1, 'Rejected'), await stageNow(c1));
 
     // Rejected applicant stays openable and keeps their answers.

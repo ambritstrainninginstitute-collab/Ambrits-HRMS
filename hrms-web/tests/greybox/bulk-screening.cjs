@@ -93,6 +93,7 @@ function screen(responses, kind) {
 
 (async () => {
   H.reseed();
+  await H.setStagePassword();
   const browser = await chromium.launch({ headless: true });
   const hr = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
   const ids = {};
@@ -164,7 +165,8 @@ function screen(responses, kind) {
           await modal.locator('input[placeholder^="Note"]').fill(plan.note);
           await modal.locator('button:has-text("Save Rating")').click(); await hr.waitForTimeout(800);
         }
-        if (plan.stage !== 'Applied') await modal.locator('[data-testid="stage-select"]').selectOption(plan.stage);
+        await modal.locator('[data-testid="stage-select"]').selectOption(plan.stage);
+        await (plan.stage === 'Rejected' ? H.confirmRejection(hr) : H.finishStageMove(hr, plan.stage)); // a move asks for the stage password, a rejection for its reason
         if (!(await waitStage(c, plan.stage))) H.check(`${kind} ${prof} moved to ${plan.stage}`, false, await stageOfDb(c));
         await hr.mouse.click(5, 5); await hr.waitForTimeout(500);
       }
@@ -199,10 +201,10 @@ function screen(responses, kind) {
     })());
     await hr.locator('button:has-text("Past Candidates")').click(); await hr.waitForTimeout(600);
 
-    // best first: the 8 good-but-over-budget (4-5 stars) come before every bad one
+    // newest decision first ("Freshly rejected ... at the very top"; stars have their own filter below): the trainers were turned down last, B3 the very last
     const names = await hr.locator('[data-testid^="talent-pool-"] .hrms-ats-card-name').allInnerTexts();
-    const first8 = names.slice(0, 8);
-    H.check('good-but-over-budget (4-5 stars) are listed first, best first', first8.every((n) => / [AT]E\d$/.test(n)), first8.join(', '));
+    const latest = ['B3', 'B2', 'B1', 'E4', 'E3', 'E2', 'E1'].map((p) => byKey[`trainer-${p}`].name);
+    H.check('freshly rejected are listed first, newest first', names.slice(0, 7).join() === latest.join(), names.slice(0, 7).join(', '));
 
     await hr.selectOption('select[aria-label="Rating"]', '4'); await hr.waitForTimeout(300);
     const four = await hr.locator('[data-testid^="talent-pool-"]').count();
@@ -221,6 +223,7 @@ function screen(responses, kind) {
 
     // 6. Budget goes up: reopen the best over-budget applicant. Gone from Past Candidates, back on the board, stars + note kept.
     await hr.locator(`[data-testid="reopen-${byKey['trainer-E1'].id}"]`).click();
+    await H.confirmStageMove(hr);
     H.check('Reopen puts the over-budget trainer back as Applied', await waitStage(byKey['trainer-E1'], 'Applied'));
     const d = await H.readDoc('hrms_candidates', byKey['trainer-E1'].id);
     H.check('their stars and note are kept after reopening', d.rating === 5 && d.ratingNote === PLAN.E1.note, `${d.rating} ${d.ratingNote}`);

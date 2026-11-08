@@ -24,7 +24,8 @@ const DATA = {
   incentives: [{ id: 'i1', userId: 'u1', amount: '300', status: 'Active', createdAt: '2026-10-07T18:30:00.000Z' }],
 };
 
-beforeEach(() => { aims.invalidateAimsCache(); call.mockReset(); httpsCallable.mockClear(); vi.restoreAllMocks(); });
+// the portal only asks AIMS for a login the server would allow (accessControl.canReadAims), so the tests act as an admin
+beforeEach(() => { sessionStorage.setItem('ambrits_profile_cache', JSON.stringify({ role: 'admin', email: 'hr@x.com' })); aims.invalidateAimsCache(); call.mockReset(); httpsCallable.mockClear(); vi.restoreAllMocks(); });
 
 describe('AimsAdapter via aimsData callable', () => {
   it('admin: decodes staff, hikvision map, incentives (ISO createdAt) and enrollment count', async () => {

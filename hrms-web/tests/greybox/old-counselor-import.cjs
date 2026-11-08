@@ -55,7 +55,7 @@ async function buildSheet(headers = HEAD) {
 }
 
 const runImporter = (...extra) => execFileSync('node', [path.join(ROOT, 'scripts', 'import_old_trainer_applicants.cjs'), '--form', 'admin_counselor', '--file', FILE, ...extra], { cwd: ROOT, encoding: 'utf8' });
-const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayText = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }); // dd/mm/yyyy, as the screen shows it (R10)
 
 (async () => {
   H.reseed();
@@ -102,7 +102,7 @@ const dayText = (d) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 's
     const tab = page.locator('[data-testid="past-candidates"]');
     H.check('summary counts the 4 previous applicants', /Previous applicants from the old Google Form \(4\)/.test(await tab.innerText()));
     const names = (await page.locator('[data-testid^="talent-pool-old-counselor-"] .hrms-ats-card-name').allInnerTexts()).map((n) => n.trim());
-    H.check('rated first, then newest to oldest', JSON.stringify(names) === JSON.stringify(['Counselor One', 'Late Counselor', 'Repeat counselor', 'Repeat Counselor']), names.join(' > '));
+    H.check('newest to oldest; the rated card is not lifted to the top', JSON.stringify(names) === JSON.stringify(['Late Counselor', 'Repeat counselor', 'Counselor One', 'Repeat Counselor']), names.join(' > '));
     const opts = await page.locator('select[aria-label="Position"] option').allInnerTexts();
     H.check('they sit under the counselor role in the Position filter', opts.includes('Academic Counselor'));
     await page.selectOption('select[aria-label="Position"]', 'Academic Counselor'); await page.waitForTimeout(300);

@@ -64,7 +64,8 @@ const JOBS = {
   const ms = Date.now() - t0;
   const okIds = results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
   H.check(`A ${N} parallel applications all accepted`, okIds.length === N, `${okIds.length}/${N} in ${ms} ms; first error: ${results.find((r) => r.status === 'rejected')?.reason?.message || '-'}`);
-  H.check('A finished in a sensible time', ms < 60000, `${ms} ms`);
+  // The emulator evaluates the rules for 150 parallel batches on one machine (90-140 s here): this catches a hang, not production latency.
+  H.check('A finished (no hang)', ms < 300000, `${ms} ms`);
   const saved = (await H.readWhere('hrms_candidates', 'jobId', '==', 'rules-open'));
   H.check('A every card is in the ATS list', saved.length === N, `${saved.length}`);
   H.check('A no two cards share a phone (nothing doubled)', new Set(saved.map((c) => c.phone)).size === N);
@@ -142,9 +143,10 @@ const JOBS = {
     try { await uploadBytes(sref(stg, path), new Uint8Array(bytes), { contentType: type }); return 200; } catch (e) { return /unauthorized|unauthenticated/.test(e.code || '') ? 403 : `err:${e.code || e.message}`; }
   };
   const small = Buffer.from('x'.repeat(2000));
+  const R = Date.now(); // fixed paths made a second run on the same emulator fail: an existing object is an update, which the rules refuse
   const allowed = [['pdf', 'application/pdf'], ['png', 'image/png'], ['jpg', 'image/jpeg'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']];
   for (const [ext, type] of allowed) {
-    const st = await put(`careers_uploads/app-${ext}/file.${ext}`, type, small);
+    const st = await put(`careers_uploads/app-${R}-${ext}/file.${ext}`, type, small);
     H.check(`C allowed file type: ${ext}`, st === 200, `status ${st}`);
   }
   const blocked = [['exe', 'application/x-msdownload'], ['video', 'video/mp4'], ['heic', 'image/heic'], ['html', 'text/html'], ['svg', 'image/svg+xml'], ['zip', 'application/zip'], ['js', 'application/javascript'], ['webp', 'image/webp'], ['gif', 'image/gif'], ['doc', 'application/msword']];
@@ -154,20 +156,20 @@ const JOBS = {
   }
   const st11 = await put('careers_uploads/app-big/big.pdf', 'application/pdf', Buffer.alloc(11 * 1024 * 1024, 1));
   H.check('C refused: 11 MB file', st11 === 403 || st11 === 401, `status ${st11}`);
-  const st9 = await put('careers_uploads/app-9mb/ok.pdf', 'application/pdf', Buffer.alloc(9 * 1024 * 1024, 1));
+  const st9 = await put(`careers_uploads/app-${R}-9mb/ok.pdf`, 'application/pdf', Buffer.alloc(9 * 1024 * 1024, 1));
   H.check('C allowed: 9 MB file', st9 === 200, `status ${st9}`);
   // The Storage emulator lets a signed-out client re-upload to an existing path although the rules only grant `create`.
   // Production Storage treats that as `update` (refused). It is not asserted here because the emulator cannot prove it;
   // the risk is low anyway: the path holds a random application id plus a random suffix, and the form never reuses a path.
-  const stOver = await put('careers_uploads/app-pdf/file.pdf', 'application/pdf', small);
+  const stOver = await put(`careers_uploads/app-${R}-pdf/file.pdf`, 'application/pdf', small);
   console.log(`NOTE  C overwrite of an existing upload answered ${stOver} on the emulator (production refuses it; not asserted)`);
   const stOther = await put('hrms_documents/AMB-001/hack.pdf', 'application/pdf', small);
   H.check('C refused: write into employee documents', stOther === 403 || stOther === 401, `status ${stOther}`);
-  const stRead = await getBytes(sref(stg, 'careers_uploads/app-pdf/file.pdf')).then(() => 200).catch((e) => (/unauthorized|unauthenticated/.test(e.code || '') ? 403 : `err:${e.code}`));
+  const stRead = await getBytes(sref(stg, `careers_uploads/app-${R}-pdf/file.pdf`)).then(() => 200).catch((e) => (/unauthorized|unauthenticated/.test(e.code || '') ? 403 : `err:${e.code}`));
   H.check('C refused: read an uploaded file', stRead === 403, `status ${stRead}`);
   const stList = await listAll(sref(stg, 'careers_uploads')).then(() => 200).catch((e) => (/unauthorized|unauthenticated/.test(e.code || '') ? 403 : `err:${e.code}`));
   H.check('C refused: list uploaded files', stList === 403, `status ${stList}`);
-  const stDel = await deleteObject(sref(stg, 'careers_uploads/app-pdf/file.pdf')).then(() => 200).catch((e) => (/unauthorized|unauthenticated/.test(e.code || '') ? 403 : `err:${e.code}`));
+  const stDel = await deleteObject(sref(stg, `careers_uploads/app-${R}-pdf/file.pdf`)).then(() => 200).catch((e) => (/unauthorized|unauthenticated/.test(e.code || '') ? 403 : `err:${e.code}`));
   H.check('C refused: delete an uploaded file', stDel === 403, `status ${stDel}`);
 
   process.exit(H.summary('apply-rules-load') ? 0 : 1);

@@ -45,7 +45,8 @@ const H = require('./harness.cjs');
   await H.go(page, '/hrms/attendance', 9000);
   body = await page.innerText('body');
   H.check('new hire\'s biometric punch shows in today\'s attendance', /Zainab Qureshi/.test(body));
-  H.check('headline now counts 6 staff', /\/\s*6/.test(body), (body.match(/(\d+)\s*\/\s*(\d+)/) || [''])[0]);
+  // 5 seeded staff + the owner (kept in the Attendance roster on purpose, see isExcludedAccount) + the new hire
+  H.check('headline now counts 7 staff', /\/\s*7(?!\d)/.test(body), (body.match(/(\d+)\s*\/\s*(\d+)/) || [''])[0].replace(/\s+/g, ' '));
 
   // ── open their calendar and correct the punch ──
   await page.locator('.org-section-tab', { hasText: 'Staff Directory' }).first().click(); await page.waitForTimeout(2500);

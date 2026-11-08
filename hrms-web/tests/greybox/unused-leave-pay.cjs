@@ -7,13 +7,13 @@
  *  8. Settings shows the toggle OFF by default; ON + Save writes leavePolicy.unusedLeavePayActive = true, and a reload shows ON
  *  2. switch on: a full-attendance employee (one late day) earns exactly the amount; Gross, Net and the payslip line follow
  *  3. one working day with no record (while a Sunday was worked), one leave record, one absent record: Bonus 0 and the sheet says why
- *  9. a cycle that is not over yet: Bonus 0, "decided after the cycle ends"
- *  6. a row already Paid with no saved bonus stays at 0
- *  7. the employee sees the same line and amount in her own payslip
+ *  9. a cycle that is not over yet (on the sheet for someone who joined in it): Bonus 0, "decided after the cycle ends"
+ *  6. once the cycle that earned it is Paid, the row moves on to the running cycle: Bonus 0, the paid cycle is not reopened
  *  5. HR types 500 (payslip says "Attendance Bonus") or 0 (stays 0): both survive a reload even though the rule would earn more
  *  4. sending a row for review saves the earned amount in its hrms_payroll doc; the switch then goes off and that row keeps it,
  *     while an untouched eligible row goes back to 0
- * Emulator only. Habiba is the full-attendance employee; the others are created here and removed at the end.
+ *  7. once that row is paid, the employee sees the same line and amount in her own payslip (ESS shows paid payslips only)
+ * Emulator only, Functions included (Mark Paid checks the payroll password). Habiba is the full-attendance employee; the others are created here and removed at the end.
  */
 const { doc, setDoc, writeBatch } = require('firebase/firestore');
 const H = require('./harness.cjs');
@@ -50,7 +50,8 @@ const PEOPLE = {
   E: { id: 'AMB-T25', name: 'Zz Typed Bonus', base: 26000 },
   F: { id: 'AMB-T26', name: 'Zz Typed Zero', base: 27000 },
   G: { id: 'AMB-T27', name: 'Zz Already Paid', base: 28000 },
-  N: { id: 'AMB-T28', name: 'Zz Cycle Open', base: 21000, salaryDay: OPEN_DAY },
+  // joined in the cycle that ends today, so the sheet shows that cycle (an unpaid earlier one would come first)
+  N: { id: 'AMB-T28', name: 'Zz Cycle Open', base: 21000, salaryDay: OPEN_DAY, joined: key(cycleOf(OPEN_DAY).start) },
 };
 Object.values(PEOPLE).forEach((p) => { p.email = `${p.id.toLowerCase()}@ambrits.test`; });
 const hasOpen = OPEN_DAY <= 28;
@@ -108,14 +109,15 @@ const readSlip = (page) => page.evaluate(() => {
   const line = (re) => { const r = rows.find((x) => re.test(x[0])); return r ? n(r[1]) : null; };
   return {
     text: sh.innerText, unused: line(/^Unused Casual Leave Pay \(1 day\)$/), attendance: line(/^Attendance Bonus$/),
-    gross: line(/^Gross Earnings/), ded: n(rows.find((x) => /^Gross Earnings/.test(x[0]))?.[3]), net: n(sh.querySelector('.payslip-net-amount')?.innerText),
+    gross: line(/^Total Earnings/), ded: n(rows.find((x) => /^Total Earnings/.test(x[0]))?.[3]), net: n(sh.querySelector('.payslip-net-amount')?.innerText),
   };
 });
 
 (async () => {
   H.reseed();
+  await H.setPayrollPassword(); // Mark Paid asks the server for it
   const fs = await H.db();
-  const created = []; // attendance docs this suite adds that reseed would not remove
+  const created = []; // attendance docs and the payslip this suite adds; reseed would not remove them
   const seeded = (dk) => !isSunday(dk) && Math.round((new Date(key(TODAY) + 'T00:00:00') - new Date(dk + 'T00:00:00')) / 86400000) <= 30;
 
   // ── people, attendance, one already-paid payroll doc ──
@@ -126,7 +128,7 @@ const readSlip = (page) => page.evaluate(() => {
     await put(doc(fs, 'hrms_employees', p.id), {
       employeeId: p.id, name: p.name, displayName: p.name, email: p.email, role: 'employee', department: 'Counseling', designation: 'Counselor',
       baseSalary: p.base, salaryDay: p.salaryDay || SALARY_DAY, status: 'Active', dateOfJoining: '2024-01-01',
-      leaveBalance: { casual: 6, sick: 6, earned: 0, unpaid: 0 }, ...(p.appraisal ? { appraisalPercentage: p.appraisal } : {}),
+      leaveBalance: { casual: 6, sick: 6, earned: 0, unpaid: 0 }, ...(p.appraisal ? { appraisalPercentage: p.appraisal } : {}), ...(p.joined ? { joiningDate: p.joined } : {}),
     });
   }
   await batch.commit(); batch = writeBatch(fs); ops = 0;
@@ -139,7 +141,7 @@ const readSlip = (page) => page.evaluate(() => {
     }
   }
   await batch.commit();
-  await setDoc(doc(fs, 'hrms_payroll', `pay-${PEOPLE.G.id}`), { employeeId: PEOPLE.G.id, cycle: 'Current Cycle', status: 'Paid', paidDate: key(TODAY), txnId: 'TXN-GREYBOX', payMethod: 'Bank Transfer' });
+  await setDoc(doc(fs, 'hrms_payroll', `pay-${PEOPLE.G.id}`), { employeeId: PEOPLE.G.id, cycle: 'Current Cycle', status: 'Paid', paidDate: key(TODAY), cycleStartDate: key(cycleOf(SALARY_DAY).start), cycleEndDate: key(cycleOf(SALARY_DAY).end), txnId: 'TXN-GREYBOX', payMethod: 'Bank Transfer' });
 
   const admin = await H.openApp({ as: 'admin' });
   const page = admin.page;
@@ -175,6 +177,14 @@ const readSlip = (page) => page.evaluate(() => {
       await e.page.waitForSelector('.payslip-a4-sheet', { timeout: 15000 });
       await e.page.waitForTimeout(400);
       return await readSlip(e.page);
+    } finally { await e.browser.close(); }
+  };
+  const essHasSlip = async () => {
+    const e = await H.openApp({ as: 'employee' });
+    try {
+      await H.go(e.page, '/hrms/portal/ess', 6000);
+      await e.page.waitForTimeout(3000);
+      return (await e.page.locator('button:has-text("Download Payslip")').count()) > 0;
     } finally { await e.browser.close(); }
   };
   const setSwitch = (on) => setDoc(doc(fs, 'hrms_settings', 'config'), { leavePolicy: { unusedLeavePayActive: on } }, { merge: true });
@@ -249,18 +259,17 @@ const readSlip = (page) => page.evaluate(() => {
 
     // ── 6. already paid ──
     const g = on[PEOPLE.G.id] || {};
-    H.check('6. a Paid row with no saved bonus stays at 0 although eligible', g.status === 'Paid' && g.bonus === 0, `status=${g.status} bonus=${g.bonus}`);
+    H.check('6. once the cycle is Paid the row moves on to the running cycle at 0 (the paid cycle is not reopened)', g.status === 'Pending' && g.bonus === 0, `status=${g.status} bonus=${g.bonus}`);
     const slipG = await slipOf(PEOPLE.G.id);
     H.check('6. its payslip has no bonus line', slipG.unused == null && slipG.attendance == null);
 
     // ── 7. employee, live (the switch is on, nothing saved) ──
-    const e1 = await essSlip();
-    H.check('7. Habiba sees the same line and amount in her own payslip', e1.unused === a.bonus, `ess=${e1.unused} admin=${a.bonus}`);
-    H.check('7. her net on the payslip matches the admin sheet', e1.net === a.net, `ess=${e1.net} admin=${a.net}`);
+    H.check('7. Habiba has no payslip to download while the cycle is unpaid (staff see paid payslips only)', !(await essHasSlip()), '');
 
     // ── 5. HR overrides ──
     await rowOf(PEOPLE.E.id).locator('[data-testid="bonus-input"]').fill('500'); await page.waitForTimeout(500);
-    await rowOf(PEOPLE.F.id).locator('[data-testid="bonus-input"]').fill('0'); await page.waitForTimeout(5000);
+    await rowOf(PEOPLE.F.id).locator('[data-testid="bonus-input"]').fill('0');
+    for (let i = 0; i < 40; i++) { const e = await payDoc(PEOPLE.E.id), f = await payDoc(PEOPLE.F.id); if (e?.customBonus === 500 && f && 'customBonus' in f) break; await page.waitForTimeout(500); } // wait for both saves, not a fixed pause
     const dE = await payDoc(PEOPLE.E.id), dF = await payDoc(PEOPLE.F.id);
     H.check('5. typing 500 saves customBonus 500', dE?.customBonus === 500, JSON.stringify(dE));
     H.check('5. typing 0 saves customBonus 0 (the key exists)', dF && 'customBonus' in dF && dF.customBonus === 0, JSON.stringify(dF));
@@ -289,8 +298,12 @@ const readSlip = (page) => page.evaluate(() => {
     H.check('4. typed 500 and typed 0 are unchanged', frozen[PEOPLE.E.id].bonus === 500 && frozen[PEOPLE.F.id].bonus === 0);
     const slipFa = await slipOf(A.id);
     H.check('4. her payslip still reads "Unused Casual Leave Pay (1 day)" at the saved amount', slipFa.unused === expA, `${slipFa.unused}`);
+    // approve and pay her row: only then does the payslip reach her screen, with the frozen amount
+    await rowOf(A.id).locator('button.btn-pay').click(); await page.waitForTimeout(3000);
+    await rowOf(A.id).locator('button.btn-pay').click();
+    await H.confirmCashPayment(page); await page.waitForTimeout(3000);
     const e2 = await essSlip();
-    H.check('4. and so does Habiba\'s own payslip', e2.unused === expA, `${e2.unused}`);
+    H.check('4. once paid, Habiba\'s own payslip shows the unused-leave line at the frozen amount and the same net', e2.unused === expA && e2.net === fa.net, `ess=${e2.unused}/${e2.net} sheet=${expA}/${fa.net}`);
 
     H.check('No request reached the live project', admin.leaks.length === 0, admin.leaks.join(' '));
   } catch (err) {
