@@ -56,6 +56,7 @@ jobs:
       - name: Run Security Rules Tests
         run: |
           npm ci --legacy-peer-deps
+          npm ci --prefix functions
           npx firebase emulators:exec --only firestore,database,storage --project demo-hrms "npm run test:rules"
 
       - name: Run Mail Function Tests
