@@ -453,7 +453,7 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
       </div>
 
       {/* ── Two Column Workspace: Full-Page Application Form & Leave History ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(320px, 480px) 1fr', gap: 20, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 20, alignItems: 'start' }}>
         {/* Full-Page Leave Application Console */}
         <div
           style={{

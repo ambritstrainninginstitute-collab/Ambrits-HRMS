@@ -199,3 +199,5 @@ crash_log*.txt
 
 # Credentials register: lives in the folder, never pushed
 docs/Ambrits_HRMS_Credentials.docx
+hrms-web/tests/greybox/shots/
+hrms-web/tests/greybox/shell-run.txt

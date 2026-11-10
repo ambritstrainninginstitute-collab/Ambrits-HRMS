@@ -4581,3 +4581,12 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-login-card .hrms-btn-sm { min-height: 44px; }
   .hrms-login-form input.hrms-cell-input { min-height: 44px; font-size: 16px; }
 }
+
+/* Phones: the bell panel was anchored right:0 to the bell, which sits at the LEFT of a wrapped header, so it opened
+   280px off the left edge of the screen. Now a full-width sheet under the page header (the header is the positioned
+   ancestor; its backdrop-filter would also capture position:fixed, so fixed is not an option here). */
+@media (max-width: 640px) {
+  .hrms-bell, .hrms-header-actions { position: static; }
+  .hrms-bell-panel { left: 0; right: 0; top: 100%; width: auto; max-height: 60dvh; border-radius: 0 0 14px 14px; z-index: 90; box-shadow: 0 14px 30px rgba(15, 23, 42, 0.25); }
+  .hrms-bell-item { padding: 14px 16px; }
+}
