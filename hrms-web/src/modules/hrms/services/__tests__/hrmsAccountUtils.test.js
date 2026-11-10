@@ -300,3 +300,12 @@ describe('auditActor', () => {
     expect(auditActor(null, null)).toBe('unknown');
   });
 });
+
+describe('Terminated separation category', async () => {
+  const { separationStatusFor } = await import('../hrmsAccountUtils');
+  const { SEPARATION_CATEGORIES } = await import('../../components/employee/EmployeeSeparationModal');
+  it('is offered and maps to Separated (not Notice Period, not Absconded)', () => {
+    expect(SEPARATION_CATEGORIES).toContain('Terminated');
+    expect(separationStatusFor('Terminated')).toBe('Separated');
+  });
+});
