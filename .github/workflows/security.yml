@@ -1,0 +1,40 @@
+name: Security Scan
+
+# Diff-scoped Strix scan on every pull request. Skips itself (green) until the two repository secrets exist,
+# so adding this file never breaks a PR. Add STRIX_LLM and LLM_API_KEY under Settings > Secrets > Actions to switch it on.
+on:
+  pull_request:
+
+jobs:
+  strix-scan:
+    runs-on: ubuntu-latest
+    env:
+      STRIX_LLM: ${{ secrets.STRIX_LLM }}
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - name: Skip when secrets are not set
+        if: env.LLM_API_KEY == '' || env.STRIX_LLM == ''
+        run: echo "STRIX_LLM / LLM_API_KEY not set, security scan skipped."
+
+      - uses: actions/checkout@v4
+        if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''
+        with:
+          fetch-depth: 0
+
+      - name: Install Strix
+        if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''
+        run: curl -sSL https://strix.ai/install | bash
+
+      - name: Run Security Scan
+        if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''
+        run: strix -n -t ./ --scan-mode quick --scope-mode diff --diff-base "origin/${{ github.base_ref }}" --max-budget 10
+
+      - name: Fail unless the scan completed
+        if: env.LLM_API_KEY != '' && env.STRIX_LLM != ''
+        run: |
+          run_json=$(ls -t strix_runs/*/run.json | head -1)
+          status=$(jq -r .status "$run_json")
+          if [ "$status" != "completed" ]; then
+            echo "Strix run status is '$status': the scan did not complete (likely budget exhausted). Raise --max-budget." >&2
+            exit 1
+          fi
