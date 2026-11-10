@@ -4590,3 +4590,48 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-bell-panel { left: 0; right: 0; top: 100%; width: auto; max-height: 60dvh; border-radius: 0 0 14px 14px; z-index: 90; box-shadow: 0 14px 30px rgba(15, 23, 42, 0.25); }
   .hrms-bell-item { padding: 14px 16px; }
 }
+
+
+/* Settings > User access: inputs filled only ~90px of their column (the table-cell width) and had no labels. */
+.hrms-access .hrms-cell-input { width: 100%; text-align: left; padding: 8px 10px; font-weight: 500; text-transform: none; }
+.hrms-access label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #4b5563; }
+.hrms-access-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px 12px; align-items: end; padding: 14px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 14px; }
+.hrms-access-form-title { grid-column: 1 / -1; font-size: 13px; color: #1f2937; }
+.hrms-access-form button { justify-self: start; min-height: 36px; padding: 8px 16px; }
+.hrms-access-pick { max-width: 360px; margin-bottom: 10px; }
+.hrms-access-row { border-top: 1px solid #e5e7eb; padding: 10px 0; }
+.hrms-access-row summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.hrms-access-name { font-weight: 600; color: #1f2937; }
+.hrms-access-tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eaf1fa; color: #0a4ca3; }
+.hrms-access-meta { font-size: 12.5px; overflow-wrap: anywhere; }
+.hrms-access-row label { flex-direction: row; font-weight: 500; color: #1f2937; }
+.hrms-access-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; }
+.hrms-access-delete { background: #fff; color: #dc2626; border: 1px solid #fecaca; }
+.hrms-access-delete:hover { background: #fee2e2; }
+.hrms-access-pw { border-top: 1px solid #e5e7eb; margin-top: 12px; padding-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hrms-access-pw .hrms-cell-input { flex: 1 1 220px; max-width: 360px; width: auto; }
+
+/* Employee profile: the lifecycle list pushed every field ~450px down. Wide screens get one row of steps; phones keep the
+   list without the descriptions. */
+.hrms-profile-lifecycle .hrms-life-desc, .hrms-profile-lifecycle .hrms-life-badge.done { display: none; }
+.hrms-profile-lifecycle .hrms-life-stage-info { padding-bottom: 12px; justify-content: center; }
+.hrms-profile-lifecycle .hrms-life-connector { min-height: 8px; }
+@media (min-width: 641px) {
+  .hrms-profile-lifecycle .hrms-lifecycle-stepper { flex-direction: row; }
+  .hrms-profile-lifecycle .hrms-life-stage { flex-direction: column; flex: 1 1 0; width: auto; min-width: 0; gap: 6px; }
+  .hrms-profile-lifecycle .hrms-life-stage.last { flex: 0 0 auto; }
+  .hrms-profile-lifecycle .hrms-life-rail { flex-direction: row; width: 100%; }
+  .hrms-profile-lifecycle .hrms-life-connector { width: auto; height: 2px; min-height: 0; margin: 0 6px; align-self: center; }
+  .hrms-profile-lifecycle .hrms-life-stage-info { padding: 0 6px 0 0; }
+  .hrms-profile-lifecycle .hrms-life-stage-head { flex-wrap: wrap; gap: 2px 6px; }
+}
+/* Phones: the header buttons ran off the right edge, taking Cancel and the close button with them. */
+@media (max-width: 640px) {
+  .hrms-profile-header { position: relative; padding-right: 52px !important; }
+  .hrms-profile-actions { flex-wrap: wrap; margin-left: 0 !important; width: 100%; }
+  .hrms-profile-close { position: absolute; top: 12px; right: 12px; margin: 0; }
+  .hrms-profile-grid { grid-template-columns: 1fr; }
+  /* Recruitment form card: six buttons of six widths wrapped into a ragged pile. */
+  .hrms-job-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .hrms-job-actions > * { justify-content: center; margin: 0; }
+}

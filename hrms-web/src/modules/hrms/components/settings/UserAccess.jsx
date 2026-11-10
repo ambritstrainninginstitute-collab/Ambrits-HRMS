@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { collection, getDocs, updateDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, getDocs, updateDoc, deleteDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { useAuth } from '../../../../context/AuthContext';
 import { toast } from '../../../../components/Toast';
@@ -64,6 +64,15 @@ export default function UserAccess() {
     try { await updateDoc(doc(firestore, 'users', u.id), { moduleAccess: [] }); await load(); } catch (err) { toast.error('Not saved', err?.message || 'Try again.'); }
   };
 
+  // Only for a manager/admin login made here, never an employee's record.
+  // ponytail: removes the login record, so they are signed out and cannot get back in. The sign-in account itself stays in
+  // Firebase Auth, so the same email cannot be created again from here; a server function (auth().deleteUser) lifts that.
+  const removeLogin = async (u) => {
+    if (!window.confirm(`Delete ${u.name}'s login (${u.email})? They will no longer be able to sign in. This cannot be undone.`)) return;
+    try { await deleteDoc(doc(firestore, 'users', u.id)); toast.success('Login deleted', `${u.name} can no longer sign in.`); await load(); }
+    catch (err) { toast.error('Not deleted', err?.message || 'Try again.'); }
+  };
+
   const savePw = async (e) => {
     e.preventDefault();
     try { await setPayrollPassword(pw); setPw(''); toast.success('Payroll password set', 'Mark Paid and Undo now ask for it.'); }
@@ -74,35 +83,49 @@ export default function UserAccess() {
   const others = users.filter((u) => !isSuper(u) && !withAccess.includes(u));
   const pickedUser = others.find((u) => u.id === pick);
   const row = (u) => (
-    <details key={u.id} open={u.id === pick} data-testid={`access-${u.id}`} style={{ borderTop: '1px solid #e5e7eb', padding: '8px 0' }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
-        {u.name} <span className="hrms-cell-muted" style={{ fontWeight: 400 }}>· {u.email} · {(u.moduleAccess || []).length} section(s)</span>
+    <details key={u.id} open={u.id === pick} data-testid={`access-${u.id}`} className="hrms-access-row">
+      <summary>
+        <span className="hrms-access-name">{u.name}</span>
+        <span className="hrms-access-tag">{u.role === ROLE_RESTRICTED ? (u.jobTitle || 'Manager') : 'Employee'}</span>
+        <span className="hrms-cell-muted hrms-access-meta">{u.email} · {(u.moduleAccess || []).length} section(s)</span>
       </summary>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(210px, 100%), 1fr))', gap: 8, padding: '8px 0' }}>
         {MODULES.map((m) => (
           <Switch key={m.key} testid={`toggle-${m.key}`} label={m.label} on={(u.moduleAccess || []).includes(m.key)} onChange={(e) => toggle(u, m.key, e.target.checked)} />
         ))}
       </div>
-      <button type="button" className="hrms-btn-sm btn-undo" onClick={() => removeAll(u)}>Remove all access</button>
+      <div className="hrms-access-actions">
+        <button type="button" className="hrms-btn-sm btn-print" onClick={() => removeAll(u)}>Remove all access</button>
+        {u.role === ROLE_RESTRICTED && <button type="button" className="hrms-btn-sm hrms-access-delete" data-testid={`delete-login-${u.id}`} onClick={() => removeLogin(u)}>Delete login</button>}
+      </div>
     </details>
   );
 
   return (
-    <div className="hrms-card" data-testid="user-access" style={{ marginTop: 16 }}>
+    <div className="hrms-card hrms-access" data-testid="user-access" style={{ marginTop: 16 }}>
       <h3 style={{ margin: '0 0 4px' }}>User access</h3>
-      <p className="hrms-cell-muted" style={{ margin: '0 0 12px', fontSize: 12.5 }}>You are the super admin and see everything. For anyone else, switch on the sidebar sections they should see.</p>
+      <p className="hrms-cell-muted" style={{ margin: '0 0 14px', fontSize: 12.5 }}>You are the super admin and see everything. For anyone else, switch on the sidebar sections they should see.</p>
 
-      <form onSubmit={create} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 8, marginBottom: 12 }}>
-        <input className="hrms-cell-input" placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-        <input className="hrms-cell-input" type="email" placeholder="Login email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-        <input className="hrms-cell-input" type="text" autoComplete="new-password" placeholder="Password (8+ characters)" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
-        <select className="hrms-cell-input" value={f.preset} onChange={(e) => setF({ ...f, preset: e.target.value })} aria-label="Login type">
-          {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
-        </select>
+      <form onSubmit={create} className="hrms-access-form">
+        <strong className="hrms-access-form-title">New manager or admin login</strong>
+        <label>Full name
+          <input className="hrms-cell-input" placeholder="e.g. Sana Khan" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        </label>
+        <label>Login email
+          <input className="hrms-cell-input" type="email" placeholder="name@ambrits.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </label>
+        <label>Password
+          <input className="hrms-cell-input" type="text" autoComplete="new-password" placeholder="8+ characters" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+        </label>
+        <label>Login type
+          <select className="hrms-cell-input" value={f.preset} onChange={(e) => setF({ ...f, preset: e.target.value })}>
+            {Object.entries(PRESETS).map(([k, p]) => <option key={k} value={k}>{p.label}</option>)}
+          </select>
+        </label>
         <button type="submit" className="hrms-btn-sm btn-pay" disabled={busy}>{busy ? 'Creating…' : 'Create login'}</button>
       </form>
 
-      <label style={{ fontSize: 13, display: 'block', marginBottom: 8 }}>Or give an existing employee a section:{' '}
+      <label className="hrms-access-pick">Or give an existing employee a section
         <select className="hrms-cell-input" data-testid="access-pick" value={pick} onChange={(e) => setPick(e.target.value)}>
           <option value="">Choose employee</option>
           {others.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -111,7 +134,7 @@ export default function UserAccess() {
       {pickedUser && row(pickedUser)}
       {withAccess.map(row)}
 
-      <form onSubmit={savePw} style={{ borderTop: '1px solid #e5e7eb', marginTop: 12, paddingTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+      <form onSubmit={savePw} className="hrms-access-pw">
         <strong style={{ fontSize: 13 }}>Payroll password</strong>
         <input className="hrms-cell-input" data-testid="payroll-password-new" type="password" autoComplete="new-password" placeholder="New password (asked on Mark Paid and Undo)" value={pw} onChange={(e) => setPw(e.target.value)} />
         <button type="submit" className="hrms-btn-sm btn-pay" disabled={pw.length < 8}>Set</button>
