@@ -6,6 +6,7 @@ export const SEPARATION_CATEGORIES = [
   'Resigned (Notice Served)',
   'On Notice Period',
   'Absconded / Did Not Report',
+  'Terminated',
   'Mutual Separation',
   'Contract Concluded',
 ];

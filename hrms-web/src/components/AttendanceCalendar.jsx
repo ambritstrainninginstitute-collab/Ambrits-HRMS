@@ -187,6 +187,7 @@ export default function AttendanceCalendar({
           <div className="legend-badge legend-blue"></div>
           <span>Leave</span>
         </div>
+        <div className="legend-item">⚠️ <span>Forgot check-out</span></div>
       </div>
 
       {/* Weekday Labels (Sun to Sat) */}
@@ -213,6 +214,7 @@ export default function AttendanceCalendar({
             >
               <span className="day-number">{format(day, 'd')}</span>
               {label && <span className="day-status-label">{label}</span>}
+              {record?.checkInTime && !record.checkOutTime && day < startOfDay(new Date()) && <span className="day-missed-out" data-testid="missed-out" title="Checked in, forgot to check out">⚠️</span>}
             </div>
           );
         })}

@@ -186,3 +186,5 @@
     font-size: 9px;
   }
 }
+.day-missed-out { position: absolute; top: 2px; right: 4px; font-size: 12px; }
+.calendar-day-cell { position: relative; }
