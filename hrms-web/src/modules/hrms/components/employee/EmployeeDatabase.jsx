@@ -617,6 +617,28 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
           >
             <HrmsIcon name="edit" size={13} /> {emp.isHardwareDiscovered && !emp.profileComplete ? 'Complete Profile ✏️' : 'Edit / Profile'}
           </button>
+          <button
+            type="button"
+            className="hrms-btn-sm"
+            data-testid="delete-employee"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (!window.confirm(`Delete ${emp.name} (${emp.employeeId})? They will be removed from the employee list.`)) return;
+              const id = emp.id || emp.employeeId;
+              const prev = employees;
+              if (typeof setEmployees === 'function') setEmployees(list => list.filter(x => (x.id || x.employeeId) !== id));
+              db.updateEmployee(id, { deleted: true, deletedAt: new Date().toISOString() })
+                .then(() => toast.success('Employee Deleted', `${emp.name} removed`))
+                .catch(err => {
+                  if (typeof setEmployees === 'function') setEmployees(prev);
+                  toast.error('Delete Failed', err?.message || 'Could not delete employee');
+                });
+            }}
+            style={{ background: '#FEF2F2', color: '#991B1B', border: '1px solid #FECACA', fontWeight: 600, padding: '4px 8px', borderRadius: 5, cursor: 'pointer' }}
+            title="Delete this employee (e.g. added by mistake from the biometric machine)"
+          >
+            🗑 Delete
+          </button>
           {!isSeparatedEmployee(emp) ? (
             <button
               type="button"

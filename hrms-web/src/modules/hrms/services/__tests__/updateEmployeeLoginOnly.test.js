@@ -1,0 +1,43 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// Firestore stub: users/<uid> exists, no hrms_employees doc, no field matches.
+const store = { users: new Set(['bio-uid']) };
+const writes = [];
+vi.mock('firebase/firestore', async (orig) => {
+  const actual = await orig();
+  return {
+    ...actual,
+    doc: (_fs, col, id) => ({ col, id }),
+    collection: (_fs, col) => ({ col }),
+    query: (c) => c, where: () => null, limit: () => null,
+    getDoc: async (ref) => ({ exists: () => Boolean(store[ref.col]?.has(ref.id)) }),
+    getDocs: async () => ({ empty: true, docs: [] }),
+    setDoc: async (ref, data) => { writes.push({ ref, data }); },
+    addDoc: async () => ({ id: 'audit' }),
+    serverTimestamp: () => 'ts',
+    onSnapshot: () => () => {}, orderBy: () => null, getCountFromServer: async () => ({ data: () => ({ count: 0 }) }),
+  };
+});
+
+const { db } = await import('../HrmsFirestoreAdapter');
+
+describe('updateEmployee for a biometric (login-only) joiner', () => {
+  beforeEach(() => { writes.length = 0; });
+
+  it('creates hrms_employees/<uid> linked by uid instead of failing', async () => {
+    await db.updateEmployee('bio-uid', { status: 'Confirmed' });
+    const w = writes.find(x => x.ref.col === 'hrms_employees');
+    expect(w.ref.id).toBe('bio-uid');
+    expect(w.data).toMatchObject({ status: 'Confirmed', uid: 'bio-uid' });
+  });
+
+  it('delete is a soft flag on the same doc', async () => {
+    await db.updateEmployee('bio-uid', { deleted: true });
+    expect(writes.find(x => x.ref.col === 'hrms_employees').data.deleted).toBe(true);
+  });
+
+  it('still refuses an id with no login and no HR doc', async () => {
+    await expect(db.updateEmployee('nobody', { status: 'x' })).rejects.toThrow('refusing to create one');
+    expect(writes.filter(x => x.ref.col === 'hrms_employees')).toHaveLength(0);
+  });
+});

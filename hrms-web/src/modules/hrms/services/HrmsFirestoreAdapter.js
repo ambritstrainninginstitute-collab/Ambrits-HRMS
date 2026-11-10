@@ -444,7 +444,7 @@ async function getEmployees() {
       salaryDay,
       cycleCutoffDay: salaryDay,
     };
-  }).filter(emp => !isExcludedAccount(emp));
+  }).filter(emp => !isExcludedAccount(emp) && !emp.deleted); // deleted = removed by admin (soft, undo by clearing the flag)
 
   formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
@@ -633,7 +633,7 @@ function subscribeEmployees(callback) {
           salaryDay,
           cycleCutoffDay: salaryDay,
         };
-      }).filter(emp => !isExcludedAccount(emp));
+      }).filter(emp => !isExcludedAccount(emp) && !emp.deleted); // deleted = removed by admin (soft, undo by clearing the flag)
 
       formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
