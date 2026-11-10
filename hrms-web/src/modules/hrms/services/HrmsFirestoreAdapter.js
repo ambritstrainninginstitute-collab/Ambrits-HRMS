@@ -691,10 +691,11 @@ async function updateEmployee(id, patch) {
     const byUid = byField.empty
       ? await getDocs(query(collection(fs, C.employees), where('uid', '==', id), fsLimit(1)))
       : byField;
-    if (byUid.empty) {
-      throw new Error(`updateEmployee: no employee matches "${id}" — refusing to create one`);
-    }
-    docRef = byUid.docs[0].ref;
+    if (!byUid.empty) docRef = byUid.docs[0].ref;
+    // A login-only person (e.g. a biometric joiner) has a users/<uid> record but no HR doc yet:
+    // their first save creates hrms_employees/<uid>, linked by uid. Anything else is still refused.
+    else if ((await getDoc(doc(fs, COLLECTIONS.USERS, id))).exists()) patch = { ...patch, uid: id };
+    else throw new Error(`updateEmployee: no employee matches "${id}" — refusing to create one`);
   }
 
   const cleanPatch = stripUndefinedFields(patch || {});
