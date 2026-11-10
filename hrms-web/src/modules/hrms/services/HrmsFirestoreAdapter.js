@@ -638,7 +638,8 @@ function subscribeEmployees(callback) {
       formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
       try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
       callback(formatted);
-    }, () => {
+    }, (err) => {
+      if (err?.code !== 'permission-denied') return console.warn('[HrmsFirestoreAdapter] subscribeEmployees listener:', err);
       // Employees may not list all users: fall back to getEmployees, which scopes to self on denial.
       getEmployees().then(callback).catch((e) => console.warn('[HrmsFirestoreAdapter] subscribeEmployees fallback:', e));
     });

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { SEPARATION_CATEGORIES } from '../../components/employee/EmployeeSeparationModal';
 import {
   isExcludedAccount,
   isExcludedFromPayroll,
@@ -301,9 +302,7 @@ describe('auditActor', () => {
   });
 });
 
-describe('Terminated separation category', async () => {
-  const { separationStatusFor } = await import('../hrmsAccountUtils');
-  const { SEPARATION_CATEGORIES } = await import('../../components/employee/EmployeeSeparationModal');
+describe('Terminated separation category', () => {
   it('is offered and maps to Separated (not Notice Period, not Absconded)', () => {
     expect(SEPARATION_CATEGORIES).toContain('Terminated');
     expect(separationStatusFor('Terminated')).toBe('Separated');

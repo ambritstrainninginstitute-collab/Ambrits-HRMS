@@ -15,7 +15,7 @@ Version 1.0 · 2026-11-10 · System: `ambrits-attendance` (Firebase) · Repo: `h
 | Suspension | Any L4 failure (security) blocks deploy |
 | Environment | Local Firebase emulator (no staging project exists — see §5) |
 | Data safety | Prod tested read-only; crawler blocks all write requests (`WRITE_URL`) and dangerous buttons (`DANGER`). Daily Firestore backups, 14-day retention (schedule since 2026-10-11). |
-| Roles | Author + tester: developer with AI assistant. Independent reviewer: **not assigned (see §5)**. Approver: owner. |
+| Roles | Author + tester: developer with AI assistant. Independent reviewer: separate AI reviewer agent (code-only context) 2026-11-10; human reviewer still recommended. Approver: owner. |
 
 ## 2. Test case specification (29119-3 §7)
 
@@ -36,7 +36,7 @@ node tests/prod-crawl.cjs      # L5  needs ADMIN_/EMP_ env creds
 |---|---|---|---|
 | Login, roles, access isolation | `context/__tests__`, `modules/hrms/__tests__/screenAccess`, `test_employee_privilege_isolation.cjs` | employee-login, manager-login, access-live, access-delete, security | rules, prod crawl admin vs employee |
 | Employees (add/edit/delete, joiners) | `components/employee/__tests__` (3) | new-joiner, profile-shell, hr-gaps | crawl |
-| Separation incl. **Terminated** | `hrmsAccountUtils.test.js` (Terminated → Separated) | offboarding | — |
+| Separation incl. **Terminated** | `hrmsAccountUtils.test.js` (Terminated offered, → Separated) | offboarding (generic separation flow; Terminated not browser-tested) | — |
 | Attendance, calendar, **⚠️ forgot check-out** | `components/__tests__/AttendanceCalendar.missedOut.test.jsx`, `components/attendance` | attendance, manual-attendance, early-left, absent-to-leave, emergency-web, wfh, date-switch | crawl |
 | Leave (apply, balance, half-day, withdraw) | `leaveBalance`, `leaveAttackMap`, `components/leave` | leave, unused-leave-pay | crawl (0 prod leave rows) |
 | Employee directory listener when access denied | `subscribeEmployeesDenied.test.js` | ess-employee | crawl console check |
@@ -66,7 +66,7 @@ Defects found and fixed this cycle: 6 (commit 08dfdff), stamp overlap (b310c4a),
 
 | Gap | Risk | Action needed |
 |---|---|---|
-| No independent reviewer (IEEE 1012 IV&V) | Same author wrote code and tests | Owner assigns a second developer to review PRs, or accepts risk |
+| No human independent reviewer (IEEE 1012 IV&V) | AI reviewer done 2026-11-10 (1 medium fixed: listener fallback limited to permission-denied) | Owner assigns a second developer to review PRs, or accepts risk |
 | No staging environment | Deploys go straight to client | Create 2nd Firebase project `ambrits-attendance-staging` (owner decision, small cost) |
 | Leave/payslip not verified with real prod data | Prod has 0 leave requests, SAFA has 0 payslips | Re-run `prod-crosscheck.cjs` after first real leave + first payroll run |
 | Write buttons never pressed on prod | Crawl is read-only by design | Covered on emulator (L3); pressing on prod needs owner OK + a test account |
