@@ -68,7 +68,7 @@ export default function UserAccess() {
   // ponytail: removes the login record, so they are signed out and cannot get back in. The sign-in account itself stays in
   // Firebase Auth, so the same email cannot be created again from here; a server function (auth().deleteUser) lifts that.
   const removeLogin = async (u) => {
-    if (!window.confirm(`Delete ${u.name}'s login (${u.email})? They will no longer be able to sign in. This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${u.name}'s login (${u.email})? They will no longer be able to sign in, and this email cannot be used for a new login yet. This cannot be undone.`)) return;
     try { await deleteDoc(doc(firestore, 'users', u.id)); toast.success('Login deleted', `${u.name} can no longer sign in.`); await load(); }
     catch (err) { toast.error('Not deleted', err?.message || 'Try again.'); }
   };

@@ -29,7 +29,11 @@ const H = require('./harness.cjs');
     H.check('login record gone', !(await H.readAll('users')).some((u) => u.email === email));
     H.check('row gone', (await row.count()) === 0);
   }
-  H.check('no Delete button on employee rows', (await card.locator('details:has(.hrms-access-tag:text-is("Employee")) [data-testid^="delete-login-"]').count()) === 0);
+  await card.locator('[data-testid="access-pick"]').selectOption({ index: 1 });
+  await p.waitForTimeout(500);
+  const open = card.locator('details[open]');
+  H.check('an employee row is open', (await open.count()) === 1);
+  H.check('no Delete button on the employee row', (await open.locator('[data-testid^="delete-login-"]').count()) === 0);
   await a.browser.close();
   process.exit(H.summary('access-delete') ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });
