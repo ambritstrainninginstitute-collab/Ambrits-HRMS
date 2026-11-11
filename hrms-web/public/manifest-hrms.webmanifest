@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Ambrits HRMS",
-  "short_name": "HRMS",
+  "name": "Ambrits Training Hub",
+  "short_name": "Ambrits",
   "description": "Ambrits HR management: attendance, leave, payroll and more.",
   "start_url": "/hrms",
   "scope": "/",
