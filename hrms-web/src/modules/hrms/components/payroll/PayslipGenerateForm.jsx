@@ -25,6 +25,12 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const [saving, setSaving] = useState(false);
   useEffect(() => { db.getEmployees().then((r) => setEmps(r || [])).catch(() => setEmps([])); }, []);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
+  // Picking an employee fills their salary and bank account on record; HR can still overtype any of it.
+  const pick = (e) => {
+    const emp = emps.find((x) => x.employeeId === e.target.value);
+    const pay = Number(emp?.baseSalary) > 0 ? String(emp.baseSalary) : '';
+    setF((p) => ({ ...p, employeeId: e.target.value, basic: pay || p.basic, gross: pay || p.gross, bankAccount: emp?.bankAccount || p.bankAccount }));
+  };
   const gross = Number(f.gross); const ded = Number(f.deductions || 0);
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
   const bulk = !edit && f.toMonth > f.monthKey;
@@ -57,7 +63,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
 
   return (
     <div data-testid="payslip-generate-form" style={{ margin: '8px 0 12px', padding: 12, border: '1px solid var(--hrms-border, #e5e7eb)', borderRadius: 10, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-      <select className="hrms-cell-input" aria-label="Employee" disabled={!!edit} value={f.employeeId} onChange={set('employeeId')}>
+      <select className="hrms-cell-input" aria-label="Employee" disabled={!!edit} value={f.employeeId} onChange={pick}>
         <option value="">Select employee</option>
         {f.employeeId && !emps.some((e) => e.employeeId === f.employeeId) && <option value={f.employeeId}>{f.employeeId}</option>}
         {emps.map((e) => <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>)}
