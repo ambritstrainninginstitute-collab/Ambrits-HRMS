@@ -17,7 +17,7 @@ export async function mailPayslip(payslip, employee) {
   const to = recipientEmail(employee);
   if (!to) throw new Error('No personal email on file.');
   await callHrMail(payslipMailData({ to, payslip }));
-  await db.savePayslip({ ...payslip, mailedAt: new Date().toLocaleDateString('en-CA'), mailedTo: to });
+  await db.savePayslip({ ...payslip, mailedAt: new Date().toLocaleDateString('en-CA'), mailedTo: to }, { mustExist: true });
   return to;
 }
 

@@ -774,13 +774,14 @@ export function payslipDoc(payload) {
 }
 
 // createOnly: archive a Paid row without ever overwriting the payslip its payment wrote (that one is what was paid).
-async function savePayslip(payload, { createOnly = false } = {}) {
+// mustExist: only stamp a payslip that is still there (a mail finishing after Undo must not bring the payslip back).
+async function savePayslip(payload, { createOnly = false, mustExist = false } = {}) {
   assertSafeWriteTarget(C.payslips);
   const { id, monthKey, body } = payslipDoc(payload);
   const ref = doc(fs, C.payslips, id);
-  if (createOnly) {
+  if (createOnly || mustExist) {
     const created = await runTransaction(fs, async (tx) => {
-      if ((await tx.get(ref)).exists()) return false;
+      if ((await tx.get(ref)).exists() === createOnly) return false;
       tx.set(ref, body);
       return true;
     });

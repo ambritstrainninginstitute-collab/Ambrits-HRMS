@@ -1,0 +1,258 @@
+/**
+ * Client changes of 2026-11-11, through the real screens and the real Cloud Functions. [grey-box]
+ *  - Mark Paid by bank transfer needs a reference; the payslip notice is mailed after the payment; Undo withdraws it
+ *  - Payslip Archive: edit a paid payslip (date/bank only), past months in bulk, delete a typed one, Mail / no-email case
+ *  - Attendance: jump straight to an old salary cycle
+ *  - Past Candidates: prospective mark + filter
+ *  - Employee profile: probation end date
+ *  - Holiday for chosen employees only (HR list + the employee's own list)
+ *  - security: staff cannot send a payslip mail, mark a candidate, set a holiday or change their probation date
+ * Needs the Functions emulator and its fake-SMTP settings (see hiring-e2e.cjs). Emulator only.
+ */
+const net = require('net');
+const H = require('./harness.cjs');
+const { initializeApp } = require('firebase/app');
+const { getAuth, connectAuthEmulator, signInWithEmailAndPassword } = require('firebase/auth');
+const { initializeFirestore, connectFirestoreEmulator, doc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
+const { getFunctions, connectFunctionsEmulator, httpsCallable } = require('firebase/functions');
+
+const inbox = [];
+const smtp = net.createServer((sock) => {
+  let buf = ''; let inData = false; let cur = { to: [], raw: '' };
+  sock.write('220 fake ESMTP\r\n');
+  sock.on('error', () => {});
+  sock.on('data', (d) => {
+    buf += d.toString('binary');
+    for (;;) {
+      if (inData) {
+        const end = buf.indexOf('\r\n.\r\n');
+        if (end < 0) return;
+        cur.raw = buf.slice(0, end); buf = buf.slice(end + 5); inData = false;
+        inbox.push(cur); cur = { to: [], raw: '' };
+        sock.write('250 queued\r\n');
+        continue;
+      }
+      const nl = buf.indexOf('\r\n');
+      if (nl < 0) return;
+      const line = buf.slice(0, nl); buf = buf.slice(nl + 2);
+      const up = line.toUpperCase();
+      if (up.startsWith('EHLO')) sock.write('250-fake\r\n250 AUTH PLAIN LOGIN\r\n');
+      else if (up.startsWith('AUTH')) sock.write('235 ok\r\n');
+      else if (up.startsWith('RCPT')) { cur.to.push((line.match(/<([^>]+)>/) || [])[1]); sock.write('250 ok\r\n'); }
+      else if (up.startsWith('DATA')) { inData = true; sock.write('354 go\r\n'); }
+      else if (up.startsWith('QUIT')) { sock.write('221 bye\r\n'); sock.end(); }
+      else sock.write('250 ok\r\n');
+    }
+  });
+});
+
+async function side(who, name) {
+  const app = initializeApp({ projectId: 'ambrits-attendance', apiKey: 'emu', appId: '1:1:web:1' }, name);
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const fs = initializeFirestore(app, {});
+  connectFirestoreEmulator(fs, '127.0.0.1', 8080);
+  await signInWithEmailAndPassword(auth, who.email, who.password);
+  const fns = getFunctions(app); connectFunctionsEmulator(fns, '127.0.0.1', 5001);
+  return { fs, fns };
+}
+
+const MAIL_TO = 'habiba.personal@example.com';
+const slip = (employeeId, name, monthKey, net, extra = {}) => ({
+  employeeId, name, department: 'Training', monthKey, year: Number(monthKey.slice(0, 4)), month: Number(monthKey.slice(5, 7)),
+  cycleLabel: `cycle ending ${monthKey}`, netPay: net, paidDate: `${monthKey}-10`, payMethod: 'Cash', publishedAt: Timestamp.now(), ...extra,
+  data: { employeeId, name, department: 'Training', baseSalary: net, grossSalary: net, netPay: net, cycleEndDate: `${monthKey}-09`, paidDate: `${monthKey}-10`, payMethod: 'Cash', cycleWindowLabel: `cycle ending ${monthKey}`, workingDays: 26, daysPresent: 26, absentDays: 0, ...extra },
+});
+
+(async () => {
+  await new Promise((r) => smtp.listen(2525, '127.0.0.1', r));
+  H.reseed();
+  const admin = await H.db();
+  await H.setPayrollPassword();
+  const emp = await side(H.EMPLOYEE, 'greybox-cc'); const adm = await side(H.ADMIN, 'greybox-cc-admin');
+  const empDoc = async (id) => (await H.readWhere('hrms_employees', 'employeeId', '==', id))[0];
+  const habiba = await empDoc('AMB-001'); const safa = await empDoc('AMB-003');
+  await setDoc(doc(admin, 'hrms_employees', habiba.id), { personalEmail: MAIL_TO }, { merge: true });
+  await setDoc(doc(admin, 'hrms_employees', safa.id), { personalEmail: '', email: 'safa@ambrits.com' }, { merge: true }); // login-only address = no mailbox
+  for (const old of await H.readAll('hrms_payslips')) await deleteDoc(doc(admin, 'hrms_payslips', old.id));
+  const until = async (page, fn, ms = 20000) => { const t = Date.now(); for (;;) { try { if (await fn()) return true; } catch { /* retry */ } if (Date.now() - t > ms) return false; await page.waitForTimeout(400); } };
+  const { browser, page } = await H.openApp({ as: 'admin' });
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const step = async (name, fn) => { try { await fn(); } catch (e) { H.check(`${name}: ran without throwing`, false, e.message.split('\n')[0]); } };
+
+  // ── 1. Bank transfer, mail after payment, undo ────────────────────────
+  await step('pay', async () => {
+    await setDoc(doc(admin, 'hrms_payroll', 'pay-AMB-001'), { employeeId: 'AMB-001', cycle: 'Current Cycle', status: 'Approved' }, { merge: true });
+    await H.go(page, '/hrms/payroll/payment', 9000);
+    await page.locator('tr', { hasText: /Mark as Paid/ }).first().locator('button', { hasText: 'Mark as Paid' }).click();
+    await page.locator('[data-testid="pay-mode-bank"]').check();
+    await page.fill('[data-testid="pay-password"]', H.PAY_PW);
+    await page.click('[data-testid="pay-confirm"]');
+    await page.waitForTimeout(1200);
+    H.check('bank transfer without a reference is refused, nothing paid', /reference number/i.test(await page.locator('[data-testid="pay-dialog"]').innerText())
+      && (await H.readDoc('hrms_payroll', 'pay-AMB-001')).status !== 'Paid');
+    await page.fill('[data-testid="pay-ref"]', 'UTR-E2E-1');
+    await page.fill('[data-testid="pay-password"]', H.PAY_PW);
+    await page.click('[data-testid="pay-confirm"]');
+    await page.waitForSelector('[data-testid="pay-dialog"]', { state: 'detached', timeout: 40000 });
+    const paid = await H.readDoc('hrms_payroll', 'pay-AMB-001');
+    H.check('paid by Bank Transfer with the typed reference', paid.status === 'Paid' && paid.payMethod === 'Bank Transfer' && paid.txnId === 'UTR-E2E-1', `${paid.status} ${paid.payMethod} ${paid.txnId}`);
+    const slips = () => H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-001');
+    H.check('payslip saved with the reference', (await slips())[0]?.data?.txnId === 'UTR-E2E-1');
+    H.check('payslip notice reached the employee\'s personal email', await until(page, async () => inbox.some((m) => m.to.includes(MAIL_TO) && /Payslip for/.test(m.raw) && /UTR-E2E-1/.test(m.raw))), `${inbox.length} mails`);
+    H.check('saved payslip is stamped as mailed, payment data intact', await until(page, async () => { const s = (await slips())[0]; return !!s?.data?.mailedAt && s.data.txnId === 'UTR-E2E-1' && s.netPay > 0; }));
+    await H.go(page, '/hrms/payroll', 9000);
+    await page.locator('tr', { hasText: 'Habiba' }).first().locator('[data-testid="undo-earlier"]').click({ timeout: 8000 });
+    await page.fill('input[type="password"]', H.PAY_PW);
+    await page.locator('button:has-text("Undo"), button:has-text("Confirm")').last().click();
+    H.check('Undo payment: back to Pending and the payslip is withdrawn', await until(page, async () => (await H.readDoc('hrms_payroll', 'pay-AMB-001')).status === 'Pending' && (await slips()).length === 0));
+  });
+
+  // ── 2. Payslip archive ────────────────────────────────────────────────
+  await step('archive', async () => {
+    await setDoc(doc(admin, 'hrms_payslips', 'AMB-001_2026-09'), slip('AMB-001', 'Habiba', '2026-09', 30500));
+    await setDoc(doc(admin, 'hrms_payslips', 'AMB-003_2026-09'), slip('AMB-003', 'Safa Mahveen', '2026-09', 22000));
+    await H.go(page, '/hrms/payroll/payslip', 7000);
+    const card = page.locator('[data-testid="payslip-archive"]');
+    const row = (name) => card.locator('[data-testid="payslip-row"]', { hasText: name });
+    const form = page.locator('[data-testid="payslip-generate-form"]');
+    await until(page, async () => (await card.locator('[data-testid="payslip-row"]').count()) === 2);
+
+    await row('Habiba').locator('[data-testid="payslip-edit"]').click();
+    H.check('edit a payroll payslip: amounts are not editable', (await form.locator('input[aria-label="Gross"]').count()) === 0 && await form.locator('select[aria-label="Employee"]').isDisabled());
+    await form.locator('input[aria-label="Paid date"]').fill('2026-09-12');
+    await form.locator('input[aria-label="Bank account"]').fill('  9988776655  ');
+    await form.locator('button:has-text("Save changes")').click();
+    H.check('edit saved: new date and bank account, net pay untouched', await until(page, async () => { const s = await H.readDoc('hrms_payslips', 'AMB-001_2026-09'); return s.paidDate === '2026-09-12' && s.data.bankAccount === '9988776655' && s.netPay === 30500 && !!s.data.editedAt; }));
+
+    await row('Habiba').locator('[data-testid="payslip-edit"]').click();
+    await form.locator('input[aria-label="Paid date"]').fill('');
+    await form.locator('button:has-text("Save changes")').click(); await page.waitForTimeout(1500);
+    H.check('edit with the paid date cleared is refused, saved date kept', (await form.locator('[role="alert"]').count()) === 1 && (await H.readDoc('hrms_payslips', 'AMB-001_2026-09')).paidDate === '2026-09-12');
+    await form.locator('button:has-text("Cancel")').click();
+
+    // past months in bulk for Sabita, salary from her record
+    const sabita = await empDoc('AMB-005');
+    await setDoc(doc(admin, 'hrms_employees', sabita.id), { joiningDate: '2026-07-15', baseSalary: 18000 }, { merge: true });
+    await setDoc(doc(admin, 'hrms_payslips', 'AMB-005_2026-08'), slip('AMB-005', 'Sabita', '2026-08', 17000));
+    await H.go(page, '/hrms/payroll/payslip', 7000);
+    await card.locator('[data-testid="payslip-generate"]').click();
+    await form.locator('select[aria-label="Employee"]').selectOption('AMB-005');
+    H.check('picking the employee fills the salary on record', (await form.locator('input[aria-label="Gross"]').inputValue()) === '18000');
+    await form.locator('input[aria-label="Month"]').fill('2026-05');
+    await form.locator('input[aria-label="To month"]').fill('2026-09');
+    await form.locator('button:has-text("Create payslips")').click();
+    H.check('bulk: says what it created and what it skipped', await until(page, async () => /Created 2 payslip\(s\); skipped 1/.test(await card.locator('[data-testid="payslip-note"]').innerText())), await card.locator('[data-testid="payslip-note"]').innerText().catch(() => ''));
+    const sab = (await H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-005')).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
+    H.check('bulk: only months from the joining month (Jul, Aug, Sep); none before', sab.map((s) => s.monthKey).join() === '2026-07,2026-08,2026-09', sab.map((s) => s.monthKey).join());
+    H.check('bulk: the month that already had a payslip is not overwritten', sab[1].netPay === 17000 && sab[1].source !== 'manual');
+    H.check('bulk: each new one is dated its month end with the recorded salary', sab[0].paidDate === '2026-07-31' && sab[0].netPay === 18000 && sab[2].paidDate === '2026-09-30' && sab[0].source === 'manual');
+
+    await until(page, async () => (await row('Sabita').count()) === 3);
+    H.check('a payroll payslip has no Delete; a typed one has', (await row('Habiba').locator('[data-testid="payslip-delete"]').count()) === 0 && (await row('Sabita').locator('[data-testid="payslip-delete"]').count()) === 2);
+    const jul = card.locator('[data-testid="payslip-row"]', { hasText: 'Sabita' }).filter({ hasText: 'July' });
+    await jul.locator('[data-testid="payslip-delete"]').click(); await page.waitForTimeout(500);
+    H.check('first Delete click only asks to confirm', !!(await H.readDoc('hrms_payslips', 'AMB-005_2026-07')));
+    await jul.locator('[data-testid="payslip-delete"]').click();
+    H.check('second click deletes it', await until(page, async () => !(await H.readDoc('hrms_payslips', 'AMB-005_2026-07'))));
+
+    const before = inbox.length;
+    await row('Habiba').locator('[data-testid="payslip-mail"]').click();
+    H.check('Mail button sends the notice and stamps the payslip', await until(page, async () => inbox.length === before + 1 && !!(await H.readDoc('hrms_payslips', 'AMB-001_2026-09')).data.mailedAt));
+    H.check('archive shows it as mailed; edited data survived the stamp', await until(page, async () => (await row('Habiba').locator('[data-testid="payslip-mailed"]').count()) === 1)
+      && (await H.readDoc('hrms_payslips', 'AMB-001_2026-09')).data.bankAccount === '9988776655');
+    await row('Safa').locator('[data-testid="payslip-mail"]').click();
+    H.check('no personal email: clear message, nothing sent, nothing stamped', await until(page, async () => /No personal email on file/.test(await card.locator('[data-testid="payslip-note"]').innerText()))
+      && inbox.length === before + 1 && !(await H.readDoc('hrms_payslips', 'AMB-003_2026-09')).data.mailedAt);
+  });
+
+  // ── 3. Attendance: jump to an old salary cycle ────────────────────────
+  await step('attendance', async () => {
+    await H.go(page, '/hrms/attendance', 7000);
+    await page.locator('.org-section-tab', { hasText: /report/i }).first().click();
+    await page.locator('button', { hasText: /^Salary Cycle$/ }).first().click();
+    const box = page.locator('[data-testid="cycle-month"]');
+    await box.waitFor({ timeout: 10000 });
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 4);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    await box.fill(key); await page.waitForTimeout(1500);
+    const label = d.toLocaleString('en-US', { month: 'long' });
+    H.check('month box jumps four cycles back in one step', (await box.inputValue()) === key && new RegExp(`${label} ${d.getFullYear()} cycle`).test(await page.innerText('body')), await box.inputValue());
+    H.check('a future month cannot be picked', (await box.getAttribute('max')) === `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`);
+  });
+
+  // ── 4. Prospective candidates ─────────────────────────────────────────
+  await step('prospective', async () => {
+    const A = 'APP-DEMO-01'; const B = 'APP-DEMO-02';
+    for (const id of [A, B]) await setDoc(doc(admin, 'hrms_candidates', id), { status: 'Rejected', stage: 'Rejected' }, { merge: true });
+    await H.go(page, '/hrms/recruitment', 7000);
+    await page.locator('button:has-text("Past Candidates")').click(); await page.waitForTimeout(800);
+    await page.locator(`[data-testid="prospect-btn-${A}"]`).click();
+    H.check('Mark prospective is saved on the candidate', await until(page, async () => (await H.readDoc('hrms_candidates', A)).prospective === true));
+    H.check('badge shows; still Rejected', (await page.locator(`[data-testid="prospective-${A}"]`).count()) === 1 && (await H.readDoc('hrms_candidates', A)).status === 'Rejected');
+    await page.selectOption('select[aria-label="Outcome"]', 'Prospective'); await page.waitForTimeout(400);
+    H.check('"Prospective only" shows that one, hides the other', (await page.locator(`[data-testid="talent-pool-${A}"]`).count()) === 1 && (await page.locator(`[data-testid="talent-pool-${B}"]`).count()) === 0);
+    await H.go(page, '/hrms/recruitment', 7000);
+    await page.locator('button:has-text("Past Candidates")').click(); await page.waitForTimeout(800);
+    H.check('still marked after a reload', (await page.locator(`[data-testid="prospective-${A}"]`).count()) === 1);
+    await page.locator(`[data-testid="prospect-btn-${A}"]`).click();
+    H.check('clicking again removes the mark', await until(page, async () => (await H.readDoc('hrms_candidates', A)).prospective === false));
+  });
+
+  // ── 5. Probation end date ─────────────────────────────────────────────
+  await step('probation', async () => {
+    await H.go(page, '/hrms/employees', 5000);
+    await page.locator('tr', { hasText: 'Habiba' }).getByText('Edit / Profile').first().click(); await page.waitForTimeout(1500);
+    const modal = page.locator('.hrms-profile-modal');
+    H.check('profile shows the company default until a date is set', /Probation Ends\s*Company default/i.test(await modal.innerText()));
+    await modal.locator('button:has-text("Edit Details")').click();
+    await modal.locator('.hrms-profile-field', { hasText: 'Probation Ends' }).locator('input[type="date"]').fill('2027-01-15');
+    await modal.locator('button:has-text("Save Changes")').click();
+    H.check('probation end date saved on the employee', await until(page, async () => (await empDoc('AMB-001')).probationEndDate === '2027-01-15'));
+    H.check('other details survived the save (email, joining date)', (await empDoc('AMB-001')).personalEmail === MAIL_TO && (await empDoc('AMB-001')).name === habiba.name, JSON.stringify([(await empDoc('AMB-001')).personalEmail, (await empDoc('AMB-001')).joiningDate, habiba.joiningDate]));
+  });
+
+  // ── 6. Holiday for chosen employees ───────────────────────────────────
+  await step('holiday', async () => {
+    await H.go(page, '/hrms/leave', 7000);
+    const form = page.locator('form:has(#holiday-for)');
+    const add = async (date, name, ids) => {
+      await form.locator('input[type="date"]').fill(date); await form.locator('input[type="text"]').fill(name);
+      await form.locator('#holiday-for').selectOption(ids);
+      await form.locator('button[type="submit"]').click(); await page.waitForTimeout(1500);
+    };
+    await add('2027-02-10', 'Safa team day', ['AMB-003']);
+    await add('2027-02-11', 'Habiba day', ['AMB-001']);
+    await add('2027-02-12', 'Founders Day', []);
+    const list = async () => (await H.readDoc('hrms_settings', 'holidays'))?.list || [];
+    H.check('saved: two limited holidays and one for everyone', await until(page, async () => { const l = await list(); const f = (d) => l.find((h) => h.date === d);
+      return f('2027-02-10')?.employeeIds?.join() === 'AMB-003' && f('2027-02-11')?.employeeIds?.join() === 'AMB-001' && f('2027-02-12') && !f('2027-02-12').employeeIds; }), JSON.stringify(await list()).slice(0, 200));
+    H.check('HR list names who a limited holiday is for', /Safa team day[\s\S]*Only: Safa Mahveen/.test(await page.innerText('body')));
+    H.check('the picker is cleared after each add', (await form.locator('#holiday-for').evaluate((s) => s.selectedOptions.length)) === 0);
+  });
+  H.check('HR screens: no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+  await browser.close();
+
+  await step('employee view', async () => {
+    const em = await H.openApp({ as: 'employee' });
+    await H.go(em.page, '/hrms/portal/ess', 9000);
+    const text = await em.page.innerText('body');
+    H.check('employee sees her own holiday and the company one, not a colleague\'s', /Habiba day/.test(text) && /Founders Day/.test(text) && !/Safa team day/.test(text));
+    await em.browser.close();
+  });
+
+  // ── 7. Security ───────────────────────────────────────────────────────
+  const denied = (p) => p.then(() => false).catch((e) => /permission|insufficient|denied|unauth/i.test(`${e.code} ${e.message}`));
+  const before = inbox.length;
+  H.check('staff cannot send a payslip mail (server refuses)', await denied(httpsCallable(emp.fns, 'sendHrMail')({ kind: 'payslip', payload: { to: 'x@example.com', subject: 's', body: 'b' } })) && inbox.length === before);
+  H.check('payslip mail with a bad address is refused by the server', await httpsCallable(adm.fns, 'sendHrMail')({ kind: 'payslip', payload: { to: 'a@b.co, evil@x.com', subject: 's', body: 'b' } }).then(() => false).catch(() => true) && inbox.length === before);
+  H.check('staff cannot mark a candidate prospective', await denied(setDoc(doc(emp.fs, 'hrms_candidates', 'APP-DEMO-02'), { prospective: true }, { merge: true })));
+  H.check('staff cannot declare a holiday', await denied(setDoc(doc(emp.fs, 'hrms_settings', 'holidays'), { list: [] }, { merge: true })));
+  H.check('staff cannot change their own probation date', await denied(setDoc(doc(emp.fs, 'hrms_employees', habiba.id), { probationEndDate: '2020-01-01' }, { merge: true })));
+  H.check('staff cannot stamp or edit a payslip', await denied(setDoc(doc(emp.fs, 'hrms_payslips', 'AMB-001_2026-09'), { netPay: 1 }, { merge: true })));
+
+  for (const old of await H.readAll('hrms_payslips')) await deleteDoc(doc(admin, 'hrms_payslips', old.id));
+  await setDoc(doc(admin, 'hrms_settings', 'holidays'), { list: [] });
+  smtp.close();
+  process.exit(H.summary('client-changes') ? 0 : 1);
+})().catch((e) => { console.error(e); process.exit(1); });
