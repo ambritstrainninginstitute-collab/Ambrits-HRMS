@@ -95,6 +95,7 @@ function EmployeeProfileBody({
     designation: d.designation || d.role || '',
     manager: d.manager || '',
     joiningDate: d.joiningDate || '',
+    probationEndDate: d.probationEndDate || '',
     employmentType: d.employmentType || 'Full-Time',
     workLocation: d.workLocation || 'Main Campus — Hyderabad',
     allowWFH: Boolean(d.allowWFH),
@@ -128,6 +129,7 @@ function EmployeeProfileBody({
         designation: employee.designation || employee.role || '',
         manager: employee.manager || '',
         joiningDate: employee.joiningDate || '',
+        probationEndDate: employee.probationEndDate || '',
         employmentType: employee.employmentType || 'Full-Time',
         workLocation: employee.workLocation || 'Main Campus — Hyderabad',
         allowWFH: Boolean(employee.allowWFH),
@@ -272,6 +274,7 @@ function EmployeeProfileBody({
       manager: formData.manager,
       ...(reportingChanged ? reportingPatch(employees, formData.reportsTo) : {}),
       joiningDate: formData.joiningDate,
+      probationEndDate: formData.probationEndDate || '',
       employmentType: formData.employmentType,
       workLocation: formData.workLocation,
       allowWFH: Boolean(formData.allowWFH),
@@ -651,6 +654,7 @@ function EmployeeProfileBody({
                     />
                   )}
                   <EditableField icon="calendar" label="Joining Date" type="date" value={formData.joiningDate} error={formErrors.joiningDate} onChange={(v) => handleChange('joiningDate', v)} />
+                  <EditableField icon="calendar" label="Probation Ends (blank = company default)" type="date" value={formData.probationEndDate} onChange={(v) => handleChange('probationEndDate', v)} />
                   <EditableField
                     icon="fileText"
                     label="Employment Type"
@@ -684,6 +688,7 @@ function EmployeeProfileBody({
                   <Field icon="briefcase" label="Designation" value={d.designation || d.role} />
                   <Field icon="user" label="Manager" value={d.manager} />
                   <Field icon="calendar" label="Joining Date" value={formatDate(d.joiningDate)} />
+                  <Field icon="calendar" label="Probation Ends" value={d.probationEndDate ? formatDate(d.probationEndDate) : 'Company default'} />
                   <Field icon="fileText" label="Employment Type" value={d.employmentType} />
                   <Field icon="mapPin" label="Work Location" value={d.workLocation} />
                   <Field icon="shieldCheck" label="WFH Permission" value={d.allowWFH ? 'Granted' : 'Revoked'} />

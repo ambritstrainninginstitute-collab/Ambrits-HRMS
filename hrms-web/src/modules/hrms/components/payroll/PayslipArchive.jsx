@@ -3,12 +3,23 @@ import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
 import PayslipGenerateForm from './PayslipGenerateForm';
 import { db } from '../../services/HrmsDataAdapter';
+import { callHrMail, payslipMailData, recipientEmail } from '../../services/hrMailClient';
 import { dmy, years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear  } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const REQ_KEY = (id) => `payslipReq:${id}`;
 const readReq = (id) => { try { return JSON.parse(localStorage.getItem(REQ_KEY(id)) || '[]'); } catch (_) { return []; } };
 const saveReq = (id, v) => { try { localStorage.setItem(REQ_KEY(id), JSON.stringify(v)); } catch (_) { /* optional */ } };
+
+// Sends the notice, then stamps the saved payslip so the archive shows it went. Throws (and stamps nothing) when there is
+// no personal email or the send fails. Always called after the payment is saved, so a mail failure never undoes a payment.
+export async function mailPayslip(payslip, employee) {
+  const to = recipientEmail(employee);
+  if (!to) throw new Error('No personal email on file.');
+  await callHrMail(payslipMailData({ to, payslip }));
+  await db.savePayslip({ ...payslip, mailedAt: new Date().toLocaleDateString('en-CA'), mailedTo: to });
+  return to;
+}
 
 // Saved payslips by month. Staff pass `employeeIds` (their own only) + `requester` (to ask HR for a missing month);
 // HR passes none and also gets the employee box, pending requests, "Generate payslip" and "Save paid payslips".
@@ -26,6 +37,16 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
   const [err, setErr] = useState('');
   const [del, setDel] = useState(''); // payslip id awaiting the second (confirming) click
   const admin = !employeeIds;
+  const mail = async (r) => {
+    if (busy[r.id]) return;
+    setBusy((b) => ({ ...b, [r.id]: true })); setErr('');
+    try {
+      const emp = (await db.getEmployees()).find((e) => e.employeeId === r.employeeId);
+      setErr(`Payslip mailed to ${await mailPayslip({ ...r.data, paymentProof: r.paymentProof || null, paidBy: r.paidBy || null }, emp)}.`);
+      setTick((t) => t + 1);
+    } catch (e) { setErr(`${r.name}: ${e?.message || 'Could not send the mail.'}`); }
+    setBusy((b) => ({ ...b, [r.id]: false }));
+  };
 
   useEffect(() => {
     let live = true;
@@ -143,10 +164,11 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
                   <td>{monthName(r.month)} {r.year}</td>
                   <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>
                   <td>{r.cycleLabel || '—'}</td>
-                  <td>{(r.paidDate || r.data?.paidDate) ? `${dmy(r.paidDate || r.data.paidDate)}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}</td>
+                  <td>{(r.paidDate || r.data?.paidDate) ? `${dmy(r.paidDate || r.data.paidDate)}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}{r.data?.mailedAt && <div className="hrms-cell-muted" data-testid="payslip-mailed" style={{ fontSize: 12 }}>Mailed {dmy(r.data.mailedAt)}</div>}</td>
                   <td className="amt">{inr(r.netPay)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
                     <button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}>View</button>{' '}
+                    <button type="button" className="hrms-btn-sm btn-print" data-testid="payslip-mail" disabled={!!busy[r.id]} onClick={() => mail(r)}>{busy[r.id] ? 'Sending…' : r.data?.mailedAt ? 'Mail again' : 'Mail'}</button>{' '}
                     <button type="button" className="hrms-btn-sm btn-print" data-testid="payslip-edit" onClick={() => setGen({ employeeId: r.employeeId, monthKey: r.monthKey, data: { ...r.data, paymentProof: r.paymentProof || null, paidBy: r.paidBy || null } })}>Edit</button>{' '}
                     {/* Only a typed (manual) payslip is deleted here; a payroll payment is withdrawn with Undo payment on the payroll sheet. */}
                     {r.source === 'manual' && (

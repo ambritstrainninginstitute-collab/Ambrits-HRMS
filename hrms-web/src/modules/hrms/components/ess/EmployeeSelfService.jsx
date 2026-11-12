@@ -19,7 +19,7 @@ import {
 
   HELPDESK_CATEGORIES,
 } from '../../mockData';
-import { getDynamicHolidays } from '../../services/HrmsHolidayService';
+import { getDynamicHolidays, holidayAppliesTo } from '../../services/HrmsHolidayService';
 import { helpdeskTicketSchema } from '../../schemas/hrmsSchemas';
 import { correctionPatch } from '../../services/attendanceCorrection';
 
@@ -217,6 +217,7 @@ export default function EmployeeSelfService({
 
   // Dynamic Holidays
   const [holidays, setHolidays] = useState(() => getDynamicHolidays());
+  const myHolidays = holidays.filter((h) => holidayAppliesTo(h, emp?.employeeId));
   useEffect(() => {
     const onUpdate = (e) => {
       if (e?.detail && Array.isArray(e.detail)) setHolidays(e.detail);
@@ -1137,12 +1138,12 @@ export default function EmployeeSelfService({
       <div className="hrms-card">
         <h3 className="hrms-card-title"><HrmsIcon name="calendar" size={16} /> Institute Holiday Calendar</h3>
         <div className="hrms-holiday-list">
-          {holidays.length === 0 ? (
+          {myHolidays.length === 0 ? (
             <div style={{ color: '#6b7280', fontSize: 13, padding: '12px 0' }}>
               🌴 No holidays currently declared by the institute.
             </div>
           ) : (
-            holidays.map((h) => {
+            myHolidays.map((h) => {
               const dayName = h.date ? new Date(h.date).toLocaleDateString('en-IN', { weekday: 'short' }) : '';
               return (
                 <div key={h.id || h.date} className="hrms-holiday-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

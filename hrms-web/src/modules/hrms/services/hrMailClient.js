@@ -2,6 +2,7 @@
 // thin network edge. Letters: build the PDF, pass it as base64. Assets: just the asset fields, no attachment.
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../../config/firebase';
+import { monthKeyOf, monthName } from '../components/payroll/payslipArchiveRows';
 
 // A jsPDF datauristring is "data:application/pdf;filename=...;base64,XXXX" — take the base64 after the last comma.
 export const pdfToBase64 = (pdf) => String(pdf.output('datauristring')).split(',').pop();
@@ -44,4 +45,18 @@ export const recipientEmail = (emp) => {
 export async function callHrMail(data) {
   const res = await httpsCallable(functions, 'sendHrMail')(data);
   return res.data; // { ok, messageId }
+}
+
+// Payslip notice: plain text with the paid figures. No PDF is built; the full payslip is opened from the staff portal.
+export function payslipMailData({ to, payslip: p }) {
+  const k = monthKeyOf(p);
+  const period = k ? `${monthName(k.slice(5))} ${k.slice(0, 4)}` : 'this month';
+  const lines = [
+    `Net pay: Rs. ${Number(p.netPay || 0).toLocaleString('en-IN')}`,
+    p.paidDate && `Paid on: ${String(p.paidDate).split('-').reverse().join('-')}`,
+    p.payMethod && `Payment mode: ${p.payMethod}`,
+    p.txnId && `Reference no.: ${p.txnId}`,
+  ].filter(Boolean).join('\n');
+  return { kind: 'payslip', payload: { to, subject: `Payslip for ${period} - Ambrits Training Hub`,
+    body: `Dear ${p.name || 'Team member'},\n\nYour salary for ${period} has been paid.\n\n${lines}\n\nYour full payslip is in the HRMS portal under My Payslips.\n\nRegards,\nHR, Ambrits Training Hub` } };
 }

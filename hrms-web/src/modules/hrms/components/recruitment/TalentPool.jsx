@@ -4,6 +4,7 @@ import { CLOSED, stageOf } from './AtsPipeline';
 import { isWalkIn, driveLinks, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
 import { stars, when, fmt, dial } from './candidateCardUtils';
+import { db } from '../../services/HrmsDataAdapter';
 
 const OUTCOME_LABEL = { Rejected: 'Rejected', 'No Response': 'No response', 'Previous Applicant': 'Previous applicant' };
 const OLD_FORM = 'Old Google Form';
@@ -19,6 +20,13 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
   const [minRating, setMinRating] = useState(0);
   const [position, setPosition] = useState('');
   const [q, setQ] = useState('');
+  const [pro, setPro] = useState({}); // id -> prospective, shown at once; the saved flag arrives with the next list load
+  const isPro = (c) => pro[c.id] ?? Boolean(c.prospective);
+  const togglePro = (c) => {
+    const v = !isPro(c);
+    setPro((p) => ({ ...p, [c.id]: v }));
+    db.updateCandidate(c.id, { prospective: v }).catch(() => setPro((p) => ({ ...p, [c.id]: !v })));
+  };
 
   const past = useMemo(() => candidates.filter((c) => CLOSED.includes(stageOf(c))), [candidates]);
   const positions = useMemo(() => [...new Set(past.map((c) => c.position).filter(Boolean))], [past]);
@@ -36,12 +44,12 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return past
-      .filter((c) => !outcome || stageOf(c) === outcome)
+      .filter((c) => !outcome || (outcome === 'Prospective' ? isPro(c) : stageOf(c) === outcome))
       .filter((c) => (c.rating || 0) >= minRating)
       .filter((c) => !position || c.position === position)
       .filter((c) => !s || [c.name, c.email, c.phone, c.position].some((v) => String(v || '').toLowerCase().includes(s)))
       .sort((a, b) => candidateTime(b) - candidateTime(a));
-  }, [past, outcome, minRating, position, q]);
+  }, [past, outcome, minRating, position, q, pro]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="hrms-card" data-testid="past-candidates">
@@ -66,6 +74,7 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
           onChange={(e) => setQ(e.target.value)} aria-label="Search past candidates" style={{ minWidth: 220 }} />
         <select className="hrms-stage-select" value={outcome} onChange={(e) => setOutcome(e.target.value)} aria-label="Outcome">
           <option value="">All outcomes</option>
+          <option value="Prospective">Prospective only</option>
           <option value="Rejected">Rejected only</option>
           <option value="No Response">No response only</option>
           <option value="Previous Applicant">Previous applicants only</option>
@@ -103,6 +112,7 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
                   </button>
                 </span>
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {isPro(c) && <span className="hrms-badge badge-success" data-testid={`prospective-${c.id}`}>★ Prospective</span>}
                   {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
                   {c.source === OLD_FORM && <span className="hrms-source-badge">Old form</span>}
                   <span className={`hrms-badge ${o === 'Rejected' ? 'badge-danger' : 'badge-draft'}`}>{OUTCOME_LABEL[o] || o}</span>
@@ -211,6 +221,8 @@ export default function TalentPool({ candidates = [], onOpen, onStageChange, onA
                   <a key={l.url} className="hrms-btn-sm btn-print" href={l.url} target="_blank" rel="noopener noreferrer"
                     title="Opens in Google Drive (sign in with the Ambrits Google account)">{l.label}</a>
                 ))}
+                <button type="button" className="hrms-btn-sm btn-undo" data-testid={`prospect-btn-${c.id}`} onClick={() => togglePro(c)}
+                  title="A good candidate worth calling when a role opens">{isPro(c) ? '★ Prospective' : '☆ Mark prospective'}</button>
                 <button type="button" className="hrms-btn-sm btn-pay" data-testid={`reopen-${c.id}`}
                   onClick={() => onStageChange?.(c.id, 'Applied', { rejectionReason: '', rejectedAt: null })} title="Put this candidate back on the hiring board as Applied">Reopen</button>
               </div>

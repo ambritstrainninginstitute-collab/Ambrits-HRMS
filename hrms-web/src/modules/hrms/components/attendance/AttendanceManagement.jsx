@@ -533,7 +533,7 @@ export default function AttendanceManagement({
 
           const isSunday = dayObj.getDay() === 0;
           const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(emp, dayObj);
-          const holidayDetails = getDynamicHolidayDetails(dk);
+          const holidayDetails = getDynamicHolidayDetails(dk, emp.employeeId);
 
           if (hasLeave) {
             st.totalLeave++;
@@ -1905,6 +1905,9 @@ export default function AttendanceManagement({
                       {format(cycleRef, 'MMMM yyyy')} cycle
                     </span>
                     <button type="button" onClick={() => navCycle(1)} disabled={cycleMonthOffset >= 0} style={{ padding: '4px 10px', borderRadius: '6px', border: '1px solid #d1d5db', background: cycleMonthOffset >= 0 ? '#f3f4f6' : '#FFF', cursor: cycleMonthOffset >= 0 ? 'not-allowed' : 'pointer', fontSize: '13px', fontWeight: 700, opacity: cycleMonthOffset >= 0 ? 0.4 : 1 }}>→</button>
+                    <input type="month" aria-label="Jump to salary cycle" data-testid="cycle-month" value={format(cycleRef, 'yyyy-MM')} max={format(new Date(), 'yyyy-MM')}
+                      onChange={(e) => { const [y, m] = e.target.value.split('-').map(Number); const now = new Date(); if (y) navCycle((y - now.getFullYear()) * 12 + (m - 1 - now.getMonth()) - cycleMonthOffset); }}
+                      style={{ padding: '3px 6px', borderRadius: '6px', border: '1px solid #d1d5db', fontSize: '12px' }} />
                     {cycleMonthOffset !== 0 && <button type="button" onClick={() => navCycle(-cycleMonthOffset)} style={{ padding: '3px 8px', borderRadius: '6px', border: '1px solid #d1d5db', background: '#FFF', cursor: 'pointer', fontSize: '10px', fontWeight: 600, color: '#6b7280' }}>Today</button>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>

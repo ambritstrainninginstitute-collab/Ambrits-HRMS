@@ -111,7 +111,7 @@ export const saveDynamicHolidays = (holidays) => {
   applyToCloud(() => holidays);
 };
 
-export const addDynamicHoliday = ({ date, name }) => {
+export const addDynamicHoliday = ({ date, name, employeeIds }) => {
   const cleanDate = normalizeDateKey(date);
   const cleanName = (name || '').trim();
   if (!cleanDate || !cleanName) return null;
@@ -122,6 +122,7 @@ export const addDynamicHoliday = ({ date, name }) => {
     date: cleanDate,
     name: cleanName,
     addedAt: new Date().toISOString(),
+    ...(employeeIds?.length ? { employeeIds } : {}), // none = the whole company
   };
   const add = (list) => [...list.filter((h) => normalizeDateKey(h.date) !== cleanDate), newHoliday].sort((a, b) => a.date.localeCompare(b.date));
   writeLocal(add(getDynamicHolidays()));
@@ -148,16 +149,15 @@ export const loadGazetteTemplates = () => {
   return initialHolidays;
 };
 
-export const isDynamicHoliday = (dateInput) => {
-  const key = normalizeDateKey(dateInput);
-  if (!key) return false;
-  const list = getDynamicHolidays();
-  return list.some(h => normalizeDateKey(h.date) === key);
-};
+// A holiday with employeeIds is a day off for those people only. Asking without an employee answers for the whole company.
+// ponytail: one holiday per date (a new one replaces it); key by date+id if two groups ever need different names on one day.
+export const holidayAppliesTo = (h, employeeId) => !h?.employeeIds?.length || h.employeeIds.includes(employeeId);
 
-export const getDynamicHolidayDetails = (dateInput) => {
+export const isDynamicHoliday = (dateInput, employeeId) => Boolean(getDynamicHolidayDetails(dateInput, employeeId));
+
+export function getDynamicHolidayDetails(dateInput, employeeId) {
   const key = normalizeDateKey(dateInput);
   if (!key) return null;
   const list = getDynamicHolidays();
-  return list.find(h => normalizeDateKey(h.date) === key) || null;
-};
+  return list.find(h => normalizeDateKey(h.date) === key && holidayAppliesTo(h, employeeId)) || null;
+}

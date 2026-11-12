@@ -162,7 +162,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     const presentDays   = sorted30.filter(r => r.status === 'present').length;
     const lateDays      = sorted30.filter(r => r.status === 'late').length;
     const leaveDays     = sorted30.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave').length;
-    const absentDays    = sorted30.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey)).length;
+    const absentDays    = sorted30.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey, employee.employeeId)).length;
     const attendedDays  = presentDays + lateDays;   // total days physically attended
     const totalWorkingDays = attendedDays + absentDays;
     
@@ -227,7 +227,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     const presentDays   = rangeRecords.filter(r => r.status === 'present').length;
     const lateDays      = rangeRecords.filter(r => r.status === 'late').length;
     const leaveDays     = rangeRecords.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave' || r.status === 'leave').length;
-    const absentDays    = rangeRecords.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey)).length;
+    const absentDays    = rangeRecords.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey, employee.employeeId)).length;
     const attendedDays  = presentDays + lateDays;
     const totalWorkingDays = attendedDays + absentDays;
 
@@ -329,10 +329,10 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           }
         } else if (st === 'leave' || st === 'on_leave' || rec.workStatus === 'on_leave') {
           leaveCount++;
-        } else if (st === 'absent' && isWorkingDay && isWithinTracking && !isDynamicHoliday(d)) {
+        } else if (st === 'absent' && isWorkingDay && isWithinTracking && !isDynamicHoliday(d, employee.employeeId)) {
           absentCount++;
         }
-      } else if (isWorkingDay && d <= new Date() && isWithinTracking && !isDynamicHoliday(d)) {
+      } else if (isWorkingDay && d <= new Date() && isWithinTracking && !isDynamicHoliday(d, employee.employeeId)) {
         absentCount++;
       }
     });
@@ -431,7 +431,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     filteredDayKeys.forEach((dk) => {
       const d = parseISO(dk);
       const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, d);
-      const holidayInfo = getDynamicHolidayDetails(d);
+      const holidayInfo = getDynamicHolidayDetails(d, employee.employeeId);
       const rec = recordMap[dk];
       const isWithinTracking = d >= effectiveCutoff;
       const isPastOrToday = d <= new Date();
@@ -504,7 +504,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           });
         }
       } else if (type === 'absent') {
-        const isDayHoliday = Boolean(holidayInfo || isDynamicHoliday(d));
+        const isDayHoliday = Boolean(holidayInfo || isDynamicHoliday(d, employee.employeeId));
         if (
           !isDayHoliday && (
             (rec && st === 'absent' && isWorkingDay && isWithinTracking) ||

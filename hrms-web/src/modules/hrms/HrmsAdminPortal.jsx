@@ -43,7 +43,7 @@ import { firestore, auth as fbAuth } from '../../config/firebase';
 import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
-import PayslipArchive from './components/payroll/PayslipArchive';
+import PayslipArchive, { mailPayslip } from './components/payroll/PayslipArchive';
 import { dmy } from './components/payroll/payslipArchiveRows';
 import SalaryPaidHistory from './components/payroll/SalaryPaidHistory';
 import MarkPaidDialog, { PayrollPasswordDialog } from './components/payroll/MarkPaidDialog';
@@ -1397,6 +1397,9 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       catch (e) { toast.error('Paid, but loan balance not updated', `${target.name}: correct the loan by hand. ${e?.message || ''}`); }
       setPayDialog(null);
       toast.success('Salary Paid', `${target.name} marked as paid`);
+      mailPayslip(getPayslipPayload(updatedRow), employees.find((e) => e.employeeId === target.employeeId))
+        .then((to) => toast.success('Payslip mailed', `${target.name}: sent to ${to}`))
+        .catch((e) => toast.warning('Payslip not mailed', `${target.name}: ${e?.message || 'mail failed'} Send it from Payslip Archive.`));
       refreshPayrollQuietly();
     } catch (err) {
       console.warn('[HRMS] Failed to mark payroll as paid:', err);

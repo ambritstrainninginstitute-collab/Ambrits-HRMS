@@ -151,3 +151,14 @@ describe('SettingsService.getSettingsForUser: the per-day schedule an employee i
     expect(SettingsService.getSettingsForUser(emp, new Date(2026, 9, 6, 0, 0, 1)).lateGraceMinutes).toBe(5);
   });
 });
+
+describe('holiday for chosen employees only', () => {
+  it('is a day off for them and a working day for everyone else', () => {
+    addDynamicHoliday({ date: '2026-12-24', name: 'Team outing', employeeIds: ['E1'] });
+    expect(isDynamicHoliday('2026-12-24', 'E1')).toBe(true);
+    expect(isDynamicHoliday('2026-12-24', 'E2')).toBe(false);
+    expect(isDynamicHoliday('2026-12-24')).toBe(false); // company-wide question
+    addDynamicHoliday({ date: '2026-12-25', name: 'Christmas', employeeIds: [] });
+    expect(isDynamicHoliday('2026-12-25', 'E2')).toBe(true);
+  });
+});

@@ -2788,10 +2788,10 @@ async function checkDueNotifications(employees) {
   for (const emp of (employees || [])) {
     if (emp.status !== 'Active') continue;
     // Probation check
-    if (emp.joiningDate) {
-      const join = new Date(emp.joiningDate);
-      const probEnd = new Date(join);
-      probEnd.setDate(probEnd.getDate() + probationDays);
+    if (emp.probationEndDate || emp.joiningDate) {
+      // the date HR set on the profile wins; otherwise joining date + company probation days
+      const probEnd = new Date(emp.probationEndDate || emp.joiningDate);
+      if (!emp.probationEndDate) probEnd.setDate(probEnd.getDate() + probationDays);
       const daysUntil = Math.ceil((probEnd - today) / 86400000);
       if (daysUntil >= 0 && daysUntil <= 7) {
         await notify(HR_INBOX, {

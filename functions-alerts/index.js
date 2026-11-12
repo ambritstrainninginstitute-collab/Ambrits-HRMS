@@ -168,6 +168,7 @@ exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, as
   // Each mail belongs to a section. A letter is sent from HR Letters or as the offer from hiring.
   if (kind === 'asset_assigned') await assertAdminOrModule(db, req.auth, 'assets');
   else if (kind === 'letter') { try { await assertAdminOrModule(db, req.auth, 'recruitment'); } catch (e) { await assertModule(db, req.auth, 'letters'); } }
+  else if (kind === 'payslip') await assertAdminOrModule(db, req.auth, 'payroll');
   else if (HIRING_MAIL_KINDS.includes(kind)) await assertAdminOrModule(db, req.auth, 'recruitment');
   else await assertAdmin(db, req.auth);
 
@@ -197,7 +198,8 @@ exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, as
 
     // Save copy directly to Hostinger "Sent" folder via IMAP
     let imapStatus = 'skipped';
-    try {
+    // Gmail files every SMTP mail in Sent by itself; appending again would show it twice.
+    if (!/gmail\.com$/i.test(MAIL.host)) try {
       const rawBuffer = await renderRawMessage(message);
       const imapOk = await appendToImapSent({
         user: MAIL.user,

@@ -161,3 +161,11 @@ test('candidate: caller-supplied html is never forwarded (mail goes out from hr@
   assert.equal(m.html, undefined);
   assert.equal(m.text, 'Plain body');
 });
+
+test('payslip: plain notice to the employee, no attachment', () => {
+  const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'payslip', payload: { to: 'staff@example.com', subject: 'Payslip for October 2026', body: 'Net pay: Rs. 100' } });
+  assert.equal(m.to, 'staff@example.com');
+  assert.equal(m.subject, 'Payslip for October 2026');
+  assert.match(m.text, /Net pay/);
+  assert.equal(m.attachments, undefined);
+});

@@ -46,3 +46,15 @@ describe('past payslips in bulk + bank details', () => {
     expect(p).toMatchObject({ bankAccount: '123', txnId: 'UTR9', netPay: 100 });
   });
 });
+
+import { vi } from 'vitest';
+vi.mock('../../../../../config/firebase', () => ({ functions: {} }));
+import { payslipMailData } from '../../../services/hrMailClient';
+describe('payslip mail', () => {
+  it('names the pay month and the paid figures', () => {
+    const m = payslipMailData({ to: 'a@b.co', payslip: { name: 'Asha', cycleEndDate: '2026-10-09', netPay: 25000, paidDate: '2026-10-12', payMethod: 'Bank Transfer', txnId: 'UTR9' } });
+    expect(m.kind).toBe('payslip');
+    expect(m.payload.subject).toBe('Payslip for October 2026 - Ambrits Training Hub');
+    expect(m.payload.body).toMatch(/Dear Asha[\s\S]*Net pay: Rs. 25,000[\s\S]*Paid on: 12-10-2026[\s\S]*Bank Transfer[\s\S]*UTR9/);
+  });
+});

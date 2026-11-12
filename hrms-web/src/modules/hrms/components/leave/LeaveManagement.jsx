@@ -133,6 +133,7 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
   const [holidays, setHolidays] = useState(() => getDynamicHolidays());
   const [newHolidayDate, setNewHolidayDate] = useState('');
   const [newHolidayName, setNewHolidayName] = useState('');
+  const [newHolidayFor, setNewHolidayFor] = useState([]); // employee ids; none = everyone
   const [holidayMsg, setHolidayMsg] = useState(null);
 
   React.useEffect(() => {
@@ -154,12 +155,13 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
       setTimeout(() => setHolidayMsg(null), 3000);
       return;
     }
-    const created = addDynamicHoliday({ date: newHolidayDate, name: newHolidayName });
+    const created = addDynamicHoliday({ date: newHolidayDate, name: newHolidayName, employeeIds: newHolidayFor });
     if (created) {
       setHolidays(getDynamicHolidays());
       setHolidayMsg({ type: 'success', text: `Holiday "${created.name}" marked on ${fmtDate(created.date)}!` });
       setNewHolidayDate('');
       setNewHolidayName('');
+      setNewHolidayFor([]);
       setTimeout(() => setHolidayMsg(null), 4000);
     }
   };
@@ -1623,6 +1625,14 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
             />
           </div>
 
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, flex: '1 1 220px' }}>
+            <label htmlFor="holiday-for" style={{ fontSize: 11, fontWeight: 700, color: '#4b5563', textTransform: 'uppercase' }}>Only for (none picked = everyone)</label>
+            <select id="holiday-for" multiple size={3} className="hrms-input" data-testid="holiday-for" style={{ padding: '4px 8px', fontSize: 13 }} title="Hold Ctrl to pick several employees"
+              value={newHolidayFor} onChange={(e) => setNewHolidayFor(Array.from(e.target.selectedOptions, (o) => o.value))}>
+              {activeStaff.map((s) => <option key={s.employeeId} value={s.employeeId}>{s.name}</option>)}
+            </select>
+          </div>
+
           <div style={{ display: 'flex', alignItems: 'flex-end', alignSelf: 'flex-end' }}>
             <button
               type="submit"
@@ -1692,6 +1702,9 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
                     <span style={{ fontSize: 10, padding: '2px 6px', background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 4, fontWeight: 700 }}>
                       Declared Holiday
                     </span>
+                    {h.employeeIds?.length > 0 && (
+                      <span style={{ fontSize: 11, color: '#4b5563' }}>Only: {h.employeeIds.map((id) => staff.find((s) => s.employeeId === id)?.name || id).join(', ')}</span>
+                    )}
                   </div>
                   <button
                     type="button"
