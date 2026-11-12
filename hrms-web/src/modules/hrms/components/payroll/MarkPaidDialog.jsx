@@ -28,6 +28,7 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
   const [paidDate, setPaidDate] = useState(today);
   const [payMethod, setPayMethod] = useState('');
   const [proofFile, setProofFile] = useState(null);
+  const [txnRef, setTxnRef] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -36,13 +37,13 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
     e.preventDefault();
     if (busy) return;
     const dateBad = !paidDate ? 'Choose the payment date.' : paidDate > today ? 'The payment date cannot be in the future.' : '';
-    const bad = dateBad || paymentProofProblem(payMethod, proofFile) || (password ? '' : 'Enter the payroll password.');
+    const bad = dateBad || paymentProofProblem(payMethod, proofFile) || (payMethod === 'Bank Transfer' && !txnRef.trim() ? 'Enter the bank reference number (UTR).' : '') || (password ? '' : 'Enter the payroll password.');
     if (bad) { setError(bad); return; }
     setBusy(true); setError('');
     try {
       const wrong = await passwordProblem(password);
       if (wrong) { setError(wrong); return; }
-      await onConfirm({ paidDate, payMethod, proofFile: payMethod === 'UPI' ? proofFile : null });
+      await onConfirm({ paidDate, payMethod, txnRef: payMethod === 'Bank Transfer' ? txnRef : '', proofFile: payMethod === 'UPI' ? proofFile : null });
     } catch (err) {
       setError(err?.message || 'Could not save the payment.');
     } finally { setBusy(false); }
@@ -64,15 +65,19 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
         <label style={labelCss} htmlFor="pay-date">Payment date</label>
         <input id="pay-date" type="date" className="hrms-cell-input" max={today} value={paidDate} onChange={(e) => setPaidDate(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginBottom: 10 }} />
         <span style={labelCss}>Paid by</span>
-        <div style={{ display: 'flex', gap: 16, marginBottom: 10, fontSize: 13 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 10, fontSize: 13 }}>
           <label><input type="radio" name="pay-mode" data-testid="pay-mode-upi" checked={payMethod === 'UPI'} onChange={() => { setPayMethod('UPI'); setError(''); }} /> UPI / Google Pay</label>
           <label><input type="radio" name="pay-mode" data-testid="pay-mode-cash" checked={payMethod === 'Cash'} onChange={() => { setPayMethod('Cash'); setError(''); }} /> Cash</label>
+          <label><input type="radio" name="pay-mode" data-testid="pay-mode-bank" checked={payMethod === 'Bank Transfer'} onChange={() => { setPayMethod('Bank Transfer'); setError(''); }} /> Bank transfer</label>
         </div>
         {payMethod === 'UPI' && (
           <>
             <label style={labelCss} htmlFor="pay-proof">Payment screenshot (required)</label>
             <input id="pay-proof" data-testid="pay-proof" type="file" accept="image/jpeg,image/png,image/webp" style={{ marginBottom: 10, maxWidth: '100%' }} onChange={(e) => { setProofFile(e.target.files?.[0] || null); setError(''); }} />
           </>
+        )}
+        {payMethod === 'Bank Transfer' && (
+          <input data-testid="pay-ref" className="hrms-cell-input" aria-label="Bank reference number" placeholder="Bank reference number (UTR)" value={txnRef} onChange={(e) => { setTxnRef(e.target.value); setError(''); }} style={{ width: '100%', boxSizing: 'border-box', marginBottom: 10 }} />
         )}
         <PasswordField value={password} onChange={setPassword} />
         {error && <p role="alert" style={{ color: '#DC2626', fontSize: 12, margin: '0 0 10px' }}>{error}</p>}

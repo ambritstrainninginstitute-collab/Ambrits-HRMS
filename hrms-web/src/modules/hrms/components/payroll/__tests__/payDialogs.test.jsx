@@ -24,11 +24,14 @@ const confirm = () => fireEvent.click(screen.getByTestId('pay-confirm'));
 beforeEach(() => { verify.mockReset(); verify.mockResolvedValue({ ok: true }); getUrl.mockReset(); getPayslips.mockReset(); });
 
 describe('Mark Paid dialog', () => {
-  it('offers only UPI and Cash', () => {
+  it('offers UPI, Cash and Bank transfer (no cheque)', () => {
     open();
     expect(screen.getByTestId('pay-mode-upi')).toBeInTheDocument();
     expect(screen.getByTestId('pay-mode-cash')).toBeInTheDocument();
-    expect(screen.queryByText(/Cheque|Bank/)).toBeNull();
+    expect(screen.getByTestId('pay-mode-bank')).toBeInTheDocument();
+    expect(screen.queryByText(/Cheque/)).toBeNull();
+    fireEvent.click(screen.getByTestId('pay-mode-bank'));
+    expect(screen.getByTestId('pay-ref')).toBeInTheDocument(); // bank transfer asks for its reference number
   });
   it('UPI without a screenshot is refused before the password is checked', async () => {
     const onConfirm = open();

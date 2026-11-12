@@ -126,6 +126,7 @@ export default function PayslipPrint({ payslipData, onClose }) {
     ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
     ['Paid On', d.paidDate ? dmy(d.paidDate) : 'Not paid yet'],
     ['Payment Mode', d.payMethod || '—'],
+    ['Reference No.', d.txnId || '—'],
   ];
 
   return (

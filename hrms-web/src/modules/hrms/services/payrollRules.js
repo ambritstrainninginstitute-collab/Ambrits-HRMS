@@ -129,14 +129,14 @@ export const overtimeHoursInCycle = (days) =>
   Math.round((days || []).reduce((s, d) => s + Math.max(0, (Number(d.worked) || 0) - (Number(d.shift) || 0)), 0) * 100) / 100;
 
 // Mark Paid: HR picks the real payment date and mode (it used to be "today" + "Bank Transfer" always).
-// PAY_METHODS: every mode a payslip may carry (a manual payslip can document an old bank payment). Mark Paid offers only UPI and Cash.
+// PAY_METHODS: every mode a payslip may carry (a manual payslip can document an old bank payment). Mark Paid offers UPI, Cash and Bank Transfer.
 export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];
-export const MARK_PAID_METHODS = ['UPI', 'Cash'];
+export const MARK_PAID_METHODS = ['UPI', 'Cash', 'Bank Transfer'];
 const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const PROOF_MAX_BYTES = 10 * 1024 * 1024;
 /** '' when fine. A UPI / Google Pay payment must carry its screenshot; cash needs nothing. */
 export function paymentProofProblem(payMethod, file) {
-  if (!MARK_PAID_METHODS.includes(payMethod)) return 'Pick UPI or Cash.';
+  if (!MARK_PAID_METHODS.includes(payMethod)) return 'Pick UPI, Cash or Bank Transfer.';
   if (payMethod !== 'UPI') return '';
   if (!file) return 'Upload the UPI / Google Pay screenshot as proof.';
   if (!PROOF_TYPES.includes(file.type)) return 'The screenshot must be a JPG, PNG or WEBP image.';
@@ -150,7 +150,7 @@ export const payGateMessage = (changedDays) => (changedDays.includes('unknown')
   ? 'This person\'s attendance could not be checked against the sheet. Press "Refresh cycle & incentives", then pay again. If this repeats, they are not on the current staff list: check their employee record.'
   : 'Attendance or leave for this person changed since this sheet was worked out. Check the updated figures, then pay again.');
 
-export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable, attendanceUnavailable, noPayBasis }, todayKey) {
+export function paymentPatch({ paidDate, payMethod, employeeId, txnRef, aimsUnavailable, attendanceUnavailable, noPayBasis }, todayKey) {
   // Paid per day, but no attendance to count days from: paying now would pay the full month.
   if (noPayBasis) throw new Error('Joined or left in this cycle with no attendance found. Fix the attendance or type the deduction, then pay.');
   if (attendanceUnavailable) throw new Error(`${ATTENDANCE_DOWN}. Press "Refresh cycle & incentives" and try again.`);
@@ -160,7 +160,7 @@ export function paymentPatch({ paidDate, payMethod, employeeId, aimsUnavailable,
   if (new Date(`${paidDate}T00:00:00Z`).toISOString().slice(0, 10) !== paidDate) throw new Error('Payment date is not a real calendar date.');
   if (paidDate > todayKey) throw new Error('Payment date cannot be in the future.');
   if (!PAY_METHODS.includes(payMethod)) throw new Error('Pick the payment mode.');
-  return { status: 'Paid', paidDate, payMethod, txnId: `TXN-${paidDate.replace(/-/g, '')}-${String(employeeId || '00').slice(-2)}` };
+  return { status: 'Paid', paidDate, payMethod, txnId: String(txnRef || '').trim() || `TXN-${paidDate.replace(/-/g, '')}-${String(employeeId || '00').slice(-2)}` };
 }
 
 // Adapter-side guard for hrms_payroll writes: every money field is a finite number >= 0 (overtime hours may be typed

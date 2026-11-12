@@ -1,31 +1,55 @@
 import React, { useEffect, useState } from 'react';
 import { db } from '../../services/HrmsDataAdapter';
-import { PAY_METHODS } from '../../services/payrollRules';
-import { buildManualPayslip } from './payslipArchiveRows';
+import { PAY_METHODS, paymentPatch } from '../../services/payrollRules';
+import { buildManualPayslip, monthRange } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
+const lastDay = (k) => { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
 // HR: create a payslip for one employee+month from typed rupee amounts, then resolve the employee's request (if any).
 // Saved under employeeId_month, so re-saving the same month overwrites it rather than duplicating.
 // No default paid date: HR must pick the real one (a silent "today" dated old salaries today).
+// "To month" creates the same payslip for every month in the range (past years): each is dated its month's last day;
+// months that already have a payslip, or fall before the joining date, are skipped.
+// prefill.data = edit a saved payslip: a payroll-paid one keeps its amounts (only date, mode, bank and reference change).
 export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
+  const edit = prefill.data || null;
+  const money = !edit || edit.source === 'manual';
   const [emps, setEmps] = useState([]);
-  const [f, setF] = useState({ employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || '', basic: '', gross: '', deductions: '', paidDate: '', payMethod: PAY_METHODS[0] });
+  const [f, setF] = useState({
+    employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || '', toMonth: '',
+    basic: edit?.baseSalary ?? '', gross: edit?.grossSalary ?? '', deductions: edit?.totalDeductions ?? '',
+    paidDate: edit?.paidDate || '', payMethod: edit?.payMethod || PAY_METHODS[0], bankAccount: edit?.bankAccount || '', txnId: edit?.txnId || '',
+  });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => { db.getEmployees().then((r) => setEmps(r || [])).catch(() => setEmps([])); }, []);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   const gross = Number(f.gross); const ded = Number(f.deductions || 0);
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
+  const bulk = !edit && f.toMonth > f.monthKey;
 
   const save = async () => {
     if (saving) return;
     setErr('');
     try {
-      const employee = emps.find((e) => e.employeeId === f.employeeId) || (f.employeeId ? { employeeId: f.employeeId, name: '' } : null);
-      const payload = buildManualPayslip({ ...f, employee }, today());
+      const employee = emps.find((e) => e.employeeId === f.employeeId)
+        || (f.employeeId ? { employeeId: f.employeeId, name: edit?.name || '', department: edit?.department || '' } : null);
+      if (bulk) {
+        const joined = String(employee?.joiningDate || '').slice(0, 7);
+        const slips = monthRange(f.monthKey, f.toMonth).filter((k) => k >= joined && k <= today().slice(0, 7))
+          .map((k) => buildManualPayslip({ ...f, monthKey: k, paidDate: lastDay(k) < today() ? lastDay(k) : today(), txnId: '', employee }, today()));
+        if (!slips.length) throw new Error('No month in that range is on or after the joining date.');
+        setSaving(true);
+        let made = 0;
+        for (const p of slips) if ((await db.savePayslip(p, { createOnly: true })).created !== false) made += 1;
+        onDone?.(`Created ${made} payslip(s); skipped ${slips.length - made} that already existed.`);
+        return;
+      }
+      const payload = money ? { ...edit, ...buildManualPayslip({ ...f, employee }, today()) }
+        : { ...edit, ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() };
       setSaving(true);
-      await db.savePayslip(payload);
+      await db.savePayslip(edit ? { ...payload, editedAt: today() } : payload);
       if (prefill.alertId) await db.resolvePayslipRequest(prefill.alertId);
       onDone?.();
     } catch (e) { setErr(e?.message || 'Could not save.'); setSaving(false); }
@@ -33,23 +57,31 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
 
   return (
     <div data-testid="payslip-generate-form" style={{ margin: '8px 0 12px', padding: 12, border: '1px solid var(--hrms-border, #e5e7eb)', borderRadius: 10, display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
-      <select className="hrms-cell-input" aria-label="Employee" value={f.employeeId} onChange={set('employeeId')}>
+      <select className="hrms-cell-input" aria-label="Employee" disabled={!!edit} value={f.employeeId} onChange={set('employeeId')}>
         <option value="">Select employee</option>
         {f.employeeId && !emps.some((e) => e.employeeId === f.employeeId) && <option value={f.employeeId}>{f.employeeId}</option>}
         {emps.map((e) => <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>)}
       </select>
-      <input className="hrms-cell-input" type="month" aria-label="Month" value={f.monthKey} onChange={set('monthKey')} />
-      <input className="hrms-cell-input" type="number" min="0" aria-label="Basic" placeholder="Basic (₹)" value={f.basic} onChange={set('basic')} />
-      <input className="hrms-cell-input" type="number" min="0" aria-label="Gross" placeholder="Gross pay (₹)" value={f.gross} onChange={set('gross')} />
-      <input className="hrms-cell-input" type="number" min="0" aria-label="Deductions" placeholder="Deductions (₹)" value={f.deductions} onChange={set('deductions')} />
-      <input className="hrms-cell-input" type="date" aria-label="Paid date" max={today()} value={f.paidDate} onChange={set('paidDate')} />
+      <input className="hrms-cell-input" type="month" aria-label="Month" disabled={!!edit} value={f.monthKey} onChange={set('monthKey')} />
+      {!edit && <input className="hrms-cell-input" type="month" aria-label="To month" title="Optional: create every month up to this one" min={f.monthKey} max={today().slice(0, 7)} value={f.toMonth} onChange={set('toMonth')} />}
+      {money && (
+        <>
+          <input className="hrms-cell-input" type="number" min="0" aria-label="Basic" placeholder="Basic (₹)" value={f.basic} onChange={set('basic')} />
+          <input className="hrms-cell-input" type="number" min="0" aria-label="Gross" placeholder="Gross pay (₹)" value={f.gross} onChange={set('gross')} />
+          <input className="hrms-cell-input" type="number" min="0" aria-label="Deductions" placeholder="Deductions (₹)" value={f.deductions} onChange={set('deductions')} />
+        </>
+      )}
+      {!bulk && <input className="hrms-cell-input" type="date" aria-label="Paid date" max={today()} value={f.paidDate} onChange={set('paidDate')} />}
       <select className="hrms-cell-input" aria-label="Payment mode" value={f.payMethod} onChange={set('payMethod')}>
         {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
       </select>
-      <div style={{ alignSelf: 'center' }}>Net: <strong>{Number.isFinite(net) && f.gross !== '' ? `₹${net.toLocaleString('en-IN')}` : '—'}</strong></div>
+      <input className="hrms-cell-input" aria-label="Bank account" placeholder="Bank account no." value={f.bankAccount} onChange={set('bankAccount')} />
+      {!bulk && <input className="hrms-cell-input" aria-label="Reference number" placeholder="Reference no. (UTR)" value={f.txnId} onChange={set('txnId')} />}
+      {money && <div style={{ alignSelf: 'center' }}>Net: <strong>{Number.isFinite(net) && f.gross !== '' ? `₹${net.toLocaleString('en-IN')}` : '—'}</strong></div>}
+      {bulk && <p className="hrms-cell-muted" style={{ margin: 0, gridColumn: '1 / -1' }}>Creates one payslip per month with these amounts, each dated the last day of its month. Existing payslips are not touched; edit any month afterwards.</p>}
       {err && <p role="alert" style={{ color: '#b91c1c', margin: 0, gridColumn: '1 / -1' }}>{err}</p>}
       <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1' }}>
-        <button type="button" className="hrms-btn-sm btn-pay" disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save payslip'}</button>
+        <button type="button" className="hrms-btn-sm btn-pay" disabled={saving} onClick={save}>{saving ? 'Saving…' : edit ? 'Save changes' : bulk ? 'Create payslips' : 'Save payslip'}</button>
         <button type="button" className="hrms-btn-sm btn-print" onClick={onClose}>Cancel</button>
       </div>
     </div>

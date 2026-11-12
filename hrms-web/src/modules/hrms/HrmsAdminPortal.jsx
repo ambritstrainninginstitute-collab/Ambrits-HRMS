@@ -1359,11 +1359,11 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
   // The AIMS salary expense is written/deleted on the server by the hrms_payslips trigger; the browser never writes AIMS.
   // Throws on failure, so the dialog stays open and says why. The screenshot goes up first; a failed payment removes it again.
-  const confirmPayrollPaid = async (id, { paidDate, payMethod, proofFile }) => {
+  const confirmPayrollPaid = async (id, { paidDate, payMethod, proofFile, txnRef }) => {
     if (payBusy.current.has(id)) return;
     const target = payroll.find(row => row.id === id);
     if (!target) return;
-    const patch = paymentPatch({ paidDate, payMethod, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable, attendanceUnavailable: target.attendanceUnavailable, noPayBasis: Boolean(target.noAttendance && target.partialCycle && !target.lopManual) }, getTodayKey());
+    const patch = paymentPatch({ paidDate, payMethod, txnRef, employeeId: target.employeeId, aimsUnavailable: target.aimsUnavailable, attendanceUnavailable: target.attendanceUnavailable, noPayBasis: Boolean(target.noAttendance && target.partialCycle && !target.lopManual) }, getTodayKey());
     const net = calculateNetPay(target);
     const paidLoanEmi = breakdownOf(target).loanEmi;
     const loanRecovered = target.loan ? paidLoanEmi : 0;

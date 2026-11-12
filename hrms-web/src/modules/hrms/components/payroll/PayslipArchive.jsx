@@ -24,6 +24,7 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
   const [busy, setBusy] = useState({});
   const [asked, setAsked] = useState(() => (requester?.employeeId ? readReq(requester.employeeId) : []));
   const [err, setErr] = useState('');
+  const [del, setDel] = useState(''); // payslip id awaiting the second (confirming) click
   const admin = !employeeIds;
 
   useEffect(() => {
@@ -126,7 +127,8 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
           </button>
         )}
       </div>
-      {gen && <PayslipGenerateForm prefill={gen} onClose={() => setGen(null)} onDone={() => { setGen(null); setTick((t) => t + 1); }} />}
+      {gen && <PayslipGenerateForm key={`${gen.employeeId}|${gen.monthKey}|${gen.data ? 'e' : ''}`} prefill={gen} onClose={() => setGen(null)} onDone={(msg) => { setGen(null); setErr(msg || ''); setTick((t) => t + 1); }} />}
+      {err && <p role="status" data-testid="payslip-note" style={{ margin: '0 0 8px' }}>{err}</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : shown.length === 0 ? (
         <p className="hrms-cell-muted" data-testid="payslip-empty">
           {emptyMessage({ year, month, hasAny: rows.length > 0, admin })}
@@ -143,7 +145,19 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
                   <td>{r.cycleLabel || '—'}</td>
                   <td>{(r.paidDate || r.data?.paidDate) ? `${dmy(r.paidDate || r.data.paidDate)}${(r.payMethod || r.data?.payMethod) ? ` · ${r.payMethod || r.data.payMethod}` : ''}` : '—'}</td>
                   <td className="amt">{inr(r.netPay)}</td>
-                  <td><button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}>View</button></td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <button type="button" className="hrms-btn-sm btn-print" onClick={() => setOpen(r.data)}>View</button>{' '}
+                    <button type="button" className="hrms-btn-sm btn-print" data-testid="payslip-edit" onClick={() => setGen({ employeeId: r.employeeId, monthKey: r.monthKey, data: { ...r.data, paymentProof: r.paymentProof || null, paidBy: r.paidBy || null } })}>Edit</button>{' '}
+                    {/* Only a typed (manual) payslip is deleted here; a payroll payment is withdrawn with Undo payment on the payroll sheet. */}
+                    {r.source === 'manual' && (
+                      <button type="button" className="hrms-btn-sm btn-undo" data-testid="payslip-delete"
+                        onClick={() => (del === r.id
+                          ? db.deletePayslip({ employeeId: r.employeeId, cycleEndDate: `${r.monthKey}-01` }).then(() => { setDel(''); setTick((t) => t + 1); }).catch((e) => setErr(e?.message || 'Could not delete.'))
+                          : setDel(r.id))}>
+                        {del === r.id ? 'Confirm delete' : 'Delete'}
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -33,3 +33,16 @@ describe('payslip archive helpers', () => {
     expect(monthKeyOf({})).toBe('');
   });
 });
+
+import { monthRange, buildManualPayslip } from '../payslipArchiveRows';
+describe('past payslips in bulk + bank details', () => {
+  it('lists every month in a range, across a year end', () => {
+    expect(monthRange('2025-11', '2026-02')).toEqual(['2025-11', '2025-12', '2026-01', '2026-02']);
+    expect(monthRange('2026-03', '')).toEqual(['2026-03']);
+    expect(monthRange('2026-03', '2026-01')).toEqual(['2026-03']);
+  });
+  it('keeps the typed bank account and reference number', () => {
+    const p = buildManualPayslip({ employee: { employeeId: 'E1' }, monthKey: '2026-01', gross: 100, paidDate: '2026-01-31', payMethod: 'Bank Transfer', bankAccount: ' 123 ', txnId: 'UTR9' }, '2026-11-12');
+    expect(p).toMatchObject({ bankAccount: '123', txnId: 'UTR9', netPay: 100 });
+  });
+});
