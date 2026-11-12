@@ -47,7 +47,7 @@ const typeAccent = {
  * weekly offs and the shift-swap queue.
  */
 export default function ShiftManagement({ employees = [] }) {
-  const staff = useMemo(() => employees && employees.length > 0 ? employees : [], [employees]);
+  const staff = useMemo(() => (employees || []).filter((e) => !isInactiveEmployee(e)), [employees]); // people who left are not on the roster
 
   const empMap = useMemo(() => {
     const m = {};
@@ -57,14 +57,14 @@ export default function ShiftManagement({ employees = [] }) {
     return m;
   }, [staff]);
 
-  const [assignments, setAssignments] = useState(() => (employees && employees.length > 0 ? deriveAssignments(employees, []) : initialShiftAssignments));
+  const [assignments, setAssignments] = useState(() => (employees && employees.length > 0 ? deriveAssignments(staff, []) : initialShiftAssignments));
 
   // Re-derived when the staff list OR the shift catalogue changes. The catalogue loads after the staff, and every card
   // read "0 assigned" because staff were pointed at a shift id ('SHF-01') that is not in the catalogue.
   const [shifts, setShifts] = useState([]);
   useEffect(() => {
-    if (employees && employees.length > 0) setAssignments(deriveAssignments(employees, shifts));
-  }, [employees, shifts]);
+    if (employees && employees.length > 0) setAssignments(deriveAssignments(staff, shifts));
+  }, [employees, staff, shifts]);
 
   const [swaps, setSwaps] = useState([]);
   const [pendingDecision, setPendingDecision] = useState(null);

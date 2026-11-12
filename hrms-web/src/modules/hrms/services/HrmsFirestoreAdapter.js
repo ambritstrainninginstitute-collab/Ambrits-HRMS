@@ -1475,7 +1475,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         paidDate: saved?.paidDate ?? null,
         txnId: saved?.txnId ?? null,
         payMethod: saved?.payMethod ?? null,
-        bankAccount: emp.bankAccount || '',
+        bankAccount: emp.bankAccount || emp.bank?.accountNumber || '', bankName: emp.bank?.bankName || '',
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
       }, existingSaved || saved);

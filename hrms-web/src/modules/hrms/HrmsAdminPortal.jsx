@@ -3054,7 +3054,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         </td>
                         <td>
                           {row.daysPresent ?? '—'} / {row.workingDays ?? '—'}
-                          <small className="hrms-ot-note" data-testid="cycle-note">{row.cycleWindowLabel}{row.cycleState === 'finished' ? ' · ended, pay this first' : ''}</small>
+                          <small className="hrms-ot-note" data-testid="cycle-note">{row.cycleWindowLabel}{row.cycleState === 'finished' ? ' · ended, pay this first' : row.cycleState === 'exit' ? ' · left the company: final pay, leaves the sheet once paid' : ''}</small>
                         </td>
                         <td><strong>₹{gross.toLocaleString('en-IN')}</strong></td>
                         {/* Deductions */}

@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { db } from '../../services/HrmsDataAdapter';
-import { PAY_METHODS, paymentPatch } from '../../services/payrollRules';
+import { PAY_METHODS, paymentPatch, exitKeyOf } from '../../services/payrollRules';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { buildManualPayslip, monthRange } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
+const bankOf = (e) => e?.bankAccount || e?.bank?.accountNumber || '';
 const lastDay = (k) => { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
 // HR: create a payslip for one employee+month from typed rupee amounts, then resolve the employee's request (if any).
@@ -23,13 +25,19 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   });
   const [err, setErr] = useState('');
   const [saving, setSaving] = useState(false);
-  useEffect(() => { db.getEmployees().then((r) => setEmps(r || [])).catch(() => setEmps([])); }, []);
+  useEffect(() => {
+    db.getEmployees().then((r) => {
+      setEmps(r || []);
+      // a payslip saved without a bank account picks up the one now on the profile
+      setF((p) => (p.bankAccount ? p : { ...p, bankAccount: bankOf((r || []).find((e) => e.employeeId === p.employeeId)) }));
+    }).catch(() => setEmps([]));
+  }, []);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
   // Picking an employee fills their salary and bank account on record; HR can still overtype any of it.
   const pick = (e) => {
     const emp = emps.find((x) => x.employeeId === e.target.value);
     const pay = Number(emp?.baseSalary) > 0 ? String(emp.baseSalary) : '';
-    setF((p) => ({ ...p, employeeId: e.target.value, basic: pay || p.basic, gross: pay || p.gross, bankAccount: emp?.bankAccount || p.bankAccount }));
+    setF((p) => ({ ...p, employeeId: e.target.value, basic: pay || p.basic, gross: pay || p.gross, bankAccount: bankOf(emp) || p.bankAccount }));
   };
   const gross = Number(f.gross); const ded = Number(f.deductions || 0);
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
@@ -42,10 +50,10 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       const employee = emps.find((e) => e.employeeId === f.employeeId)
         || (f.employeeId ? { employeeId: f.employeeId, name: edit?.name || '', department: edit?.department || '' } : null);
       if (bulk) {
-        const joined = String(employee?.joiningDate || '').slice(0, 7);
-        const slips = monthRange(f.monthKey, f.toMonth).filter((k) => k >= joined && k <= today().slice(0, 7))
+        const joined = String(employee?.joiningDate || '').slice(0, 7); const left = exitKeyOf(employee).slice(0, 7);
+        const slips = monthRange(f.monthKey, f.toMonth).filter((k) => k >= joined && (!left || k <= left) && k <= today().slice(0, 7))
           .map((k) => buildManualPayslip({ ...f, monthKey: k, paidDate: lastDay(k) < today() ? lastDay(k) : today(), txnId: '', employee }, today()));
-        if (!slips.length) throw new Error('No month in that range is on or after the joining date.');
+        if (!slips.length) throw new Error('No month in that range falls between the joining date and the last working day.');
         setSaving(true);
         let made = 0;
         for (const p of slips) if ((await db.savePayslip(p, { createOnly: true })).created !== false) made += 1;
@@ -66,7 +74,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       <select className="hrms-cell-input" aria-label="Employee" disabled={!!edit} value={f.employeeId} onChange={pick}>
         <option value="">Select employee</option>
         {f.employeeId && !emps.some((e) => e.employeeId === f.employeeId) && <option value={f.employeeId}>{f.employeeId}</option>}
-        {emps.map((e) => <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId})</option>)}
+        {emps.map((e) => <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId}){isInactiveEmployee(e) ? ' · left' : ''}</option>)}
       </select>
       <input className="hrms-cell-input" type="month" aria-label="Month" disabled={!!edit} value={f.monthKey} onChange={set('monthKey')} />
       {!edit && <input className="hrms-cell-input" type="month" aria-label="To month" title="Optional: create every month up to this one" min={f.monthKey} max={today().slice(0, 7)} value={f.toMonth} onChange={set('toMonth')} />}
