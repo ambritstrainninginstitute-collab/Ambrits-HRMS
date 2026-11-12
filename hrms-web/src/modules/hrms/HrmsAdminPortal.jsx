@@ -777,7 +777,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       blurb: 'Printable A4 payslips for reviewed and approved rows.' },
     { key: 'payment', label: 'Payment', icon: 'creditCard', done: paidCount === payroll.length,
       sub: `${paidCount}/${payroll.length} paid`,
-      blurb: 'Approved salaries: "Mark as Paid" asks for the payroll password, then UPI with its screenshot, or Cash.' },
+      blurb: 'Approved salaries: "Mark as Paid" asks for the payroll password, then UPI with its screenshot, Cash, or Bank transfer with its reference number. The payslip is mailed after payment.' },
     { key: 'history', label: 'Paid History', icon: 'clipboard', done: true,
       sub: 'proof of payment',
       blurb: 'Every salary paid, cycle by cycle: date, mode and the stored screenshot.' },

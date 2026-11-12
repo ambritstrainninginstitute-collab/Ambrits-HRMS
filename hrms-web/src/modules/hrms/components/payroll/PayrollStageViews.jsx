@@ -290,7 +290,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
       {/* Pending transfer queue */}
       <div className="hrms-card">
         <h3 className="hrms-card-title">Pending Payments ({pending.length})</h3>
-        <p className="hrms-card-desc">Approved payrolls awaiting bank transfer</p>
+        <p className="hrms-card-desc">Approved salaries waiting to be paid</p>
         <div className="hrms-table-container">
           <table className="hrms-table">
             <thead>

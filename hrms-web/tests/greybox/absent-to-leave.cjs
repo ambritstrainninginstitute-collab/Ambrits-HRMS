@@ -59,8 +59,9 @@ const app = `(async () => {
   const seededOwn = (await H.readAttendance(H.dateKeyBack(3))).find((r) => r.employeeId === 'AMB-001');
   const refused = await emp.page.evaluate(async ({ dk, id, app: code }) => {
     const { f, firestore } = await eval(code); // eslint-disable-line no-eval
-    return f.setDoc(f.doc(firestore, 'attendance', dk, 'records', id), { status: 'leave', workStatus: 'on_leave' }, { merge: true }).then(() => 'written', (e) => e.code);
-  }, { dk: H.dateKeyBack(3), id: seededOwn ? seededOwn.id : 'AMB-001', app });
+    return f.setDoc(f.doc(firestore, 'attendance', dk, 'records', id), { status: 'leave', workStatus: 'on_leave', adminReason: 'self-service' }, { merge: true }) // must differ: a no-op write is allowed.then(() => 'written', (e) => e.code);
+  }, { dk: H.dateKeyBack(3), id: seededOwn ? seededOwn.id : 'AMB-001', app })
+    .catch((e) => (/PERMISSION_DENIED/.test(e.message) ? 'permission-denied' : e.message));
   H.check('an employee cannot turn their own past day into leave', refused === 'permission-denied', refused);
   await emp.browser.close();
   process.exit(H.summary('absent-to-leave') ? 0 : 1);
