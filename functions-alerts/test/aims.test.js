@@ -17,6 +17,7 @@ function fakeDb(store = {}, calls = []) {
         get: async () => ({ exists: `${c}/${id}` in store, data: () => store[`${c}/${id}`] }),
         set: async (d) => { calls.push(`set ${c}/${id}`); store[`${c}/${id}`] = d; },
         delete: async () => { calls.push(`delete ${c}/${id}`); delete store[`${c}/${id}`]; },
+        update: async (d) => { if (!(`${c}/${id}` in store)) throw new Error('NOT_FOUND'); calls.push(`update ${c}/${id}`); store[`${c}/${id}`] = { ...store[`${c}/${id}`], ...d }; },
       }),
     }),
   };
@@ -119,4 +120,70 @@ test('trigger: manual payslips never touch AIMS', async () => {
   assert.equal((await a.syncSalary(null, slip, 'p1')).aims, 'skipped'); // stale event: the payslip is manual NOW
   assert.deepEqual(aimsDb.calls, []);
   assert.deepEqual(aimsDb.store[ID], { amount: 1 });
+});
+
+// A failed AIMS write used to be only logged, and re-saving the payslip was skipped as unchanged: AIMS stayed short for good.
+test('trigger: a failed write is noted on the payslip; HR Retry books it and clears the note; no loops', async () => {
+  const { a, db, aimsDb } = setup({ hrms: { 'hrms_payslips/p1': slip } });
+  const realCol = aimsDb.collection;
+  aimsDb.collection = () => { throw new Error('PERMISSION_DENIED'); };
+  assert.equal((await a.syncSalary(null, slip, 'p1')).aims, 'failed');
+  const noted = db.store['hrms_payslips/p1'];
+  assert.match(noted.aimsSyncFailed.error, /PERMISSION_DENIED/);
+  // the note's own write event changes no AIMS field: skipped, AIMS untouched
+  assert.equal((await a.syncSalary(slip, noted, 'p1')).aims, 'skipped');
+  aimsDb.collection = realCol;
+  const retried = { ...noted, aimsRetry: '2026-10-02T09:00:00.000Z' };
+  db.store['hrms_payslips/p1'] = retried;
+  assert.equal((await a.syncSalary(noted, retried, 'p1')).aims, 'written');
+  assert.equal(aimsDb.store[ID].amount, 12345.68);
+  assert.equal(db.store['hrms_payslips/p1'].aimsSyncFailed, null);
+});
+
+test('trigger: a failure on a payslip already deleted never brings it back', async () => {
+  const { a, db, aimsDb } = setup();
+  aimsDb.collection = () => { throw new Error('boom'); };
+  assert.equal((await a.syncSalary(slip, null, 'p1')).aims, 'failed');
+  assert.equal('hrms_payslips/p1' in db.store, false);
+});
+
+// Reimbursements used to stop in an outbox nothing read: AIMS never saw them.
+const { reimbursement } = require('../aims');
+const claim = { status: 'Reimbursed', amount: 1250.5, title: 'Printer ink', employeeName: 'Sabita', employeeId: 'E5', reimbursedAt: '2026-10-04T10:00:00Z', paymentReference: 'UPI-77' };
+const RID = 'expenses/hrms_reimb_c1';
+test('reimbursement: mapping, own id and category, never Salaries', () => {
+  assert.deepEqual(reimbursement(claim, 'c1', '2026-10-05').body, {
+    title: 'Reimbursement - Printer ink (Sabita)', category: 'Staff Reimbursements', amount: 1250.5, paymentMode: 'Bank',
+    expenseDate: '2026-10-04', description: 'HRMS claim UPI-77', source: 'HRMS', employeeId: 'E5', employeeName: 'Sabita', hrmsClaimId: 'c1',
+  });
+  assert.equal(reimbursement({ ...claim, reimbursedAt: '' }, 'c1', '2026-10-05').body.expenseDate, '2026-10-05');
+  assert.equal(reimbursement({ ...claim, status: 'Approved' }, 'c1').body, undefined);
+  for (const amount of [0, -5, 'abc', 2e9]) assert.ok(reimbursement({ ...claim, amount }, 'c1').skip, String(amount));
+  assert.ok(reimbursement(claim, 'a/b').skip);
+});
+test('reimbursement trigger: booked once, re-saves skipped, taken back out -> removed, deleted -> removed', async () => {
+  const { a, aimsDb } = setup();
+  const approved = { ...claim, status: 'Approved' };
+  assert.equal((await a.syncReimbursement(null, approved, 'c1')).aims, 'skipped'); // not reimbursed: nothing to book or remove
+  assert.equal((await a.syncReimbursement(approved, claim, 'c1')).aims, 'written');
+  assert.equal(aimsDb.store[RID].category, 'Staff Reimbursements');
+  assert.equal((await a.syncReimbursement(claim, { ...claim, note: 'x' }, 'c1')).aims, 'skipped');
+  assert.equal((await a.syncReimbursement(claim, approved, 'c1')).aims, 'deleted');
+  assert.equal(RID in aimsDb.store, false);
+  await a.syncReimbursement(approved, claim, 'c1');
+  assert.equal((await a.syncReimbursement(claim, null, 'c1')).aims, 'deleted');
+  assert.equal(RID in aimsDb.store, false);
+});
+test('reimbursement trigger: failure noted on the claim, retry books it and clears the note', async () => {
+  const { a, db, aimsDb } = setup({ hrms: { 'hrms_expenses/c1': claim } });
+  const realCol = aimsDb.collection;
+  aimsDb.collection = () => { throw new Error('UNAVAILABLE'); };
+  assert.equal((await a.syncReimbursement({ ...claim, status: 'Approved' }, claim, 'c1')).aims, 'failed');
+  const noted = db.store['hrms_expenses/c1'];
+  assert.match(noted.aimsSyncFailed.error, /UNAVAILABLE/);
+  assert.equal((await a.syncReimbursement(claim, noted, 'c1')).aims, 'skipped'); // the note itself: no loop
+  aimsDb.collection = realCol;
+  const retried = { ...noted, aimsRetry: 'r1' }; db.store['hrms_expenses/c1'] = retried;
+  assert.equal((await a.syncReimbursement(noted, retried, 'c1')).aims, 'written');
+  assert.equal(db.store['hrms_expenses/c1'].aimsSyncFailed, null);
 });

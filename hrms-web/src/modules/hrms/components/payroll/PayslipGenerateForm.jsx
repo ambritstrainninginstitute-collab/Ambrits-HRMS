@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { db } from '../../services/HrmsDataAdapter';
-import { PAY_METHODS, paymentPatch, exitKeyOf } from '../../services/payrollRules';
+import { PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
-import { buildManualPayslip, monthRange } from './payslipArchiveRows';
+import { buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('en-CA').slice(0, 7); };
 const bankOf = (e) => e?.bankAccount || e?.bank?.accountNumber || '';
 const lastDay = (k) => { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
@@ -19,11 +20,12 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const money = !edit || edit.source === 'manual';
   const [emps, setEmps] = useState([]);
   const [f, setF] = useState({
-    employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || '', toMonth: '',
+    employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || (edit ? '' : lastMonth()), toMonth: '',
     basic: edit?.baseSalary ?? '', gross: edit?.grossSalary ?? '', deductions: edit?.totalDeductions ?? '',
     paidDate: edit?.paidDate || '', payMethod: edit?.payMethod || PAY_METHODS[0], bankAccount: edit?.bankAccount || '', txnId: edit?.txnId || '',
   });
   const [err, setErr] = useState('');
+  const [filledFrom, setFilledFrom] = useState('');
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     db.getEmployees().then((r) => {
@@ -33,11 +35,29 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
     }).catch(() => setEmps([]));
   }, []);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
-  // Picking an employee fills their salary and bank account on record; HR can still overtype any of it.
-  const pick = (e) => {
-    const emp = emps.find((x) => x.employeeId === e.target.value);
-    const pay = Number(emp?.baseSalary) > 0 ? String(emp.baseSalary) : '';
-    setF((p) => ({ ...p, employeeId: e.target.value, basic: pay || p.basic, gross: pay || p.gross, bankAccount: bankOf(emp) || p.bankAccount }));
+  // Picking an employee copies their latest payslip (amounts, mode, bank), so last month is one pick and a date away.
+  // No payslip yet: the salary in force that month (a scheduled change included) and the bank account on record.
+  // HR can still overtype any of it.
+  const pick = async (e) => {
+    const id = e.target.value;
+    const emp = emps.find((x) => x.employeeId === id);
+    const pay = salaryOn(emp, `${f.monthKey || today().slice(0, 7)}-01`).base;
+    const seeded = { basic: pay ? String(pay) : f.basic, gross: pay ? String(pay) : f.gross, deductions: '' };
+    setF((p) => ({ ...p, employeeId: id, ...seeded, bankAccount: bankOf(emp) || p.bankAccount }));
+    setFilledFrom(pay ? 'the salary on record' : '');
+    if (!id || edit) return;
+    const last = await Promise.resolve().then(() => db.getPayslips({ employeeIds: [id] }))
+      .then((r) => (r || []).find((s) => s.monthKey !== f.monthKey), () => null); // unreadable: the salary on record stays
+    if (!last) return;
+    const a = amountsOf(last);
+    // only if HR has not typed over the amounts (or picked someone else) while the payslip was loading
+    const untouched = (p) => p.employeeId === id && p.basic === seeded.basic && p.gross === seeded.gross && p.deductions === seeded.deductions;
+    setF((p) => {
+      if (!untouched(p)) return p;
+      setFilledFrom(`the ${monthName(last.monthKey.slice(5))} ${last.monthKey.slice(0, 4)} payslip`); // idempotent, safe if run twice
+      return { ...p, basic: String(a.basic), gross: String(a.gross), deductions: a.deductions ? String(a.deductions) : '',
+        payMethod: last.payMethod || p.payMethod, bankAccount: p.bankAccount || last.data?.bankAccount || '' };
+    });
   };
   const gross = Number(f.gross); const ded = Number(f.deductions || 0);
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
@@ -63,7 +83,9 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       const payload = money ? { ...edit, ...buildManualPayslip({ ...f, employee }, today()) }
         : { ...edit, ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() };
       setSaving(true);
-      await db.savePayslip(edit ? { ...payload, editedAt: today() } : payload);
+      // a new one never replaces a payslip already there (a paid month's real payslip); corrections go through Edit
+      if (edit) await db.savePayslip({ ...payload, editedAt: today() });
+      else if ((await db.savePayslip(payload, { createOnly: true }))?.created === false) throw new Error('A payslip for this month already exists. Use Edit on it in the list.');
       if (prefill.alertId) await db.resolvePayslipRequest(prefill.alertId);
       onDone?.();
     } catch (e) { setErr(e?.message || 'Could not save.'); setSaving(false); }
@@ -92,6 +114,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       <input className="hrms-cell-input" aria-label="Bank account" placeholder="Bank account no." value={f.bankAccount} onChange={set('bankAccount')} />
       {!bulk && <input className="hrms-cell-input" aria-label="Reference number" placeholder="Reference no. (UTR)" value={f.txnId} onChange={set('txnId')} />}
       {money && <div style={{ alignSelf: 'center' }}>Net: <strong>{Number.isFinite(net) && f.gross !== '' ? `₹${net.toLocaleString('en-IN')}` : '—'}</strong></div>}
+      {money && !edit && filledFrom && <p className="hrms-cell-muted" data-testid="payslip-filled-from" style={{ margin: 0, gridColumn: '1 / -1' }}>Amounts copied from {filledFrom}. Check them, pick the paid date and save.</p>}
       {bulk && <p className="hrms-cell-muted" style={{ margin: 0, gridColumn: '1 / -1' }}>Creates one payslip per month with these amounts, each dated the last day of its month. Existing payslips are not touched; edit any month afterwards.</p>}
       {err && <p role="alert" style={{ color: '#b91c1c', margin: 0, gridColumn: '1 / -1' }}>{err}</p>}
       <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1' }}>

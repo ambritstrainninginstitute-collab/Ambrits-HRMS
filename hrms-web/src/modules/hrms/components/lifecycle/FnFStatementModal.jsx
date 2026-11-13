@@ -44,11 +44,12 @@ export default function FnFStatementModal({
     .filter(d => !d.checked)
     .reduce((sum, d) => sum + (d.liabilityCost || 0), 0);
 
-  // Total Gross Settlement vs Total Deductions
-  const totalGrossSettlement = finalMonthSalary + leaveEncashmentAmount + gratuityAmount;
+  // The salary sheet keeps a leaver's row through the exit cycle and pays (and deducts PT on) those days itself, so the
+  // settlement carries only what the sheet does not: encashment, gratuity, notice and asset recoveries. Counting the final
+  // month here as well paid it twice once both were settled.
+  const totalGrossSettlement = leaveEncashmentAmount + gratuityAmount;
   const totalDeductions = noticeShortfallDeduction + unreturnedAssetsCost;
-  const netFnFSettlement = Math.max(0, totalGrossSettlement - totalDeductions);
-  const netPayable = Math.max(0, netFnFSettlement - professionalTax);
+  const netPayable = Math.max(0, totalGrossSettlement - totalDeductions);
 
   const handlePrint = () => {
     window.print();
@@ -196,8 +197,8 @@ export default function FnFStatementModal({
               <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
                 <tbody>
                   <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                    <td style={{ padding: '8px 12px' }}>Final Month Salary ({finalMonthLabel})</td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }}>{formatINR(finalMonthSalary)}</td>
+                    <td style={{ padding: '8px 12px' }} data-testid="fnf-final-month">Final Month Salary ({finalMonthLabel}): paid on the salary sheet, not in this total</td>
+                    <td style={{ padding: '8px 12px', textAlign: 'right', color: '#6b7280' }}>({formatINR(finalMonthSalary)})</td>
                   </tr>
                   <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
                     <td style={{ padding: '8px 12px' }}>Leave Encashment ({unavailedLeaves} Leaves @ {formatINR(perDayRate)})</td>
@@ -233,12 +234,12 @@ export default function FnFStatementModal({
                     <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }}>{formatINR(unreturnedAssetsCost)}</td>
                   </tr>
                   <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                    <td style={{ padding: '8px 12px' }}>Statutory Taxes & Professional Tax</td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }}>{formatINR(professionalTax)}</td>
+                    <td style={{ padding: '8px 12px' }}>Professional Tax: deducted on the salary sheet, not in this total</td>
+                    <td style={{ padding: '8px 12px', textAlign: 'right', color: '#6b7280' }}>({formatINR(professionalTax)})</td>
                   </tr>
                   <tr style={{ background: '#f3f4f6', fontWeight: 700 }}>
                     <td style={{ padding: '8px 12px' }}>Total Deductions (B):</td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right', color: '#b91c1c' }}>{formatINR(totalDeductions + professionalTax)}</td>
+                    <td style={{ padding: '8px 12px', textAlign: 'right', color: '#b91c1c' }}>{formatINR(totalDeductions)}</td>
                   </tr>
                 </tbody>
               </table>

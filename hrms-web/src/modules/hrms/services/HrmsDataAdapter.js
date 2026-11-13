@@ -51,6 +51,8 @@ export const db = {
     isFirestoreMode() ? firestoreDb.addPayrollRecord(record) : mockDb.addPayrollRecord(record),
 
   savePayslip: async (payload, opts) => (isFirestoreMode() ? firestoreDb.savePayslip(payload, opts) : mockDb.savePayslip(payload)),
+  markPayslipMailed: async (payload, to) => (isFirestoreMode() ? firestoreDb.markPayslipMailed(payload, to) : true),
+  retryAimsSync: async (id) => (isFirestoreMode() ? firestoreDb.retryAimsSync(id) : undefined),
   settlePayment: async (p) => (isFirestoreMode() ? firestoreDb.settlePayment(p) : mockDb.settlePayment(p)),
   attendanceChangedSince: async (id) => (isFirestoreMode() ? firestoreDb.attendanceChangedSince(id) : []),
   undoPayment: async (p) => (isFirestoreMode() ? firestoreDb.undoPayment(p) : mockDb.undoPayment(p)),

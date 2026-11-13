@@ -117,10 +117,11 @@ describe('Salary Paid History', () => {
     { id: 'A_2026-09', employeeId: 'A', name: 'Asha', monthKey: '2026-09', cycleLabel: '19 Aug – 18 Sep', netPay: 24000, paidDate: '2026-09-20', payMethod: 'Bank Transfer' },
     { id: 'C_2026-08', employeeId: 'C', name: 'Old', monthKey: '2026-08', netPay: 1, source: 'manual' },
   ];
-  it('lists real payments only, filters by cycle month and person', async () => {
+  it('lists payments (one typed in the archive tagged Recorded later), filters by cycle month and person', async () => {
     getPayslips.mockResolvedValue(slips);
     render(<SalaryPaidHistory />);
-    expect(await screen.findAllByTestId('paid-row')).toHaveLength(3);
+    expect(await screen.findAllByTestId('paid-row')).toHaveLength(4);
+    expect(screen.getAllByTestId('recorded-later')).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '2026-09' } });
     expect(screen.getAllByTestId('paid-row')).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '' } });

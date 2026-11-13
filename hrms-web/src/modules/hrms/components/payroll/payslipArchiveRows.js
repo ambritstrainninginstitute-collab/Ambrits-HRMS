@@ -67,6 +67,35 @@ export function buildManualPayslip({ employee, monthKey, basic, gross, deduction
     netSalary: g - d, netPay: g - d, ...pay, ...(String(bankAccount || '').trim() ? { bankAccount: String(bankAccount).trim() } : {}), source: 'manual', // not a payroll payment: the AIMS sync skips it
   };
 }
+// A saved payslip's amounts as the typed form needs them, so a month can be copied in one click. Deductions are gross − net,
+// which makes the copy's net equal the original's even when the original had components the form has no box for.
+export function amountsOf(s) {
+  const d = s?.data || {};
+  const net = Number(s?.netPay ?? d.netPay) || 0;
+  const basic = Number(d.baseSalary) || 0;
+  const gross = Number(d.grossSalary) || basic + ['hra', 'allowances', 'customBonus', 'customArrears', 'customIncentive', 'overtimePay'].reduce((t, k) => t + (Number(d[k]) || 0), 0);
+  return { basic: Math.min(basic, gross), gross, deductions: Math.max(0, gross - net) };
+}
+// Salary register: one line per saved payslip with every frozen component, for the accountant to reconcile with AIMS
+// "Salaries". A typed payslip only has gross/deductions, and is never booked in AIMS: its Source column says so.
+const REG_EARN = [['Basic (incl. hike)', 'baseSalary'], ['HRA', 'hra'], ['Allowances', 'allowances'], ['Incentive', 'customIncentive'],
+  ['Bonus', 'customBonus'], ['Arrears', 'customArrears'], ['Overtime', 'overtimePay']];
+const REG_DED = [['Loss of pay', 'lopDeduction'], ['PF', 'pf'], ['ESI', 'esi'], ['PT', 'pt'], ['TDS', 'tds'], ['Loan EMI', 'loanEmi'],
+  ['Advance', 'advanceRecovered'], ['Other', 'otherDeduction']];
+export const REGISTER_HEADER = ['Employee ID', 'Name', 'Pay month', 'Cycle', ...REG_EARN.map(([l]) => l), 'Gross', ...REG_DED.map(([l]) => l),
+  'Total deductions', 'Net paid', 'Paid on', 'Mode', 'Reference', 'Marked by', 'Source', 'AIMS'];
+export function registerRows(slips = []) {
+  return slips.map((s) => {
+    const d = s.data || {}; const manual = s.source === 'manual'; const n = (k) => Number(d[k]) || 0;
+    const { gross, deductions } = amountsOf(s);
+    const net = Number(s.netPay) || 0;
+    return [s.employeeId, s.name, s.monthKey, s.cycleLabel || d.cycleWindowLabel || '',
+      ...REG_EARN.map(([, k]) => (manual ? (k === 'baseSalary' ? n(k) : '') : n(k))), gross,
+      ...REG_DED.map(([, k]) => (manual ? '' : n(k))), deductions, net,
+      dmy(s.paidDate), s.payMethod || '', d.txnId || '', s.paidBy || '',
+      manual ? 'Recorded later (typed)' : 'Mark Paid', manual ? 'Not booked' : s.aimsSyncFailed ? 'FAILED - retry' : 'Booked'];
+  });
+}
 // 'YYYY-MM' keys from a to b inclusive (bulk "create past payslips"); just [a] when b is empty or earlier. Capped at 10 years.
 export const monthRange = (a, b) => {
   const out = []; let [y, m] = String(a).split('-').map(Number);

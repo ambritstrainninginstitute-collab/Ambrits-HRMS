@@ -46,6 +46,7 @@ import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive, { mailPayslip } from './components/payroll/PayslipArchive';
 import { dmy } from './components/payroll/payslipArchiveRows';
 import SalaryPaidHistory from './components/payroll/SalaryPaidHistory';
+import SalaryPlanCard from './components/payroll/SalaryPlanCard';
 import MarkPaidDialog, { PayrollPasswordDialog } from './components/payroll/MarkPaidDialog';
 import { isExcludedAccount, isInactiveEmployee, computeAttendanceState, HR_INBOX } from './services/hrmsAccountUtils';
 import NotificationBell from './components/common/NotificationBell';
@@ -969,6 +970,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         } else if (
           field === 'lopDeduction' ||
           field === 'customBonus' ||
+          field === 'customArrears' ||
           field === 'customIncentive' ||
           field === 'otherDeduction' ||
           field === 'customPf' ||
@@ -2594,6 +2596,18 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 grossEarningsOf={grossEarningsOf}
               />
             )}
+            {payrollStage === 'appraisals' && (
+              <SalaryPlanCard
+                employees={employees}
+                onSaved={(id, plan) => { setEmployees((prev) => prev.map((e) => (e.id === id ? { ...e, salaryPlan: plan } : e))); refreshPayrollQuietly(); }}
+                onAddArrears={(empId, amount) => { // same save as typing it on the sheet; a Paid row is frozen
+                  const row = payroll.find((r) => r.employeeId === empId);
+                  if (!row || row.status === 'Paid') return false;
+                  handlePayrollChange(row.id, 'customArrears', amount);
+                  return true;
+                }}
+              />
+            )}
             {payrollStage === 'payslip' && <PayslipArchive onSavePaid={saveAllPaidPayslips} />}
             {payrollStage === 'history' && <SalaryPaidHistory />}
             {payrollStage === 'review' && (
@@ -2823,6 +2837,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                                 }}
                                 placeholder="0"
                                 value={currentSalaryVal}
+                                readOnly={!!row.salaryChange} // a scheduled change sets this cycle's salary; it is edited in Appraisals
                                 onChange={(e) => handleSalaryDraftChange(row.id, e.target.value)}
                                 onKeyDown={(e) => {
                                   if (e.key === 'Enter') {
@@ -2878,6 +2893,17 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                                   Enter ↵
                                 </span>
                               </div>
+                            )}
+
+                            {row.salaryChange && (
+                              <span data-testid="salary-scheduled" style={{ fontSize: 9.5, color: '#0a4ca3', fontWeight: 700 }}>
+                                Scheduled from {row.salaryChange.from.split('-').reverse().join('/')} (Appraisals)
+                              </span>
+                            )}
+                            {row.nextSalaryChange && (
+                              <span data-testid="salary-next" style={{ fontSize: 9.5, color: '#6b7280', fontWeight: 600 }}>
+                                Next: ₹{Number(row.nextSalaryChange.base).toLocaleString('en-IN')} from {row.nextSalaryChange.from.split('-').reverse().join('/')}
+                              </span>
                             )}
 
                             {/* Saved confirmation feedback */}
@@ -3652,12 +3678,17 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       })()}
 
       {/* ── PRINTABLE PAYSLIP MODAL (Form XIX Compliant) ── */}
-      {selectedPayslip && (
-        <PayslipPrint
-          payslipData={selectedPayslip}
-          onClose={() => setSelectedPayslip(null)}
-        />
-      )}
+      {selectedPayslip && (() => {
+        // An unpaid row is a draft: rebuilt from the live row on every edit, with its amounts editable. A Paid one is frozen.
+        const draft = selectedPayslip.status !== 'Paid' && payroll.find((r) => r.id === selectedPayslip.id && r.status !== 'Paid');
+        return (
+          <PayslipPrint
+            payslipData={draft ? getPayslipPayload(draft) : selectedPayslip}
+            onEdit={draft ? (field, value) => handlePayrollChange(draft.id, field, value) : undefined}
+            onClose={() => setSelectedPayslip(null)}
+          />
+        );
+      })()}
 
       {payDialog && (() => {
         const row = payroll.find((r) => r.id === payDialog.id);

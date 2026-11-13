@@ -20,19 +20,8 @@ import { initialDepartments, initialOpenPositions } from '../../mockData';
 import { payrollBreakdown } from '../../services/payrollRules';
 
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
+import { downloadCsv } from '../../services/downloadCsv';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
-
-const downloadCsv = (name, header, rows) => {
-  const esc = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-  const body = rows.map((r) => r.map(esc).join(',')).join('\n');
-  const blob = new Blob([header + '\n' + body], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-};
 
 function getSalaryCycleRange(salaryDay = 10, refDate = new Date()) {
   const cutoff = Number(salaryDay) || 10;

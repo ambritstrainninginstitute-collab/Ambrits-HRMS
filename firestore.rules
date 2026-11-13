@@ -373,7 +373,7 @@ employeeRecordUpdateOk()
       allow update: if hasAnyModule(['employees', 'payroll']) && noAccessKeys(changedKeys()) ||
         (hasAnyModule(['leave', 'organization', 'settings', 'onboarding', 'offboarding', 'assets', 'shifts']) && noAccessKeys(changedKeys()) &&
          !changedKeys().hasAny(['baseSalary', 'previousBaseSalary', 'revisedBaseSalary', 'appraisalIncrement', 'appraisalPercentage', 'isCustomSalary', 'loan',
-                                'customHra', 'customAllowances', 'customTax', 'customPf', 'customPt', 'customLoanEmi', 'wageParts', 'wageDays', 'salaryDay']));
+                                'customHra', 'customAllowances', 'customTax', 'customPf', 'customPt', 'customLoanEmi', 'wageParts', 'wageDays', 'salaryDay', 'salaryPlan']));
     }
 
     match /hrms_payslips/{id} {

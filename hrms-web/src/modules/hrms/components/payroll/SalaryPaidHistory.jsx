@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
-import { dmy } from './payslipArchiveRows';
+import { dmy, registerRows, REGISTER_HEADER } from './payslipArchiveRows';
+import { downloadCsv } from '../../services/downloadCsv';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const timeOf = (t) => { const d = t?.toDate ? t.toDate() : null; return d ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''; };
 
 // What was paid, when and how, cycle by cycle: HR's answer when someone says "you did not pay me". The payslip archive is the
-// document for the employee; this is the evidence. A manual payslip documents an old month and is not a payment, so it is left out.
+// document for the employee; this is the evidence. A payslip typed in the archive is a payment made outside Mark Paid (paid,
+// never marked), so it is listed too, tagged "Recorded later", since nobody confirmed it through the payroll password.
+const refOf = (r) => r.data?.txnId || '';
+const sum = (list) => list.reduce((t, r) => t + Number(r.netPay || 0), 0);
+
 export default function SalaryPaidHistory() {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -18,15 +23,26 @@ export default function SalaryPaidHistory() {
 
   useEffect(() => {
     let live = true;
-    db.getPayslips({}).then((r) => live && setRows((r || []).filter((p) => p.source !== 'manual'))).catch(() => { if (live) { setFailed(true); setRows([]); } });
+    db.getPayslips({}).then((r) => live && setRows(r || [])).catch(() => { if (live) { setFailed(true); setRows([]); } });
     return () => { live = false; };
   }, []);
 
   const months = useMemo(() => [...new Set((rows || []).map((r) => r.monthKey))].sort().reverse(), [rows]);
-  const shown = useMemo(() => {
+  const { shown, prev } = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return (rows || []).filter((r) => (!month || r.monthKey === month) && (!s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s)));
-  }, [rows, month, q]);
+    const who = (rows || []).filter((r) => !s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s));
+    const prevKey = month && months[months.indexOf(month) + 1]; // months is newest first
+    return { shown: who.filter((r) => !month || r.monthKey === month), prev: prevKey ? { key: prevKey, total: sum(who.filter((r) => r.monthKey === prevKey)) } : null };
+  }, [rows, month, q, months]);
+
+  // A failed AIMS booking: ask the server again, and show it as sent until the next load.
+  const retry = (r) => (ev) => {
+    ev.stopPropagation();
+    db.retryAimsSync(r.id)
+      .then(() => setRows((all) => all.map((x) => (x.id === r.id ? { ...x, aimsSyncFailed: null, aimsRetrySent: true } : x))))
+      .catch((e) => setRows((all) => all.map((x) => (x.id === r.id ? { ...x, aimsSyncFailed: { ...x.aimsSyncFailed, error: e?.message || 'Retry failed' } } : x))));
+  };
+  const exportRegister = () => downloadCsv(`Salary_Register_${month || 'all'}.csv`, REGISTER_HEADER.join(','), registerRows(shown));
 
   const view = (r) => {
     setOpen(r); setProof({ url: '', error: '' });
@@ -43,20 +59,38 @@ export default function SalaryPaidHistory() {
           {months.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
         <input className="hrms-cell-input" aria-label="Employee" placeholder="Search employee name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button type="button" className="hrms-btn-sm btn-print" data-testid="register-export" disabled={!shown.length} onClick={exportRegister}
+          title="Every component of the payments shown, for the accountant (reconcile with AIMS Salaries)">Download salary register (CSV)</button>
       </div>
+      {rows?.length > 0 && !failed && (
+        <p data-testid="paid-total" style={{ margin: '0 0 10px', fontSize: 13 }}>
+          <strong>{shown.length}</strong> payment{shown.length === 1 ? '' : 's'}, total <strong>{inr(sum(shown))}</strong>
+          {prev && <span className="hrms-cell-muted"> · previous cycle ({prev.key}): {inr(prev.total)}</span>}
+        </p>
+      )}
+      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid someone but never marked it? Add it in Payslip Archive (Generate payslip) with the date and mode it was paid; it shows here as Recorded later.</p>
       {failed && <p role="alert" style={{ color: '#b91c1c' }}>Payment history could not be loaded. Check your connection and reload.</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : !failed && shown.length === 0 ? <p className="hrms-cell-muted">No payments found.</p> : !failed && (
         <div className="hrms-table-container hrms-table-flush">
           <table className="hrms-table">
-            <thead><tr><th>Employee</th><th>Cycle</th><th className="amt">Paid</th><th>Paid on</th><th>Mode</th><th>Proof</th></tr></thead>
+            <thead><tr><th>Employee</th><th>Cycle</th><th className="amt">Paid</th><th>Paid on</th><th>Mode</th><th>Reference</th><th>Paid by</th><th>Proof</th></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id} data-testid="paid-row" onClick={() => view(r)} style={{ cursor: 'pointer' }}>
                   <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>
-                  <td>{r.cycleLabel || r.monthKey}</td>
-                  <td className="amt">{inr(r.netPay)}</td>
+                  <td>{r.cycleLabel || r.monthKey}{r.source === 'manual' && <div className="hrms-cell-muted" data-testid="recorded-later" style={{ fontSize: 11 }}>Recorded later</div>}</td>
+                  <td className="amt">{inr(r.netPay)}
+                    {r.aimsSyncFailed && (
+                      <div data-testid="aims-failed" style={{ fontSize: 11, color: '#b91c1c' }} title={r.aimsSyncFailed.error || ''}>
+                        Not in AIMS <button type="button" className="hrms-btn-sm btn-undo" data-testid="aims-retry" onClick={retry(r)}>Retry</button>
+                      </div>
+                    )}
+                    {r.aimsRetrySent && <div className="hrms-cell-muted" style={{ fontSize: 11 }}>AIMS retry sent</div>}
+                  </td>
                   <td>{dmy(r.paidDate)} {timeOf(r.paidAt)}</td>
                   <td>{r.payMethod || '—'}</td>
+                  <td>{refOf(r) || '—'}</td>
+                  <td>{r.paidBy || '—'}</td>
                   <td>{r.paymentProof?.path ? 'Screenshot' : '—'}</td>
                 </tr>
               ))}
@@ -69,8 +103,8 @@ export default function SalaryPaidHistory() {
           <div className="hrms-modal-content" data-testid="paid-detail" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480, padding: 20 }}>
             <h3 style={{ margin: '0 0 8px' }}>{open.name}: {open.cycleLabel || open.monthKey}</h3>
             <p style={{ margin: '0 0 4px' }}>Paid <strong>{inr(open.netPay)}</strong> on {dmy(open.paidDate)} {timeOf(open.paidAt)}</p>
-            <p style={{ margin: '0 0 4px' }}>Mode: <strong>{open.payMethod || '—'}</strong></p>
-            <p style={{ margin: '0 0 10px' }}>Marked by: {open.paidBy || '—'}</p>
+            <p style={{ margin: '0 0 4px' }}>Mode: <strong>{open.payMethod || '—'}</strong>{refOf(open) && <> · Ref. {refOf(open)}</>}</p>
+            <p style={{ margin: '0 0 10px' }}>{open.source === 'manual' ? 'Recorded later in the Payslip Archive (not through Mark Paid).' : `Marked by: ${open.paidBy || '—'}`}</p>
             {proof.url && <a href={proof.url} target="_blank" rel="noreferrer"><img src={proof.url} alt={`Payment proof for ${open.name}`} style={{ maxWidth: '100%', maxHeight: '60vh', borderRadius: 8 }} /></a>}
             {proof.error && <p role="alert" style={{ color: '#b91c1c' }}>{proof.error}</p>}
             {open.paymentProof?.path && !proof.url && !proof.error && <p className="hrms-cell-muted">Loading screenshot…</p>}

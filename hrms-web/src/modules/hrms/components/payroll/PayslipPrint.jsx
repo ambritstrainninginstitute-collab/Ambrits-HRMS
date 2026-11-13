@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { lopNote } from '../../services/payrollRules';
 import { dmy } from './payslipArchiveRows';
@@ -53,46 +53,59 @@ function convertINRToWords(amount) {
  *   (TDS, PF, Loan, Advance only show if explicitly set > 0)
  * - Net Pay = Gross Earnings − Total Deductions
  */
-export default function PayslipPrint({ payslipData, onClose }) {
+// onEdit(field, value): a draft (unpaid) payslip opened by HR. Its amounts become inputs that save to the payroll row
+// (the same save as the sheet's cells), and the parent re-renders the payslip from that row, so totals follow at once.
+export default function PayslipPrint({ payslipData, onClose, onEdit }) {
+  const [editMode, setEditMode] = useState(false);
   if (!payslipData) {
     return null;
   }
 
   const d = payslipData;
   const num = (v) => Number(v) || 0;
+  const editing = typeof onEdit === 'function' && editMode;
+  // Lines HR can type in a draft, shown even at 0 so they can be filled; others still show only when they have an amount.
+  const keep = (l) => l.amount > 0 || (editing && l.field);
+  const cell = (l) => (editing && l.field ? (
+    <input key={`${l.field}-${l.amount}`} type="number" min="0" className="hrms-cell-input" data-testid={`slip-edit-${l.field}`} aria-label={l.label}
+      defaultValue={l.amount} style={{ width: 110, textAlign: 'right' }}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      onBlur={(e) => { if (Number(e.target.value) !== l.amount) onEdit(l.field, e.target.value); }} />
+  ) : formatINR(l.amount));
   const overtimePay = d.overtimePay != null ? num(d.overtimePay) : num(d.overtimeHours) * num(d.overtimeRate);
 
   // Dynamic earnings list: only include active lines
   const basicLabel = num(d.appraisalPercentage) > 0
     ? `Basic Monthly Salary (Incl. +${d.appraisalPercentage}% Appraisal${d.appraisalDate ? ' on ' + dmy(d.appraisalDate) : ''})`
     : 'Basic Monthly Salary';
-  const earningsList = [
-    { label: basicLabel, amount: num(d.baseSalary) },
-    { label: 'Performance Incentive', amount: num(d.customIncentive) },
-  ];
   // The bonus is the unused-leave day when it is exactly what the rule earned; anything HR typed over it stays "Attendance Bonus".
   const bonusIsUnusedLeave = num(d.unusedLeaveBonus) > 0 && num(d.customBonus) === num(d.unusedLeaveBonus);
-  if (num(d.customBonus) > 0) earningsList.push({ label: bonusIsUnusedLeave ? 'Unused Casual Leave Pay (1 day)' : 'Attendance Bonus', amount: num(d.customBonus) });
   const hraVal = d.customHra != null && d.customHra !== '' ? num(d.customHra) : num(d.hra);
-  if (hraVal > 0) earningsList.push({ label: 'House Rent Allowance (HRA)', amount: hraVal });
   const allowVal = d.customAllowances != null && d.customAllowances !== '' ? num(d.customAllowances) : num(d.allowances);
-  if (allowVal > 0) earningsList.push({ label: 'Special / Other Allowances', amount: allowVal });
-  if (overtimePay > 0) earningsList.push({ label: d.overtimeRate ? `Overtime (${num(d.overtimeHours)}h × ${formatINR(d.overtimeRate)})` : `Overtime (${num(d.overtimeHours)}h)`, amount: overtimePay });
+  const earningsList = [
+    { label: basicLabel, amount: num(d.baseSalary) },
+    { label: 'Performance Incentive', amount: num(d.customIncentive), field: 'customIncentive' },
+    { label: bonusIsUnusedLeave ? 'Unused Casual Leave Pay (1 day)' : 'Attendance Bonus', amount: num(d.customBonus), field: 'customBonus' },
+    { label: 'Arrears (salary revision)', amount: num(d.customArrears), field: 'customArrears' },
+    { label: 'House Rent Allowance (HRA)', amount: hraVal, field: 'customHra' },
+    { label: 'Special / Other Allowances', amount: allowVal, field: 'customAllowances' },
+    { label: d.overtimeRate ? `Overtime (${num(d.overtimeHours)}h × ${formatINR(d.overtimeRate)})` : `Overtime (${num(d.overtimeHours)}h)`, amount: overtimePay },
+  ].filter((l, i) => i === 0 || i === 1 || keep(l));
 
-  // Dynamic deductions list: only include active lines
-  const deductionsList = [
-    { label: 'Loss of Pay (LOP)', amount: num(d.lopDeduction) },
-  ];
-  if (num(d.otherDeduction) > 0) deductionsList.push({ label: 'Asset / Recovery / Other Deductions', amount: num(d.otherDeduction) });
-  if (num(d.tax) > 0) deductionsList.push({ label: 'Income Tax (TDS)', amount: num(d.tax) });
-  if (num(d.pf) > 0) deductionsList.push({ label: 'Provident Fund (PF)', amount: num(d.pf) });
-  if (num(d.esi) > 0) deductionsList.push({ label: 'Employee State Insurance (ESI)', amount: num(d.esi) });
-  if (num(d.pt) > 0 || num(d.professionalTax) > 0) deductionsList.push({ label: 'Professional Tax (PT)', amount: num(d.pt || d.professionalTax) });
   // loanBalance set = loanEmi is already capped at what is owed (payrollBreakdown)
   const loanVal = d.loanBalance == null && d.customLoanEmi != null && d.customLoanEmi !== '' ? num(d.customLoanEmi) : num(d.loanEmi);
-  if (loanVal > 0) deductionsList.push({ label: d.loanBalance != null ? `Loan EMI (balance before: ${formatINR(d.loanBalance)})` : 'Loan EMI', amount: loanVal });
   const advVal = d.customAdvance != null && d.customAdvance !== '' ? num(d.customAdvance) : num(d.advanceRecovered);
-  if (advVal > 0) deductionsList.push({ label: 'Salary Advance Recovery', amount: advVal });
+  const deductionsList = [
+    { label: 'Loss of Pay (LOP)', amount: num(d.lopDeduction), field: 'lopDeduction' },
+    { label: 'Asset / Recovery / Other Deductions', amount: num(d.otherDeduction), field: 'otherDeduction' },
+    { label: 'Income Tax (TDS)', amount: num(d.tax), field: 'customTax' },
+    { label: 'Provident Fund (PF)', amount: num(d.pf), field: 'customPf' },
+    { label: 'Employee State Insurance (ESI)', amount: num(d.esi) },
+    { label: 'Professional Tax (PT)', amount: num(d.pt || d.professionalTax), field: 'customPt' },
+    // a loan with a balance is capped by its plan: its EMI is set in the loan dialog, not typed here
+    { label: d.loanBalance != null ? `Loan EMI (balance before: ${formatINR(d.loanBalance)})` : 'Loan EMI', amount: loanVal, ...(d.loanBalance == null ? { field: 'customLoanEmi' } : {}) },
+    { label: 'Salary Advance Recovery', amount: advVal, field: 'customAdvance' },
+  ].filter((l, i) => i === 0 || keep(l));
 
   const grossEarnings = earningsList.reduce((sum, item) => sum + item.amount, 0);
   const totalDeductions = deductionsList.reduce((sum, item) => sum + item.amount, 0);
@@ -136,6 +149,12 @@ export default function PayslipPrint({ payslipData, onClose }) {
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: 820 }}
       >
+        {editing && (
+          <div className="hrms-flow-banner no-print" data-testid="payslip-draft-banner" style={{ marginBottom: 10 }}>
+            <HrmsIcon name="lightbulb" size={14} />
+            <span><strong>Draft:</strong> change any amount below; it saves to the payroll sheet at once and the net follows. Basic salary is set in the sheet or scheduled in Appraisals; the paid date is set at Mark Paid.</span>
+          </div>
+        )}
         <div className="payslip-a4-sheet">
           <div className="payslip-frame">
             <div className="payslip-head">
@@ -175,9 +194,9 @@ export default function PayslipPrint({ payslipData, onClose }) {
                 {tableRows.map((row, idx) => (
                   <tr key={idx}>
                     <td>{row.earning ? row.earning.label : ''}</td>
-                    <td className="amt split">{row.earning ? formatINR(row.earning.amount) : ''}</td>
+                    <td className="amt split">{row.earning ? cell(row.earning) : ''}</td>
                     <td>{row.deduction ? row.deduction.label : ''}</td>
-                    <td className="amt">{row.deduction ? formatINR(row.deduction.amount) : ''}</td>
+                    <td className="amt">{row.deduction ? cell(row.deduction) : ''}</td>
                   </tr>
                 ))}
                 <tr className="payslip-total-row">
@@ -215,6 +234,11 @@ export default function PayslipPrint({ payslipData, onClose }) {
 
           {/* Action Buttons (Hidden during print) */}
           <div className="payslip-actions no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 20, borderTop: '1px solid #e2e8f0', paddingTop: 14 }}>
+            {typeof onEdit === 'function' && (
+              <button type="button" className="hrms-btn-sm btn-pay" data-testid="payslip-edit-toggle" onClick={() => setEditMode((v) => !v)}>
+                {editMode ? 'Done editing' : 'Edit amounts'}
+              </button>
+            )}
             <button
               className="btn-print-action"
               onClick={() => window.print()}

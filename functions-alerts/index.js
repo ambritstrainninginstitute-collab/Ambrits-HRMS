@@ -274,3 +274,7 @@ exports.aimsSalarySync = onDocumentWritten(
   { document: 'hrms_payslips/{id}', retry: false },
   (e) => aims().syncSalary(e.data && e.data.before.data(), e.data && e.data.after.data(), e.params.id),
 );
+exports.aimsReimbursementSync = onDocumentWritten(
+  { document: 'hrms_expenses/{id}', retry: false },
+  (e) => aims().syncReimbursement(e.data && e.data.before.data(), e.data && e.data.after.data(), e.params.id),
+);

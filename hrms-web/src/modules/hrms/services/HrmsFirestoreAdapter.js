@@ -20,7 +20,7 @@ import { perDayWage } from './wageBasis';
 import { dayRecordOf } from './attendanceRules';
 import { validateLeaveRequest } from './leaveLedger';
 import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, leaverPayableDays, COVER_LEAVE_TYPE } from './payrollAttendance';
-import { savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
+import { salaryOn, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 import { canReadAims } from '../config/accessControl';
 
@@ -773,22 +773,38 @@ export function payslipDoc(payload) {
   } };
 }
 
-// createOnly: archive a Paid row without ever overwriting the payslip its payment wrote (that one is what was paid).
-// mustExist: only stamp a payslip that is still there (a mail finishing after Undo must not bring the payslip back).
-async function savePayslip(payload, { createOnly = false, mustExist = false } = {}) {
+// createOnly: never overwrite a payslip already there (a Paid row's archive copy, or a typed payslip for a paid month).
+// Otherwise merge: the fields Mark Paid and the server stamped (paidAt, AIMS sync state) survive an edit.
+async function savePayslip(payload, { createOnly = false } = {}) {
   assertSafeWriteTarget(C.payslips);
   const { id, monthKey, body } = payslipDoc(payload);
   const ref = doc(fs, C.payslips, id);
-  if (createOnly || mustExist) {
+  if (createOnly) {
     const created = await runTransaction(fs, async (tx) => {
-      if ((await tx.get(ref)).exists() === createOnly) return false;
+      if ((await tx.get(ref)).exists()) return false;
       tx.set(ref, body);
       return true;
     });
     return { id, monthKey, created };
   }
-  await setDoc(ref, body);
+  await setDoc(ref, body, { merge: true });
   return { id, monthKey, created: true };
+}
+
+// The mail stamp touches only its two fields, and only on a payslip still there: updateDoc fails on a missing doc, so a
+// mail finishing after Undo cannot bring the payslip back. Returns false when the payslip is gone.
+async function markPayslipMailed(payload, mailedTo) {
+  assertSafeWriteTarget(C.payslips);
+  try {
+    await updateDoc(doc(fs, C.payslips, payslipDoc(payload).id), { 'data.mailedAt': localDateKey(new Date()), 'data.mailedTo': mailedTo });
+    return true;
+  } catch (e) { if (e?.code === 'not-found') return false; throw e; }
+}
+
+// HR asks the server to book a payslip in AIMS again after a failed sync: the trigger acts on a changed aimsRetry.
+async function retryAimsSync(payslipId) {
+  assertSafeWriteTarget(C.payslips);
+  await updateDoc(doc(fs, C.payslips, payslipId), { aimsRetry: new Date().toISOString() });
 }
 
 const empIdOfPayId = (id) => (typeof id === 'string' && id.startsWith('pay-') ? id.slice(4) : null);
@@ -1379,8 +1395,9 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const absentDays = daysPresent == null ? null : facts.absentDays;
 
       // Salary comes only from HRMS; AIMS is read for incentives only.
-      const baseSalary = (emp.baseSalary > 0 ? Number(emp.baseSalary) : 0);
-      const notInAims = (!emp.baseSalary || emp.baseSalary === 0);
+      const pay = salaryOn(emp, empCycleStart); // a scheduled salary change that has started by this cycle wins
+      const baseSalary = pay.base;
+      const notInAims = !baseSalary;
       const aimsWarning = notInAims ? '⚠️ Salary not set' : null;
 
       const incentiveData = matchAimsIncentives(
@@ -1427,14 +1444,16 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         cycleDays: 30,
         baseSalary,
         previousBaseSalary: Number(emp.previousBaseSalary) || baseSalary,
-        appraisalPercentage: Number(emp.appraisalPercentage) || 0,
+        appraisalPercentage: pay.appraisalPercentage,
         appraisalDate: emp.appraisalDate || null,
-        appraisalIncrement: Number(emp.appraisalPercentage) > 0 && baseSalary > 0
-          ? Math.round((baseSalary * Number(emp.appraisalPercentage)) / 100)
-          : (Number(emp.appraisalIncrement) || 0),
-        revisedBaseSalary: Number(emp.appraisalPercentage) > 0 && baseSalary > 0
-          ? baseSalary + Math.round((baseSalary * Number(emp.appraisalPercentage)) / 100)
-          : (Number(emp.revisedBaseSalary) || baseSalary),
+        appraisalIncrement: pay.appraisalPercentage > 0 && baseSalary > 0
+          ? Math.round((baseSalary * pay.appraisalPercentage) / 100)
+          : (pay.change ? 0 : Number(emp.appraisalIncrement) || 0),
+        revisedBaseSalary: pay.appraisalPercentage > 0 && baseSalary > 0
+          ? baseSalary + Math.round((baseSalary * pay.appraisalPercentage) / 100)
+          : (pay.change ? baseSalary : Number(emp.revisedBaseSalary) || baseSalary),
+        salaryChange: pay.change, // shown in the sheet; the base cell is set from the schedule while this is set
+        nextSalaryChange: (emp.salaryPlan || []).filter((p) => p?.from > empCycleStart).sort((a, b) => a.from.localeCompare(b.from))[0] || null,
         appraisalNotes: emp.appraisalNotes || '',
         notInAims,
         aimsWarning,
@@ -1444,6 +1463,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         lateArrivals: empLate,
         leavesTaken: facts.paidLeaveDays + facts.unpaidLeaveDays,
         customBonus: saved?.customBonus != null ? Number(saved.customBonus) : 0,
+        customArrears: saved?.customArrears != null ? Number(saved.customArrears) : 0,
         ...incentiveData,
         ...(plan.state === 'finished' ? runningCycleIncentives(empSalaryDay, empCycleEnd, incentiveData.allAimsIncentivesList) : { runningCycleStart: null, runningCycleEnd: null, runningCycleIncentiveTotal: 0, runningCycleIncentiveCount: 0 }),
         lopDeduction: saved?.lopDeduction != null ? Number(saved.lopDeduction) : 0,
@@ -1480,6 +1500,12 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
       }, existingSaved || saved);
+      // A saved doc keeps the base from before the change; the schedule must still win for cycles it covers.
+      if (pay.change && !(row.status === 'Paid' && savedBelongsToCycle(saved, empCycleStart, empCycleEnd))) {
+        Object.assign(row, { baseSalary, previousBaseSalary: baseSalary, appraisalPercentage: pay.appraisalPercentage,
+          appraisalIncrement: Math.round((baseSalary * pay.appraisalPercentage) / 100),
+          revisedBaseSalary: baseSalary + Math.round((baseSalary * pay.appraisalPercentage) / 100), salaryChange: pay.change });
+      }
 
       // The salary the sheet pays, appraisal included: the same sum the payroll screens use.
       const rowBase = Number(row.baseSalary) || 0;
@@ -2509,25 +2535,7 @@ async function updateExpense(id, patch) {
     const claim = (await getDoc(docRef)).data() || {};
     await notify(claim.employeeId, { type: 'expense', title: `Expense claim ${String(patch.status).toLowerCase()}`, body: `₹${Number(claim.amount) || 0} — ${claim.title || ''}`, link: '/hrms/portal/my_expenses' });
   }
-
-  // Circular link: If reimbursed, queue to AIMS expenses outbox
-  if (patch.status === 'Reimbursed') {
-    try {
-      await queueAimsExpense({
-        payoutId: `expense-reimburse-${id}`,
-        category: 'Staff Reimbursements',
-        title: `Reimbursement: ${patch.title || 'Staff Expense'} (${patch.employeeName || patch.employeeId})`,
-        amount: Number(patch.amount) || 0,
-        expenseDate: patch.reimbursedAt ? patch.reimbursedAt.split('T')[0] : new Date().toISOString().split('T')[0],
-        paymentMode: 'Bank Transfer / UPI',
-        status: 'Staged for AIMS Payout',
-        referenceId: patch.paymentReference || id,
-      });
-    } catch (e) {
-      console.warn('[HrmsFirestoreAdapter] Auto-queue to AIMS outbox notice:', e?.message || e);
-    }
-  }
-
+  // A Reimbursed claim is booked in AIMS by the server (functions-alerts aimsReimbursementSync), not from here.
   return { success: true, id, patch };
 }
 
@@ -2829,6 +2837,8 @@ export const db = {
   getPayrollRecords,
   getLeaverFinalDays,
   savePayslip,
+  markPayslipMailed,
+  retryAimsSync,
   settlePayment,
   attendanceChangedSince,
   undoPayment,

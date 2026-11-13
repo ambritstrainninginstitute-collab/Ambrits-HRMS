@@ -12,7 +12,7 @@ export function exitKeyOf(emp) {
 // allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.
 export const PER_CYCLE_FIELDS = [
   'status', 'reviewedBy', 'approvedBy', 'paidDate', 'paidAt', 'txnId', 'payMethod', 'netSalary',
-  'customBonus', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered', 'paidLoanEmi',
+  'customBonus', 'customArrears', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered', 'paidLoanEmi',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
   'daysPresent', 'absentDays', 'daysWorked', 'lateArrivals', 'leavesTaken', 'workingDays',
   'lopDays', 'lopManual', 'coveredDays', 'leaveCover', 'paidLeaveDays', 'unpaidLeaveDays', 'paymentProof', 'paidBy', 'incentiveTyped',
@@ -81,6 +81,34 @@ export function lopNote(d) {
   return `Loss of Pay of ${rs} for ${dayWord} of absence beyond the paid leave entitlement.`;
 }
 
+// Salary changes HR schedules ahead: emp.salaryPlan = [{ from: 'YYYY-MM-DD', base, note }]. A cycle pays the latest change
+// that started on or before the cycle's first day, else emp.baseSalary; nothing is ever promoted, so past cycles stay right.
+// An appraisal granted on or after that change still applies on top; an older one was for the old salary and is dropped.
+export function salaryOn(emp, dayKey) {
+  const due = (emp?.salaryPlan || []).filter((p) => p?.from && p.from <= dayKey && Number(p.base) > 0)
+    .sort((a, b) => a.from.localeCompare(b.from)).pop();
+  if (!due) return { base: Number(emp?.baseSalary) > 0 ? Number(emp.baseSalary) : 0, appraisalPercentage: Number(emp?.appraisalPercentage) || 0, change: null };
+  const hikeAfter = emp.appraisalDate && emp.appraisalDate >= due.from;
+  return { base: Number(due.base), appraisalPercentage: hikeAfter ? Number(emp.appraisalPercentage) || 0 : 0, change: due };
+}
+
+// Arrears a back-dated salary change leaves: for each payroll payslip already paid for a cycle the plan now covers, the
+// basic (with hike) it should have paid minus what it did. Typed payslips carry no cycle start and are not counted.
+// ponytail: only shortfalls are summed (a back-dated cut is not recovered automatically; HR types an Other deduction).
+export function arrearsDue(emp, slips = []) {
+  let total = 0; const cycles = [];
+  for (const s of slips) {
+    const start = s?.data?.cycleStartDate;
+    if (s?.source === 'manual' || !start) continue;
+    const due = salaryOn(emp, start);
+    if (!due.change) continue;
+    const should = due.base + Math.round((due.base * due.appraisalPercentage) / 100);
+    const diff = should - (Number(s.data.baseSalary) || 0);
+    if (diff > 0) { total += diff; cycles.push(s.monthKey); }
+  }
+  return { total, cycles };
+}
+
 // Text / NaN / Infinity in an amount counts as 0; money entered here is never negative (a minus would raise net pay).
 const amt = (v, fb = 0) => { const n = v != null && v !== '' ? Number(v) : fb; return Number.isFinite(n) && n > 0 ? n : 0; };
 
@@ -100,7 +128,8 @@ export function payrollBreakdown(row = {}, components = {}, draftBase) {
   const shiftHours = Number(row.shiftHours) || 0;
   const otRate = c.overtimeRate ?? (shiftHours > 0 ? revisedBase / ((Number(row.wageDays) || 26) * shiftHours) : 0);
   const overtime = Math.round(otHours * otRate * (Number(row.overtimeMultiplier) || 1));
-  const gross = revisedBase + hra + allowances + amt(row.customBonus) + amt(row.customIncentive) + overtime;
+  // Arrears: a back-dated salary change's difference for cycles already paid, its own line so it never replaces the bonus
+  const gross = revisedBase + hra + allowances + amt(row.customBonus) + amt(row.customArrears) + amt(row.customIncentive) + overtime;
   const stat = calculateStatutoryBreakdown(revisedBase, gross, {
     pf: amt(row.customPf), tax: amt(row.customTax), esi: amt(row.customEsi), pt: amt(row.customPt),
   }, { overtime, autoCalculate: false });
@@ -165,7 +194,7 @@ export function paymentPatch({ paidDate, payMethod, employeeId, txnRef, aimsUnav
 
 // Adapter-side guard for hrms_payroll writes: every money field is a finite number >= 0 (overtime hours may be typed
 // negative: the breakdown floors it). Text / NaN / Infinity / minus never reach the database.
-const PAYROLL_MONEY = ['baseSalary', 'customHra', 'customAllowances', 'customBonus', 'customIncentive', 'customPf', 'customTax', 'customEsi', 'customPt',
+const PAYROLL_MONEY = ['baseSalary', 'customHra', 'customAllowances', 'customBonus', 'customArrears', 'customIncentive', 'customPf', 'customTax', 'customEsi', 'customPt',
   'customLoanEmi', 'customAdvance', 'lopDeduction', 'otherDeduction', 'netSalary', 'loanRecovered'];
 export function assertPayrollPatch(patch = {}) {
   [...PAYROLL_MONEY, 'overtimeHours'].forEach((k) => {

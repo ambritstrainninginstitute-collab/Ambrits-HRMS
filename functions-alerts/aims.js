@@ -1,7 +1,7 @@
 'use strict';
 // AIMS (ambrits-training-hub) reached from the SERVER via the Admin SDK as this function's runtime service account
 // (granted roles/datastore.user on ambrits-training-hub). No AIMS password. Scope: read users/students/incentives,
-// write/delete expenses/hrms_salary_* only. Dependencies injected so node --test can fake db/clock.
+// write/delete expenses/hrms_salary_* and expenses/hrms_reimb_* only. Dependencies injected so node --test can fake db/clock.
 
 const AIMS_PROJECT_ID = 'ambrits-training-hub';
 const DATA_TTL_MS = 60 * 1000;
@@ -51,6 +51,23 @@ function salary(p) {
   } };
 }
 
+// Reimbursed staff claim -> AIMS expenses/hrms_reimb_<claimId>, category Staff Reimbursements (never Salaries).
+// { id } with no body = the claim is not (or no longer) Reimbursed: its expense must not exist.
+function reimbursement(c, claimId, todayKey) {
+  if (!claimId || String(claimId).includes('/')) return { skip: `bad claim id "${clip(claimId, 40)}"` };
+  const id = `hrms_reimb_${claimId}`;
+  if (!c || c.status !== 'Reimbursed') return { id };
+  const v = typeof c.amount === 'number' ? c.amount : Number(c.amount);
+  if (!(v > 0 && v <= MAX_NET)) return { id, skip: `amount "${clip(c.amount, 30)}" not 0..1e9` };
+  const day = String(c.reimbursedAt || '').slice(0, 10), who = String(c.employeeName || c.employeeId || '');
+  return { id, body: {
+    title: `Reimbursement - ${clip(c.title || 'Staff expense', 100)} (${clip(who, 60)})`, category: 'Staff Reimbursements',
+    amount: Math.round(v * 100) / 100 + 0, paymentMode: PAY_MODES.includes(c.paymentMode) ? c.paymentMode : 'Bank',
+    expenseDate: realDate(day) ? day : todayKey, description: `HRMS claim ${clip(c.paymentReference || claimId, 60)}`,
+    source: 'HRMS', employeeId: clip(c.employeeId || '', 50), employeeName: clip(who, 120), hrmsClaimId: claimId,
+  } };
+}
+
 function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
   const pick = (d, keys) => Object.fromEntries(keys.filter((k) => d[k] !== undefined).map((k) => [k, plain(d[k])]));
   const list = async (col, q = (c) => c) => (await q(aimsDb.collection(col)).get()).docs.map((d) => ({ id: d.id, ...pick(d.data(), FIELDS[col]) }));
@@ -87,8 +104,12 @@ function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
   }
 
   // Trigger on hrms_payslips/{payslipId}: paid payslip -> AIMS expenses doc, deleted payslip (Undo) -> doc removed.
-  // Never throws (retry is off, no retry storms): bad data is skipped and AIMS errors are logged.
+  // Never throws (retry is off, no retry storms): bad data is skipped and AIMS errors are logged. A failed AIMS write is
+  // noted on the payslip (aimsSyncFailed) so HR sees it; HR's Retry sets aimsRetry, which this trigger acts on; a later
+  // success clears the note. Neither field is an AIMS field, so writing them never loops.
   async function syncSalary(before, after, payslipId) {
+    // never throws: a payslip already deleted (Undo) or any write error just leaves the note unwritten
+    const note = (patch) => Promise.resolve().then(() => db.collection('hrms_payslips').doc(payslipId).update(patch)).catch(() => {});
     const done = (aims, id, reason) => {
       (aims === 'failed' ? log.error : log.log)(`aimsSalarySync ${aims} ${id || '-'}${reason ? `: ${reason}` : ''}`);
       return { aims, id, reason };
@@ -102,7 +123,9 @@ function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
       if (!ev.id || (after && !ev.body)) return done('skipped', ev.id, ev.skip);
       if (before && after) {
         const b = salary(before);
-        if (b.id === ev.id && JSON.stringify(b.body) === JSON.stringify(ev.body)) return done('skipped', ev.id, 'no AIMS field changed');
+        if (b.id === ev.id && JSON.stringify(b.body) === JSON.stringify(ev.body) && (before.aimsRetry || '') === (after.aimsRetry || '')) {
+          return done('skipped', ev.id, 'no AIMS field changed');
+        }
       }
       // ponytail: events can arrive out of order (Undo then quick re-pay), so act on the payslip as it is NOW (one read).
       // Two events racing inside one AIMS round trip can still cross; add an AIMS-side version check if that ever shows up.
@@ -113,13 +136,48 @@ function makeAims({ db, aimsDb, HttpsError, now = Date.now, log = console }) {
       if (!job.body) return done('skipped', job.id, job.skip);
       const t = new Date(now());
       await expense(job.id).set({ ...job.body, createdBy: 'hrms-functions', createdAt: t, paidAt: t });
+      if (cur.aimsSyncFailed) await note({ aimsSyncFailed: null });
       return done('written', job.id);
     } catch (e) {
+      // update(), not set(): a payslip Undo already deleted must not come back as a note
+      if (payslipId) await note({ aimsSyncFailed: { at: new Date(now()).toISOString(), error: clip(e && e.message, 200) } });
       return done('failed', null, e && e.message);
     }
   }
 
-  return { data, syncSalary };
+  // Trigger on hrms_expenses/{claimId}: Reimbursed -> AIMS expense, out of Reimbursed or deleted -> removed. Same contract
+  // as syncSalary: never throws, a failure is noted on the claim (aimsSyncFailed) and HR's aimsRetry re-runs it.
+  // ponytail: acts on the event's after-state; add syncSalary's re-read if claims ever flip status within one round trip.
+  async function syncReimbursement(before, after, claimId) {
+    const note = (patch) => Promise.resolve().then(() => db.collection('hrms_expenses').doc(claimId).update(patch)).catch(() => {});
+    const done = (aims, id, reason) => {
+      (aims === 'failed' ? log.error : log.log)(`aimsReimbursementSync ${aims} ${id || '-'}${reason ? `: ${reason}` : ''}`);
+      return { aims, id, reason };
+    };
+    try {
+      const today = new Date(now()).toISOString().slice(0, 10);
+      const job = reimbursement(after, claimId, today), prev = reimbursement(before, claimId, today);
+      if (!job.id) return done('skipped', null, job.skip);
+      if (JSON.stringify(prev.body) === JSON.stringify(job.body) && ((before && before.aimsRetry) || '') === ((after && after.aimsRetry) || '')) {
+        return done('skipped', job.id, 'no AIMS field changed');
+      }
+      if (job.skip) return done('skipped', job.id, job.skip);
+      if (!job.body) {
+        if (!prev.body) return done('skipped', job.id, 'not reimbursed');
+        await expense(job.id).delete();
+        return done('deleted', job.id);
+      }
+      const t = new Date(now());
+      await expense(job.id).set({ ...job.body, createdBy: 'hrms-functions', createdAt: t, paidAt: t });
+      if (after.aimsSyncFailed) await note({ aimsSyncFailed: null });
+      return done('written', job.id);
+    } catch (e) {
+      if (after && claimId) await note({ aimsSyncFailed: { at: new Date(now()).toISOString(), error: clip(e && e.message, 200) } });
+      return done('failed', null, e && e.message);
+    }
+  }
+
+  return { data, syncSalary, syncReimbursement };
 }
 
-module.exports = { makeAims, plain, salary, AIMS_PROJECT_ID };
+module.exports = { makeAims, plain, salary, reimbursement, AIMS_PROJECT_ID };
