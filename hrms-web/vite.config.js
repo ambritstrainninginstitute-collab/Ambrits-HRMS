@@ -1,9 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
-// Tailwind v4 Vite plugin — powers ONLY the /templates UI system for now.
-// The existing app's CSS never imports tailwindcss, so production pages are untouched.
-import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -32,7 +29,6 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [
     react(),
-    tailwindcss(),
     // Emulator mode only: clears a leftover service worker.
     mode === 'emulator' && {
       name: 'emulator-sw-purge',
@@ -149,16 +145,5 @@ export default defineConfig(({ mode }) => {
       }
     }
   },
-  // Templates preview: `vite --page templates` serves the /templates design
-  // system at localhost:3000 without touching the production app entry.
-  ...(process.env.TEMPLATE_PREVIEW === '1'
-    ? {
-        appType: 'mpa',
-        build: {
-          outDir: 'dist-templates',
-          rollupOptions: { input: 'templates-preview.html' },
-        },
-      }
-    : {}),
 };
 });

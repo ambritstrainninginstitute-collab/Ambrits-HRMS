@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "dev:emulator": "vite --mode emulator",
-    "dev:templates": "cross-env TEMPLATE_PREVIEW=1 vite",
     "build": "vite build && node scripts/hrms-html.cjs",
     "preview": "vite preview",
     "verify": "npm run build && vitest run && npm --prefix ../functions-alerts test && cd .. && npx firebase emulators:exec --only firestore,database,storage --project demo-hrms \"npm run test:rules\"",
