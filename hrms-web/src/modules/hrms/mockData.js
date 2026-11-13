@@ -26,7 +26,7 @@ export const initialPayrollRecords = [];
 // ═══════════════════════════════════════════════════════════
 // RECRUITMENT / ATS PIPELINE (DEMO APPLICANTS & OPENINGS)
 // ═══════════════════════════════════════════════════════════
-export const getRelativeDate = (offsetDays = 0) => {
+const getRelativeDate = (offsetDays = 0) => {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   return d.toISOString().split('T')[0];
@@ -161,154 +161,11 @@ export const initialInterviews = [
 // Institute Assets — Empty in production until assets are registered and allocated
 export const initialAssets = [];
 
-// Active faculty members directory definition (5 scheduled staff)
-export const ACTIVE_FACULTY_MEMBERS = [
-  { employeeId: 'AMB-001', employeeName: 'Habiba', department: 'Academic Faculty & Counseling', shift: '09:00 - 18:00', hikvisionId: '2' },
-  { employeeId: 'AMB-002', employeeName: 'AL Hannan', department: 'Student Counseling & Admissions', shift: '09:00 - 18:00', hikvisionId: '3' },
-  { employeeId: 'AMB-005', employeeName: 'Sabita', department: 'Campus Operations', shift: '08:30 - 17:30', hikvisionId: '6' },
-  { employeeId: 'AMB-003', employeeName: 'Safa Mahveen', department: 'Academic Faculty', shift: '09:00 - 18:00', hikvisionId: '4' },
-  { employeeId: 'AMB-004', employeeName: 'SYID', department: 'Overseas & PTE Faculty', shift: '09:00 - 18:00', hikvisionId: '5' },
-];
-
-// Today's actual faculty attendance punches (AL Hannan did not come today -> not checked in)
-export const FACULTY_ATTENDANCE_ROSTER = [
-  {
-    id: 'rec_today_habiba',
-    employeeId: 'AMB-QRGM',
-    userId: 'AMB-QRGM',
-    employeeName: 'Habiba',
-    department: 'Academic Faculty & Counseling',
-    shift: '09:00 - 18:00',
-    inTimeStr: '08:48 AM',
-    checkInTime: `${getRelativeDate(0)}T08:48:00`,
-    checkInTimeMs: new Date(`${getRelativeDate(0)}T08:48:00`).getTime(),
-    checkOutTime: null,
-    checkOutTimeMs: null,
-    workStatus: 'working',
-    status: 'present',
-    source: 'Hikvision DS-K1T341AMF (Banjara Hills)',
-    hikvisionId: '102',
-    date: getRelativeDate(0),
-    grossHours: 8.2,
-    totalHours: 8.2,
-  },
-  {
-    id: 'rec_today_sabita',
-    employeeId: 'AMB-005',
-    userId: 'AMB-005',
-    employeeName: 'Sabita',
-    department: 'Campus Operations',
-    shift: '08:30 - 17:30',
-    inTimeStr: '08:28 AM',
-    checkInTime: `${getRelativeDate(0)}T08:28:00`,
-    checkInTimeMs: new Date(`${getRelativeDate(0)}T08:28:00`).getTime(),
-    checkOutTime: null,
-    checkOutTimeMs: null,
-    workStatus: 'working',
-    status: 'present',
-    source: 'Hikvision DS-K1T341AMF (Banjara Hills)',
-    hikvisionId: '105',
-    date: getRelativeDate(0),
-    grossHours: 8.5,
-    totalHours: 8.5,
-  },
-  {
-    id: 'rec_today_safa',
-    employeeId: 'AMB-M4QR',
-    userId: 'AMB-M4QR',
-    employeeName: 'Safa Mahveen',
-    department: 'Academic Faculty',
-    shift: '09:00 - 18:00',
-    inTimeStr: '09:22 AM',
-    checkInTime: `${getRelativeDate(0)}T09:22:00`,
-    checkInTimeMs: new Date(`${getRelativeDate(0)}T09:22:00`).getTime(),
-    checkOutTime: null,
-    checkOutTimeMs: null,
-    workStatus: 'working',
-    status: 'late',
-    source: 'Hikvision DS-K1T341AMF (Mehdipatnam)',
-    hikvisionId: '103',
-    date: getRelativeDate(0),
-    grossHours: 7.6,
-    totalHours: 7.6,
-  },
-  {
-    id: 'rec_today_syid',
-    employeeId: 'AMB-004',
-    userId: 'AMB-004',
-    employeeName: 'SYID',
-    department: 'Overseas & PTE Faculty',
-    shift: '09:00 - 18:00',
-    inTimeStr: '09:02 AM',
-    checkInTime: `${getRelativeDate(0)}T09:02:00`,
-    checkInTimeMs: new Date(`${getRelativeDate(0)}T09:02:00`).getTime(),
-    checkOutTime: null,
-    checkOutTimeMs: null,
-    workStatus: 'client_visit',
-    status: 'present',
-    source: 'Mobile GPS Check-in (Client Visit)',
-    hikvisionId: '104',
-    date: getRelativeDate(0),
-    grossHours: 8.0,
-    totalHours: 8.0,
-  },
-];
-
-// Live Attendance — Default populated with the 5 active real faculty members
-export const initialAttendanceToday = [...FACULTY_ATTENDANCE_ROSTER];
-
-// Helper to generate a multi-day attendance history register for the 5 active faculty
-const generateHistoryRegister = () => {
-  const list = [...FACULTY_ATTENDANCE_ROSTER];
-  // Generate past 14 days
-  for (let d = 1; d <= 14; d++) {
-    const dk = getRelativeDate(-d);
-    const dayOfWeek = new Date(dk).getDay(); // 0 = Sunday
-    if (dayOfWeek === 0) continue; // Skip Sunday
-
-    ACTIVE_FACULTY_MEMBERS.forEach((emp, idx) => {
-      // Habitual pattern: Sabita in 08:30, Habiba in 08:50, Hannan in 08:55, SYID in 09:00, Safa sometimes late
-      const isLateDay = idx === 3 && d % 3 === 0;
-      const inHour = idx === 2 ? '08:30' : (isLateDay ? '09:25' : '08:52');
-      const outHour = idx === 2 ? '17:35' : '18:05';
-      list.push({
-        id: `rec_${dk}_${emp.employeeId}`,
-        employeeId: emp.employeeId,
-        userId: emp.employeeId,
-        employeeName: emp.employeeName,
-        department: emp.department,
-        shift: emp.shift,
-        inTimeStr: inHour,
-        outTimeStr: outHour,
-        checkInTime: `${dk}T${inHour}:00`,
-        checkInTimeMs: new Date(`${dk}T${inHour}:00`).getTime(),
-        checkOutTime: `${dk}T${outHour}:00`,
-        checkOutTimeMs: new Date(`${dk}T${outHour}:00`).getTime(),
-        workStatus: 'offline',
-        status: isLateDay ? 'late' : 'present',
-        source: 'Hikvision DS-K1T341AMF Terminal',
-        hikvisionId: emp.hikvisionId,
-        date: dk,
-        grossHours: 8.5,
-        totalHours: 8.5,
-      });
-    });
-  }
-  return list;
-};
-
-export const initialAttendanceRegister = generateHistoryRegister();
-
 // Approvals Queue — Default active requests
 
 // ═══════════════════════════════════════════════════════════
 // ORGANIZATION & CAMPUS STRUCTURE
 // ═══════════════════════════════════════════════════════════
-export const initialLocations = [
-  { id: 'LOC-01', name: 'Main Campus — Hyderabad', type: 'Head Office', address: 'Plot 45, Road No. 2, Banjara Hills, Hyderabad, Telangana 500034', city: 'Hyderabad', manager: 'Rashad Ahmed', headcount: 5 },
-  { id: 'LOC-02', name: 'Ambrits Tech Center — Mehdipatnam', type: 'Training Center', address: '3rd Floor, Ambrits Complex, Mehdipatnam, Hyderabad 500028', city: 'Hyderabad', manager: 'Habiba', headcount: 3 },
-];
-
 export const initialDepartments = [
   { id: 'DEP-01', name: 'Academic Faculty & Counseling', parent: null, head: 'AMB-001', costCenter: 'CC-ACAD', headcount: 2, budget: '₹18,00,000', established: '2022-01-01' },
   { id: 'DEP-02', name: 'Student Counseling & Admissions', parent: null, head: 'AMB-002', costCenter: 'CC-ADM', headcount: 1, budget: '₹10,00,000', established: '2022-01-01' },
@@ -324,57 +181,6 @@ export const initialDesignations = [
   { id: 'DES-05', title: 'Campus Facilities & Support', department: 'Campus Operations', grade: 'L1 — Staff', level: 'L1', band: '₹20,000 – ₹28,000', minSalary: 20000, maxSalary: 28000, headcount: 1 },
 ];
 
-export const initialOrgHierarchy = {
-  id: 'ORG-ROOT',
-  name: 'Rashad Ahmed',
-  title: 'Owner & Director',
-  department: 'Executive Board',
-  tag: 'CEO / Governing Body',
-  children: [
-    {
-      id: 'AMB-001',
-      name: 'Habiba',
-      title: 'Senior Counselor & Faculty Lead',
-      department: 'Academic Faculty & Counseling',
-      tag: 'Department Head',
-      children: [
-        {
-          id: 'AMB-003',
-          name: 'Safa Mahveen',
-          title: 'Faculty Trainer',
-          department: 'Academic Faculty',
-          tag: 'Employee',
-          children: [],
-        },
-      ],
-    },
-    {
-      id: 'AMB-002',
-      name: 'AL Hannan',
-      title: 'Counselor / Admissions',
-      department: 'Student Counseling & Admissions',
-      tag: 'Department Head',
-      children: [],
-    },
-    {
-      id: 'AMB-004',
-      name: 'SYID',
-      title: 'Overseas Specialist',
-      department: 'Overseas & PTE Faculty',
-      tag: 'Department Head',
-      children: [],
-    },
-    {
-      id: 'AMB-005',
-      name: 'Sabita',
-      title: 'Campus Facilities & Support',
-      department: 'Campus Operations',
-      tag: 'Employee',
-      children: [],
-    },
-  ],
-};
-
 // ═══════════════════════════════════════════════════════════
 // SHIFTS & WORK SCHEDULES
 // ═══════════════════════════════════════════════════════════
@@ -389,8 +195,6 @@ export const initialShifts = [
 
 export const initialShiftAssignments = [];
 
-export const initialShiftSwaps = [];
-
 // ═══════════════════════════════════════════════════════════
 // LEAVE POLICIES & REQUESTS
 // ═══════════════════════════════════════════════════════════
@@ -403,34 +207,6 @@ export const initialLeaveTypes = [
   { id: 'PL', code: 'PL', name: 'Paternity Leave', totalPerYear: 15, quota: 15, paid: true, carryForward: false, color: '#7C3AED' },
   { id: 'LOP', code: 'LOP', name: 'Loss of Pay (Unpaid)', totalPerYear: 30, quota: 30, paid: false, carryForward: false, color: '#F59E0B' },
   { id: 'COMP', code: 'COMP', name: 'Compensatory Off', totalPerYear: 4, quota: 4, paid: true, carryForward: false, color: '#8B5CF6' },
-];
-
-export const initialLeaveRequests = [
-  {
-    id: 'LV-01',
-    employeeId: 'AMB-002',
-    employeeName: 'AL Hannan',
-    leaveType: 'Casual Leave',
-    fromDate: getRelativeDate(3),
-    toDate: getRelativeDate(4),
-    days: 2,
-    reason: 'Family wedding out of town. Student counseling sessions rescheduled.',
-    status: 'Pending',
-    appliedOn: getRelativeDate(-1),
-  },
-  {
-    id: 'LV-02',
-    employeeId: 'AMB-005',
-    employeeName: 'Sabita',
-    leaveType: 'Sick Leave',
-    fromDate: getRelativeDate(-7),
-    toDate: getRelativeDate(-6),
-    days: 2,
-    reason: 'Medical rest per physician prescription.',
-    status: 'Approved',
-    appliedOn: getRelativeDate(-8),
-    approvedBy: 'Habiba',
-  },
 ];
 
 // ═══════════════════════════════════════════════════════════
@@ -529,11 +305,6 @@ export const initialNewHires = [
 ];
 
 // ═══════════════════════════════════════════════════════════
-// EMPLOYEE DOCUMENTS & VAULT
-// ═══════════════════════════════════════════════════════════
-export const DOCUMENT_CATEGORIES = ['Resume', 'Identity', 'Offer Letter', 'Appointment Letter', 'Experience Letter', 'Relieving Letter', 'Salary Documents', 'Certificates', 'Agreements'];
-
-// ═══════════════════════════════════════════════════════════
 // HR LETTERS
 // ═══════════════════════════════════════════════════════════
 export const LETTER_TEMPLATES = [
@@ -554,8 +325,6 @@ export const LETTER_TEMPLATES = [
 // ═══════════════════════════════════════════════════════════
 export const HELPDESK_CATEGORIES = ['Salary Certificate', 'Student Incentive Verification', 'Attendance Regularization', 'Profile Update', 'Resource Request'];
 
-export const initialHelpdeskTickets = [];
-
 // ═══════════════════════════════════════════════════════════
 // OFFBOARDING
 // ═══════════════════════════════════════════════════════════
@@ -571,7 +340,6 @@ export const initialHolidays = [
   { date: '2026-11-08', name: 'Diwali', type: 'Festival' },
 ];
 
-export const ESS_EMPLOYEE_ID = 'AMB-QRGM'; // Default logged-in persona: Habiba
 export const MANAGER_ID = 'AMB-QRGM';      // Habiba leads Academic Faculty
 
 
@@ -623,15 +391,6 @@ export const initialTeams = [
   { id: 'TM-02', name: 'Counseling & Overseas Squad', department: 'Student Counseling & Admissions', lead: 'AMB-002', members: ['AMB-002', 'AMB-004'] },
   { id: 'TM-03', name: 'Campus Facilities & Support', department: 'Campus Operations', lead: 'AMB-005', members: ['AMB-005'] },
 ];
-
-// Team Performance Goals
-export const initialTeamGoals = [];
-
-// Team Performance Feedback
-export const initialFeedback = [];
-
-// Institute Announcements
-export const initialAnnouncements = [];
 
 // Recruitment Job Descriptions
 export const initialJobDescriptions = {
@@ -735,21 +494,6 @@ export const initialJobDescriptions = {
       'Paid overtime for scheduled weekend exam mock drives',
     ],
   },
-};
-
-// Headcount History & Workforce Movement (for HR Reports)
-export const initialHeadcountHistory = [];
-
-export const initialJoinersExitLog = [];
-
-// Executive Dashboard Metrics — Real-time computed from live data
-export const initialDashboardMetrics = {
-  presentToday: 0,
-  onLeave: 0,
-  absent: 0,
-  openPositions: 0,
-  recentActivities: [],
-  upcomingEvents: [],
 };
 
 export const initialExpenses = [

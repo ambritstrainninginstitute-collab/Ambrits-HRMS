@@ -50,7 +50,7 @@ export const slugProblem = (slug, id, jobs = []) => {
 };
 
 // Question ids the form already treats as the contact fields.
-export const FIELD_RULES = {
+const FIELD_RULES = {
   email: { ok: emailOk, message: 'Please enter a valid email address, like name@example.com.' },
   mobile: { ok: phoneOk, message: 'Please enter a valid mobile number (10 to 15 digits).' },
   whatsapp: { ok: phoneOk, message: 'Please enter a valid WhatsApp number (10 to 15 digits).' },

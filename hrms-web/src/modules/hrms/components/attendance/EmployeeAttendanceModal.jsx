@@ -29,22 +29,13 @@ function to12hTime(ts) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
-export function formatLateDuration(mins) {
+function formatLateDuration(mins) {
   if (!mins || mins <= 0) return '0m';
   const h = Math.floor(mins / 60);
   const m = Math.round(mins % 60);
   if (h > 0 && m > 0) return `${h}h ${m}m late`;
   if (h > 0) return `${h}h late`;
   return `${m}m late`;
-}
-
-export function formatLateCompact(mins) {
-  if (!mins || mins <= 0) return '0m';
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
-  if (h > 0) return `${h}h`;
-  return `${m}m`;
 }
 
 function SummaryCard({ value, label, color, onClick }) {

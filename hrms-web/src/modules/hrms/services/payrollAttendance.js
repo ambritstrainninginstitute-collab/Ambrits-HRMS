@@ -7,7 +7,7 @@ import { dateKeysBetween } from './unusedLeavePay';
 
 const UNPAID_LEAVE_TYPES = ['LOP', 'UNPAID'];
 // Which paid leave an unexplained absence uses first. Stored balance fields in hrms_employees.leaveBalance.
-export const COVER_ORDER = ['monthly', 'casual', 'earned', 'sick']; // 'monthly' = the per-month quota; the others only on rows paid before it
+const COVER_ORDER = ['monthly', 'casual', 'earned', 'sick']; // 'monthly' = the per-month quota; the others only on rows paid before it
 export const COVER_LEAVE_TYPE = { monthly: 'CL', casual: 'CL', earned: 'EL', sick: 'SL' };
 
 // Paid leave days per salary month, set per employee by the owner. Unused days do not carry over.

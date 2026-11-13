@@ -72,15 +72,3 @@ export const HRMS_DEFAULTS = {
  */
 export const formatINR = (amount) =>
   `₹${Math.round(amount || 0).toLocaleString('en-IN')}`;
-
-/**
- * Performance scoring formula
- */
-export const calculatePerformanceScore = (stats, weights = HRMS_DEFAULTS.scoreDeductions) =>
-  Math.max(0, Math.min(100,
-    100
-    + ((stats.lateCount || 0) * weights.lateArrival)
-    + ((stats.unapprovedLeaves || 0) * weights.unapprovedLeave)
-    + ((stats.unexcusedAbsents || 0) * weights.unexcusedAbsent)
-    + (stats.hasPerfectBonus ? weights.perfectBonus : 0)
-  ));

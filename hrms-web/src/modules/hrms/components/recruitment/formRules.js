@@ -8,12 +8,12 @@ export const QUESTION_TYPES = {
 
 // Limits mirror firestore.rules (answers ≤ 60, files ≤ 5) so the builder never
 // makes a form whose applications the database would refuse.
-export const MAX_QUESTIONS = 60;
+const MAX_QUESTIONS = 60;
 export const MAX_FILES = 5;
 
 // The application record's name/email/phone come from these answers
 // (ApplyPage), so no form may drop them.
-export const LOCKED = ['fullName', 'email', 'mobile', 'whatsapp'];
+const LOCKED = ['fullName', 'email', 'mobile', 'whatsapp'];
 export const isLocked = (q) => LOCKED.includes(q.id);
 
 // ids are random, never derived from the label: answers are keyed by id, so a
@@ -36,7 +36,7 @@ export const blankSections = () => [{
   ],
 }];
 
-export const allQuestions = (sections = []) => sections.flatMap((s) => s.questions || []);
+const allQuestions = (sections = []) => sections.flatMap((s) => s.questions || []);
 export const liveQuestions = (sections = []) => allQuestions(sections).filter((q) => !q.hidden);
 
 /** Returns a list of human-readable problems; empty means the form can be saved. */

@@ -360,20 +360,3 @@ export async function getAimsMonthlyEnrollmentCount() {
     return null;
   }
 }
-
-// ── ZERO-WRITE SAFEGUARDS ──
-// All writes to AIMS are disabled to guarantee zero database mutations.
-export async function markAimsIncentivePaid() {
-  console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
-  return Promise.resolve();
-}
-
-export async function closeAllIncentivesForStaff() {
-  console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
-  return Promise.resolve();
-}
-
-export async function postAimsSalaryExpense() {
-  console.info('[AIMS Adapter] Write blocked: System is operating in strict read-only mode.');
-  return Promise.resolve();
-}

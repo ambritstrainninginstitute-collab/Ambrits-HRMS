@@ -124,7 +124,7 @@ export function isExcludedFromPayroll(emp) {
  * Do NOT add new hires here — provisioning assigns their identity fields at
  * creation time, which is what makes the system work without code changes.
  */
-export const LEGACY_IDENTITY_SEED = [
+const LEGACY_IDENTITY_SEED = [
   {
     // Canonical id migrated 2026-09-22: 'AMB-01' and Habiba's 'AMB-001' are the
     // same number once leading zeros are stripped, which is exactly the
@@ -205,7 +205,7 @@ export function resolveCanonicalEmployeeId(record) {
   return candidateIds[0] || '';
 }
 
-export const DEFAULT_SALARY_DAY = 10;
+const DEFAULT_SALARY_DAY = 10;
 
 /**
  * Salary cycle cutoff day for an employee whose own record doesn't specify one.
@@ -671,9 +671,9 @@ export function computeAttendanceState(record, hasApprovedLeaveToday) {
 }
 
 // ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
-export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
+const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
 
-export const ALLOWED_WRITE_COLLECTIONS = new Set([
+const ALLOWED_WRITE_COLLECTIONS = new Set([
   'hrms_employees',
   'hrms_payroll',
   'hrms_candidates',

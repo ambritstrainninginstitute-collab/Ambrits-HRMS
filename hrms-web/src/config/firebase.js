@@ -132,5 +132,3 @@ export const getMessagingInstance = async () => {
   }
   return _messaging;
 };
-
-export default app;

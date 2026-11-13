@@ -47,7 +47,7 @@ export const loadsPayroll = (access, tab, loaded) => PAYROLL_SCREENS.has(tab) &&
 // Sections that show staff: all but hiring. Rules: canSeeStaff().
 export const seesStaff = (access) => !access || [...access].some((k) => k !== 'recruitment');
 
-export const OWNER_EMAILS = ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com'];
+const OWNER_EMAILS = ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com'];
 
 /**
  * Matches functions-alerts/aims.js assertPayrollAdmin:

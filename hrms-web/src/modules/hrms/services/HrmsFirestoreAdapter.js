@@ -24,14 +24,14 @@ import { salaryOn, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRollo
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 import { canReadAims } from '../config/accessControl';
 
-export { isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, matchAimsIncentives };
+export { matchAimsIncentives };
 
 const fs = firestore;
 
 // ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
 export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
 
-export const ALLOWED_WRITE_COLLECTIONS = new Set([
+const ALLOWED_WRITE_COLLECTIONS = new Set([
   'hrms_employees',
   'hrms_payroll',
   'hrms_candidates',
@@ -449,34 +449,6 @@ async function getEmployees() {
   formatted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   try { sessionStorage.setItem('ambrits_employees_cache', JSON.stringify(formatted)); } catch (_) {}
   return formatted;
-}
-
-export async function getRawEmployeeDataDump() {
-  let attUsers = [];
-  try {
-    const snap = await getDocs(collection(fs, COLLECTIONS.USERS));
-    attUsers = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
-  } catch (e) {
-    attUsers = [{ error: e.message }];
-  }
-
-  let hrmsEmployees = [];
-  try {
-    const hSnap = await getDocs(collection(fs, C.employees));
-    hrmsEmployees = hSnap.docs.map(d => ({ docId: d.id, ...d.data() }));
-  } catch (e) {
-    hrmsEmployees = [{ error: e.message }];
-  }
-
-  let aimsUsers = [];
-  try {
-    const aimsStaff = await getAimsStaffUsers();
-    aimsUsers = aimsStaff;
-  } catch (e) {
-    aimsUsers = [{ error: e.message }];
-  }
-
-  return { attUsers, hrmsEmployees, aimsUsers };
 }
 
 function subscribeEmployees(callback) {

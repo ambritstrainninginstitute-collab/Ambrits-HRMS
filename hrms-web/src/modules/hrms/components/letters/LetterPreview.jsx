@@ -3,9 +3,9 @@ import { jsPDF } from 'jspdf';
 import { PAGE, layoutLetter, cssFont } from './letterLayout';
 import { offerLetterBody } from './offerLetterPdf';
 
-export const COMPANY = 'Ambrits Training Hub';
+const COMPANY = 'Ambrits Training Hub';
 
-export const KIND = {
+const KIND = {
   'LT-OFF': 'offer',
   'LT-APT': 'appointment',
   'LT-INC': 'increment',
@@ -17,24 +17,9 @@ export const KIND = {
   'LT-BLANK': 'blank',
 };
 
-export const kindOf = (id) => KIND[id] || id;
+const kindOf = (id) => KIND[id] || id;
 
-export const KIND_FILE_LABEL = {
-  offer: 'Offer_Letter',
-  appointment: 'Appointment_Letter',
-  increment: 'Increment_Letter',
-  experience: 'Experience_Certificate',
-  relieving: 'Relieving_Letter',
-  salary: 'Salary_Certificate',
-  coc: 'Code_of_Conduct',
-  rnr: 'Roles_and_Responsibilities',
-  blank: 'Letter',
-};
-
-export const letterFileName = (letter = {}) =>
-  `Ambrits_${(letter.employeeName || 'Employee').replace(/[^a-z0-9]+/gi, '_')}_${KIND_FILE_LABEL[kindOf(letter.templateId)] || 'Letter'}.pdf`;
-
-export const letterHeaderLines = (kind, data = {}, today = '') => {
+const letterHeaderLines = (kind, data = {}, today = '') => {
   const formattedToday = today || new Date(data.date || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const recipient = data.employeeName || data.candidateName || '[Candidate Name]';
   const desig = data.designation || data.position || '';
@@ -96,7 +81,7 @@ export const letterHeaderLines = (kind, data = {}, today = '') => {
   }
 };
 
-export const formatCurrency = (amount) => {
+const formatCurrency = (amount) => {
   if (!amount && amount !== 0) return '₹0.00';
   if (typeof amount === 'string') {
     const clean = amount.trim();
@@ -112,20 +97,9 @@ export const formatCurrency = (amount) => {
   return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(amount || 0);
 };
 
-export const formatMonthlyBreakup = (salary) => {
-  if (!salary) return '';
-  if (typeof salary === 'string' && salary.toLowerCase().includes('month')) return '';
-  const num = typeof salary === 'number' ? salary : Number(String(salary).replace(/[^0-9.-]+/g, ''));
-  if (!isNaN(num) && num > 0) {
-    const monthly = num > 100000 ? num / 12 : num;
-    return ` (gross ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(monthly)} per month)`;
-  }
-  return '';
-};
+const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-export const fmtDate = (v) => new Date(v || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-export const defaultLetterBody = (kind, data = {}) => {
+const defaultLetterBody = (kind, data = {}) => {
   switch (kind) {
     case 'offer':
       return offerLetterBody(data);
@@ -277,7 +251,7 @@ export const defaultLetterBody = (kind, data = {}) => {
   }
 };
 
-export const layoutOf = (pdf, kind, data = {}) => {
+const layoutOf = (pdf, kind, data = {}) => {
   const today = new Date(data.date || new Date()).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const body = (data.letterBody || defaultLetterBody(kind, data)).replace(/₹/g, 'Rs. ');
   return layoutLetter(pdf, { headerLines: letterHeaderLines(kind, data, today), body, company: COMPANY });

@@ -2,7 +2,7 @@
 // careers form writes to, so the board, Past Candidates, counts, letters and the Joined -> employee hire
 // treat form applicants and walk-ins as one list. These helpers are the single place for the rules.
 
-export const WALK_IN = 'Walk-in';
+const WALK_IN = 'Walk-in';
 export const isWalkIn = (c) => c?.source === WALK_IN;
 
 // Last 10 digits: "+91 98765 43210", "098765 43210" and "9876543210" are one phone. '' when too short to compare.
@@ -10,8 +10,8 @@ export const phoneKey = (p) => {
   const d = String(p || '').replace(/\D/g, '');
   return d.length >= 10 ? d.slice(-10) : '';
 };
-export const emailKey = (e) => String(e || '').trim().toLowerCase();
-export const nameKey = (n) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
+const emailKey = (e) => String(e || '').trim().toLowerCase();
+const nameKey = (n) => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // Everyone already on file with this mobile or email, whichever way they came (form or walk-in).
 export const findDuplicates = (candidates, { phone, email }) => {

@@ -12,7 +12,7 @@ export const PAGE = { w: 210, h: 297, left: 17, textW: 176, top: 72, lineH: 6.5,
 export const IMG_COMPRESSION = 'FAST';
 
 // jsPDF font style, and the same words for the preview: a run is { bold, italic }.
-export const fontOf = (r) => (r.bold && r.italic ? 'bolditalic' : r.bold ? 'bold' : r.italic ? 'italic' : 'normal');
+const fontOf = (r) => (r.bold && r.italic ? 'bolditalic' : r.bold ? 'bold' : r.italic ? 'italic' : 'normal');
 
 // One run on the PDF. A run without a font is Times.
 export const drawRun = (pdf, r) => {

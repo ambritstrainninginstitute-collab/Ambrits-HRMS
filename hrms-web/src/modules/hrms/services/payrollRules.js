@@ -10,7 +10,7 @@ export function exitKeyOf(emp) {
 
 // Fields that belong to ONE salary cycle. Salary structure (base, appraisal, HRA,
 // allowances, PF/tax/PT, loan EMI) carries into the next cycle; these do not.
-export const PER_CYCLE_FIELDS = [
+const PER_CYCLE_FIELDS = [
   'status', 'reviewedBy', 'approvedBy', 'paidDate', 'paidAt', 'txnId', 'payMethod', 'netSalary',
   'customBonus', 'customArrears', 'unusedLeaveBonus', 'customIncentive', 'lopDeduction', 'otherDeduction', 'customAdvance', 'overtimeHours', 'loanRecovered', 'paidLoanEmi',
   'cycleStartDate', 'cycleEndDate', 'cycleWindowLabel',
@@ -160,9 +160,9 @@ export const overtimeHoursInCycle = (days) =>
 // Mark Paid: HR picks the real payment date and mode (it used to be "today" + "Bank Transfer" always).
 // PAY_METHODS: every mode a payslip may carry (a manual payslip can document an old bank payment). Mark Paid offers UPI, Cash and Bank Transfer.
 export const PAY_METHODS = ['Cash', 'Bank Transfer', 'UPI', 'Cheque'];
-export const MARK_PAID_METHODS = ['UPI', 'Cash', 'Bank Transfer'];
+const MARK_PAID_METHODS = ['UPI', 'Cash', 'Bank Transfer'];
 const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-export const PROOF_MAX_BYTES = 10 * 1024 * 1024;
+const PROOF_MAX_BYTES = 10 * 1024 * 1024;
 /** '' when fine. A UPI / Google Pay payment must carry its screenshot; cash needs nothing. */
 export function paymentProofProblem(payMethod, file) {
   if (!MARK_PAID_METHODS.includes(payMethod)) return 'Pick UPI, Cash or Bank Transfer.';

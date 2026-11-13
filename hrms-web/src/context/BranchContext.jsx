@@ -25,13 +25,6 @@ export function BranchProvider({ children }) {
 
 export const useBranch = () => useContext(BranchContext);
 
-/** Filter any list of docs by activeBranchId. 'all' skips filter. */
-export function useBranchFilter(items = []) {
-  const { activeBranchId } = useBranch();
-  if (!activeBranchId || activeBranchId === 'all') return items;
-  return items.filter(i => !i.branchId || i.branchId === activeBranchId);
-}
-
 /** Admin helpers — create / deactivate a branch */
 export async function createBranch({ name, city, address }) {
   return addDoc(collection(firestore, 'branches'), {
