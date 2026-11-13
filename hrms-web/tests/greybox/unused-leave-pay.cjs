@@ -15,7 +15,7 @@
  *  7. once that row is paid, the employee sees the same line and amount in her own payslip (ESS shows paid payslips only)
  * Emulator only, Functions included (Mark Paid checks the payroll password). Habiba is the full-attendance employee; the others are created here and removed at the end.
  */
-const { doc, setDoc, writeBatch } = require('firebase/firestore');
+const { doc, setDoc, deleteDoc, writeBatch } = require('firebase/firestore');
 const H = require('./harness.cjs');
 
 const SP = process.env.GREYBOX_SHOTS || 'C:/Users/SHAZ/AppData/Local/Temp/claude/c--Users-SHAZ-OneDrive-Desktop-attendance-Attendance-App/8d0db8da-c193-4e25-849f-408791d84b2e/scratchpad';
@@ -117,6 +117,8 @@ const readSlip = (page) => page.evaluate(() => {
   H.reseed();
   await H.setPayrollPassword(); // Mark Paid asks the server for it
   const fs = await H.db();
+  // reseed keeps payslips; one another suite left for Habiba would show "Download Payslip" and spoil check 7
+  for (const s of await H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-001')) await deleteDoc(doc(fs, 'hrms_payslips', s.id));
   const created = []; // attendance docs and the payslip this suite adds; reseed would not remove them
   const seeded = (dk) => !isSunday(dk) && Math.round((new Date(key(TODAY) + 'T00:00:00') - new Date(dk + 'T00:00:00')) / 86400000) <= 30;
 

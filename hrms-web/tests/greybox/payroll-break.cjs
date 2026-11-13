@@ -61,16 +61,16 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     await approve(admin, 'AMB-002');
     await openPay(page, 'AL Hannan');
     await page.fill('#pay-date', tomorrow());
-    await page.click('[data-testid="pay-confirm"]'); await page.waitForTimeout(1500);
-    H.check('payment dated tomorrow is refused', /future|date/i.test(await page.locator('[data-testid="pay-dialog"]').innerText()) && (await H.readDoc('hrms_payroll', 'pay-AMB-002')).status !== 'Paid');
+    const alert = page.locator('[data-testid="pay-dialog"] [role="alert"]');
+    await page.click('[data-testid="pay-confirm"]');
+    H.check('payment dated tomorrow is refused', await H.sees(alert, /cannot be in the future/) && (await H.readDoc('hrms_payroll', 'pay-AMB-002')).status !== 'Paid');
     await page.fill('#pay-date', '');
-    await page.click('[data-testid="pay-confirm"]'); await page.waitForTimeout(1000);
-    H.check('payment with no date is refused', (await H.readDoc('hrms_payroll', 'pay-AMB-002')).status !== 'Paid');
+    await page.click('[data-testid="pay-confirm"]');
+    H.check('payment with no date is refused', await H.sees(alert, /Choose the payment date/) && (await H.readDoc('hrms_payroll', 'pay-AMB-002')).status !== 'Paid');
     await page.fill('[data-testid="pay-password"]', 'wrong-password');
     await page.fill('#pay-date', new Date().toLocaleDateString('en-CA'));
-    await page.click('[data-testid="pay-confirm"]'); await page.waitForTimeout(2500);
-    { const st = (await H.readDoc('hrms_payroll', 'pay-AMB-002')).status; const msg = await page.locator('[data-testid="pay-dialog"]').innerText().catch(() => 'dialog gone');
-    H.check('wrong payroll password is refused with a message', st !== 'Paid' && /password/i.test(msg), `${st} | ${msg.slice(-160)}`); }
+    await page.click('[data-testid="pay-confirm"]');
+    H.check('wrong payroll password is refused with a message', await H.sees(alert, /Incorrect payroll password/) && (await H.readDoc('hrms_payroll', 'pay-AMB-002')).status !== 'Paid');
     await page.keyboard.press('Escape'); await page.locator('button:has-text("Cancel")').first().click().catch(() => {});
   });
 
@@ -79,7 +79,6 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     await openPay(page, 'AL Hannan');
     await page.locator('[data-testid="pay-confirm"]').dblclick();
     await page.locator('[data-testid="pay-dialog"]').waitFor({ state: 'detached', timeout: 40000 });
-    await page.waitForTimeout(2500);
     const p = await H.readDoc('hrms_payroll', 'pay-AMB-002');
     H.check('double click pays once: Paid, one payslip', p.status === 'Paid' && (await slipsOf('AMB-002')).length === 1, `${p.status} ${(await slipsOf('AMB-002')).length}`);
   });
@@ -93,11 +92,12 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     await tabB.click('[data-testid="pay-confirm"]');
     await tabB.locator('[data-testid="pay-dialog"]').waitFor({ state: 'detached', timeout: 40000 });
     const first = await H.readDoc('hrms_payroll', 'pay-AMB-004');
-    await page.click('[data-testid="pay-confirm"]'); await page.waitForTimeout(4000);
+    await page.click('[data-testid="pay-confirm"]');
+    const told = await H.sees(page.locator('body'), /already/i, 20000);
     const second = await H.readDoc('hrms_payroll', 'pay-AMB-004');
     H.check('second tab cannot pay again: same payment kept, one payslip', first.status === 'Paid' && second.paidAt?.seconds === first.paidAt?.seconds && second.txnId === first.txnId && (await slipsOf('AMB-004')).length === 1,
       `${second.status} ${(await slipsOf('AMB-004')).length}`);
-    H.check('second tab tells the user why', /already|paid/i.test(await page.locator('body').innerText()));
+    H.check('second tab tells the user why', told);
     await page.keyboard.press('Escape'); await page.locator('[data-testid="pay-dialog"] button:has-text("Cancel")').click().catch(() => {});
     await tabB.close();
   });
@@ -107,11 +107,11 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     await approve(admin, 'AMB-005');
     await openPay(page, 'Sabita');
     await page.click('[data-testid="pay-confirm"]');
-    await page.waitForTimeout(250);
-    await page.reload(); await page.waitForTimeout(6000);
+    await page.waitForTimeout(250); // the scenario itself: reload a quarter second into the save
+    await page.reload(); await page.locator('tr', { hasText: 'Sabita' }).first().waitFor({ timeout: 20000 });
     const p = await H.readDoc('hrms_payroll', 'pay-AMB-005'); const n = (await slipsOf('AMB-005')).length;
     H.check('reload mid-payment leaves it all-or-nothing (Paid + payslip, or neither)', (p.status === 'Paid' && n === 1) || (p.status !== 'Paid' && n === 0), `${p.status} payslips ${n}`);
-    await page.goBack(); await page.goForward(); await page.waitForTimeout(2000);
+    await page.goBack(); await page.goForward(); await page.locator('tr', { hasText: 'Sabita' }).first().waitFor({ timeout: 20000 });
     H.check('Back / Forward after it: no page error', errors.length === 0, errors.join(' | '));
   });
 
@@ -122,7 +122,7 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     const row = page.locator('tr', { hasText: 'Safa' }).first();
     const bonus = row.locator('[data-testid="bonus-input"]');
     for (const bad of ['-5000', 'abc', '1e400']) {
-      await bonus.fill(bad).catch(() => {}); await bonus.blur(); await page.waitForTimeout(1500);
+      await bonus.fill(bad).catch(() => {}); await bonus.blur(); await page.waitForTimeout(1500); // proving nothing gets saved needs a settle time; there is no event to wait for
       const b = (await H.readDoc('hrms_payroll', 'pay-AMB-003')).customBonus;
       H.check(`bonus "${bad}" never saves a minus / text / infinity`, b == null || b === '' || (Number.isFinite(Number(b)) && Number(b) >= 0), String(b));
     }
@@ -142,16 +142,19 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     const tryIt = async (gross, ded, date) => {
       await form.locator('input[aria-label="Gross"]').fill(gross); await form.locator('input[aria-label="Basic"]').fill('');
       await form.locator('input[aria-label="Deductions"]').fill(ded); await form.locator('input[aria-label="Paid date"]').fill(date);
-      await form.locator('button:has-text("Save payslip")').click(); await page.waitForTimeout(1200);
-      return (await form.count()) ? await form.locator('[role="alert"]').innerText().catch(() => '') : 'closed';
+      const prev = await form.locator('[role="alert"]').innerText({ timeout: 300 }).catch(() => '');
+      await form.locator('button:has-text("Save payslip")').click();
+      let out = prev; // wait for the form to close or the message to change
+      await until(page, async () => { out = (await form.count()) ? await form.locator('[role="alert"]').innerText({ timeout: 300 }).catch(() => '') : 'closed'; return out !== prev && out !== ''; }, 10000); // '' = message cleared while saving
+      return out;
     };
     const today = new Date().toLocaleDateString('en-CA');
     H.check('deductions above gross refused', /exceed/i.test(await tryIt('1000', '5000', today)));
     H.check('negative gross refused', /0 or more/i.test(await tryIt('-1', '', today)));
     H.check('future paid date refused', /future/i.test(await tryIt('1000', '', tomorrow())));
     H.check('nothing saved by the refused tries', !(await H.readDoc('hrms_payslips', 'AMB-005_2026-10')));
-    H.check('a fair one saves', (await tryIt('25000', '500', today)) === 'closed' && (await H.readDoc('hrms_payslips', 'AMB-005_2026-10'))?.netPay === 24500);
-    await page.waitForTimeout(1000);
+    { const r = await tryIt('25000', '500', today); const s = await H.readDoc('hrms_payslips', 'AMB-005_2026-10');
+      H.check('a fair one saves', r === 'closed' && s?.netPay === 24500, `form=${r} net=${s?.netPay}`); }
     H.check('odd name shows as text: no script ran, page fine', dialogs === 0 && (await card.locator('img[src="x"]').count()) === 0 && errors.length === 0, `${dialogs} ${errors.join(' | ')}`);
   });
 
@@ -163,8 +166,8 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     const box = page.locator('[data-testid="cycle-month"]');
     const d = new Date(); d.setMonth(d.getMonth() + 3);
     const future = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    await box.fill(future); await page.waitForTimeout(1200);
-    H.check('typing a future month does not open a future salary cycle', (await box.inputValue()) <= (await box.getAttribute('max')), await box.inputValue());
+    await box.fill(future);
+    H.check('typing a future month does not open a future salary cycle', await until(page, async () => (await box.inputValue()) <= (await box.getAttribute('max')), 10000), await box.inputValue());
   });
 
   await browser.close();

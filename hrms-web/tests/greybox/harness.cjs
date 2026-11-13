@@ -183,8 +183,10 @@ function summary(label) {
 const localKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const todayKey = () => localKey(new Date());
 const dateKeyBack = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localKey(d); };
+// Waits for the locator to show the text instead of sleeping a fixed time; false if it never does.
+const sees = (loc, re, ms = 15000) => loc.filter({ hasText: re }).first().waitFor({ timeout: ms }).then(() => true, () => false);
 
 module.exports = {
-  openApp, go, db, readDoc, readAll, readWhere, readAttendance, reseed,
+  sees, openApp, go, db, readDoc, readAll, readWhere, readAttendance, reseed,
   setStagePassword, setPayrollPassword, PAY_PW, confirmCashPayment, isOnTop, stagePopupOnTop, confirmStageMove, finishStageMove, confirmRejection, check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
 };
