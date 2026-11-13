@@ -77,7 +77,8 @@ function SummaryCard({ value, label, color, onClick }) {
 export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   if (!isOpen || !employee) return null;
 
-  const [dateRangeType, setDateRangeType] = useState('last_30'); // 'last_30' | 'salary_cycle' | 'this_month' | 'all'
+  const [dateRangeType, setDateRangeType] = useState('last_30'); // 'last_30' | 'salary_cycle' | 'this_month' | 'all' | 'last_90'
+  const [cyclesBack, setCyclesBack] = useState(0); // salary cycle only: 0 = current, 1 = previous...
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [activeView, setActiveView] = useState('calendar'); // 'calendar' | 'table'
   const [selectedDayRecord, setSelectedDayRecord] = useState(null);
@@ -127,9 +128,9 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   // Date range interval & active calendar month
   const { rangeStart, rangeEnd, rangeLabel, activeMonth } = useMemo(() => {
     const now = new Date();
-    const r = attendanceRange(dateRangeType, employee, now);
-    return { rangeStart: r.start, rangeEnd: r.end, rangeLabel: r.label, activeMonth: now };
-  }, [dateRangeType, employee]);
+    const r = attendanceRange(dateRangeType, employee, now, dateRangeType === 'salary_cycle' ? cyclesBack : 0);
+    return { rangeStart: r.start, rangeEnd: r.end, rangeLabel: r.label, activeMonth: cyclesBack && dateRangeType === 'salary_cycle' ? r.end : now };
+  }, [dateRangeType, employee, cyclesBack]);
 
   // Filtered days within selected range
   const filteredDayKeys = useMemo(() => {
@@ -760,7 +761,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setDateRangeType(tab.id)}
+                onClick={() => { setDateRangeType(tab.id); setCyclesBack(0); }}
                 style={{
                   border: 'none',
                   padding: '6px 12px',
@@ -776,6 +777,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
               </button>
             ))}
           </div>
+
+          {/* History covers a year (the fetch above), so up to 11 cycles back. */}
+          {dateRangeType === 'salary_cycle' && (
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <button type="button" className="hrms-btn-sm" data-testid="cycle-prev" disabled={cyclesBack >= 11} onClick={() => setCyclesBack((n) => n + 1)}>‹ Previous cycle</button>
+              <button type="button" className="hrms-btn-sm" data-testid="cycle-next" disabled={cyclesBack === 0} onClick={() => setCyclesBack((n) => n - 1)}>Next cycle ›</button>
+            </div>
+          )}
 
           <div style={{ display: 'flex', gap: 6 }}>
             <button

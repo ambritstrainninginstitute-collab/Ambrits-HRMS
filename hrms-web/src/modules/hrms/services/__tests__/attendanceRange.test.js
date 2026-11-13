@@ -66,3 +66,20 @@ describe('every range', () => {
     expect(RANGE_TABS.map((t) => t.label).join(' ')).not.toMatch(/\d+(st|nd|rd|th)|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec/);
   });
 });
+
+describe('past salary cycles and 90 days', () => {
+  it('steps back one whole cycle at a time, with no gap or overlap', () => {
+    const at = (n) => { const r = attendanceRange('salary_cycle', { salaryDay: 10 }, OCT2, n); return [key(r.start), key(r.end)]; };
+    expect(at(1)).toEqual(['2026-08-10', '2026-09-09']);
+    expect(at(2)).toEqual(['2026-07-10', '2026-08-09']);
+    expect(attendanceRange('salary_cycle', {}, OCT2, 1).label).toMatch(/^Past Salary Cycle/);
+  });
+  it('salary day 31 through a short February stays contiguous', () => {
+    const at = (n) => { const r = attendanceRange('salary_cycle', { salaryDay: 31 }, new Date(2026, 2, 15), n); return [key(r.start), key(r.end)]; };
+    expect(at(0)[0]).toBe('2026-02-28');
+    expect(at(1)).toEqual(['2026-01-31', '2026-02-27']);
+  });
+  it('Last 90 Days is the 90 days ending today', () => {
+    expect(span('last_90', {}, OCT2).slice(0, 2)).toEqual(['2026-07-05', '2026-10-02']);
+  });
+});
