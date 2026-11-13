@@ -236,6 +236,57 @@ function getCallerProfile(ownDoc = null) {
   return u ? { id: u.uid, email: u.email } : null;
 }
 
+// Layers standalone hrms_employees docs onto the login list, then merges rows that are the same person.
+// getEmployees and subscribeEmployees both build the staff list through this, so they cannot drift apart.
+function mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap) {
+  standaloneHrmsEmployees.forEach(hrmsEmp => {
+    if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
+    const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
+    if (matchIdx >= 0) {
+      rawList[matchIdx] = layerHrmsOverride(rawList[matchIdx], hrmsEmp);
+    } else {
+      rawList.push(hrmsEmp);
+    }
+  });
+
+  // Multi-signal clustering deduplication
+  const uniqueList = [];
+  rawList.forEach(emp => {
+    if (!emp || isExcludedAccount(emp)) return;
+    const existingIdx = uniqueList.findIndex(u => areEmployeesSamePerson(u, emp, overridesMap));
+    if (existingIdx === -1) {
+      uniqueList.push(emp);
+    } else {
+      const existing = uniqueList[existingIdx];
+      const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
+      const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
+      const isOwner = isOwnerAccount(existing) || isOwnerAccount(emp);
+      uniqueList[existingIdx] = {
+        ...existing,
+        ...emp,
+        name: isOwner ? OWNER.name : (aimsSource.name || existing.name || emp.name),
+        email: isOwner ? OWNER.email : (aimsSource.email || existing.email || emp.email),
+        employeeId: isOwner ? OWNER.employeeId : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
+        role: isOwner ? 'admin' : (aimsSource.role || existing.role || emp.role),
+        department: isOwner ? OWNER.department : (aimsSource.department || existing.department || emp.department),
+        designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
+        hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
+        workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
+        salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
+        attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
+        authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
+        phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
+        aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
+        aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
+      };
+    }
+  });
+
+  // Final safeguard: at most ONE row for the owner (his two logins), never touching anyone else
+  uniqueList.splice(0, uniqueList.length, ...keepSingleOwner(uniqueList));
+  return uniqueList;
+}
+
 async function getEmployees() {
   let rawList = [];
   let isScopedToSelf = false;
@@ -330,53 +381,7 @@ async function getEmployees() {
     console.warn('[HrmsFirestoreAdapter] Error fetching AIMS staff:', aimsErr);
   }
 
-  // Merge any standalone employees created directly in hrms_employees
-  standaloneHrmsEmployees.forEach(hrmsEmp => {
-    if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
-    const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
-    if (matchIdx >= 0) {
-      rawList[matchIdx] = layerHrmsOverride(rawList[matchIdx], hrmsEmp);
-    } else {
-      rawList.push(hrmsEmp);
-    }
-  });
-
-  // 3. Multi-signal clustering deduplication
-  const uniqueList = [];
-  rawList.forEach(emp => {
-    if (!emp || isExcludedAccount(emp)) return;
-    const existingIdx = uniqueList.findIndex(u => areEmployeesSamePerson(u, emp, overridesMap));
-    if (existingIdx === -1) {
-      uniqueList.push(emp);
-    } else {
-      const existing = uniqueList[existingIdx];
-      const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
-      const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
-      const isOwner = isOwnerAccount(existing) || isOwnerAccount(emp);
-      uniqueList[existingIdx] = {
-        ...existing,
-        ...emp,
-        name: isOwner ? OWNER.name : (aimsSource.name || existing.name || emp.name),
-        email: isOwner ? OWNER.email : (aimsSource.email || existing.email || emp.email),
-        employeeId: isOwner ? OWNER.employeeId : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
-        role: isOwner ? 'admin' : (aimsSource.role || existing.role || emp.role),
-        department: isOwner ? OWNER.department : (aimsSource.department || existing.department || emp.department),
-        designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
-        hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
-        workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
-        salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-        attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
-        authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
-        phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
-        aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
-        aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
-      };
-    }
-  });
-
-      // Final safeguard: at most ONE row for the owner (his two logins), never touching anyone else
-      uniqueList.splice(0, uniqueList.length, ...keepSingleOwner(uniqueList));
-
+  const uniqueList = mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap);
 
   const formatted = uniqueList.map(emp => {
     const norm = normalizeEmployeeData(emp);
@@ -496,52 +501,7 @@ function subscribeEmployees(callback) {
         console.warn('[HrmsFirestoreAdapter] Error fetching AIMS staff in subscribe:', aimsErr);
       }
 
-      standaloneHrmsEmployees.forEach(hrmsEmp => {
-        if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
-        const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
-        if (matchIdx >= 0) {
-          rawList[matchIdx] = layerHrmsOverride(rawList[matchIdx], hrmsEmp);
-        } else {
-          rawList.push(hrmsEmp);
-        }
-      });
-
-
-      // Multi-signal clustering deduplication
-      const uniqueList = [];
-      rawList.forEach(emp => {
-        if (!emp || isExcludedAccount(emp)) return;
-        const existingIdx = uniqueList.findIndex(u => areEmployeesSamePerson(u, emp, overridesMap));
-        if (existingIdx === -1) {
-          uniqueList.push(emp);
-        } else {
-          const existing = uniqueList[existingIdx];
-          const aimsSource = emp.aimsUid ? emp : (existing.aimsUid ? existing : emp);
-          const attSource = (emp.hikvisionId || emp.workSchedule?.useCustomSchedule) ? emp : existing;
-          const isOwner = isOwnerAccount(existing) || isOwnerAccount(emp);
-          uniqueList[existingIdx] = {
-            ...existing,
-            ...emp,
-            name: isOwner ? OWNER.name : (aimsSource.name || existing.name || emp.name),
-            email: isOwner ? OWNER.email : (aimsSource.email || existing.email || emp.email),
-            employeeId: isOwner ? OWNER.employeeId : (aimsSource.employeeId || existing.employeeId || emp.employeeId),
-            role: isOwner ? 'admin' : (aimsSource.role || existing.role || emp.role),
-            department: isOwner ? OWNER.department : (aimsSource.department || existing.department || emp.department),
-            designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
-            hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
-            workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
-            salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
-            attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
-            authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
-            phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
-            aimsUid: aimsSource.aimsUid || existing.aimsUid || emp.aimsUid,
-            aimsEmail: aimsSource.aimsEmail || existing.aimsEmail || emp.aimsEmail,
-          };
-        }
-      });
-
-      // Final safeguard: at most ONE row for the owner (his two logins), never touching anyone else
-      uniqueList.splice(0, uniqueList.length, ...keepSingleOwner(uniqueList));
+      const uniqueList = mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap);
 
       const formatted = uniqueList.map(emp => {
         const norm = normalizeEmployeeData(emp);
