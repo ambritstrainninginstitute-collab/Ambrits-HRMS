@@ -222,7 +222,7 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
       await form.locator('input[type="date"]').fill(date); await form.locator('input[type="text"]').fill(name);
       await form.locator('#holiday-for').selectOption(ids);
       await form.locator('button[type="submit"]').click();
-      await H.sees(page.locator('body'), name); // wait for it to be listed before the next add
+      await H.sees(page.locator('body'), new RegExp(`Holiday "${name}" marked`)); // "marked" shows once the server has it; then the next add
     };
     await add('2027-02-10', 'Safa team day', ['AMB-003']);
     await add('2027-02-11', 'Habiba day', ['AMB-001']);

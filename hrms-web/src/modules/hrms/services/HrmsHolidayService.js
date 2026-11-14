@@ -91,17 +91,20 @@ const writeLocal = (holidays) => {
 // Applies one edit (add / delete / replace) to the CLOUD list inside a transaction. The old code wrote this browser's whole
 // list over the cloud copy, so two admins saving at the same moment, or one with a stale page, silently erased the other's
 // holiday. Now each edit is applied to whatever the cloud holds at that instant, and this browser then shows the merged result.
+// Resolves true once the cloud has it, false when the write failed (this browser alone has it), so the screen never says
+// "saved" for a holiday nobody else will see.
 const applyToCloud = (edit) => {
-  if (!firestore) return;
+  if (!firestore) return Promise.resolve(true);
   const ref = doc(firestore, 'hrms_settings', 'holidays');
-  runTransaction(firestore, async (tx) => {
+  return runTransaction(firestore, async (tx) => {
     const snap = await tx.get(ref);
     // First ever save: start from this browser's list so holidays kept only locally are not dropped
     const current = snap.exists() && Array.isArray(snap.data()?.list) ? snap.data().list : getDynamicHolidays();
     const next = edit(current);
     tx.set(ref, { list: next, updatedAt: new Date().toISOString() }, { merge: true });
     return next;
-  }).then(writeLocal).catch((e) => console.warn('[HrmsHolidayService] Cloud write notice:', e));
+  }).then((next) => { writeLocal(next); return true; })
+    .catch((e) => { console.warn('[HrmsHolidayService] Cloud write notice:', e); return false; });
 };
 
 // Replaces the whole list (used by "clear" and "load gazette template", where overwriting is the intent)
@@ -126,8 +129,7 @@ export const addDynamicHoliday = ({ date, name, employeeIds }) => {
   };
   const add = (list) => [...list.filter((h) => normalizeDateKey(h.date) !== cleanDate), newHoliday].sort((a, b) => a.date.localeCompare(b.date));
   writeLocal(add(getDynamicHolidays()));
-  applyToCloud(add);
-  return newHoliday;
+  return { ...newHoliday, saved: applyToCloud(add) };
 };
 
 export const deleteDynamicHoliday = (idOrDate) => {

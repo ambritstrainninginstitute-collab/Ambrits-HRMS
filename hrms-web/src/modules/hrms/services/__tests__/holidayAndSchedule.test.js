@@ -51,6 +51,12 @@ describe('holiday list: add / replace / delete / lookup', () => {
     expect(getDynamicHolidays()).toHaveLength(1);
     expect(getDynamicHolidays()[0].name).toBe('B');
   });
+  it('tells the caller whether the cloud took it: true once saved, false when the write fails (local copy only)', async () => {
+    expect(await addDynamicHoliday({ date: '2026-12-25', name: 'Christmas' }).saved).toBe(true);
+    expect(cloud.list.map((h) => h.name)).toEqual(['Christmas']);
+    runTransaction.mockRejectedValueOnce(new Error('offline'));
+    expect(await addDynamicHoliday({ date: '2026-10-02', name: 'Gandhi Jayanti' }).saved).toBe(false);
+  });
   it('[negative] rejects a missing date or a blank name and writes nothing', () => {
     expect(addDynamicHoliday({ date: '', name: 'X' })).toBeNull();
     expect(addDynamicHoliday({ date: '2026-10-02', name: '   ' })).toBeNull();

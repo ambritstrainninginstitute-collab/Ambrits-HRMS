@@ -110,7 +110,7 @@ const slip = (employeeId, name, monthKey, net) => ({
 
   // ── Employee (Habiba) ──────────────────────────────────────────
   const em = await H.openApp({ as: 'employee' });
-  const q = em.page; const eErrors = []; q.on('pageerror', (e) => eErrors.push(e.message));
+  const q = em.page; const eErrors = []; q.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) eErrors.push(e.message); }); // WebKit: cancelled requests, see line 56
   await H.go(q, '/hrms/portal/ess', 9000);
   const ecard = q.locator('[data-testid="payslip-archive"]');
   const erows = () => ecard.locator('[data-testid="payslip-month"][data-state="ready"]').count(); // staff see a month list for the chosen year; only paid months are "ready"

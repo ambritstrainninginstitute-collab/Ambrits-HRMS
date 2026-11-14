@@ -158,11 +158,17 @@ export default function LeaveManagement({ employees = [], liveLeaves = null, onL
     const created = addDynamicHoliday({ date: newHolidayDate, name: newHolidayName, employeeIds: newHolidayFor });
     if (created) {
       setHolidays(getDynamicHolidays());
-      setHolidayMsg({ type: 'success', text: `Holiday "${created.name}" marked on ${fmtDate(created.date)}!` });
       setNewHolidayDate('');
       setNewHolidayName('');
       setNewHolidayFor([]);
-      setTimeout(() => setHolidayMsg(null), 4000);
+      // "marked" only once the server has it; a failed save is said plainly instead of looking saved on this screen alone
+      created.saved.then((ok) => {
+        setHolidays(getDynamicHolidays());
+        setHolidayMsg(ok
+          ? { type: 'success', text: `Holiday "${created.name}" marked on ${fmtDate(created.date)}!` }
+          : { type: 'error', text: `Holiday "${created.name}" was not saved to the server. Check the connection and add it again.` });
+        setTimeout(() => setHolidayMsg(null), 4000);
+      });
     }
   };
 
