@@ -77,7 +77,7 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
   for (const old of await H.readAll('hrms_payslips')) await deleteDoc(doc(admin, 'hrms_payslips', old.id));
   const until = async (page, fn, ms = 20000) => { const t = Date.now(); for (;;) { try { if (await fn()) return true; } catch { /* retry */ } if (Date.now() - t > ms) return false; await page.waitForTimeout(400); } };
   const { browser, page } = await H.openApp({ as: 'admin' });
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  const errors = []; page.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errors.push(e.message); }); // WebKit reports requests a navigation cancelled this way; a real block would fail the data checks
   const step = async (name, fn) => { try { await fn(); } catch (e) { H.check(`${name}: ran without throwing`, false, e.message.split('\n')[0]); } };
 
   // ── 1. Bank transfer, mail after payment, undo ────────────────────────

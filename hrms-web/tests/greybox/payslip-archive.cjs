@@ -53,7 +53,7 @@ const slip = (employeeId, name, monthKey, net) => ({
 
   // ── HR ─────────────────────────────────────────────────────────
   const hr = await H.openApp({ as: 'admin' });
-  const p = hr.page; const errors = []; p.on('pageerror', (e) => errors.push(e.message));
+  const p = hr.page; const errors = []; p.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errors.push(e.message); }); // WebKit reports requests a navigation cancelled this way; a real block would fail the data checks
   await H.go(p, '/hrms/payroll/payslip', 7000);
   const card = p.locator('[data-testid="payslip-archive"]');
   const rows = () => card.locator('[data-testid="payslip-row"]').count();

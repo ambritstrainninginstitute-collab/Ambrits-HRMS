@@ -48,9 +48,14 @@ const clickSave = async (page) => {
   // ── 1b. Summary view = 8 columns, nothing to scroll sideways; "All columns" brings back every editable box ──
   await page.getByRole('button', { name: /^Summary$/ }).click(); await page.waitForTimeout(600);
   const sum = await page.evaluate(() => { const t = document.querySelector('.hrms-payroll-table'), c = t.closest('.hrms-table-container'); return { cols: [...t.querySelectorAll('thead th')].filter((h) => h.getBoundingClientRect().width > 0).length, hidden: t.scrollWidth - c.clientWidth }; });
-  H.check('Summary view: 8 columns and nothing to scroll sideways', sum.cols === 8 && sum.hidden <= 1, JSON.stringify(sum));
+  // phones/tablets (<= 900px): each employee is a card with no header row, by design; the check is then "cards, nothing sideways"
+  const phone = page.viewportSize().width <= 900;
+  const cards = async () => page.evaluate(() => ({ card: getComputedStyle(document.querySelector('.hrms-payroll-table tbody tr')).display, sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+  if (phone) { const c = await cards(); H.check('Summary view (phone): every employee is a card, nothing to scroll sideways', c.card === 'block' && c.sideways <= 1, JSON.stringify(c)); }
+  else H.check('Summary view: 8 columns and nothing to scroll sideways', sum.cols === 8 && sum.hidden <= 1, JSON.stringify(sum));
   await page.getByRole('button', { name: /^All columns/ }).click(); await page.waitForTimeout(600);
-  H.check('"All columns" brings back the 23-column sheet with the editable boxes',
+  if (phone) { const c = await cards(); H.check('"All columns" (phone): cards keep the editable boxes, nothing to scroll sideways', c.card === 'block' && c.sideways <= 1 && (await page.locator('input.bonus-input:visible').count()) > 0, JSON.stringify(c)); }
+  else H.check('"All columns" brings back the 23-column sheet with the editable boxes',
     (await page.locator('.hrms-payroll-table thead th:visible').count()) === 23 && (await page.locator('input.bonus-input:visible').count()) > 0);
 
   // Salary is a deliberate draft-then-commit field: typing marks the row

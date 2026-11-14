@@ -681,6 +681,7 @@
 .payslip-seal img { position: absolute; display: block; }
 .payslip-stamp-col { align-self: flex-end; text-align: center; }
 .payslip-stamp { width: 104px; height: 104px; display: inline-block; mix-blend-mode: multiply; opacity: .92; }
+@media (max-width: 640px) { .payslip-sign > div { flex-basis: 100%; } } /* phone screen: signature, stamp, signature stack centred (paper/PDF is A4 and unaffected) */
 .payslip-signature { width: 98px; height: auto; left: 50%; top: 0; transform: translateX(-50%); }
 .payslip-note { margin: 22px 0 0; font-size: 10px; text-align: center; }
 
