@@ -77,18 +77,6 @@ export const AuthProvider = ({ children }) => {
                 const qSnap = await getDocs(query(collection(firestore, COLLECTIONS.USERS), where('email', '==', emailLower)));
                 if (!qSnap.empty) {
                   matchedDoc = qSnap.docs[0];
-                } else {
-                  // Fallback 1: Scan all users to match by name or legacy ID
-                  const allUsersSnap = await getDocs(collection(firestore, COLLECTIONS.USERS));
-                  const emailPrefix = emailLower.split('@')[0].toLowerCase();
-                  allUsersSnap.forEach(d => {
-                    const uData = d.data();
-                    const uEmail = (uData.email || '').toLowerCase();
-                    const uName = (uData.name || '').toLowerCase();
-                    if (uEmail === emailLower || (emailPrefix.length > 2 && uName.includes(emailPrefix))) {
-                      matchedDoc = d;
-                    }
-                  });
                 }
 
                 if (matchedDoc) {
@@ -183,7 +171,7 @@ export const AuthProvider = ({ children }) => {
     if (raw.includes('@')) return raw;
 
     try {
-      // Query users collection for matching employeeId, hikvisionId, or name
+      // Query users collection for matching employeeId or hikvisionId
       const qEmp = query(collection(firestore, COLLECTIONS.USERS), where('employeeId', '==', raw.toUpperCase()));
       const snapEmp = await getDocs(qEmp);
       if (!snapEmp.empty && snapEmp.docs[0].data().email) {
@@ -194,19 +182,6 @@ export const AuthProvider = ({ children }) => {
       const snapHik = await getDocs(qHik);
       if (!snapHik.empty && snapHik.docs[0].data().email) {
         return snapHik.docs[0].data().email.toLowerCase();
-      }
-
-      // Check all users for matching name or id
-      const allUsers = await getDocs(collection(firestore, COLLECTIONS.USERS));
-      for (const d of allUsers.docs) {
-        const u = d.data();
-        const uName = (u.name || '').toLowerCase();
-        const uEmail = (u.email || '').toLowerCase();
-        const uEmpId = (u.employeeId || '').toLowerCase();
-        const uHik = String(u.hikvisionId || '').toLowerCase();
-        if (uName === raw || uName.includes(raw) || uEmpId === raw || uHik === raw) {
-          if (uEmail) return uEmail;
-        }
       }
     } catch (e) {
       console.warn('resolveIdentifierToEmail error:', e);
