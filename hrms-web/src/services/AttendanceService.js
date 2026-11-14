@@ -477,18 +477,17 @@ class AttendanceService {
     const name = isObj ? userOrId?.name?.toLowerCase()?.trim() : null;
 
     const searchSet = new Set([uid, empId, hikId, enrollmentId].filter(Boolean));
+    const isMine = (data) => (
+      (data.userId && searchSet.has(data.userId)) ||
+      (data.employeeId && searchSet.has(data.employeeId)) ||
+      (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
+      searchSet.has(data.id) ||
+      (name && data.employeeName?.toLowerCase()?.trim() === name)
+    );
 
     // 1. Instant Cache Return (0ms latency!)
     if (this._todayRecordsCache && this._todayRecordsCache[todayKey]) {
-      const cachedMatch = this._todayRecordsCache[todayKey].find(data => {
-        return (
-          (data.userId && searchSet.has(data.userId)) ||
-          (data.employeeId && searchSet.has(data.employeeId)) ||
-          (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
-          searchSet.has(data.id) ||
-          (name && data.employeeName?.toLowerCase()?.trim() === name)
-        );
-      });
+      const cachedMatch = this._todayRecordsCache[todayKey].find(isMine);
       if (cachedMatch) {
         callback(cachedMatch);
       }
@@ -505,15 +504,7 @@ class AttendanceService {
         if (!this._todayRecordsCache) this._todayRecordsCache = {};
         this._todayRecordsCache[todayKey] = records;
 
-        const docMatch = records.find(data => {
-          return (
-            (data.userId && searchSet.has(data.userId)) ||
-            (data.employeeId && searchSet.has(data.employeeId)) ||
-            (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
-            searchSet.has(data.id) ||
-            (name && data.employeeName?.toLowerCase()?.trim() === name)
-          );
-        });
+        const docMatch = records.find(isMine);
 
         if (docMatch) {
           callback(docMatch);
