@@ -8,7 +8,7 @@ import { db } from '../../services/HrmsDataAdapter';
 import { ownIds } from '../../services/hrmsAccountUtils';
 import { buildLeaveBalanceRows } from '../../services/leaveLedger';
 import { initialLeaveTypes } from '../../mockData';
-import { calculateLeaveDaysWithSandwich } from '../../services/HrmsEngine';
+import { calculateLeaveDaysWithSandwich, leaveDateList } from '../../services/HrmsEngine';
 import { leaveApplicationSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
 
@@ -127,18 +127,7 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
   }, [balanceRows, selectedType]);
 
   // Expand date range to individual YYYY-MM-DD dates for sandwich calculation
-  const dateList = useMemo(() => {
-    if (!startDate) return [];
-    if (!endDate || endDate === startDate) return [startDate];
-    const dates = [];
-    let cur = new Date(startDate);
-    const stop = new Date(endDate);
-    while (cur <= stop) {
-      dates.push(cur.toISOString().split('T')[0]);
-      cur.setDate(cur.getDate() + 1);
-    }
-    return dates;
-  }, [startDate, endDate]);
+  const dateList = useMemo(() => leaveDateList(startDate, endDate), [startDate, endDate]);
 
   const sandwichCheck = useMemo(() => {
     return calculateLeaveDaysWithSandwich(dateList);
