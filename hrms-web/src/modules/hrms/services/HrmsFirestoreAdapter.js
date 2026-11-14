@@ -13,7 +13,7 @@ import { recordPrint } from '../../../services/payDayStore';
 import SettingsService from '../../../services/SettingsService';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
-import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX } from './hrmsAccountUtils';
+import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX, assertSafeWriteTarget, FORBIDDEN_WRITE_COLLECTIONS } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
@@ -24,58 +24,9 @@ import { salaryOn, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRollo
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 import { canReadAims } from '../config/accessControl';
 
-export { matchAimsIncentives };
+export { matchAimsIncentives, assertSafeWriteTarget, FORBIDDEN_WRITE_COLLECTIONS };
 
 const fs = firestore;
-
-// ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
-export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
-
-const ALLOWED_WRITE_COLLECTIONS = new Set([
-  'hrms_employees',
-  'hrms_payroll',
-  'hrms_candidates',
-  'hrms_assets',
-  'hrms_settings',
-  'hrms_audit_logs',
-  'hrms_audit_log',
-  'hrms_expenses_outbox',
-  'hrms_onboarding',
-  'hrms_offboarding',
-  'hrms_documents',
-  'hrms_interviews',
-  'hrms_expenses',
-  'hrms_performance_goals',
-  'hrms_appraisals',
-  'hrms_helpdesk',
-  'leaverequests',
-  'leaveRequests',
-  'hrms_leave_requests',
-]);
-
-export function assertSafeWriteTarget(collectionName) {
-  const normalized = (collectionName || '').toLowerCase().trim();
-  if (
-    FORBIDDEN_WRITE_COLLECTIONS.includes(normalized) ||
-    normalized.startsWith('attendance/') ||
-    normalized.startsWith('users/') ||
-    normalized.startsWith('config/') ||
-    normalized.startsWith('expenses/')
-  ) {
-    throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is strictly protected. Client production data cannot be written directly. Direct all writes to 'hrms_*' namespaces.`);
-  }
-
-  const baseCol = normalized.split('/')[0];
-  const isAllowed =
-    ALLOWED_WRITE_COLLECTIONS.has(baseCol) ||
-    ALLOWED_WRITE_COLLECTIONS.has(collectionName) ||
-    baseCol.startsWith('hrms_') ||
-    baseCol === 'leaverequests';
-
-  if (!isAllowed) {
-    throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is not in approved HRMS write allowlist.`);
-  }
-}
 
 // ── Isolated HRMS Collection paths ─────────────────────────────────────────
 const C = {

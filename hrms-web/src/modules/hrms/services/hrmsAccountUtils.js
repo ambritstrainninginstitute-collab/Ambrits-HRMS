@@ -671,7 +671,7 @@ export function computeAttendanceState(record, hasApprovedLeaveToday) {
 }
 
 // ── MAANG Safety Invariant: Absolute Prohibited Write Collections ──────────
-const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
+export const FORBIDDEN_WRITE_COLLECTIONS = ['users', 'attendance', 'config', 'expenses', 'reports', 'settings'];
 
 const ALLOWED_WRITE_COLLECTIONS = new Set([
   'hrms_employees',
@@ -690,6 +690,7 @@ const ALLOWED_WRITE_COLLECTIONS = new Set([
   'hrms_performance_goals',
   'hrms_appraisals',
   'hrms_helpdesk',
+  'leaverequests',
   'leaveRequests',
   'hrms_leave_requests',
 ]);
@@ -707,7 +708,13 @@ export function assertSafeWriteTarget(collectionName) {
   }
 
   const baseCol = normalized.split('/')[0];
-  if (!ALLOWED_WRITE_COLLECTIONS.has(baseCol) && !baseCol.startsWith('hrms_')) {
+  const isAllowed =
+    ALLOWED_WRITE_COLLECTIONS.has(baseCol) ||
+    ALLOWED_WRITE_COLLECTIONS.has(collectionName) ||
+    baseCol.startsWith('hrms_') ||
+    baseCol === 'leaverequests';
+
+  if (!isAllowed) {
     throw new Error(`[CRITICAL SECURITY VIOLATION] Target collection '${collectionName}' is not in approved HRMS write allowlist.`);
   }
 }
