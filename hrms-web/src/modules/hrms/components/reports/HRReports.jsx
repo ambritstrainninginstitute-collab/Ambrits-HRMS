@@ -11,7 +11,7 @@ import {
 } from 'date-fns';
 import HrmsIcon from '../common/HrmsIcon';
 import { dmy } from '../payroll/payslipArchiveRows';
-import AttendanceService, { computeWorkBreak, fmtMins } from '../../../../services/AttendanceService';
+import AttendanceService, { computeWorkBreak, fmtMins, getSalaryCycle } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
 import EmployeeAttendanceModal from '../attendance/EmployeeAttendanceModal';
 import { db } from '../../services/HrmsDataAdapter';
@@ -22,13 +22,6 @@ import { payrollBreakdown } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { downloadCsv } from '../../services/downloadCsv';
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
-
-function getSalaryCycleRange(salaryDay = 10, refDate = new Date()) {
-  const cutoff = Number(salaryDay) || 10;
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
-  return { start, end };
-}
 
 export default function HRReports({
   employees = [],
@@ -68,7 +61,7 @@ export default function HRReports({
       e = endOfWeek(now, { weekStartsOn: 1 });
       lbl = `${format(s, 'dd/MM/yyyy')} - ${format(e, 'dd/MM/yyyy')}`;
     } else if (rangeType === 'salary_cycle') {
-      const cyc = getSalaryCycleRange(10, now);
+      const cyc = getSalaryCycle(10, now);
       s = cyc.start; e = cyc.end;
       lbl = `Cycle: ${format(s, 'dd/MM/yyyy')} - ${format(e, 'dd/MM/yyyy')}`;
     } else {

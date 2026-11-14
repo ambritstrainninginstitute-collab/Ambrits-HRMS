@@ -3,28 +3,13 @@ import { format, subDays, addDays, parseISO, eachDayOfInterval, startOfWeek, end
 import { collection, getDocs } from 'firebase/firestore';
 import { firestore } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
-import AttendanceService, { computeWorkBreak, buildTimeline, fmtMins, getTodayKey } from '../../services/AttendanceService';
+import AttendanceService, { computeWorkBreak, buildTimeline, fmtMins, getTodayKey, getSalaryCycle } from '../../services/AttendanceService';
 import SettingsService from '../../services/SettingsService';
 import { COLLECTIONS } from '../../config/constants';
 import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
 import { pushMonthlyAttendanceToAms } from '../../modules/hrms/services/AmsAttendancePushService';
 import EditAttendanceTimeModal from '../../components/admin/EditAttendanceTimeModal';
 import './ReportsScreen.css';
-
-/**
- * Compute salary cycle date range for an employee.
- * Cycle runs from salaryDay of previous month to (salaryDay - 1) of current month.
- * @param {number} salaryDay - Day of month (1-28)
- * @param {Date} [refDate] - Reference date (defaults to now)
- * @returns {{ start: Date, end: Date }}
- */
-function getSalaryCycle(salaryDay, refDate = new Date()) {
-  const cutoff = Number(salaryDay) || 10; // Default to 10th
-  // 11th of previous month to 10th of current month
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
-  return { start, end };
-}
 
 export default function ReportsScreen() {
   const { user, profile } = useAuth();
