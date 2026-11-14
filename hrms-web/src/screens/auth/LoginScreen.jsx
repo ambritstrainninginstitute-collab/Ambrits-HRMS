@@ -447,14 +447,15 @@ export default function LoginScreen() {
             {/* Login Form */}
             <form onSubmit={handleLogin}>
               <div className="od-field pro-field">
-                <label className="od-label pro-label" htmlFor="login-email">Email or Employee ID</label>
+                <label className="od-label pro-label" htmlFor="login-email">Email</label>
                 <div className="od-input-wrap pro-input-wrap">
                   <IconMail />
                   <input
                     id="login-email"
                     data-testid="login-email-input"
-                    placeholder="you@ambrits.com or Employee ID / Name"
+                    placeholder="you@ambrits.com"
                     type="text"
+                    inputMode="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     autoCapitalize="none"
