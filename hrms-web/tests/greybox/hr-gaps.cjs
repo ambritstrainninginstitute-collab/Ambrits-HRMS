@@ -250,8 +250,10 @@ async function s4() {
   await clean(['AMB-001']);
   const fs = await H.db();
   await setDoc(doc(fs, 'hrms_employees', 'AMB-001'), { loan: null }, { merge: true });
-  // two long days inside the 10 Sep - 9 Oct cycle: attendance clearly shows hours beyond the shift
-  for (const dk of ['2026-10-05', '2026-10-06']) {
+  // two long days inside the finished cycle the sheet shows (salary day 10: the one before the running cycle): attendance clearly shows hours beyond the shift
+  const now = new Date(), start = new Date(now.getFullYear(), now.getMonth() - (now.getDate() >= 10 ? 1 : 2), 10);
+  const keyOf = (d) => d.toLocaleDateString('en-CA');
+  for (const dk of [keyOf(start), keyOf(new Date(+start + 864e5))]) {
     await setDoc(doc(fs, 'attendance', dk, 'records', `AMB-001_${dk}`), { employeeId: 'AMB-001', status: 'present', totalHours: 12, grossHours: 12 }, { merge: true });
   }
   await seedPayroll('AMB-001');
