@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -7,17 +7,18 @@ import {
   initialAssets,
   PAYROLL_CYCLE,
 } from './mockData';
-import AttendanceManagement from './components/attendance/AttendanceManagement';
-import ShiftManagement from './components/schedule/ShiftManagement';
-import LeaveManagement from './components/leave/LeaveManagement';
-import HRDashboard from './components/dashboard/HRDashboard';
-import EmployeeDatabase from './components/employee/EmployeeDatabase';
-import OrganizationManagement from './components/organization/OrganizationManagement';
-import EmployeeSelfService from './components/ess/EmployeeSelfService';
+// Section screens load when their section first opens (the Suspense round the sections below shows the wait).
+const AttendanceManagement = lazy(() => import('./components/attendance/AttendanceManagement'));
+const ShiftManagement = lazy(() => import('./components/schedule/ShiftManagement'));
+const LeaveManagement = lazy(() => import('./components/leave/LeaveManagement'));
+const HRDashboard = lazy(() => import('./components/dashboard/HRDashboard'));
+const EmployeeDatabase = lazy(() => import('./components/employee/EmployeeDatabase'));
+const OrganizationManagement = lazy(() => import('./components/organization/OrganizationManagement'));
+const EmployeeSelfService = lazy(() => import('./components/ess/EmployeeSelfService'));
 import TeamManagement from './components/team/TeamManagement';
-import RecruitmentModule from './components/recruitment/RecruitmentModule';
-import OnboardingTracker from './components/lifecycle/OnboardingTracker';
-import OffboardingPipeline from './components/lifecycle/OffboardingPipeline';
+const RecruitmentModule = lazy(() => import('./components/recruitment/RecruitmentModule'));
+const OnboardingTracker = lazy(() => import('./components/lifecycle/OnboardingTracker'));
+const OffboardingPipeline = lazy(() => import('./components/lifecycle/OffboardingPipeline'));
 import { newHireFromCandidate } from './components/lifecycle/newHire';
 import { sourceCounts } from './components/recruitment/candidateIntake';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
@@ -25,15 +26,15 @@ import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection'
 import AppraisalModal from './components/payroll/AppraisalModal';
 import WageCalculatorModal from './components/payroll/WageCalculatorModal';
 import { perDayWage } from './services/wageBasis';
-import EmployeeDocuments from './components/documents/EmployeeDocuments';
-import HRLetters from './components/letters/HRLetters';
-import HRHelpdesk from './components/helpdesk/HRHelpdesk';
-import HRReports from './components/reports/HRReports';
-import ExpenseModule from './components/expenses/ExpenseModule';
+const EmployeeDocuments = lazy(() => import('./components/documents/EmployeeDocuments'));
+const HRLetters = lazy(() => import('./components/letters/HRLetters'));
+const HRHelpdesk = lazy(() => import('./components/helpdesk/HRHelpdesk'));
+const HRReports = lazy(() => import('./components/reports/HRReports'));
+const ExpenseModule = lazy(() => import('./components/expenses/ExpenseModule'));
 import PerformanceModule from './components/performance/PerformanceModule';
-import HrmsSettings from './components/settings/HrmsSettings';
-import ClientErrorLog from './components/settings/ClientErrorLog';
-import AssetManagement from './components/assets/AssetManagement';
+const HrmsSettings = lazy(() => import('./components/settings/HrmsSettings'));
+const ClientErrorLog = lazy(() => import('./components/settings/ClientErrorLog'));
+const AssetManagement = lazy(() => import('./components/assets/AssetManagement'));
 import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
@@ -58,7 +59,7 @@ const ordinal = (n) => { const r = n % 100; return /^(11|12|13)$/.test(r) ? 'th'
 import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
 import { canOpen, canOpenAny, firstOpenable, seesStaff, SUMMARIES, loadsPayroll } from './config/accessControl';
-import UserAccess from './components/settings/UserAccess';
+const UserAccess = lazy(() => import('./components/settings/UserAccess'));
 import useTableLabels from './hooks/useTableLabels';
 import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
 import { toast } from '../../components/Toast';
@@ -1783,6 +1784,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
           </div>
         </header>
 
+        <Suspense fallback={<p className="hrms-cell-muted">Loading…</p>}>
         {/* ── Executive dashboard & emergency toggle ── */}
         {/* ── Executive dashboard & emergency toggle ── */}
         {activeTab === 'dashboard' && (() => {
@@ -3315,6 +3317,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
             {!access && <ClientErrorLog />}
           </div>
         )}
+        </Suspense>
       </main>
 
       {/* ── STUDENT INCENTIVES BREAKDOWN MODAL ── */}

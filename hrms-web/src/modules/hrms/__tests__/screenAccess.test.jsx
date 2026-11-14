@@ -41,38 +41,41 @@ beforeEach(() => { h.mounts = 0; h.ess = []; h.emp = { employees: [], loading: f
 afterEach(cleanup);
 
 describe('own portal for a login given sections', () => {
-  it('a team lead given hiring still reaches their own payslips and leave', () => {
+  // The portals are lazy, so each test awaits the first render.
+  it('a team lead given hiring still reaches their own payslips and leave', async () => {
     login('lead', ['recruitment']);
     render(portalAt('/hrms/portal/ess'));
-    expect(screen.getByTestId('own')).toBeTruthy();
+    expect(await screen.findByTestId('own')).toBeTruthy();
   });
 
-  it('a team lead given hiring is offered the link to their own portal', () => {
+  it('a team lead given hiring is offered the link to their own portal', async () => {
     login('manager', ['recruitment']);
     render(portalAt('/hrms/recruitment'));
-    expect(screen.getByTestId('admin').dataset.link).toBe('true');
+    expect((await screen.findByTestId('admin')).dataset.link).toBe('true');
   });
 
-  it('a separate login has no own portal, so that path stays the admin portal with no link', () => {
+  it('a separate login has no own portal, so that path stays the admin portal with no link', async () => {
     login('restricted_admin', ['recruitment']);
     render(portalAt('/hrms/portal/ess'));
-    expect(screen.getByTestId('admin').dataset.link).toBe('false');
+    expect((await screen.findByTestId('admin')).dataset.link).toBe('false');
   });
 });
 
 describe('a toggle takes effect without a reload', () => {
-  it('reloads the screens when sections change, because they load their data once at mount', () => {
+  it('reloads the screens when sections change, because they load their data once at mount', async () => {
     login('restricted_admin', ['recruitment']);
     const { rerender } = render(portalAt('/hrms/recruitment'));
+    await screen.findByTestId('admin');
     expect(h.mounts).toBe(1);
     login('restricted_admin', ['recruitment', 'attendance']);
     rerender(portalAt('/hrms/recruitment'));
     expect(h.mounts).toBe(2);
   });
 
-  it('leaves the screen alone when the same sections come back in a new profile update', () => {
+  it('leaves the screen alone when the same sections come back in a new profile update', async () => {
     login('restricted_admin', ['recruitment', 'attendance']);
     const { rerender } = render(portalAt('/hrms/recruitment'));
+    await screen.findByTestId('admin');
     login('restricted_admin', ['attendance', 'recruitment']);
     rerender(portalAt('/hrms/recruitment'));
     expect(h.mounts).toBe(1);
