@@ -29,22 +29,13 @@ function to12hTime(ts) {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
-export function formatLateDuration(mins) {
+function formatLateDuration(mins) {
   if (!mins || mins <= 0) return '0m';
   const h = Math.floor(mins / 60);
   const m = Math.round(mins % 60);
   if (h > 0 && m > 0) return `${h}h ${m}m late`;
   if (h > 0) return `${h}h late`;
   return `${m}m late`;
-}
-
-export function formatLateCompact(mins) {
-  if (!mins || mins <= 0) return '0m';
-  const h = Math.floor(mins / 60);
-  const m = Math.round(mins % 60);
-  if (h > 0 && m > 0) return `${h}h ${m}m`;
-  if (h > 0) return `${h}h`;
-  return `${m}m`;
 }
 
 function SummaryCard({ value, label, color, onClick }) {
@@ -155,65 +146,6 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
     });
     return Array.from(map.values()).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
   }, [historyRecords]);
-
-  // Last 30 Days Summary (100% identical to EmployeeDetailScreen.jsx)
-  const stats30 = useMemo(() => {
-    const sorted30 = dedupedRecords.slice(0, 30);
-
-    const presentDays   = sorted30.filter(r => r.status === 'present').length;
-    const lateDays      = sorted30.filter(r => r.status === 'late').length;
-    const leaveDays     = sorted30.filter(r => r.status === 'on_leave' || r.workStatus === 'on_leave').length;
-    const absentDays    = sorted30.filter(r => r.status === 'absent' && !isDynamicHoliday(r.date || r.dateKey, employee.employeeId)).length;
-    const attendedDays  = presentDays + lateDays;   // total days physically attended
-    const totalWorkingDays = attendedDays + absentDays;
-    
-    // Attendance % = (attended days) / (attended + absent) * 100
-    const attendancePct = totalWorkingDays > 0
-      ? Math.round((attendedDays / totalWorkingDays) * 100)
-      : 0;
-
-    // avg late time: minutes after scheduled start time for each late record
-    const lateRecs = sorted30.filter(r => r.status === 'late');
-    let totalLateMin = 0;
-    let countedLateRecs = 0;
-    const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    
-    lateRecs.forEach(r => {
-      const cit = r.checkInTimeMs ? new Date(r.checkInTimeMs) : (r.checkInTime?.toDate ? r.checkInTime.toDate() : (r.checkInTime ? new Date(r.checkInTime) : null));
-      if (!cit || isNaN(cit.getTime())) return;
-      const dayName = DAY_NAMES[cit.getDay()];
-      const empSched = employee?.workSchedule || {};
-      const daySched = empSched.weeklySchedule?.[dayName];
-      let sh = 9, sm = 0;
-      if (empSched.useCustomSchedule && daySched && !daySched.isOff) {
-        sh = daySched.startHour ?? sh;
-        sm = daySched.startMinute ?? sm;
-      } else if (empSched.useCustomSchedule && empSched.startHour !== undefined) {
-        sh = empSched.startHour;
-        sm = empSched.startMinute ?? 0;
-      }
-      const shiftStart = new Date(cit);
-      shiftStart.setHours(sh, sm, 0, 0);
-      const diffMin = Math.round((cit.getTime() - shiftStart.getTime()) / (1000 * 60));
-      if (diffMin > 0) {
-        totalLateMin += diffMin;
-        countedLateRecs++;
-      }
-    });
-    const avgLateMin = countedLateRecs > 0 ? Math.round(totalLateMin / countedLateRecs) : 0;
-
-    return {
-      presentDays: attendedDays,
-      onTimeDays: presentDays,
-      lateDays,
-      leaveDays,
-      absentDays,
-      attendancePct,
-      avgLateMin,
-      lateCount: lateRecs.length,
-      totalTracked: attendedDays + absentDays + leaveDays
-    };
-  }, [dedupedRecords, employee]);
 
   // Summary KPIs dynamically computed for the active date range (Last 30, Salary Cycle, This Month, Last 60)
   const activeRangeStats = useMemo(() => {

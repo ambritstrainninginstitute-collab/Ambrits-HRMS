@@ -105,7 +105,7 @@ const applyToCloud = (edit) => {
 };
 
 // Replaces the whole list (used by "clear" and "load gazette template", where overwriting is the intent)
-export const saveDynamicHolidays = (holidays) => {
+const saveDynamicHolidays = (holidays) => {
   if (typeof window === 'undefined') return;
   writeLocal(holidays);
   applyToCloud(() => holidays);

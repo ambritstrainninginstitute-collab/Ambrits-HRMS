@@ -2,6 +2,22 @@
 // Ambrits HRMS Pure Domain Engine — MAANG-grade business logic & statutory invariant enforcement
 
 /**
+ * Every YYYY-MM-DD from startDate to endDate (inclusive), as the leave forms feed calculateLeaveDaysWithSandwich.
+ */
+export function leaveDateList(startDate, endDate) {
+  if (!startDate) return [];
+  if (!endDate || endDate === startDate) return [startDate];
+  const dates = [];
+  let cur = new Date(startDate);
+  const stop = new Date(endDate);
+  while (cur <= stop) {
+    dates.push(cur.toISOString().split('T')[0]);
+    cur.setDate(cur.getDate() + 1);
+  }
+  return dates;
+}
+
+/**
  * 1. Weekend Sandwich Rule Calculator
  * In a 6-day academic institute (Mon-Sat, Sun off), taking leave on Friday AND Monday
  * causes Saturday and Sunday to be absorbed into the leave period.
@@ -158,22 +174,4 @@ export function validateCandidateAgainstBlacklist(candidate, blacklistedEmployee
     };
   }
   return { allowed: true };
-}
-
-/**
- * 5. Emergency Attendance Punch Generator
- */
-export function createEmergencyPunch({ employeeId, type, allowManualPunch, timestamp = new Date() }) {
-  if (!allowManualPunch) {
-    throw new Error('EMERGENCY_PUNCH_DISABLED: Biometric machine active. Manual web check-in is disabled.');
-  }
-  return {
-    id: `punch-${Date.now()}`,
-    employeeId,
-    type, // 'clock_in' | 'clock_out'
-    timestamp: timestamp.toISOString(),
-    source: 'manual_admin_override',
-    auditReason: 'Biometric device offline / Admin override authorization',
-    verified: true,
-  };
 }

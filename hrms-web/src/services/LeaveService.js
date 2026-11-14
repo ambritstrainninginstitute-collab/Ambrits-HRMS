@@ -19,6 +19,10 @@ import { LEAVE_REQUEST_STATUS } from '../config/constants';
 const LEAVE_COLLECTION  = 'leaveRequests';
 const ALERTS_COLLECTION = 'adminAlerts';
 
+// createdAt as epoch ms (Firestore Timestamp or ISO string); 0 when missing.
+const createdMs = (r) => r.createdAt?.toMillis?.() ?? (r.createdAt ? new Date(r.createdAt).getTime() : 0);
+const newestFirst = (a, b) => createdMs(b) - createdMs(a);
+
 class LeaveService {
   // ── Employee ──────────────────────────────────────────────────────
 
@@ -77,11 +81,7 @@ class LeaveService {
     );
     return onSnapshot(q, (snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      docs.sort((a, b) => {
-        const aTime = a.createdAt?.toMillis?.() ?? (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-        const bTime = b.createdAt?.toMillis?.() ?? (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-        return bTime - aTime;
-      });
+      docs.sort(newestFirst);
       callback(docs);
     });
   }
@@ -106,11 +106,7 @@ class LeaveService {
     return onSnapshot(q, (snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const active = docs
-        .sort((a, b) => {
-          const aT = a.createdAt?.toMillis?.() ?? (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-          const bT = b.createdAt?.toMillis?.() ?? (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-          return bT - aT;
-        })
+        .sort(newestFirst)
         .find((r) => {
           const start = r.startDate || r.date;
           const end   = r.endDate   || r.date || r.startDate;
@@ -127,11 +123,7 @@ class LeaveService {
     const q = collection(firestore, LEAVE_COLLECTION);
     return onSnapshot(q, (snap) => {
       const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      docs.sort((a, b) => {
-        const aTime = a.createdAt?.toMillis?.() ?? (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-        const bTime = b.createdAt?.toMillis?.() ?? (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-        return bTime - aTime;
-      });
+      docs.sort(newestFirst);
       callback(docs);
     });
   }
@@ -177,14 +169,10 @@ class LeaveService {
         .map((d) => ({ id: d.id, ...d.data() }))
         .filter(a => {
           if (a.type === 'clock_drift') return false;
-          const t = a.createdAt?.toMillis?.() ?? (a.createdAt ? new Date(a.createdAt).getTime() : 0);
+          const t = createdMs(a);
           return t === 0 || t >= sevenDaysAgo;
         });
-      docs.sort((a, b) => {
-        const aTime = a.createdAt?.toMillis?.() ?? (a.createdAt ? new Date(a.createdAt).getTime() : 0);
-        const bTime = b.createdAt?.toMillis?.() ?? (b.createdAt ? new Date(b.createdAt).getTime() : 0);
-        return bTime - aTime;
-      });
+      docs.sort(newestFirst);
       callback(docs);
     }, (err) => {
       console.warn('subscribeUnreadAlerts error', err);
@@ -203,7 +191,7 @@ class LeaveService {
       const valid = snap.docs.filter(d => {
         const data = d.data();
         if (data.type === 'clock_drift') return false;
-        const t = data.createdAt?.toMillis?.() ?? (data.createdAt ? new Date(data.createdAt).getTime() : 0);
+        const t = createdMs(data);
         return t === 0 || t >= sevenDaysAgo;
       });
       callback(valid.length);

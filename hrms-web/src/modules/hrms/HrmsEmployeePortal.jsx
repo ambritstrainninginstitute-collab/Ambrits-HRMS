@@ -1,10 +1,11 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import EmployeeSelfService from './components/ess/EmployeeSelfService';
-import EmployeeLeavePage from './components/leave/EmployeeLeavePage';
+import EmployeeSelfService from './components/ess/EmployeeSelfService'; // the landing tab, so it loads with the portal
+// The other tabs load when first opened (the Suspense round the tabs below shows the wait).
+const EmployeeLeavePage = lazy(() => import('./components/leave/EmployeeLeavePage'));
 import TeamManagement from './components/team/TeamManagement';
-import ExpenseModule from './components/expenses/ExpenseModule';
+const ExpenseModule = lazy(() => import('./components/expenses/ExpenseModule'));
 import PerformanceModule from './components/performance/PerformanceModule';
 import HrmsIcon from './components/common/HrmsIcon';
 import { useEmployees } from './context/EmployeeContext';
@@ -280,6 +281,7 @@ export default function HrmsEmployeePortal() {
         </header>
 
         <div className="hrms-tab-content">
+          <Suspense fallback={<p className="hrms-cell-muted">Loading…</p>}>
           {activeTab === 'ess' && (
             <EmployeeSelfService
               currentEmployee={currentFaculty}
@@ -304,6 +306,7 @@ export default function HrmsEmployeePortal() {
           {activeTab === 'team_expenses' && isManager && (
             <ExpenseModule employees={employees} currentEmployee={currentFaculty} userRole="manager" />
           )}
+          </Suspense>
         </div>
       </main>
     </div>

@@ -32,31 +32,6 @@ async function allocateEmployeeId() {
 }
 
 /**
- * @deprecated Use allocateEmployeeId() (calls the Cloud Function) instead.
- * Kept for reference only — do not call in new code.
- */
-export function getNextCanonicalEmployeeId(existingEmployees = []) {
-  let maxNum = 0;
-
-  if (Array.isArray(existingEmployees)) {
-    for (const emp of existingEmployees) {
-      if (!emp) continue;
-      const idStr = String(emp.employeeId || emp.id || '').trim();
-      const match = idStr.match(/^AMB-(\d+)$/i);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (!Number.isNaN(num) && num > maxNum) {
-          maxNum = num;
-        }
-      }
-    }
-  }
-
-  const nextNum = maxNum > 0 ? maxNum + 1 : 1;
-  return `AMB-${String(nextNum).padStart(3, '0')}`;
-}
-
-/**
  * Normalizes name strings for fuzzy comparison
  */
 function cleanName(str) {

@@ -1,8 +1,13 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { useLocation, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import HrmsAdminPortal from './HrmsAdminPortal';
-import HrmsEmployeePortal from './HrmsEmployeePortal';
+// Loaded on their route; App's Suspense (the HRMS loading screen) covers the wait.
+const HrmsAdminPortal = lazy(() => import('./HrmsAdminPortal'));
+const HrmsEmployeePortal = lazy(() => import('./HrmsEmployeePortal'));
+// These stylesheets still load with this gateway, in this order, as before the portals were split off: the
+// "No modules assigned" screen uses the portal's buttons, and HR Letters' dialogs use FormEditor's .hrms-job-form-modal.
+import './components/recruitment/FormEditor.css';
+import './HrmsPortal.css';
 import { HrmsConfigProvider } from './config/HrmsConfig';
 import { EmployeeProvider } from './context/EmployeeContext';
 import { accessFor, seesStaff, ROLE_RESTRICTED } from './config/accessControl';

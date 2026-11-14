@@ -15,7 +15,7 @@ export function checkInDate(rec, dateKey) {
 }
 
 /** The same for the check-out. */
-export const checkOutDate = (rec, dateKey) =>
+const checkOutDate = (rec, dateKey) =>
   checkInDate({ checkInTimeMs: rec.checkOutTimeMs, checkInTime: rec.checkOutTime, inTimeStr: rec.outTimeStr }, dateKey);
 
 /**
