@@ -9,7 +9,7 @@
  * Emulator only. `db()` refuses to connect to anything that is not localhost,
  * so a misconfigured run fails loudly instead of touching client data.
  */
-const { chromium } = require('playwright');
+const { chromium, firefox, webkit, devices } = require('playwright');
 const { initializeApp } = require('firebase/app');
 const { initializeFirestore, connectFirestoreEmulator, collection, doc,
   getDoc, getDocs, query, where } = require('firebase/firestore');
@@ -69,8 +69,9 @@ async function mirrorUsersToRtdb() {
 
 async function openApp({ as = 'admin', creds = null } = {}) {
   await mirrorUsersToRtdb();
-  const browser = await chromium.launch();
-  const ctx = await browser.newContext({ serviceWorkers: 'block' });
+  // GREYBOX_BROWSER=firefox|webkit and GREYBOX_DEVICE="Pixel 7"|"iPhone 13" rerun a suite in another engine / phone screen.
+  const browser = await ({ chromium, firefox, webkit })[process.env.GREYBOX_BROWSER || 'chromium'].launch();
+  const ctx = await browser.newContext({ ...devices[process.env.GREYBOX_DEVICE || ''], serviceWorkers: 'block' });
   // The payroll sheet opens in its 8-column Summary view; the edit suites need every editable box, so they start in "All columns".
   await ctx.addInitScript(() => { try { localStorage.setItem('hrms_pay_cols', 'all'); } catch { /* storage blocked */ } });
   const page = await ctx.newPage();
