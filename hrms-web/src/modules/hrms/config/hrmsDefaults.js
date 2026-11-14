@@ -72,3 +72,17 @@ export const HRMS_DEFAULTS = {
  */
 export const formatINR = (amount) =>
   `₹${Math.round(amount || 0).toLocaleString('en-IN')}`;
+
+/**
+ * The eight statutory leave types and their default yearly quotas (HR can override per policy / per employee).
+ */
+export const STATUTORY_LEAVE_DEFAULTS = {
+  CL: { id: 'CL', name: 'Casual Leave', quota: 12, paid: true, color: '#0a4ca3' },
+  SL: { id: 'SL', name: 'Sick Leave', quota: 8, paid: true, color: '#dc2626' },
+  EL: { id: 'EL', name: 'Earned Leave', quota: 10, paid: true, color: '#16a34a' },
+  AL: { id: 'AL', name: 'Annual Leave', quota: 15, paid: true, color: '#0d9488' },
+  ML: { id: 'ML', name: 'Maternity Leave', quota: 182, paid: true, color: '#c026d3' },
+  PL: { id: 'PL', name: 'Paternity Leave', quota: 15, paid: true, color: '#7c3aed' },
+  LOP: { id: 'LOP', name: 'Loss of Pay', quota: 30, paid: false, color: '#d97706' },
+  COMP: { id: 'COMP', name: 'Compensatory Off', quota: 4, paid: true, color: '#ea580c' },
+};
