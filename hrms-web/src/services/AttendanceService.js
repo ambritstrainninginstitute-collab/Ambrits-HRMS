@@ -60,6 +60,15 @@ function fmtMins(mins) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+// Salary cycle for the attendance screens: (salaryDay + 1) of the previous month to salaryDay of refDate's month.
+// Payroll's own window is calcPayrollCycleWindow (HrmsFirestoreAdapter).
+function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
+  const cutoff = Number(salaryDay) || 10;
+  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
+  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
+  return { start, end };
+}
+
 function computeWorkBreak(record) {
   const sessions      = record.sessions      ?? [];
   const statusHistory = record.statusHistory ?? [];
@@ -234,7 +243,7 @@ function workStatusLabel(status) {
 }
 
 // Export helpers for use in screens
-export { fmtMins, computeWorkBreak, buildTimeline, workStatusColor, workStatusLabel, getTodayKey };
+export { fmtMins, computeWorkBreak, buildTimeline, workStatusColor, workStatusLabel, getTodayKey, getSalaryCycle };
 
 const FRESH_PAY_READ_MS = 5 * 60 * 1000;
 const CLOSED_COPY_MS = 7 * 24 * 60 * 60 * 1000; // backstop only: the stamp is what catches a correction, this catches a lost trigger
@@ -477,18 +486,17 @@ class AttendanceService {
     const name = isObj ? userOrId?.name?.toLowerCase()?.trim() : null;
 
     const searchSet = new Set([uid, empId, hikId, enrollmentId].filter(Boolean));
+    const isMine = (data) => (
+      (data.userId && searchSet.has(data.userId)) ||
+      (data.employeeId && searchSet.has(data.employeeId)) ||
+      (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
+      searchSet.has(data.id) ||
+      (name && data.employeeName?.toLowerCase()?.trim() === name)
+    );
 
     // 1. Instant Cache Return (0ms latency!)
     if (this._todayRecordsCache && this._todayRecordsCache[todayKey]) {
-      const cachedMatch = this._todayRecordsCache[todayKey].find(data => {
-        return (
-          (data.userId && searchSet.has(data.userId)) ||
-          (data.employeeId && searchSet.has(data.employeeId)) ||
-          (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
-          searchSet.has(data.id) ||
-          (name && data.employeeName?.toLowerCase()?.trim() === name)
-        );
-      });
+      const cachedMatch = this._todayRecordsCache[todayKey].find(isMine);
       if (cachedMatch) {
         callback(cachedMatch);
       }
@@ -505,15 +513,7 @@ class AttendanceService {
         if (!this._todayRecordsCache) this._todayRecordsCache = {};
         this._todayRecordsCache[todayKey] = records;
 
-        const docMatch = records.find(data => {
-          return (
-            (data.userId && searchSet.has(data.userId)) ||
-            (data.employeeId && searchSet.has(data.employeeId)) ||
-            (data.hikvisionId && searchSet.has(String(data.hikvisionId))) ||
-            searchSet.has(data.id) ||
-            (name && data.employeeName?.toLowerCase()?.trim() === name)
-          );
-        });
+        const docMatch = records.find(isMine);
 
         if (docMatch) {
           callback(docMatch);

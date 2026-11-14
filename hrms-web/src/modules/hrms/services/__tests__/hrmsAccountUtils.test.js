@@ -128,6 +128,7 @@ describe('hrmsAccountUtils', () => {
       expect(() => assertSafeWriteTarget('hrms_employees')).not.toThrow();
       expect(() => assertSafeWriteTarget('hrms_payroll')).not.toThrow();
       expect(() => assertSafeWriteTarget('hrms_leave_requests')).not.toThrow();
+      expect(() => assertSafeWriteTarget('leaveRequests')).not.toThrow(); // HrmsFirestoreAdapter writes leave requests here
     });
 
     it('blocks forbidden collections', () => {

@@ -5,7 +5,7 @@ import {
   getApprovalBadgeProps,
   APPROVAL_STAGES,
 } from '../ApprovalWorkflowEngine';
-import { calculateLeaveDaysWithSandwich } from '../HrmsEngine';
+import { calculateLeaveDaysWithSandwich, leaveDateList } from '../HrmsEngine';
 
 /**
  * Approval state machine + leave-day engine.
@@ -161,6 +161,12 @@ describe('Leave days — weekend sandwich rule', () => {
     expect(r.totalDeductionDays).toBe(4);
     expect(r.sandwichPenaltyApplied).toBe(true);
     expect(r.penalizedDates).toEqual(['2026-09-19', '2026-09-20']);
+  });
+
+  it('expands a leave range day by day, both ends included (what the leave forms feed in)', () => {
+    expect(leaveDateList('2026-09-18', '2026-09-21')).toEqual(['2026-09-18', '2026-09-19', '2026-09-20', '2026-09-21']);
+    expect(leaveDateList('2026-09-18', '')).toEqual(['2026-09-18']);
+    expect(leaveDateList('', '2026-09-21')).toEqual([]);
   });
 
   it('does NOT penalise a Friday taken alone', () => {

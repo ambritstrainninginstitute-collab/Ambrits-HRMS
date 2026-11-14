@@ -49,6 +49,16 @@ const getMillis = (ts) => {
   return Number.isNaN(parsed) ? 0 : parsed;
 };
 
+// Who sees a group chat: admins and broadcasts always; otherwise the group's departments if it names any, else its roles.
+const canSeeGroup = (g, userRole, userDepartment) => {
+  if (userRole === 'admin') return true;
+  if (g.type === 'broadcast') return true;
+  if (g.allowedDepartments && g.allowedDepartments.length > 0) {
+    return userDepartment && g.allowedDepartments.includes(userDepartment);
+  }
+  return g.allowedRoles?.includes(userRole);
+};
+
 class ChatService {
   async uploadMedia(file, path) {
     if (!file) throw new Error('No file provided.');
@@ -100,14 +110,7 @@ class ChatService {
       query(collection(firestore, 'conversations'), where('type', 'in', ['broadcast', 'group'])),
       (snap) => {
         const groups = snap.docs.map(doc => this.normalizeConversation({ id: doc.id, ...doc.data() }));
-        const visibleGroups = groups.filter(g => {
-          if (userRole === 'admin') return true;
-          if (g.type === 'broadcast') return true;
-          if (g.allowedDepartments && g.allowedDepartments.length > 0) {
-            return userDepartment && g.allowedDepartments.includes(userDepartment);
-          }
-          return g.allowedRoles?.includes(userRole);
-        });
+        const visibleGroups = groups.filter(g => canSeeGroup(g, userRole, userDepartment));
         callback(visibleGroups);
       },
       () => callback([])
@@ -119,14 +122,7 @@ class ChatService {
       query(collection(firestore, 'conversations'), where('type', 'in', ['broadcast', 'group'])),
       (snap) => {
         const groups = snap.docs.map(doc => this.normalizeConversation({ id: doc.id, ...doc.data() }));
-        const visibleGroups = groups.filter(g => {
-          if (userRole === 'admin') return true;
-          if (g.type === 'broadcast') return true;
-          if (g.allowedDepartments && g.allowedDepartments.length > 0) {
-            return userDepartment && g.allowedDepartments.includes(userDepartment);
-          }
-          return g.allowedRoles?.includes(userRole);
-        });
+        const visibleGroups = groups.filter(g => canSeeGroup(g, userRole, userDepartment));
         const total = visibleGroups.reduce((acc, g) => acc + (g.unreadCount?.[userId] || 0), 0);
         callback(total);
       },

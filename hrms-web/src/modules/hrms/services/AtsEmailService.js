@@ -4,7 +4,7 @@ import { firestore } from '../../../config/firebase';
 import { callHrMail, letterMailData, pdfToBase64, isEmail } from './hrMailClient';
 import { buildOfficialOfferPdf } from '../components/letters/offerLetterPdf';
 
-const ATS_SETTINGS_STORAGE_KEY = 'ambrits_ats_settings';
+export const ATS_SETTINGS_STORAGE_KEY = 'ambrits_ats_settings';
 
 export const DEFAULT_ATS_TEMPLATES = {
   applied: {

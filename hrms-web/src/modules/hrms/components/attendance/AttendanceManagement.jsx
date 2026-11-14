@@ -18,7 +18,7 @@ import { collection, getDocs, onSnapshot, query, where, doc, updateDoc, setDoc }
 import { ref as dbRef, onValue, off } from 'firebase/database';
 import { firestore, database } from '../../../../config/firebase';
 import { COLLECTIONS } from '../../../../config/constants';
-import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey } from '../../../../services/AttendanceService';
+import AttendanceService, { computeWorkBreak, fmtMins, getTodayKey, getSalaryCycle } from '../../../../services/AttendanceService';
 import SettingsService from '../../../../services/SettingsService';
 import { getDynamicHolidayDetails } from '../../services/HrmsHolidayService';
 import { exportAttendanceWorkbook } from '../../../../utils/attendanceExcelExport';
@@ -96,14 +96,6 @@ function expectedWorkMinutes(emp, refDate = new Date()) {
     return Math.max(0, span - unpaidBreak);
   }
   return Math.round((conf.minWorkHours ?? 8) * 60);
-}
-
-function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
-  const cutoff = Number(salaryDay) || 10;
-  // 11th of previous month to 10th of this month
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
-  return { start, end };
 }
 
 const toMinutes = (hhmm) => {

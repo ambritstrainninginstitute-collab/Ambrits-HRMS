@@ -2,7 +2,7 @@
 // LV-01: Faculty Leave Application Modal with live Weekend Sandwich Rule Engine
 
 import React, { useState, useMemo } from 'react';
-import { calculateLeaveDaysWithSandwich } from '../../services/HrmsEngine';
+import { calculateLeaveDaysWithSandwich, leaveDateList } from '../../services/HrmsEngine';
 import { leaveApplicationSchema } from '../../schemas/hrmsSchemas';
 import { toast } from '../../../../components/Toast';
 
@@ -16,18 +16,7 @@ export default function LeaveApplyModal({ isOpen, onClose, onApply, employee }) 
   const [errors, setErrors] = useState({});
 
   // Expand date range to individual YYYY-MM-DD dates
-  const dateList = useMemo(() => {
-    if (!startDate) return [];
-    if (!endDate || endDate === startDate) return [startDate];
-    const dates = [];
-    let cur = new Date(startDate);
-    const stop = new Date(endDate);
-    while (cur <= stop) {
-      dates.push(cur.toISOString().split('T')[0]);
-      cur.setDate(cur.getDate() + 1);
-    }
-    return dates;
-  }, [startDate, endDate]);
+  const dateList = useMemo(() => leaveDateList(startDate, endDate), [startDate, endDate]);
 
   const sandwichCheck = useMemo(() => {
     return calculateLeaveDaysWithSandwich(dateList);
