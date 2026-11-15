@@ -41,7 +41,7 @@ export default function NotificationBell({ recipientIds = [] }) {
   const openItem = (n) => {
     if (!n.read) db.markNotificationRead(n.id).catch(() => {});
     setOpen(false);
-    if (n.link) navigate(n.link);
+    if (/^\/(?![/\\])/.test(n.link || '')) navigate(n.link); // any staff member can notify HR: only follow in-app paths, never //host or /\host
   };
 
   return (
