@@ -142,7 +142,7 @@ const isPaidFor = (saved, cycle) => saved?.status === 'Paid' && savedBelongsToCy
  * windowOf(date) => { start, end, startKey, endKey } of the cycle containing that date.
  * { drop: true } = nothing left to pay this person.
  */
-export function payableCycle({ today, windowOf, joiningKey, exitKey, saved }) {
+export function payableCycle({ today, windowOf, joiningKey, exitKey, saved, previousSettled = false }) {
   const running = windowOf(today);
   const lastDay = new Date(running.start);
   lastDay.setDate(lastDay.getDate() - 1);
@@ -159,8 +159,9 @@ export function payableCycle({ today, windowOf, joiningKey, exitKey, saved }) {
   const prevDay = new Date(finished.start);
   prevDay.setDate(prevDay.getDate() - 1);
   const previous = windowOf(prevDay);
-  if (savedEnd && savedEnd < finished.startKey && !isPaidFor(saved, previous) && !(joiningKey && joiningKey > previous.endKey)) {
-    return { ...previous, state: 'finished' };
+  // previousSettled: that month already has a payslip (typed by HR) — the caller checks hrms_payslips and asks again.
+  if (!previousSettled && savedEnd && savedEnd < finished.startKey && !isPaidFor(saved, previous) && !(joiningKey && joiningKey > previous.endKey)) {
+    return { ...previous, state: 'finished', behind: true };
   }
   const onRunning = savedEnd >= running.endKey || isPaidFor(saved, finished) || (joiningKey && joiningKey > finished.endKey);
   const chosen = onRunning ? { ...running, state: 'running' } : { ...finished, state: 'finished' };

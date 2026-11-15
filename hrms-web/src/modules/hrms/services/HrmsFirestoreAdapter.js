@@ -720,6 +720,8 @@ async function settlePayment({ id, patch, payslip, loanDelta = 0, employeeDocId,
   const res = await runTransaction(fs, async (tx) => {
     const cur = await tx.get(payRef);
     if (cur.exists() && cur.data()?.status === 'Paid') throw new Error('Already paid.');
+    // Undo deletes the payslip, so one already there means this month was settled another way (e.g. typed): never pay it twice.
+    if ((await tx.get(doc(fs, C.payslips, slip.id))).exists()) throw new Error(`A payslip for ${slip.monthKey} already exists. Check it in Payslip Archive before paying.`);
     const emp = empRef ? await tx.get(empRef) : null;
     const loan = emp?.exists() ? loanAfterPayment(emp.data().loan, loanDelta) : null;
     const body = { ...(empId ? { employeeId: empId } : {}), cycle: 'Current Cycle', ...patch, leaveCover, updatedAt: serverTimestamp() };
@@ -1190,11 +1192,17 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
 
     // Which cycle each row is for comes first: only those days of attendance are read.
     const viewingCurrent = !cycle || cycle === 'Current Cycle';
-    const plans = new Map(employees.map((emp) => {
+    const planOf = (emp, previousSettled = false) => {
       const day = salaryDayOf(emp);
-      return [emp, viewingCurrent
-        ? payableCycle({ today: refDate, windowOf: (d) => cycleDateKeys(day, d), joiningKey: joiningKeyOf(emp), exitKey: exitKeyOf(emp), saved: savedFor(emp) })
-        : { ...cycleDateKeys(day, refDate), state: 'chosen' }];
+      return viewingCurrent
+        ? payableCycle({ today: refDate, windowOf: (d) => cycleDateKeys(day, d), joiningKey: joiningKeyOf(emp), exitKey: exitKeyOf(emp), saved: savedFor(emp), previousSettled })
+        : { ...cycleDateKeys(day, refDate), state: 'chosen' };
+    };
+    const plans = new Map(employees.map((emp) => [emp, planOf(emp)]));
+    // A row pulled back a cycle: if that month already has a payslip (typed by HR), it is settled, so the row moves on.
+    await Promise.all([...plans].filter(([, p]) => p.behind).map(async ([emp, p]) => {
+      const slip = await getDoc(doc(fs, C.payslips, `${emp.employeeId}_${p.endKey.slice(0, 7)}`)).catch(() => null);
+      if (slip?.exists()) plans.set(emp, planOf(emp, true));
     }));
     const livePlans = [...plans.values()].filter((p) => !p.drop);
     const todayKey = localDateKey(new Date());

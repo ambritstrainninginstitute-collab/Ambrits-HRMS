@@ -281,6 +281,10 @@ describe('payableCycle: which cycle the row is for', () => {
   it('two cycles behind does not pull a new joiner back before joining', () => {
     expect(pick({ joiningKey: '2026-09-25', saved: { status: 'Paid', cycleEndDate: '2026-08-18' } }).endKey).toBe('2026-10-18');
   });
+  it('two cycles behind but that month already has a (typed) payslip: settled, the finished cycle is next', () => {
+    expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-08-18' } }).behind).toBe(true);
+    expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-08-18' }, previousSettled: true }).endKey).toBe('2026-10-18');
+  });
   it('never goes backwards: a doc already on the running cycle stays there', () => {
     expect(pick({ saved: { status: 'In Review', cycleEndDate: '2026-11-18' } }).state).toBe('running');
     expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-11-18' } }).state).toBe('running');
