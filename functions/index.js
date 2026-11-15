@@ -38,7 +38,7 @@ function secretsMatch(provided, expected) {
 // ~5-40 staff on this deployment a handful of concurrent instances is plenty,
 // and the cap means a trigger loop or traffic spike can never scale out into a
 // runaway bill. Raise it deliberately if real concurrency ever needs more.
-setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
+setGlobalOptions({ region: 'us-central1', maxInstances: 3 }); // 10 x ~20 functions hit the project CPU quota on deploy (2026-11-14)
 
 let _admin;
 let _db;

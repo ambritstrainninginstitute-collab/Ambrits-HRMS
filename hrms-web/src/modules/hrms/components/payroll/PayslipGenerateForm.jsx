@@ -71,13 +71,16 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
         || (f.employeeId ? { employeeId: f.employeeId, name: edit?.name || '', department: edit?.department || '' } : null);
       if (bulk) {
         const joined = String(employee?.joiningDate || '').slice(0, 7); const left = exitKeyOf(employee).slice(0, 7);
-        const slips = monthRange(f.monthKey, f.toMonth).filter((k) => k >= joined && (!left || k <= left) && k <= today().slice(0, 7))
+        const asked = monthRange(f.monthKey, f.toMonth).filter((k) => k <= today().slice(0, 7));
+        const slips = asked.filter((k) => k >= joined && (!left || k <= left))
           .map((k) => buildManualPayslip({ ...f, monthKey: k, paidDate: lastDay(k) < today() ? lastDay(k) : today(), txnId: '', employee }, today()));
         if (!slips.length) throw new Error('No month in that range falls between the joining date and the last working day.');
         setSaving(true);
         let made = 0;
         for (const p of slips) if ((await db.savePayslip(p, { createOnly: true })).created !== false) made += 1;
-        onDone?.(`Created ${made} payslip(s); skipped ${slips.length - made} that already existed.`);
+        const outside = asked.length - slips.length;
+        onDone?.(`Created ${made} payslip(s); skipped ${slips.length - made} that already existed.`
+          + (outside ? ` ${outside} month(s) left out: before the joining date (${joined || 'not set'})${left ? ' or after the last working day' : ''}.` : ''));
         return;
       }
       const payload = money ? { ...edit, ...buildManualPayslip({ ...f, employee }, today()) }

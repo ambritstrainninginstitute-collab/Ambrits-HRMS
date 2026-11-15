@@ -143,7 +143,7 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     await form.locator('input[aria-label="Month"]').fill('2026-05');
     await form.locator('input[aria-label="To month"]').fill('2026-09');
     await form.locator('button:has-text("Create payslips")').click();
-    H.check('bulk: says what it created and what it skipped', await until(page, async () => /Created 2 payslip\(s\); skipped 1/.test(await card.locator('[data-testid="payslip-note"]').innerText())), await card.locator('[data-testid="payslip-note"]').innerText().catch(() => ''));
+    H.check('bulk: says what it created and what it skipped', await until(page, async () => /Created 2 payslip\(s\); skipped 1 that already existed\. 2 month\(s\) left out: before the joining date/.test(await card.locator('[data-testid="payslip-note"]').innerText())), await card.locator('[data-testid="payslip-note"]').innerText().catch(() => ''));
     const sab = (await H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-005')).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
     H.check('bulk: only months from the joining month (Jul, Aug, Sep); none before', sab.map((s) => s.monthKey).join() === '2026-07,2026-08,2026-09', sab.map((s) => s.monthKey).join());
     H.check('bulk: the month that already had a payslip is not overwritten', sab[1].netPay === 17000 && sab[1].source !== 'manual');
