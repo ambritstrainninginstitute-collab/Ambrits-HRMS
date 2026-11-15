@@ -154,6 +154,14 @@ export function payableCycle({ today, windowOf, joiningKey, exitKey, saved }) {
     if (isPaidFor(saved, exitCycle) || savedEnd > exitCycle.endKey) return { drop: true };
     return { ...exitCycle, state: 'exit' };
   }
+  // Two cycles behind: the cycle before `finished` is still owed (last paid earlier, or stamped with it and unpaid). One cycle back at most:
+  // ponytail: older unpaid months are typed payslips (Generate payslip for month), so a stale doc never drags a row back months.
+  const prevDay = new Date(finished.start);
+  prevDay.setDate(prevDay.getDate() - 1);
+  const previous = windowOf(prevDay);
+  if (savedEnd && savedEnd < finished.startKey && !isPaidFor(saved, previous) && !(joiningKey && joiningKey > previous.endKey)) {
+    return { ...previous, state: 'finished' };
+  }
   const onRunning = savedEnd >= running.endKey || isPaidFor(saved, finished) || (joiningKey && joiningKey > finished.endKey);
   const chosen = onRunning ? { ...running, state: 'running' } : { ...finished, state: 'finished' };
   if (exitKey && chosen.startKey > exitKey) return { drop: true };

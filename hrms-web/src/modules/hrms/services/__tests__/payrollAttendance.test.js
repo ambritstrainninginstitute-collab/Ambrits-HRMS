@@ -265,6 +265,22 @@ describe('payableCycle: which cycle the row is for', () => {
   it('an older paid cycle does not count: the finished one is still owed', () => {
     expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-09-18' } }).state).toBe('finished');
   });
+  it('two cycles behind: the older unpaid cycle comes first, then the finished one', () => {
+    // last paid 19 Jul - 18 Aug; 19 Aug - 18 Sep never paid
+    const owed = pick({ saved: { status: 'Paid', cycleEndDate: '2026-08-18' } });
+    expect([owed.startKey, owed.endKey, owed.state]).toEqual(['2026-08-19', '2026-09-18', 'finished']);
+    // the row was stamped with 19 Aug - 18 Sep (edited, not paid): still that one
+    expect(pick({ saved: { status: 'In Review', cycleEndDate: '2026-09-18' } }).endKey).toBe('2026-09-18');
+    // once that is paid, the finished cycle (19 Sep - 18 Oct) follows
+    expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-09-18' } }).endKey).toBe('2026-10-18');
+  });
+  it('more than two cycles behind: the sheet goes back one cycle at most (older months are typed payslips)', () => {
+    expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-05-18' } }).endKey).toBe('2026-09-18');
+    expect(pick({ saved: { status: 'In Review', cycleEndDate: '2026-06-18' } }).endKey).toBe('2026-09-18');
+  });
+  it('two cycles behind does not pull a new joiner back before joining', () => {
+    expect(pick({ joiningKey: '2026-09-25', saved: { status: 'Paid', cycleEndDate: '2026-08-18' } }).endKey).toBe('2026-10-18');
+  });
   it('never goes backwards: a doc already on the running cycle stays there', () => {
     expect(pick({ saved: { status: 'In Review', cycleEndDate: '2026-11-18' } }).state).toBe('running');
     expect(pick({ saved: { status: 'Paid', cycleEndDate: '2026-11-18' } }).state).toBe('running');
