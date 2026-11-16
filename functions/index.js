@@ -1,7 +1,6 @@
 const {
   onDocumentCreated,
   onDocumentUpdated,
-  onDocumentDeleted,
 } = require('firebase-functions/v2/firestore');
 const { onValueCreated } = require('firebase-functions/v2/database');
 const { onCall, HttpsError, onRequest } = require('firebase-functions/v2/https');
@@ -38,7 +37,7 @@ function secretsMatch(provided, expected) {
 // ~5-40 staff on this deployment a handful of concurrent instances is plenty,
 // and the cap means a trigger loop or traffic spike can never scale out into a
 // runaway bill. Raise it deliberately if real concurrency ever needs more.
-setGlobalOptions({ region: 'us-central1', maxInstances: 3 }); // 10 x ~20 functions hit the project CPU quota on deploy (2026-11-14)
+setGlobalOptions({ region: 'us-central1', maxInstances: 1 }); // each instance reserves 1 CPU against the project quota (deploys failed on it 2026-11-14); one serves 80 requests at once
 
 let _admin;
 let _db;
@@ -608,34 +607,6 @@ exports.onMissedCheckoutVerified = onDocumentUpdated(
   },
 );
 
-// 4. New Chat Message (Realtime Database v2)
-exports.onNewDirectChatMessage = onValueCreated(
-  '/directChats/{chatId}/messages/{messageId}',
-  async (event) => {
-    const msg = event.data.val();
-    if (!msg || !msg.senderId) return;
-
-    const { chatId } = event.params;
-    const participants = chatId.split('_').filter(p => !!p);
-    const recipientId = participants.find(uid => uid !== msg.senderId);
-    if (!recipientId) return;
-
-    const tokenObjs = await getTokenObjsForUser(recipientId);
-    if (tokenObjs.length === 0) return;
-
-    const body = msg.text || msg.content || (msg.type === 'text' ? '' : `[${msg.type || 'Media'}]`);
-    const shortBody = body.length > 80 ? body.slice(0, 77) + '...' : body;
-
-    await sendChatNotification(tokenObjs, {
-      title: `💬 ${msg.senderName || 'New Message'}`,
-      body: shortBody,
-      conversationId: chatId,
-      isBroadcast: false,
-      senderName: msg.senderName || 'New Message',
-    });
-  }
-);
-
 exports.onNewAnnouncementChatMessage = onValueCreated(
   '/announcementChats/{groupId}/messages/{messageId}',
   async (event) => {
@@ -705,108 +676,7 @@ exports.onUserCreatedSyncToRTDB = onDocumentCreated('users/{userId}', async (eve
   });
 });
 
-// Sync announcementGroups to RTDB
-exports.onAnnouncementGroupCreated = onDocumentCreated('announcementGroups/{groupId}', async (event) => {
-  const data = event.data.data();
-  if (!data) return;
-  const admin = getAdmin();
-  const membersMap = {};
-  if (Array.isArray(data.members)) {
-    data.members.forEach(uid => {
-      membersMap[uid] = true;
-    });
-  }
-  await admin.database().ref(`announcementGroups/${event.params.groupId}/members`).set(membersMap);
-});
-
-exports.onAnnouncementGroupUpdated = onDocumentUpdated('announcementGroups/{groupId}', async (event) => {
-  const after = event.data.after.data();
-  if (!after) return;
-  const admin = getAdmin();
-  const membersMap = {};
-  if (Array.isArray(after.members)) {
-    after.members.forEach(uid => {
-      membersMap[uid] = true;
-    });
-  }
-  await admin.database().ref(`announcementGroups/${event.params.groupId}/members`).set(membersMap);
-});
-
-exports.onAnnouncementGroupDeleted = onDocumentDeleted('announcementGroups/{groupId}', async (event) => {
-  const admin = getAdmin();
-  await Promise.all([
-    admin.database().ref(`announcementGroups/${event.params.groupId}`).remove(),
-    admin.database().ref(`announcementChats/${event.params.groupId}`).remove()
-  ]);
-});
-
 // 5. Manual Push (Https Callable v2)
-
-exports.sendPushNotification = onCall(async (request) => {
-  await verifyAdmin(request);
-  await enforceRateLimit(request.auth.uid);
-
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Login required');
-  }
-
-  const { targetUserId, title, body } = request.data;
-  const tokens = targetUserId
-    ? await getTokensForUser(targetUserId)
-    : await getTokensForRole('admin');
-
-  if (tokens.length === 0) {
-    return { success: false, reason: 'No tokens found' };
-  }
-
-  await sendToMany(
-    tokens,
-    { title, body },
-    { type: 'manual', channel: 'admin' },
-  );
-  return { success: true, count: tokens.length };
-});
-
-// 6. Mark Conversation Read (Https Callable v2)
-// This is used to reliably purge "flat" unreadCount fields with dots in them.
-exports.markChatAsRead = onCall(async (request) => {
-  await verifyAdmin(request);
-  if (!request.auth) {
-    throw new HttpsError('unauthenticated', 'Login required');
-  }
-  await enforceRateLimit(request.auth.uid);
-
-  const { conversationId, userId } = request.data;
-  if (!conversationId || !userId) {
-    throw new HttpsError(
-      'invalid-argument',
-      'conversationId and userId are required'
-    );
-  }
-
-  try {
-    const db = getDb();
-    const admin = getAdmin();
-    const docRef = db.collection('conversations').doc(conversationId);
-
-    // Admin SDK: new FieldPath('a.b') is treated as LITEAL field name.
-    // This is the only reliable way to delete fields named exactly "unreadCount.UID".
-    await docRef.update(
-      new admin.firestore.FieldPath(`unreadCount.${userId}`),
-      FieldValue.delete(),
-      new admin.firestore.FieldPath('unreadCount', userId),
-      0,
-    );
-
-    return { success: true };
-  } catch (err) {
-    console.error(
-      `Error marking chat read: ${conversationId} for ${userId}`,
-      err,
-    );
-    throw new HttpsError('internal', err.message);
-  }
-});
 
 // -- Attendance Alert Triggers ---------------------------------------------
 /**
@@ -1410,29 +1280,6 @@ exports.updateEmployeeEmail = onCall({ cors: true }, async (request) => {
   return { success: true, email: trimmedEmail };
 });
 
-// ── Admin-only auth guard for onRequest handlers ──
-async function verifyAdminRequest(req, res) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    res.status(401).send('Unauthorized: Missing Bearer token');
-    return null;
-  }
-  try {
-    const token = authHeader.split('Bearer ')[1];
-    const decoded = await getAdmin().auth().verifyIdToken(token);
-    const userDoc = await getDb().collection('users').doc(decoded.uid).get();
-    if (!userDoc.exists || (userDoc.data().role !== 'admin' && userDoc.data().role !== 'Admin')) {
-      res.status(403).send('Forbidden: Admin access required');
-      return null;
-    }
-    return decoded;
-  } catch (e) {
-    console.error('[Auth Guard] Token verification failed:', e.message);
-    res.status(401).send('Unauthorized: Invalid token');
-    return null;
-  }
-}
-
 /**
  * Closes one record the midnight job found still 'working'. A biometric checkout scan keeps that status, so a record with a
  * checkout is only marked closed: the scan's time and hours stand, and nobody forgot anything. Otherwise nobody knows when the
@@ -1484,38 +1331,6 @@ async function closeOpenRecord(db, doc, dateKey) {
     });
   }
 }
-
-/**
- * Midnight Auto Check-Out & Notification Engine
- * Auto checks out employees who forgot to check out at 11:59 PM.
- * Notifies Admin & Employee with alert.
- */
-exports.processMidnightAutoCheckout = onRequest(async (req, res) => {
-  // SECURITY: Admin-only endpoint (also callable by Cloud Scheduler with OIDC token)
-  const caller = await verifyAdminRequest(req, res);
-  if (!caller) return;
-  console.log(`[processMidnightAutoCheckout] Called by admin: ${caller.uid}`);
-
-  const db = getDb();
-  const admin = getAdmin();
-
-  try {
-    const unclosedSnap = await db.collectionGroup('records')
-      .where('workStatus', '==', 'working')
-      .get();
-
-    let processedCount = 0;
-    for (const doc of unclosedSnap.docs) {
-      await closeOpenRecord(db, doc, doc.data().date || doc.data().dateStr);
-      processedCount++;
-    }
-
-    res.status(200).send({ success: true, processedCount });
-  } catch (err) {
-    console.error('[processMidnightAutoCheckout Error]', err);
-    res.status(500).send({ error: err.message });
-  }
-});
 
 /**
  * Admin action: Convert Absent record to Approved Leave ONLY (cannot convert to present).
@@ -1621,14 +1436,6 @@ exports.resetEmployeePassword = onCall({ cors: true }, async (request) => {
 
   console.log(`[resetEmployeePassword] Admin ${request.auth.uid} reset password for ${targetUserId} (${authUser.email})`);
   return { success: true, message: 'Password reset successfully. Old password is no longer valid.' };
-});
-
-/**
- * Request Password Reset: disabled. Client's rule: only the admin sets or changes passwords (Employee profile >
- * Login & password -> resetEmployeePassword). Kept as a stub so older app versions get a clear answer instead of a 404.
- */
-exports.requestPasswordReset = onCall({ cors: true }, async () => {
-  throw new HttpsError('permission-denied', 'Passwords are set by your admin. Please ask HR / your admin for a new password.');
 });
 
 exports.scheduledMidnightAutoCheckout = onSchedule({

@@ -9,7 +9,7 @@ const { handleApplication } = require('./applicationAlert');
 const { buildApplicantAck, ackKey, ackDue } = require('./applicantAck');
 const { buildMail, sendWithRetry, isAuthError, renderRawMessage, appendToImapSent } = require('./hrMail');
 
-setGlobalOptions({ region: 'us-central1', maxInstances: 3 });
+setGlobalOptions({ region: 'us-central1', maxInstances: 1 }); // each instance reserves 1 CPU against the project quota; one serves 80 requests at once
 
 // The Hostinger mailbox password. Set once with: firebase functions:secrets:set HR_MAIL_PASSWORD
 // (typed at a hidden prompt — never in code, chat or the repo). Needs the Secret Manager API enabled on the project.
@@ -162,7 +162,7 @@ function transportFor(password) {
   return nodemailer.createTransport({ host: MAIL.host, port: MAIL.port, secure: MAIL.secure, auth: { user: MAIL.user, pass: password } });
 }
 
-exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD], maxInstances: 5 }, async (req) => {
+exports.sendHrMail = onCall({ secrets: [HR_MAIL_PASSWORD] }, async (req) => {
   const db = admin().firestore();
   const { kind, payload } = req.data || {};
   // Each mail belongs to a section. A letter is sent from HR Letters or as the offer from hiring.
@@ -235,8 +235,8 @@ const atsHandlers = () => {
     now: () => Date.now(), serverTimestamp: () => require('firebase-admin/firestore').FieldValue.serverTimestamp(), // admin.firestore.FieldValue is undefined in prod (CONTEXT §8)
   });
 };
-exports.verifyAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().verify(req));
-exports.setAtsStagePassword = onCall({ maxInstances: 5 }, (req) => atsHandlers().set(req));
+exports.verifyAtsStagePassword = onCall((req) => atsHandlers().verify(req));
+exports.setAtsStagePassword = onCall((req) => atsHandlers().set(req));
 
 // The same mechanism with its own secret: asked on Mark Paid and on Undo.
 const payrollHandlers = () => {
@@ -248,13 +248,13 @@ const payrollHandlers = () => {
     secretId: 'payroll_password', attemptsPrefix: 'payroll_attempts_', auditType: 'payroll_password',
   });
 };
-exports.verifyPayrollPassword = onCall({ maxInstances: 5 }, (req) => payrollHandlers().verify(req));
-exports.setPayrollPassword = onCall({ maxInstances: 5 }, (req) => payrollHandlers().set(req));
+exports.verifyPayrollPassword = onCall((req) => payrollHandlers().verify(req));
+exports.setPayrollPassword = onCall((req) => payrollHandlers().set(req));
 
 // Keeps the browser's copies of closed attendance days honest (see attendanceChanges.js). Past-day edits only, so very few writes.
 const { makeAttendanceChangeHandler } = require('./attendanceChanges');
 let _attendanceChange;
-exports.onAttendanceRecordWritten = onDocumentWritten({ document: 'attendance/{date}/records/{id}', maxInstances: 5 }, (event) => {
+exports.onAttendanceRecordWritten = onDocumentWritten({ document: 'attendance/{date}/records/{id}' }, (event) => {
   _attendanceChange ||= makeAttendanceChangeHandler({ write: (patch) => admin().firestore().collection('config').doc('attendanceChanges').set(patch, { merge: true }) });
   return _attendanceChange({ date: event.params.date, eventId: event.id });
 });
@@ -269,7 +269,7 @@ const aims = () => {
   const aimsApp = a.apps.find((x) => x && x.name === 'aims') || a.initializeApp({ projectId: AIMS_PROJECT_ID }, 'aims');
   return (_aims = makeAims({ db: a.firestore(), aimsDb: require('firebase-admin/firestore').getFirestore(aimsApp), HttpsError }));
 };
-exports.aimsData = onCall({ maxInstances: 3 }, (req) => aims().data(req));
+exports.aimsData = onCall((req) => aims().data(req));
 exports.aimsSalarySync = onDocumentWritten(
   { document: 'hrms_payslips/{id}', retry: false },
   (e) => aims().syncSalary(e.data && e.data.before.data(), e.data && e.data.after.data(), e.params.id),

@@ -22,9 +22,9 @@ function getCallerProfile() {
   return u ? { id: u.uid, email: u.email } : null;
 }
 
-// Every payroll and employee-list refresh reads AIMS, 3-4 times over. One shared callable result for 60s, with
+// Every payroll and employee-list refresh reads AIMS, 3-4 times over. One shared callable result for 10 min (a page reload reads again), with
 // concurrent callers awaiting the same in-flight request. Read-only, as before.
-const AIMS_CACHE_TTL_MS = 60 * 1000;
+const AIMS_CACHE_TTL_MS = 10 * 60 * 1000;
 const _aimsCache = new Map();
 function cachedRead(key, read) {
   const hit = _aimsCache.get(key);

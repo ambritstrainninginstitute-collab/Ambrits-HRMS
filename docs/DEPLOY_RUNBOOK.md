@@ -47,7 +47,7 @@ firebase deploy --only firestore:rules,storage,database --project ambrits-attend
 firebase deploy --only functions:alerts --project ambrits-attendance
 firebase deploy --only functions:default:<name> --project ambrits-attendance
 # This release, by name: the midnight checkout fix and the employee ID guard do nothing until these three ship.
-firebase deploy --only functions:default:processMidnightAutoCheckout,functions:default:scheduledMidnightAutoCheckout,functions:default:allocateEmployeeId --project ambrits-attendance
+firebase deploy --only functions:default:scheduledMidnightAutoCheckout,functions:default:allocateEmployeeId --project ambrits-attendance
 
 # 4. Web
 cd hrms-web && npm run build && cd ..

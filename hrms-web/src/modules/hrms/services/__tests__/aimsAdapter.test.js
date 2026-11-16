@@ -47,15 +47,15 @@ describe('AimsAdapter via aimsData callable', () => {
     expect(call).toHaveBeenCalledTimes(1); // one round trip feeds every reader
   });
 
-  it('caches for 60s, shares the in-flight call, refetches after expiry or invalidate', async () => {
+  it('caches for 10 min, shares the in-flight call, refetches after expiry or invalidate', async () => {
     call.mockResolvedValue({ data: DATA });
     const t0 = Date.now();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(t0);
     await Promise.all([aims.getAimsStaffUsers(), aims.getAimsIncentivesSummary()]);
-    clock.mockReturnValue(t0 + 59_000);
+    clock.mockReturnValue(t0 + 599_000);
     await aims.getAimsHikvisionMap();
     expect(call).toHaveBeenCalledTimes(1);
-    clock.mockReturnValue(t0 + 61_000);
+    clock.mockReturnValue(t0 + 601_000);
     await aims.getAimsStaffUsers();
     expect(call).toHaveBeenCalledTimes(2);
     aims.invalidateAimsCache();
