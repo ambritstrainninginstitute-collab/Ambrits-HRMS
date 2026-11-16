@@ -41,10 +41,12 @@ import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../config/firebase';
-import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive, { mailPayslip } from './components/payroll/PayslipArchive';
+import { recipientEmail, maskEmail } from './services/hrMailClient';
+import { monthKeyOf } from './components/payroll/payslipArchiveRows';
 import { dmy } from './components/payroll/payslipArchiveRows';
 import SalaryPaidHistory from './components/payroll/SalaryPaidHistory';
 import SalaryPlanCard from './components/payroll/SalaryPlanCard';
@@ -533,6 +535,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [loanRow, setLoanRow] = useState(null); // payroll row whose loan is being set
+  const [mailResult, setMailResult] = useState(null); // persistent popup after a payslip mail: { ok, name, to, error, retry }
   const [payDialog, setPayDialog] = useState(null); // { id } while Mark Paid asks for password + mode
   const [undoDialog, setUndoDialog] = useState(null); // { id } while Undo asks for the password
   const [selectedIncentiveStaff, setSelectedIncentiveStaff] = useState(null);
@@ -1362,7 +1365,16 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   const payBusy = useRef(new Set()); // rows with a pay/undo in flight: a double click must not pay twice
   // The AIMS salary expense is written/deleted on the server by the hrms_payslips trigger; the browser never writes AIMS.
   // Throws on failure, so the dialog stays open and says why. The screenshot goes up first; a failed payment removes it again.
-  const confirmPayrollPaid = async (id, { paidDate, payMethod, proofFile, txnRef }) => {
+  // Mail the payslip, then tell HR twice: a popup that stays until closed, and a bell notification (no amounts).
+  const sendPayslipMail = (payload, emp, name) => {
+    const to = recipientEmail(emp);
+    const done = (ok, error) => {
+      setMailResult({ ok, name, to: maskEmail(to), error, retry: () => sendPayslipMail(payload, emp, name) });
+      db.notifyHr({ type: 'payslip', title: ok ? 'Payslip emailed' : 'Payslip email failed', body: `${name}: ${monthKeyOf(payload)} ${ok ? 'sent to' : 'not sent to'} ${maskEmail(to)}`, link: '/hrms/payroll' }).catch(() => {});
+    };
+    return mailPayslip(payload, emp).then(() => done(true), (e) => done(false, e?.message || 'mail failed'));
+  };
+  const confirmPayrollPaid = async (id, { paidDate, payMethod, proofFile, txnRef, sendMail }) => {
     if (payBusy.current.has(id)) return;
     const target = payroll.find(row => row.id === id);
     if (!target) return;
@@ -1400,9 +1412,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       catch (e) { toast.error('Paid, but loan balance not updated', `${target.name}: correct the loan by hand. ${e?.message || ''}`); }
       setPayDialog(null);
       toast.success('Salary Paid', `${target.name} marked as paid`);
-      mailPayslip(getPayslipPayload(updatedRow), employees.find((e) => e.employeeId === target.employeeId))
-        .then((to) => toast.success('Payslip mailed', `${target.name}: sent to ${to}`))
-        .catch((e) => toast.warning('Payslip not mailed', `${target.name}: ${e?.message || 'mail failed'} Send it from Payslip Archive.`));
+      if (sendMail) sendPayslipMail(getPayslipPayload(updatedRow), employees.find((e) => e.employeeId === target.employeeId), target.name); // after settling: a mail failure never touches the payment
       refreshPayrollQuietly();
     } catch (err) {
       console.warn('[HRMS] Failed to mark payroll as paid:', err);
@@ -3696,8 +3706,22 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       {payDialog && (() => {
         const row = payroll.find((r) => r.id === payDialog.id);
         if (!row) return null;
-        return <MarkPaidDialog row={row} netPay={calculateNetPay(row)} today={getTodayKey()} onCancel={() => setPayDialog(null)} onConfirm={(d) => confirmPayrollPaid(row.id, d)} />;
+        const emp = employees.find((e) => e.employeeId === row.employeeId);
+        return <MarkPaidDialog row={row} netPay={calculateNetPay(row)} today={getTodayKey()} onCancel={() => setPayDialog(null)} onConfirm={(d) => confirmPayrollPaid(row.id, d)}
+          mailTo={recipientEmail(emp)} maskedMailTo={maskEmail(recipientEmail(emp))} bankText={bankLine(emp || row)} />;
       })()}
+      {mailResult && (
+        <div className="hrms-modal-overlay" onClick={() => setMailResult(null)}>
+          <div className="hrms-modal-content" data-testid="mail-result" role="alertdialog" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 400, padding: 20 }}>
+            <h3 style={{ margin: '0 0 8px' }}>{mailResult.ok ? 'Payslip emailed' : 'Payslip not emailed'}</h3>
+            <p style={{ margin: '0 0 12px', fontSize: 13 }}>{mailResult.ok ? `Payslip emailed to ${mailResult.name} (${mailResult.to}).` : `${mailResult.name}: ${mailResult.error}`}</p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              {!mailResult.ok && <button type="button" className="hrms-btn-sm btn-pay" data-testid="mail-retry" onClick={() => { const r = mailResult.retry; setMailResult(null); r(); }}>Retry</button>}
+              <button type="button" className="hrms-btn-sm btn-undo" data-testid="mail-close" onClick={() => setMailResult(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {undoDialog && (() => {
         const row = payroll.find((r) => r.id === undoDialog.id);

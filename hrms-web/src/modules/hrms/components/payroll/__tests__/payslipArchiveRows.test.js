@@ -58,3 +58,12 @@ describe('payslip mail', () => {
     expect(m.payload.body).toMatch(/Dear Asha[\s\S]*Net pay: Rs. 25,000[\s\S]*Paid on: 12-10-2026[\s\S]*Bank Transfer[\s\S]*UTR9/);
   });
 });
+
+import { editTrail } from '../payslipArchiveRows';
+describe('R5 edit trail', () => {
+  it('one row per changed field, none when unchanged', () => {
+    expect(editTrail({ paidDate: '2026-10-01', payMethod: 'Cash' }, { paidDate: '2026-09-30', payMethod: 'Cash' }, 'hr@x', '2026-11-16'))
+      .toEqual([{ at: '2026-11-16', by: 'hr@x', field: 'paidDate', from: '2026-10-01', to: '2026-09-30' }]);
+    expect(editTrail({ txnId: 'A' }, { txnId: 'A' }, 'hr@x', 't')).toEqual([]);
+  });
+});

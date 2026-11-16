@@ -107,3 +107,7 @@ export const monthRange = (a, b) => {
   }
   return out;
 };
+
+// Audit trail for edits after payment: one {at, by, field, from, to} row per changed field, appended to payslip.editHistory.
+export const editTrail = (before, after, by, at, fields = ['paidDate', 'payMethod', 'txnId', 'bankAccount']) =>
+  fields.filter((k) => String(before?.[k] ?? '') !== String(after?.[k] ?? '')).map((k) => ({ at, by, field: k, from: before?.[k] ?? '', to: after?.[k] ?? '' }));

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { db } from '../../services/HrmsDataAdapter';
 import { bankOf, PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
-import { buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
+import { auth } from '../../../../config/firebase';
+import { editTrail, buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('en-CA').slice(0, 7); };
@@ -87,7 +88,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
         : { ...edit, ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() };
       setSaving(true);
       // a new one never replaces a payslip already there (a paid month's real payslip); corrections go through Edit
-      if (edit) await db.savePayslip({ ...payload, editedAt: today() });
+      if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today())] });
       else if ((await db.savePayslip(payload, { createOnly: true }))?.created === false) throw new Error('A payslip for this month already exists. Use Edit on it in the list.');
       if (prefill.alertId) await db.resolvePayslipRequest(prefill.alertId);
       onDone?.();

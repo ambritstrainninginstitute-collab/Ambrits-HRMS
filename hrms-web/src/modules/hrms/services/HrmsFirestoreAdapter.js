@@ -2729,6 +2729,7 @@ export const db = {
   getLeaverFinalDays,
   savePayslip,
   markPayslipMailed,
+  notifyHr: (n) => notify(HR_INBOX, n),
   retryAimsSync,
   settlePayment,
   attendanceChangedSince,

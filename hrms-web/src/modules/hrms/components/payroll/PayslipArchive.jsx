@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
 import PayslipGenerateForm from './PayslipGenerateForm';
 import { db } from '../../services/HrmsDataAdapter';
-import { callHrMail, payslipMailData, recipientEmail } from '../../services/hrMailClient';
+import { callHrMail, payslipMailData, payslipTemplate, recipientEmail } from '../../services/hrMailClient';
 import { dmy, years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear  } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -16,7 +16,7 @@ const saveReq = (id, v) => { try { localStorage.setItem(REQ_KEY(id), JSON.string
 export async function mailPayslip(payslip, employee) {
   const to = recipientEmail(employee);
   if (!to) throw new Error('No personal email on file.');
-  await callHrMail(payslipMailData({ to, payslip }));
+  await callHrMail(payslipMailData({ to, payslip, template: await payslipTemplate() }));
   await db.markPayslipMailed(payslip, to); // false = the payment was undone meanwhile: nothing to stamp
   return to;
 }

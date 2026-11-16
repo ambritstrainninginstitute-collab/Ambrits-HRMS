@@ -4,6 +4,7 @@ import { formatINR } from '../../config/hrmsDefaults';
 import { toast } from '../../../../components/Toast';
 import HrmsIcon from '../common/HrmsIcon';
 import ReportingHierarchyEditor from '../organization/ReportingHierarchyEditor';
+import PayslipTemplateCard from './PayslipTemplateCard';
 
 const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, placeholder }) => (
   <div style={{ marginBottom: '16px' }}>
@@ -581,6 +582,7 @@ export default function HrmsSettings({ employees = [] }) {
           </div>
         </div>
       )}
+      <PayslipTemplateCard />
     </div>
   );
 }

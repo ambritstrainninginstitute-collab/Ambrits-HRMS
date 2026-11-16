@@ -24,7 +24,8 @@ const PasswordField = ({ value, onChange }) => (
 );
 
 /** Password, UPI with a compulsory screenshot or Cash, then onConfirm({ paidDate, payMethod, proofFile }). Stays open and shows why if that fails. */
-export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm }) {
+export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm, mailTo = '', maskedMailTo = '', bankText = '' }) {
+  const [sendMail, setSendMail] = useState(false); // unticked: HR chooses per payment
   const [paidDate, setPaidDate] = useState(today);
   const [payMethod, setPayMethod] = useState('');
   const [proofFile, setProofFile] = useState(null);
@@ -43,7 +44,7 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
     try {
       const wrong = await passwordProblem(password);
       if (wrong) { setError(wrong); return; }
-      await onConfirm({ paidDate, payMethod, txnRef: payMethod === 'Bank Transfer' ? txnRef : '', proofFile: payMethod === 'UPI' ? proofFile : null });
+      await onConfirm({ paidDate, payMethod, txnRef: payMethod === 'Bank Transfer' ? txnRef : '', proofFile: payMethod === 'UPI' ? proofFile : null, sendMail: Boolean(mailTo) && sendMail });
     } catch (err) {
       setError(err?.message || 'Could not save the payment.');
     } finally { setBusy(false); }
@@ -77,8 +78,15 @@ export default function MarkPaidDialog({ row, netPay, today, onCancel, onConfirm
           </>
         )}
         {payMethod === 'Bank Transfer' && (
+          <p data-testid="pay-bank" style={{ fontSize: 12, margin: '0 0 6px', color: bankText ? 'inherit' : '#b45309' }}>{bankText ? `Pay to: ${bankText}` : 'No bank details on file. Add them in the employee profile.'}</p>
+        )}
+        {payMethod === 'Bank Transfer' && (
           <input data-testid="pay-ref" className="hrms-cell-input" aria-label="Bank reference number" placeholder="Bank reference number (UTR)" value={txnRef} onChange={(e) => { setTxnRef(e.target.value); setError(''); }} style={{ width: '100%', boxSizing: 'border-box', marginBottom: 10 }} />
         )}
+        <label data-testid="pay-mail-label" style={{ display: 'block', fontSize: 13, margin: '0 0 10px', opacity: mailTo ? 1 : 0.6 }}>
+          <input type="checkbox" data-testid="pay-mail" disabled={!mailTo} checked={mailTo ? sendMail : false} onChange={(e) => setSendMail(e.target.checked)} />{' '}
+          {mailTo ? `Email payslip to ${maskedMailTo}` : 'Email payslip: no personal email on file (add it in the employee profile)'}
+        </label>
         <PasswordField value={password} onChange={setPassword} />
         {error && <p role="alert" style={{ color: '#DC2626', fontSize: 12, margin: '0 0 10px' }}>{error}</p>}
         <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
