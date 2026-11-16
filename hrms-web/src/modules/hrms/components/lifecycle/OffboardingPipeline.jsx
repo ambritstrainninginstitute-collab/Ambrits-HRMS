@@ -26,7 +26,7 @@ const BLANK_EXIT = { employeeId: '', resignationDate: today(), noticeDays: HRMS_
  * with clearance items (with pending reasons), an Asset Return register
  * (Item / Serial / Status / Returned Date) and an HR notes callout.
  */
-export default function OffboardingPipeline({ employees = [] }) {
+export default function OffboardingPipeline({ employees = [], setEmployees }) {
   const [cases, setCases] = useState([]);
   const [exitForm, setExitForm] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -99,15 +99,17 @@ export default function OffboardingPipeline({ employees = [] }) {
     const emp = employees.find((x) => (x.employeeId || x.id) === c.employeeId);
     const leavingRelieved = c.currentStage === 'Relieving Letter' && stage !== 'Relieving Letter';
     const updatedCase = stageCase(c, stage, emp ? (emp.status || 'Active') : undefined);
+    const applyToRoster = (e, patch) => setEmployees?.((prev) => prev.map((x) => (x.id === e.id ? { ...x, ...patch } : x))); // Leave, Shift, Payroll rosters read this list
     const prevCases = [...cases];
     setCases(cases.map((x) => (x.id === c.id ? updatedCase : x)));
     try {
       await db.updateOffboardingCase(c.id, updatedCase);
       if (stage === 'Relieving Letter' && c.currentStage !== 'Relieving Letter') {
-        if (emp) await db.updateEmployee(emp.id, exitPatch(c));
+        if (emp) { await db.updateEmployee(emp.id, exitPatch(c)); applyToRoster(emp, exitPatch(c)); }
         else toast.warning('Employee Not Found', `Mark ${c.employeeName} as Relieved in the employee record.`);
       } else if (leavingRelieved && emp) {
         await db.updateEmployee(emp.id, undoExitPatch(c)); // mis-click undone: employee is back to their earlier status
+        applyToRoster(emp, undoExitPatch(c));
       }
       toast.success(step > 0 ? 'Stage Advanced' : 'Stage Reverted', `Employee moved to ${stage}`);
     } catch (err) {

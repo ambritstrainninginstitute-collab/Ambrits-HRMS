@@ -3265,7 +3265,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 15: Exit / Offboarding ── */}
         {activeTab === 'offboarding' && (
           <div className="hrms-tab-content">
-            <OffboardingPipeline employees={employees} />
+            <OffboardingPipeline employees={employees} setEmployees={setEmployees} />
           </div>
         )}
 

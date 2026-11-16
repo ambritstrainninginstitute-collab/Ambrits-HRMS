@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
+import { bankOf } from '../../services/payrollRules';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const REVIEWER = 'HR Manager';
@@ -249,11 +250,11 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
   const paidTotal = paid.reduce((s, r) => s + netOf(r), 0);
   const pendingTotal = pending.reduce((s, r) => s + netOf(r), 0);
 
-  const bankOf = (employeeId) => employees.find((e) => e.employeeId === employeeId)?.bank || null;
+  const bankFor = (r) => bankOf(employees.find((e) => e.employeeId === r.employeeId) || r);
   const q = search.trim().toLowerCase();
   const history = paid.filter((r) => {
     if (!q) return true;
-    const acct = bankOf(r.employeeId)?.accountNumber || '';
+    const acct = bankFor(r).accountNumber;
     return r.name.toLowerCase().includes(q) || (r.txnId || '').toLowerCase().includes(q) || acct.includes(q);
   });
 
@@ -303,13 +304,13 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
             </thead>
             <tbody>
               {pending.map((row) => {
-                const bank = bankOf(row.employeeId);
+                const bank = bankFor(row);
                 return (
                   <tr key={row.id}>
                     <td><EmployeeCell row={row} /></td>
                     <td>
-                      <code>{bank ? bank.accountNumber : '—'}</code>
-                      <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>{bank ? bank.bankName : ''}</small>
+                      <code>{bank.accountNumber || '—'}</code>
+                      <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>{bank.bankName}</small>
                     </td>
                     <td><strong>{inr(netOf(row))}</strong></td>
                     <td>
@@ -364,11 +365,11 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
             </thead>
             <tbody>
               {history.map((row) => {
-                const bank = bankOf(row.employeeId);
+                const bank = bankFor(row);
                 return (
                   <tr key={row.id}>
                     <td><EmployeeCell row={row} /></td>
-                    <td><code>{bank ? bank.accountNumber : '—'}</code></td>
+                    <td><code>{bank.accountNumber || '—'}</code></td>
                     <td><strong>{inr(netOf(row))}</strong></td>
                     <td>{row.paidDate || '—'}</td>
                     <td>{row.payMethod || 'Bank Transfer'}</td>

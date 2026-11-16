@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { db } from '../../services/HrmsDataAdapter';
-import { PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
+import { bankOf, PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('en-CA').slice(0, 7); };
-const bankOf = (e) => e?.bankAccount || e?.bank?.accountNumber || '';
+const acctOf = (e) => bankOf(e).accountNumber;
 const lastDay = (k) => { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
 // HR: create a payslip for one employee+month from typed rupee amounts, then resolve the employee's request (if any).
@@ -31,7 +31,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
     db.getEmployees().then((r) => {
       setEmps(r || []);
       // a payslip saved without a bank account picks up the one now on the profile
-      setF((p) => (p.bankAccount ? p : { ...p, bankAccount: bankOf((r || []).find((e) => e.employeeId === p.employeeId)) }));
+      setF((p) => (p.bankAccount ? p : { ...p, bankAccount: acctOf((r || []).find((e) => e.employeeId === p.employeeId)) }));
     }).catch(() => setEmps([]));
   }, []);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -43,7 +43,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
     const emp = emps.find((x) => x.employeeId === id);
     const pay = salaryOn(emp, `${f.monthKey || today().slice(0, 7)}-01`).base;
     const seeded = { basic: pay ? String(pay) : f.basic, gross: pay ? String(pay) : f.gross, deductions: '' };
-    setF((p) => ({ ...p, employeeId: id, ...seeded, bankAccount: bankOf(emp) || p.bankAccount }));
+    setF((p) => ({ ...p, employeeId: id, ...seeded, bankAccount: acctOf(emp) || p.bankAccount }));
     setFilledFrom(pay ? 'the salary on record' : '');
     if (!id || edit) return;
     const last = await Promise.resolve().then(() => db.getPayslips({ employeeIds: [id] }))

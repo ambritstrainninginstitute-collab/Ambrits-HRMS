@@ -6,6 +6,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
 import { assetMailData, recipientEmail, callHrMail } from '../../services/hrMailClient';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 
 export default function AssetManagement({ employees = [] }) {
   const [assets, setAssets] = useState([]);
@@ -805,7 +806,7 @@ Ambrits Training Hub`
                   style={{ width: '100%', padding: '8px', border: '1px solid #d1d5db', borderRadius: '4px' }}
                 >
                   <option value="">Select Employee...</option>
-                  {employees.filter(e => e.id !== selectedAsset.assignedTo && e.employeeId !== selectedAsset.assignedTo).map(e => (
+                  {employees.filter(e => !isInactiveEmployee(e) && e.id !== selectedAsset.assignedTo && e.employeeId !== selectedAsset.assignedTo).map(e => (
                     <option key={e.id} value={e.id}>{e.name} {e.employeeId ? `(${e.employeeId})` : ''}</option>
                   ))}
                 </select>

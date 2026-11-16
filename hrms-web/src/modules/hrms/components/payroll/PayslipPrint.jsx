@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
-import { lopNote } from '../../services/payrollRules';
+import { lopNote, bankLine } from '../../services/payrollRules';
 import { dmy } from './payslipArchiveRows';
 
 const PAYSLIP_COMPANY = 'Ambrits Training Hub';
@@ -136,7 +136,7 @@ export default function PayslipPrint({ payslipData, onClose, onEdit }) {
     ['Days Absent', d.absentDays ?? '—'],
     ['Paid Leave Used', d.absentDays != null ? (Number(d.coveredDays) || 0) + (Number(d.paidLeaveDays) || 0) : '—'],
     [d.partialCycle ? 'Days Not Payable (part period)' : 'Loss of Pay (LOP) Days', d.lopDays ?? d.absentDays ?? '—'],
-    ['Bank Account', d.bankAccount || d.bankName || 'Not on file'],
+    ['Bank Account', bankLine(d)],
     ['Paid On', d.paidDate ? dmy(d.paidDate) : 'Not paid yet'],
     ['Payment Mode', d.payMethod || '—'],
     ['Reference No.', d.txnId || '—'],

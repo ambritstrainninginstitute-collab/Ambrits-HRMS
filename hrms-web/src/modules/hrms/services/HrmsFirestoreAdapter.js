@@ -20,7 +20,7 @@ import { perDayWage } from './wageBasis';
 import { dayRecordOf } from './attendanceRules';
 import { validateLeaveRequest } from './leaveLedger';
 import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, leaverPayableDays, COVER_LEAVE_TYPE } from './payrollAttendance';
-import { salaryOn, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment } from './payrollRules';
+import { salaryOn, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment, bankOf } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 import { canReadAims } from '../config/accessControl';
 
@@ -1387,7 +1387,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         paidDate: saved?.paidDate ?? null,
         txnId: saved?.txnId ?? null,
         payMethod: saved?.payMethod ?? null,
-        bankAccount: emp.bankAccount || emp.bank?.accountNumber || '', bankName: emp.bank?.bankName || '',
+        bankAccount: bankOf(emp).accountNumber, bankName: bankOf(emp).bankName, ifsc: bankOf(emp).ifsc,
         panNumber: emp.panNumber || '',
         daysWorked: daysPresent,
       }, existingSaved || saved);

@@ -3,6 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { dmy } from './payslipArchiveRows';
 import { arrearsDue } from '../../services/payrollRules';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const today = () => new Date().toLocaleDateString('en-CA');
@@ -16,7 +17,7 @@ export default function SalaryPlanCard({ employees = [], onSaved, onAddArrears }
   const [arrears, setArrears] = useState(null); // { emp, total, cycles } after a back-dated change
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState('');
-  const staff = useMemo(() => employees.filter((e) => e.employeeId && e.status !== 'Separated').sort((a, b) => String(a.name).localeCompare(String(b.name))), [employees]);
+  const staff = useMemo(() => employees.filter((e) => e.employeeId && !isInactiveEmployee(e)).sort((a, b) => String(a.name).localeCompare(String(b.name))), [employees]);
   const rows = useMemo(() => staff.flatMap((e) => (e.salaryPlan || []).map((p) => ({ e, p }))).sort((a, b) => a.p.from.localeCompare(b.p.from)), [staff]);
 
   const save = async (emp, plan, text) => {

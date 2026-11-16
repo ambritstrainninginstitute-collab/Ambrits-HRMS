@@ -210,3 +210,16 @@ export function paidRowLocked(saved, patch) {
   if (!('status' in patch) && !PAYROLL_MONEY.some((k) => k !== 'netSalary' && k !== 'loanRecovered' && k in patch) && !('overtimeHours' in patch)) return false;
   return !patch.cycleEndDate || savedBelongsToCycle(saved, patch.cycleStartDate, patch.cycleEndDate);
 }
+
+// Bank identity for sheet, Mark Paid, payslip and register: the profile's `bank` object wins, legacy flat fields fill gaps.
+export const bankOf = (e) => ({
+  bankName: e?.bank?.bankName || e?.bankName || '',
+  accountNumber: String(e?.bank?.accountNumber || e?.bankAccount || ''),
+  ifsc: e?.bank?.ifsc || e?.ifsc || '',
+});
+export const maskAccount = (n) => { const s = String(n || ''); return s.length > 4 ? `${'X'.repeat(s.length - 4)}${s.slice(-4)}` : s; };
+// Payslip row/employee shape: row carries flat bankAccount/bankName/ifsc; an HR-typed bankAccount override wins over the profile.
+export const bankLine = (d) => {
+  const b = bankOf(d);
+  return [b.bankName, b.accountNumber && `A/C ${maskAccount(b.accountNumber)}`, b.ifsc && `IFSC ${b.ifsc}`].filter(Boolean).join(' · ') || 'Not on file';
+};

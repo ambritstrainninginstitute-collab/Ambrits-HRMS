@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import ModalHero from '../common/ModalHero';
 import { toast } from '../../../../components/Toast';
+import { localDateKey } from '../../services/hrmsAccountUtils';
 
 export const SEPARATION_CATEGORIES = [
   'Resigned (Notice Served)',
@@ -13,7 +14,7 @@ export const SEPARATION_CATEGORIES = [
 
 export default function EmployeeSeparationModal({ employee, isOpen, onClose, onConfirm }) {
   const [separationCategory, setSeparationCategory] = useState('Resigned (Notice Served)');
-  const [separationDate, setSeparationDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [separationDate, setSeparationDate] = useState(() => localDateKey(new Date()));
   const [rehireEligible, setRehireEligible] = useState(true);
   const [remarks, setRemarks] = useState('');
   const [error, setError] = useState('');
