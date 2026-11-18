@@ -260,8 +260,12 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
       const docRef = doc(firestore, 'users', employee.uid || employee.id);
       await updateDoc(docRef, updateData);
       // Keep HR's copy in step: payroll, leave, attendance and the profile read hrms_employees.salaryDay first.
-      await db.updateEmployee(employee.employeeId || employee.uid || employee.id, { salaryDay: Number(salaryDay), cycleCutoffDay: Number(salaryDay) })
-        .catch((e) => toast.warning('Salary day saved for attendance only', `Payroll still has day ${salaryDayOf(employee)}: ${getSafeErrorMessage(e)}`));
+      // HR files someone under their employee ID or, for a login-only joiner, their login uid: try both before giving up.
+      const dayPatch = { salaryDay: Number(salaryDay), cycleCutoffDay: Number(salaryDay) };
+      const loginId = employee.uid || employee.id;
+      await db.updateEmployee(employee.employeeId || loginId, dayPatch)
+        .catch((e) => (employee.employeeId && loginId && /no employee matches/.test(e?.message || '') ? db.updateEmployee(loginId, dayPatch) : Promise.reject(e)))
+        .catch((e) => toast.warning('Salary day saved for attendance only', `Payroll still has day ${salaryDayOf(employee)}: ${e?.message || getSafeErrorMessage(e)}`));
 
       // `toast` is an object (toast.success / toast.error); calling it like a function threw, so after a save the message never
       // showed and the window never closed.
