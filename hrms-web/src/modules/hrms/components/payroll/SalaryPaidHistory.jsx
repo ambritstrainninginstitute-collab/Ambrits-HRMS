@@ -3,6 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
 import { dmy, registerRows, REGISTER_HEADER } from './payslipArchiveRows';
 import { downloadCsv } from '../../services/downloadCsv';
+import PayslipGenerateForm from './PayslipGenerateForm';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const timeOf = (t) => { const d = t?.toDate ? t.toDate() : null; return d ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : ''; };
@@ -21,12 +22,15 @@ export default function SalaryPaidHistory() {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
   const [proof, setProof] = useState({ url: '', error: '' });
+  const [form, setForm] = useState(null); // {} = record a past payment; { employeeId, monthKey, data } = edit one
+  const [note, setNote] = useState('');
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let live = true;
     db.getPayslips({}).then((r) => live && setRows(r || [])).catch(() => { if (live) { setFailed(true); setRows([]); } });
     return () => { live = false; };
-  }, []);
+  }, [tick]);
 
   const months = useMemo(() => [...new Set((rows || []).map((r) => r.monthKey))].sort().reverse(), [rows]);
   const { shown, prev } = useMemo(() => {
@@ -54,7 +58,20 @@ export default function SalaryPaidHistory() {
 
   return (
     <div className="hrms-card hrms-span-2" data-testid="salary-paid-history">
-      <h3 className="hrms-card-title"><HrmsIcon name="creditCard" size={16} /> Salary Paid History</h3>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <h3 className="hrms-card-title" style={{ margin: 0 }}><HrmsIcon name="creditCard" size={16} /> Payment History</h3>
+        <button type="button" className="hrms-btn-sm btn-pay" data-testid="record-past-payment" onClick={() => { setNote(''); setForm({}); }}>+ Record past payment</button>
+      </div>
+      {rows?.length > 0 && !failed && (
+        <div className="hrms-grid-4" data-testid="history-kpis" style={{ margin: '12px 0' }}>
+          {[['Total paid', inr(sum(shown))], ['Payments', shown.length], ['Employees', new Set(shown.map((r) => r.employeeId)).size], ['Recorded later', shown.filter((r) => r.source === 'manual').length]].map(([l, v]) => (
+            <div key={l} className="hrms-kpi-card" style={{ padding: 12 }}><span className="hrms-kpi-label">{l}</span><span className="hrms-kpi-val" style={{ fontSize: 20 }}>{v}</span></div>
+          ))}
+        </div>
+      )}
+      {form && <PayslipGenerateForm key={form.data ? `e-${form.employeeId}-${form.monthKey}` : 'new'} prefill={form} onClose={() => setForm(null)}
+        onDone={(msg) => { setForm(null); setOpen(null); setNote(msg || (form.data ? 'Payment updated.' : 'Past payment recorded.')); setTick((t) => t + 1); }} />}
+      {note && <p role="status" data-testid="history-note" style={{ margin: '0 0 8px', color: '#15803d' }}>{note}</p>}
       <div className="hrms-job-actions" style={{ flexWrap: 'wrap', margin: '8px 0 12px' }}>
         <select className="hrms-cell-input" aria-label="Cycle month" value={month} onChange={(e) => setMonth(e.target.value)}>
           <option value="">All cycles</option>
@@ -74,7 +91,7 @@ export default function SalaryPaidHistory() {
           {prev && <span className="hrms-cell-muted"> · previous cycle ({prev.key}): {inr(prev.total)}</span>}
         </p>
       )}
-      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid someone but never marked it? Add it in Payslip Archive (Generate payslip) with the date and mode it was paid; it shows here as Recorded later.</p>
+      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid someone in cash or UPI but never marked it? Use Record past payment with the real date and mode; it shows here as Recorded later. Click any row to see it, edit it or see its change history.</p>
       {failed && <p role="alert" style={{ color: '#b91c1c' }}>Payment history could not be loaded. Check your connection and reload.</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : !failed && shown.length === 0 ? <p className="hrms-cell-muted">No payments found.</p> : !failed && (
         <div className="hrms-table-container hrms-table-flush">
@@ -115,7 +132,16 @@ export default function SalaryPaidHistory() {
             {proof.error && <p role="alert" style={{ color: '#b91c1c' }}>{proof.error}</p>}
             {open.paymentProof?.path && !proof.url && !proof.error && <p className="hrms-cell-muted">Loading screenshot…</p>}
             {!open.paymentProof?.path && open.payMethod !== 'Cash' && <p className="hrms-cell-muted">No screenshot on file for this older payment.</p>}
-            <div style={{ textAlign: 'right', marginTop: 12 }}><button type="button" data-testid="paid-close" className="hrms-btn-sm btn-undo" onClick={() => setOpen(null)}>Close</button></div>
+            {open.data?.editHistory?.length > 0 && (
+              <div data-testid="edit-history" style={{ marginTop: 10 }}>
+                <strong style={{ fontSize: 13 }}>Change history</strong>
+                <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 12 }}>
+                  {open.data.editHistory.map((h, i) => <li key={i}>{dmy(h.at)} · {h.by}: {h.field} {String(h.from || '—')} → {String(h.to || '—')}</li>)}
+                </ul>
+              </div>
+            )}
+            <div style={{ textAlign: 'right', marginTop: 12 }}><button type="button" data-testid="paid-edit" className="hrms-btn-sm btn-pay" style={{ marginRight: 8 }}
+              onClick={() => { setNote(''); setForm({ employeeId: open.employeeId, monthKey: open.monthKey, data: { ...open.data, paymentProof: open.paymentProof || null, paidBy: open.paidBy || null } }); setOpen(null); }}>Edit</button><button type="button" data-testid="paid-close" className="hrms-btn-sm btn-undo" onClick={() => setOpen(null)}>Close</button></div>
           </div>
         </div>
       )}

@@ -380,13 +380,15 @@ employeeRecordUpdateOk()
       // Saved monthly payslips: staff read only their own; HR reads and writes all.
       allow read: if isAuthenticated() && (hasModule('payroll') || canSeeSummaries() || (resource != null && isOwner(resource.data)));
       allow create, delete: if hasModule('payroll');
-      // A paid payroll payslip is booked in AIMS: its amounts are frozen and it can't be turned into a typed (editable) one.
-      // Date, mode, bank, reference and mail stamp stay editable. Typed payslips stay fully editable. Undo deletes, not updates.
+      // A paid payroll payslip is booked in AIMS (aimsSalarySync re-books the expense whenever its net or date changes).
+      // It can't be turned into a typed one. Date, mode, bank, reference and mail stamp stay editable; its AMOUNTS change only
+      // together with a new edit-trail row (the form asks for the payroll password first). Typed payslips stay fully editable.
       allow update: if hasModule('payroll') && (resource.data.get('source', '') == 'manual' || (
         request.resource.data.get('source', '') != 'manual'
-        && request.resource.data.get('netPay', null) == resource.data.get('netPay', null)
-        && request.resource.data.get('data', {}).get('grossSalary', null) == resource.data.get('data', {}).get('grossSalary', null)
-        && request.resource.data.get('data', {}).get('netPay', null) == resource.data.get('data', {}).get('netPay', null)));
+        && ((request.resource.data.get('netPay', null) == resource.data.get('netPay', null)
+             && request.resource.data.get('data', {}).get('grossSalary', null) == resource.data.get('data', {}).get('grossSalary', null)
+             && request.resource.data.get('data', {}).get('netPay', null) == resource.data.get('data', {}).get('netPay', null))
+          || request.resource.data.get('data', {}).get('editHistory', []).size() > resource.data.get('data', {}).get('editHistory', []).size())));
     }
 
     match /hrms_payroll/{id} {

@@ -3,6 +3,8 @@ import { db } from '../../services/HrmsDataAdapter';
 import { bankOf, PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { auth } from '../../../../config/firebase';
+import { componentsOf, totalsOf, applyComponents, EARNINGS, DEDUCTIONS, AMOUNT_FIELDS } from './payslipEdit';
+import { verifyPayrollPassword } from '../../services/atsPasswordClient';
 import { editTrail, buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
@@ -18,13 +20,14 @@ const lastDay = (k) => { const [y, m] = k.split('-').map(Number); return new Dat
 // prefill.data = edit a saved payslip: a payroll-paid one keeps its amounts (only date, mode, bank and reference change).
 export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const edit = prefill.data || null;
-  const money = !edit || edit.source === 'manual';
   const [emps, setEmps] = useState([]);
   const [f, setF] = useState({
     employeeId: prefill.employeeId || '', monthKey: prefill.monthKey || (edit ? '' : lastMonth()), toMonth: '',
     basic: edit?.baseSalary ?? '', gross: edit?.grossSalary ?? '', deductions: edit?.totalDeductions ?? '',
     paidDate: edit?.paidDate || '', payMethod: edit?.payMethod || PAY_METHODS[0], bankAccount: edit?.bankAccount || '', txnId: edit?.txnId || '',
   });
+  const [lines, setLines] = useState(() => (edit ? componentsOf(edit) : null)); // edit: every amount, totals live
+  const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [filledFrom, setFilledFrom] = useState('');
   const [saving, setSaving] = useState(false);
@@ -63,6 +66,10 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const gross = Number(f.gross); const ded = Number(f.deductions || 0);
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
   const bulk = !edit && f.toMonth > f.monthKey;
+  const live = lines ? totalsOf(lines) : null;
+  const amountsChanged = Boolean(edit && lines && AMOUNT_FIELDS.some((k) => k !== 'netPay' && Number(lines[k] || 0) !== componentsOf(edit)[k]));
+  const needsPassword = amountsChanged && edit.source !== 'manual'; // a payroll payment is booked in AIMS: changing it is a money action
+  const setLine = (k) => (e) => setLines((p) => ({ ...p, [k]: e.target.value }));
 
   const save = async () => {
     if (saving) return;
@@ -84,11 +91,18 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
           + (outside ? ` ${outside} month(s) left out: before the joining date (${joined || 'not set'})${left ? ' or after the last working day' : ''}.` : ''));
         return;
       }
-      const payload = money ? { ...edit, ...buildManualPayslip({ ...f, employee }, today()) }
-        : { ...edit, ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() };
+      if (needsPassword) {
+        if (!password) throw new Error('Enter the payroll password to change the amounts of a paid salary.');
+        const res = await verifyPayrollPassword(password).catch(() => null);
+        if (res?.ok !== true) throw new Error(res?.notSet ? 'No payroll password is set.' : 'Incorrect payroll password.');
+      }
+      // Edit: every amount from the breakdown (totals recomputed), then date, mode, bank and reference. AIMS follows the new net.
+      const payload = edit
+        ? { ...applyComponents(edit, lines), ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() }
+        : { ...buildManualPayslip({ ...f, employee }, today()) };
       setSaving(true);
       // a new one never replaces a payslip already there (a paid month's real payslip); corrections go through Edit
-      if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today())] });
+      if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today(), ['paidDate', 'payMethod', 'txnId', 'bankAccount', ...AMOUNT_FIELDS])] });
       else if ((await db.savePayslip(payload, { createOnly: true }))?.created === false) throw new Error('A payslip for this month already exists. Use Edit on it in the list.');
       if (prefill.alertId) await db.resolvePayslipRequest(prefill.alertId);
       onDone?.();
@@ -104,7 +118,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       </select>
       <input className="hrms-cell-input" type="month" aria-label="Month" disabled={!!edit} value={f.monthKey} onChange={set('monthKey')} />
       {!edit && <input className="hrms-cell-input" type="month" aria-label="To month" title="Optional: create every month up to this one" min={f.monthKey} max={today().slice(0, 7)} value={f.toMonth} onChange={set('toMonth')} />}
-      {money && (
+      {!edit && (
         <>
           <input className="hrms-cell-input" type="number" min="0" aria-label="Basic" placeholder="Basic (₹)" value={f.basic} onChange={set('basic')} />
           <input className="hrms-cell-input" type="number" min="0" aria-label="Gross" placeholder="Gross pay (₹)" value={f.gross} onChange={set('gross')} />
@@ -117,8 +131,33 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       </select>
       <input className="hrms-cell-input" aria-label="Bank account" placeholder="Bank account no." value={f.bankAccount} onChange={set('bankAccount')} />
       {!bulk && <input className="hrms-cell-input" aria-label="Reference number" placeholder="Reference no. (UTR)" value={f.txnId} onChange={set('txnId')} />}
-      {money && <div style={{ alignSelf: 'center' }}>Net: <strong>{Number.isFinite(net) && f.gross !== '' ? `₹${net.toLocaleString('en-IN')}` : '—'}</strong></div>}
-      {money && !edit && filledFrom && <p className="hrms-cell-muted" data-testid="payslip-filled-from" style={{ margin: 0, gridColumn: '1 / -1' }}>Amounts copied from {filledFrom}. Check them, pick the paid date and save.</p>}
+      {lines && (
+        <div data-testid="payslip-breakdown" style={{ gridColumn: '1 / -1', display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
+          {[['Earnings', EARNINGS, live.gross, '#15803d'], ['Deductions', DEDUCTIONS, live.deductions, '#b91c1c']].map(([title, list, total, color]) => (
+            <fieldset key={title} style={{ border: '1px solid var(--hrms-border, #e5e7eb)', borderRadius: 8, padding: 10, margin: 0 }}>
+              <legend style={{ fontWeight: 700, fontSize: 13, color }}>{title}</legend>
+              {list.map(([k, label]) => (
+                <label key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 4 }}>
+                  {label}
+                  <input className="hrms-cell-input" type="number" min="0" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} style={{ width: 120, textAlign: 'right' }} />
+                </label>
+              ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--hrms-border, #e5e7eb)', paddingTop: 6, fontWeight: 700 }}>
+                <span>Total {title.toLowerCase()}</span><span>₹{total.toLocaleString('en-IN')}</span>
+              </div>
+            </fieldset>
+          ))}
+          <div data-testid="payslip-live-net" style={{ gridColumn: '1 / -1', padding: '10px 12px', borderRadius: 8, background: live.net < 0 ? '#fef2f2' : '#f0fdf4', fontSize: 15 }}>
+            Gross ₹{live.gross.toLocaleString('en-IN')} − Deductions ₹{live.deductions.toLocaleString('en-IN')} = <strong>Net ₹{live.net.toLocaleString('en-IN')}</strong>
+            {amountsChanged && <span className="hrms-cell-muted" style={{ marginLeft: 8 }}>(was ₹{totalsOf(componentsOf(edit)).net.toLocaleString('en-IN')})</span>}
+          </div>
+          {needsPassword && (
+            <input className="hrms-cell-input" type="password" autoComplete="off" aria-label="Payroll password" data-testid="edit-password" placeholder="Payroll password (amounts of a paid salary)" value={password} onChange={(e) => setPassword(e.target.value)} style={{ gridColumn: '1 / -1' }} />
+          )}
+        </div>
+      )}
+      {!edit && <div style={{ alignSelf: 'center' }}>Net: <strong>{Number.isFinite(net) && f.gross !== '' ? `₹${net.toLocaleString('en-IN')}` : '—'}</strong></div>}
+      {!edit && filledFrom && <p className="hrms-cell-muted" data-testid="payslip-filled-from" style={{ margin: 0, gridColumn: '1 / -1' }}>Amounts copied from {filledFrom}. Check them, pick the paid date and save.</p>}
       {bulk && <p className="hrms-cell-muted" style={{ margin: 0, gridColumn: '1 / -1' }}>Creates one payslip per month with these amounts, each dated the last day of its month. Existing payslips are not touched; edit any month afterwards.</p>}
       {err && <p role="alert" style={{ color: '#b91c1c', margin: 0, gridColumn: '1 / -1' }}>{err}</p>}
       <div style={{ display: 'flex', gap: 8, gridColumn: '1 / -1' }}>

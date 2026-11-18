@@ -4,7 +4,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import ModalHero from '../common/ModalHero';
 import DataTable from '../common/DataTable';
 import { db } from '../../services/HrmsDataAdapter';
-import { ownIds } from '../../services/hrmsAccountUtils';
+import { ownIds, isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { toast } from '../../../../components/Toast';
 
 const goalSchema = z.object({
@@ -655,7 +655,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
       {/* Attendance Performance Summary */}
       {activeTab === 'attendance' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(280px, 100%), 1fr))', gap: 16 }}>
-          {employees.filter(e => e.status === 'Active').map((emp) => {
+          {employees.filter(e => !isInactiveEmployee(e)).map((emp) => {
             const empRecs = attendanceRegister.filter(r => (r.employeeId || r.uid) === (emp.employeeId || emp.id));
             const total = empRecs.length;
             const present = empRecs.filter(r => r.status?.toLowerCase() === 'present').length;
@@ -674,7 +674,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
               </div>
             );
           })}
-          {employees.filter(e => e.status === 'Active').length === 0 && (
+          {employees.filter(e => !isInactiveEmployee(e)).length === 0 && (
             <div style={{ textAlign: 'center', padding: 40, color: '#9ca3af', fontSize: 13 }}>No active employees found.</div>
           )}
         </div>
@@ -699,7 +699,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                     style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                     disabled={isSubmittingGoal}
                   >
-                    {employees.map((emp) => (
+                    {employees.filter((emp) => !isInactiveEmployee(emp)).map((emp) => (
                       <option key={emp.employeeId || emp.id} value={emp.employeeId || emp.id}>
                         {emp.name} ({emp.employeeId}) — {emp.department}
                       </option>
@@ -826,7 +826,7 @@ export default function PerformanceModule({ employees = [], currentEmployee = nu
                   style={{ width: '100%', padding: '8px 10px', fontSize: 12, borderRadius: 6, border: '1px solid #d1d5db' }}
                   disabled={isSubmittingAppraisal}
                 >
-                  {employees.map((emp) => (
+                  {employees.filter((emp) => !isInactiveEmployee(emp)).map((emp) => (
                     <option key={emp.employeeId || emp.id} value={emp.employeeId || emp.id}>
                       {emp.name} ({emp.employeeId}) — {emp.designation || emp.role}
                     </option>

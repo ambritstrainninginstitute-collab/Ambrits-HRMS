@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -41,7 +41,7 @@ import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../config/firebase';
-import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine, overdueSalaries } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive, { mailPayslip } from './components/payroll/PayslipArchive';
@@ -200,6 +200,9 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   // derived copy so mutations (add/edit/delete) can update the UI optimistically.
   const { employees: contextEmployees, loading: contextEmployeesLoading } = useEmployees();
   const [employees, setEmployees] = useState([]);
+  // Everyone still on the team: what every roster and picker for NEW work uses. Leavers stay only where history needs them
+  // (Employee Database, Payroll final settlement, Payslips, Letters, Documents, Offboarding).
+  const activeStaff = useMemo(() => employees.filter((e) => !isInactiveEmployee(e)), [employees]);
   useEffect(() => {
     if (contextEmployees.length > 0) {
       const overridden = applyEmployeeOverrides(contextEmployees);
@@ -1212,7 +1215,8 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
       console.warn('Salary day override store notice:', e);
     }
     if (typeof db.updateEmployee === 'function') {
-      db.updateEmployee(empId, { salaryDay: numDay, cycleCutoffDay: numDay }) // setDoc(merge) stored the dotted key as a literal field name.catch(err => {
+      // no dotted key: setDoc(merge) stored "workSchedule.salaryDay" as a literal field name
+      db.updateEmployee(empId, { salaryDay: numDay, cycleCutoffDay: numDay }).catch(err => {
         console.warn('[HRMS] Salary day db persist notice:', err?.message || err);
         setEmployees(prevEmployees);
         setPayroll(prevPayroll);
@@ -1920,6 +1924,19 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 </div>
               </div>
 
+              {/* Reminder: a cycle has ended and the salary is not marked Paid (paid in cash/UPI and never entered?) */}
+              {(() => {
+                const due = overdueSalaries(payroll, getTodayKey());
+                if (!due.length) return null;
+                return (
+                  <button type="button" data-testid="overdue-salaries" onClick={() => setPayrollStage('payment')}
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', margin: '0 0 12px', padding: '10px 14px', borderRadius: 10, border: '1px solid #fcd34d', background: '#fffbeb', color: '#92400e', fontSize: 13, cursor: 'pointer', textAlign: 'left' }}>
+                    <HrmsIcon name="clock" size={18} />
+                    <span><strong>{due.length} salar{due.length === 1 ? 'y' : 'ies'} not marked paid</strong> after the cycle ended (₹{due.reduce((s, r) => s + calculateNetPay(r), 0).toLocaleString('en-IN')}): {due.slice(0, 3).map((r) => r.name).join(', ')}{due.length > 3 ? ` +${due.length - 3}` : ''}. Paid already? Mark it paid with the real date.</span>
+                  </button>
+                );
+              })()}
+
               {/* 5. 4 Core KPI Cards */}
               <div className="hrms-grid-4">
                 {/* Card 1: Total Active Staff */}
@@ -2486,7 +2503,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 5: Shift & Work Schedule ── */}
         {activeTab === 'shifts' && (
           <div className="hrms-tab-content">
-            <ShiftManagement employees={employees} />
+            <ShiftManagement employees={activeStaff} />
           </div>
         )}
 
@@ -2494,7 +2511,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {activeTab === 'leave' && (
           <div className="hrms-tab-content">
             <LeaveManagement
-              employees={employees}
+              employees={activeStaff}
               liveLeaves={liveLeaves}
             />
           </div>
@@ -2543,7 +2560,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Organization Management ── */}
         {activeTab === 'organization' && (
           <div className="hrms-tab-content">
-            <OrganizationManagement employees={employees} />
+            <OrganizationManagement employees={activeStaff} />
           </div>
         )}
 
@@ -3251,7 +3268,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Expense Claims Module ── */}
         {activeTab === 'expenses' && (
           <div className="hrms-tab-content">
-            <ExpenseModule employees={employees} userRole="admin" />
+            <ExpenseModule employees={activeStaff} userRole="admin" />
           </div>
         )}
 
@@ -3293,14 +3310,14 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 14: HR Helpdesk ── */}
         {activeTab === 'helpdesk' && (
           <div className="hrms-tab-content">
-            <HRHelpdesk employees={employees} />
+            <HRHelpdesk employees={activeStaff} />
           </div>
         )}
 
         {/* ── Institute Asset Register ── */}
         {activeTab === 'assets' && (
           <div className="hrms-tab-content">
-            <AssetManagement employees={employees} />
+            <AssetManagement employees={activeStaff} />
           </div>
         )}
 
@@ -3839,7 +3856,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                     style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' }}
                   >
                     <option value="">Unassigned (Office Pool)</option>
-                    {employees.map(e => (
+                    {activeStaff.map(e => (
                       <option key={e.id || e.employeeId} value={e.name}>
                         {e.name} ({e.employeeId})
                       </option>

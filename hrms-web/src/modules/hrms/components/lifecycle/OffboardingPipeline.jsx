@@ -7,6 +7,7 @@ import { OFFBOARDING_STAGES } from '../../mockData';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 import FnFStatementModal from './FnFStatementModal';
 import { advanceBlock, stageCase, exitPatch, undoExitPatch } from './offboardingRules';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const fmtDate = (d) =>
@@ -172,7 +173,7 @@ export default function OffboardingPipeline({ employees = [], setEmployees }) {
                 <label className="hrms-theme-field-label">Employee*
                   <select className="hrms-cell-input" value={exitForm.employeeId} onChange={(e) => setExitForm({ ...exitForm, employeeId: e.target.value })}>
                     <option value="">— Select —</option>
-                    {employees.map((x) => <option key={x.id} value={x.employeeId || x.id}>{x.name}</option>)}
+                    {employees.filter((x) => !isInactiveEmployee(x)).map((x) => <option key={x.id} value={x.employeeId || x.id}>{x.name}</option>)}
                   </select>
                 </label>
                 <label className="hrms-theme-field-label">Resignation date*
@@ -184,7 +185,7 @@ export default function OffboardingPipeline({ employees = [], setEmployees }) {
                 <label className="hrms-theme-field-label">Handover to
                   <select className="hrms-cell-input" value={exitForm.handoverTo} onChange={(e) => setExitForm({ ...exitForm, handoverTo: e.target.value })}>
                     <option value="">— Select —</option>
-                    {employees.filter((x) => (x.employeeId || x.id) !== exitForm.employeeId).map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
+                    {employees.filter((x) => !isInactiveEmployee(x) && (x.employeeId || x.id) !== exitForm.employeeId).map((x) => <option key={x.id} value={x.name}>{x.name}</option>)}
                   </select>
                 </label>
               </div>

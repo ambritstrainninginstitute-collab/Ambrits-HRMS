@@ -24,3 +24,11 @@ describe('R11 bank details: one reader, profile wins', () => {
     expect(bankLine({})).toBe('Not on file');
   });
 });
+
+import { overdueSalaries } from '../payrollRules';
+describe('overdue salary reminder', () => {
+  it('cycle ended and not paid -> overdue; running or paid -> not', () => {
+    const rows = [{ status: 'Approved', cycleEndDate: '2026-11-09' }, { status: 'Paid', cycleEndDate: '2026-11-09' }, { status: 'Pending', cycleEndDate: '2026-12-09' }, { status: 'Pending' }];
+    expect(overdueSalaries(rows, '2026-11-18')).toHaveLength(1);
+  });
+});

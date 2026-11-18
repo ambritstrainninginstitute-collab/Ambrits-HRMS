@@ -234,3 +234,6 @@ export const bankLine = (d) => {
   const b = bankOf(d);
   return [b.bankName, b.accountNumber && `A/C ${maskAccount(b.accountNumber)}`, b.ifsc && `IFSC ${b.ifsc}`].filter(Boolean).join(' · ') || 'Not on file';
 };
+
+// Salaries whose cycle has ended but are not marked Paid: the dashboard reminder for a payment made in cash/UPI and never entered.
+export const overdueSalaries = (rows = [], todayKey) => rows.filter((r) => r?.status !== 'Paid' && r?.cycleEndDate && String(r.cycleEndDate) < todayKey);
