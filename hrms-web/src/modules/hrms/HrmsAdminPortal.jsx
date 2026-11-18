@@ -39,7 +39,7 @@ import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
-import { collection, onSnapshot as fsOnSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot as fsOnSnapshot, doc as fsDoc, updateDoc as fsUpdateDoc } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../config/firebase';
 import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine, overdueSalaries } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
@@ -504,6 +504,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   // Payroll rows read a whole cycle of everyone's attendance, so they load on the first screen that shows them, not on every page.
   // Attendance corrected elsewhere: opening Payroll re-reads, so the row follows at once.
   const refreshPayrollQuietly = () => db.getPayrollRecords().then((rows) => setPayroll(rows || [])).catch((e) => console.warn('[HrmsAdminPortal] payroll refresh:', e));
+  useEffect(() => { if (activeTab === 'dashboard' && canRead('payroll')) db.getPayslips({}).then((r) => setPaidSlipIds(new Set((r || []).map((s) => s.id)))).catch(() => {}); }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (loadsPayroll(access, activeTab, payrollWanted.current)) { payrollWanted.current = true; refreshPayrollQuietly(); } }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [refreshingPayroll, setRefreshingPayroll] = useState(false);
@@ -539,6 +540,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   // Modal for Payslip View
   const [selectedPayslip, setSelectedPayslip] = useState(null);
   const [loanRow, setLoanRow] = useState(null); // payroll row whose loan is being set
+  const [paidSlipIds, setPaidSlipIds] = useState(() => new Set()); // dashboard reminder: months already paid (payslip saved)
   const [mailResult, setMailResult] = useState(null); // persistent popup after a payslip mail: { ok, name, to, error, retry }
   const [payDialog, setPayDialog] = useState(null); // { id } while Mark Paid asks for password + mode
   const [undoDialog, setUndoDialog] = useState(null); // { id } while Undo asks for the password
@@ -1216,6 +1218,10 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     }
     if (typeof db.updateEmployee === 'function') {
       // no dotted key: setDoc(merge) stored "workSchedule.salaryDay" as a literal field name
+      const emp = employees.find((e) => e.id === empId || e.employeeId === empId);
+      const uid = emp?.authUid || emp?.attendanceUid || emp?.uid;
+      // the login copy too (what ScheduleEditor writes), so the attendance app and merged rows read the same day
+      if (uid) fsUpdateDoc(fsDoc(firestore, 'users', uid), { 'workSchedule.salaryDay': numDay }).catch((e) => console.warn('[HRMS] login salary day:', e?.message || e));
       db.updateEmployee(empId, { salaryDay: numDay, cycleCutoffDay: numDay }).catch(err => {
         console.warn('[HRMS] Salary day db persist notice:', err?.message || err);
         setEmployees(prevEmployees);
@@ -1926,7 +1932,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
 
               {/* Reminder: a cycle has ended and the salary is not marked Paid (paid in cash/UPI and never entered?) */}
               {(() => {
-                const due = overdueSalaries(payroll, getTodayKey());
+                const due = overdueSalaries(payroll, getTodayKey(), paidSlipIds);
                 if (!due.length) return null;
                 return (
                   <button type="button" data-testid="overdue-salaries" onClick={() => setPayrollStage('payment')}
@@ -2511,7 +2517,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {activeTab === 'leave' && (
           <div className="hrms-tab-content">
             <LeaveManagement
-              employees={activeStaff}
+              employees={employees}
               liveLeaves={liveLeaves}
             />
           </div>
@@ -3317,7 +3323,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Institute Asset Register ── */}
         {activeTab === 'assets' && (
           <div className="hrms-tab-content">
-            <AssetManagement employees={activeStaff} />
+            <AssetManagement employees={employees} />
           </div>
         )}
 

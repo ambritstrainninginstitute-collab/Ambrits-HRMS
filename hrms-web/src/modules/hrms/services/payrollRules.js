@@ -86,14 +86,14 @@ export function lopNote(d) {
 // An appraisal granted on or after that change still applies on top; an older one was for the old salary and is dropped.
 // Probation pay: emp.probationSalary applies to cycles starting on or before the probation end (probationEndDate, else joining + days);
 // a blank probationSalary changes nothing. A scheduled salaryPlan change still wins.
-export function probationEndOf(emp, days = 14) {
+export function probationEndOf(emp, days = 90) { // 90 = the Settings default probation period
   if (emp?.probationEndDate) return String(emp.probationEndDate).slice(0, 10);
   const j = String(emp?.joiningDate || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(j)) return '';
   const d = new Date(`${j}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
-export function salaryOn(emp, dayKey, probationDays = 14) {
+export function salaryOn(emp, dayKey, probationDays = 90) {
   const due = (emp?.salaryPlan || []).filter((p) => p?.from && p.from <= dayKey && Number(p.base) > 0)
     .sort((a, b) => a.from.localeCompare(b.from)).pop();
   const probEnd = Number(emp?.probationSalary) > 0 ? probationEndOf(emp, probationDays) : '';
@@ -229,11 +229,12 @@ export const bankOf = (e) => ({
   ifsc: e?.bank?.ifsc || e?.ifsc || '',
 });
 export const maskAccount = (n) => { const s = String(n || ''); return s.length > 4 ? `${'X'.repeat(s.length - 4)}${s.slice(-4)}` : s; };
-// Payslip row/employee shape: row carries flat bankAccount/bankName/ifsc; an HR-typed bankAccount override wins over the profile.
+// Payslip row/employee shape: flat bankAccount/bankName/ifsc (a saved payslip has no `bank` object, so its own values print).
 export const bankLine = (d) => {
   const b = bankOf(d);
   return [b.bankName, b.accountNumber && `A/C ${maskAccount(b.accountNumber)}`, b.ifsc && `IFSC ${b.ifsc}`].filter(Boolean).join(' · ') || 'Not on file';
 };
 
 // Salaries whose cycle has ended but are not marked Paid: the dashboard reminder for a payment made in cash/UPI and never entered.
-export const overdueSalaries = (rows = [], todayKey) => rows.filter((r) => r?.status !== 'Paid' && r?.cycleEndDate && String(r.cycleEndDate) < todayKey);
+export const overdueSalaries = (rows = [], todayKey, paidSlipIds = new Set()) => rows.filter((r) => r?.status !== 'Paid' && r?.cycleEndDate
+  && String(r.cycleEndDate) < todayKey && !paidSlipIds.has(`${r.employeeId}_${String(r.cycleEndDate).slice(0, 7)}`));

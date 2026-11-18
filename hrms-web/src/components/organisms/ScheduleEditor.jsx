@@ -260,10 +260,8 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
       const docRef = doc(firestore, 'users', employee.uid || employee.id);
       await updateDoc(docRef, updateData);
       // Keep HR's copy in step: payroll, leave, attendance and the profile read hrms_employees.salaryDay first.
-      if (Number(salaryDay) !== salaryDayOf(employee)) {
-        await db.updateEmployee(employee.employeeId || employee.uid || employee.id, { salaryDay: Number(salaryDay), cycleCutoffDay: Number(salaryDay) })
-          .catch((e) => toast.warning('Salary day saved for attendance only', `Payroll still has day ${salaryDayOf(employee)}: ${getSafeErrorMessage(e)}`));
-      }
+      await db.updateEmployee(employee.employeeId || employee.uid || employee.id, { salaryDay: Number(salaryDay), cycleCutoffDay: Number(salaryDay) })
+        .catch((e) => toast.warning('Salary day saved for attendance only', `Payroll still has day ${salaryDayOf(employee)}: ${getSafeErrorMessage(e)}`));
 
       // `toast` is an object (toast.success / toast.error); calling it like a function threw, so after a save the message never
       // showed and the window never closed.

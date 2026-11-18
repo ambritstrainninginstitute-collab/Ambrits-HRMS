@@ -388,7 +388,11 @@ employeeRecordUpdateOk()
         && ((request.resource.data.get('netPay', null) == resource.data.get('netPay', null)
              && request.resource.data.get('data', {}).get('grossSalary', null) == resource.data.get('data', {}).get('grossSalary', null)
              && request.resource.data.get('data', {}).get('netPay', null) == resource.data.get('data', {}).get('netPay', null))
-          || request.resource.data.get('data', {}).get('editHistory', []).size() > resource.data.get('data', {}).get('editHistory', []).size())));
+          || (request.resource.data.get('data', {}).get('editHistory', []).size() > resource.data.get('data', {}).get('editHistory', []).size()
+              && request.resource.data.get('data', {}).get('editHistory', [])[0:resource.data.get('data', {}).get('editHistory', []).size()]
+                 == resource.data.get('data', {}).get('editHistory', [])))));
+      // ponytail: the payroll password for an amount edit is checked by the browser (verifyPayrollPassword), like Mark Paid;
+      // a server-side callable is the upgrade if HR-module users are ever untrusted.
     }
 
     match /hrms_payroll/{id} {

@@ -699,7 +699,7 @@ Ambrits Training Hub`
                   style={{ width: '100%', padding: '8px 12px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px' }}
                 >
                   <option value="">-- Unassigned (Inventory) --</option>
-                  {employees.map(e => <option key={e.id} value={e.id}>{e.name} {e.employeeId ? `(${e.employeeId})` : ''}</option>)}
+                  {employees.filter(e => !isInactiveEmployee(e)).map(e => <option key={e.id} value={e.id}>{e.name} {e.employeeId ? `(${e.employeeId})` : ''}</option>)}
                 </select>
               </div>
 

@@ -30,5 +30,6 @@ describe('overdue salary reminder', () => {
   it('cycle ended and not paid -> overdue; running or paid -> not', () => {
     const rows = [{ status: 'Approved', cycleEndDate: '2026-11-09' }, { status: 'Paid', cycleEndDate: '2026-11-09' }, { status: 'Pending', cycleEndDate: '2026-12-09' }, { status: 'Pending' }];
     expect(overdueSalaries(rows, '2026-11-18')).toHaveLength(1);
+    expect(overdueSalaries([{ employeeId: 'E1', status: 'Approved', cycleEndDate: '2026-11-09' }], '2026-11-18', new Set(['E1_2026-11']))).toHaveLength(0);
   });
 });

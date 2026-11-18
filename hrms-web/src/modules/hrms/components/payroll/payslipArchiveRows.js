@@ -110,7 +110,7 @@ export const monthRange = (a, b) => {
 
 // Audit trail for edits after payment: one {at, by, field, from, to} row per changed field, appended to payslip.editHistory.
 export const editTrail = (before, after, by, at, fields = ['paidDate', 'payMethod', 'txnId', 'bankAccount']) =>
-  fields.filter((k) => String(before?.[k] ?? '') !== String(after?.[k] ?? '')).map((k) => ({ at, by, field: k, from: before?.[k] ?? '', to: after?.[k] ?? '' }));
+  fields.filter((k) => (typeof after?.[k] === 'number' ? Number(before?.[k] || 0) !== after[k] : String(before?.[k] ?? '') !== String(after?.[k] ?? ''))).map((k) => ({ at, by, field: k, from: before?.[k] ?? '', to: after?.[k] ?? '' }));
 
 // Payment log by the day money went out: newest day first, each day with its total; payments with no date last (day '').
 // from/to ('YYYY-MM-DD') narrow it (an undated payment is then left out, it has no day to compare).

@@ -22,3 +22,17 @@ describe('payslip edit: every amount editable, totals recomputed', () => {
     expect(() => applyComponents({}, { baseSalary: 100, otherDeduction: 200 })).toThrow(/more than the gross/);
   });
 });
+
+describe('opening and saving with no change never moves the net (AIMS follows it)', () => {
+  const shapes = {
+    tracked_loan: { baseSalary: 30000, customLoanEmi: 5000, loanEmi: 2000, loanBalance: 2000, pf: 200, netPay: 27800 },
+    overrides_differ: { baseSalary: 30000, customTax: 900, tax: 500, customPf: 100, pf: 300, netPay: 29200 },
+    typed: { baseSalary: 20000, grossSalary: 25000, totalDeductions: 1000, netPay: 24000, source: 'manual' },
+    missing_earning: { baseSalary: 20000, someUnknownBonus: 3000, netPay: 23000 },
+  };
+  it.each(Object.entries(shapes))('%s', (_, d) => {
+    const v = componentsOf(d);
+    expect(totalsOf(v).net).toBe(d.netPay);
+    expect(applyComponents(d, v).netPay).toBe(d.netPay);
+  });
+});

@@ -3,7 +3,7 @@ import { db } from '../../services/HrmsDataAdapter';
 import { bankOf, PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { auth } from '../../../../config/firebase';
-import { componentsOf, totalsOf, applyComponents, EARNINGS, DEDUCTIONS, AMOUNT_FIELDS } from './payslipEdit';
+import { componentsOf, totalsOf, applyComponents, amountsDiffer, EARNINGS, DEDUCTIONS, AMOUNT_FIELDS } from './payslipEdit';
 import { verifyPayrollPassword } from '../../services/atsPasswordClient';
 import { editTrail, buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
 
@@ -68,7 +68,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
   const bulk = !edit && f.toMonth > f.monthKey;
   const live = lines ? totalsOf(lines) : null;
-  const amountsChanged = Boolean(edit && lines && AMOUNT_FIELDS.some((k) => k !== 'netPay' && Number(lines[k] || 0) !== original[k]));
+  const amountsChanged = Boolean(edit && lines && amountsDiffer(lines, original));
   const needsPassword = amountsChanged && edit.source !== 'manual'; // a payroll payment is booked in AIMS: changing it is a money action
   const setLine = (k) => (e) => setLines((p) => ({ ...p, [k]: e.target.value }));
 
@@ -94,16 +94,18 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       }
       if (needsPassword) {
         if (!password) throw new Error('Enter the payroll password to change the amounts of a paid salary.');
-        const res = await verifyPayrollPassword(password).catch(() => null);
+        const res = await verifyPayrollPassword(password).catch((e) => ({ failed: e }));
+        if (res?.failed) throw new Error(res.failed?.code === 'functions/resource-exhausted' ? 'Too many wrong attempts. Try again in a few minutes.' : 'Could not verify the password. Check your connection and try again.');
         if (res?.ok !== true) throw new Error(res?.notSet ? 'No payroll password is set.' : 'Incorrect payroll password.');
       }
       // Edit: every amount from the breakdown (totals recomputed), then date, mode, bank and reference. AIMS follows the new net.
+      // Amounts untouched: the saved payslip as it is (never re-derived), so a date-only edit cannot move the net or AIMS.
       const payload = edit
-        ? { ...applyComponents(edit, lines), ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() }
+        ? { ...(amountsChanged ? applyComponents(edit, lines) : edit), ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() }
         : { ...buildManualPayslip({ ...f, employee }, today()) };
       setSaving(true);
       // a new one never replaces a payslip already there (a paid month's real payslip); corrections go through Edit
-      if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today(), ['paidDate', 'payMethod', 'txnId', 'bankAccount', ...AMOUNT_FIELDS])] });
+      if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today(), ['paidDate', 'payMethod', 'txnId', 'bankAccount', ...(amountsChanged ? AMOUNT_FIELDS : [])])] });
       else if ((await db.savePayslip(payload, { createOnly: true }))?.created === false) throw new Error('A payslip for this month already exists. Use Edit on it in the list.');
       if (prefill.alertId) await db.resolvePayslipRequest(prefill.alertId);
       onDone?.();
@@ -140,7 +142,8 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
               {list.map(([k, label]) => (
                 <label key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 4 }}>
                   {label}
-                  <input className="hrms-cell-input" type="number" min="0" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} style={{ width: 120, textAlign: 'right' }} />
+                  <input className="hrms-cell-input" type="number" min="0" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} style={{ width: 120, textAlign: 'right' }}
+                    disabled={k === 'loanEmi' && edit?.loanBalance != null} title={k === 'loanEmi' && edit?.loanBalance != null ? 'Recovered from a tracked loan: change it in the loan, not here' : undefined} />
                 </label>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--hrms-border, #e5e7eb)', paddingTop: 6, fontWeight: 700 }}>

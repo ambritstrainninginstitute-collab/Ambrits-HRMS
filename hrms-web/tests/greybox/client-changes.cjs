@@ -91,6 +91,9 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     H.check('bank transfer without a reference is refused, nothing paid', await H.sees(page.locator('[data-testid="pay-dialog"] [role="alert"]'), /reference number/i)
       && (await H.readDoc('hrms_payroll', 'pay-AMB-001')).status !== 'Paid');
     await page.fill('[data-testid="pay-ref"]', 'UTR-E2E-1');
+    H.check('Bank transfer shows the bank on file (or says none)', await H.sees(page.locator('[data-testid="pay-bank"]'), /Pay to:|No bank details/));
+    H.check('payslip mail box starts UNticked', !(await page.locator('[data-testid="pay-mail"]').isChecked()));
+    await page.locator('[data-testid="pay-mail"]').check();
     await page.fill('[data-testid="pay-password"]', H.PAY_PW);
     await page.click('[data-testid="pay-confirm"]');
     await page.waitForSelector('[data-testid="pay-dialog"]', { state: 'detached', timeout: 40000 });
@@ -99,6 +102,9 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     const slips = () => H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-001');
     H.check('payslip saved with the reference', (await slips())[0]?.data?.txnId === 'UTR-E2E-1');
     H.check('payslip notice reached the employee\'s personal email', await until(page, async () => inbox.some((m) => m.to.includes(MAIL_TO) && /Payslip for/.test(m.raw) && /UTR-E2E-1/.test(m.raw))), `${inbox.length} mails`);
+    H.check('popup says the payslip was emailed (masked address)', await H.sees(page.locator('[data-testid="mail-result"]'), /Payslip emailed to .*\*\*\*@/));
+    H.check('HR bell notification written (no amounts)', await until(page, async () => (await H.readWhere('hrms_notifications', 'employeeId', '==', 'HR')).some((n) => n.title === 'Payslip emailed' && !/₹|Rs/.test(n.body || ''))));
+    if (await page.locator('[data-testid="mail-close"]').count()) await page.locator('[data-testid="mail-close"]').click();
     H.check('saved payslip is stamped as mailed, payment data intact', await until(page, async () => { const s = (await slips())[0]; return !!s?.data?.mailedAt && s.data.txnId === 'UTR-E2E-1' && s.netPay > 0; }));
     await H.go(page, '/hrms/payroll', 9000);
     await page.locator('tr', { hasText: 'Habiba' }).first().locator('[data-testid="undo-earlier"]').click({ timeout: 8000 });

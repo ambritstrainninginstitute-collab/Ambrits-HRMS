@@ -97,7 +97,7 @@ export default function SalaryPaidHistory() {
           {prev && <span className="hrms-cell-muted"> · previous cycle ({prev.key}): {inr(prev.total)}</span>}
         </p>
       )}
-      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid someone in cash or UPI but never marked it? Use Record past payment with the real date and mode; it shows here as Recorded later. Click any row to see it, edit it or see its change history.</p>
+      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid a salary in cash or UPI and forgot to mark it? If it is on the payroll sheet, use Mark as Paid there with the real date (it is booked in AIMS). Record past payment is for months before HRMS (not booked in AIMS). Click any row to see it, edit it or see its change history.</p>
       {failed && <p role="alert" style={{ color: '#b91c1c' }}>Payment history could not be loaded. Check your connection and reload.</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : !failed && shown.length === 0 ? <p className="hrms-cell-muted">No payments found.</p> : !failed && (
         <div className="hrms-table-container hrms-table-flush">

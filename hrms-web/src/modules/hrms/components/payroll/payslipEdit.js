@@ -8,15 +8,16 @@ export const DEDUCTIONS = [
   ['lopDeduction', 'Loss of pay'], ['pf', 'PF'], ['esi', 'ESI'], ['pt', 'Professional tax'], ['tax', 'TDS'],
   ['loanEmi', 'Loan EMI'], ['advanceRecovered', 'Advance'], ['otherDeduction', 'Other'],
 ];
-// Payroll stores some lines twice (an HR override beside the computed value); the override is what printed.
+// Payroll stores some lines twice (an HR override beside the computed value). Read order = what PayslipPrint prints:
+// HRA/allowances/advance print the override; TDS/PF/PT print the computed value; a tracked loan prints the capped loanEmi.
 const ALIASES = {
-  hra: ['customHra', 'hra'], allowances: ['customAllowances', 'allowances'], tax: ['customTax', 'tax', 'tds'],
-  pf: ['customPf', 'pf'], pt: ['customPt', 'pt', 'professionalTax'], loanEmi: ['customLoanEmi', 'loanEmi'],
+  hra: ['customHra', 'hra'], allowances: ['customAllowances', 'allowances'], tax: ['tax', 'tds', 'customTax'],
+  pf: ['pf', 'customPf'], pt: ['pt', 'professionalTax', 'customPt'], loanEmi: ['customLoanEmi', 'loanEmi'],
   advanceRecovered: ['customAdvance', 'advanceRecovered'],
 };
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const read = (d, k) => {
-  const keys = ALIASES[k] || [k];
+  const keys = k === 'loanEmi' && d?.loanBalance != null ? ['loanEmi'] : ALIASES[k] || [k];
   const hit = keys.find((x) => d?.[x] != null && d[x] !== '');
   return hit ? n(d[hit]) : 0;
 };
@@ -37,8 +38,10 @@ export function componentsOf(d = {}) {
   if (savedGross > t.gross) v.allowances += savedGross - t.gross;
   const savedNet = d.netPay ?? d.netSalary;
   if (savedNet != null && savedNet !== '') {
+    // a component the form has no line for still reconciles to the saved net, in either direction: opening and saving
+    // with no change must never move the net (the AIMS expense follows it)
     const gap = totalsOf(v).net - n(savedNet);
-    if (gap > 0) v.otherDeduction += gap; // a component the form has no line for still reconciles to the saved net
+    if (gap > 0) v.otherDeduction += gap; else if (gap < 0) v.allowances -= gap;
   }
   return v;
 }
@@ -57,4 +60,6 @@ export function applyComponents(d = {}, v) {
   return { ...out, grossSalary: t.gross, totalDeductions: t.deductions, netSalary: t.net, netPay: t.net };
 }
 
+// Did HR change any money line?
+export const amountsDiffer = (a, b) => [...EARNINGS, ...DEDUCTIONS].some(([k]) => Number(a?.[k] || 0) !== Number(b?.[k] || 0));
 export const AMOUNT_FIELDS = [...EARNINGS, ...DEDUCTIONS].map(([k]) => k).concat(['netPay']);

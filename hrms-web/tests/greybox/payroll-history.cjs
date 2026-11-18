@@ -68,8 +68,43 @@ const { doc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
   await form.locator('button:has-text("Save changes")').click();
   H.check('right password: new net 23,000 saved with a trail row', await until(page, async () => { const s = await H.readDoc('hrms_payslips', 'AMB-003_2026-09'); return s.netPay === 23000 && (s.data.editHistory || []).length > 0; }));
 
+  // 4. HR negatives: impossible amounts are refused, nothing saved
+  await H.go(page, '/hrms/payroll/history', 7000);
+  await until(page, async () => (await card.locator('[data-testid="paid-row"]', { hasText: 'Habiba' }).count()) === 1);
+  await card.locator('[data-testid="paid-row"]', { hasText: 'Habiba' }).click();
+  await page.locator('[data-testid="paid-edit"]').click();
+  await form.locator('[data-testid="line-otherDeduction"]').fill('999999');
+  H.check('deductions above gross show a negative net on screen', await H.sees(form.locator('[data-testid="payslip-live-net"]'), /Net ₹-/));
+  await form.locator('button:has-text("Save changes")').click();
+  H.check('deductions above gross refused, saved net unchanged', await H.sees(form.locator('[role="alert"]'), /more than the gross/i) && (await saved()).netPay === 26200);
+  await form.locator('[data-testid="line-otherDeduction"]').fill('-5');
+  await form.locator('button:has-text("Save changes")').click();
+  H.check('a negative amount refused', await H.sees(form.locator('[role="alert"]'), /0 or more/i) && (await saved()).netPay === 26200);
+  await form.locator('button:has-text("Cancel")').click();
+
+  // 5. history by date: day headers with totals, date range filter
+  H.check('payments grouped by paid day (Aug and Sep days shown)', await until(page, async () => (await card.locator('[data-testid="paid-day"]').count()) >= 2));
+  await card.locator('input[aria-label="Paid from"]').fill('2026-09-01');
+  H.check('date range: only the September payment left', await until(page, async () => (await card.locator('[data-testid="paid-row"]').count()) === 1 && (await card.locator('[data-testid="paid-row"]', { hasText: 'Safa' }).count()) === 1));
+  await card.locator('input[aria-label="Paid from"]').fill('');
+
   H.check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
+
+  // 6. EMPLOYEE: no payment history screen, cannot change a payslip
+  const em = await H.openApp({ as: 'employee' });
+  await H.go(em.page, '/hrms/payroll/history', 7000);
+  H.check('employee: payment history (all staff pay) is not shown', (await em.page.locator('[data-testid="salary-paid-history"]').count()) === 0);
+  await em.browser.close();
+  const { initializeApp } = require('firebase/app');
+  const { getAuth, connectAuthEmulator, signInWithEmailAndPassword } = require('firebase/auth');
+  const { initializeFirestore, connectFirestoreEmulator, updateDoc } = require('firebase/firestore');
+  const app = initializeApp({ projectId: 'ambrits-attendance', apiKey: 'emu', appId: '1:1:web:1' }, 'greybox-emp-hist');
+  const auth = getAuth(app); connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const efs = initializeFirestore(app, {}); connectFirestoreEmulator(efs, '127.0.0.1', 8080);
+  await signInWithEmailAndPassword(auth, H.EMPLOYEE.email, H.EMPLOYEE.password);
+  const refused = await updateDoc(doc(efs, 'hrms_payslips', 'AMB-001_2026-08'), { netPay: 999999, 'data.editHistory': [{ field: 'netPay' }, { field: 'x' }] }).then(() => false, () => true);
+  H.check('employee: cannot change their own payslip amount, even with a trail row', refused && (await saved()).netPay === 26200);
   for (const old of await H.readAll('hrms_payslips')) await deleteDoc(doc(admin, 'hrms_payslips', old.id));
   process.exit(H.summary('payroll-history') ? 0 : 1);
 })().catch((e) => { console.error(e); process.exit(1); });

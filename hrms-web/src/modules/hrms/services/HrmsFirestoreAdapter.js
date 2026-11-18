@@ -1248,7 +1248,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const absentDays = daysPresent == null ? null : facts.absentDays;
 
       // Salary comes only from HRMS; AIMS is read for incentives only.
-      const pay = salaryOn(emp, empCycleStart); // a scheduled salary change that has started by this cycle wins
+      const pay = salaryOn(emp, empCycleStart, hrSettings?.probationDays ?? 90); // blank Probation Ends = company probation period // a scheduled salary change that has started by this cycle wins
       const baseSalary = pay.base;
       const notInAims = !baseSalary;
       const aimsWarning = notInAims ? '⚠️ Salary not set' : null;
