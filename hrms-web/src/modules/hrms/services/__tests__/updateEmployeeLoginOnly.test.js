@@ -12,7 +12,7 @@ vi.mock('firebase/firestore', async (orig) => {
     query: (c) => c, where: () => null, limit: () => null,
     getDoc: async (ref) => ({ exists: () => Boolean(store[ref.col]?.has(ref.id)), data: () => ({}) }),
     updateDoc: async (ref, data) => { writes.push({ ref, data }); },
-    getDocs: async () => ({ empty: true, docs: [] }),
+    getDocs: async (q) => (q?.col === 'users' && store.loginFor ? { empty: false, docs: [{ id: store.loginFor }] } : { empty: true, docs: [] }),
     setDoc: async (ref, data) => { writes.push({ ref, data }); },
     addDoc: async () => ({ id: 'audit' }),
     serverTimestamp: () => 'ts',
@@ -57,6 +57,14 @@ describe('updateEmployee for a biometric (login-only) joiner', () => {
     const moved = writes.filter(x => x.ref.col === 'hrms_employees');
     expect(moved).toHaveLength(1);
     expect(moved[0].data.status).toBe('Active');
+  });
+
+  it('a login-only person saved by their employee id (AMB-007) is filed under their login, not refused', async () => {
+    store.loginFor = 'login-uid';
+    try {
+      await db.updateEmployee('AMB-007', { status: 'Probation' });
+      expect(writes.find(x => x.ref.col === 'hrms_employees')).toMatchObject({ ref: { id: 'login-uid' }, data: { status: 'Probation', uid: 'login-uid', employeeId: 'AMB-007' } });
+    } finally { store.loginFor = null; }
   });
 
   it('still refuses an id with no login and no HR doc', async () => {

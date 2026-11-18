@@ -600,7 +600,13 @@ async function updateEmployee(id, patch) {
     else if ((await getDoc(doc(fs, COLLECTIONS.USERS, id))).exists()) patch = { ...patch, uid: id };
     // AIMS-only staff (listed from AIMS, no login here): same, hrms_employees/<aims uid>, matched back by id.
     else if ((await getAimsStaffUsers()).some((s) => s.id === id)) patch = { ...patch, uid: id, aimsUid: id };
-    else throw new Error(`updateEmployee: no employee matches "${id}" — refusing to create one`);
+    else {
+      // Called with the business id (AMB-007) of a login-only person: their login carries it, so file the HR doc under that login.
+      const login = (await getDocs(query(collection(fs, COLLECTIONS.USERS), where('employeeId', '==', id), fsLimit(1))).catch(() => null))?.docs?.[0];
+      if (!login) throw new Error(`updateEmployee: no employee matches "${id}" — refusing to create one`);
+      docRef = doc(fs, C.employees, login.id);
+      patch = { ...patch, uid: login.id, employeeId: id };
+    }
   }
 
   const cleanPatch = stripUndefinedFields(patch || {});
