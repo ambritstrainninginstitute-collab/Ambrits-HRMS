@@ -67,6 +67,13 @@ describe('updateEmployee for a biometric (login-only) joiner', () => {
     } finally { store.loginFor = null; }
   });
 
+  it('a profile save never writes access fields (the rules refuse them on an HR record)', async () => {
+    await db.updateEmployee('bio-uid', { name: 'A', role: 'employee', moduleAccess: ['x'], canManageAttendance: true });
+    const d = writes.find(x => x.ref.col === 'hrms_employees').data;
+    expect(d.name).toBe('A');
+    expect(d).not.toHaveProperty('role'); expect(d).not.toHaveProperty('moduleAccess'); expect(d).not.toHaveProperty('canManageAttendance');
+  });
+
   it('still refuses an id with no login and no HR doc', async () => {
     await expect(db.updateEmployee('nobody', { status: 'x' })).rejects.toThrow('refusing to create one');
     expect(writes.filter(x => x.ref.col === 'hrms_employees')).toHaveLength(0);

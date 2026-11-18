@@ -609,7 +609,10 @@ async function updateEmployee(id, patch) {
     }
   }
 
-  const cleanPatch = stripUndefinedFields(patch || {});
+  // Access is edited on the login (Settings → User access), never here; the rules refuse these keys on an HR record, and a
+  // profile save spreads the merged record (login role included), which failed the whole save for a first-time HR doc.
+  const { role: _role, moduleAccess: _ma, canManageAttendance: _cma, ...withoutAccess } = patch || {};
+  const cleanPatch = stripUndefinedFields(withoutAccess);
   await setDoc(docRef, { ...cleanPatch, updatedAt: serverTimestamp() }, { merge: true });
   // One salary day everywhere: the attendance app reads the login copy, so every HR save of it (profile, payroll sheet,
   // shift rules) updates users/<uid>.workSchedule.salaryDay too. No login (AIMS-only, biometric not yet linked): nothing to sync.
