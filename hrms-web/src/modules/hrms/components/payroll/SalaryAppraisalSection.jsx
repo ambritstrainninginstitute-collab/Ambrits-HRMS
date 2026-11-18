@@ -498,6 +498,16 @@ export default function SalaryAppraisalSection({
                   %
                 </span>
               </div>
+              {/* or type the raise in rupees: the % follows */}
+              <input
+                type="number"
+                min="0"
+                aria-label="Hike amount"
+                placeholder="or hike amount ₹"
+                value={hikeAmount || ''}
+                onChange={(e) => setAppraisalPercentage(baselineSalary > 0 ? +((Number(e.target.value) || 0) * 100 / baselineSalary).toFixed(6) : 0)}
+                style={{ width: '100%', marginTop: 6, padding: '8px 12px', borderRadius: 8, border: '1.5px solid #10B981', fontSize: 14 }}
+              />
 
               {/* Quick Preset Buttons */}
               <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
