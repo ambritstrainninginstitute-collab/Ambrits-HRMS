@@ -598,6 +598,8 @@ async function updateEmployee(id, patch) {
     // A login-only person (e.g. a biometric joiner) has a users/<uid> record but no HR doc yet:
     // their first save creates hrms_employees/<uid>, linked by uid. Anything else is still refused.
     else if ((await getDoc(doc(fs, COLLECTIONS.USERS, id))).exists()) patch = { ...patch, uid: id };
+    // AIMS-only staff (listed from AIMS, no login here): same, hrms_employees/<aims uid>, matched back by id.
+    else if ((await getAimsStaffUsers()).some((s) => s.id === id)) patch = { ...patch, uid: id, aimsUid: id };
     else throw new Error(`updateEmployee: no employee matches "${id}" — refusing to create one`);
   }
 

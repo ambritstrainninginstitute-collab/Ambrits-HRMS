@@ -19,6 +19,8 @@ vi.mock('firebase/firestore', async (orig) => {
   };
 });
 
+vi.mock('../AimsAdapter', async (orig) => ({ ...(await orig()), getAimsStaffUsers: async () => [{ id: 'aims-uid' }] }));
+
 const { db } = await import('../HrmsFirestoreAdapter');
 
 describe('updateEmployee for a biometric (login-only) joiner', () => {
@@ -34,6 +36,11 @@ describe('updateEmployee for a biometric (login-only) joiner', () => {
   it('delete is a soft flag on the same doc', async () => {
     await db.updateEmployee('bio-uid', { deleted: true });
     expect(writes.find(x => x.ref.col === 'hrms_employees').data.deleted).toBe(true);
+  });
+
+  it('an AIMS-only staff member can be deleted (doc keyed by the AIMS uid)', async () => {
+    await db.updateEmployee('aims-uid', { deleted: true });
+    expect(writes.find(x => x.ref.col === 'hrms_employees')).toMatchObject({ ref: { id: 'aims-uid' }, data: { deleted: true, aimsUid: 'aims-uid' } });
   });
 
   it('still refuses an id with no login and no HR doc', async () => {
