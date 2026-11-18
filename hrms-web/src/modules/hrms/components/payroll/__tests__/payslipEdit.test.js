@@ -36,3 +36,12 @@ describe('opening and saving with no change never moves the net (AIMS follows it
     expect(applyComponents(d, v).netPay).toBe(d.netPay);
   });
 });
+
+import { planFromNextCycle } from '../payslipEdit';
+describe('"From now on": new monthly salary from the next cycle', () => {
+  it('adds a plan entry the day after the current cycle ends, replacing one on the same day, sorted', () => {
+    expect(planFromNextCycle([{ from: '2027-01-10', base: 1 }, { from: '2026-12-10', base: 2 }], '2026-12-09', 32000))
+      .toEqual([{ from: '2026-12-10', base: 32000, note: 'Payslip edit: from now on' }, { from: '2027-01-10', base: 1 }]);
+  });
+  it('month end rolls over', () => expect(planFromNextCycle([], '2026-12-31', 5)[0].from).toBe('2027-01-01'));
+});

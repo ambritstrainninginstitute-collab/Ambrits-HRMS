@@ -708,8 +708,12 @@ describe('HRMS employee data access', () => {
       await assertFails(authedDb(HABIBA).collection('hrms_notifications').doc('safas').update({ read: true }));
     });
 
-    it('nobody deletes a notification, not even admin', async () => {
-      await assertFails(authedDb(ADMIN).collection('hrms_notifications').doc('hr1').delete());
+    it('recipient deletes their own notification once opened', async () => {
+      await assertSucceeds(authedDb(HABIBA).collection('hrms_notifications').doc('mine').delete());
+    });
+
+    it('nobody deletes someone else\'s notification', async () => {
+      await assertFails(authedDb(HABIBA).collection('hrms_notifications').doc('safas').delete());
     });
   });
 

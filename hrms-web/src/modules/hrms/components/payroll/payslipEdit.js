@@ -63,3 +63,11 @@ export function applyComponents(d = {}, v) {
 // Did HR change any money line?
 export const amountsDiffer = (a, b) => [...EARNINGS, ...DEDUCTIONS].some(([k]) => Number(a?.[k] || 0) !== Number(b?.[k] || 0));
 export const AMOUNT_FIELDS = [...EARNINGS, ...DEDUCTIONS].map(([k]) => k).concat(['netPay']);
+
+// "From now on": the employee's salary plan with the new basic from the next salary cycle (the existing scheduled-change
+// mechanism, payrollRules.salaryOn), replacing any change already planned for that same day. Past and paid cycles stay as paid.
+export const dayAfter = (k) => { const [y, m, d] = k.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1, d + 1)); return x.toISOString().slice(0, 10); };
+export function planFromNextCycle(plan = [], currentCycleEndKey, base, note = 'Payslip edit: from now on') {
+  const from = dayAfter(currentCycleEndKey);
+  return [...plan.filter((p) => p.from !== from), { from, base: Number(base), note }].sort((a, b) => a.from.localeCompare(b.from));
+}

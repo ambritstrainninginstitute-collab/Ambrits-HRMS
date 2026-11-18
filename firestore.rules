@@ -582,7 +582,8 @@ employeeRecordUpdateOk()
       // The recipient may only mark it read — never edit or reassign it.
       allow update: if isAuthenticated() && isRecipient(resource.data) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-      allow delete: if false;
+      // Opened = gone (like a phone notification): only its recipient deletes it.
+      allow delete: if isAuthenticated() && isRecipient(resource.data);
     }
 
     match /hrms_announcements/{id} {

@@ -152,6 +152,21 @@ async function markNotificationRead(id) {
   await updateDoc(doc(fs, C.notifications, id), { read: true });
 }
 
+// A paid payslip's amounts were edited: the payroll sheet's Paid row for that same cycle shows the new net too.
+async function syncPaidPayrollNet(employeeId, cycleEndDate, net) {
+  assertSafeWriteTarget(C.payroll);
+  const ref = doc(fs, C.payroll, `pay-${employeeId}`);
+  const s = (await getDoc(ref)).data();
+  if (s?.status !== 'Paid' || !cycleEndDate || s.cycleEndDate !== cycleEndDate) return false; // a later cycle: nothing to match
+  await updateDoc(ref, { netSalary: Number(net) });
+  return true;
+}
+
+// Opened = gone: the notification is deleted, not kept as read (like a phone notification).
+async function dismissNotification(id) {
+  await deleteDoc(doc(fs, C.notifications, id));
+}
+
 async function logAudit(action, actor = null, entity, entityId, diff = {}) {
   // Auto-resolve actor from Firebase Auth if not explicitly provided
   const resolvedActor = auditActor(actor, fbAuth.currentUser?.email);
@@ -2748,6 +2763,8 @@ export const db = {
   subscribeToOnboardingHires,
   subscribeToNotifications,
   markNotificationRead,
+  dismissNotification,
+  syncPaidPayrollNet,
   addOnboardingHire,
   updateOnboardingHire,
   getOffboardingCases,

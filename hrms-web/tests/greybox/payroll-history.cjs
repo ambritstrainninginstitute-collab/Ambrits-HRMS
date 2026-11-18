@@ -64,9 +64,13 @@ const { doc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
   await form.locator('[data-testid="edit-password"]').fill('wrong-password');
   await form.locator('button:has-text("Save changes")').click();
   H.check('wrong password: refused, nothing saved', await H.sees(form.locator('[role="alert"]'), /password/i) && (await H.readDoc('hrms_payslips', 'AMB-003_2026-09')).netPay === 22000);
+  H.check('amount edit offers "This month only" (default) or "From now on"', (await form.locator('[data-testid="scope-month"]').isChecked()) && (await form.locator('[data-testid="scope-ongoing"]').count()) === 1);
+  await form.locator('[data-testid="line-baseSalary"]').fill('24000');
+  await form.locator('[data-testid="scope-ongoing"]').check();
   await form.locator('[data-testid="edit-password"]').fill(H.PAY_PW);
   await form.locator('button:has-text("Save changes")').click();
-  H.check('right password: new net 23,000 saved with a trail row', await until(page, async () => { const s = await H.readDoc('hrms_payslips', 'AMB-003_2026-09'); return s.netPay === 23000 && (s.data.editHistory || []).length > 0; }));
+  H.check('"From now on": salary plan gets Rs 24,000 from the next cycle', await until(page, async () => (await H.readWhere('hrms_employees', 'employeeId', '==', 'AMB-003')).some((e) => (e.salaryPlan || []).some((p) => p.base === 24000 && /from now on/.test(p.note)))));
+  H.check('right password: new net 25,000 (basic 24,000 + bonus 1,000) saved with a trail row', await until(page, async () => { const s = await H.readDoc('hrms_payslips', 'AMB-003_2026-09'); return s.netPay === 25000 && (s.data.editHistory || []).length > 0; }));
 
   // 4. HR negatives: impossible amounts are refused, nothing saved
   await H.go(page, '/hrms/payroll/history', 7000);

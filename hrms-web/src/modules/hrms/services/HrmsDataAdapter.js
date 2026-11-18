@@ -227,6 +227,8 @@ export const db = {
     return () => {};
   },
 
+  syncPaidPayrollNet: async (...a) => (isFirestoreMode() ? firestoreDb.syncPaidPayrollNet(...a) : false),
+  dismissNotification: async (id) => (isFirestoreMode() ? firestoreDb.dismissNotification(id) : null),
   markNotificationRead: async (id) =>
     isFirestoreMode() ? firestoreDb.markNotificationRead(id) : null,
 

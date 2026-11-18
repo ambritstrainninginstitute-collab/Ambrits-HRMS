@@ -125,13 +125,15 @@ const openBell = async (page) => {
   H.check('her panel shows the approval',
     /Leave approved/i.test(await emp.page.innerText('body')));
 
-  await emp.page.locator(`[data-testid="notification-${mine[0].id}"]`).first().click();
+  const mine0Id = mine[0].id;
+  await emp.page.locator(`[data-testid="notification-${mine0Id}"]`).first().click();
   await emp.page.waitForTimeout(4000);
   mine = await notesFor(empFs, 'AMB-001');
-  H.check('opening a notification marks it read in Firestore', mine[0]?.read === true);
+  H.check('opening a notification removes it from Firestore', !mine.some((x) => x.id === mine0Id));
 
   await emp.page.waitForTimeout(1500);
-  H.check('the unread badge clears once read', (await bellCount(emp.page)) === 0);
+  H.check('the badge clears once opened', (await bellCount(emp.page)) === 0);
+  H.check('the opened notification is gone from the panel', (await emp.page.locator(`[data-testid="notification-${mine0Id}"]`).count()) === 0);
 
   H.check('no traffic reached the client production project',
     emp.leaks.length === 0 && adm.leaks.length === 0,

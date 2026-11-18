@@ -3,8 +3,10 @@ import { db } from '../../services/HrmsDataAdapter';
 import { bankOf, PAY_METHODS, paymentPatch, exitKeyOf, salaryOn } from '../../services/payrollRules';
 import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 import { auth } from '../../../../config/firebase';
-import { componentsOf, totalsOf, applyComponents, amountsDiffer, EARNINGS, DEDUCTIONS, AMOUNT_FIELDS } from './payslipEdit';
+import { dayAfter, planFromNextCycle, componentsOf, totalsOf, applyComponents, amountsDiffer, EARNINGS, DEDUCTIONS, AMOUNT_FIELDS } from './payslipEdit';
 import { verifyPayrollPassword } from '../../services/atsPasswordClient';
+import { salaryDayOf, calcPayrollCycleWindow } from '../../../../services/salaryCycle';
+import { localDateKey } from '../../services/hrmsAccountUtils';
 import { editTrail, buildManualPayslip, monthRange, amountsOf, monthName } from './payslipArchiveRows';
 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
@@ -29,6 +31,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const [original] = useState(() => (edit ? componentsOf(edit) : null));
   const [lines, setLines] = useState(original); // edit: every amount, totals live
   const [password, setPassword] = useState('');
+  const [scope, setScope] = useState('month'); // amounts edited: 'month' = this payslip only, 'ongoing' = also the salary from the next cycle
   const [err, setErr] = useState('');
   const [filledFrom, setFilledFrom] = useState('');
   const [saving, setSaving] = useState(false);
@@ -107,8 +110,21 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       // a new one never replaces a payslip already there (a paid month's real payslip); corrections go through Edit
       if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today(), ['paidDate', 'payMethod', 'txnId', 'bankAccount', ...(amountsChanged ? AMOUNT_FIELDS : [])])] });
       else if ((await db.savePayslip(payload, { createOnly: true }))?.created === false) throw new Error('A payslip for this month already exists. Use Edit on it in the list.');
+      let note = '';
+      if (edit && amountsChanged) {
+        // the payroll sheet's Paid row for this same cycle follows the payslip (AIMS already does, through the trigger)
+        if (edit.source !== 'manual') await db.syncPaidPayrollNet(f.employeeId, edit.cycleEndDate, payload.netPay).catch(() => {});
+        if (scope === 'ongoing') {
+          const emp = emps.find((e) => e.employeeId === f.employeeId);
+          if (!emp) throw new Error('Payslip saved, but the employee record was not found, so the salary from next cycle is not changed.');
+          const { end } = calcPayrollCycleWindow(salaryDayOf(emp), new Date());
+          const plan = planFromNextCycle(emp.salaryPlan || [], localDateKey(end), Number(lines.baseSalary) || 0);
+          await db.updateEmployee(emp.id || emp.employeeId, { salaryPlan: plan });
+          note = `Payslip saved. From ${dayAfter(localDateKey(end)).split('-').reverse().join('/')}, the monthly salary is Rs ${(Number(lines.baseSalary) || 0).toLocaleString('en-IN')} everywhere (payroll, salary plan, profile).`;
+        }
+      }
       if (prefill.alertId) await db.resolvePayslipRequest(prefill.alertId);
-      onDone?.();
+      onDone?.(note || undefined);
     } catch (e) { setErr(e?.message || 'Could not save.'); setSaving(false); }
   };
 
@@ -155,6 +171,12 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
             Gross ₹{live.gross.toLocaleString('en-IN')} − Deductions ₹{live.deductions.toLocaleString('en-IN')} = <strong>Net ₹{live.net.toLocaleString('en-IN')}</strong>
             {amountsChanged && <span className="hrms-cell-muted" style={{ marginLeft: 8 }}>(was ₹{totalsOf(original).net.toLocaleString('en-IN')})</span>}
           </div>
+          {amountsChanged && (
+            <div data-testid="edit-scope" style={{ gridColumn: '1 / -1', display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13 }}>
+              <label><input type="radio" name="edit-scope" data-testid="scope-month" checked={scope === 'month'} onChange={() => setScope('month')} /> This month only</label>
+              <label><input type="radio" name="edit-scope" data-testid="scope-ongoing" checked={scope === 'ongoing'} onChange={() => setScope('ongoing')} /> From now on (monthly salary Rs {(Number(lines.baseSalary) || 0).toLocaleString('en-IN')} from the next salary cycle)</label>
+            </div>
+          )}
           {needsPassword && (
             <input className="hrms-cell-input" type="password" autoComplete="off" aria-label="Payroll password" data-testid="edit-password" placeholder="Payroll password (amounts of a paid salary)" value={password} onChange={(e) => setPassword(e.target.value)} style={{ gridColumn: '1 / -1' }} />
           )}

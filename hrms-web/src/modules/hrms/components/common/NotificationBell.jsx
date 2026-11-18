@@ -19,7 +19,9 @@ const ago = (ts) => {
  * approval appears without a reload.
  */
 export default function NotificationBell({ recipientIds = [] }) {
-  const [items, setItems] = useState([]);
+  const [all, setItems] = useState([]);
+  const [gone, setGone] = useState(() => new Set()); // opened this session: hidden at once
+  const items = all.filter((n) => !gone.has(n.id));
   const [open, setOpen] = useState(false);
   const boxRef = useRef(null);
   const navigate = useNavigate();
@@ -39,7 +41,8 @@ export default function NotificationBell({ recipientIds = [] }) {
   const unread = items.filter((n) => !n.read).length;
 
   const openItem = (n) => {
-    if (!n.read) db.markNotificationRead(n.id).catch(() => {});
+    setGone((g) => new Set(g).add(n.id)); // vanishes at once; the live list drops it when the delete lands
+    db.dismissNotification(n.id).catch(() => setGone((g) => { const x = new Set(g); x.delete(n.id); return x; }));
     setOpen(false);
     if (/^\/(?![/\\])/.test(n.link || '')) navigate(n.link); // any staff member can notify HR: only follow in-app paths, never //host or /\host
   };
