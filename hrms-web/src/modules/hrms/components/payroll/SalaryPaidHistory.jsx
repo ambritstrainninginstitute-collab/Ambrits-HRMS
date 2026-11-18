@@ -73,7 +73,10 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
           <h3 className="hrms-card-title" style={{ margin: 0 }}><HrmsIcon name="creditCard" size={16} /> Payment History</h3>
           <p className="hrms-cell-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Every salary paid, day by day. Forgot to enter a cash or UPI payment? Press Record a payment. Click a row to see or edit it.</p>
         </div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className="hrms-btn-sm btn-print" data-testid="past-month-payslip" style={{ minHeight: 44 }} onClick={() => { setNote(''); setChoose(false); setForm({}); }}>Payslip for a past month</button>
         <button type="button" className="hrms-btn-sm btn-pay" data-testid="record-past-payment" style={{ minHeight: 44 }} onClick={() => { setNote(''); if (due.length && onPay) setChoose(true); else setForm({}); }}>+ Record a payment</button>
+        </div>
       </div>
       {rows?.length > 0 && !failed && (
         <div className="hrms-grid-4" data-testid="history-kpis" style={{ margin: '12px 0' }}>

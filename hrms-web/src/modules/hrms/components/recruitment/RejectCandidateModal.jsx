@@ -256,10 +256,16 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
           </div>
 
           {!candidate.editOnly && (
-            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, margin: '0 0 12px' }}>
-              <input type="checkbox" data-testid="reject-prospective" checked={prospective} onChange={(e) => setProspective(e.target.checked)} />
-              Keep as prospective candidate (call in future)
-            </label>
+            <div role="radiogroup" aria-label="Where should this candidate go?" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8, margin: '0 0 12px' }}>
+              {[[false, 'Move to Rejected', 'Not a fit. Kept in Past Candidates.', '#B91C1C', '#FEF2F2'],
+                [true, '★ Move to Prospective', 'Good candidate: call them later when a role opens.', '#166534', '#F0FDF4']].map(([v, title, sub, fg, bg]) => (
+                <label key={title} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', cursor: 'pointer', padding: 10, borderRadius: 8,
+                  border: `2px solid ${prospective === v ? fg : '#E2E8F0'}`, background: prospective === v ? bg : '#fff' }}>
+                  <input type="radio" name="reject-where" data-testid={v ? 'reject-prospective' : 'reject-plain'} checked={prospective === v} onChange={() => setProspective(v)} style={{ marginTop: 3 }} />
+                  <span><strong style={{ color: fg, display: 'block', fontSize: 14 }}>{title}</strong><span style={{ fontSize: 12, color: '#64748B' }}>{sub}</span></span>
+                </label>
+              ))}
+            </div>
           )}
 
           {!candidate.editOnly && (

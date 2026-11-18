@@ -21,7 +21,7 @@ import { perDayWage } from './wageBasis';
 import { dayRecordOf } from './attendanceRules';
 import { validateLeaveRequest } from './leaveLedger';
 import { approvedLeaveByDate, cycleAttendance, allocateCover, lopFor, payableCycle, monthlyQuotaOf, leaverPayableDays, COVER_LEAVE_TYPE } from './payrollAttendance';
-import { salaryOn, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment, bankOf } from './payrollRules';
+import { salaryOn, probationEndOf, savedBelongsToCycle, savedForCycle, paidEarlierOf, cycleRolloverFields, cycleIncentives, withSavedIncentive, exitKeyOf, overtimeHoursInCycle, assertPayrollPatch, paidRowLocked, loanAfterPayment, bankOf } from './payrollRules';
 import { monthKeyOf } from '../components/payroll/payslipArchiveRows';
 import { canReadAims } from '../config/accessControl';
 
@@ -2674,11 +2674,20 @@ async function checkDueNotifications(employees) {
   if (typeof window !== 'undefined') window[dedupKey] = true;
 
   const settings = await getSettings();
-  const probationDays = settings?.probationDays ?? 90;
+  const probationDays = Number(settings?.probationDays ?? settings?.lifecycleRules?.probationDays ?? 90);
   const appraisalMonths = settings?.appraisalIntervalMonths ?? 12;
 
   for (const emp of (employees || [])) {
-    if (emp.status !== 'Active') continue;
+    // Probation over: Probation -> Active by itself, the first HR load after the end date.
+    const end = probationEndOf(emp, probationDays);
+    if (emp.status === 'Probation' && end && end < todayKey) {
+      try {
+        await updateEmployee(emp.id || emp.employeeId, { status: 'Active', confirmedOn: todayKey });
+        await notify(HR_INBOX, { type: 'probation', title: `${emp.name} is now Active`, body: `Probation ended on ${end.split('-').reverse().join('/')}.`, link: '/hrms/employees' });
+      } catch (e) { console.warn('[HRMS] probation auto-confirm failed:', emp.employeeId, e?.message); }
+      continue;
+    }
+    if (!['Active', 'Probation'].includes(emp.status)) continue;
     // Probation check
     if (emp.probationEndDate || emp.joiningDate) {
       // the date HR set on the profile wins; otherwise joining date + company probation days

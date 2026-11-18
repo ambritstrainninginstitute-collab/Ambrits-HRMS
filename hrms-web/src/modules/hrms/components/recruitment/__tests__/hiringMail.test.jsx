@@ -128,11 +128,11 @@ describe('review findings', () => {
   });
   it('the stage password tab is hidden for a login the server would refuse', () => {
     render(<AtsEmailTemplatesModal isOpen onClose={() => {}} canSetPassword={false} />);
-    expect(screen.queryByText(/Stage Lock Password/)).toBeNull();
+    expect(screen.queryByText(/Password for moving candidates/)).toBeNull();
   });
   it('the stage password tab stays for a super admin', () => {
     render(<AtsEmailTemplatesModal isOpen onClose={() => {}} />);
-    expect(screen.getByText(/Stage Lock Password/)).toBeInTheDocument();
+    expect(screen.getByText(/Password for moving candidates/)).toBeInTheDocument();
   });
 });
 

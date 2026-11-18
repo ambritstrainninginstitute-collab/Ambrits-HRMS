@@ -37,6 +37,24 @@ const AVAILABLE_TOKENS = [
   { token: '{{location}}', label: 'Location' },
 ];
 
+const SAMPLE = {
+  candidateName: 'Zainab Mirza',
+  position: 'Academic Counselor',
+  department: 'Student Admissions',
+  company: 'Ambrits Training Hub',
+  interviewDate: '2026-10-25',
+  interviewDay: 'Sunday',
+  interviewTime: '11:30 AM',
+  interviewRound: 'Round 1 — Teaching Demo',
+  interviewMode: 'On-site — Mehdipatnam Campus, Hyderabad (Opp. Hassan Hotel)',
+  interviewer: 'AL Hannan',
+  salary: '₹45,000 / month',
+  joiningDate: '2026-11-01',
+  location: 'Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028',
+  interviewNotes: 'Please carry educational certificates.',
+  offerNotes: 'Probation period of 3 months.',
+};
+
 export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword = true }) {
   const [activeTab, setActiveTab] = useState('templates'); // 'templates' | 'security'
   const [selectedStage, setSelectedStage] = useState('shortlisted');
@@ -70,9 +88,12 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
     }));
   };
 
+  // at the cursor in the message box (at the end if it was never clicked)
   const insertToken = (token) => {
     const curBody = currentTpl.body || '';
-    handleUpdateCurrent('body', `${curBody} ${token}`);
+    const box = document.getElementById('ats-tpl-body');
+    const at = Number.isInteger(box?.selectionStart) ? box.selectionStart : curBody.length;
+    handleUpdateCurrent('body', `${curBody.slice(0, at)}${token}${curBody.slice(at)}`);
   };
 
   const handleSave = async () => {
@@ -106,23 +127,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
     }
   };
 
-  const samplePreview = interpolateAtsTemplate(currentTpl.body, {
-    candidateName: 'Zainab Mirza',
-    position: 'Academic Counselor',
-    department: 'Student Admissions',
-    company: 'Ambrits Training Hub',
-    interviewDate: '2026-10-25',
-    interviewDay: 'Sunday',
-    interviewTime: '11:30 AM',
-    interviewRound: 'Round 1 — Teaching Demo',
-    interviewMode: 'On-site — Mehdipatnam Campus, Hyderabad (Opp. Hassan Hotel)',
-    interviewer: 'AL Hannan',
-    salary: '₹45,000 / month',
-    joiningDate: '2026-11-01',
-    location: 'Main Campus — 3rd Floor, Sudha Nilayam, Mehdipatnam, Hyderabad - 500028',
-    interviewNotes: 'Please carry educational certificates.',
-    offerNotes: 'Probation period of 3 months.',
-  });
+  const samplePreview = interpolateAtsTemplate(currentTpl.body, SAMPLE);
 
   return (
     <div className="hrms-modal-overlay" onClick={onClose} style={{ zIndex: 10000 }}>
@@ -130,7 +135,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
         className="hrms-modal-content"
         onClick={(e) => e.stopPropagation()}
         style={{
-          maxWidth: 820,
+          maxWidth: 960, width: '100%',
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
@@ -158,10 +163,10 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
             </div>
             <div>
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800, color: '#1E293B' }}>
-                ATS Email Templates &amp; Transition Security
+                Candidate emails
               </h3>
               <p style={{ margin: '2px 0 0', fontSize: 12, color: '#64748B' }}>
-                Customize stage automation emails and stage lock password
+                Change the emails candidates get at each hiring step
               </p>
             </div>
           </div>
@@ -182,151 +187,78 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
         </div>
 
         {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: 8, marginBottom: 16, borderBottom: '1px solid #E2E8F0', paddingBottom: 8 }}>
-          <button
-            type="button"
-            onClick={() => setActiveTab('templates')}
-            className={`hrms-btn-sm ${activeTab === 'templates' ? 'btn-pay' : 'btn-undo'}`}
-            style={{ padding: '6px 14px', fontSize: 12, fontWeight: 700 }}
-          >
-            ✉️ Stage Email Templates
+        <div role="tablist" style={{ display: 'flex', gap: 8, marginBottom: 16, borderBottom: '1px solid #E2E8F0', paddingBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button type="button" role="tab" aria-selected={activeTab === 'templates'} onClick={() => setActiveTab('templates')}
+            className={`hrms-btn-sm ${activeTab === 'templates' ? 'btn-pay' : 'btn-undo'}`} style={{ padding: '8px 14px', fontSize: 13, fontWeight: 700 }}>
+            ✉️ Emails to candidates
           </button>
           {canSetPassword && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('security')}
-              className={`hrms-btn-sm ${activeTab === 'security' ? 'btn-pay' : 'btn-undo'}`}
-              style={{ padding: '6px 14px', fontSize: 12, fontWeight: 700 }}
-            >
-              🔒 Stage Lock Password
+            <button type="button" role="tab" aria-selected={activeTab === 'security'} onClick={() => setActiveTab('security')}
+              className={`hrms-btn-sm ${activeTab === 'security' ? 'btn-pay' : 'btn-undo'}`} style={{ padding: '8px 14px', fontSize: 13, fontWeight: 700 }}>
+              🔒 Password for moving candidates
             </button>
           )}
-
-          {savedNotice && (
-            <span style={{ marginLeft: 'auto', fontSize: 12, color: '#16A34A', fontWeight: 700, alignSelf: 'center' }}>
-              ✓ Settings saved successfully!
-            </span>
-          )}
+          {savedNotice && <span role="status" style={{ marginLeft: 'auto', fontSize: 13, color: '#16A34A', fontWeight: 700 }}>✓ Saved</span>}
         </div>
 
         {/* Tab Body */}
         <div style={{ flex: 1, overflowY: 'auto', paddingRight: 4 }}>
           {activeTab === 'templates' ? (
-            <div>
-              {/* Stage Selector */}
-              <div style={{ display: 'flex', gap: 6, marginBottom: 16, flexWrap: 'wrap' }}>
-                {STAGE_KEYS.map((s) => (
-                  <button
-                    key={s.key}
-                    type="button"
-                    onClick={() => setSelectedStage(s.key)}
-                    style={{
-                      border: selectedStage === s.key ? '2px solid #0A4CA3' : '1px solid #CBD5E1',
-                      background: selectedStage === s.key ? '#EFF6FF' : '#FFF',
-                      color: selectedStage === s.key ? '#0A4CA3' : '#475569',
-                      fontWeight: selectedStage === s.key ? 800 : 600,
-                      borderRadius: 8,
-                      padding: '6px 12px',
-                      fontSize: 12,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Subject */}
-              <div style={{ marginBottom: 12 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Email Subject Template *
-                </label>
-                <input
-                  type="text"
-                  className="hrms-cell-input"
-                  style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, fontWeight: 600 }}
-                  value={currentTpl.subject || ''}
-                  onChange={(e) => handleUpdateCurrent('subject', e.target.value)}
-                />
-              </div>
-
-              {/* Dynamic Tokens Guide */}
-              <div style={{ marginBottom: 12 }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', marginBottom: 4 }}>
-                  Click token to append to email body:
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, alignItems: 'start' }}>
+              {/* Which email */}
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', marginBottom: 6 }}>1. Pick the email to change</div>
+                <div style={{ display: 'grid', gap: 6 }}>
+                  {STAGE_KEYS.map((s) => {
+                    const on = selectedStage === s.key;
+                    return (
+                      <button key={s.key} type="button" onClick={() => setSelectedStage(s.key)} aria-pressed={on}
+                        style={{ textAlign: 'left', border: on ? '2px solid #0A4CA3' : '1px solid #E2E8F0', background: on ? '#EFF6FF' : '#FFF',
+                          color: on ? '#0A4CA3' : '#334155', fontWeight: on ? 700 : 500, borderRadius: 8, padding: '10px 12px', fontSize: 13, cursor: 'pointer', minHeight: 44 }}>
+                        {s.label.replace(/^\d+\.\s*/, '')}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              </div>
+
+              {/* Edit + preview */}
+              <div style={{ gridColumn: 'span 2', minWidth: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', marginBottom: 6 }}>2. Change the words</div>
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Subject (the title of the email)</label>
+                <input type="text" className="hrms-cell-input" aria-label="Email subject" style={{ width: '100%', boxSizing: 'border-box', fontSize: 14, marginBottom: 12 }}
+                  value={currentTpl.subject || ''} onChange={(e) => handleUpdateCurrent('subject', e.target.value)} />
+
+                <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Message</label>
+                <textarea id="ats-tpl-body" rows={10} className="hrms-cell-input" aria-label="Email message"
+                  style={{ width: '100%', boxSizing: 'border-box', fontSize: 14, lineHeight: 1.6, fontFamily: 'inherit' }}
+                  value={currentTpl.body || ''} onChange={(e) => handleUpdateCurrent('body', e.target.value)} />
+
+                <div style={{ fontSize: 12, color: '#64748B', margin: '8px 0 6px' }}>
+                  Add details that fill in by themselves (click one to put it where your cursor is):
+                </div>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
                   {AVAILABLE_TOKENS.map((t) => (
-                    <button
-                      key={t.token}
-                      type="button"
-                      onClick={() => insertToken(t.token)}
-                      style={{
-                        background: '#F1F5F9',
-                        border: '1px solid #CBD5E1',
-                        borderRadius: 4,
-                        fontSize: 10,
-                        padding: '2px 6px',
-                        cursor: 'pointer',
-                        color: '#0F172A',
-                        fontWeight: 600,
-                      }}
-                      title={`Insert ${t.token}`}
-                    >
-                      + {t.label} ({t.token})
+                    <button key={t.token} type="button" onClick={() => insertToken(t.token)} title={`Adds ${t.token}`}
+                      style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', color: '#166534', borderRadius: 999, fontSize: 12, padding: '4px 10px', cursor: 'pointer', fontWeight: 600 }}>
+                      + {t.label}
                     </button>
                   ))}
                 </div>
-              </div>
 
-              {/* Body */}
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 4 }}>
-                  Email Message Body Template *
-                </label>
-                <textarea
-                  rows={8}
-                  className="hrms-cell-input"
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    fontSize: 12,
-                    fontFamily: 'monospace',
-                    lineHeight: 1.5,
-                  }}
-                  value={currentTpl.body || ''}
-                  onChange={(e) => handleUpdateCurrent('body', e.target.value)}
-                />
-              </div>
-
-              {/* Live Preview */}
-              <div
-                style={{
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: 8,
-                  padding: 12,
-                  marginBottom: 10,
-                }}
-              >
-                <div style={{ fontSize: 11, fontWeight: 800, color: '#334155', marginBottom: 6 }}>
-                  🔍 Live Preview (Sample Applicant):
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#64748B', marginBottom: 6 }}>3. Check how the candidate will see it</div>
+                <div style={{ border: '1px solid #E2E8F0', borderRadius: 10, overflow: 'hidden' }} data-testid="ats-preview">
+                  <div style={{ background: '#F8FAFC', padding: '8px 12px', fontSize: 13, borderBottom: '1px solid #E2E8F0' }}>
+                    <strong>{interpolateAtsTemplate(currentTpl.subject || '', SAMPLE)}</strong>
+                  </div>
+                  <div style={{ padding: 12, fontSize: 13, color: '#334155', whiteSpace: 'pre-wrap', lineHeight: 1.6, maxHeight: 220, overflowY: 'auto', background: '#FFF' }}>
+                    {samplePreview}
+                  </div>
                 </div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: '#475569',
-                    whiteSpace: 'pre-wrap',
-                    background: '#FFF',
-                    padding: 10,
-                    borderRadius: 6,
-                    border: '1px solid #CBD5E1',
-                    maxHeight: 120,
-                    overflowY: 'auto',
-                  }}
-                >
-                  {samplePreview}
-                </div>
+                <button type="button" className="hrms-btn-sm btn-undo" style={{ marginTop: 8, fontSize: 12 }}
+                  onClick={() => setTemplates((prev) => ({ ...prev, [selectedStage]: { ...DEFAULT_ATS_TEMPLATES[selectedStage] } }))}>
+                  Restore the original wording of this email
+                </button>
               </div>
             </div>
           ) : (
@@ -415,7 +347,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
             className="hrms-btn-sm btn-undo"
             style={{ fontSize: 12, color: '#DC2626' }}
           >
-            Reset to Factory Defaults
+            Restore original wording of all emails
           </button>
           <div style={{ display: 'flex', gap: 8 }}>
             <button
@@ -433,7 +365,7 @@ export default function AtsEmailTemplatesModal({ isOpen, onClose, canSetPassword
               disabled={saving}
               style={{ padding: '8px 18px', fontSize: 13, fontWeight: 700 }}
             >
-              {saving ? 'Saving...' : 'Save Settings'}
+              {saving ? 'Saving...' : 'Save changes'}
             </button>
           </div>
         </div>

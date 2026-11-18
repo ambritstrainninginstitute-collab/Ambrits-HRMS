@@ -185,6 +185,7 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
         payDay: '10th of Month',
       },
       status: newEmpForm.status || 'Probation',
+      ...(newEmpForm.probationEndDate ? { probationEndDate: newEmpForm.probationEndDate } : {}),
       joiningDate: newEmpForm.joiningDate || new Date().toISOString().slice(0, 10),
       employmentType: newEmpForm.employmentType || 'Full-Time',
       panNumber: newEmpForm.panNumber.trim().toUpperCase() || '',
@@ -1167,6 +1168,13 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
                   />
                 </label>
               </div>
+              {(newEmpForm.status || 'Probation') === 'Probation' && (
+                <label style={{ display: 'block' }}>
+                  Probation ends on (blank = company probation period). On that day they become Active by themselves.
+                  <input type="date" className="hrms-cell-input" data-testid="new-emp-probation-end" min={newEmpForm.joiningDate}
+                    value={newEmpForm.probationEndDate || ''} onChange={(e) => setNewEmpForm({ ...newEmpForm, probationEndDate: e.target.value })} />
+                </label>
+              )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <label>

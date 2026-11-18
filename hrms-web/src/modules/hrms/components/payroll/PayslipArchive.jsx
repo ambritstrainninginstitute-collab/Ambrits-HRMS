@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
 import PayslipGenerateForm from './PayslipGenerateForm';
 import { db } from '../../services/HrmsDataAdapter';
-import { callHrMail, payslipMailData, payslipTemplate, recipientEmail } from '../../services/hrMailClient';
+import { callHrMail, payslipMailData, payslipTemplate, recipientEmail, maskEmail } from '../../services/hrMailClient';
 import { dmy, years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear  } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
@@ -43,9 +43,14 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
     setBusy((b) => ({ ...b, [r.id]: true })); setErr('');
     try {
       const emp = (await db.getEmployees()).find((e) => e.employeeId === r.employeeId);
-      setErr(`Payslip mailed to ${await mailPayslip({ ...r.data, paymentProof: r.paymentProof || null, paidBy: r.paidBy || null }, emp)}.`);
+      const to = await mailPayslip({ ...r.data, paymentProof: r.paymentProof || null, paidBy: r.paidBy || null }, emp);
+      setErr(`✅ Sent successfully: ${r.name}'s payslip was emailed to ${maskEmail(to)}.`);
+      db.notifyHr({ type: 'payslip', title: 'Payslip emailed', body: `${r.name}: ${r.monthKey} sent to ${maskEmail(to)}`, link: '/hrms/payroll/history' }).catch(() => {});
       setTick((t) => t + 1);
-    } catch (e) { setErr(`${r.name}: ${e?.message || 'Could not send the mail.'}`); }
+    } catch (e) {
+      setErr(`❌ Failed: ${r.name}'s payslip was not sent. ${e?.message || 'Could not send the mail.'}`);
+      db.notifyHr({ type: 'payslip', title: 'Payslip email failed', body: `${r.name}: ${r.monthKey} not sent`, link: '/hrms/payroll/history' }).catch(() => {});
+    }
     setBusy((b) => ({ ...b, [r.id]: false }));
   };
 
@@ -157,7 +162,7 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
         )}
       </div>
       {gen && <PayslipGenerateForm key={`${gen.employeeId}|${gen.monthKey}|${gen.data ? 'e' : ''}`} prefill={gen} onClose={() => setGen(null)} onDone={(msg) => { setGen(null); setErr(msg || ''); setTick((t) => t + 1); }} />}
-      {err && <p role="status" data-testid="payslip-note" style={{ margin: '0 0 8px' }}>{err}</p>}
+      {err && <p role="status" data-testid="payslip-note" style={{ margin: '0 0 8px', fontWeight: 600, color: err.startsWith('❌') ? '#b91c1c' : err.startsWith('✅') ? '#15803d' : undefined }}>{err}</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : shown.length === 0 ? (
         <p className="hrms-cell-muted" data-testid="payslip-empty">
           {emptyMessage({ year, month, hasAny: rows.length > 0, admin })}

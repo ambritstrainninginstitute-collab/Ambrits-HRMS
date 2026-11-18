@@ -27,6 +27,8 @@ export const getDataSourceMode = () => {
 };
 
 export const db = {
+  // daily HR housekeeping (probation ending / auto-confirm, appraisal due): real data only
+  checkDueNotifications: async (emps) => (isFirestoreMode() ? firestoreDb.checkDueNotifications(emps) : undefined),
   getEmployees: async () =>
     isFirestoreMode() ? firestoreDb.getEmployees() : mockDb.getEmployees(),
 

@@ -49,6 +49,16 @@ describe('updateEmployee for a biometric (login-only) joiner', () => {
     expect(writes.find(x => x.ref.col === 'users')).toMatchObject({ ref: { id: 'bio-uid' }, data: { 'workSchedule.salaryDay': 15 } });
   });
 
+  it('probation over: moves to Active by itself; still in probation: untouched', async () => {
+    await db.checkDueNotifications([
+      { id: 'bio-uid', employeeId: 'bio-uid', name: 'A', status: 'Probation', probationEndDate: '2020-01-01' },
+      { id: 'bio-uid', employeeId: 'bio-uid', name: 'B', status: 'Probation', probationEndDate: '2999-01-01' },
+    ]);
+    const moved = writes.filter(x => x.ref.col === 'hrms_employees');
+    expect(moved).toHaveLength(1);
+    expect(moved[0].data.status).toBe('Active');
+  });
+
   it('still refuses an id with no login and no HR doc', async () => {
     await expect(db.updateEmployee('nobody', { status: 'x' })).rejects.toThrow('refusing to create one');
     expect(writes.filter(x => x.ref.col === 'hrms_employees')).toHaveLength(0);
