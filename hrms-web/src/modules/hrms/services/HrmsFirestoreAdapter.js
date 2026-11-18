@@ -14,7 +14,7 @@ import SettingsService from '../../../services/SettingsService';
 import { calcPayrollCycleWindow, calcPayoutCycleWindow, salaryDayOf } from '../../../services/salaryCycle';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
-import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX, assertSafeWriteTarget, FORBIDDEN_WRITE_COLLECTIONS } from './hrmsAccountUtils';
+import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, isInactiveEmployee, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX, assertSafeWriteTarget, FORBIDDEN_WRITE_COLLECTIONS } from './hrmsAccountUtils';
 import { initialNewHires, initialExitCases, initialExpenses } from '../mockData';
 import { unusedLeaveDecision } from './unusedLeavePay';
 import { perDayWage } from './wageBasis';
@@ -1463,8 +1463,10 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         (r.employeeId && s.employeeId && r.employeeId.toUpperCase() === s.employeeId.toUpperCase())
       )
     );
-    const result = [...synthesizedRecords, ...unmatchedSaved];
-    return result;
+    // The current sheet is the active team only: a separated person's last salary is paid from History (Record a payment /
+    // typed payslip). Past cycles still list them, so their old months stay readable.
+    const gone = new Set((!cycle || cycle === 'Current Cycle') ? (allEmps || []).filter((e) => isInactiveEmployee(e)).flatMap((e) => [e.employeeId, e.rawEmployeeId].filter(Boolean).map((x) => String(x).toUpperCase())) : []);
+    return [...synthesizedRecords, ...unmatchedSaved].filter((r) => !gone.has(String(r.employeeId || '').toUpperCase()));
   } catch (synthErr) {
     console.error('[HrmsFirestoreAdapter] Failed to synthesize payroll records:', synthErr);
     return [];

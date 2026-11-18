@@ -164,7 +164,8 @@ describe('the row', () => {
 describe('leaver and joiner', () => {
   it('left after 12 working days: paid per day for 12', async () => {
     seed({ status: 'Relieved', separationDate: '2026-10-02' }); // 19 Sep .. 2 Oct = 12 working days
-    const r = await row();
+    expect(await row()).toBeUndefined(); // the current sheet is the active team only
+    const r = (await db.getPayrollRecords('September 2026')).find((x) => x.employeeId === EMP); // their last month, by name
     expect(r.payableDays).toBe(12);
     expect(r.partialCycle).toEqual({ fromKey: '2026-09-19', toKey: '2026-10-02' });
     expect(26000 - r.lopDeduction).toBe(12000);

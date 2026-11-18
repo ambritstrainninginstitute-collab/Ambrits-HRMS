@@ -21,6 +21,6 @@ describe('Salary Paid History', () => {
     expect(await screen.findByTestId('recorded-later')).toBeTruthy();
     expect(screen.getByTestId('paid-total').textContent).toMatch(/2 payments, total ₹190/);
     fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '2026-10' } });
-    expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹100.*previous cycle \(2026-09\): ₹90/);
+    expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹100.*previous month \(September 2026\): ₹90/);
   });
 });
