@@ -1344,6 +1344,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
           ? baseSalary + Math.round((baseSalary * pay.appraisalPercentage) / 100)
           : (pay.change ? baseSalary : Number(emp.revisedBaseSalary) || baseSalary),
         salaryChange: pay.change, // shown in the sheet; the base cell is set from the schedule while this is set
+        probation: pay.probation || null, // { until, then }: shown on the sheet while the probation salary applies
         nextSalaryChange: (emp.salaryPlan || []).filter((p) => p?.from > empCycleStart).sort((a, b) => a.from.localeCompare(b.from))[0] || null,
         appraisalNotes: emp.appraisalNotes || '',
         notInAims,

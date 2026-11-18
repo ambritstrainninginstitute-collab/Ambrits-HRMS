@@ -84,9 +84,20 @@ export function lopNote(d) {
 // Salary changes HR schedules ahead: emp.salaryPlan = [{ from: 'YYYY-MM-DD', base, note }]. A cycle pays the latest change
 // that started on or before the cycle's first day, else emp.baseSalary; nothing is ever promoted, so past cycles stay right.
 // An appraisal granted on or after that change still applies on top; an older one was for the old salary and is dropped.
-export function salaryOn(emp, dayKey) {
+// Probation pay: emp.probationSalary applies to cycles starting on or before the probation end (probationEndDate, else joining + days);
+// a blank probationSalary changes nothing. A scheduled salaryPlan change still wins.
+export function probationEndOf(emp, days = 14) {
+  if (emp?.probationEndDate) return String(emp.probationEndDate).slice(0, 10);
+  const j = String(emp?.joiningDate || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(j)) return '';
+  const d = new Date(`${j}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+export function salaryOn(emp, dayKey, probationDays = 14) {
   const due = (emp?.salaryPlan || []).filter((p) => p?.from && p.from <= dayKey && Number(p.base) > 0)
     .sort((a, b) => a.from.localeCompare(b.from)).pop();
+  const probEnd = Number(emp?.probationSalary) > 0 ? probationEndOf(emp, probationDays) : '';
+  if (!due && probEnd && dayKey <= probEnd) return { base: Number(emp.probationSalary), appraisalPercentage: 0, change: null, probation: { until: probEnd, then: Number(emp.baseSalary) || 0 } };
   if (!due) return { base: Number(emp?.baseSalary) > 0 ? Number(emp.baseSalary) : 0, appraisalPercentage: Number(emp?.appraisalPercentage) || 0, change: null };
   const hikeAfter = emp.appraisalDate && emp.appraisalDate >= due.from;
   return { base: Number(due.base), appraisalPercentage: hikeAfter ? Number(emp.appraisalPercentage) || 0 : 0, change: due };

@@ -6,6 +6,7 @@ import { toast } from '../../../../components/Toast';
 import LoginAccess from './LoginAccess';
 import EmployeeSeparationModal from './EmployeeSeparationModal';
 import { isOwnerAccount, separationStatusFor } from '../../services/hrmsAccountUtils';
+import { probationEndOf } from '../../services/payrollRules';
 import { useEmployees } from '../../context/EmployeeContext';
 import { idOf, LOOP_MESSAGE, reportingOptions, reportingPatch, reportingValue, wouldCreateCycle } from '../organization/orgHierarchy';
 import { useAuth } from '../../../../context/AuthContext';
@@ -96,6 +97,7 @@ function EmployeeProfileBody({
     manager: d.manager || '',
     joiningDate: d.joiningDate || '',
     probationEndDate: d.probationEndDate || '',
+    probationSalary: d.probationSalary || '',
     employmentType: d.employmentType || 'Full-Time',
     workLocation: d.workLocation || 'Main Campus — Hyderabad',
     allowWFH: Boolean(d.allowWFH),
@@ -130,6 +132,7 @@ function EmployeeProfileBody({
         manager: employee.manager || '',
         joiningDate: employee.joiningDate || '',
         probationEndDate: employee.probationEndDate || '',
+        probationSalary: employee.probationSalary || '',
         employmentType: employee.employmentType || 'Full-Time',
         workLocation: employee.workLocation || 'Main Campus — Hyderabad',
         allowWFH: Boolean(employee.allowWFH),
@@ -275,6 +278,7 @@ function EmployeeProfileBody({
       ...(reportingChanged ? reportingPatch(employees, formData.reportsTo) : {}),
       joiningDate: formData.joiningDate,
       probationEndDate: formData.probationEndDate || '',
+      probationSalary: Number(formData.probationSalary) > 0 ? Number(formData.probationSalary) : null,
       employmentType: formData.employmentType,
       workLocation: formData.workLocation,
       allowWFH: Boolean(formData.allowWFH),
@@ -655,6 +659,7 @@ function EmployeeProfileBody({
                   )}
                   <EditableField icon="calendar" label="Joining Date" type="date" value={formData.joiningDate} error={formErrors.joiningDate} onChange={(v) => handleChange('joiningDate', v)} />
                   <EditableField icon="calendar" label="Probation Ends (blank = company default)" type="date" value={formData.probationEndDate} onChange={(v) => handleChange('probationEndDate', v)} />
+                  <EditableField icon="banknote" label="Probation Salary / month (blank = same as base)" type="number" value={formData.probationSalary} onChange={(v) => handleChange('probationSalary', v)} />
                   <EditableField
                     icon="fileText"
                     label="Employment Type"
@@ -689,6 +694,7 @@ function EmployeeProfileBody({
                   <Field icon="user" label="Manager" value={d.manager} />
                   <Field icon="calendar" label="Joining Date" value={formatDate(d.joiningDate)} />
                   <Field icon="calendar" label="Probation Ends" value={d.probationEndDate ? formatDate(d.probationEndDate) : 'Company default'} />
+                  {Number(d.probationSalary) > 0 && <Field icon="banknote" label="Probation Salary" value={`Rs ${Number(d.probationSalary).toLocaleString('en-IN')} until ${formatDate(probationEndOf(d))}, then Rs ${Number(d.baseSalary || d.salary?.baseSalary || 0).toLocaleString('en-IN')}`} />}
                   <Field icon="fileText" label="Employment Type" value={d.employmentType} />
                   <Field icon="mapPin" label="Work Location" value={d.workLocation} />
                   <Field icon="shieldCheck" label="WFH Permission" value={d.allowWFH ? 'Granted' : 'Revoked'} />

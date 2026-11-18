@@ -2907,6 +2907,11 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                               </div>
                             )}
 
+                            {row.probation && (
+                              <span data-testid="salary-probation" style={{ fontSize: 9.5, color: '#b45309', fontWeight: 700 }}>
+                                Probation Rs {Number(row.baseSalary).toLocaleString('en-IN')} until {row.probation.until.split('-').reverse().join('/')}, then Rs {row.probation.then.toLocaleString('en-IN')}
+                              </span>
+                            )}
                             {row.salaryChange && (
                               <span data-testid="salary-scheduled" style={{ fontSize: 9.5, color: '#0a4ca3', fontWeight: 700 }}>
                                 Scheduled from {row.salaryChange.from.split('-').reverse().join('/')} (Appraisals)
