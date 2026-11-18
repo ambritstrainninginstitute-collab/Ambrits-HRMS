@@ -224,7 +224,7 @@ function mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap) {
         designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
         hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
         workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
-        salaryDay: emp.salaryDay || existing.salaryDay || attSource.workSchedule?.salaryDay, // HR's saved day first, like payroll (salaryCycle.salaryDayOf)
+        salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay, // payroll's own resolution: unchanged
         attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
         authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
         phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
