@@ -14,9 +14,9 @@ export const emptyMessage = ({ year, month, hasAny, admin }) => {
   if (hasAny) return 'No payslip matches your search.';
   return admin ? 'No payslips saved yet. They are saved when a salary is marked Paid, or use the button above.' : 'Your payslips appear here after each salary is paid.';
 };
-export const filterPayslips = (rows, { year, month, q }) => {
+export const filterPayslips = (rows, { year, month, q, employeeId }) => {
   const s = String(q || '').trim().toLowerCase();
-  return rows.filter((r) => (!year || r.year === Number(year)) && (!month || r.month === Number(month))
+  return rows.filter((r) => (!employeeId || r.employeeId === employeeId) && (!year || r.year === Number(year)) && (!month || r.month === Number(month))
     && (!s || `${r.name || ''} ${r.employeeId || ''}`.toLowerCase().includes(s)));
 };
 // 'YYYY-MM' a payslip belongs to: the month the pay cycle ends in (else the payment date).

@@ -16,6 +16,7 @@ const sum = (list) => list.reduce((t, r) => t + Number(r.netPay || 0), 0);
 export default function SalaryPaidHistory() {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [emp, setEmp] = useState('');
   const [month, setMonth] = useState('');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(null);
@@ -30,10 +31,11 @@ export default function SalaryPaidHistory() {
   const months = useMemo(() => [...new Set((rows || []).map((r) => r.monthKey))].sort().reverse(), [rows]);
   const { shown, prev } = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const who = (rows || []).filter((r) => !s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s));
+    const who = (rows || []).filter((r) => (!emp || r.employeeId === emp) && (!s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s)));
     const prevKey = month && months[months.indexOf(month) + 1]; // months is newest first
     return { shown: who.filter((r) => !month || r.monthKey === month), prev: prevKey ? { key: prevKey, total: sum(who.filter((r) => r.monthKey === prevKey)) } : null };
-  }, [rows, month, q, months]);
+  }, [rows, month, q, months, emp]);
+  const people = useMemo(() => [...new Map((rows || []).map((r) => [r.employeeId, r.name || r.employeeId])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))), [rows]);
 
   // A failed AIMS booking: ask the server again, and show it as sent until the next load.
   const retry = (r) => (ev) => {
@@ -57,6 +59,10 @@ export default function SalaryPaidHistory() {
         <select className="hrms-cell-input" aria-label="Cycle month" value={month} onChange={(e) => setMonth(e.target.value)}>
           <option value="">All cycles</option>
           {months.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+        <select className="hrms-cell-input" aria-label="Employee filter" value={emp} onChange={(e) => setEmp(e.target.value)}>
+          <option value="">All employees</option>
+          {people.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
         </select>
         <input className="hrms-cell-input" aria-label="Employee" placeholder="Search employee name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="hrms-btn-sm btn-print" data-testid="register-export" disabled={!shown.length} onClick={exportRegister}

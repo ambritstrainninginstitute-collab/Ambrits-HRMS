@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { STATUS_OPTIONS, dayStatus, matchesStatus } from './attendanceFilters';
 import {
   format,
   parseISO,
@@ -72,6 +73,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
   const [cyclesBack, setCyclesBack] = useState(0); // salary cycle only: 0 = current, 1 = previous...
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [activeView, setActiveView] = useState('calendar'); // 'calendar' | 'table'
+  const [statusFilter, setStatusFilter] = useState('');
   const [selectedDayRecord, setSelectedDayRecord] = useState(null);
   const [kpiModal, setKpiModal] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -754,6 +756,11 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
           </div>
         </div>
 
+        <select aria-label="Filter by status" data-testid="att-status-filter" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+          style={{ margin: '0 0 12px', padding: '6px 10px', borderRadius: 6, border: '1px solid #e5e7eb', fontSize: 12, fontWeight: 600 }}>
+          {STATUS_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+
         {/* ── Dynamic Attendance Summary (Reactive to Range Selection) ── */}
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted, #6b7280)', marginBottom: 8, letterSpacing: 0.5, textTransform: 'uppercase' }}>
@@ -802,6 +809,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                 allowedActions={['correct']}
                 onCorrect={(rec) => setEditRecord(rec)}
                 initialMonth={activeMonth}
+                statusFilter={statusFilter}
                 {...(dateRangeType !== 'this_month' ? { rangeStart, rangeEnd } : {})}
               />
               {editRecord && (
@@ -831,7 +839,7 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...filteredDayKeys].reverse().map((dk) => {
+                  {[...filteredDayKeys].reverse().filter((dk) => matchesStatus(dayStatus(recordMap[dk], { isWorkingDay: SettingsService.isEmployeeWorkingOnDate(employee, parseISO(dk)), isPast: parseISO(dk) <= new Date() }), statusFilter)).map((dk) => {
                     const d = parseISO(dk);
                     const rec = recordMap[dk];
                     const isWorkingDay = SettingsService.isEmployeeWorkingOnDate(employee, d);

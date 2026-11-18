@@ -28,6 +28,7 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
   const [year, setYear] = useState('');
   const [month, setMonth] = useState('');
   const [q, setQ] = useState('');
+  const [employeeId, setEmployeeId] = useState(() => (!employeeIds ? new URLSearchParams(window.location.search).get('emp') || '' : '')); // ?emp= from the profile's Payslips link
   const [open, setOpen] = useState(null);
   const [tick, setTick] = useState(0);
   const [reqs, setReqs] = useState([]);
@@ -55,7 +56,8 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
     return () => { live = false; };
   }, [admin, employeeIds?.join('|'), tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = useMemo(() => filterPayslips(rows || [], { year, month, q }), [rows, year, month, q]);
+  const shown = useMemo(() => filterPayslips(rows || [], { year, month, q, employeeId }), [rows, year, month, q, employeeId]);
+  const people = useMemo(() => [...new Map((rows || []).map((r) => [r.employeeId, r.name || r.employeeId])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))), [rows]); // everyone with a saved payslip, leavers included
 
   const request = async (monthKey) => {
     if (busy[monthKey] || !requester) return;
@@ -139,6 +141,12 @@ export default function PayslipArchive({ employeeIds, requester, onSavePaid }) {
           <option value="">All months</option>
           {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{monthName(i + 1)}</option>)}
         </select>
+        {admin && (
+          <select className="hrms-cell-input" aria-label="Employee filter" value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
+            <option value="">All employees</option>
+            {people.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
+          </select>
+        )}
         <input className="hrms-cell-input" aria-label="Employee" placeholder="Search employee name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="hrms-btn-sm btn-print" data-testid="payslip-generate" onClick={() => setGen({})}>Generate payslip for month</button>
         {onSavePaid && (

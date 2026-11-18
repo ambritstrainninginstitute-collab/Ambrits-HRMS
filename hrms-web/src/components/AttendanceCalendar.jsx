@@ -12,7 +12,7 @@ import './AttendanceCalendar.css';
 export default function AttendanceCalendar({
   records = [], employee, showAdminActions = true,
   onCorrect, onConvertToLeave, onVerify, onForce,
-  initialMonth, allowedActions, rangeStart, rangeEnd
+  initialMonth, allowedActions, rangeStart, rangeEnd, statusFilter
 }) {
   const hasRange = Boolean(rangeStart && rangeEnd);
   const [currentMonth, setCurrentMonth] = useState(initialMonth || new Date());
@@ -203,14 +203,15 @@ export default function AttendanceCalendar({
           const isCurrentMonth = hasRange
             ? day >= startOfDay(rangeStart) && day <= endOfDay(rangeEnd)
             : isSameMonth(day, currentMonth);
-          const { label, colorClass, record } = getDayDetails(day);
+          const { label, colorClass, record, status } = getDayDetails(day);
+          const dim = statusFilter && status !== statusFilter && isCurrentMonth; // filter on: other days fade, matching days stay lit
           const isSelected = selectedRecord && isSameDay(parseISO(record?.date || format(day, 'yyyy-MM-dd')), selectedRecord.date ? parseISO(selectedRecord.date) : new Date());
 
           return (
             <div
               key={day.toISOString()}
               onClick={() => record && setSelectedRecord(record)}
-              className={`calendar-day-cell ${colorClass} ${!isCurrentMonth ? 'cell-other-month' : ''} ${isSelected ? 'cell-active-selected' : ''}`}
+              className={`calendar-day-cell ${colorClass} ${!isCurrentMonth ? 'cell-other-month' : ''} ${isSelected ? 'cell-active-selected' : ''} ${dim ? 'cell-dim' : ''}`}
             >
               <span className="day-number">{format(day, 'd')}</span>
               {label && <span className="day-status-label">{label}</span>}

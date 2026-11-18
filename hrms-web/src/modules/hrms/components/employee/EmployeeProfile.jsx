@@ -693,6 +693,7 @@ function EmployeeProfileBody({
                   <Field icon="briefcase" label="Designation" value={d.designation || d.role} />
                   <Field icon="user" label="Manager" value={d.manager} />
                   <Field icon="calendar" label="Joining Date" value={formatDate(d.joiningDate)} />
+                  {d.employeeId && <a data-testid="profile-payslips" href={`/hrms/payroll/payslip?emp=${encodeURIComponent(d.employeeId)}`} style={{ fontSize: 13, fontWeight: 700, color: '#0a4ca3' }}>Payslips (all months)</a>}
                   <Field icon="calendar" label="Probation Ends" value={d.probationEndDate ? formatDate(d.probationEndDate) : 'Company default'} />
                   {Number(d.probationSalary) > 0 && <Field icon="banknote" label="Probation Salary" value={`Rs ${Number(d.probationSalary).toLocaleString('en-IN')} until ${formatDate(probationEndOf(d))}, then Rs ${Number(d.baseSalary || d.salary?.baseSalary || 0).toLocaleString('en-IN')}`} />}
                   <Field icon="fileText" label="Employment Type" value={d.employmentType} />

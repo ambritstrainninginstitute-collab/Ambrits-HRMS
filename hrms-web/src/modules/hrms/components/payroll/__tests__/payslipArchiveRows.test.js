@@ -67,3 +67,13 @@ describe('R5 edit trail', () => {
     expect(editTrail({ txnId: 'A' }, { txnId: 'A' }, 'hr@x', 't')).toEqual([]);
   });
 });
+
+describe('R1 employee filter', () => {
+  const rows = [{ employeeId: 'A', year: 2026, month: 10, name: 'Asha' }, { employeeId: 'A', year: 2025, month: 3, name: 'Asha' }, { employeeId: 'B', year: 2026, month: 10, name: 'Ben' }];
+  it('employeeId x year x month', () => {
+    expect(filterPayslips(rows, { employeeId: 'A' })).toHaveLength(2);
+    expect(filterPayslips(rows, { employeeId: 'A', year: 2026 })).toHaveLength(1);
+    expect(filterPayslips(rows, { employeeId: 'A', year: 2026, month: 3 })).toHaveLength(0);
+    expect(filterPayslips(rows, {})).toHaveLength(3);
+  });
+});
