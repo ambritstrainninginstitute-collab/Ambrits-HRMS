@@ -10,7 +10,8 @@ vi.mock('firebase/firestore', async (orig) => {
     doc: (_fs, col, id) => ({ col, id }),
     collection: (_fs, col) => ({ col }),
     query: (c) => c, where: () => null, limit: () => null,
-    getDoc: async (ref) => ({ exists: () => Boolean(store[ref.col]?.has(ref.id)) }),
+    getDoc: async (ref) => ({ exists: () => Boolean(store[ref.col]?.has(ref.id)), data: () => ({}) }),
+    updateDoc: async (ref, data) => { writes.push({ ref, data }); },
     getDocs: async () => ({ empty: true, docs: [] }),
     setDoc: async (ref, data) => { writes.push({ ref, data }); },
     addDoc: async () => ({ id: 'audit' }),
@@ -41,6 +42,11 @@ describe('updateEmployee for a biometric (login-only) joiner', () => {
   it('an AIMS-only staff member can be deleted (doc keyed by the AIMS uid)', async () => {
     await db.updateEmployee('aims-uid', { deleted: true });
     expect(writes.find(x => x.ref.col === 'hrms_employees')).toMatchObject({ ref: { id: 'aims-uid' }, data: { deleted: true, aimsUid: 'aims-uid' } });
+  });
+
+  it('a salary day change reaches the login record too', async () => {
+    await db.updateEmployee('bio-uid', { salaryDay: 15 });
+    expect(writes.find(x => x.ref.col === 'users')).toMatchObject({ ref: { id: 'bio-uid' }, data: { 'workSchedule.salaryDay': 15 } });
   });
 
   it('still refuses an id with no login and no HR doc', async () => {

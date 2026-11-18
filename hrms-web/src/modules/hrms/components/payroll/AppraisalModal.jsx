@@ -245,6 +245,18 @@ export default function AppraisalModal({
                   %
                 </span>
               </div>
+              {/* or type the raise in rupees: the % follows */}
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#374151', margin: '8px 0 5px' }}>
+                OR Hike Amount (₹ per month)
+              </label>
+              <input
+                type="number"
+                min="0"
+                aria-label="Hike amount"
+                value={hikeAmount || ''}
+                onChange={(e) => setAppraisalPercentage(numBase > 0 ? +((Number(e.target.value) || 0) * 100 / numBase).toFixed(6) : 0)}
+                style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1.5px solid #10B981', fontSize: 14, fontWeight: 800, color: '#047857' }}
+              />
             </div>
           </div>
 

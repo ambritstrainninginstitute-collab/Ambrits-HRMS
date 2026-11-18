@@ -605,6 +605,16 @@ async function updateEmployee(id, patch) {
 
   const cleanPatch = stripUndefinedFields(patch || {});
   await setDoc(docRef, { ...cleanPatch, updatedAt: serverTimestamp() }, { merge: true });
+  // One salary day everywhere: the attendance app reads the login copy, so every HR save of it (profile, payroll sheet,
+  // shift rules) updates users/<uid>.workSchedule.salaryDay too. No login (AIMS-only, biometric not yet linked): nothing to sync.
+  const day = Number(cleanPatch.salaryDay);
+  if (day) {
+    const saved = (await getDoc(docRef)).data() || {};
+    const uid = cleanPatch.uid || saved.uid || (await getDocs(query(collection(fs, COLLECTIONS.USERS),
+      where('employeeId', '==', saved.employeeId || docRef.id), fsLimit(1))).catch(() => null))?.docs?.[0]?.id;
+    if (uid) await updateDoc(doc(fs, COLLECTIONS.USERS, uid), { 'workSchedule.salaryDay': day })
+      .catch((e) => console.warn('[HRMS] login salary day not synced:', e?.code || e?.message));
+  }
   await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, docRef.id, cleanPatch);
   return { success: true, id: docRef.id, patch: cleanPatch };
 }
