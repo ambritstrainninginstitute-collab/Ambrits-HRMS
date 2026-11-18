@@ -911,7 +911,8 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
   // ponytail: a query secret shows in Cloud Run request logs; a device that can send headers should use the header.
   const providedSecret = req.headers['x-webhook-secret'] || String(req.query?.key || '');
   if (!secretsMatch(providedSecret, webhookSecret)) {
-    console.warn('[Hikvision] Rejected: invalid or missing webhook secret');
+    // never the secret itself: only whether a key arrived and its length, to tell "not sent" from "typed wrong"
+    console.warn(`[Hikvision] Rejected: invalid or missing webhook secret (header: ${Boolean(req.headers['x-webhook-secret'])}, url key length: ${String(req.query?.key || '').length}, path: ${String(req.path || '').slice(0, 40)})`);
     return res.status(401).send('Unauthorized');
   }
   // Rate limit: max 60 requests per minute per IP

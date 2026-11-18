@@ -717,6 +717,14 @@ export default function EmployeeAttendanceModal({ employee, isOpen, onClose }) {
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <button type="button" className="hrms-btn-sm" data-testid="cycle-prev" disabled={cyclesBack >= 11} onClick={() => setCyclesBack((n) => n + 1)}>‹ Previous cycle</button>
               <button type="button" className="hrms-btn-sm" data-testid="cycle-next" disabled={cyclesBack === 0} onClick={() => setCyclesBack((n) => n - 1)}>Next cycle ›</button>
+              {/* jump straight to any of the last 12 cycles instead of clicking back one by one */}
+              <select className="hrms-cell-input" aria-label="Salary cycle month" data-testid="cycle-pick" value={cyclesBack} onChange={(e) => setCyclesBack(Number(e.target.value))}>
+                {Array.from({ length: 12 }, (_, n) => {
+                  const { start, end } = attendanceRange('salary_cycle', employee, new Date(), n);
+                  const d = (x) => x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+                  return <option key={n} value={n}>{n === 0 ? 'Current: ' : ''}{d(start)} – {d(end)}</option>;
+                })}
+              </select>
             </div>
           )}
 
