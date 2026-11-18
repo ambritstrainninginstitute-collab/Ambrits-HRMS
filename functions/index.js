@@ -907,7 +907,9 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
     console.error('[Hikvision] HIKVISION_WEBHOOK_SECRET is not configured — rejecting all requests.');
     return res.status(401).send('Unauthorized');
   }
-  const providedSecret = req.headers['x-webhook-secret'] || '';
+  // The device's own HTTP Listening push cannot add a header, so it carries the secret in its URL (?key=...).
+  // ponytail: a query secret shows in Cloud Run request logs; a device that can send headers should use the header.
+  const providedSecret = req.headers['x-webhook-secret'] || String(req.query?.key || '');
   if (!secretsMatch(providedSecret, webhookSecret)) {
     console.warn('[Hikvision] Rejected: invalid or missing webhook secret');
     return res.status(401).send('Unauthorized');

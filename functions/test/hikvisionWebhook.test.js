@@ -86,9 +86,9 @@ const ms = (time, day = DAY) => new Date(at(time, day)).getTime();
 const recPath = (day = DAY, uid = 'U1') => `attendance/${day}/records/${uid}`;
 const rec = (day, uid) => store.get(recPath(day, uid));
 
-async function post(body) {
-  const headers = { 'x-webhook-secret': 'test-secret', 'content-type': 'application/json' };
-  const req = { method: 'POST', headers, header: (n) => headers[n.toLowerCase()], body, rawBody: Buffer.from(JSON.stringify(body)), ip: '127.0.0.1' };
+async function post(body, { headers: h, query = {} } = {}) {
+  const headers = h || { 'x-webhook-secret': 'test-secret', 'content-type': 'application/json' };
+  const req = { method: 'POST', headers, query, header: (n) => headers[n.toLowerCase()], body, rawBody: Buffer.from(JSON.stringify(body)), ip: '127.0.0.1' };
   const res = {
     statusCode: 200,
     text: undefined,
@@ -124,6 +124,15 @@ test('a punch in the exact shape the office poller sends is recorded, not ignore
     },
   });
   assert.equal(res.statusCode, 200);
+  assert.equal(rec()?.checkInTimeMs, ms('09:00:00'));
+});
+
+test('the device push (no header) is accepted with the secret in the URL, refused without it', async () => {
+  const body = { eventType: 'AccessControllerEvent', dateTime: at('09:00:00'), AccessControllerEvent: { employeeNoString: '101', name: 'Asha Rao', currentVerifyMode: 'face', serialNo: '7' } };
+  const plain = { 'content-type': 'application/json' };
+  assert.equal((await post(body, { headers: plain })).statusCode, 401);
+  assert.equal((await post(body, { headers: plain, query: { key: 'wrong' } })).statusCode, 401);
+  assert.equal((await post(body, { headers: plain, query: { key: 'test-secret' } })).statusCode, 200);
   assert.equal(rec()?.checkInTimeMs, ms('09:00:00'));
 });
 
