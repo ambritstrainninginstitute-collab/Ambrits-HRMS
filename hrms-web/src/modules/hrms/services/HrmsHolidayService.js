@@ -119,7 +119,7 @@ export const addDynamicHoliday = ({ date, name, employeeIds }) => {
   const cleanName = (name || '').trim();
   if (!cleanDate || !cleanName) return null;
 
-  // Replace existing holiday on same date or append
+  // Replace a holiday on the same date for the same people (same employee set); a company holiday and a custom one coexist
   const newHoliday = {
     id: `HOL-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     date: cleanDate,
@@ -127,7 +127,8 @@ export const addDynamicHoliday = ({ date, name, employeeIds }) => {
     addedAt: new Date().toISOString(),
     ...(employeeIds?.length ? { employeeIds } : {}), // none = the whole company
   };
-  const add = (list) => [...list.filter((h) => normalizeDateKey(h.date) !== cleanDate), newHoliday].sort((a, b) => a.date.localeCompare(b.date));
+  const sameWho = (h) => [...(h.employeeIds || [])].sort().join(',') === [...(employeeIds || [])].sort().join(',');
+  const add = (list) => [...list.filter((h) => !(normalizeDateKey(h.date) === cleanDate && sameWho(h))), newHoliday].sort((a, b) => a.date.localeCompare(b.date));
   writeLocal(add(getDynamicHolidays()));
   return { ...newHoliday, saved: applyToCloud(add) };
 };
@@ -152,7 +153,7 @@ export const loadGazetteTemplates = () => {
 };
 
 // A holiday with employeeIds is a day off for those people only. Asking without an employee answers for the whole company.
-// ponytail: one holiday per date (a new one replaces it); key by date+id if two groups ever need different names on one day.
+// ponytail: one holiday per date per employee set; two different custom groups on one date coexist, deleting by date removes all of them.
 export const holidayAppliesTo = (h, employeeId) => !h?.employeeIds?.length || h.employeeIds.includes(employeeId);
 
 export const isDynamicHoliday = (dateInput, employeeId) => Boolean(getDynamicHolidayDetails(dateInput, employeeId));

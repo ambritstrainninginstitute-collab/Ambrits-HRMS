@@ -66,6 +66,8 @@ Regards,
 HR, Ambrits Training Hub`,
 };
 export const fillTemplate = (t, vars) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+// Opens Gmail compose (the client's mail is Gmail, not the PC's default Outlook).
+export const gmailCompose = (to) => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}`;
 export const maskEmail = (e) => String(e || '').replace(/^(.).*(@.*)$/, (m, a, d) => `${a}***${d}`);
 export async function payslipTemplate() {
   try { const s = await getDoc(doc(firestore, 'hrms_settings', 'payslip_email_template')); if (s.exists() && s.data().body) return s.data(); } catch (_) { /* default */ }

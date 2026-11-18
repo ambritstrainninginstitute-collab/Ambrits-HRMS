@@ -29,6 +29,7 @@ import { blankSections, validateForm, liveQuestions } from './formRules';
 import { addType, removeType, typeChoices } from './employmentTypes';
 import { linkNameFor, cleanSlug, slugProblem, DEFAULT_BANNERS } from './applyChecks';
 import { useHrmsConfig } from '../../config/HrmsConfig';
+import { gmailCompose } from '../../services/hrMailClient';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 
 const fmtDate = (d) => {
@@ -72,7 +73,7 @@ function ContactActions({ questionId, value }) {
 
   if (questionId === 'email') {
     return (
-      <a href={`mailto:${v}`} style={actionIconStyle('#004AAD')} title={`Email ${v}`} aria-label={`Email ${v}`}>
+      <a href={gmailCompose(v)} target="_blank" rel="noopener noreferrer" style={actionIconStyle('#004AAD')} title={`Email ${v}`} aria-label={`Email ${v}`}>
         <HrmsIcon name="mail" size={22} />
       </a>
     );
@@ -270,7 +271,7 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
               ) : (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   {c.email ? (
-                    <a href={`mailto:${c.email}`} style={contactLinkStyle} title={`Email ${c.email}`}>
+                    <a href={gmailCompose(c.email)} target="_blank" rel="noopener noreferrer" style={contactLinkStyle} title={`Email ${c.email}`}>
                       <HrmsIcon name="mail" size={14} /> {c.email}
                     </a>
                   ) : (
@@ -544,6 +545,7 @@ const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true, canSetSharedSettings = true }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
+  const [poolPreset, setPoolPreset] = useState(''); // '' | 'Prospective': the Past Candidates list opens pre-filtered
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
   const [addMode, setAddMode] = useState(null); // null | 'pipeline' | 'past': the walk-in popup, opened from either tab
   const [source, setSource] = useState(''); // '' | 'online' | 'walkin': narrows the board and Past Candidates
@@ -762,7 +764,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
-  const handleConfirmRejection = async (reason, mail) => {
+  const handleConfirmRejection = async (reason, mail, prospective = false) => {
     if (!rejectCandidate) return;
     const rejected = rejectCandidate;
     // Editing the reason only: keep the candidate's stage (and original rejectedAt).
@@ -775,6 +777,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const saved = await onStageChange?.(rejected.id, 'Rejected', {
       rejectionReason: reason,
       rejectedAt: new Date().toISOString(),
+      ...(prospective ? { prospective: true } : {}), // same write as the rejection
     });
     if (saved === false || !mail?.send) return; // refused write: the candidate is not rejected, so no mail
     // The mail gets the candidate and HR's chosen wording only. The internal reason is not passed anywhere near it.
@@ -1576,7 +1579,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       {/* ── 7-stage pipeline board / Talent Pool ── */}
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
-        <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('talentPool')}>Past Candidates</button>
+        <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => { setPoolPreset(''); setPipelineView('talentPool'); }}>Past Candidates</button>
+        <button type="button" data-testid="prospective-tab" className="hrms-btn-sm btn-undo" onClick={() => { setPoolPreset('Prospective'); setPipelineView('talentPool'); }}>★ Prospective candidates ({candidates.filter((c) => c.prospective).length})</button>
         <button
           type="button"
           className="hrms-btn-sm btn-undo"
@@ -1632,6 +1636,8 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </>
       ) : (
         <TalentPool
+          key={poolPreset}
+          initialOutcome={poolPreset}
           candidates={shown}
           onOpen={(c) => setOpenId(c.id)}
           onStageChange={handleRequestStageChange}

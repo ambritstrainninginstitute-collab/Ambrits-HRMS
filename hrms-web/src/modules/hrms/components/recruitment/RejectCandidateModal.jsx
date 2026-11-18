@@ -22,12 +22,14 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [prospective, setProspective] = useState(false);
   const [mail, setMail] = useState(() => initialMailChoice({ candidate, forward: false }));
 
   useEffect(() => {
     if (candidate) {
       setMail(initialMailChoice({ candidate, forward: false }));
       setReason(candidate.rejectionReason || '');
+      setProspective(Boolean(candidate.prospective));
       setError('');
       setSubmitting(false);
     }
@@ -55,7 +57,7 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
     setError('');
     setSubmitting(true);
     try {
-      await onConfirm(clean, candidate.editOnly ? null : mail); // the reason stays internal: only the mail choice goes with it
+      await onConfirm(clean, candidate.editOnly ? null : mail, prospective); // the reason stays internal: only the mail choice goes with it
       onClose?.();
     } catch (err) {
       setError(err?.message || 'Failed to record rejection. Please try again.');
@@ -252,6 +254,13 @@ export default function RejectCandidateModal({ candidate, isOpen, onClose, onCon
               <span>{reason.length} chars</span>
             </div>
           </div>
+
+          {!candidate.editOnly && (
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, margin: '0 0 12px' }}>
+              <input type="checkbox" data-testid="reject-prospective" checked={prospective} onChange={(e) => setProspective(e.target.checked)} />
+              Keep as prospective candidate (call in future)
+            </label>
+          )}
 
           {!candidate.editOnly && (
             <div style={{ marginBottom: 12 }}>

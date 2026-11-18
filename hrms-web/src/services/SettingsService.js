@@ -180,7 +180,7 @@ class SettingsService {
 
   getSettingsForUser(userProfile, targetDate = new Date()) {
     const d = targetDate instanceof Date ? targetDate : new Date(targetDate);
-    const holidayInfo = getDynamicHolidayDetails(d);
+    const holidayInfo = getDynamicHolidayDetails(d, userProfile?.employeeId); // with the person: a custom holiday is a day off for them only
     if (holidayInfo) {
       return {
         ...this._settings,

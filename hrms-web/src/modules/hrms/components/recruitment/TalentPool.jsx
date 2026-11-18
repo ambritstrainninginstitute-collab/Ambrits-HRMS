@@ -15,8 +15,8 @@ const OLD_FORM = 'Old Google Form';
  * Search, filter by outcome / position / rating; call or WhatsApp straight from the card; Reopen puts them back on the board.
  * Walk-ins who were turned down or never replied are added here directly (onAdd) and sit beside the form applicants.
  */
-export default function TalentPool({ candidates = [], onOpen, onStageChange, onAdd, onEditRejection }) {
-  const [outcome, setOutcome] = useState('');
+export default function TalentPool({ candidates = [], onOpen, onStageChange, onAdd, onEditRejection, initialOutcome = '' }) {
+  const [outcome, setOutcome] = useState(initialOutcome);
   const [minRating, setMinRating] = useState(0);
   const [position, setPosition] = useState('');
   const [q, setQ] = useState('');

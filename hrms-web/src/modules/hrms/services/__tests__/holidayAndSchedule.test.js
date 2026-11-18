@@ -168,3 +168,28 @@ describe('holiday for chosen employees only', () => {
     expect(isDynamicHoliday('2026-12-25', 'E2')).toBe(true);
   });
 });
+
+describe('R9 custom holiday coexists with a company holiday', () => {
+  it('same date: company + custom both kept; same date + same people replaces', () => {
+    addDynamicHoliday({ date: '2026-12-01', name: 'Company day' });
+    addDynamicHoliday({ date: '2026-12-01', name: 'Asha festival', employeeIds: ['E1'] });
+    expect(getDynamicHolidays().filter((h) => h.date === '2026-12-01')).toHaveLength(2);
+    expect(getDynamicHolidayDetails('2026-12-01', 'E1')).toBeTruthy();
+    expect(getDynamicHolidayDetails('2026-12-01', 'E2').name).toBe('Company day');
+    addDynamicHoliday({ date: '2026-12-01', name: 'Renamed', employeeIds: ['E1'] });
+    expect(getDynamicHolidays().filter((h) => h.date === '2026-12-01')).toHaveLength(2);
+  });
+  it('custom-only holiday is a day off for that person only', () => {
+    addDynamicHoliday({ date: '2026-12-05', name: 'Personal', employeeIds: ['E1'] });
+    expect(isDynamicHoliday('2026-12-05', 'E1')).toBe(true);
+    expect(isDynamicHoliday('2026-12-05', 'E2')).toBe(false);
+  });
+});
+
+describe('R9 payroll/attendance: custom holiday is a non-working day for that employee only', () => {
+  it('isEmployeeWorkingOnDate', () => {
+    addDynamicHoliday({ date: '2026-12-09', name: 'Personal', employeeIds: ['E1'] }); // a Wednesday
+    expect(SettingsService.isEmployeeWorkingOnDate({ employeeId: 'E1' }, new Date(2026, 11, 9))).toBe(false);
+    expect(SettingsService.isEmployeeWorkingOnDate({ employeeId: 'E2' }, new Date(2026, 11, 9))).toBe(true);
+  });
+});
