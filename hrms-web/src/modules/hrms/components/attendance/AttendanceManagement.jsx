@@ -58,7 +58,7 @@ const toneFor = (record) => {
   if (record.isOffDay) return { color: D.purple, soft: D.purpleSoft, label: 'OFF / WEEKEND' };
   if (record.workStatus === 'on_leave' || record.status === 'leave') return { color: D.gray, soft: D.graySoft, label: 'LEAVE' };
   if (record.status === 'absent' || record.workStatus === 'absent' || (!record.checkInTime && !record.inTimeStr)) return { color: D.ink3, soft: D.bgAlt, label: 'NOT PUNCHED' };
-  if (record.checkOutTime || record.checkOutTimeMs) return { color: D.red, soft: D.redSoft, label: 'LEFT' };
+  if (record.checkOutTime || record.checkOutTimeMs) return { color: D.red, soft: D.redSoft, label: record.lateFormatted ? `LEFT · LATE (${record.lateFormatted.replace(/ late$/, '').toUpperCase()})` : 'LEFT' };
   if (record.workStatus === 'on_break' || record.workStatus === 'break') return { color: D.blue, soft: D.blueSoft, label: 'BREAK' };
   if (record.workStatus === 'client_visit') return { color: D.violet, soft: D.violetSoft, label: 'FIELD' };
   if (record.workStatus === 'overtime') return { color: D.red, soft: D.redSoft, label: 'OT' };
@@ -841,7 +841,8 @@ export default function AttendanceManagement({
       let lateMins = 0;
       let lateFormatted = '';
       let isLateAfterGrace = false;
-      if (rec && (rawStatus === 'late' || computedStatus === 'late')) {
+      // every punched-in day, not only ones stored as 'late': a checked-out person keeps their late minutes
+      if (rec && !hasLeave && (rec.checkInTime || rec.checkInTimeMs || rec.inTimeStr)) {
         const conf = SettingsService.getSettingsForUser(emp, new Date());
         const shiftStartMins = (conf.startHour ?? 9) * 60 + (conf.startMinute ?? 0);
         const graceMins = conf.lateGraceMinutes ?? 15;
@@ -865,7 +866,9 @@ export default function AttendanceManagement({
         }
       }
       // Within grace => genuinely present, not late.
-      const gracedStatus = (computedStatus === 'late' && !isLateAfterGrace) ? 'present' : computedStatus;
+      // Within grace => present; past grace by the shift rules => late, whatever the feed stored.
+      const gracedStatus = (computedStatus === 'late' && !isLateAfterGrace) ? 'present'
+        : (computedStatus === 'present' && lateMins > 0) ? 'late' : computedStatus;
 
       const toneObj = toneFor({
         status: gracedStatus,
