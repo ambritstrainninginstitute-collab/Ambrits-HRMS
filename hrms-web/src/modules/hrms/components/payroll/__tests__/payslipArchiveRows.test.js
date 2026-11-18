@@ -77,3 +77,19 @@ describe('R1 employee filter', () => {
     expect(filterPayslips(rows, {})).toHaveLength(3);
   });
 });
+
+import { paymentsByDay } from '../payslipArchiveRows';
+describe('payment log by date', () => {
+  const rows = [
+    { name: 'B', paidDate: '2026-11-12', netPay: 100 }, { name: 'A', paidDate: '2026-11-12', netPay: 50 },
+    { name: 'C', data: { paidDate: '2026-10-05' }, netPay: 70 }, { name: 'D', netPay: 1 },
+  ];
+  it('newest day first, each day totalled, names sorted, undated last', () => {
+    expect(paymentsByDay(rows)).toEqual([
+      { day: '2026-11-12', list: [rows[1], rows[0]], total: 150 },
+      { day: '2026-10-05', list: [rows[2]], total: 70 },
+      { day: '', list: [rows[3]], total: 1 },
+    ]);
+  });
+  it('date range', () => expect(paymentsByDay(rows, { from: '2026-11-01' }).map((d) => d.day)).toEqual(['2026-11-12']));
+});

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import HrmsIcon from '../common/HrmsIcon';
 import { db } from '../../services/HrmsDataAdapter';
-import { dmy, registerRows, REGISTER_HEADER } from './payslipArchiveRows';
+import { dmy, registerRows, REGISTER_HEADER, paymentsByDay } from './payslipArchiveRows';
 import { downloadCsv } from '../../services/downloadCsv';
 import PayslipGenerateForm from './PayslipGenerateForm';
 
@@ -20,6 +20,8 @@ export default function SalaryPaidHistory() {
   const [emp, setEmp] = useState('');
   const [month, setMonth] = useState('');
   const [q, setQ] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [open, setOpen] = useState(null);
   const [proof, setProof] = useState({ url: '', error: '' });
   const [form, setForm] = useState(null); // {} = record a past payment; { employeeId, monthKey, data } = edit one
@@ -37,8 +39,10 @@ export default function SalaryPaidHistory() {
     const s = q.trim().toLowerCase();
     const who = (rows || []).filter((r) => (!emp || r.employeeId === emp) && (!s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s)));
     const prevKey = month && months[months.indexOf(month) + 1]; // months is newest first
-    return { shown: who.filter((r) => !month || r.monthKey === month), prev: prevKey ? { key: prevKey, total: sum(who.filter((r) => r.monthKey === prevKey)) } : null };
-  }, [rows, month, q, months, emp]);
+    const inRange = (r) => { const d = String(r.paidDate || r.data?.paidDate || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); };
+    return { shown: who.filter((r) => (!month || r.monthKey === month) && inRange(r)), prev: prevKey ? { key: prevKey, total: sum(who.filter((r) => r.monthKey === prevKey)) } : null };
+  }, [rows, month, q, months, emp, from, to]);
+  const byDay = useMemo(() => paymentsByDay(shown), [shown]);
   const people = useMemo(() => [...new Map((rows || []).map((r) => [r.employeeId, r.name || r.employeeId])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))), [rows]);
 
   // A failed AIMS booking: ask the server again, and show it as sent until the next load.
@@ -81,6 +85,8 @@ export default function SalaryPaidHistory() {
           <option value="">All employees</option>
           {people.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
         </select>
+        <input className="hrms-cell-input" type="date" aria-label="Paid from" title="Paid from" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <input className="hrms-cell-input" type="date" aria-label="Paid to" title="Paid to" value={to} onChange={(e) => setTo(e.target.value)} />
         <input className="hrms-cell-input" aria-label="Employee" placeholder="Search employee name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="hrms-btn-sm btn-print" data-testid="register-export" disabled={!shown.length} onClick={exportRegister}
           title="Every component of the payments shown, for the accountant (reconcile with AIMS Salaries)">Download salary register (CSV)</button>
@@ -98,7 +104,14 @@ export default function SalaryPaidHistory() {
           <table className="hrms-table">
             <thead><tr><th>Employee</th><th>Cycle</th><th className="amt">Paid</th><th>Paid on</th><th>Mode</th><th>Reference</th><th>Paid by</th><th>Proof</th></tr></thead>
             <tbody>
-              {shown.map((r) => (
+              {byDay.flatMap(({ day, list, total }) => [
+                <tr key={`d-${day}`} data-testid="paid-day" style={{ background: 'var(--hrms-surface-2, #f8fafc)' }}>
+                  <td colSpan={8} style={{ fontWeight: 700, fontSize: 13 }}>
+                    {day ? new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : 'Date not recorded'}
+                    <span className="hrms-cell-muted" style={{ fontWeight: 400 }}> · {list.length} payment{list.length === 1 ? '' : 's'} · </span>{inr(total)}
+                  </td>
+                </tr>,
+                ...list.map((r) => (
                 <tr key={r.id} data-testid="paid-row" onClick={() => view(r)} style={{ cursor: 'pointer' }}>
                   <td>{r.name} <span className="hrms-cell-muted">{r.employeeId}</span></td>
                   <td>{r.cycleLabel || r.monthKey}{r.source === 'manual' && <div className="hrms-cell-muted" data-testid="recorded-later" style={{ fontSize: 11 }}>Recorded later</div>}</td>
@@ -116,7 +129,8 @@ export default function SalaryPaidHistory() {
                   <td>{r.paidBy || '—'}</td>
                   <td>{r.paymentProof?.path ? 'Screenshot' : '—'}</td>
                 </tr>
-              ))}
+                )),
+              ])}
             </tbody>
           </table>
         </div>

@@ -111,3 +111,14 @@ export const monthRange = (a, b) => {
 // Audit trail for edits after payment: one {at, by, field, from, to} row per changed field, appended to payslip.editHistory.
 export const editTrail = (before, after, by, at, fields = ['paidDate', 'payMethod', 'txnId', 'bankAccount']) =>
   fields.filter((k) => String(before?.[k] ?? '') !== String(after?.[k] ?? '')).map((k) => ({ at, by, field: k, from: before?.[k] ?? '', to: after?.[k] ?? '' }));
+
+// Payment log by the day money went out: newest day first, each day with its total; payments with no date last (day '').
+// from/to ('YYYY-MM-DD') narrow it (an undated payment is then left out, it has no day to compare).
+export function paymentsByDay(rows = [], { from = '', to = '' } = {}) {
+  const dayOf = (r) => String(r.paidDate || r.data?.paidDate || '').slice(0, 10);
+  const days = new Map();
+  rows.filter((r) => { const d = dayOf(r); return d ? (!from || d >= from) && (!to || d <= to) : !from && !to; })
+    .sort((a, b) => dayOf(b).localeCompare(dayOf(a)) || String(a.name).localeCompare(String(b.name)))
+    .forEach((r) => { const d = dayOf(r); if (!days.has(d)) days.set(d, []); days.get(d).push(r); });
+  return [...days].sort(([a], [b]) => (!a) - (!b) || b.localeCompare(a)).map(([day, list]) => ({ day, list, total: list.reduce((t, r) => t + Number(r.netPay || 0), 0) }));
+}

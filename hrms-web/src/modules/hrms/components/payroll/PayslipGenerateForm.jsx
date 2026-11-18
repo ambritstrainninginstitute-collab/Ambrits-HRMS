@@ -26,7 +26,8 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
     basic: edit?.baseSalary ?? '', gross: edit?.grossSalary ?? '', deductions: edit?.totalDeductions ?? '',
     paidDate: edit?.paidDate || '', payMethod: edit?.payMethod || PAY_METHODS[0], bankAccount: edit?.bankAccount || '', txnId: edit?.txnId || '',
   });
-  const [lines, setLines] = useState(() => (edit ? componentsOf(edit) : null)); // edit: every amount, totals live
+  const [original] = useState(() => (edit ? componentsOf(edit) : null));
+  const [lines, setLines] = useState(original); // edit: every amount, totals live
   const [password, setPassword] = useState('');
   const [err, setErr] = useState('');
   const [filledFrom, setFilledFrom] = useState('');
@@ -67,7 +68,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
   const net = Number.isFinite(gross) && Number.isFinite(ded) ? gross - ded : NaN;
   const bulk = !edit && f.toMonth > f.monthKey;
   const live = lines ? totalsOf(lines) : null;
-  const amountsChanged = Boolean(edit && lines && AMOUNT_FIELDS.some((k) => k !== 'netPay' && Number(lines[k] || 0) !== componentsOf(edit)[k]));
+  const amountsChanged = Boolean(edit && lines && AMOUNT_FIELDS.some((k) => k !== 'netPay' && Number(lines[k] || 0) !== original[k]));
   const needsPassword = amountsChanged && edit.source !== 'manual'; // a payroll payment is booked in AIMS: changing it is a money action
   const setLine = (k) => (e) => setLines((p) => ({ ...p, [k]: e.target.value }));
 
@@ -149,7 +150,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
           ))}
           <div data-testid="payslip-live-net" style={{ gridColumn: '1 / -1', padding: '10px 12px', borderRadius: 8, background: live.net < 0 ? '#fef2f2' : '#f0fdf4', fontSize: 15 }}>
             Gross ₹{live.gross.toLocaleString('en-IN')} − Deductions ₹{live.deductions.toLocaleString('en-IN')} = <strong>Net ₹{live.net.toLocaleString('en-IN')}</strong>
-            {amountsChanged && <span className="hrms-cell-muted" style={{ marginLeft: 8 }}>(was ₹{totalsOf(componentsOf(edit)).net.toLocaleString('en-IN')})</span>}
+            {amountsChanged && <span className="hrms-cell-muted" style={{ marginLeft: 8 }}>(was ₹{totalsOf(original).net.toLocaleString('en-IN')})</span>}
           </div>
           {needsPassword && (
             <input className="hrms-cell-input" type="password" autoComplete="off" aria-label="Payroll password" data-testid="edit-password" placeholder="Payroll password (amounts of a paid salary)" value={password} onChange={(e) => setPassword(e.target.value)} style={{ gridColumn: '1 / -1' }} />

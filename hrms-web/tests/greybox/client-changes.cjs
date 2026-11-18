@@ -119,7 +119,8 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     await until(page, async () => (await card.locator('[data-testid="payslip-row"]').count()) === 2);
 
     await row('Habiba').locator('[data-testid="payslip-edit"]').click();
-    H.check('edit a payroll payslip: amounts are not editable', (await form.locator('input[aria-label="Gross"]').count()) === 0 && await form.locator('select[aria-label="Employee"]').isDisabled());
+    H.check('edit a payroll payslip: every amount shown in the breakdown with live totals, employee fixed', (await form.locator('[data-testid="payslip-breakdown"]').count()) === 1 && await form.locator('select[aria-label="Employee"]').isDisabled());
+    H.check('date/bank-only edit asks no password', (await form.locator('[data-testid="edit-password"]').count()) === 0);
     await form.locator('input[aria-label="Paid date"]').fill('2026-09-12');
     await form.locator('input[aria-label="Bank account"]').fill('  9988776655  ');
     await form.locator('button:has-text("Save changes")').click();
