@@ -30,6 +30,11 @@ const { doc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
 
   // 1. record a payment made in cash and never entered
   await card.locator('[data-testid="record-past-payment"]').click();
+  // salaries due on the sheet are offered first (they go through Mark as Paid); a month before HRMS is the typed form
+  if (await card.locator('[data-testid="record-choose"]').count()) {
+    H.check('Record a payment offers the salaries due on the sheet', (await card.locator('[data-testid="record-due"]').count()) >= 1);
+    await card.locator('[data-testid="record-older"]').click();
+  }
   await form.locator('select[aria-label="Employee"]').selectOption('AMB-001');
   await form.locator('input[aria-label="Month"]').fill('2026-08');
   await form.locator('input[aria-label="Gross"]').fill('25000');

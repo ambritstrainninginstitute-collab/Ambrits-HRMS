@@ -24,7 +24,7 @@ const uidOf = async () => {
   const { browser, page } = await H.openApp({ as: 'admin' });
   page.on('console', (c) => { if (/Failed to mark|storage|Storage/.test(c.text())) console.log('CON', c.text().slice(0, 400)); });
   await H.go(page, '/hrms/payroll/payment', 9000);
-  await page.locator('button:has-text("Mark as Paid")').first().click({ timeout: 10000 });
+  await page.locator('tr', { hasText: 'Habiba' }).getByRole('button', { name: 'Mark as Paid' }).first().click({ timeout: 10000 }); // every unpaid salary is listed now, not only approved ones
   await page.locator('[data-testid="pay-mode-upi"]').check();
   await page.fill('[data-testid="pay-password"]', PW);
   await page.click('[data-testid="pay-confirm"]');

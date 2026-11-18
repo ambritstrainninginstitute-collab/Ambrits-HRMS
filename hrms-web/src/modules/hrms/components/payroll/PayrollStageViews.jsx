@@ -246,7 +246,7 @@ export function PayrollApprovalView({ rows, netOf, grossOf, onApprove, onApprove
 export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
   const [search, setSearch] = useState('');
   const paid = rows.filter((r) => r.status === 'Paid');
-  const pending = rows.filter((r) => r.status === 'Approved');
+  const pending = rows.filter((r) => r.status !== 'Paid'); // review/approval are optional: one-person office pays directly
   const paidTotal = paid.reduce((s, r) => s + netOf(r), 0);
   const pendingTotal = pending.reduce((s, r) => s + netOf(r), 0);
 
@@ -291,7 +291,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
       {/* Pending transfer queue */}
       <div className="hrms-card">
         <h3 className="hrms-card-title">Pending Payments ({pending.length})</h3>
-        <p className="hrms-card-desc">Approved salaries waiting to be paid</p>
+        <p className="hrms-card-desc">Salaries not paid yet. Paid already in cash or UPI? Press Mark as Paid and pick the real date.</p>
         <div className="hrms-table-container">
           <table className="hrms-table">
             <thead>
@@ -307,7 +307,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                 const bank = bankFor(row);
                 return (
                   <tr key={row.id}>
-                    <td><EmployeeCell row={row} /></td>
+                    <td><EmployeeCell row={row} />{row.status !== 'Approved' && <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>Not approved yet</small>}</td>
                     <td>
                       <code>{bank.accountNumber || '—'}</code>
                       <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>{bank.bankName}</small>

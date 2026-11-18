@@ -14,7 +14,7 @@ const timeOf = (t) => { const d = t?.toDate ? t.toDate() : null; return d ? d.to
 const refOf = (r) => r.data?.txnId || '';
 const sum = (list) => list.reduce((t, r) => t + Number(r.netPay || 0), 0);
 
-export default function SalaryPaidHistory() {
+export default function SalaryPaidHistory({ due = [], onPay }) {
   const [rows, setRows] = useState(null);
   const [failed, setFailed] = useState(false);
   const [emp, setEmp] = useState('');
@@ -26,6 +26,7 @@ export default function SalaryPaidHistory() {
   const [proof, setProof] = useState({ url: '', error: '' });
   const [form, setForm] = useState(null); // {} = record a past payment; { employeeId, monthKey, data } = edit one
   const [note, setNote] = useState('');
+  const [choose, setChoose] = useState(false); // Record a payment: pick a salary due on the sheet, or an older month
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -64,13 +65,28 @@ export default function SalaryPaidHistory() {
     <div className="hrms-card hrms-span-2" data-testid="salary-paid-history">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <h3 className="hrms-card-title" style={{ margin: 0 }}><HrmsIcon name="creditCard" size={16} /> Payment History</h3>
-        <button type="button" className="hrms-btn-sm btn-pay" data-testid="record-past-payment" onClick={() => { setNote(''); setForm({}); }}>+ Record past payment</button>
+        <button type="button" className="hrms-btn-sm btn-pay" data-testid="record-past-payment" style={{ minHeight: 44 }} onClick={() => { setNote(''); if (due.length && onPay) setChoose(true); else setForm({}); }}>+ Record a payment</button>
       </div>
       {rows?.length > 0 && !failed && (
         <div className="hrms-grid-4" data-testid="history-kpis" style={{ margin: '12px 0' }}>
           {[['Total paid', inr(sum(shown))], ['Payments', shown.length], ['Employees', new Set(shown.map((r) => r.employeeId)).size], ['Recorded later', shown.filter((r) => r.source === 'manual').length]].map(([l, v]) => (
             <div key={l} className="hrms-kpi-card" style={{ padding: 12 }}><span className="hrms-kpi-label">{l}</span><span className="hrms-kpi-val" style={{ fontSize: 20 }}>{v}</span></div>
           ))}
+        </div>
+      )}
+      {choose && (
+        <div data-testid="record-choose" style={{ border: '1px solid var(--hrms-border, #e5e7eb)', borderRadius: 10, padding: 12, margin: '8px 0 12px' }}>
+          <strong style={{ display: 'block', marginBottom: 6 }}>Which salary did you pay?</strong>
+          {due.map((d) => (
+            <button key={d.id} type="button" className="hrms-btn-sm btn-print" data-testid="record-due" style={{ display: 'flex', justifyContent: 'space-between', width: '100%', minHeight: 44, marginBottom: 6 }}
+              onClick={() => { setChoose(false); onPay(d.id); }}>
+              <span>{d.name} <span className="hrms-cell-muted">{d.cycle}</span></span><strong>{inr(d.net)}</strong>
+            </button>
+          ))}
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+            <button type="button" className="hrms-btn-sm btn-undo" data-testid="record-older" style={{ minHeight: 44 }} onClick={() => { setChoose(false); setForm({}); }}>An older month (before HRMS)</button>
+            <button type="button" className="hrms-btn-sm btn-undo" style={{ minHeight: 44 }} onClick={() => setChoose(false)}>Cancel</button>
+          </div>
         </div>
       )}
       {form && <PayslipGenerateForm key={form.data ? `e-${form.employeeId}-${form.monthKey}` : 'new'} prefill={form} onClose={() => setForm(null)}
@@ -97,7 +113,7 @@ export default function SalaryPaidHistory() {
           {prev && <span className="hrms-cell-muted"> · previous cycle ({prev.key}): {inr(prev.total)}</span>}
         </p>
       )}
-      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid a salary in cash or UPI and forgot to mark it? If it is on the payroll sheet, use Mark as Paid there with the real date (it is booked in AIMS). Record past payment is for months before HRMS (not booked in AIMS). Click any row to see it, edit it or see its change history.</p>
+      <p className="hrms-cell-muted" style={{ margin: '0 0 10px', fontSize: 12 }}>Paid a salary in cash or UPI and forgot to enter it? Press Record a payment and pick it. Click any row to see, edit or check its change history.</p>
       {failed && <p role="alert" style={{ color: '#b91c1c' }}>Payment history could not be loaded. Check your connection and reload.</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : !failed && shown.length === 0 ? <p className="hrms-cell-muted">No payments found.</p> : !failed && (
         <div className="hrms-table-container hrms-table-flush">

@@ -777,21 +777,18 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     { key: 'appraisals', label: 'Appraisals', icon: 'trendUp', done: payroll.some(r => Number(r.appraisalPercentage || 0) > 0),
       sub: `${payroll.filter(r => Number(r.appraisalPercentage || 0) > 0).length} active hikes`,
       blurb: 'Dynamic salary appraisals — grant percentage hikes, record effective dates, and dynamically revise base pay.' },
-    { key: 'review', label: 'Review', icon: 'clipboard', done: draftCount === 0,
+    { key: 'review', label: 'Review (optional)', icon: 'clipboard', done: draftCount === 0,
       sub: `${draftCount} draft row${draftCount === 1 ? '' : 's'}`,
       blurb: 'Draft rows awaiting HR review — verify components, then send for approval.' },
-    { key: 'approval', label: 'Approval', icon: 'shieldCheck', done: approvedCount + paidCount === payroll.length,
+    { key: 'approval', label: 'Approval (optional)', icon: 'shieldCheck', done: approvedCount + paidCount === payroll.length,
       sub: `${inReviewCount} awaiting sign-off`,
-      blurb: 'Reviewed payrolls waiting for the Principal\u2019s approval.' },
-    { key: 'payslip', label: 'Payslip', icon: 'fileText', done: approvedCount + paidCount > 0,
-      sub: approvedCount + paidCount > 0 ? 'ready to print' : 'after approval',
-      blurb: 'Printable A4 payslips for reviewed and approved rows.' },
+      blurb: 'Reviewed payrolls waiting for the Principal\u2019s approval. Optional: a salary can be paid straight from Payment.' },
     { key: 'payment', label: 'Payment', icon: 'creditCard', done: paidCount === payroll.length,
       sub: `${paidCount}/${payroll.length} paid`,
       blurb: 'Approved salaries: "Mark as Paid" asks for the payroll password, then UPI with its screenshot, Cash, or Bank transfer with its reference number. The payslip is mailed after payment.' },
-    { key: 'history', label: 'Paid History', icon: 'clipboard', done: true,
-      sub: 'proof of payment',
-      blurb: 'Every salary paid, cycle by cycle: date, mode and the stored screenshot.' },
+    { key: 'history', label: 'Payments & payslips', icon: 'fileText', done: true,
+      sub: 'history, record, print',
+      blurb: 'Every salary paid, by date: record a payment you forgot to enter, edit one, print or mail a payslip.' },
   ];
   const firstPendingFlow = payrollFlow.findIndex((s) => !s.done);
   const activeFlowStep = payrollFlow.find((s) => s.key === payrollStage) || null;
@@ -1943,6 +1940,18 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 );
               })()}
 
+              {/* Most-used jobs, one click each (the owner is not a software person) */}
+              <div data-testid="quick-actions" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, margin: '0 0 14px' }}>
+                {[['Pay salaries', 'creditCard', () => setPayrollStage('payment')], ['Record a payment', 'banknote', () => setPayrollStage('history')],
+                  ['Today\'s attendance', 'clock', () => setActiveTab('attendance')], ['Leave requests', 'calendar', () => setActiveTab('leave')],
+                  ['Add employee', 'users', () => setActiveTab('employees')]].map(([label, icon, go]) => (
+                  <button key={label} type="button" className="hrms-btn-sm btn-print" onClick={go}
+                    style={{ minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, fontSize: 14, fontWeight: 600 }}>
+                    <HrmsIcon name={icon} size={16} /> {label}
+                  </button>
+                ))}
+              </div>
+
               {/* 5. 4 Core KPI Cards */}
               <div className="hrms-grid-4">
                 {/* Card 1: Total Active Staff */}
@@ -2635,8 +2644,13 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 }}
               />
             )}
-            {payrollStage === 'payslip' && <PayslipArchive onSavePaid={saveAllPaidPayslips} />}
-            {payrollStage === 'history' && <SalaryPaidHistory />}
+            {(payrollStage === 'payslip' || payrollStage === 'history') && (
+              <div className="hrms-mod-stack">
+                <SalaryPaidHistory due={payroll.filter((r) => r.status !== 'Paid').map((r) => ({ id: r.id, name: r.name, employeeId: r.employeeId, net: calculateNetPay(r), cycle: r.cycleWindowLabel || '' }))}
+                  onPay={(id) => { setPayrollStage('payment'); markPayrollPaid(id); }} />
+                <PayslipArchive onSavePaid={saveAllPaidPayslips} />
+              </div>
+            )}
             {payrollStage === 'review' && (
               <PayrollReviewView
                 rows={payroll}
