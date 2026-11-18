@@ -499,6 +499,9 @@ export default function SalaryAppraisalSection({
                 </span>
               </div>
               {/* or type the raise in rupees: the % follows */}
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#374151', margin: '10px 0 6px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                OR Hike Amount (₹ per month){!baselineSalary && ' — pick an employee first'}
+              </label>
               <input
                 type="number"
                 min="0"
