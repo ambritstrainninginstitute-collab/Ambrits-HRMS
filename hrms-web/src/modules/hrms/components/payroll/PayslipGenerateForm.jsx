@@ -12,6 +12,21 @@ import { editTrail, buildManualPayslip, monthRange, amountsOf, monthName } from 
 const today = () => new Date().toLocaleDateString('en-CA'); // local YYYY-MM-DD
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toLocaleDateString('en-CA').slice(0, 7); };
 const acctOf = (e) => bankOf(e).accountNumber;
+// The cycle a month names (payroll's rule: "October 2026" = 10 Oct to 9 Nov for salary day 10), with the days present and
+// absent the payroll sheet counts for it. No attendance found: the days stay "—", never invented.
+export const cycleLabel = (employee, k) => {
+  const [y, m] = k.split('-').map(Number);
+  const { start, end } = calcPayrollCycleWindow(salaryDayOf(employee), new Date(y, m, 1));
+  const fmt = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${fmt(start)} – ${fmt(end)}`;
+};
+const cycleOf = async (employee, k) => {
+  const [y, m] = k.split('-').map(Number);
+  const row = await Promise.resolve().then(() => db.getPayrollRecords(`${monthName(m)} ${y}`, { employeeIds: [employee.employeeId] }))
+    .then((r) => (r || []).find((x) => x.employeeId === employee.employeeId), () => null);
+  return { cycleWindowLabel: cycleLabel(employee, k),
+    ...(row?.daysPresent != null ? { workingDays: row.workingDays, daysPresent: row.daysPresent, absentDays: row.absentDays } : {}) };
+};
 const lastDay = (k) => { const [y, m] = k.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
 // HR: create a payslip for one employee+month from typed rupee amounts, then resolve the employee's request (if any).
@@ -86,6 +101,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
         const asked = monthRange(f.monthKey, f.toMonth).filter((k) => k <= today().slice(0, 7));
         const slips = asked.filter((k) => k >= joined && (!left || k <= left))
           .map((k) => buildManualPayslip({ ...f, monthKey: k, paidDate: lastDay(k) < today() ? lastDay(k) : today(), txnId: '', employee }, today()));
+        for (const p of slips) Object.assign(p, await cycleOf(employee, p.cycleEndDate.slice(0, 7)));
         if (!slips.length) throw new Error('No month in that range falls between the joining date and the last working day.');
         setSaving(true);
         let made = 0;
@@ -104,8 +120,9 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       // Edit: every amount from the breakdown (totals recomputed), then date, mode, bank and reference. AIMS follows the new net.
       // Amounts untouched: the saved payslip as it is (never re-derived), so a date-only edit cannot move the net or AIMS.
       const payload = edit
-        ? { ...(amountsChanged ? applyComponents(edit, lines) : edit), ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim() }
-        : { ...buildManualPayslip({ ...f, employee }, today()) };
+        ? { ...(amountsChanged ? applyComponents(edit, lines) : edit), ...paymentPatch({ paidDate: f.paidDate, payMethod: f.payMethod, employeeId: f.employeeId, txnRef: f.txnId }, today()), bankAccount: f.bankAccount.trim(),
+            ...(edit.source === 'manual' && edit.cycleEndDate ? await cycleOf(employee, edit.cycleEndDate.slice(0, 7)) : {}) } // a typed payslip re-reads its cycle and days
+        : { ...buildManualPayslip({ ...f, employee }, today()), ...await cycleOf(employee, f.monthKey) };
       setSaving(true);
       // a new one never replaces a payslip already there (a paid month's real payslip); corrections go through Edit
       if (edit) await db.savePayslip({ ...payload, editedAt: today(), editHistory: [...(edit.editHistory || []), ...editTrail(edit, payload, auth.currentUser?.email || 'HR', today(), ['paidDate', 'payMethod', 'txnId', 'bankAccount', ...(amountsChanged ? AMOUNT_FIELDS : [])])] });
@@ -136,6 +153,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
         {emps.map((e) => <option key={e.employeeId} value={e.employeeId}>{e.name} ({e.employeeId}){isInactiveEmployee(e) ? ' · left' : ''}</option>)}
       </select>
       <input className="hrms-cell-input" type="month" aria-label="Month" disabled={!!edit} value={f.monthKey} onChange={set('monthKey')} />
+      {!edit && f.employeeId && /^\d{4}-\d{2}$/.test(f.monthKey) && <small data-testid="payslip-cycle" style={{ alignSelf: 'center' }}>Cycle: {cycleLabel(emps.find((e) => e.employeeId === f.employeeId), f.monthKey)}</small>}
       {!edit && <input className="hrms-cell-input" type="month" aria-label="To month" title="Optional: create every month up to this one" min={f.monthKey} max={today().slice(0, 7)} value={f.toMonth} onChange={set('toMonth')} />}
       {!edit && (
         <>
