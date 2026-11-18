@@ -68,6 +68,7 @@ import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
 import { syncHardwareAttendanceLoop } from './services/HikvisionAutoProvisioningService';
 import './HrmsPortal.css';
+import { salaryDayOf } from '../../services/salaryCycle';
 
 // Sidebar navigation — modules 5–16 from the HRMS functional spec,
 // plus the operational modules that already existed.
@@ -1205,22 +1206,13 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     try {
       const raw = sessionStorage.getItem('ambrits_hrms_ui_employee_overrides');
       const existing = raw ? JSON.parse(raw) : {};
-      existing[empId] = {
-        ...(existing[empId] || {}),
-        salaryDay: numDay,
-        cycleCutoffDay: numDay,
-        'workSchedule.salaryDay': numDay,
-      };
+      existing[empId] = { ...(existing[empId] || {}), salaryDay: numDay, cycleCutoffDay: numDay };
       sessionStorage.setItem('ambrits_hrms_ui_employee_overrides', JSON.stringify(existing));
     } catch (e) {
       console.warn('Salary day override store notice:', e);
     }
     if (typeof db.updateEmployee === 'function') {
-      db.updateEmployee(empId, {
-        salaryDay: numDay,
-        cycleCutoffDay: numDay,
-        'workSchedule.salaryDay': numDay,
-      }).catch(err => {
+      db.updateEmployee(empId, { salaryDay: numDay, cycleCutoffDay: numDay }) // setDoc(merge) stored the dotted key as a literal field name.catch(err => {
         console.warn('[HRMS] Salary day db persist notice:', err?.message || err);
         setEmployees(prevEmployees);
         setPayroll(prevPayroll);
@@ -2082,7 +2074,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                           <td>{emp.designation || emp.role || 'Faculty Trainer'}</td>
                           <td>{emp.department || 'Academic Faculty'}</td>
                           <td>{emp.workLocation || 'Main Campus'}</td>
-                          <td>{emp.salaryDay ? `${emp.salaryDay}th of month` : '10th of month'}</td>
+                          <td>Day {salaryDayOf(emp)} of month</td>
                           <td>
                             <span className={`hrms-badge ${emp.status === 'Active' ? 'badge-confirmed' : 'badge-draft'}`}>
                               {emp.status || 'Active'}
@@ -3378,7 +3370,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         // Built from allList — no extra AIMS read, no stored snapshots needed,
         // since a student's enrollment date never changes once it's recorded.
         const fmtCycleDate = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-        const historySalaryDay = selectedIncentiveStaff.salaryDay || 10;
+        const historySalaryDay = salaryDayOf(selectedIncentiveStaff);
         const cycleCard = (c, isCurrent) => ({
           key: c.startKey,
           label: `${fmtCycleDate(c.start)} – ${fmtCycleDate(c.end)}`,

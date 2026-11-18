@@ -37,6 +37,7 @@ import EditAttendanceTimeModal from '../../../../components/admin/EditAttendance
 import ScheduleEditor from '../../../../components/organisms/ScheduleEditor';
 import '../../../../screens/admin/AdminDashboard.css';
 import '../../../../screens/admin/RequestsScreen.css';
+import { salaryDayOf } from '../../../../services/salaryCycle';
 
 /* ── Theme Constants (Matching AdminDashboard.jsx) ────────── */
 const D = {
@@ -1907,7 +1908,7 @@ export default function AttendanceManagement({
                       👥 Salary Cycles:
                     </span>
                     {allEmployees.map((emp) => {
-                      const sDay = Number(emp.salaryDay || emp.workSchedule?.salaryDay || 10);
+                      const sDay = salaryDayOf(emp);
                       const cyc = getSalaryCycle(sDay, cycleRef);
                       const isSelected = format(startDate, 'yyyy-MM-dd') === format(cyc.start, 'yyyy-MM-dd') && format(endDate, 'yyyy-MM-dd') === format(cyc.end, 'yyyy-MM-dd');
                       return (

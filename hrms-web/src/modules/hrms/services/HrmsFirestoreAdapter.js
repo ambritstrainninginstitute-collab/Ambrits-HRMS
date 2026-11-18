@@ -11,6 +11,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 import AttendanceService from '../../../services/AttendanceService';
 import { recordPrint } from '../../../services/payDayStore';
 import SettingsService from '../../../services/SettingsService';
+import { calcPayrollCycleWindow, calcPayoutCycleWindow, salaryDayOf } from '../../../services/salaryCycle';
 import { COLLECTIONS } from '../../../config/constants';
 import { getAimsIncentivesSummary, getAimsStaffUsers, getAimsMonthlyEnrollmentCount, isAimsLinked } from './AimsAdapter';
 import { auditActor, ownIds, isOwnerAccount, keepSingleOwner, OWNER, isExcludedAccount, isExcludedFromPayroll, normalizeEmployeeData, areEmployeesSamePerson, resolveLegacySalaryDay, resolveCanonicalEmployeeId, layerHrmsOverride, localDateKey, recordMatchesEmployee, HR_INBOX, assertSafeWriteTarget, FORBIDDEN_WRITE_COLLECTIONS } from './hrmsAccountUtils';
@@ -223,7 +224,7 @@ function mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap) {
         designation: isOwner ? OWNER.designation : (aimsSource.designation || existing.designation || emp.designation),
         hikvisionId: isOwner ? OWNER.hikvisionId : (attSource.hikvisionId || existing.hikvisionId || emp.hikvisionId),
         workSchedule: attSource.workSchedule || existing.workSchedule || emp.workSchedule,
-        salaryDay: attSource.workSchedule?.salaryDay || attSource.salaryDay || existing.salaryDay || emp.salaryDay,
+        salaryDay: emp.salaryDay || existing.salaryDay || attSource.workSchedule?.salaryDay, // HR's saved day first, like payroll (salaryCycle.salaryDayOf)
         attendanceUid: isOwner ? OWNER.uid : (attSource.attendanceUid || attSource.id || existing.attendanceUid || emp.attendanceUid),
         authUid: isOwner ? OWNER.uid : (attSource.authUid || attSource.attendanceUid || attSource.id),
         phone: isOwner ? (existing.phone || emp.phone || OWNER.phone) : (emp.phone || existing.phone || ''),
@@ -927,46 +928,8 @@ function matchAimsIncentives(emp, aimsIncentives, empCycleStart, empCycleEnd) {
   };
 }
 
-// Standard 30-day salary cycle window for a given salary anchor day.
-// Exported so the UI can compute past cycles for incentive history the same
-// way payroll computes the current one — two copies of this math would drift.
-// Active 30-day salary cycle window containing reference date rDate.
-// If rDate has reached or passed the salary anchor day this month, the cycle started this month
-// and runs into next month. Otherwise, it started last month and runs into this month.
-export function calcPayrollCycleWindow(salaryDay = 10, rDate = new Date()) {
-  let day = Math.trunc(Number(salaryDay));
-  if (!(day >= 1 && day <= 31)) day = 10; // 0, negatives, NaN, 45... fallback to standard day 10
-  const ref = rDate instanceof Date && !isNaN(rDate) ? rDate : new Date();
-  const y = ref.getFullYear();
-  const m = ref.getMonth();
-  // Salary day 29/30/31 in a shorter month must clamp to that month's last day. new Date(y, m, 31)
-  // rolls into the next month instead (30 Apr became 1 May; 30 Feb became 2 Mar).
-  const anchor = (yy, mm) => new Date(yy, mm, Math.min(day, new Date(yy, mm + 1, 0).getDate()));
-  const currentMonthAnchor = anchor(y, m);
-  const isPastAnchor = ref.getDate() >= currentMonthAnchor.getDate();
-  const start = isPastAnchor ? currentMonthAnchor : anchor(y, m - 1);
-  const nextAnchor = isPastAnchor ? anchor(y, m + 1) : currentMonthAnchor;
-  const end = new Date(nextAnchor);
-  end.setDate(end.getDate() - 1);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-}
-
-// Fixed payout cycle window for a specific month (e.g., monthIndex is the month the cycle ends in and is paid).
-// Starts on anchor day of previous month (monthIndex - 1) and ends on day before anchor day of monthIndex.
-export function calcPayoutCycleWindow(salaryDay = 10, year, monthIndex) {
-  let day = Math.trunc(Number(salaryDay));
-  if (!(day >= 1 && day <= 31)) day = 10;
-  const y = Number(year);
-  const m = Number(monthIndex);
-  const anchor = (yy, mm) => new Date(yy, mm, Math.min(day, new Date(yy, mm + 1, 0).getDate()));
-  const start = anchor(y, m - 1);
-  const nextAnchor = anchor(y, m);
-  const end = new Date(nextAnchor);
-  end.setDate(end.getDate() - 1);
-  end.setHours(23, 59, 59, 999);
-  return { start, end };
-}
+// The cycle math lives in services/salaryCycle.js: payroll, attendance and reports all use that one copy.
+export { calcPayrollCycleWindow, calcPayoutCycleWindow };
 
 export function payoutCycleDateKeys(salaryDay = 10, year, monthIndex) {
   const { start, end } = calcPayoutCycleWindow(salaryDay, year, monthIndex);
@@ -1187,7 +1150,6 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       (s.empDocId && (s.empDocId === emp.id || s.empDocId === emp.employeeId)) ||
       (s.email && emp.email && s.email.toLowerCase() === emp.email.toLowerCase()) ||
       (s.name && emp.name && s.name.toLowerCase() === emp.name.toLowerCase()));
-    const salaryDayOf = (emp) => Number(emp.salaryDay || emp.workSchedule?.salaryDay || emp.salary?.cycleCutoffDay || emp.cycleCutoffDay || 10);
     const joiningKeyOf = (emp) => String(emp.joiningDate || '').slice(0, 10);
 
     // Which cycle each row is for comes first: only those days of attendance are read.

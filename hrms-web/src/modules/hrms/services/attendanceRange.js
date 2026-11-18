@@ -3,7 +3,7 @@ import { calcPayrollCycleWindow } from './HrmsFirestoreAdapter';
 
 // One place decides the dates for the staff attendance popup. The fetch, the stats, the log, the CSV and the heading all
 // read this, so the heading can never describe a different period than the numbers under it.
-const salaryDayOf = (e) => Number(e?.salaryDay || e?.workSchedule?.salaryDay || e?.cycleCutoffDay || 10);
+import { salaryDayOf } from '../../../services/salaryCycle';
 
 export const RANGE_TABS = [
   { id: 'last_30', label: 'Last 30 Days' },

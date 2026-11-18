@@ -10,6 +10,7 @@ import { exportAttendanceWorkbook } from '../../utils/attendanceExcelExport';
 import { pushMonthlyAttendanceToAms } from '../../modules/hrms/services/AmsAttendancePushService';
 import EditAttendanceTimeModal from '../../components/admin/EditAttendanceTimeModal';
 import './ReportsScreen.css';
+import { salaryDayOf } from '../../services/salaryCycle';
 
 export default function ReportsScreen() {
   const { user, profile } = useAuth();
@@ -205,7 +206,7 @@ export default function ReportsScreen() {
     } else {
       const emp = uniqueEmployeeList.find(e => e.id === empId || e.uid === empId || e.employeeId === empId) || profile;
       if (emp) {
-        const salaryDay = emp.workSchedule?.salaryDay || 10;
+        const salaryDay = salaryDayOf(emp);
         const cycle = getSalaryCycle(salaryDay);
         setStartDate(cycle.start);
         setEndDate(cycle.end);
@@ -230,7 +231,7 @@ export default function ReportsScreen() {
       if (selectedEmployeeId !== 'all') {
         const targetEmp = uniqueEmployeeList.find(e => e.id === selectedEmployeeId || e.uid === selectedEmployeeId || e.employeeId === selectedEmployeeId);
         if (targetEmp) {
-          const salaryDay = targetEmp.workSchedule?.salaryDay || 10;
+          const salaryDay = salaryDayOf(targetEmp);
           const cycle = getSalaryCycle(salaryDay);
           setStartDate(cycle.start);
           setEndDate(cycle.end);
@@ -315,7 +316,7 @@ export default function ReportsScreen() {
       let empEnd = endDate;
 
       if (dateRangeType === 'salary_cycle') {
-        const salaryDay = emp.workSchedule?.salaryDay || 10;
+        const salaryDay = salaryDayOf(emp);
         const cycle = getSalaryCycle(salaryDay);
         empStart = cycle.start;
         empEnd = cycle.end;
@@ -611,7 +612,7 @@ export default function ReportsScreen() {
                 )}
                 {uniqueEmployeeList.map(emp => {
                   const isSel = selectedEmployeeId === emp.id || selectedEmployeeId === emp.uid || selectedEmployeeId === emp.employeeId;
-                  const sDay = emp.workSchedule?.salaryDay || 10;
+                  const sDay = salaryDayOf(emp);
                   const cyc = getSalaryCycle(sDay);
                   const cycStr = `${format(cyc.start, 'dd MMM')} - ${format(cyc.end, 'dd MMM')}`;
                   

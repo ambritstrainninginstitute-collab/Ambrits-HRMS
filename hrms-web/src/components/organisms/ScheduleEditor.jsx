@@ -8,6 +8,8 @@ import Toggle from '../atoms/Toggle';
 import { toast } from '../Toast';
 import { getSafeErrorMessage } from '../../utils/errorHelpers';
 import './ScheduleEditor.css';
+import { salaryDayOf } from '../../services/salaryCycle';
+import { db } from '../../modules/hrms/services/HrmsDataAdapter';
 
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
@@ -143,7 +145,7 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
       }, {});
 
       setWeeklySchedule(defaultWeekly);
-      setSalaryDay(schedule.salaryDay || 10);
+      setSalaryDay(salaryDayOf(employee)); // the payroll salary day, so this screen and payroll never disagree
       setLateGraceMinutes(schedule.lateGraceMinutes ?? 15);
       setMinWorkHours(schedule.minWorkHours ?? 8);
       setAllowWFH(employee.allowWFH ?? false);
@@ -257,6 +259,11 @@ export default function ScheduleEditor({ employee, isOpen, onClose, onSave, read
 
       const docRef = doc(firestore, 'users', employee.uid || employee.id);
       await updateDoc(docRef, updateData);
+      // Keep HR's copy in step: payroll, leave, attendance and the profile read hrms_employees.salaryDay first.
+      if (Number(salaryDay) !== salaryDayOf(employee)) {
+        await db.updateEmployee(employee.employeeId || employee.uid || employee.id, { salaryDay: Number(salaryDay), cycleCutoffDay: Number(salaryDay) })
+          .catch((e) => toast.warning('Salary day saved for attendance only', `Payroll still has day ${salaryDayOf(employee)}: ${getSafeErrorMessage(e)}`));
+      }
 
       // `toast` is an object (toast.success / toast.error); calling it like a function threw, so after a save the message never
       // showed and the window never closed.

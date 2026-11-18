@@ -11,6 +11,7 @@ import { useEmployees } from '../../context/EmployeeContext';
 import { idOf, LOOP_MESSAGE, reportingOptions, reportingPatch, reportingValue, wouldCreateCycle } from '../organization/orgHierarchy';
 import { useAuth } from '../../../../context/AuthContext';
 import { accessFor, canOpen } from '../../config/accessControl';
+import { salaryDayOf } from '../../../../services/salaryCycle';
 
 const formatINR = (value) =>
   value == null || value === ''
@@ -104,7 +105,7 @@ function EmployeeProfileBody({
     lateCutsHalfDay: Boolean(d.lateCutsHalfDay),
     baseSalary: d.baseSalary ?? d.salary?.baseSalary ?? 0,
     salaryStructure: d.salary?.structure || d.salary?.type || 'Monthly Fixed Base',
-    cycleCutoffDay: Number(d.salaryDay || d.workSchedule?.salaryDay || d.salary?.cycleCutoffDay || d.cycleCutoffDay || 10),
+    cycleCutoffDay: salaryDayOf(d),
     payDay: d.salary?.payDay || '10th of Month',
     bankName: d.bank?.bankName || '',
     accountHolder: d.bank?.accountHolder || d.name || '',
@@ -139,7 +140,7 @@ function EmployeeProfileBody({
         lateCutsHalfDay: Boolean(employee.lateCutsHalfDay),
         baseSalary: employee.baseSalary ?? employee.salary?.baseSalary ?? 0,
         salaryStructure: employee.salary?.structure || employee.salary?.type || 'Monthly Fixed Base',
-        cycleCutoffDay: Number(employee.salaryDay || employee.workSchedule?.salaryDay || employee.salary?.cycleCutoffDay || employee.cycleCutoffDay || 10),
+        cycleCutoffDay: salaryDayOf(employee),
         payDay: employee.salary?.payDay || '10th of Month',
         bankName: employee.bank?.bankName || '',
         accountHolder: employee.bank?.accountHolder || employee.name || '',
@@ -736,7 +737,7 @@ function EmployeeProfileBody({
                     icon="calendar"
                     label="Salary Cycle (30 Days)"
                     value={(() => {
-                      const day = Number(d.salaryDay || d.workSchedule?.salaryDay || d.salary?.cycleCutoffDay || d.cycleCutoffDay || 10);
+                      const day = salaryDayOf(d);
                       const endDay = day - 1 === 0 ? 30 : day - 1;
                       return `Day ${day} Anchor (${day}th to ${endDay}th)`;
                     })()}

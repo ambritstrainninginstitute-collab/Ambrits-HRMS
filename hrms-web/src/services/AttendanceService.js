@@ -43,6 +43,7 @@ import { firestore } from '../config/firebase';
 import { getPayDay, putPayDay, deletePayDay } from './payDayStore';
 import { COLLECTIONS, ATTENDANCE_STATUS, WORK_STATUS } from '../config/constants';
 import { getEmployeeIdentityTokens } from './employeeIdentityUtils';
+import { salaryCycleEndingIn } from './salaryCycle';
 import { isDynamicHoliday, getDynamicHolidayDetails } from '../modules/hrms/services/HrmsHolidayService';
 
 const getTodayKey = () => format(new Date(), 'yyyy-MM-dd');
@@ -60,14 +61,9 @@ function fmtMins(mins) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-// Salary cycle for the attendance screens: (salaryDay + 1) of the previous month to salaryDay of refDate's month.
-// Payroll's own window is calcPayrollCycleWindow (HrmsFirestoreAdapter).
-function getSalaryCycle(salaryDay = 10, refDate = new Date()) {
-  const cutoff = Number(salaryDay) || 10;
-  const start = new Date(refDate.getFullYear(), refDate.getMonth() - 1, cutoff + 1, 0, 0, 0, 0);
-  const end = new Date(refDate.getFullYear(), refDate.getMonth(), cutoff, 23, 59, 59, 999);
-  return { start, end };
-}
+// Salary cycle for the attendance screens = payroll's cycle that ends in refDate's month (one copy: services/salaryCycle.js).
+// It used to run (salaryDay + 1) to salaryDay, one day later than payroll on both ends.
+const getSalaryCycle = (salaryDay = 10, refDate = new Date()) => salaryCycleEndingIn(salaryDay, refDate);
 
 function computeWorkBreak(record) {
   const sessions      = record.sessions      ?? [];
