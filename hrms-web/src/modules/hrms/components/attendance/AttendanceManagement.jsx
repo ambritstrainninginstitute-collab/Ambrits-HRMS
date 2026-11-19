@@ -151,7 +151,7 @@ const STATUS_TONE = {
 };
 
 // 'HH:mm' of an ISO string (ESS correction requests); anything else -> null.
-const hhmm = (v) => (typeof v === 'string' && v.includes('T') && !isNaN(new Date(v)) ? format(new Date(v), 'HH:mm') : null);
+const hhmm = (v) => (typeof v === 'string' && v.includes('T') && !isNaN(new Date(v)) ? format(new Date(v), 'h:mm a') : null);
 
 const SECTION_TABS = [
   { id: 'today', label: "Today's Attendance", icon: 'clock' },
@@ -691,7 +691,7 @@ export default function AttendanceManagement({
 
   // Live biometric device cards: static device metadata + live punch counts from today's records.
   const devicePunches = useMemo(() => devicePunchesToday(todayRecords), [todayRecords]);
-  const lastPunchLabel = devicePunches.lastPunchMs ? format(new Date(devicePunches.lastPunchMs), 'HH:mm') : 'none yet today';
+  const lastPunchLabel = devicePunches.lastPunchMs ? format(new Date(devicePunches.lastPunchMs), 'h:mm a') : 'none yet today';
 
   // ── AMS Attendance Sync State & Handler ──
   const [syncingAms, setSyncingAms] = useState(false);
@@ -766,7 +766,7 @@ export default function AttendanceManagement({
         const outStr = rec.checkOutTime ? formatTimeStr(rec.checkOutTime) : '—';
         const workedStr = fmtMins(rec.workMins);
         const breakStr = rec.breakMins ? `${rec.breakMins}m` : '—';
-        const shiftStr = emp.workSchedule?.shiftName || '09:00 - 18:00';
+        const shiftStr = emp.workSchedule?.shiftName || '9:00 AM – 6:00 PM';
         const row = [emp.employeeId, emp.name, emp.department, shiftStr, inStr, outStr, breakStr, workedStr, rec.status || 'Absent', rec.source || (rec.checkInTime ? 'Biometric' : '—')];
         csv += row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',') + '\n';
       });
@@ -888,7 +888,7 @@ export default function AttendanceManagement({
         employeeName: emp.name,
         employeeId: emp.employeeId,
         department: emp.department,
-        shift: emp.workSchedule?.shiftName || '09:00 - 18:00',
+        shift: emp.workSchedule?.shiftName || '9:00 AM – 6:00 PM',
         status: gracedStatus,
         workStatus,
         lateMins,

@@ -225,7 +225,7 @@ describe('earlyLeaveSummary: the month for one person', () => {
     const s = earlyLeaveSummary(emp, { [fri]: [own(fri, '08:30', '16:00')], [sat]: [own(sat, '10:00', '16:00')] }, []);
     expect(s.earlyCount).toBe(1);
     expect(s.days).toEqual([{
-      dateKey: fri, window: '08:30–18:30', inTime: '08:30', outTime: '16:00',
+      dateKey: fri, window: '8:30 AM – 6:30 PM', inTime: '8:30 AM', outTime: '4:00 PM',
       leftEarly: true, minutesEarly: 150, workedMinutes: 450, windowMinutes: 600, shortMinutes: 150,
     }]);
   });
@@ -233,7 +233,7 @@ describe('earlyLeaveSummary: the month for one person', () => {
   it('...and Saturday\'s window is used when someone leaves early on Saturday', () => {
     const sat = '2026-10-03';
     expect(earlyLeaveSummary(emp, { [sat]: [own(sat, '10:00', '15:00')] }, []).days).toEqual([{
-      dateKey: sat, window: '10:00–16:00', inTime: '10:00', outTime: '15:00',
+      dateKey: sat, window: '10:00 AM – 4:00 PM', inTime: '10:00 AM', outTime: '3:00 PM',
       leftEarly: true, minutesEarly: 60, workedMinutes: 300, windowMinutes: 360, shortMinutes: 60,
     }]);
   });
@@ -258,13 +258,13 @@ describe('earlyLeaveSummary: the month for one person', () => {
   it('shows the real last scan, not the 23:59 stamp, as the time out', () => {
     const d = '2026-10-05';
     const rec = own(d, '08:30', '23:59', { autoCheckedOut: true, lastScanTime: new Date(at('17:00:00', d)).toISOString() });
-    expect(earlyLeaveSummary(emp, { [d]: [rec] }, []).days[0]).toMatchObject({ outTime: '17:00', minutesEarly: 90 });
+    expect(earlyLeaveSummary(emp, { [d]: [rec] }, []).days[0]).toMatchObject({ outTime: '5:00 PM', minutesEarly: 90 });
   });
 
   it('an unknown check-in is listed with no invented time', () => {
     const d = '2026-10-05';
     const s = earlyLeaveSummary(emp, { [d]: [{ userId: 'uid-103', checkOutTimeMs: at('18:00:00', d) }] }, []);
-    expect(s.days[0]).toMatchObject({ inTime: null, outTime: '18:00', workedMinutes: null, shortMinutes: null });
+    expect(s.days[0]).toMatchObject({ inTime: null, outTime: '6:00 PM', workedMinutes: null, shortMinutes: null });
     expect(s).toMatchObject({ earlyCount: 1, shortDays: 0, totalShortMinutes: 0 });
   });
 

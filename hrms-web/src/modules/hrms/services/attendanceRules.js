@@ -110,7 +110,8 @@ export function devicePunchesToday(records = []) {
   return { punchesToday: punches.length, lastPunchMs: times.length ? Math.max(...times) : null };
 }
 
-const clock = (h, m) => `${String(h).padStart(2, '0')}:${String(m || 0).padStart(2, '0')}`;
+// 12-hour clock with AM/PM everywhere HR reads a time (the data underneath stays 24-hour)
+const clock = (h, m) => `${Number(h) % 12 || 12}:${String(m || 0).padStart(2, '0')} ${Number(h) < 12 ? 'AM' : 'PM'}`;
 
 /**
  * One person's month. `recordsByDate` is what AttendanceService.getRecordsInRange returns, `leaves` the normalizeLeaveDoc
@@ -135,9 +136,9 @@ export function earlyLeaveSummary(emp, recordsByDate, leaves = []) {
     const outAt = realCheckOut(rec, dateKey);
     days.push({
       dateKey,
-      window: `${clock(schedule.startHour, schedule.startMinute)}–${clock(schedule.endHour, schedule.endMinute)}`,
-      inTime: inAt && format(inAt, 'HH:mm'),
-      outTime: outAt && format(outAt, 'HH:mm'),
+      window: `${clock(schedule.startHour, schedule.startMinute)} – ${clock(schedule.endHour, schedule.endMinute)}`,
+      inTime: inAt && format(inAt, 'h:mm a'),
+      outTime: outAt && format(outAt, 'h:mm a'),
       ...day,
     });
   });

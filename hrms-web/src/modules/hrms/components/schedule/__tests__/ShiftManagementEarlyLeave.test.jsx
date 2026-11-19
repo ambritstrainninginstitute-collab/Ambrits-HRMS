@@ -68,7 +68,7 @@ describe('Left early column', () => {
     fireEvent.click(btn);
     const dialog = within(screen.getByRole('dialog'));
     const early = dialog.getByText('05/10/2026').closest('tr');
-    ['08:30–18:30', '18:00', 'left 30 min before shift end', 'worked 9:30 of 10:00', '30 min short'].forEach((t) => within(early).getByText(t));
+    ['8:30 AM – 6:30 PM', '6:00 PM', 'left 30 min before shift end', 'worked 9:30 of 10:00', '30 min short'].forEach((t) => within(early).getByText(t));
     const short = dialog.getByText('06/10/2026').closest('tr');
     within(short).getByText('—');
     within(short).getByText('30 min short');
