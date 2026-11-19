@@ -15,18 +15,17 @@ export default function PayslipPrint({ payslipData, onClose, onEdit }) {
   const [editMode, setEditMode] = useState(false);
   const [profile, setProfile] = useState(null);
   const empId = payslipData?.employeeId;
-  const needsBank = Boolean(payslipData) && !(payslipData.bankName && payslipData.ifsc);
   useEffect(() => {
-    if (!empId || !needsBank) return;
+    if (!empId) return;
     let live = true;
     Promise.resolve().then(() => db.getEmployees()).then((r) => live && setProfile((r || []).find((e) => e.employeeId === empId) || null)).catch(() => {});
     return () => { live = false; };
-  }, [empId, needsBank]);
+  }, [empId]);
   if (!payslipData) {
     return null;
   }
 
-  const d = withProfileBank(payslipData, profile); // a payslip saved without bank details shows the ones on the profile
+  const d = withProfileBank(payslipData, profile); // department, designation and any missing bank details come from the employee's profile
   const editing = typeof onEdit === 'function' && editMode;
   const cell = (l) => (editing && l.field ? (
     <input key={`${l.field}-${l.amount}`} type="number" min="0" className="hrms-cell-input" data-testid={`slip-edit-${l.field}`} aria-label={l.label}

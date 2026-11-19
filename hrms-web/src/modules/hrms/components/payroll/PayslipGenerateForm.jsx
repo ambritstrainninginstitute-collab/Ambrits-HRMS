@@ -76,7 +76,9 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       setEmps(r || []);
       // a payslip saved without bank details (or designation) picks up the ones now on the profile
       setF((p) => (p.bankAccount ? p : { ...p, bankAccount: acctOf((r || []).find((e) => e.employeeId === p.employeeId)) }));
-      setDet((p) => fillBlank(p, profileDet((r || []).find((e) => e.employeeId === prefill.employeeId))));
+      const prof = profileDet((r || []).find((e) => e.employeeId === prefill.employeeId));
+      // the person's department / designation follow the profile (HR can still retype); bank details only fill blanks
+      setDet((p) => ({ ...fillBlank(p, prof), designation: prof.designation || p.designation, department: prof.department || p.department }));
     }).catch(() => setEmps([]));
   }, []);
   const set = (k) => (e) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -225,7 +227,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
               {list.map(([k, label]) => (
                 <label key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 4 }}>
                   {label}
-                  <input className="hrms-cell-input" type="number" min="0" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} style={{ width: 120, textAlign: 'right' }}
+                  <input className="hrms-cell-input" type="number" min="0" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} placeholder="0" onFocus={(e) => e.target.select()} onWheel={(e) => e.currentTarget.blur()} style={{ width: 130, textAlign: 'left' }}
                     disabled={k === 'loanEmi' && edit?.loanBalance != null} title={k === 'loanEmi' && edit?.loanBalance != null ? 'Recovered from a tracked loan: change it in the loan, not here' : undefined} />
                 </label>
               ))}
@@ -254,7 +256,17 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
       <fieldset style={box}>
         <legend style={{ fontWeight: 700, fontSize: 13 }}>Payment</legend>
         <div style={grid}>
-          {!bulk && <Fld label="Paid on"><input className="hrms-cell-input" type="date" aria-label="Paid date" max={today()} value={f.paidDate} onChange={set('paidDate')} /></Fld>}
+          {!bulk && (
+            <Fld label="Paid on">
+              <input className="hrms-cell-input" type="date" aria-label="Paid date" max={today()} value={f.paidDate} onChange={set('paidDate')} />
+              <span style={{ display: 'flex', gap: 6 }}>
+                {[['Today', 0], ['Yesterday', 1]].map(([l, back]) => {
+                  const d = new Date(); d.setDate(d.getDate() - back); const k = d.toLocaleDateString('en-CA');
+                  return <button key={l} type="button" className="hrms-btn-sm btn-print" data-testid={`paid-${l.toLowerCase()}`} onClick={() => setF((p) => ({ ...p, paidDate: k }))}>{l}</button>;
+                })}
+              </span>
+            </Fld>
+          )}
           <Fld label="Paid by">
             <select className="hrms-cell-input" aria-label="Payment mode" value={f.payMethod} onChange={set('payMethod')}>
               {PAY_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -262,8 +274,8 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
           </Fld>
           {!bulk && <Fld label="Reference no. (UTR)"><input className="hrms-cell-input" aria-label="Reference number" placeholder="Optional" value={f.txnId} onChange={set('txnId')} /></Fld>}
           <Fld label="Bank name">{dIn('bankName', 'Bank name', { placeholder: 'From the profile' })}</Fld>
-          <Fld label="Account number"><input className="hrms-cell-input" aria-label="Bank account" placeholder="From the profile" value={f.bankAccount} onChange={set('bankAccount')} /></Fld>
-          <Fld label="IFSC">{dIn('ifsc', 'IFSC', { placeholder: 'From the profile' })}</Fld>
+          <Fld label="Account number"><input className="hrms-cell-input" aria-label="Bank account" placeholder="From the profile" inputMode="numeric" value={f.bankAccount} onChange={(e) => setF((p) => ({ ...p, bankAccount: e.target.value.replace(/\s/g, '') }))} /></Fld>
+          <Fld label="IFSC"><input className="hrms-cell-input" aria-label="IFSC" placeholder="From the profile" maxLength={11} value={det.ifsc} onChange={(e) => setDet((p) => ({ ...p, ifsc: e.target.value.replace(/\s/g, '').toUpperCase() }))} /></Fld>
         </div>
       </fieldset>
 
@@ -273,7 +285,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
           <Fld label="Designation">{dIn('designation', 'Designation')}</Fld>
           <Fld label="Department">{dIn('department', 'Department')}</Fld>
           {[['workingDays', 'Working days'], ['daysPresent', 'Days present'], ['absentDays', 'Days absent'], ['coveredDays', 'Paid leave used'], ['lopDays', 'LOP days']].map(([k, label]) => (
-            <Fld key={k} label={label}>{dIn(k, label, { type: 'number', min: '0', placeholder: 'From attendance' })}</Fld>
+            <Fld key={k} label={label}>{dIn(k, label, { type: 'number', min: '0', placeholder: 'From attendance', onFocus: (e) => e.target.select(), onWheel: (e) => e.currentTarget.blur() })}</Fld>
           ))}
         </div>
         <p className="hrms-cell-muted" style={{ margin: '8px 0 0', fontSize: 12 }}>Leave a day count empty and it is filled from attendance for this salary cycle.</p>
@@ -281,7 +293,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
 
       {bulk && <p className="hrms-cell-muted" style={{ margin: 0 }}>Creates one payslip per month with these amounts, each dated the last day of its month. Existing payslips are not touched; edit any month afterwards.</p>}
       {err && <p role="alert" style={{ color: '#b91c1c', margin: 0 }}>{err}</p>}
-      <div style={{ display: 'flex', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 8, position: 'sticky', bottom: 0, background: '#fff', padding: '10px 0', borderTop: '1px solid var(--hrms-border, #e5e7eb)', zIndex: 5 }}>
         <button type="button" className="hrms-btn-sm btn-pay" style={{ minHeight: 40 }} disabled={saving} onClick={save}>{saving ? 'Saving…' : edit ? 'Save changes' : bulk ? 'Create payslips' : 'Save payslip'}</button>
         <button type="button" className="hrms-btn-sm btn-print" style={{ minHeight: 40 }} onClick={onClose}>Cancel</button>
       </div>

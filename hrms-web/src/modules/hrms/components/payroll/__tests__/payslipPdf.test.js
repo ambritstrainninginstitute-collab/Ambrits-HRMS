@@ -17,3 +17,13 @@ describe('payslip PDF and bank details', () => {
     expect(d).toMatchObject({ bankAccount: '1111222233', bankName: 'SBI', ifsc: 'SBIN0001' });
   });
 });
+
+describe('payslip person details follow the profile', () => {
+  it("department and designation come from the profile's current values, amounts untouched", () => {
+    const d = withProfileBank({ department: 'Counselling', designation: 'Counselor', netPay: 18000 }, { department: 'Management', designation: 'Manager' });
+    expect(d).toMatchObject({ department: 'Management', designation: 'Manager', netPay: 18000 });
+  });
+  it('a profile with no department leaves the saved one', () => {
+    expect(withProfileBank({ department: 'Counselling' }, {}).department).toBe('Counselling');
+  });
+});

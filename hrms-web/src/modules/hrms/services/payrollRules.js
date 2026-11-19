@@ -228,10 +228,16 @@ export const bankOf = (e) => ({
   accountNumber: String(e?.bank?.accountNumber || e?.bankAccount || ''),
   ifsc: e?.bank?.ifsc || e?.ifsc || '',
 });
-// A payslip saved without bank details prints the ones now on the employee's profile (blanks only: what was saved wins).
+// What a payslip prints about the PERSON follows the profile: department and designation are the profile's current ones (an HR
+// change in Employee Management shows at once, even on a payslip saved earlier). Bank details saved on the payslip win; only
+// blanks are filled from the profile. Amounts are never touched.
 export const withProfileBank = (d, emp) => {
   const have = bankOf(d); const prof = bankOf(emp);
-  return { ...d, bankName: have.bankName || prof.bankName, bankAccount: have.accountNumber || prof.accountNumber, ifsc: have.ifsc || prof.ifsc };
+  return {
+    ...d,
+    department: emp?.department || d.department, designation: emp?.designation || d.designation,
+    bankName: have.bankName || prof.bankName, bankAccount: have.accountNumber || prof.accountNumber, ifsc: have.ifsc || prof.ifsc,
+  };
 };
 export const maskAccount = (n) => { const s = String(n || ''); return s.length > 4 ? `${'X'.repeat(s.length - 4)}${s.slice(-4)}` : s; };
 // Payslip row/employee shape: flat bankAccount/bankName/ifsc (a saved payslip has no `bank` object, so its own values print).
