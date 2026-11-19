@@ -41,7 +41,7 @@ import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
 import { collection, onSnapshot as fsOnSnapshot, doc as fsDoc, updateDoc as fsUpdateDoc } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../config/firebase';
-import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine, overdueSalaries } from './services/payrollRules';
+import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine, overdueSalaries, salaryBackfills } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
 import PayslipArchive, { mailPayslip } from './components/payroll/PayslipArchive';
@@ -211,6 +211,18 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     }
   }, [contextEmployees]);
   const [payroll, setPayroll] = useState([]);
+  const salarySynced = useRef(new Set()); // each employee is repaired once per session
+  // A salary shown on the payroll sheet but missing on the employee record (Employee Management shows ₹0): write it there.
+  useEffect(() => {
+    if (access) return;
+    salaryBackfills(payroll, employees).forEach(({ employeeId, docId, base }) => {
+      if (salarySynced.current.has(employeeId)) return;
+      salarySynced.current.add(employeeId);
+      db.updateEmployee(docId, { baseSalary: base })
+        .then(() => setEmployees((prev) => prev.map((e) => (e.employeeId === employeeId ? { ...e, baseSalary: base, notInAims: false, aimsWarning: null } : e))))
+        .catch((e) => console.warn('[HRMS] salary sync failed for', employeeId, e?.message));
+    });
+  }, [payroll, employees]); // eslint-disable-line react-hooks/exhaustive-deps
   const payrollWanted = useRef(false);
   const [candidates, setCandidates] = useState([]);
   const [assets, setAssets] = useState([]);

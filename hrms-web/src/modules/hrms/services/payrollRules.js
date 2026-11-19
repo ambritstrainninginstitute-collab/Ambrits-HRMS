@@ -249,3 +249,14 @@ export const bankLine = (d) => {
 // Salaries whose cycle has ended but are not marked Paid: the dashboard reminder for a payment made in cash/UPI and never entered.
 export const overdueSalaries = (rows = [], todayKey, paidSlipIds = new Set()) => rows.filter((r) => r?.status !== 'Paid' && r?.cycleEndDate
   && String(r.cycleEndDate) < todayKey && !paidSlipIds.has(`${r.employeeId}_${String(r.cycleEndDate).slice(0, 7)}`));
+
+// A salary set on the payroll sheet must also be the employee's salary. Rows whose employee record still has none (an earlier
+// save that failed, or a salary typed before the record existed) return { employeeId, base } so it can be written once.
+// Skipped: a row on a scheduled change or a probation salary (its base is not the permanent one), and a record that has a salary.
+export const salaryBackfills = (payroll = [], employees = []) => payroll.flatMap((row) => {
+  const emp = employees.find((e) => e.employeeId === row.employeeId);
+  const base = Number(row.baseSalary) || 0;
+  if (!emp || !(base > 0) || row.probation || row.salaryChange) return [];
+  if (Number(emp.baseSalary) > 0 || Number(emp.salary?.baseSalary) > 0) return [];
+  return [{ employeeId: emp.employeeId, docId: emp.id || emp.employeeId, base }];
+});

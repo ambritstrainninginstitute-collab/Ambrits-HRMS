@@ -22,3 +22,18 @@ describe('R8 probation salary', () => {
     expect(probationEndOf({})).toBe('');
   });
 });
+
+import { salaryBackfills } from '../payrollRules';
+describe('salary set on the payroll sheet reaches the employee record', () => {
+  const emps = [{ employeeId: 'E1', id: 'doc1' }, { employeeId: 'E2', id: 'doc2', baseSalary: 20000 }, { employeeId: 'E3', id: 'doc3' }, { employeeId: 'E4', id: 'doc4' }];
+  it('only a sheet salary the record lacks is written; probation / scheduled-change rows and set records are left alone', () => {
+    const rows = [
+      { employeeId: 'E1', baseSalary: 30000 },
+      { employeeId: 'E2', baseSalary: 25000 },
+      { employeeId: 'E3', baseSalary: 18000, probation: { until: '2027-01-01' } },
+      { employeeId: 'E4', baseSalary: 0 },
+      { employeeId: 'E9', baseSalary: 5000 },
+    ];
+    expect(salaryBackfills(rows, emps)).toEqual([{ employeeId: 'E1', docId: 'doc1', base: 30000 }]);
+  });
+});
