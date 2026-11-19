@@ -103,7 +103,7 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
       {form && <PayslipGenerateForm key={form.data ? `e-${form.employeeId}-${form.monthKey}` : 'new'} prefill={form} onClose={() => setForm(null)}
         onDone={(msg) => { setForm(null); setOpen(null); setNote(msg || (form.data ? 'Payment updated.' : 'Past payment recorded.')); setTick((t) => t + 1); }} />}
       {note && <p role="status" data-testid="history-note" style={{ margin: '0 0 8px', color: '#15803d' }}>{note}</p>}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', margin: '8px 0 12px', padding: 12, borderRadius: 10, background: 'var(--hrms-surface-2, #f8fafc)', border: '1px solid var(--hrms-border, #e5e7eb)' }}>
+      <div className="hrms-fill-inputs" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', margin: '8px 0 12px', padding: 12, borderRadius: 10, background: 'var(--hrms-surface-2, #f8fafc)', border: '1px solid var(--hrms-border, #e5e7eb)' }}>
         <div style={fieldLabel}><span>Month</span>
           <select className="hrms-cell-input" aria-label="Cycle month" value={month} onChange={(e) => setMonth(e.target.value)}>
             <option value="">All months</option>

@@ -2583,7 +2583,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {activeTab === 'payroll' && (
           <div className="hrms-tab-content">
             <div className="hrms-banner-info" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <span><HrmsIcon name="lightbulb" size={18} className="hrms-banner-ic" /> <strong>Balanced Payroll Mode ({PAYROLL_CYCLE}):</strong> Gross (Basic + HRA + Allowances + Bonus + Incentive + OT) − Deductions (LOP + Tax + PF + Loan + Advance + Other) = <strong>Net Salary</strong>. Type into the boxes to adjust LOP, bonuses or deductions before approval.</span>
+              <span title="Net salary = Gross (Basic + HRA + Allowances + Bonus + Incentive + Overtime) minus Deductions (LOP + Tax + PF + Loan + Advance + Other)"><HrmsIcon name="lightbulb" size={18} className="hrms-banner-ic" /> <strong>{PAYROLL_CYCLE}:</strong> type changes in the boxes (late days, bonus, deductions), then check and pay. Net salary = earnings − deductions.</span>
               <button type="button" className="hrms-btn-sm btn-undo" disabled={refreshingPayroll} onClick={refreshPayrollNow} title="Re-check every employee's cycle window and incentives against today's date">
                 <HrmsIcon name="lifecycle" size={13} /> {refreshingPayroll ? 'Refreshing…' : 'Refresh cycle & incentives'}
               </button>
@@ -2701,7 +2701,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <span style={{ fontSize: 13.5, fontWeight: 800, color: '#166534', display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <HrmsIcon name="trendUp" size={17} style={{ color: '#16A34A' }} /> Dynamic Salary Appraisals & Increments:
+                    <HrmsIcon name="trendUp" size={17} style={{ color: '#16A34A' }} /> Salary hikes:
                   </span>
                   <span
                     style={{
@@ -2740,7 +2740,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                   }}
                 >
                   <HrmsIcon name="trendUp" size={14} />
-                  Open Dynamic Appraisal Section & Calculator →
+                  Give a hike →
                 </button>
               </div>
 

@@ -99,7 +99,7 @@ describe('PayslipArchive admin branch', () => {
     render(<PayslipArchive />);
     fireEvent.click(await screen.findByRole('button', { name: 'Generate payslip' }));
     const form = await screen.findByTestId('payslip-generate-form');
-    fireEvent.change(within(form).getByLabelText('Gross'), { target: { value: '20000' } });
+    fireEvent.change(within(form).getByTestId('line-baseSalary'), { target: { value: '20000' } });
     expect(within(form).getByLabelText('Paid date').value).toBe(''); // no silent "today"
     fireEvent.click(within(form).getByRole('button', { name: 'Save payslip' }));
     expect((await within(form).findByRole('alert')).textContent).toMatch(/payment date/);

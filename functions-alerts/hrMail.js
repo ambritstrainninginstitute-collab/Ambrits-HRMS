@@ -198,6 +198,8 @@ function buildCandidateMail({ from, replyTo, to, subject, body }) {
 function buildMail({ from, replyTo, kind, payload = {} }) {
   if (kind === 'letter') return buildLetterMail({ ...payload, from, replyTo }); // the sender is ours, never the caller's
   if (kind === 'asset_assigned') return buildAssetMail({ from, replyTo, to: payload.to, asset: payload.asset, template: payload.template });
+  // A payslip with its PDF attached keeps the payslip permission (payroll) and goes out like a letter; without a PDF it is the plain notice.
+  if (kind === 'payslip' && payload.pdfBase64) return buildLetterMail({ ...payload, from, replyTo });
   if (kind === 'candidate_email' || kind === 'ats_email' || kind === 'payslip') return buildCandidateMail({ ...payload, from, replyTo });
   throw fail('invalid-argument', 'unknown-kind');
 }

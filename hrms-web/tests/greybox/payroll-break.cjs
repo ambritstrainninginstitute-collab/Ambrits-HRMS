@@ -140,8 +140,8 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     await form.locator('select[aria-label="Employee"]').selectOption('AMB-005');
     await form.locator('input[aria-label="Month"]').fill('2026-10');
     const tryIt = async (gross, ded, date) => {
-      await form.locator('input[aria-label="Gross"]').fill(gross); await form.locator('input[aria-label="Basic"]').fill('');
-      await form.locator('input[aria-label="Deductions"]').fill(ded); await form.locator('input[aria-label="Paid date"]').fill(date);
+      await form.locator('[data-testid="line-baseSalary"]').fill(gross);
+      await form.locator('[data-testid="line-otherDeduction"]').fill(ded); await form.locator('input[aria-label="Paid date"]').fill(date);
       const prev = await form.locator('[role="alert"]').innerText({ timeout: 300 }).catch(() => '');
       await form.locator('button:has-text("Save payslip")').click();
       let out = prev; // wait for the form to close or the message to change

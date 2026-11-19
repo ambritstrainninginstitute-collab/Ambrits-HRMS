@@ -4636,3 +4636,8 @@ button.hrms-avatar:hover, a.hrms-avatar:hover { filter: brightness(1.1); }
   .hrms-job-item .hrms-job-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .hrms-job-item .hrms-job-actions > * { justify-content: center; margin: 0; }
 }
+
+/* Inputs in labelled forms and filter rows fill their column: the 90px default above is for cells inside tables. */
+.hrms-fill-inputs .hrms-cell-input:not([type="number"][data-testid^="line-"]) { width: 100%; box-sizing: border-box; min-height: 38px; font-size: 14px; }
+.hrms-fill-inputs select.hrms-cell-input { min-width: 150px; }
+[data-testid="payslip-archive"] .hrms-job-actions .hrms-cell-input { width: auto; min-width: 150px; min-height: 38px; font-size: 14px; }

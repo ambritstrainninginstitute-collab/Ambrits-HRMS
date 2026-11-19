@@ -102,7 +102,8 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     const slips = () => H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-001');
     H.check('payslip saved with the reference', (await slips())[0]?.data?.txnId === 'UTR-E2E-1');
     H.check('payslip notice reached the employee\'s personal email', await until(page, async () => inbox.some((m) => m.to.includes(MAIL_TO) && /Payslip for/.test(m.raw) && /UTR-E2E-1/.test(m.raw))), `${inbox.length} mails`);
-    H.check('popup says the payslip was emailed (masked address)', await H.sees(page.locator('[data-testid="mail-result"]'), /Payslip emailed to .*\*\*\*@/));
+    H.check('popup says the payslip was emailed (masked address)', await H.sees(page.locator('[data-testid="mail-result"]'), /Payslip emailed to .*\*\*\*@/),
+      await page.locator('[data-testid="mail-result"]').innerText({ timeout: 1500 }).then((t) => t.replace(/\s+/g, ' ')).catch(() => `no popup; inbox=${inbox.map((m) => `${m.to}:${m.raw.slice(0, 160).replace(/\s+/g, ' ')}`).join(' || ')}`));
     H.check('HR bell notification written (no amounts)', await until(page, async () => (await H.readWhere('hrms_notifications', 'employeeId', '==', 'HR')).some((n) => n.title === 'Payslip emailed' && !/₹|Rs/.test(n.body || ''))));
     if (await page.locator('[data-testid="mail-close"]').count()) await page.locator('[data-testid="mail-close"]').click();
     H.check('saved payslip is stamped as mailed, payment data intact', await until(page, async () => { const s = (await slips())[0]; return !!s?.data?.mailedAt && s.data.txnId === 'UTR-E2E-1' && s.netPay > 0; }));
@@ -145,8 +146,8 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     await H.go(page, '/hrms/payroll/payslip', 7000);
     await card.locator('[data-testid="payslip-generate"]').click();
     await form.locator('select[aria-label="Employee"]').selectOption('AMB-005');
-    H.check('picking the employee copies her latest payslip (August, 17000) and says so', await until(page, async () => (await form.locator('input[aria-label="Gross"]').inputValue()) === '17000')
-      && await H.sees(form.locator('[data-testid="payslip-filled-from"]'), /August 2026 payslip/), await form.locator('input[aria-label="Gross"]').inputValue());
+    H.check('picking the employee copies her latest payslip (August, 17000) and says so', await until(page, async () => /Net ₹17,000/.test(await form.locator('[data-testid="payslip-live-net"]').innerText()))
+      && await H.sees(form.locator('[data-testid="payslip-filled-from"]'), /August 2026 payslip/), await form.locator('[data-testid="payslip-live-net"]').innerText());
     await form.locator('input[aria-label="Month"]').fill('2026-05');
     await form.locator('input[aria-label="To month"]').fill('2026-09');
     await form.locator('button:has-text("Create payslips")').click();

@@ -3,8 +3,10 @@ import HrmsIcon from '../common/HrmsIcon';
 import PayslipPrint from './PayslipPrint';
 import PayslipGenerateForm from './PayslipGenerateForm';
 import { db } from '../../services/HrmsDataAdapter';
-import { callHrMail, payslipMailData, payslipTemplate, recipientEmail, maskEmail } from '../../services/hrMailClient';
-import { dmy, years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear  } from './payslipArchiveRows';
+import { callHrMail, payslipMailData, payslipPdfMailData, payslipTemplate, recipientEmail, maskEmail, pdfToBase64 } from '../../services/hrMailClient';
+import { withProfileBank } from '../../services/payrollRules';
+import { buildPayslipPdf } from './payslipPdf';
+import { dmy, years, monthName, filterPayslips, emptyMessage, essMonthState, monthKeysOfYear, monthKeyOf } from './payslipArchiveRows';
 
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 const REQ_KEY = (id) => `payslipReq:${id}`;
@@ -16,7 +18,17 @@ const saveReq = (id, v) => { try { localStorage.setItem(REQ_KEY(id), JSON.string
 export async function mailPayslip(payslip, employee) {
   const to = recipientEmail(employee);
   if (!to) throw new Error('No personal email on file.');
-  await callHrMail(payslipMailData({ to, payslip, template: await payslipTemplate() }));
+  const template = await payslipTemplate();
+  const full = withProfileBank(payslip, employee); // blank bank details on the payslip come from the profile
+  const mail = payslipMailData({ to, payslip: full, template });
+  if (template.attachPdf === false) await callHrMail(mail);
+  else {
+    let pdf;
+    try { pdf = await buildPayslipPdf(full, { note: template.pdfNote ?? undefined }); }
+    catch (e) { throw new Error('Could not make the payslip PDF. Try again, or switch off the PDF attachment in Settings → Payslip email.'); }
+    const who = String(full.name || 'Employee').replace(/[^\w]+/g, '_');
+    await callHrMail(payslipPdfMailData({ ...mail.payload, pdfBase64: pdfToBase64(pdf), fileName: `Payslip_${who}_${monthKeyOf(full) || 'month'}.pdf` }));
+  }
   await db.markPayslipMailed(payslip, to); // false = the payment was undone meanwhile: nothing to stamp
   return to;
 }

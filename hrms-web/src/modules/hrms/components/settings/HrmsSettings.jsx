@@ -8,7 +8,7 @@ import PayslipTemplateCard from './PayslipTemplateCard';
 
 const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, placeholder }) => (
   <div style={{ marginBottom: '16px' }}>
-    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '6px' }}>
+    <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, color: '#1f2937', marginBottom: '6px' }}>
       {label}
     </label>
     {type === 'select' ? (
@@ -45,15 +45,15 @@ const Field = ({ label, hint, value, onChange, type = 'number', min, max, step, 
         }}
       />
     )}
-    {hint && <div style={{ color: '#6b7280', fontSize: '11px', marginTop: '4px' }}>{hint}</div>}
+    {hint && <div style={{ color: '#6b7280', fontSize: '12.5px', marginTop: '4px', lineHeight: 1.4 }}>{hint}</div>}
   </div>
 );
 
 const Toggle = ({ label, hint, value, onChange }) => (
   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', padding: '12px', background: '#f9fafb', borderRadius: '8px', border: '1px solid #e5e7eb' }}>
     <div>
-      <div style={{ fontSize: '13px', fontWeight: 600, color: '#374151' }}>{label}</div>
-      {hint && <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>{hint}</div>}
+      <div style={{ fontSize: '14px', fontWeight: 600, color: '#1f2937' }}>{label}</div>
+      {hint && <div style={{ fontSize: '12.5px', color: '#6b7280', marginTop: '4px', lineHeight: 1.4 }}>{hint}</div>}
     </div>
     <button
       onClick={() => onChange(!value)}
@@ -78,7 +78,7 @@ const SectionCard = ({ title, description, icon, isExpanded, onToggle, onSave, h
     <div 
       onClick={onToggle}
       style={{ 
-        padding: '16px 20px', 
+        padding: '18px 20px', 
         display: 'flex', 
         alignItems: 'center', 
         justifyContent: 'space-between', 
@@ -357,11 +357,11 @@ export default function HrmsSettings({ employees = [] }) {
 
   return (
     <div className="hrms-settings-container" style={{ paddingBottom: '80px', maxWidth: '900px', margin: '0 auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '0 0 8px 0', color: '#1f2937' }}>Policy Rules & Settings</h1>
-          <p style={{ color: '#6b7280', margin: 0, fontSize: '14px' }}>
-            Configure institute-wide attendance, leave, payroll, and compliance policies.
+          <p style={{ color: '#6b7280', margin: 0, fontSize: '14px', lineHeight: 1.5 }}>
+            The company rules for attendance, leave, payroll and emails. Open a section, change what you need, then press <strong>Save All Policies</strong> at the bottom.
           </p>
         </div>
         {isGlobalDirty && (
@@ -381,13 +381,13 @@ export default function HrmsSettings({ employees = [] }) {
         hasChanges={hasUnsavedChanges(['workingDaysPerMonth', 'gracePeriodMinutes', 'halfDayThresholdHours', 'lateMarkThresholdMinutes', 'autoCheckoutTime', 'allowManualWebPunch', 'geofenceRadiusMeters'])}
         onSave={handleGlobalSave}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 24px' }}>
           <Field label="Working Days / Month" hint="Standard: 26 days" min={20} max={31} value={form.workingDaysPerMonth} onChange={v => set('workingDaysPerMonth', v)} />
-          <Field label="Grace Period (Mins)" hint="Forgiven arrival delay" min={0} max={60} value={form.gracePeriodMinutes} onChange={v => set('gracePeriodMinutes', v)} />
-          <Field label="Half-day Threshold (Hrs)" hint="Min hours for half day" min={1} max={12} value={form.halfDayThresholdHours} onChange={v => set('halfDayThresholdHours', v)} />
-          <Field label="Late Mark Threshold (Mins)" hint="Mins before marked late" min={1} max={120} value={form.lateMarkThresholdMinutes} onChange={v => set('lateMarkThresholdMinutes', v)} />
+          <Field label="Grace time (minutes)" hint="Arriving this late is still counted on time" min={0} max={60} value={form.gracePeriodMinutes} onChange={v => set('gracePeriodMinutes', v)} />
+          <Field label="Half day if worked less than (hours)" hint="Below this many hours the day counts as a half day" min={1} max={12} value={form.halfDayThresholdHours} onChange={v => set('halfDayThresholdHours', v)} />
+          <Field label="Mark late after (minutes)" hint="Minutes after shift start before someone is marked late" min={1} max={120} value={form.lateMarkThresholdMinutes} onChange={v => set('lateMarkThresholdMinutes', v)} />
           <Field label="Auto-checkout Time" type="time" hint="Automatic clock out" value={form.autoCheckoutTime} onChange={v => set('autoCheckoutTime', v)} />
-          <Field label="Geofence Radius (Meters)" hint="Allowed punch distance" min={10} max={5000} value={form.geofenceRadiusMeters} onChange={v => set('geofenceRadiusMeters', v)} />
+          <Field label="Allowed distance from office (meters)" hint="How far from the office a web punch is accepted" min={10} max={5000} value={form.geofenceRadiusMeters} onChange={v => set('geofenceRadiusMeters', v)} />
         </div>
         <div style={{ marginTop: '16px' }}>
           <Toggle label="Enable Web Punch" hint="Allow clock-in via web portal (Emergency Fallback)" value={form.allowManualWebPunch} onChange={v => set('allowManualWebPunch', v)} />
@@ -403,7 +403,7 @@ export default function HrmsSettings({ employees = [] }) {
         hasChanges={hasUnsavedChanges(['clQuota', 'slQuota', 'elQuota', 'carryForwardRules', 'encashmentPolicy', 'lopDivisor', 'unusedLeavePayActive', 'sandwichRuleActive', 'maxConsecutiveLeaves', 'leaveApprovalChain'])}
         onSave={handleGlobalSave}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 24px' }}>
           <Field label="Annual CL Quota" hint="Casual Leaves" value={form.clQuota} min={0} onChange={v => set('clQuota', v)} />
           <Field label="Annual SL Quota" hint="Sick Leaves" value={form.slQuota} min={0} onChange={v => set('slQuota', v)} />
           <Field label="Annual EL Quota" hint="Earned Leaves" value={form.elQuota} min={0} onChange={v => set('elQuota', v)} />
@@ -428,7 +428,7 @@ export default function HrmsSettings({ employees = [] }) {
         hasChanges={hasUnsavedChanges(['salaryCycleDay', 'minimumSalaryINR', 'pfContributionPercent', 'esiThresholdINR', 'professionalTaxSlab', 'tdsRules', 'bonusPolicy', 'overtimeMultiplier'])}
         onSave={handleGlobalSave}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 24px' }}>
           <Field label="Salary Cycle Day" hint="Day of month salary processes" value={form.salaryCycleDay} min={1} max={28} onChange={v => set('salaryCycleDay', v)} />
           <Field label="Minimum Salary Floor (₹)" hint="Post-deduction take home floor" value={form.minimumSalaryINR} min={1000} onChange={v => set('minimumSalaryINR', v)} />
           <Field label="PF Contribution %" hint="Employee share" value={form.pfContributionPercent} min={0} max={100} step="0.5" onChange={v => set('pfContributionPercent', v)} />
@@ -449,7 +449,7 @@ export default function HrmsSettings({ employees = [] }) {
         hasChanges={hasUnsavedChanges(['probationDays', 'appraisalIntervalMonths', 'noticePeriodDays', 'bgvRequired', 'docChecklist', 'confirmationAutoTrigger'])}
         onSave={handleGlobalSave}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 24px' }}>
           <Field label="Probation Period (Days)" value={form.probationDays} min={0} max={365} onChange={v => set('probationDays', v)} />
           <Field label="Notice Period (Days)" value={form.noticePeriodDays} min={0} max={180} onChange={v => set('noticePeriodDays', v)} />
           <Field label="Appraisal Interval (Months)" value={form.appraisalIntervalMonths} min={1} max={24} onChange={v => set('appraisalIntervalMonths', v)} />
@@ -470,7 +470,7 @@ export default function HrmsSettings({ employees = [] }) {
         hasChanges={hasUnsavedChanges(['assetPenaltyCapPercent', 'assetDepreciationRate', 'annualAuditReminder', 'insuranceCoverage'])}
         onSave={handleGlobalSave}
       >
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 24px' }}>
           <Field label="Asset Penalty Cap (%)" hint="Max % of net salary deductible" value={form.assetPenaltyCapPercent} min={0} max={100} onChange={v => set('assetPenaltyCapPercent', v)} />
           <Field label="Asset Depreciation Rate (%)" hint="Annual depreciation percentage" value={form.assetDepreciationRate} min={0} max={100} onChange={v => set('assetDepreciationRate', v)} />
         </div>
@@ -494,6 +494,16 @@ export default function HrmsSettings({ employees = [] }) {
         <Toggle label="Leave Approval Notifications" value={form.notifyLeaveApprovals} onChange={v => set('notifyLeaveApprovals', v)} />
         <Toggle label="Payroll Processing Alerts" value={form.notifyPayroll} onChange={v => set('notifyPayroll', v)} />
         <Toggle label="Document Expiry Warning" value={form.notifyDocExpiry} onChange={v => set('notifyDocExpiry', v)} />
+      </SectionCard>
+
+      <SectionCard
+        title="Payslip email and PDF"
+        description="The email (and attached payslip PDF) employees get when you send a payslip"
+        icon="mail"
+        isExpanded={expandedSection === 'payslipMail'}
+        onToggle={() => setExpandedSection(expandedSection === 'payslipMail' ? '' : 'payslipMail')}
+      >
+        <PayslipTemplateCard embedded />
       </SectionCard>
 
       <SectionCard
@@ -582,7 +592,6 @@ export default function HrmsSettings({ employees = [] }) {
           </div>
         </div>
       )}
-      <PayslipTemplateCard />
     </div>
   );
 }

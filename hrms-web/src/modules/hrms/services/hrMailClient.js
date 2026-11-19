@@ -43,42 +43,52 @@ export const recipientEmail = (emp) => {
   return isLoginOnlyEmail(real) ? '' : real;
 };
 
+// The payslip mail with its PDF attached. Stays the 'payslip' kind, so only people with the payroll section can send it.
+export function payslipPdfMailData({ to, subject, body, pdfBase64, fileName }) {
+  return { kind: 'payslip', payload: { to, subject, body, pdfBase64, fileName } };
+}
+
 export async function callHrMail(data) {
   const res = await httpsCallable(functions, 'sendHrMail')(data);
   return res.data; // { ok, messageId }
 }
 
-// HR-editable payslip mail (hrms_settings/payslip_email_template {subject, body}); {name} {month} {net} {gross} {paidOn} {mode} are filled in the browser.
+// HR-editable payslip mail (hrms_settings/payslip_email_template {subject, body, attachPdf, pdfNote}). The tokens in {braces} are
+// filled in the browser: {name} {month} {period} {net} {gross} {paidOn} {mode} {ref}. The payslip itself goes as a PDF attachment.
+export const PAYSLIP_TOKENS = [
+  ['name', 'Employee name'], ['month', 'Month'], ['period', 'Pay period'], ['net', 'Net pay'], ['gross', 'Gross pay'],
+  ['paidOn', 'Paid on'], ['mode', 'Payment mode'], ['ref', 'Reference no.'],
+];
 export const DEFAULT_PAYSLIP_TEMPLATE = {
   subject: 'Payslip for {month} - Ambrits Training Hub',
   body: `Dear {name},
 
-Your salary for {month} has been paid.
+Your salary for {month} ({period}) has been paid. Your payslip is attached to this email as a PDF.
 
 Net pay: Rs. {net}
 Paid on: {paidOn}
 Payment mode: {mode}
 Reference no.: {ref}
 
-Your full payslip is in the HRMS portal under My Payslips.
-
 Regards,
 HR, Ambrits Training Hub`,
+  attachPdf: true,
+  pdfNote: 'This is a computer-generated payslip.',
 };
 export const fillTemplate = (t, vars) => String(t || '').replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 // Opens Gmail compose (the client's mail is Gmail, not the PC's default Outlook).
 export const gmailCompose = (to) => `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}`;
 export const maskEmail = (e) => String(e || '').replace(/^(.).*(@.*)$/, (m, a, d) => `${a}***${d}`);
 export async function payslipTemplate() {
-  try { const s = await getDoc(doc(firestore, 'hrms_settings', 'payslip_email_template')); if (s.exists() && s.data().body) return s.data(); } catch (_) { /* default */ }
+  try { const s = await getDoc(doc(firestore, 'hrms_settings', 'payslip_email_template')); if (s.exists() && s.data().body) return { ...DEFAULT_PAYSLIP_TEMPLATE, ...s.data() }; } catch (_) { /* default */ }
   return DEFAULT_PAYSLIP_TEMPLATE;
 }
 
-// Payslip notice: plain text from the template with the paid figures. No PDF yet (phase 2).
+// Payslip mail text from the template with the paid figures; the PDF is attached by mailPayslip.
 export function payslipMailData({ to, payslip: p, template = DEFAULT_PAYSLIP_TEMPLATE }) {
   const k = monthKeyOf(p);
   const vars = {
-    name: p.name || 'Team member', month: k ? `${monthName(k.slice(5))} ${k.slice(0, 4)}` : 'this month',
+    name: p.name || 'Team member', period: p.cycleWindowLabel || (k ? `${monthName(k.slice(5))} ${k.slice(0, 4)}` : ''), month: k ? `${monthName(k.slice(5))} ${k.slice(0, 4)}` : 'this month',
     net: Number(p.netPay || 0).toLocaleString('en-IN'), gross: Number(p.grossPay ?? p.grossSalary ?? 0).toLocaleString('en-IN'),
     paidOn: p.paidDate ? String(p.paidDate).split('-').reverse().join('-') : '-', mode: p.payMethod || '-', ref: p.txnId || '-',
   };

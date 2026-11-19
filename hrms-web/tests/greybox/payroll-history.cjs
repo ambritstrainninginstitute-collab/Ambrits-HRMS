@@ -37,9 +37,8 @@ const { doc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
   }
   await form.locator('select[aria-label="Employee"]').selectOption('AMB-001');
   await form.locator('input[aria-label="Month"]').fill('2026-08');
-  await form.locator('input[aria-label="Gross"]').fill('25000');
-  await form.locator('input[aria-label="Basic"]').fill('20000');
-  await form.locator('input[aria-label="Deductions"]').fill('');
+  await form.locator('[data-testid="line-baseSalary"]').fill('20000');
+  await form.locator('[data-testid="line-allowances"]').fill('5000'); // gross 25000
   await form.locator('input[aria-label="Paid date"]').fill('2026-08-14');
   await form.locator('select[aria-label="Payment mode"]').selectOption('Cash');
   await form.locator('button:has-text("Save payslip")').click();

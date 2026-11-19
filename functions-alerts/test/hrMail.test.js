@@ -169,3 +169,11 @@ test('payslip: plain notice to the employee, no attachment', () => {
   assert.match(m.text, /Net pay/);
   assert.equal(m.attachments, undefined);
 });
+
+test('a payslip with its PDF attached goes out with the attachment, still as a payslip', () => {
+  const pdf = Buffer.from('%PDF-1.1 test').toString('base64');
+  const m = buildMail({ from: FROM, replyTo: REPLY, kind: 'payslip', payload: { to: 'staff@example.com', subject: 'Payslip for October 2026', body: 'Net pay: Rs. 100', pdfBase64: pdf, fileName: 'Payslip.pdf' } });
+  assert.equal(m.attachments.length, 1);
+  assert.equal(m.attachments[0].contentType, 'application/pdf');
+  assert.equal(m.subject, 'Payslip for October 2026');
+});

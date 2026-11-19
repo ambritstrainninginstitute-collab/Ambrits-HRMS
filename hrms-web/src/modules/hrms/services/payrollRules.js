@@ -228,6 +228,11 @@ export const bankOf = (e) => ({
   accountNumber: String(e?.bank?.accountNumber || e?.bankAccount || ''),
   ifsc: e?.bank?.ifsc || e?.ifsc || '',
 });
+// A payslip saved without bank details prints the ones now on the employee's profile (blanks only: what was saved wins).
+export const withProfileBank = (d, emp) => {
+  const have = bankOf(d); const prof = bankOf(emp);
+  return { ...d, bankName: have.bankName || prof.bankName, bankAccount: have.accountNumber || prof.accountNumber, ifsc: have.ifsc || prof.ifsc };
+};
 export const maskAccount = (n) => { const s = String(n || ''); return s.length > 4 ? `${'X'.repeat(s.length - 4)}${s.slice(-4)}` : s; };
 // Payslip row/employee shape: flat bankAccount/bankName/ifsc (a saved payslip has no `bank` object, so its own values print).
 export const bankLine = (d) => {
