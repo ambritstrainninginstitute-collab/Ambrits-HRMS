@@ -36,12 +36,22 @@ describe('Salary Paid History', () => {
   it('the payment-mode filter keeps only that mode; Show by month groups under month names', async () => {
     render(<SalaryPaidHistory />);
     await screen.findAllByTestId('paid-row');
+    fireEvent.click(screen.getByTestId('more-filters'));
     fireEvent.change(screen.getByLabelText('Payment mode filter'), { target: { value: 'Bank Transfer' } });
     expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹100/);
-    fireEvent.click(screen.getByText('Clear all filters'));
+    fireEvent.click(screen.getByText('Clear all'));
     fireEvent.click(screen.getByTestId('group-month'));
     const heads = screen.getAllByTestId('paid-day').map((h) => h.textContent);
     expect(heads[0]).toContain('October 2026');
     expect(heads[1]).toContain('September 2026');
+  });
+  it('active filters show as removable chips', async () => {
+    render(<SalaryPaidHistory />);
+    await screen.findAllByTestId('paid-row');
+    fireEvent.click(screen.getByTestId('chip-2026-10'));
+    const chips = screen.getByTestId('active-filters');
+    expect(chips.textContent).toContain('Month: October 2026');
+    fireEvent.click(screen.getByLabelText('Remove Month filter'));
+    expect(screen.queryByTestId('active-filters')).toBeNull();
   });
 });

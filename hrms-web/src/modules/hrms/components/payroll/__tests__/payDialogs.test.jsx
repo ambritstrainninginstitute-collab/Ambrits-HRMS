@@ -125,7 +125,7 @@ describe('Salary Paid History', () => {
     fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '2026-09' } });
     expect(screen.getAllByTestId('paid-row')).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '' } });
-    fireEvent.change(screen.getByLabelText('Employee'), { target: { value: 'bilal' } });
+    fireEvent.change(screen.getByLabelText('Search employee'), { target: { value: 'bilal' } });
     expect(screen.getAllByTestId('paid-row')).toHaveLength(1);
   });
   it('opening a UPI payment shows its stored screenshot; cash says cash', async () => {

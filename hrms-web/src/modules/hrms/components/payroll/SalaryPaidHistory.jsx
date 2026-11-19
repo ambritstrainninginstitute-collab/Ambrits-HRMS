@@ -28,6 +28,7 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [mode, setMode] = useState(''); // Cash / UPI / Bank Transfer ...
+  const [more, setMore] = useState(false); // the date and payment-mode filters live in a panel
   const [group, setGroup] = useState('day'); // list grouped by the day paid, or by salary month
   const [open, setOpen] = useState(null);
   const [proof, setProof] = useState({ url: '', error: '' });
@@ -141,46 +142,81 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
           })}
         </div>
       )}
-      <div className="hrms-fill-inputs" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', margin: '8px 0 12px', padding: 12, borderRadius: 10, background: 'var(--hrms-surface-2, #f8fafc)', border: '1px solid var(--hrms-border, #e5e7eb)' }}>
-        <div style={fieldLabel}><span>Month</span>
-          <select className="hrms-cell-input" aria-label="Cycle month" value={month} onChange={(e) => setMonth(e.target.value)}>
-            <option value="">All months</option>
-            {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
-          </select>
-        </div>
-        <div style={fieldLabel}><span>Employee</span>
-          <select className="hrms-cell-input" aria-label="Employee filter" value={emp} onChange={(e) => setEmp(e.target.value)}>
-            <option value="">All employees</option>
-            {people.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
-          </select>
-        </div>
-        <div style={fieldLabel}><span>Paid by</span>
-          <select className="hrms-cell-input" aria-label="Payment mode filter" value={mode} onChange={(e) => setMode(e.target.value)}>
-            <option value="">Cash, UPI, bank…</option>
-            {modes.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </div>
-        <div style={fieldLabel}><span>Paid from</span>
-          <input className="hrms-cell-input" type="date" aria-label="Paid from" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </div>
-        <div style={fieldLabel}><span>Paid to</span>
-          <input className="hrms-cell-input" type="date" aria-label="Paid to" value={to} onChange={(e) => setTo(e.target.value)} />
-        </div>
-        <div style={fieldLabel}><span>Search</span>
-          <input className="hrms-cell-input" aria-label="Employee" placeholder="Name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <div style={{ ...fieldLabel, flex: '1 1 100%' }}>
-          <span>Quick dates (when it was paid)</span>
-          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {[['This month', 'this'], ['Last month', 'last'], ['Last 3 months', 'three'], ['This year', 'year']].map(([l, k]) => (
-              <button key={k} type="button" className="hrms-btn-sm btn-print" data-testid={`quick-${k}`} style={{ minHeight: 36 }} onClick={() => preset(k)}>{l}</button>
-            ))}
-          </span>
-        </div>
-        {(month || emp || from || to || q || mode) && <button type="button" className="hrms-btn-sm btn-undo" style={{ minHeight: 40 }} onClick={() => { setMonth(''); setEmp(''); setFrom(''); setTo(''); setQ(''); setMode(''); }}>Clear all filters</button>}
-        <button type="button" className="hrms-btn-sm btn-print" data-testid="register-export" disabled={!shown.length} onClick={exportRegister}
-          title="Every component of the payments shown, for the accountant (reconcile with AIMS Salaries)">Download salary register (CSV)</button>
-      </div>
+      {(() => {
+        const dd = (k) => String(k).split('-').reverse().join('-');
+        const chips = [
+          month && ['Month', monthLabel(month), () => setMonth('')],
+          emp && ['Employee', people.find(([id]) => id === emp)?.[1] || emp, () => setEmp('')],
+          mode && ['Paid by', mode, () => setMode('')],
+          from && ['Paid from', dd(from), () => setFrom('')],
+          to && ['Paid to', dd(to), () => setTo('')],
+          q && ['Search', q, () => setQ('')],
+        ].filter(Boolean);
+        const moreCount = [mode, from, to].filter(Boolean).length;
+        const ctl = { minHeight: 42, fontSize: 14, borderRadius: 10, width: '100%', boxSizing: 'border-box' };
+        const lab = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600, color: '#64748b', minWidth: 0 };
+        return (
+          <div data-testid="history-filters" style={{ margin: '8px 0 14px', padding: 14, borderRadius: 14, background: '#f8fafc', border: '1px solid var(--hrms-border, #e5e7eb)' }}>
+            <div className="hrms-fill-inputs" style={{ display: 'grid', gap: 10, gridTemplateColumns: 'minmax(220px, 2fr) minmax(150px, 1fr) minmax(170px, 1fr) auto auto', alignItems: 'end' }}>
+              <label style={lab}>Search
+                <input className="hrms-cell-input" style={ctl} aria-label="Search employee" placeholder="🔍 Type a name or employee ID" value={q} onChange={(e) => setQ(e.target.value)} />
+              </label>
+              <label style={lab}>Month
+                <select className="hrms-cell-input" style={ctl} aria-label="Cycle month" value={month} onChange={(e) => setMonth(e.target.value)}>
+                  <option value="">All months</option>
+                  {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
+                </select>
+              </label>
+              <label style={lab}>Employee
+                <select className="hrms-cell-input" style={ctl} aria-label="Employee filter" value={emp} onChange={(e) => setEmp(e.target.value)}>
+                  <option value="">All employees</option>
+                  {people.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
+                </select>
+              </label>
+              <button type="button" className="hrms-btn-sm btn-print" data-testid="more-filters" aria-expanded={more} style={{ minHeight: 42, borderRadius: 10, fontSize: 13.5 }} onClick={() => setMore((v) => !v)}>
+                {more ? 'Fewer filters ▴' : `More filters${moreCount ? ` (${moreCount})` : ''} ▾`}
+              </button>
+              <button type="button" className="hrms-btn-sm btn-print" data-testid="register-export" style={{ minHeight: 42, borderRadius: 10, fontSize: 13.5 }} disabled={!shown.length} onClick={exportRegister}
+                title="Every component of the payments shown, for the accountant (reconcile with AIMS Salaries)">⬇ Download CSV</button>
+            </div>
+            {more && (
+              <div className="hrms-fill-inputs" data-testid="more-panel" style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginTop: 12, paddingTop: 12, borderTop: '1px dashed #cbd5e1' }}>
+                <label style={lab}>Paid by
+                  <select className="hrms-cell-input" style={ctl} aria-label="Payment mode filter" value={mode} onChange={(e) => setMode(e.target.value)}>
+                    <option value="">Cash, UPI, bank…</option>
+                    {modes.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </label>
+                <label style={lab}>Paid from
+                  <input className="hrms-cell-input" style={ctl} type="date" aria-label="Paid from" value={from} onChange={(e) => setFrom(e.target.value)} />
+                </label>
+                <label style={lab}>Paid to
+                  <input className="hrms-cell-input" style={ctl} type="date" aria-label="Paid to" value={to} onChange={(e) => setTo(e.target.value)} />
+                </label>
+                <div style={{ ...lab, gridColumn: '1 / -1' }}>
+                  <span>Quick dates (the day it was paid)</span>
+                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {[['This month', 'this'], ['Last month', 'last'], ['Last 3 months', 'three'], ['This year', 'year']].map(([l, k]) => (
+                      <button key={k} type="button" className="hrms-btn-sm btn-print" data-testid={`quick-${k}`} style={{ minHeight: 36, borderRadius: 999, padding: '4px 14px' }} onClick={() => preset(k)}>{l}</button>
+                    ))}
+                  </span>
+                </div>
+              </div>
+            )}
+            {chips.length > 0 && (
+              <div data-testid="active-filters" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 12 }}>
+                <span style={{ fontSize: 12, color: '#64748b' }}>Showing:</span>
+                {chips.map(([k, v, off]) => (
+                  <button key={k} type="button" onClick={off} aria-label={`Remove ${k} filter`} style={{ border: '1px solid #bbf7d0', background: '#f0fdf4', color: '#166534', borderRadius: 999, padding: '4px 10px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
+                    {k}: {v} ✕
+                  </button>
+                ))}
+                <button type="button" className="hrms-btn-sm btn-undo" style={{ minHeight: 30 }} onClick={() => { setMonth(''); setEmp(''); setFrom(''); setTo(''); setQ(''); setMode(''); }}>Clear all</button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
       {rows?.length > 0 && !failed && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 10px' }}>
           <p data-testid="paid-total" style={{ margin: 0, fontSize: 13 }}>
