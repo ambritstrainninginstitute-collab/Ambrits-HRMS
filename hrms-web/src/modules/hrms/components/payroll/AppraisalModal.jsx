@@ -227,7 +227,7 @@ export default function AppraisalModal({
                   type="number"
                   min="0"
                   max="100"
-                  step="0.1"
+                  step="any"
                   value={appraisalPercentage}
                   onChange={(e) => setAppraisalPercentage(e.target.value)}
                   style={{
@@ -252,7 +252,7 @@ export default function AppraisalModal({
               <input
                 type="number"
                 min="0"
-                aria-label="Hike amount"
+                aria-label="Hike amount" step="any"
                 value={hikeAmount || ''}
                 onChange={(e) => setAppraisalPercentage(numBase > 0 ? +((Number(e.target.value) || 0) * 100 / numBase).toFixed(6) : 0)}
                 style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1.5px solid #10B981', fontSize: 14, fontWeight: 800, color: '#047857' }}

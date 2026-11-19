@@ -227,7 +227,7 @@ export default function PayslipGenerateForm({ prefill = {}, onClose, onDone }) {
               {list.map(([k, label]) => (
                 <label key={k} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 13, marginBottom: 4 }}>
                   {label}
-                  <input className="hrms-cell-input" type="number" min="0" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} placeholder="0" onFocus={(e) => e.target.select()} onWheel={(e) => e.currentTarget.blur()} style={{ width: 130, textAlign: 'left' }}
+                  <input className="hrms-cell-input" type="number" min="0" step="any" aria-label={label} data-testid={`line-${k}`} value={lines[k]} onChange={setLine(k)} placeholder="0" onFocus={(e) => e.target.select()} onWheel={(e) => e.currentTarget.blur()} style={{ width: 130, textAlign: 'left' }}
                     disabled={k === 'loanEmi' && edit?.loanBalance != null} title={k === 'loanEmi' && edit?.loanBalance != null ? 'Recovered from a tracked loan: change it in the loan, not here' : undefined} />
                 </label>
               ))}

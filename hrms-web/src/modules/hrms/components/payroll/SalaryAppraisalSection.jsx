@@ -477,7 +477,7 @@ export default function SalaryAppraisalSection({
                   type="number"
                   min="0"
                   max="100"
-                  step="0.1"
+                  step="any"
                   value={appraisalPercentage}
                   onChange={(e) => setAppraisalPercentage(e.target.value)}
                   style={{
@@ -505,7 +505,7 @@ export default function SalaryAppraisalSection({
               <input
                 type="number"
                 min="0"
-                aria-label="Hike amount"
+                aria-label="Hike amount" step="any"
                 placeholder="or hike amount ₹"
                 value={hikeAmount || ''}
                 onChange={(e) => setAppraisalPercentage(baselineSalary > 0 ? +((Number(e.target.value) || 0) * 100 / baselineSalary).toFixed(6) : 0)}

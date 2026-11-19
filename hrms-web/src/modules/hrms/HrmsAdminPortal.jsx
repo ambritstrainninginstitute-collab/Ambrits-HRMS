@@ -2865,7 +2865,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                               <span style={{ position: 'absolute', left: 7, fontSize: 11, color: '#6b7280', fontWeight: 700 }}>₹</span>
                               <input
-                                type="number"
+                                type="number" step="any"
                                 className="hrms-cell-input salary-input"
                                 style={{
                                   paddingLeft: 19,
@@ -3042,7 +3042,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable HRA */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input bonus-input"
                             value={row.customHra != null && row.customHra !== '' ? row.customHra : (c.hra != null && c.hra > 0 ? c.hra : '')}
                             placeholder="0"
@@ -3054,7 +3054,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Allowances */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input bonus-input"
                             value={row.customAllowances != null && row.customAllowances !== '' ? row.customAllowances : (c.allowances != null && c.allowances > 0 ? c.allowances : '')}
                             placeholder="0"
@@ -3066,7 +3066,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Bonuses */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input bonus-input"
                             value={row.customBonus}
                             onChange={(e) => handlePayrollChange(row.id, 'customBonus', e.target.value)}
@@ -3117,7 +3117,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         <td>
                           ₹{overtimePay.toLocaleString('en-IN')}
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input"
                             value={row.overtimeHours ?? ''}
                             placeholder={row.autoOvertimeHours ? `${row.autoOvertimeHours} (attendance)` : '0'}
@@ -3136,7 +3136,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable LOP */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.lopDeduction}
                             onChange={(e) => handlePayrollChange(row.id, 'lopDeduction', e.target.value)}
@@ -3160,7 +3160,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Loans (EMI) */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.customLoanEmi != null && row.customLoanEmi !== '' ? row.customLoanEmi : (c.loanEmi != null && c.loanEmi > 0 ? c.loanEmi : '')}
                             placeholder="0"
@@ -3178,7 +3178,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Salary Advance */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.customAdvance != null && row.customAdvance !== '' ? row.customAdvance : (c.advanceRecovered != null && c.advanceRecovered > 0 ? c.advanceRecovered : '')}
                             placeholder="0"
@@ -3190,7 +3190,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Tax (TDS) */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.customTax != null && row.customTax !== '' ? row.customTax : ''}
                             placeholder="0"
@@ -3202,7 +3202,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Statutory (PF) */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.customPf != null && row.customPf !== '' ? row.customPf : ''}
                             placeholder="0"
@@ -3214,7 +3214,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Prof. Tax (PT) */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.customPt != null && row.customPt !== '' ? row.customPt : ''}
                             placeholder="0"
@@ -3226,7 +3226,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                         {/* Editable Other Deduction */}
                         <td>
                           <input
-                            type="number"
+                            type="number" step="any"
                             className="hrms-cell-input deduction-input"
                             value={row.otherDeduction}
                             onChange={(e) => handlePayrollChange(row.id, 'otherDeduction', e.target.value)}
@@ -3857,7 +3857,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                     Value (₹ INR)
                   </label>
                   <input
-                    type="number"
+                    type="number" step="any"
                     placeholder="e.g. 45000"
                     value={newAssetForm.cost}
                     onChange={(e) => setNewAssetForm({ ...newAssetForm, cost: e.target.value })}
