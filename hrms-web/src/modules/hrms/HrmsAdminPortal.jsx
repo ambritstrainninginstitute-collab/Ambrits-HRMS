@@ -2678,6 +2678,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 netOf={calculateNetPay}
                 employees={employees}
                 onMarkPaid={markPayrollPaid}
+                onOpenHistory={() => setPayrollStage('history')}
               />
             )}
 

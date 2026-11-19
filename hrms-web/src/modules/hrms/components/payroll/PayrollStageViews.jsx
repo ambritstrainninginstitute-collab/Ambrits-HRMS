@@ -243,7 +243,9 @@ export function PayrollApprovalView({ rows, netOf, grossOf, onApprove, onApprove
  * transfer queue with "Mark as Paid", and a searchable payment history.
  * KPIs reuse the portal's .hrms-kpi-card pattern.
  */
-export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
+export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid, onOpenHistory }) {
+  const [copied, setCopied] = useState('');
+  const copy = (text) => { try { navigator.clipboard?.writeText(text); setCopied(text); setTimeout(() => setCopied(''), 1500); } catch (_) { /* clipboard blocked: the number is still on screen */ } };
   const [search, setSearch] = useState('');
   const paid = rows.filter((r) => r.status === 'Paid');
   const pending = rows.filter((r) => r.status !== 'Paid'); // review/approval are optional: one-person office pays directly
@@ -291,13 +293,14 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
       {/* Pending transfer queue */}
       <div className="hrms-card">
         <h3 className="hrms-card-title">Pending Payments ({pending.length})</h3>
-        <p className="hrms-card-desc">Salaries not paid yet. Paid already in cash or UPI? Press Mark as Paid and pick the real date.</p>
+        <p className="hrms-card-desc">Salaries not paid yet. Paying by bank? The bank details are shown so you can copy them. Paid already in cash or UPI? Press Mark as Paid and pick the real date.</p>
         <div className="hrms-table-container">
           <table className="hrms-table">
             <thead>
               <tr>
                 <th>Employee</th>
-                <th>Bank Account</th>
+                <th>Salary cycle</th>
+                <th>Pay to (bank details)</th>
                 <th>Net Salary</th>
                 <th>Actions</th>
               </tr>
@@ -308,9 +311,20 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                 return (
                   <tr key={row.id}>
                     <td><EmployeeCell row={row} />{row.status !== 'Approved' && <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>Not approved yet</small>}</td>
-                    <td>
-                      <code>{bank.accountNumber || '—'}</code>
-                      <small style={{ display: 'block', color: '#6b7280', fontSize: 11 }}>{bank.bankName}</small>
+                    <td style={{ fontSize: 12.5 }}>{row.cycleWindowLabel || row.cycle || '—'}</td>
+                    <td data-testid="pay-to-cell">
+                      {bank.accountNumber || bank.bankName ? (
+                        <>
+                          {bank.bankName && <strong style={{ display: 'block', fontSize: 13 }}>{bank.bankName}</strong>}
+                          {bank.accountNumber
+                            ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><code>{bank.accountNumber}</code>
+                                <button type="button" className="hrms-btn-sm btn-print" style={{ padding: '2px 8px' }} onClick={() => copy(bank.accountNumber)}>{copied === bank.accountNumber ? 'Copied ✓' : 'Copy'}</button></span>
+                            : <small style={{ display: 'block', color: '#b45309', fontSize: 11.5 }}>Account number missing: add it in the employee profile</small>}
+                          {bank.ifsc && <small style={{ display: 'block', color: '#6b7280', fontSize: 11.5 }}>IFSC {bank.ifsc}</small>}
+                        </>
+                      ) : (
+                        <small style={{ color: '#6b7280', fontSize: 12 }}>No bank details on the profile.<br />Fine for cash or UPI; for a bank transfer add them in Employee Management.</small>
+                      )}
                     </td>
                     <td><strong>{inr(netOf(row))}</strong></td>
                     <td>
@@ -327,7 +341,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                 );
               })}
               {pending.length === 0 && (
-                <tr><td colSpan={4} className="hrms-stage-empty">No pending transfers — every approved salary is settled.</td></tr>
+                <tr><td colSpan={5} className="hrms-stage-empty">No pending transfers — every approved salary is settled.</td></tr>
               )}
             </tbody>
           </table>
@@ -338,8 +352,8 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
       <div className="hrms-card">
         <div className="hrms-ob-head" style={{ marginBottom: 12 }}>
           <div>
-            <h3 className="hrms-card-title">Payment History ({paid.length})</h3>
-            <p className="hrms-card-desc" style={{ marginBottom: 0 }}>Settled transactions for this payroll cycle</p>
+            <h3 className="hrms-card-title">Paid in this cycle ({paid.length})</h3>
+            <p className="hrms-card-desc" style={{ marginBottom: 0 }}>Salaries already settled in the current salary cycle.{onOpenHistory && <> Older months and every payment: <button type="button" data-testid="open-full-history" className="hrms-btn-sm btn-print" style={{ marginLeft: 4 }} onClick={onOpenHistory}>See all payments →</button></>}</p>
           </div>
           <input
             type="text"
@@ -371,7 +385,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                     <td><EmployeeCell row={row} /></td>
                     <td><code>{bank.accountNumber || '—'}</code></td>
                     <td><strong>{inr(netOf(row))}</strong></td>
-                    <td>{row.paidDate || '—'}</td>
+                    <td>{row.paidDate ? row.paidDate.split('-').reverse().join('-') : '—'}</td>
                     <td>{row.payMethod || 'Bank Transfer'}</td>
                     <td><code>{row.txnId || '—'}</code></td>
                     <td><span className="hrms-badge badge-paid">✓ Paid</span></td>
@@ -379,7 +393,7 @@ export function PayrollPaymentView({ rows, netOf, employees, onMarkPaid }) {
                 );
               })}
               {history.length === 0 && (
-                <tr><td colSpan={7} className="hrms-stage-empty">{q ? `No payments match “${search}”.` : 'No payments recorded yet this cycle.'}</td></tr>
+                <tr><td colSpan={7} className="hrms-stage-empty">{q ? `No payments match “${search}”.` : 'No salary paid yet in this cycle. Paid ones appear here, and every past payment is under "See all payments".'}</td></tr>
               )}
             </tbody>
           </table>
