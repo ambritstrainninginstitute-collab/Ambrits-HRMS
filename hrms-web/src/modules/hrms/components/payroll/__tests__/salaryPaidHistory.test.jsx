@@ -14,13 +14,14 @@ describe('Salary Paid History', () => {
     const row = (await screen.findAllByTestId('paid-row'))[0];
     expect(row.textContent).toContain('01/11/2026');
     expect(row.textContent).toContain('UTR1');
-    expect(row.textContent).toContain('hr@x.co');
+    fireEvent.click(row); // who marked it is in the detail
+    expect((await screen.findByTestId('paid-detail')).textContent).toContain('hr@x.co');
   });
   it('lists a payment recorded later in the archive, tagged, and totals by cycle with the previous one', async () => {
     render(<SalaryPaidHistory />);
     expect(await screen.findByTestId('recorded-later')).toBeTruthy();
     expect(screen.getByTestId('paid-total').textContent).toMatch(/2 payments, total ₹190/);
-    fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '2026-10' } });
+    fireEvent.click(screen.getByTestId('chip-2026-10'));
     expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹100.*previous month \(September 2026\): ₹90/);
   });
   it('month chips show each month with its total; clicking one narrows the list', async () => {

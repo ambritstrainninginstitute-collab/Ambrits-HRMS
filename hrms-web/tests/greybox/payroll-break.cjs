@@ -136,7 +136,7 @@ const approve = (admin, id) => setDoc(doc(admin, 'hrms_payroll', `pay-${id}`), {
     let dialogs = 0; page.on('dialog', (d) => { dialogs += 1; d.dismiss(); });
     await H.go(page, '/hrms/payroll/payslip', 7000);
     const card = page.locator('[data-testid="payslip-archive"]'); const form = page.locator('[data-testid="payslip-generate-form"]');
-    await card.locator('[data-testid="payslip-generate"]').click();
+    await card.locator('[data-testid="record-past-payment"]').click(); if (await card.locator('[data-testid="record-older"]').count()) await card.locator('[data-testid="record-older"]').click();
     await form.locator('select[aria-label="Employee"]').selectOption('AMB-005');
     await form.locator('input[aria-label="Month"]').fill('2026-10');
     const tryIt = async (gross, ded, date) => {

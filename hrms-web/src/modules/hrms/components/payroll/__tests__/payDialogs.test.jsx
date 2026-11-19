@@ -122,9 +122,9 @@ describe('Salary Paid History', () => {
     render(<SalaryPaidHistory />);
     expect(await screen.findAllByTestId('paid-row')).toHaveLength(4);
     expect(screen.getAllByTestId('recorded-later')).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '2026-09' } });
+    fireEvent.click(screen.getByTestId('chip-2026-09'));
     expect(screen.getAllByTestId('paid-row')).toHaveLength(1);
-    fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('chip-all'));
     fireEvent.change(screen.getByLabelText('Search employee'), { target: { value: 'bilal' } });
     expect(screen.getAllByTestId('paid-row')).toHaveLength(1);
   });

@@ -56,30 +56,22 @@ const slip = (employeeId, name, monthKey, net) => ({
   const p = hr.page; const errors = []; p.on('pageerror', (e) => { if (!/due to access control checks/.test(e.message)) errors.push(e.message); }); // WebKit reports requests a navigation cancelled this way; a real block would fail the data checks
   await H.go(p, '/hrms/payroll/payslip', 7000);
   const card = p.locator('[data-testid="payslip-archive"]');
-  const rows = () => card.locator('[data-testid="payslip-row"]').count();
+  const rows = () => card.locator('[data-testid="paid-row"]').count();
   H.check('HR: archive card is on the Payslip step', await until(p, async () => (await card.count()) === 1));
   H.check('HR: sees every employee\'s saved payslips (4)', await until(p, async () => (await rows()) === 4), `${await rows()}`);
-  await card.locator('select[aria-label="Year"]').selectOption('2026');
-  H.check('HR: year 2026 -> 3 payslips', (await rows()) === 3);
-  await card.locator('select[aria-label="Month"]').selectOption('10');
-  H.check('HR: year 2026 + October -> 2 payslips (Habiba, Safa)', (await rows()) === 2);
-  await card.locator('input[aria-label="Employee"]').fill('safa');
+  // HR filters: month cards (replace the year + month boxes), search, Clear all
+  await card.locator('[data-testid="chip-2026-10"]').click();
+  H.check('HR: October 2026 card -> 2 payslips (Habiba, Safa)', (await rows()) === 2);
+  await card.locator('input[aria-label="Search employee"]').fill('safa');
   H.check('HR: + name "safa" -> 1 payslip', (await rows()) === 1);
-  await card.locator('input[aria-label="Employee"]').fill('zzz-nobody');
-  H.check('HR: no match shows a clear message, not a blank table', (await rows()) === 0 && /Payslip data not available for October 2026/.test(await card.innerText()));
-  await card.locator('input[aria-label="Employee"]').fill('');
-  await card.locator('select[aria-label="Year"]').selectOption('');
-  await card.locator('select[aria-label="Month"]').selectOption('');
+  await card.locator('input[aria-label="Search employee"]').fill('zzz-nobody');
+  H.check('HR: no match shows a clear message, not a blank table', (await rows()) === 0 && /Nothing matches these filters/.test(await card.innerText()));
+  await card.getByRole('button', { name: 'Clear all' }).first().click();
   H.check('HR: clearing the filters brings all 4 back', (await rows()) === 4);
-
-  await card.locator('select[aria-label="Year"]').selectOption('2026');
-  await card.locator('select[aria-label="Month"]').selectOption('8');
-  H.check('HR: a month with no payslip says the data is not available', (await rows()) === 0 && /Payslip data not available for August 2026./.test(await card.innerText()), (await card.innerText()).slice(-80));
-  await card.locator('select[aria-label="Year"]').selectOption('');
-  await card.locator('select[aria-label="Month"]').selectOption('');
+  H.check('HR: a month with no payslip has no month card', (await card.locator('[data-testid="chip-2026-08"]').count()) === 0);
 
   // open one payslip
-  await card.locator('[data-testid="payslip-row"]').first().locator('button:has-text("View")').click();
+  await card.locator('[data-testid="paid-row"]').first().locator('[data-testid="payslip-view"]').click();
   await p.waitForSelector('.payslip-a4-sheet', { timeout: 10000 });
   await p.waitForTimeout(1200);
   const sheet = await p.locator('.payslip-a4-sheet').innerText();
@@ -98,6 +90,7 @@ const slip = (employeeId, name, monthKey, net) => ({
   // save paid payslips
   await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
   await until(p, async () => (await p.locator('.badge-paid').count()) > 0, 30000); // the Paid row must be on screen before the button can see it
+  await p.locator('[data-testid="more-actions"]').click(); // in the ⋯ menu
   await p.locator('[data-testid="payslip-save-paid"]').click();
   await p.waitForTimeout(2500); console.log('   after Save: paid badges=' + await p.locator('.badge-paid').count() + ' | ' + (await p.innerText('body')).replace(/\s+/g, ' ').match(/(Payslips saved|Some payslips not saved)[^.]{0,200}/)?.[0]);
   const saved = await until(p, async () => !!(await H.readDoc('hrms_payslips', SLIP)), 20000);

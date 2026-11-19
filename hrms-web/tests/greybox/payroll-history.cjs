@@ -92,6 +92,7 @@ const { doc, setDoc, deleteDoc, Timestamp } = require('firebase/firestore');
 
   // 5. history by date: day headers with totals, date range filter
   H.check('payments grouped by paid day (Aug and Sep days shown)', await until(page, async () => (await card.locator('[data-testid="paid-day"]').count()) >= 2));
+  await card.locator('[data-testid="more-filters"]').click(); // the date filters sit in the Dates panel
   await card.locator('input[aria-label="Paid from"]').fill('2026-09-01');
   H.check('date range: only the September payment left', await until(page, async () => (await card.locator('[data-testid="paid-row"]').count()) === 1 && (await card.locator('[data-testid="paid-row"]', { hasText: 'Safa' }).count()) === 1));
   await card.locator('input[aria-label="Paid from"]').fill('');

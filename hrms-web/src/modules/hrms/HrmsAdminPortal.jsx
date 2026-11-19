@@ -44,7 +44,7 @@ import { firestore, auth as fbAuth } from '../../config/firebase';
 import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine, overdueSalaries, salaryBackfills } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
 import PayslipPrint from './components/payroll/PayslipPrint';
-import PayslipArchive, { mailPayslip } from './components/payroll/PayslipArchive';
+import { mailPayslip } from './components/payroll/PayslipArchive';
 import { recipientEmail, maskEmail } from './services/hrMailClient';
 import { monthKeyOf } from './components/payroll/payslipArchiveRows';
 import { dmy } from './components/payroll/payslipArchiveRows';
@@ -2594,13 +2594,16 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 7: Payroll Management ── */}
         {activeTab === 'payroll' && (
           <div className="hrms-tab-content">
+            {/* the cycle explainer and the Refresh button belong to the sheet and payment steps; the list of past payments does not need them */}
+            {payrollStage !== 'history' && payrollStage !== 'payslip' && (
             <div className="hrms-banner-info" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
               <span title="Net salary = Gross (Basic + HRA + Allowances + Bonus + Incentive + Overtime) minus Deductions (LOP + Tax + PF + Loan + Advance + Other)"><HrmsIcon name="lightbulb" size={18} className="hrms-banner-ic" /> <strong>{PAYROLL_CYCLE}:</strong> type changes in the boxes (late days, bonus, deductions), then check and pay. Net salary = earnings − deductions.</span>
               <button type="button" className="hrms-btn-sm btn-undo" disabled={refreshingPayroll} onClick={refreshPayrollNow} title="Re-check every employee's cycle window and incentives against today's date">
                 <HrmsIcon name="lifecycle" size={13} /> {refreshingPayroll ? 'Refreshing…' : 'Refresh cycle & incentives'}
               </button>
             </div>
-            {payroll.some((r) => r.aimsUnavailable && r.status !== 'Paid') && (
+            )}
+            {payrollStage !== 'history' && payrollStage !== 'payslip' && payroll.some((r) => r.aimsUnavailable && r.status !== 'Paid') && (
               <div role="alert" data-testid="aims-down-banner" style={{ margin: '8px 0', padding: '10px 12px', borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 13 }}>
                 <strong>{AIMS_DOWN}</strong> for {payroll.filter((r) => r.aimsUnavailable && r.status !== 'Paid').map((r) => r.name).join(', ')}.
                 {' '}Their incentive is not 0, it could not be read. Mark Paid is blocked for them until AIMS answers; press "Refresh cycle & incentives". Other staff can be paid.
@@ -2625,7 +2628,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                 </button>
               ))}
             </div>
-            {activeFlowStep && payrollStage !== 'sheet' && (
+            {activeFlowStep && payrollStage !== 'sheet' && payrollStage !== 'history' && payrollStage !== 'payslip' && ( // the Payments & payslips card explains itself
               <div className="hrms-flow-banner">
                 <HrmsIcon name="lightbulb" size={14} />
                 <span><strong>{activeFlowStep.label}:</strong> {activeFlowStep.blurb}</span>
@@ -2659,8 +2662,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
             {(payrollStage === 'payslip' || payrollStage === 'history') && (
               <div className="hrms-mod-stack">
                 <SalaryPaidHistory due={payroll.filter((r) => r.status !== 'Paid').map((r) => ({ id: r.id, name: r.name, employeeId: r.employeeId, net: calculateNetPay(r), cycle: r.cycleWindowLabel || '' }))}
-                  onPay={(id) => { setPayrollStage('payment'); markPayrollPaid(id); }} />
-                <PayslipArchive onSavePaid={saveAllPaidPayslips} />
+                  onPay={(id) => { setPayrollStage('payment'); markPayrollPaid(id); }} onSavePaid={saveAllPaidPayslips} />
               </div>
             )}
             {payrollStage === 'review' && (

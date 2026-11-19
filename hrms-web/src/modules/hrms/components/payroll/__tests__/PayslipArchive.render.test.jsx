@@ -9,6 +9,7 @@ const db = vi.hoisted(() => ({
 vi.mock('../../../services/HrmsDataAdapter', () => ({ db }));
 vi.mock('../PayslipPrint', () => ({ default: () => <div data-testid="payslip-print" /> }));
 import PayslipArchive from '../PayslipArchive';
+import SalaryPaidHistory from '../SalaryPaidHistory';
 
 const requester = { employeeId: 'AMB-005', name: 'Sana' };
 const ready = { id: 'AMB-005_2026-09', monthKey: '2026-09', year: 2026, month: 9, netPay: 18500, paidDate: '2026-10-05', employeeId: 'AMB-005', name: 'Sana', data: { name: 'Sana' } };
@@ -80,15 +81,15 @@ describe('PayslipArchive employee branch', () => {
   });
 });
 
-describe('PayslipArchive admin branch', () => {
+describe('Payments & payslips page (HR)', () => {
   it('shows pending requests and opens the generate form prefilled', async () => {
     db.getPayslipRequests.mockResolvedValue([{ id: 'payslipreq_AMB-005_2026-08', employeeId: 'AMB-005', employeeName: 'Sana', monthKey: '2026-08' }]);
-    render(<PayslipArchive />);
+    render(<SalaryPaidHistory />);
     const box = await screen.findByTestId('payslip-requests');
     expect(box.textContent).toContain('Payslip requests (1)');
     expect(box.textContent).toContain('August 2026');
     expect(screen.queryByTestId('payslip-generate-form')).toBeNull();
-    fireEvent.click(within(box).getByRole('button', { name: 'Generate payslip' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Create payslip' }));
     const form = await screen.findByTestId('payslip-generate-form');
     await waitFor(() => expect(within(form).getByLabelText('Employee').value).toBe('AMB-005'));
     expect(within(form).getByLabelText('Month').value).toBe('2026-08');
@@ -96,8 +97,8 @@ describe('PayslipArchive admin branch', () => {
 
   it('saving from a request prefill saves the payslip and resolves the request', async () => {
     db.getPayslipRequests.mockResolvedValue([{ id: 'req1', employeeId: 'AMB-005', employeeName: 'Sana', monthKey: '2026-08' }]);
-    render(<PayslipArchive />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Generate payslip' }));
+    render(<SalaryPaidHistory />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create payslip' }));
     const form = await screen.findByTestId('payslip-generate-form');
     fireEvent.change(within(form).getByTestId('line-baseSalary'), { target: { value: '20000' } });
     expect(within(form).getByLabelText('Paid date').value).toBe(''); // no silent "today"
@@ -112,11 +113,11 @@ describe('PayslipArchive admin branch', () => {
     await waitFor(() => expect(screen.queryByTestId('payslip-generate-form')).toBeNull());
   });
 
-  it('Generate payslip for month opens a blank form; no requests box when none', async () => {
-    render(<PayslipArchive />);
-    await screen.findByTestId('payslip-generate');
+  it('Record a payment opens a blank form when nothing is due; no requests box when none', async () => {
+    render(<SalaryPaidHistory />);
+    await screen.findByTestId('record-past-payment');
     expect(screen.queryByTestId('payslip-requests')).toBeNull();
-    fireEvent.click(screen.getByTestId('payslip-generate'));
+    fireEvent.click(screen.getByTestId('record-past-payment'));
     expect((await screen.findByTestId('payslip-generate-form'))).toBeTruthy();
     expect(db.getPayslips).toHaveBeenCalledWith({});
   });

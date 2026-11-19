@@ -121,9 +121,9 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     await setDoc(doc(admin, 'hrms_payslips', 'AMB-003_2026-09'), slip('AMB-003', 'Safa Mahveen', '2026-09', 22000));
     await H.go(page, '/hrms/payroll/payslip', 7000);
     const card = page.locator('[data-testid="payslip-archive"]');
-    const row = (name) => card.locator('[data-testid="payslip-row"]', { hasText: name });
+    const row = (name) => card.locator('[data-testid="paid-row"]', { hasText: name });
     const form = page.locator('[data-testid="payslip-generate-form"]');
-    await until(page, async () => (await card.locator('[data-testid="payslip-row"]').count()) === 2);
+    await until(page, async () => (await card.locator('[data-testid="paid-row"]').count()) === 2);
 
     await row('Habiba').locator('[data-testid="payslip-edit"]').click();
     H.check('edit a payroll payslip: every amount shown in the breakdown with live totals, employee fixed', (await form.locator('[data-testid="payslip-breakdown"]').count()) === 1 && await form.locator('select[aria-label="Employee"]').isDisabled());
@@ -144,14 +144,14 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     await setDoc(doc(admin, 'hrms_employees', sabita.id), { joiningDate: '2026-07-15', baseSalary: 18000 }, { merge: true });
     await setDoc(doc(admin, 'hrms_payslips', 'AMB-005_2026-08'), slip('AMB-005', 'Sabita', '2026-08', 17000));
     await H.go(page, '/hrms/payroll/payslip', 7000);
-    await card.locator('[data-testid="payslip-generate"]').click();
+    await card.locator('[data-testid="record-past-payment"]').click(); if (await card.locator('[data-testid="record-older"]').count()) await card.locator('[data-testid="record-older"]').click();
     await form.locator('select[aria-label="Employee"]').selectOption('AMB-005');
     H.check('picking the employee copies her latest payslip (August, 17000) and says so', await until(page, async () => /Net ₹17,000/.test(await form.locator('[data-testid="payslip-live-net"]').innerText()))
       && await H.sees(form.locator('[data-testid="payslip-filled-from"]'), /August 2026 payslip/), await form.locator('[data-testid="payslip-live-net"]').innerText());
     await form.locator('input[aria-label="Month"]').fill('2026-05');
     await form.locator('input[aria-label="To month"]').fill('2026-09');
     await form.locator('button:has-text("Create payslips")').click();
-    H.check('bulk: says what it created and what it skipped', await until(page, async () => /Created 2 payslip\(s\); skipped 1 that already existed\. 2 month\(s\) left out: before the joining date/.test(await card.locator('[data-testid="payslip-note"]').innerText())), await card.locator('[data-testid="payslip-note"]').innerText().catch(() => ''));
+    H.check('bulk: says what it created and what it skipped', await until(page, async () => /Created 2 payslip\(s\); skipped 1 that already existed\. 2 month\(s\) left out: before the joining date/.test(await card.locator('[data-testid="history-note"]').innerText())), await card.locator('[data-testid="history-note"]').innerText().catch(() => ''));
     const sab = (await H.readWhere('hrms_payslips', 'employeeId', '==', 'AMB-005')).sort((a, b) => a.monthKey.localeCompare(b.monthKey));
     H.check('bulk: only months from the joining month (Jul, Aug, Sep); none before', sab.map((s) => s.monthKey).join() === '2026-07,2026-08,2026-09', sab.map((s) => s.monthKey).join());
     H.check('bulk: the month that already had a payslip is not overwritten', sab[1].netPay === 17000 && sab[1].source !== 'manual');
@@ -159,7 +159,7 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
 
     await until(page, async () => (await row('Sabita').count()) === 3);
     H.check('a payroll payslip has no Delete; a typed one has', (await row('Habiba').locator('[data-testid="payslip-delete"]').count()) === 0 && (await row('Sabita').locator('[data-testid="payslip-delete"]').count()) === 2);
-    const jul = card.locator('[data-testid="payslip-row"]', { hasText: 'Sabita' }).filter({ hasText: 'July' });
+    const jul = card.locator('[data-testid="paid-row"]', { hasText: 'Sabita' }).filter({ hasText: 'July' });
     await jul.locator('[data-testid="payslip-delete"]').click();
     H.check('first Delete click only asks to confirm', await H.sees(jul.locator('[data-testid="payslip-delete"]'), /Confirm delete/) && !!(await H.readDoc('hrms_payslips', 'AMB-005_2026-07')));
     await jul.locator('[data-testid="payslip-delete"]').click();
@@ -264,6 +264,7 @@ const slip = (employeeId, name, monthKey, net, extra = {}) => ({
     const hist = page.locator('[data-testid="salary-paid-history"]');
     H.check('paid history: payments recorded later in the archive are listed and tagged', await hist.locator('[data-testid="recorded-later"]').first().waitFor({ timeout: 15000 }).then(() => true, () => false));
     H.check('paid history: count and total shown', await H.sees(hist.locator('[data-testid="paid-total"]'), /\d+ payments?, total ₹[\d,]+/));
+    await hist.locator('[data-testid="more-actions"]').click(); // the CSV download lives in the ⋯ menu
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), hist.locator('[data-testid="register-export"]').click()]);
     const csv = require('fs').readFileSync(await dl.path(), 'utf8');
     H.check('salary register downloads with every component and the AIMS column', /^Employee ID,Name,Pay month,Cycle,Basic \(incl\. hike\),HRA,.*Arrears.*,Net paid,.*,AIMS/.test(csv.split('\n')[0]) && csv.split('\n').length > 1, csv.split('\n')[0].slice(0, 120));
