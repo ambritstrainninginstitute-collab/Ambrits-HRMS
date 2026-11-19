@@ -27,6 +27,8 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
   const [q, setQ] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [mode, setMode] = useState(''); // Cash / UPI / Bank Transfer ...
+  const [group, setGroup] = useState('day'); // list grouped by the day paid, or by salary month
   const [open, setOpen] = useState(null);
   const [proof, setProof] = useState({ url: '', error: '' });
   const [form, setForm] = useState(null); // {} = record a past payment; { employeeId, monthKey, data } = edit one
@@ -41,14 +43,35 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
   }, [tick]);
 
   const months = useMemo(() => [...new Set((rows || []).map((r) => r.monthKey))].sort().reverse(), [rows]);
-  const { shown, prev } = useMemo(() => {
+  const { shown, prev, perMonth } = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const who = (rows || []).filter((r) => (!emp || r.employeeId === emp) && (!s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s)));
-    const prevKey = month && months[months.indexOf(month) + 1]; // months is newest first
     const inRange = (r) => { const d = String(r.paidDate || r.data?.paidDate || '').slice(0, 10); return (!from || d >= from) && (!to || d <= to); };
-    return { shown: who.filter((r) => (!month || r.monthKey === month) && inRange(r)), prev: prevKey ? { key: prevKey, total: sum(who.filter((r) => r.monthKey === prevKey)) } : null };
-  }, [rows, month, q, months, emp, from, to]);
+    const who = (rows || []).filter((r) => (!emp || r.employeeId === emp) && (!mode || r.payMethod === mode) && (!s || `${r.name} ${r.employeeId}`.toLowerCase().includes(s)) && inRange(r));
+    const prevKey = month && months[months.indexOf(month) + 1]; // months is newest first
+    // totals per month ignore the month filter itself, so the month chips always show every month
+    const perMonth = new Map();
+    who.forEach((r) => { const m = perMonth.get(r.monthKey) || { total: 0, count: 0 }; m.total += Number(r.netPay || 0); m.count += 1; perMonth.set(r.monthKey, m); });
+    return { shown: who.filter((r) => !month || r.monthKey === month), perMonth, prev: prevKey ? { key: prevKey, total: perMonth.get(prevKey)?.total || 0 } : null };
+  }, [rows, month, q, months, emp, from, to, mode]);
   const byDay = useMemo(() => paymentsByDay(shown), [shown]);
+  // the same list grouped by salary month instead (newest month first), each with its own total
+  const byMonth = useMemo(() => {
+    const g = new Map();
+    shown.forEach((r) => { if (!g.has(r.monthKey)) g.set(r.monthKey, []); g.get(r.monthKey).push(r); });
+    return [...g].sort(([x], [y]) => String(y).localeCompare(String(x))).map(([key, list]) => ({ day: key, list: [...list].sort((x, y) => String(x.name).localeCompare(String(y.name))), total: sum(list), month: true }));
+  }, [shown]);
+  const groups = group === 'month' ? byMonth : byDay;
+  const modes = useMemo(() => [...new Set((rows || []).map((r) => r.payMethod).filter(Boolean))].sort(), [rows]);
+  // quick paid-date ranges
+  const preset = (kind) => {
+    const n = new Date(); const key = (d) => d.toLocaleDateString('en-CA');
+    const y = n.getFullYear(); const m = n.getMonth();
+    const r = kind === 'this' ? [new Date(y, m, 1), new Date(y, m + 1, 0)]
+      : kind === 'last' ? [new Date(y, m - 1, 1), new Date(y, m, 0)]
+      : kind === 'three' ? [new Date(y, m - 2, 1), new Date(y, m + 1, 0)]
+      : [new Date(y, 0, 1), new Date(y, 11, 31)];
+    setFrom(key(r[0])); setTo(key(r[1])); setMonth('');
+  };
   const people = useMemo(() => [...new Map((rows || []).map((r) => [r.employeeId, r.name || r.employeeId])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]))), [rows]);
 
   // A failed AIMS booking: ask the server again, and show it as sent until the next load.
@@ -71,7 +94,7 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div>
           <h3 className="hrms-card-title" style={{ margin: 0 }}><HrmsIcon name="creditCard" size={16} /> Payment History</h3>
-          <p className="hrms-cell-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Every salary paid, day by day. Forgot to enter a cash or UPI payment? Press Record a payment. Click a row to see or edit it.</p>
+          <p className="hrms-cell-muted" style={{ margin: '4px 0 0', fontSize: 13 }}>Every salary paid. Pick a month above, or switch to "Salary month" to see it month by month. Forgot a cash or UPI payment? Press Record a payment. Click a row to see or edit it.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" className="hrms-btn-sm btn-print" data-testid="past-month-payslip" style={{ minHeight: 44 }} onClick={() => { setNote(''); setChoose(false); setForm({}); }}>Payslip for a past month</button>
@@ -103,6 +126,21 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
       {form && <PayslipGenerateForm key={form.data ? `e-${form.employeeId}-${form.monthKey}` : 'new'} prefill={form} onClose={() => setForm(null)}
         onDone={(msg) => { setForm(null); setOpen(null); setNote(msg || (form.data ? 'Payment updated.' : 'Past payment recorded.')); setTick((t) => t + 1); }} />}
       {note && <p role="status" data-testid="history-note" style={{ margin: '0 0 8px', color: '#15803d' }}>{note}</p>}
+      {rows?.length > 0 && !failed && (
+        <div data-testid="month-chips" role="tablist" aria-label="Pick a month" style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '4px 0 10px', margin: '4px 0 4px' }}>
+          {[['', 'All months', 0, [...perMonth.values()].reduce((t, x) => t + x.count, 0)], ...months.slice(0, 12).map((m) => [m, monthLabel(m), perMonth.get(m)?.total || 0, perMonth.get(m)?.count || 0])].map(([k, label, total, count], i) => {
+            const on = month === k;
+            return (
+              <button key={k || 'all'} type="button" role="tab" aria-selected={on} data-testid={`chip-${k || 'all'}`} onClick={() => setMonth(k)}
+                style={{ flex: '0 0 auto', textAlign: 'left', cursor: 'pointer', borderRadius: 12, padding: '8px 14px', minWidth: 118, minHeight: 44,
+                  border: on ? '2px solid #16a34a' : '1px solid #e5e7eb', background: on ? '#f0fdf4' : '#fff', opacity: i > 0 && !count ? 0.5 : 1 }}>
+                <span style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1f2937' }}>{label}</span>
+                <span style={{ display: 'block', fontSize: 12, color: '#64748b' }}>{i === 0 ? `${count} payments` : `${count} · ${inr(total)}`}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="hrms-fill-inputs" style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', margin: '8px 0 12px', padding: 12, borderRadius: 10, background: 'var(--hrms-surface-2, #f8fafc)', border: '1px solid var(--hrms-border, #e5e7eb)' }}>
         <div style={fieldLabel}><span>Month</span>
           <select className="hrms-cell-input" aria-label="Cycle month" value={month} onChange={(e) => setMonth(e.target.value)}>
@@ -116,6 +154,12 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
             {people.map(([id, name]) => <option key={id} value={id}>{name} ({id})</option>)}
           </select>
         </div>
+        <div style={fieldLabel}><span>Paid by</span>
+          <select className="hrms-cell-input" aria-label="Payment mode filter" value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="">Cash, UPI, bank…</option>
+            {modes.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </div>
         <div style={fieldLabel}><span>Paid from</span>
           <input className="hrms-cell-input" type="date" aria-label="Paid from" value={from} onChange={(e) => setFrom(e.target.value)} />
         </div>
@@ -125,15 +169,31 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
         <div style={fieldLabel}><span>Search</span>
           <input className="hrms-cell-input" aria-label="Employee" placeholder="Name or ID" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        {(month || emp || from || to || q) && <button type="button" className="hrms-btn-sm btn-undo" style={{ minHeight: 40 }} onClick={() => { setMonth(''); setEmp(''); setFrom(''); setTo(''); setQ(''); }}>Clear</button>}
+        <div style={{ ...fieldLabel, flex: '1 1 100%' }}>
+          <span>Quick dates (when it was paid)</span>
+          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {[['This month', 'this'], ['Last month', 'last'], ['Last 3 months', 'three'], ['This year', 'year']].map(([l, k]) => (
+              <button key={k} type="button" className="hrms-btn-sm btn-print" data-testid={`quick-${k}`} style={{ minHeight: 36 }} onClick={() => preset(k)}>{l}</button>
+            ))}
+          </span>
+        </div>
+        {(month || emp || from || to || q || mode) && <button type="button" className="hrms-btn-sm btn-undo" style={{ minHeight: 40 }} onClick={() => { setMonth(''); setEmp(''); setFrom(''); setTo(''); setQ(''); setMode(''); }}>Clear all filters</button>}
         <button type="button" className="hrms-btn-sm btn-print" data-testid="register-export" disabled={!shown.length} onClick={exportRegister}
           title="Every component of the payments shown, for the accountant (reconcile with AIMS Salaries)">Download salary register (CSV)</button>
       </div>
       {rows?.length > 0 && !failed && (
-        <p data-testid="paid-total" style={{ margin: '0 0 10px', fontSize: 13 }}>
-          <strong>{shown.length}</strong> payment{shown.length === 1 ? '' : 's'}, total <strong>{inr(sum(shown))}</strong>
-          {prev && <span className="hrms-cell-muted"> · previous month ({monthLabel(prev.key)}): {inr(prev.total)}</span>}
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 10px' }}>
+          <p data-testid="paid-total" style={{ margin: 0, fontSize: 13 }}>
+            <strong>{shown.length}</strong> payment{shown.length === 1 ? '' : 's'}, total <strong>{inr(sum(shown))}</strong>
+            {prev && <span className="hrms-cell-muted"> · previous month ({monthLabel(prev.key)}): {inr(prev.total)}</span>}
+          </p>
+          <span role="group" aria-label="Group the list by" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: '#64748b' }}>
+            Show by
+            {[['day', 'Day paid'], ['month', 'Salary month']].map(([k, l]) => (
+              <button key={k} type="button" data-testid={`group-${k}`} aria-pressed={group === k} className={`hrms-btn-sm ${group === k ? 'btn-pay' : 'btn-print'}`} style={{ minHeight: 34 }} onClick={() => setGroup(k)}>{l}</button>
+            ))}
+          </span>
+        </div>
       )}
       {failed && <p role="alert" style={{ color: '#b91c1c' }}>Payment history could not be loaded. Check your connection and reload.</p>}
       {rows === null ? <p className="hrms-cell-muted">Loading…</p> : !failed && shown.length === 0 ? <p className="hrms-cell-muted">No payments found.</p> : !failed && (
@@ -141,10 +201,10 @@ export default function SalaryPaidHistory({ due = [], onPay }) {
           <table className="hrms-table">
             <thead><tr><th>Employee</th><th>Cycle</th><th className="amt">Paid</th><th>Paid on</th><th>Mode</th><th>Reference</th><th>Paid by</th><th>Proof</th></tr></thead>
             <tbody>
-              {byDay.flatMap(({ day, list, total }) => [
+              {groups.flatMap(({ day, list, total, month: isMonth }) => [
                 <tr key={`d-${day}`} data-testid="paid-day" style={{ background: 'var(--hrms-surface-2, #f8fafc)' }}>
                   <td colSpan={8} style={{ fontWeight: 700, fontSize: 13, borderLeft: '3px solid #16a34a' }}>
-                    {day ? new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : 'Date not recorded'}
+                    {isMonth ? monthLabel(day) : day ? new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) : 'Date not recorded'}
                     <span className="hrms-cell-muted" style={{ fontWeight: 400 }}> · {list.length} payment{list.length === 1 ? '' : 's'} · </span>{inr(total)}
                   </td>
                 </tr>,

@@ -23,4 +23,25 @@ describe('Salary Paid History', () => {
     fireEvent.change(screen.getByLabelText('Cycle month'), { target: { value: '2026-10' } });
     expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹100.*previous month \(September 2026\): ₹90/);
   });
+  it('month chips show each month with its total; clicking one narrows the list', async () => {
+    render(<SalaryPaidHistory />);
+    await screen.findAllByTestId('paid-row');
+    expect(screen.getByTestId('chip-2026-10').textContent).toMatch(/1 · ₹100/);
+    expect(screen.getByTestId('chip-2026-09').textContent).toMatch(/1 · ₹90/);
+    fireEvent.click(screen.getByTestId('chip-2026-09'));
+    expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹90/);
+    fireEvent.click(screen.getByTestId('chip-all'));
+    expect(screen.getByTestId('paid-total').textContent).toMatch(/2 payments, total ₹190/);
+  });
+  it('the payment-mode filter keeps only that mode; Show by month groups under month names', async () => {
+    render(<SalaryPaidHistory />);
+    await screen.findAllByTestId('paid-row');
+    fireEvent.change(screen.getByLabelText('Payment mode filter'), { target: { value: 'Bank Transfer' } });
+    expect(screen.getByTestId('paid-total').textContent).toMatch(/1 payment, total ₹100/);
+    fireEvent.click(screen.getByText('Clear all filters'));
+    fireEvent.click(screen.getByTestId('group-month'));
+    const heads = screen.getAllByTestId('paid-day').map((h) => h.textContent);
+    expect(heads[0]).toContain('October 2026');
+    expect(heads[1]).toContain('September 2026');
+  });
 });
