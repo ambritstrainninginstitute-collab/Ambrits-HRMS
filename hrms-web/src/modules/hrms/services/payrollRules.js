@@ -93,14 +93,21 @@ export function probationEndOf(emp, days = 90) { // 90 = the Settings default pr
   const d = new Date(`${j}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
-export function salaryOn(emp, dayKey, probationDays = 90) {
+// A hike (emp.appraisalPercentage) counts for a cycle only once its effective date (emp.appraisalDate) has arrived, i.e. is on or
+// before the cycle's last day (endKey; the cycle's first day when not given). A hike dated later is returned as hikeScheduled and
+// pays nothing yet, so a raise set for 1 January never changes November's salary.
+export function salaryOn(emp, dayKey, probationDays = 90, endKey = dayKey) {
   const due = (emp?.salaryPlan || []).filter((p) => p?.from && p.from <= dayKey && Number(p.base) > 0)
     .sort((a, b) => a.from.localeCompare(b.from)).pop();
   const probEnd = Number(emp?.probationSalary) > 0 ? probationEndOf(emp, probationDays) : '';
   if (!due && probEnd && dayKey <= probEnd) return { base: Number(emp.probationSalary), appraisalPercentage: 0, change: null, probation: { until: probEnd, then: Number(emp.baseSalary) || 0 } };
-  if (!due) return { base: Number(emp?.baseSalary) > 0 ? Number(emp.baseSalary) : 0, appraisalPercentage: Number(emp?.appraisalPercentage) || 0, change: null };
+  const pct = Number(emp?.appraisalPercentage) || 0;
+  const hikeDate = String(emp?.appraisalDate || '').slice(0, 10);
+  const live = !hikeDate || hikeDate <= String(endKey || dayKey);
+  const hikeScheduled = pct > 0 && !live ? { pct, from: hikeDate } : null;
+  if (!due) return { base: Number(emp?.baseSalary) > 0 ? Number(emp.baseSalary) : 0, appraisalPercentage: live ? pct : 0, change: null, ...(hikeScheduled ? { hikeScheduled } : {}) };
   const hikeAfter = emp.appraisalDate && emp.appraisalDate >= due.from;
-  return { base: Number(due.base), appraisalPercentage: hikeAfter ? Number(emp.appraisalPercentage) || 0 : 0, change: due };
+  return { base: Number(due.base), appraisalPercentage: hikeAfter && live ? pct : 0, change: due, ...(hikeScheduled ? { hikeScheduled } : {}) };
 }
 
 // Arrears a back-dated salary change leaves: for each payroll payslip already paid for a cycle the plan now covers, the
@@ -111,7 +118,7 @@ export function arrearsDue(emp, slips = []) {
   for (const s of slips) {
     const start = s?.data?.cycleStartDate;
     if (s?.source === 'manual' || !start) continue;
-    const due = salaryOn(emp, start);
+    const due = salaryOn(emp, start, 90, s.data.cycleEndDate || '9999-12-31'); // no end date on the slip: count the hike as before
     if (!due.change) continue;
     const should = due.base + Math.round((due.base * due.appraisalPercentage) / 100);
     const diff = should - (Number(s.data.baseSalary) || 0);

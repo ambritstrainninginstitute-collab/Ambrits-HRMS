@@ -37,3 +37,23 @@ describe('salary set on the payroll sheet reaches the employee record', () => {
     expect(salaryBackfills(rows, emps)).toEqual([{ employeeId: 'E1', docId: 'doc1', base: 30000 }]);
   });
 });
+
+describe('a hike counts only from its effective date', () => {
+  const e = { baseSalary: 27000, appraisalPercentage: 11.111111, appraisalDate: '2027-01-01' };
+  it('dated after the cycle ends: pays nothing this cycle, comes back as scheduled', () => {
+    const p = salaryOn(e, '2026-11-01', 90, '2026-11-30');
+    expect(p.appraisalPercentage).toBe(0);
+    expect(p.hikeScheduled).toEqual({ pct: 11.111111, from: '2027-01-01' });
+    expect(p.base).toBe(27000);
+  });
+  it('dated inside or before the cycle: counts, as before', () => {
+    expect(salaryOn({ ...e, appraisalDate: '2026-11-15' }, '2026-11-01', 90, '2026-11-30')).toMatchObject({ appraisalPercentage: 11.111111 });
+    expect(salaryOn({ ...e, appraisalDate: '2026-06-01' }, '2026-11-01', 90, '2026-11-30').appraisalPercentage).toBe(11.111111);
+  });
+  it('the cycle that starts on the hike date gets it', () => {
+    expect(salaryOn(e, '2027-01-01', 90, '2027-01-31').appraisalPercentage).toBe(11.111111);
+  });
+  it('an old hike with no date still counts (nothing to wait for)', () => {
+    expect(salaryOn({ baseSalary: 20000, appraisalPercentage: 10 }, '2026-11-01', 90, '2026-11-30').appraisalPercentage).toBe(10);
+  });
+});

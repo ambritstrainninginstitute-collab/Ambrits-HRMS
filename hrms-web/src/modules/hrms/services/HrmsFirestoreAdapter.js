@@ -1162,6 +1162,8 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       if (keys.has('baseSalary') || keys.has('appraisalPercentage')) {
         keys.add('appraisalIncrement'); keys.add('revisedBaseSalary'); // derived from those two
       }
+      // a saved row must not bring back a hike that is dated after this cycle
+      if (synth.pendingHike) ['appraisalPercentage', 'appraisalIncrement', 'revisedBaseSalary'].forEach((k) => keys.delete(k));
       const out = { ...synth };
       keys.forEach(k => { if (k !== 'id' && k in savedRow) out[k] = savedRow[k]; }); // `in`: fields savedForCycle dropped stay synthesized
       return out;
@@ -1284,7 +1286,7 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       const absentDays = daysPresent == null ? null : facts.absentDays;
 
       // Salary comes only from HRMS; AIMS is read for incentives only.
-      const pay = salaryOn(emp, empCycleStart, hrSettings?.probationDays ?? 90); // blank Probation Ends = company probation period // a scheduled salary change that has started by this cycle wins
+      const pay = salaryOn(emp, empCycleStart, hrSettings?.probationDays ?? 90, empCycleEnd); // blank Probation Ends = company probation period // a scheduled salary change that has started by this cycle wins
       const baseSalary = pay.base;
       const notInAims = !baseSalary;
       const aimsWarning = notInAims ? '⚠️ Salary not set' : null;
@@ -1337,10 +1339,11 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
         appraisalDate: emp.appraisalDate || null,
         appraisalIncrement: pay.appraisalPercentage > 0 && baseSalary > 0
           ? Math.round((baseSalary * pay.appraisalPercentage) / 100)
-          : (pay.change ? 0 : Number(emp.appraisalIncrement) || 0),
+          : (pay.change || pay.hikeScheduled ? 0 : Number(emp.appraisalIncrement) || 0),
+        pendingHike: pay.hikeScheduled || null, // a hike dated after this cycle: shown as scheduled, pays nothing yet
         revisedBaseSalary: pay.appraisalPercentage > 0 && baseSalary > 0
           ? baseSalary + Math.round((baseSalary * pay.appraisalPercentage) / 100)
-          : (pay.change ? baseSalary : Number(emp.revisedBaseSalary) || baseSalary),
+          : (pay.change || pay.hikeScheduled ? baseSalary : Number(emp.revisedBaseSalary) || baseSalary),
         salaryChange: pay.change, // shown in the sheet; the base cell is set from the schedule while this is set
         probation: pay.probation || null, // { until, then }: shown on the sheet while the probation salary applies
         nextSalaryChange: (emp.salaryPlan || []).filter((p) => p?.from > empCycleStart).sort((a, b) => a.from.localeCompare(b.from))[0] || null,

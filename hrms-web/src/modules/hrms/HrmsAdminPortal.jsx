@@ -3053,6 +3053,12 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                               + Grant Hike
                             </button>
                           )}
+                          {Number(row.appraisalPercentage || 0) <= 0 && row.pendingHike && (
+                            <div data-testid="pending-hike" style={{ marginTop: 4, fontSize: 11, fontWeight: 700, color: '#92400E', background: '#FEF3C7', borderRadius: 6, padding: '2px 6px', display: 'inline-block' }}
+                              title="This hike starts on its date. It does not change this cycle's salary.">
+                              ⏳ +{Number(row.pendingHike.pct).toFixed(2).replace(/\.?0+$/, '')}% from {String(row.pendingHike.from).split('-').reverse().join('/')}
+                            </div>
+                          )}
                         </td>
                         {/* Editable HRA */}
                         <td>
