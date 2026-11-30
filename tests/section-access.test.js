@@ -47,7 +47,7 @@ describe('the hard limits', () => {
   it('a section login cannot change whose login this is', async () => {
     await seed('users/u-shift', { role: 'employee', employeeId: 'E1', moduleAccess: ['shifts'] });
     await seed('users/staff', { role: 'employee', employeeId: 'E2' });
-    for (const patch of [{ employeeId: 'E9' }, { uid: 'x' }, { email: 'a@x.com' }, { aimsUid: 'aims-x' }]) { // aimsUid = who signs in from AIMS
+    for (const patch of [{ employeeId: 'E9' }, { uid: 'x' }, { email: 'a@x.com' }, { aimsUid: 'aims-x' }, { aimsEmail: 'a@x.com' }]) { // aimsUid/aimsEmail = who signs in from AIMS
       await assertFails(as('u-shift').doc('users/u-shift').update(patch));
       await assertFails(as('u-shift').doc('users/staff').update(patch));
     }
@@ -59,6 +59,20 @@ describe('the hard limits', () => {
     await assertFails(as('u-emp').doc('users/n3').set({ role: 'employee', moduleAccess: ['payroll'] }));
     await assertFails(as('u-emp').doc('users/n4').set({ role: 'employee', canManageAttendance: true }));
     await assertFails(as('u-emp').doc('users/n5').set({ role: 'employee', aimsUid: 'aims-x' }));
+  });
+  it('AIMS link requests: only an admin reads or clears them, nobody writes them from a browser', async () => {
+    await seed('users/u-emp', { role: 'restricted_admin', moduleAccess: ['employees', 'settings'] });
+    await seed('users/boss', { role: 'admin' });
+    await seed('users/staff', { role: 'employee' });
+    await seed('aims_link_requests/a1', { aimsUid: 'a1', email: 't@x.com' });
+    for (const uid of ['u-emp', 'staff']) {
+      await assertFails(as(uid).doc('aims_link_requests/a1').get());
+      await assertFails(as(uid).doc('aims_link_requests/a2').set({ aimsUid: 'a2' }));
+    }
+    await assertFails(as('boss').doc('aims_link_requests/a2').set({ aimsUid: 'a2' }));
+    await assertSucceeds(as('boss').doc('aims_link_requests/a1').get());
+    await assertSucceeds(as('boss').doc('aims_link_requests/a1').delete());
+    await assertSucceeds(as('boss').doc('users/staff').update({ aimsUid: 'a1', aimsEmail: 't@x.com' }));
   });
   it('a super admin record cannot be edited by a section login', async () => {
     await seed('users/u-emp', { role: 'restricted_admin', moduleAccess: ['employees', 'shifts'] });

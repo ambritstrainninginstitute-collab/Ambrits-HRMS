@@ -167,7 +167,7 @@ async function dismissNotification(id) {
   await deleteDoc(doc(fs, C.notifications, id));
 }
 
-async function logAudit(action, actor = null, entity, entityId, diff = {}) {
+export async function logAudit(action, actor = null, entity, entityId, diff = {}) {
   // Auto-resolve actor from Firebase Auth if not explicitly provided
   const resolvedActor = auditActor(actor, fbAuth.currentUser?.email);
   const payload = {

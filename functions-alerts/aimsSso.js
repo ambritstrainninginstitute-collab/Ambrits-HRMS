@@ -3,6 +3,8 @@
 // the page posts the code here (same origin, /api/aims-sso). We redeem it with AIMS server to server (HMAC signed, see AIMS
 // functions/src/hrmsSso/crypto.ts), find the ONE HRMS login the owner linked to that AIMS uid (users/{uid}.aimsUid), and
 // return a custom token for that login. No account is ever created; admin and owner logins never sign in this way.
+// Not linked yet (a new hire), or the AIMS email changed since the link was approved: the server files ONE request per AIMS
+// account (aims_link_requests/{aimsUid}) and the admin approves it in Settings > AIMS one-click login.
 const crypto = require('crypto');
 
 const REDEEM_URL = process.env.AIMS_SSO_REDEEM_URL || 'https://us-central1-ambrits-training-hub.cloudfunctions.net/redeemHrmsSsoHandoff';
@@ -12,6 +14,7 @@ const CODE = /^[A-Za-z0-9_-]{43}$/; // AIMS: 32 random bytes, base64url
 const SEPARATED = ['Separated', 'Resigned', 'Relieved', 'Absconded'];
 
 // Same rule as AIMS crypto.ts: hex( HMAC-SHA256( secret, `${unixSeconds}.${rawBody}` ) ).
+const norm = (e) => String(e || '').toLowerCase().trim();
 const sign = (secret, ts, body) => crypto.createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex');
 
 // Port of hrms-web isInactiveEmployee (hrmsAccountUtils.js): gone from the separation date, not from the click.
@@ -27,8 +30,10 @@ function isGone(emp, today) {
 const MSG = {
   bad_request: 'This sign-in link is not valid. Please go back to AIMS and click HR Management again.',
   expired: 'This sign-in link has expired or was already used. Please go back to AIMS and click HR Management again.',
-  denied: 'Your AIMS account is not allowed into HRMS. Please contact HR.',
-  not_linked: 'Your AIMS account is not linked to an HRMS login yet. Please ask HR to link it.',
+  denied: 'Your AIMS account is not allowed into HRMS. Please contact the admin.',
+  requested: 'Request sent. Once the admin approves it in HRMS, click HR Management in AIMS again.',
+  not_linked: 'Your HRMS login could not be found. Please contact the admin.',
+  privileged: 'This HRMS login has admin sections, so it cannot be opened from AIMS. Please sign in with your email and password.',
   unavailable: 'HRMS sign-in is busy right now. Please go back to AIMS and try again in a minute.',
   not_configured: 'HRMS sign-in from AIMS is not set up yet. Please contact HR.',
 };
@@ -55,24 +60,32 @@ function makeAimsSso({ db, auth, fetch = globalThis.fetch, getSecret, now = Date
       log.error('aimsSso: unexpected AIMS reply');
       return { fail: 'denied' };
     }
-    return { aimsUid: id.aimsUid };
+    return { aimsUid: id.aimsUid, email: norm(id.email), name: typeof id.name === 'string' ? id.name : '' };
   }
 
-  // The HRMS login the owner linked to this AIMS uid. Exactly one, an ordinary employee, active.
-  async function loginFor(aimsUid) {
-    const hits = await db.collection('users').where('aimsUid', '==', aimsUid).limit(2).get();
-    if (hits.docs.length !== 1) return { fail: 'not_linked', why: hits.docs.length ? 'ambiguous' : 'none' };
+  // The HRMS login the admin linked to this AIMS account: exactly one, approved for this same AIMS email, an ordinary
+  // employee (no admin sections), active.
+  async function loginFor(id) {
+    const hits = await db.collection('users').where('aimsUid', '==', id.aimsUid).limit(2).get();
+    if (hits.docs.length > 1) return { fail: 'not_linked', why: 'ambiguous' };
+    // A changed AIMS email may be the account handed to someone else: back to the admin, never straight in.
+    if (!hits.docs.length || norm(hits.docs[0].data().aimsEmail) !== id.email) {
+      await db.collection('aims_link_requests').doc(id.aimsUid).set({ aimsUid: id.aimsUid, email: id.email, name: id.name, at: new Date(now()).toISOString() });
+      return { fail: 'requested', why: hits.docs.length ? 'email_changed' : 'none' };
+    }
     const { id: uid } = hits.docs[0];
     const u = hits.docs[0].data();
-    const email = String(u.email || '').toLowerCase();
-    if (u.role !== 'employee' || u.canManageAttendance === true || OWNER_EMAILS.includes(email)) return { fail: 'denied', why: 'privileged' };
+    if (u.role !== 'employee' || u.canManageAttendance === true || (u.moduleAccess || []).length || OWNER_EMAILS.includes(norm(u.email))) return { fail: 'privileged', why: 'privileged' };
     const authUser = await auth.getUser(uid).catch(() => null);
     if (!authUser) return { fail: 'not_linked', why: 'no_auth_user' };
-    if (authUser.disabled || OWNER_EMAILS.includes(String(authUser.email || '').toLowerCase())) return { fail: 'denied', why: 'disabled' };
-    let emp = await db.collection('hrms_employees').doc(uid).get();
-    emp = emp.exists ? emp.data() : (await db.collection('hrms_employees').where('uid', '==', uid).limit(1).get()).docs[0]?.data();
+    if (authUser.disabled || OWNER_EMAILS.includes(norm(authUser.email))) return { fail: 'denied', why: 'disabled' };
+    // Every HR record of this login: filed under the login (id or uid), or by Add Employee as AMB-xxx with attendanceUid.
+    // ponytail: any one marked as left refuses, so a rehire whose old record still says Resigned is refused until HR fixes it.
+    const hr = db.collection('hrms_employees');
+    const [byId, byUid, byAtt] = await Promise.all([hr.doc(uid).get(), hr.where('uid', '==', uid).get(), hr.where('attendanceUid', '==', uid).get()]);
+    const records = [...(byId.exists ? [byId.data()] : []), ...byUid.docs.map((d) => d.data()), ...byAtt.docs.map((d) => d.data())];
     const today = new Date(now() + 5.5 * 3600e3).toISOString().slice(0, 10); // IST
-    if (isGone(emp, today)) return { fail: 'denied', why: 'separated' };
+    if (records.some((emp) => isGone(emp, today))) return { fail: 'denied', why: 'separated' };
     return { uid };
   }
 
@@ -93,7 +106,7 @@ function makeAimsSso({ db, auth, fetch = globalThis.fetch, getSecret, now = Date
     try {
       const r = await redeem(code, secret);
       if (r.fail) return done({ expired: 400, denied: 403 }[r.fail] || 503, r.fail);
-      const login = await loginFor(r.aimsUid);
+      const login = await loginFor(r);
       if (login.fail) { log.log('aimsSso: refused', login.why); return done(403, login.fail); }
       const token = await auth.createCustomToken(login.uid, { via: 'aims' });
       log.log('aimsSso: signed in via AIMS');

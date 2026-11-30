@@ -35,8 +35,14 @@ function fakeDb(store) {
   const docs = (c) => Object.entries(store).filter(([k]) => k.startsWith(`${c}/`)).map(([k, v]) => ({ id: k.slice(c.length + 1), data: () => v }));
   return {
     collection: (c) => ({
-      where: (f, op, v) => ({ limit: () => ({ get: async () => ({ docs: docs(c).filter((d) => d.data()[f] === v) }) }) }),
-      doc: (id) => ({ get: async () => ({ exists: `${c}/${id}` in store, data: () => store[`${c}/${id}`] }) }),
+      where: (f, op, v) => {
+        const get = async () => ({ docs: docs(c).filter((d) => d.data()[f] === v) });
+        return { get, limit: () => ({ get }) };
+      },
+      doc: (id) => ({
+        get: async () => ({ exists: `${c}/${id}` in store, data: () => store[`${c}/${id}`] }),
+        set: async (d) => { store[`${c}/${id}`] = d; },
+      }),
     }),
   };
 }
@@ -51,10 +57,12 @@ const fakeRes = () => {
 const req = (body = { code: CODE }, origin = 'https://hrms.ambrits.com') => ({ method: 'POST', body, get: (h) => (h === 'Origin' ? origin : undefined) });
 const quiet = { log() {}, error() {} };
 
-async function run({ store = { 'users/hr1': { role: 'employee', aimsUid: 'aims1', email: 't@x.com' } }, users, fetch = fakeAims(), secret = SECRET, request = req() } = {}) {
+const EMP = { role: 'employee', aimsUid: 'aims1', aimsEmail: 't@x.com', email: 't@x.com' }; // linked, approved for t@x.com
+async function run({ store = { 'users/hr1': EMP }, users, fetch = fakeAims(), secret = SECRET, request = req() } = {}) {
   const handle = makeAimsSso({ db: fakeDb(store), auth: fakeAuth(users), fetch, getSecret: () => secret, now: () => T, log: quiet });
   const res = fakeRes();
   await handle(request, res);
+  res.store = store;
   return res;
 }
 
@@ -94,18 +102,35 @@ test('AIMS answers: expired/used, access denied, down, odd reply -> no token', a
 });
 
 test('only ONE linked, ordinary, active login ever gets a token', async () => {
-  const emp = { role: 'employee', aimsUid: 'aims1', email: 't@x.com' };
+  const emp = EMP;
   const no = async (o, error) => { const r = await run(o); assert.equal(r.body.error, error); assert.equal(r.body.token, undefined); };
-  await no({ store: {} }, 'not_linked');
   await no({ store: { 'users/hr1': emp, 'users/hr2': emp }, users: { hr1: {}, hr2: {} } }, 'not_linked');
-  await no({ store: { 'users/hr1': { ...emp, role: 'admin' } } }, 'denied');
-  await no({ store: { 'users/hr1': { ...emp, canManageAttendance: true } } }, 'denied');
-  await no({ store: { 'users/hr1': { ...emp, email: 'ambritstraininghub@gmail.com' } } }, 'denied');
+  // Admin or admin-section logins never open from AIMS (a phished AIMS password must not reach payroll).
+  await no({ store: { 'users/hr1': { ...emp, role: 'admin' } } }, 'privileged');
+  await no({ store: { 'users/hr1': { ...emp, canManageAttendance: true } } }, 'privileged');
+  await no({ store: { 'users/hr1': { ...emp, moduleAccess: ['payroll'] } } }, 'privileged');
+  await no({ store: { 'users/hr1': { ...emp, email: 'ambritstraininghub@gmail.com' } } }, 'privileged');
   await no({ users: {} }, 'not_linked'); // no Auth user: never created by a custom token
   await no({ users: { hr1: { disabled: true } } }, 'denied');
   await no({ store: { 'users/hr1': emp, 'hrms_employees/hr1': { status: 'Resigned' } } }, 'denied');
   await no({ store: { 'users/hr1': emp, 'hrms_employees/AMB-9': { uid: 'hr1', status: 'Withdrawn' } } }, 'denied');
+  // Add Employee files the HR record as AMB-xxx with attendanceUid (no uid): a resignation there must still refuse.
+  await no({ store: { 'users/hr1': emp, 'hrms_employees/AMB-7': { attendanceUid: 'hr1', status: 'Resigned' } } }, 'denied');
   // Still working: notice period, or a resignation dated in the future.
   assert.equal((await run({ store: { 'users/hr1': emp, 'hrms_employees/hr1': { status: 'Resigned', separationDate: '2026-12-31' } } })).code, 200);
   assert.equal((await run({ store: { 'users/hr1': emp, 'hrms_employees/hr1': { status: 'Notice Period', separationDate: '2026-12-31' } } })).code, 200);
+});
+
+test('not linked, or AIMS email changed since approval: one request for the admin, never a token', async () => {
+  const fresh = await run({ store: {} }); // a new hire nobody linked yet
+  assert.equal(fresh.code, 403);
+  assert.equal(fresh.body.error, 'requested');
+  assert.deepEqual(fresh.store['aims_link_requests/aims1'], { aimsUid: 'aims1', email: 't@x.com', name: 'T', at: new Date(T).toISOString() });
+  const again = await run({ store: fresh.store }); // clicking again rewrites the same one request
+  assert.equal(Object.keys(again.store).filter((k) => k.startsWith('aims_link_requests/')).length, 1);
+  // The AIMS profile now carries another email (handed to someone else?): the old link no longer opens HRMS.
+  const moved = await run({ store: { 'users/hr1': { ...EMP, aimsEmail: 'old@x.com' } } });
+  assert.equal(moved.body.error, 'requested');
+  assert.equal(moved.body.token, undefined);
+  assert.equal((await run({ store: { 'users/hr1': { ...EMP, aimsEmail: undefined } } })).body.error, 'requested');
 });

@@ -1,63 +1,97 @@
-import React, { useEffect, useState } from 'react';
-import { collection, getDocs, updateDoc, doc, deleteField } from 'firebase/firestore';
+import React, { useCallback, useEffect, useState } from 'react';
+import { collection, getDocs, doc, writeBatch, deleteDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { toast } from '../../../../components/Toast';
-import { getAimsStaffUsers } from '../../services/AimsAdapter';
+import { logAudit } from '../../services/HrmsFirestoreAdapter';
 
 const norm = (e) => String(e || '').toLowerCase().trim();
+// The logins the server lets in from AIMS (functions-alerts/aimsSso.js): an ordinary employee with no admin sections.
+const openable = (u) => u.role === 'employee' && u.canManageAttendance !== true && !(u.moduleAccess || []).length;
+const unlinkPatch = { aimsUid: deleteField(), aimsEmail: deleteField() };
 
-// Super admin only. Which HRMS login a trainer lands in when they click "HR Management" in AIMS (users/{uid}.aimsUid,
-// read by functions-alerts/aimsSso.js). Only the owner can set it (firestore.rules). Same-email pairs are offered, never saved
-// on their own: the owner confirms each one.
+// Super admin only. A trainer who clicks HR Management in AIMS and is not linked yet (a new hire), or whose AIMS email
+// changed, arrives here as a request (written by the server). The admin checks it is the right person and approves once;
+// from then on AIMS opens HRMS signed in as that login.
 export default function AimsLoginLinks() {
   const [logins, setLogins] = useState([]);
-  const [trainers, setTrainers] = useState([]);
+  const [requests, setRequests] = useState([]);
+  const [pick, setPick] = useState({}); // aimsUid -> HRMS login id chosen for it
 
-  useEffect(() => {
-    getDocs(collection(firestore, 'users'))
-      .then((s) => setLogins(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((u) => u.role === 'employee').sort((a, b) => String(a.name).localeCompare(String(b.name)))))
-      .catch((e) => toast.error('Could not load logins', e?.message || 'Try again.'));
-    getAimsStaffUsers().then(setTrainers); // all AIMS staff: AIMS itself lets only trainers with HRMS access through
-  }, []);
-
-  const save = async (u, aimsUid) => {
+  const load = useCallback(async () => {
     try {
-      await updateDoc(doc(firestore, 'users', u.id), { aimsUid: aimsUid || deleteField() });
-      setLogins((p) => p.map((x) => (x.id === u.id ? { ...x, aimsUid: aimsUid || undefined } : x)));
+      const [u, r] = await Promise.all([getDocs(collection(firestore, 'users')), getDocs(collection(firestore, 'aims_link_requests'))]);
+      setLogins(u.docs.map((d) => ({ id: d.id, ...d.data() })).filter(openable).sort((a, b) => String(a.name).localeCompare(String(b.name))));
+      setRequests(r.docs.map((d) => d.data()).sort((a, b) => String(b.at).localeCompare(String(a.at))));
+    } catch (e) { toast.error('Could not load AIMS links', e?.message || 'Try again.'); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  // A login linked to ANOTHER AIMS account is never offered (unlink it first), so one misclick cannot move a working link.
+  const choices = (r) => logins.filter((u) => !u.aimsUid || u.aimsUid === r.aimsUid);
+  // Preselected only when exactly one of them has the same email: a hint, the admin still decides.
+  const suggested = (r) => { const m = choices(r).filter((u) => norm(u.email) && norm(u.email) === norm(r.email)); return m.length === 1 ? m[0].id : ''; };
+  const chosen = (r) => pick[r.aimsUid] ?? suggested(r);
+
+  const approve = async (r) => {
+    const login = logins.find((u) => u.id === chosen(r));
+    if (!login) { toast.error('Pick the HRMS login', `Which HRMS login is ${r.name || r.email}?`); return; }
+    try {
+      const b = writeBatch(firestore);
+      logins.filter((u) => u.aimsUid === r.aimsUid && u.id !== login.id).forEach((u) => b.update(doc(firestore, 'users', u.id), unlinkPatch));
+      b.update(doc(firestore, 'users', login.id), { aimsUid: r.aimsUid, aimsEmail: norm(r.email) });
+      b.delete(doc(firestore, 'aims_link_requests', r.aimsUid));
+      await b.commit();
+      logAudit('AIMS_LOGIN_LINKED', null, 'users', login.id, { aimsUid: r.aimsUid, aimsEmail: norm(r.email) });
+      toast.success('Approved', `${login.name} can now open HRMS from AIMS.`);
+      load();
     } catch (e) { toast.error('Not saved', e?.message || 'Try again.'); }
   };
 
-  const used = new Set(logins.map((u) => u.aimsUid).filter(Boolean));
-  const suggest = (u) => !u.aimsUid && trainers.find((t) => norm(t.email) && norm(t.email) === norm(u.email) && !used.has(t.id));
-  const suggested = logins.filter(suggest);
-  const linkAllSuggested = async () => { for (const u of suggested) await save(u, suggest(u).id); toast.success('Linked', `${suggested.length} trainer(s) can now open HRMS from AIMS.`); };
+  const dismiss = async (r) => {
+    try { await deleteDoc(doc(firestore, 'aims_link_requests', r.aimsUid)); load(); }
+    catch (e) { toast.error('Not removed', e?.message || 'Try again.'); }
+  };
 
+  const unlink = async (u) => {
+    if (!window.confirm(`Unlink ${u.name}? They will sign in with email and password until approved again.`)) return;
+    try {
+      await updateDoc(doc(firestore, 'users', u.id), unlinkPatch);
+      logAudit('AIMS_LOGIN_UNLINKED', null, 'users', u.id, { aimsUid: u.aimsUid });
+      load();
+    } catch (e) { toast.error('Not saved', e?.message || 'Try again.'); }
+  };
+
+  const linked = logins.filter((u) => u.aimsUid);
   return (
     <div className="hrms-card hrms-access" data-testid="aims-links" style={{ marginTop: 16 }}>
       <h3 style={{ margin: '0 0 4px' }}>AIMS one-click login</h3>
       <p className="hrms-cell-muted" style={{ margin: '0 0 14px', fontSize: 12.5 }}>
-        Pick the AIMS trainer for each HRMS login. A linked trainer who clicks HR Management in AIMS opens HRMS already signed in, as that login.
+        A trainer who clicks HR Management in AIMS and is not linked yet appears here. Check it is the right person, pick their HRMS login and approve. After that, AIMS opens HRMS already signed in.
       </p>
-      {!trainers.length && <p className="hrms-cell-muted" style={{ fontSize: 12.5 }}>No AIMS staff found (AIMS could not be reached).</p>}
-      {suggested.length > 0 && (
-        <button type="button" className="hrms-btn-sm btn-pay" style={{ marginBottom: 10 }} onClick={linkAllSuggested}>
-          Link {suggested.length} with the same email in both apps
-        </button>
-      )}
-      {logins.map((u) => {
-        const s = suggest(u);
-        return (
-          <label key={u.id} className="hrms-access-pick" data-testid={`aims-link-${u.id}`}>
-            <span>{u.name} <span className="hrms-cell-muted">· {u.email}{u.aimsUid ? ' · Linked' : s ? ` · same email as ${s.name}` : ''}</span></span>
-            <select className="hrms-cell-input" value={u.aimsUid || ''} onChange={(e) => save(u, e.target.value)}>
-              <option value="">Not linked</option>
-              {trainers.map((t) => (
-                <option key={t.id} value={t.id} disabled={used.has(t.id) && t.id !== u.aimsUid}>{t.name} ({t.email})</option>
-              ))}
-            </select>
-          </label>
-        );
-      })}
+
+      <strong style={{ fontSize: 13 }}>Waiting for approval ({requests.length})</strong>
+      {!requests.length && <p className="hrms-cell-muted" style={{ fontSize: 12.5 }}>Nobody is waiting.</p>}
+      {requests.map((r) => (
+        <div key={r.aimsUid} className="hrms-access-pick" data-testid={`aims-request-${r.aimsUid}`}>
+          <span>{r.name || 'AIMS trainer'} <span className="hrms-cell-muted">· {r.email || 'no email'} · asked {String(r.at || '').slice(0, 10)}</span></span>
+          <select className="hrms-cell-input" value={chosen(r)} onChange={(e) => setPick({ ...pick, [r.aimsUid]: e.target.value })}>
+            <option value="">Choose their HRMS login</option>
+            {choices(r).map((u) => <option key={u.id} value={u.id}>{u.name} · {u.employeeId || 'no ID'} · {u.email || 'no email'}</option>)}
+          </select>
+          <div className="hrms-access-actions">
+            <button type="button" className="hrms-btn-sm btn-pay" onClick={() => approve(r)}>Approve</button>
+            <button type="button" className="hrms-btn-sm btn-undo" onClick={() => dismiss(r)}>Not this person, remove</button>
+          </div>
+        </div>
+      ))}
+
+      <strong style={{ fontSize: 13, display: 'block', marginTop: 14 }}>Linked ({linked.length})</strong>
+      {linked.map((u) => (
+        <div key={u.id} className="hrms-access-pick">
+          <span>{u.name} <span className="hrms-cell-muted">· AIMS {u.aimsEmail || u.aimsUid}</span></span>
+          <button type="button" className="hrms-btn-sm btn-undo" onClick={() => unlink(u)}>Unlink</button>
+        </div>
+      ))}
     </div>
   );
 }
