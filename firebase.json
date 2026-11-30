@@ -77,10 +77,6 @@
         "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
       },
       {
-        "source": "/hrms/sso",
-        "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }]
-      },
-      {
         "source": "/firebase-messaging-sw.js",
         "headers": [
           {
@@ -152,6 +148,10 @@
             "value": "default-src 'self'; script-src 'self' https://www.gstatic.com/firebasejs/ https://ambrits-attendance-default-rtdb.firebaseio.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://firebasestorage.googleapis.com https://images.unsplash.com; connect-src 'self' https://*.firebaseio.com wss://*.firebaseio.com https://*.googleapis.com https://us-central1-ambrits-attendance.cloudfunctions.net; frame-src 'self' blob: https://*.firebaseapp.com; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
           }
         ]
+      },
+      {
+        "source": "/hrms/sso",
+        "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }]
       }
     ]
   },
