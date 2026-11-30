@@ -17,7 +17,7 @@ export default function AimsLoginLinks() {
     getDocs(collection(firestore, 'users'))
       .then((s) => setLogins(s.docs.map((d) => ({ id: d.id, ...d.data() })).filter((u) => u.role === 'employee').sort((a, b) => String(a.name).localeCompare(String(b.name)))))
       .catch((e) => toast.error('Could not load logins', e?.message || 'Try again.'));
-    getAimsStaffUsers().then((t) => setTrainers(t.filter((x) => norm(x.role) === 'trainer')));
+    getAimsStaffUsers().then(setTrainers); // all AIMS staff: AIMS itself lets only trainers with HRMS access through
   }, []);
 
   const save = async (u, aimsUid) => {
@@ -38,7 +38,7 @@ export default function AimsLoginLinks() {
       <p className="hrms-cell-muted" style={{ margin: '0 0 14px', fontSize: 12.5 }}>
         Pick the AIMS trainer for each HRMS login. A linked trainer who clicks HR Management in AIMS opens HRMS already signed in, as that login.
       </p>
-      {!trainers.length && <p className="hrms-cell-muted" style={{ fontSize: 12.5 }}>No AIMS trainers found (AIMS unreachable, or none have the trainer role).</p>}
+      {!trainers.length && <p className="hrms-cell-muted" style={{ fontSize: 12.5 }}>No AIMS staff found (AIMS could not be reached).</p>}
       {suggested.length > 0 && (
         <button type="button" className="hrms-btn-sm btn-pay" style={{ marginBottom: 10 }} onClick={linkAllSuggested}>
           Link {suggested.length} with the same email in both apps
