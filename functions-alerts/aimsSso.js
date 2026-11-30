@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 
 const REDEEM_URL = process.env.AIMS_SSO_REDEEM_URL || 'https://us-central1-ambrits-training-hub.cloudfunctions.net/redeemHrmsSsoHandoff';
-const HRMS_ORIGINS = ['https://hrms.ambrits.com', 'https://ambrits-attendance.web.app', 'https://ambrits-attendance.firebaseapp.com', 'http://localhost:5173'];
+const HRMS_ORIGINS = ['https://hrms.ambrits.com', 'https://ambrits-attendance.web.app', 'https://ambrits-attendance.firebaseapp.com', 'http://localhost:3000']; // last: the dev server (hrms-web vite.config.js)
 const OWNER_EMAILS = ['ambritstraininghub@gmail.com', 'ambritstrainninginstitute@gmail.com'];
 const CODE = /^[A-Za-z0-9_-]{43}$/; // AIMS: 32 random bytes, base64url
 const SEPARATED = ['Separated', 'Resigned', 'Relieved', 'Absconded'];
