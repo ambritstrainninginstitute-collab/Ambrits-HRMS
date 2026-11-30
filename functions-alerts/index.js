@@ -2,7 +2,7 @@
 // A separate, tiny functions codebase on purpose: deploying it can never touch the main functions (punch machine webhook,
 // attendance alerts, chat), and it needs no secrets. Deploy: firebase deploy --only functions:alerts
 const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
-const { onCall, HttpsError } = require('firebase-functions/v2/https');
+const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
 const { handleApplication } = require('./applicationAlert');
@@ -278,3 +278,13 @@ exports.aimsReimbursementSync = onDocumentWritten(
   { document: 'hrms_expenses/{id}', retry: false },
   (e) => aims().syncReimbursement(e.data && e.data.before.data(), e.data && e.data.after.data(), e.params.id),
 );
+
+// --- One-click login from AIMS: /sso/aims page -> /api/aims-sso (hosting rewrite) -> this. See aimsSso.js. ---
+// Same value as the AIMS project's HRMS_SSO_SHARED_SECRET. Set once with: firebase functions:secrets:set HRMS_SSO_SHARED_SECRET
+const HRMS_SSO_SHARED_SECRET = defineSecret('HRMS_SSO_SHARED_SECRET');
+const { makeAimsSso } = require('./aimsSso');
+let _aimsSso;
+exports.aimsSsoLogin = onRequest({ secrets: [HRMS_SSO_SHARED_SECRET], invoker: 'public' }, (req, res) => {
+  _aimsSso ||= makeAimsSso({ db: admin().firestore(), auth: admin().auth(), getSecret: () => HRMS_SSO_SHARED_SECRET.value() });
+  return _aimsSso(req, res);
+});

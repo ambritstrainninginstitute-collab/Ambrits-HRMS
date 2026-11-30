@@ -147,7 +147,7 @@ service cloud.firestore {
       // Only admins create logins. (Self-create let any public sign-up write canManageAttendance:true = admin.)
       allow create: if isAttendanceAdmin() || (
         hasModule('employees') && request.resource.data.role == 'employee' &&
-        !request.resource.data.keys().hasAny(['moduleAccess', 'canManageAttendance'])
+        !request.resource.data.keys().hasAny(['moduleAccess', 'canManageAttendance', 'aimsUid'])
       );
 
       // Own profile OR admin — single doc get
@@ -160,7 +160,7 @@ service cloud.firestore {
       allow update: if isAuthenticated() && (
         isAttendanceAdmin() ||
         // Staff sections may edit an ordinary employee's login record, never anyone's access, and never an admin's record.
-        (hasAnyModule(['employees', 'shifts']) && resource.data.get('role', '') == 'employee' && noAccessKeys(changedKeys()) && !changedKeys().hasAny(['employeeId', 'uid', 'email'])) ||
+        (hasAnyModule(['employees', 'shifts']) && resource.data.get('role', '') == 'employee' && noAccessKeys(changedKeys()) && !changedKeys().hasAny(['employeeId', 'uid', 'email', 'aimsUid'])) ||
         (
           // Employee: own doc, harmless fields ONLY (whitelist). workSchedule, hikvisionId, name, email and allowWFH drive
           // lateness, punch routing, owner detection and WFH check-in, so they are admin-only.

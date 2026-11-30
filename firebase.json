@@ -42,6 +42,7 @@
       "**/node_modules/**"
     ],
     "rewrites": [
+      { "source": "/api/aims-sso", "function": { "functionId": "aimsSsoLogin", "region": "us-central1" } },
       { "source": "/apply/**", "destination": "/hrms.html" },
       { "source": "/hrms{,/**}", "destination": "/hrms.html" },
       {
@@ -74,6 +75,10 @@
       {
         "source": "/apply/**",
         "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
+      },
+      {
+        "source": "/hrms/sso",
+        "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }]
       },
       {
         "source": "/firebase-messaging-sw.js",

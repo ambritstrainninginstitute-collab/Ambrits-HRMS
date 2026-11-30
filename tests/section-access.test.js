@@ -47,7 +47,7 @@ describe('the hard limits', () => {
   it('a section login cannot change whose login this is', async () => {
     await seed('users/u-shift', { role: 'employee', employeeId: 'E1', moduleAccess: ['shifts'] });
     await seed('users/staff', { role: 'employee', employeeId: 'E2' });
-    for (const patch of [{ employeeId: 'E9' }, { uid: 'x' }, { email: 'a@x.com' }]) {
+    for (const patch of [{ employeeId: 'E9' }, { uid: 'x' }, { email: 'a@x.com' }, { aimsUid: 'aims-x' }]) { // aimsUid = who signs in from AIMS
       await assertFails(as('u-shift').doc('users/u-shift').update(patch));
       await assertFails(as('u-shift').doc('users/staff').update(patch));
     }
@@ -58,6 +58,7 @@ describe('the hard limits', () => {
     await assertFails(as('u-emp').doc('users/n2').set({ role: 'admin' }));
     await assertFails(as('u-emp').doc('users/n3').set({ role: 'employee', moduleAccess: ['payroll'] }));
     await assertFails(as('u-emp').doc('users/n4').set({ role: 'employee', canManageAttendance: true }));
+    await assertFails(as('u-emp').doc('users/n5').set({ role: 'employee', aimsUid: 'aims-x' }));
   });
   it('a super admin record cannot be edited by a section login', async () => {
     await seed('users/u-emp', { role: 'restricted_admin', moduleAccess: ['employees', 'shifts'] });

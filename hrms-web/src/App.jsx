@@ -8,6 +8,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 
 // Auth
 import LoginScreen from './screens/auth/LoginScreen';
+import AimsSsoScreen from './screens/auth/AimsSsoScreen'; // eager: it clears the one-time code from the address bar on load
 
 // Admin Pages
 import AdminDashboard from './screens/admin/AdminDashboard';
@@ -74,6 +75,9 @@ function AppRoutes() {
     navigator.serviceWorker?.addEventListener('message', handler);
     return () => navigator.serviceWorker?.removeEventListener('message', handler);
   }, []);
+
+  // ── One-click login from AIMS: signs in itself, so it comes before the loading/auth gates. ──
+  if (location.pathname === '/hrms/sso') return <AimsSsoScreen />;
 
   // ── Public careers apply page — no auth, no app chrome, embeddable in an
   // iframe on the client's own website. Must come before the loading/auth

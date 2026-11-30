@@ -62,6 +62,7 @@ import { useEmployees } from './context/EmployeeContext';
 import { useTodayKey } from './hooks/useTodayKey';
 import { canOpen, canOpenAny, firstOpenable, seesStaff, SUMMARIES, loadsPayroll } from './config/accessControl';
 const UserAccess = lazy(() => import('./components/settings/UserAccess'));
+const AimsLoginLinks = lazy(() => import('./components/settings/AimsLoginLinks'));
 import useTableLabels from './hooks/useTableLabels';
 import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
 import { toast } from '../../components/Toast';
@@ -3379,6 +3380,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
           <div className="hrms-tab-content">
             <HrmsSettings />
             {!access && <UserAccess />}
+            {!access && <AimsLoginLinks />}
             {!access && <ClientErrorLog />}
           </div>
         )}
