@@ -23,7 +23,7 @@ const auth = {
 const fakeAdmin = { apps: [{}], app: () => ({}), initializeApp: () => ({}), firestore: () => db, auth: () => auth, messaging: () => ({}) };
 const realLoad = Module._load;
 Module._load = function load(request, ...rest) { return request === 'firebase-admin' ? fakeAdmin : realLoad.call(this, request, ...rest); };
-const { updateEmployeeEmail, resetEmployeePassword } = require('../index.js');
+const { updateEmployeeEmail, resetEmployeePassword, updateEmployeeProfile } = require('../index.js');
 
 const asAdmin = (data) => ({ auth: { uid: 'ADMIN' }, data });
 beforeEach(() => {
@@ -40,6 +40,12 @@ test('changing the login email makes the missing sign-in account under the same 
 test('setting a password makes the missing sign-in account with the record email', async () => {
   await resetEmployeePassword.run(asAdmin({ targetUserId: 'E7', newPassword: 'secret1' }));
   assert.deepEqual([accounts.get('E7').email, accounts.get('E7').password], ['emp7@ambrits.local', 'secret1']);
+});
+
+test('the attendance admin profile edit with a new email also makes the missing sign-in account', async () => {
+  await updateEmployeeProfile.run(asAdmin({ targetUserId: 'E7', email: 'humaira@ambrits.com', name: 'Humaira K' }));
+  assert.equal(accounts.get('E7').email, 'humaira@ambrits.com');
+  assert.equal(docs.get('users/E7').name, 'Humaira K');
 });
 
 test('a uid with no login record is still refused, and nothing is made', async () => {

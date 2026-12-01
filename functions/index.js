@@ -746,6 +746,7 @@ exports.updateEmployeeProfile = onCall(async (request) => {
   if (email && email.trim()) {
     const cleanEmail = email.trim().toLowerCase();
     try {
+      await ensureLoginAccount(targetUserId, cleanEmail);
       await admin.auth().updateUser(targetUserId, { email: cleanEmail });
       console.log(`[Admin Profile Sync] Updated Auth email for ${targetUserId} to ${cleanEmail}`);
     } catch (authErr) {
