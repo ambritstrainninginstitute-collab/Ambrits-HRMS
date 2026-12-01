@@ -1237,6 +1237,20 @@ exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, asyn
   }
 });
 
+// A login record (users/{uid}) whose sign-in account is missing (deleted, or never made) gets one under the same uid, so the
+// record's attendance and payroll stay attached. Any other uid is still "not found".
+async function ensureLoginAccount(uid, email) {
+  try {
+    return await getAdmin().auth().getUser(uid);
+  } catch (err) {
+    if (err.code !== 'auth/user-not-found') throw err;
+  }
+  const login = await getDb().collection('users').doc(uid).get();
+  if (!login.exists) throw new HttpsError('not-found', `No login record for uid: ${uid}`);
+  const name = String(login.data().name || '').trim();
+  return getAdmin().auth().createUser({ uid, ...(email ? { email } : {}), ...(name ? { displayName: name } : {}) });
+}
+
 // ── Update Employee Email (Admin SDK - changes Firebase Auth + Firestore) ────
 exports.updateEmployeeEmail = onCall({ cors: true }, async (request) => {
   await verifyAdmin(request);
@@ -1254,14 +1268,7 @@ exports.updateEmployeeEmail = onCall({ cors: true }, async (request) => {
   const admin = getAdmin();
   const db    = getDb();
 
-  // 1. Verify the target uid exists in Auth
-  try {
-    await admin.auth().getUser(employeeUid);
-  } catch {
-    throw new HttpsError('not-found', `No Firebase Auth user found for uid: ${employeeUid}`);
-  }
-
-  // 2. Check email not already in use by a DIFFERENT user
+  // 1. Check email not already in use by a DIFFERENT user
   try {
     const existing = await admin.auth().getUserByEmail(trimmedEmail);
     if (existing.uid !== employeeUid) {
@@ -1273,10 +1280,11 @@ exports.updateEmployeeEmail = onCall({ cors: true }, async (request) => {
     // getUserByEmail throws auth/user-not-found if email is free — that's fine
   }
 
-  // 3. Update Firebase Auth email
+  // 2. Update Firebase Auth email (making the sign-in account if it is missing)
+  await ensureLoginAccount(employeeUid, trimmedEmail);
   await admin.auth().updateUser(employeeUid, { email: trimmedEmail });
 
-  // 4. Sync Firestore users document
+  // 3. Sync Firestore users document
   await db.collection('users').doc(employeeUid).update({ email: trimmedEmail });
 
   console.log(`[updateEmployeeEmail] Admin ${request.auth.uid} updated ${employeeUid} email → ${trimmedEmail}`);
@@ -1407,13 +1415,9 @@ exports.resetEmployeePassword = onCall({ cors: true }, async (request) => {
   const admin = getAdmin();
   const db = getDb();
 
-  // Verify target user exists
-  let authUser;
-  try {
-    authUser = await admin.auth().getUser(targetUserId);
-  } catch {
-    throw new HttpsError('not-found', `No Firebase Auth user found for uid: ${targetUserId}`);
-  }
+  // The sign-in account, made from the login record if it is missing (signs in with the record's email)
+  const loginEmail = String((await db.collection('users').doc(targetUserId).get()).data()?.email || '').trim().toLowerCase();
+  const authUser = await ensureLoginAccount(targetUserId, loginEmail.includes('@') ? loginEmail : undefined);
 
   // Update password in Firebase Auth — this REPLACES the old password entirely
   await admin.auth().updateUser(targetUserId, { password: newPassword });
