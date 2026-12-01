@@ -285,6 +285,6 @@ const HRMS_SSO_SHARED_SECRET = defineSecret('HRMS_SSO_SHARED_SECRET');
 const { makeAimsSso } = require('./aimsSso');
 let _aimsSso;
 exports.aimsSsoLogin = onRequest({ secrets: [HRMS_SSO_SHARED_SECRET], invoker: 'public' }, (req, res) => {
-  _aimsSso ||= makeAimsSso({ db: admin().firestore(), auth: admin().auth(), getSecret: () => HRMS_SSO_SHARED_SECRET.value() });
+  _aimsSso ||= makeAimsSso({ db: admin().firestore(), auth: admin().auth(), getSecret: () => HRMS_SSO_SHARED_SECRET.value().trim() }); // a secret set on Windows can carry a hidden line ending
   return _aimsSso(req, res);
 });
