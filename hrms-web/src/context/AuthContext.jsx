@@ -202,6 +202,7 @@ export const AuthProvider = ({ children }) => {
       try { localStorage.removeItem('ambrits_profile_cache'); } catch {}
       try { localStorage.removeItem(LAST_ACTIVE_KEY); } catch {}
       clearPayDays();
+      await NotificationService.forget(); // while still signed in: removing this phone's alert token needs the login
       await signOut(auth);
     } catch (e) {
       console.warn('Logout error:', e);

@@ -34,7 +34,7 @@ const admin = () => { if (!_admin) { _admin = require('firebase-admin'); _admin.
 async function adminTokens() {
   try {
     const db = admin().firestore();
-    const users = await db.collection('users').where('role', '==', 'admin').get();
+    const users = await db.collection('users').where('role', 'in', ['admin', 'super_admin', 'owner']).get();
     const out = new Set();
     for (const u of users.docs) {
       if (u.data().fcmToken) out.add(u.data().fcmToken);
@@ -48,19 +48,21 @@ async function adminTokens() {
   }
 }
 
-async function push(tokens, { title, body }, data = {}) {
+// tag: the phone replaces an earlier alert with the same tag instead of stacking a second one.
+async function push(tokens, { title, body, link = '/hrms/recruitment', tag }, data = {}) {
   if (!tokens.length) return;
   const stringData = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v)]));
+  const shown = { title, body, icon: '/icon-hrms-192.png', ...(tag ? { tag, renotify: true } : {}) };
   const messages = tokens.map((token) => ({
     token,
     notification: { title, body },
-    android: { priority: 'high', notification: { channelId: data.channel || 'admin', sound: 'default' } },
-    webpush: { notification: { title, body, icon: '/icon-192x192.png' }, fcmOptions: { link: '/hrms/recruitment' } },
+    android: { priority: 'high', notification: { channelId: data.channel || 'admin', sound: 'default', ...(tag ? { tag } : {}) } },
+    webpush: { headers: { Urgency: 'high' }, notification: shown, fcmOptions: { link } },
     apns: { payload: { aps: { sound: 'default', badge: 1 } } },
     data: stringData,
   }));
   const r = await admin().messaging().sendEach(messages);
-  console.log(`new-application push: ${r.successCount}/${messages.length} delivered`);
+  console.log(`${data.type || 'admin'} push: ${r.successCount}/${messages.length} delivered`);
 }
 
 // A new careers-site application: HR bell entry + a phone push at most every 5 minutes (see applicationAlert.js).
@@ -254,10 +256,26 @@ exports.setPayrollPassword = onCall((req) => payrollHandlers().set(req));
 // Keeps the browser's copies of closed attendance days honest (see attendanceChanges.js). Past-day edits only, so very few writes.
 const { makeAttendanceChangeHandler } = require('./attendanceChanges');
 let _attendanceChange;
-exports.onAttendanceRecordWritten = onDocumentWritten({ document: 'attendance/{date}/records/{id}' }, (event) => {
+const { punchAlert, leaveAlert } = require('./staffAlerts');
+// A failed phone alert is logged, never retried, and never fails the trigger's own job.
+const alertAdmins = async (alert, type) => {
+  if (!alert) return;
+  try { await push(await adminTokens(), alert, { type, channel: 'admin' }); } catch (e) { console.error(`${type} push failed:`, e && e.message); }
+};
+exports.onAttendanceRecordWritten = onDocumentWritten({ document: 'attendance/{date}/records/{id}' }, async (event) => {
   _attendanceChange ||= makeAttendanceChangeHandler({ write: (patch) => admin().firestore().collection('config').doc('attendanceChanges').set(patch, { merge: true }) });
-  return _attendanceChange({ date: event.params.date, eventId: event.id });
+  const { date, id } = event.params;
+  const before = event.data && event.data.before && event.data.before.data();
+  const after = event.data && event.data.after && event.data.after.data();
+  await Promise.all([
+    _attendanceChange({ date, eventId: event.id }),
+    alertAdmins(punchAlert(before, after, Date.now(), { id, date }), 'punch'),
+  ]);
 });
+
+// An employee filed a leave request (ESS or the attendance app): admins' phones.
+exports.onLeaveRequestCreated = onDocumentCreated({ document: 'leaveRequests/{id}' }, (event) =>
+  alertAdmins(leaveAlert(event.data && event.data.data(), event.params.id), 'leave_request'));
 
 // --- AIMS (ambrits-training-hub) from the server: HRMS reads AIMS and books paid salaries there, no browser AIMS login. ---
 const { makeAims, AIMS_PROJECT_ID } = require('./aims');

@@ -10,6 +10,7 @@ import './components/recruitment/FormEditor.css';
 import './HrmsPortal.css';
 import { HrmsConfigProvider } from './config/HrmsConfig';
 import { EmployeeProvider } from './context/EmployeeContext';
+import PushOptIn from './components/common/PushOptIn';
 import { accessFor, seesStaff, ROLE_RESTRICTED } from './config/accessControl';
 import { logClientError } from '../../services/errorLog';
 
@@ -144,6 +145,7 @@ export default function HrmsPortal() {
       <EmployeeProvider watchUsers>
         <HrmsConfigProvider>{content}</HrmsConfigProvider>
       </EmployeeProvider>
+      <PushOptIn uid={user.uid} />
     </HrmsErrorBoundary>
   );
 }

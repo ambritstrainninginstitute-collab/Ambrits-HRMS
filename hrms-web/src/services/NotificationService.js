@@ -14,8 +14,8 @@
  *  notifications break whenever sw.js wins the takeover race.
  */
 
-import { getToken, onMessage } from 'firebase/messaging';
-import { doc, updateDoc, setDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { getToken, deleteToken, onMessage } from 'firebase/messaging';
+import { doc, updateDoc, setDoc, deleteDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { getMessagingInstance, firestore, VAPID_KEY } from '../config/firebase';
 import { COLLECTIONS } from '../config/constants';
 
@@ -60,6 +60,8 @@ class NotificationService {
 
       if (token && userId) {
         await this._saveToken(userId, token);
+        this._token = token;
+        this._userId = userId;
       }
 
       // Listen for foreground messages and dispatch a custom event for the UI
@@ -93,6 +95,23 @@ class NotificationService {
     const { title, body } = payload.notification || {};
     const detail = { title: title || 'Attendance App', body: body || '', data: payload.data || {} };
     window.dispatchEvent(new CustomEvent('fcm-foreground-message', { detail }));
+  }
+
+  /**
+   * Before sign-out: this phone stops getting the signed-out person's alerts, so the next person to sign in on a shared phone
+   * never sees them. Best effort and capped at 3 s, so a slow network never holds up logging out.
+   */
+  async forget() {
+    const { _token: token, _userId: userId } = this;
+    this._token = this._userId = null;
+    this.destroy();
+    if (!token || !userId) return;
+    const work = (async () => {
+      await deleteDoc(doc(firestore, COLLECTIONS.USERS, userId, 'fcmTokens', token)).catch(() => {});
+      const messaging = await getMessagingInstance();
+      if (messaging) await deleteToken(messaging).catch(() => {});
+    })();
+    await Promise.race([work, new Promise((r) => setTimeout(r, 3000))]);
   }
 
   destroy() {

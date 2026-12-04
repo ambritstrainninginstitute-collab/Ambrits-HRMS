@@ -5,7 +5,7 @@ export function showUpdateBar(onUpdate) {
   bar.id = 'app-update-bar';
   bar.setAttribute('role', 'status');
   Object.assign(bar.style, {
-    position: 'fixed', left: '50%', bottom: 'calc(16px + env(safe-area-inset-bottom))', transform: 'translateX(-50%)',
+    position: 'fixed', left: '50%', bottom: 'calc(84px + env(safe-area-inset-bottom))', transform: 'translateX(-50%)',
     zIndex: '100000', display: 'flex', alignItems: 'center', gap: '12px', padding: '10px 10px 10px 16px',
     width: 'max-content', maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box', borderRadius: '12px',
     background: '#0E1B33', color: '#fff', font: '500 14px/1.3 system-ui, sans-serif', boxShadow: '0 8px 24px rgba(0,0,0,.25)',

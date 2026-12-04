@@ -32,15 +32,16 @@ const messaging = firebase.messaging();
  * override here so we can attach custom data, actions, and correct tag.
  */
 messaging.onBackgroundMessage((payload) => {
-  const { title, body, icon } = payload.notification || {};
+  // A push with a "notification" part was already shown by the Firebase SDK: showing it again here doubled every alert.
+  if (payload.notification) return undefined;
+  const { title, body, icon } = payload.data || {};
   // payload.data is the flat key→value map from the Cloud Function's data field
   const data = payload.data || {};
 
-  const notificationTitle = title || 'Attendance App';
+  const notificationTitle = title || 'Ambrits';
   const notificationOptions = {
     body:    body || '',
-    icon:    icon || '/icons/icon-192.png',
-    badge:   '/icons/badge-72.png',
+    icon:    icon || '/icon-hrms-192.png',
     tag:     data.tag  || 'attendance-notification',
     data,                        // stored on the notification so notificationclick can read it
     actions: [],
@@ -59,6 +60,20 @@ messaging.onBackgroundMessage((payload) => {
 /**
  * Handle notification click — open or focus the app and navigate.
  */
+// Red number on the home-screen icon (iPhone home-screen apps; Android ignores it): the alerts still in the tray. Waits a
+// moment so the SDK has shown this push first. Not while the app is on screen; opening the app clears it (PushOptIn.jsx).
+self.addEventListener('push', (event) => {
+  if (!self.navigator.setAppBadge) return;
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then((list) => list.some((c) => c.visibilityState === 'visible') ? null
+        : new Promise((r) => setTimeout(r, 800))
+          .then(() => self.registration.getNotifications())
+          .then((shown) => self.navigator.setAppBadge(shown.length || 1)))
+      .catch(() => {}),
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
