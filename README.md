@@ -68,7 +68,7 @@ flowchart LR
 | Codebase | Folder | Functions |
 |---|---|---|
 | `default` | `functions/` | Hikvision webhook, attendance triggers, midnight auto-checkout, push notifications, chat sync, password reset, employee-ID allocation, admin helpers |
-| `alerts` | `functions-alerts/` | `onApplicationSubmitted` (new-candidate alert), `sendHrMail` (letters + asset emails over SMTP) |
+| `alerts` | `functions-alerts/` | `onApplicationSubmitted` (new-candidate alert), `sendHrMail` (letters + asset emails over SMTP), `aimsSsoLogin` (AIMS one-click login), phone alerts to admins (`onAttendanceRecordWritten` punch in/out, `onLeaveRequestCreated`), `onLoginProfileChanged` (name/email edits copied to old leave + attendance rows), leaver login lock (`onEmployeeExitChanged`, nightly `leaverLoginsDaily`) |
 
 ## Repo map
 
@@ -133,16 +133,16 @@ Requirements: **Node 22**, **Firebase CLI** (`npm i -g firebase-tools`), Java 17
 
 ```bash
 # 1. Install
-cd web && npm install
+cd hrms-web && npm install
 cp .env.example .env            # fill values (see Secrets)
 
 # 2a. Run against the local emulator (safe; fake data)
 cd .. && npm run emulator        # terminal 1
 npm run emulator:seed            # terminal 2, creates test accounts
-cd web && npm run dev:emulator   # terminal 3 -> http://localhost:5173
+cd hrms-web && npm run dev:emulator   # terminal 3 -> http://localhost:5173
 
 # 2b. Or run against production data (careful: real employees)
-cd web && npm run dev
+cd hrms-web && npm run dev
 ```
 
 ### Tests
@@ -159,24 +159,40 @@ CI runs from `.github/workflows/ci.yml`.
 
 ## Deploy
 
-All deploys target Firebase project **`ambrits-attendance`** (`firebase login` with an owner account first).
+**Deploys are manual, from a developer PC, with the Firebase CLI.** GitHub (remote `hrms`) only stores the code: it is
+**not connected to Firebase** and pushing to `main` does **not** change the live site. This is the owner's decision
+(2026-12-04): keep GitHub and Firebase separate, no auto-deploy. `.github/workflows/ci.yml` only runs tests.
+
+All deploys target Firebase project **`ambrits-attendance`** (`firebase login` with an owner account first), from this
+`hrms-ui-preview` folder.
 
 ```bash
-# Web app
-cd web && npm run build && cd ..
+# Web app. The build also writes dist/hrms.html; if that file is missing, every /hrms page 404s after deploy.
+cd hrms-web && npm run build && cd ..
 firebase deploy --only hosting
 
-# Security rules
+# Security rules (compile-check first with --dry-run)
+firebase deploy --only firestore:rules --dry-run
 firebase deploy --only firestore:rules,storage,database
 
-# Mail + candidate alerts
-firebase deploy --only functions:alerts
-
-# Main functions: deploy ONE function at a time (see Gotchas)
+# Functions: ONE named function per command. Deploying several at once fails on the project's CPU quota.
+firebase deploy --only functions:alerts:onAttendanceRecordWritten
 firebase deploy --only functions:default:resetEmployeePassword
 ```
 
-Users get the new version on the next page load (PWA service worker). Installed phones may need one refresh.
+- The warning "Unhandled error cleaning up build images" after a functions deploy is harmless: the function deployed,
+  only old build images were left behind (a few rupees a month). The command still exits non-zero.
+- Order when a feature spans parts: rules → functions → hosting.
+- After a deploy, commit and push to `hrms` so GitHub matches what is live (`git push hrms HEAD:main`, never `origin`).
+
+**How users get a new version.** The web app shows a bar "A new version of the app is available. **Update**" (top of the
+screen); the new build waits until they tap it. Installed phone apps check each time they come back to the front.
+The installed app's **home-screen icon and name** are kept by Chrome on the phone and refresh on their own within a day
+or two (phone charging + Wi-Fi); to force it: Chrome → `about://webapks` → Ambrits → Update.
+
+**If auto-deploy is wanted later:** `firebase init hosting:github` creates the deploy key (owner approves GitHub access
+in the browser), then add the `VITE_*` values from `hrms-web/.env` as GitHub secrets. Auto-deploy hosting only; keep
+functions and rules manual (CPU quota, and they change rarely).
 
 ## Secrets & accounts
 
@@ -209,6 +225,17 @@ Nothing secret is stored in this repo. Ask the project owner for access.
    `hrms-ui-preview` is current; deploying from the other folder serves old code. See
    `_READ-ME-FIRST-DO-NOT-USE.txt` there.
 8. **Local SMTP tests on Windows:** antivirus "Mail Shield" (e.g. Avast) breaks TLS to Hostinger; pause it or test from Cloud Functions.
+9. **Employee Management is the master record.** A name edited there wins over the login/AIMS copy and is copied to
+   old leave and attendance rows by the server. Paid payslips stay as issued (they feed the AIMS salary booking).
+10. **Leavers are hidden from working pages and locked out.** Separated / Relieved / Absconded, or removed in Employee
+    Management: gone from lists and pickers, and their login is switched off (admin/owner logins never). HR setting the
+    status back to Active switches the login on again. History (payslips, letters, offboarding) still shows them.
+11. **Face-machine "new joiners".** The admin portal creates an employee for an unknown face-machine punch. It must
+    carry the machine id (the rules refuse one without it) and is checked against the database first. A name-only row
+    once re-created an employee seven times (AMB-009..015). If someone is ever missing from the staff list, look for
+    duplicate HR records with their name before anything else.
+12. **Phone alerts** need each person to tap **Turn on** in the app (iPhone: opened from the Home Screen, iOS 16.4+;
+    Xiaomi: Chrome battery saver "No restrictions"). The red number on the icon works on iPhone only.
 
 ## More docs
 
