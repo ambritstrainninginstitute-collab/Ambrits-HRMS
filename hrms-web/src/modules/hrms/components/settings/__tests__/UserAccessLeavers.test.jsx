@@ -1,6 +1,6 @@
 // Settings > User access: someone who has left (or was removed from Employee Management) is never offered as a sub admin.
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 
 const users = [
@@ -29,7 +29,7 @@ import UserAccess from '../UserAccess';
 describe('User access lists current staff only', () => {
   it('leavers and removed people are not offered or listed', async () => {
     render(<UserAccess />);
-    await waitFor(() => expect(screen.getByRole('option', { name: 'Safa' })).toBeTruthy());
+    expect(await screen.findByRole('option', { name: 'Safa' }, { timeout: 5000 })).toBeTruthy(); // the list loads async: slow under the full suite
     expect(screen.queryByRole('option', { name: 'Left Person' })).toBeNull();
     expect(screen.queryByRole('option', { name: 'ZZ Removed' })).toBeNull();
     expect(screen.queryByText('Old Manager')).toBeNull();

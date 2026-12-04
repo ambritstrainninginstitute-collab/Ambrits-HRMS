@@ -366,7 +366,10 @@ employeeRecordUpdateOk()
           resource.data.uid == request.auth.uid ||
           id == request.auth.uid
         ));
-      allow create: if hasAnyModule(['employees', 'onboarding']);
+      // A face-machine "new joiner" must carry the machine id: older app versions made one from a name-only row on every
+      // admin load (Humaira copied as AMB-009..015, each with pay 0 and hiding her real record). HR's own adds are unaffected.
+      allow create: if hasAnyModule(['employees', 'onboarding']) &&
+        !(request.resource.data.get('isHardwareDiscovered', false) == true && request.resource.data.get('hikvisionId', '') == '');
       allow delete: if hasModule('employees');
       // ponytail: reading cannot be limited by field, so any staff section can technically read salary fields through dev tools.
       // Writing can: only Employees and Payroll touch pay, and nobody below a super admin touches access.

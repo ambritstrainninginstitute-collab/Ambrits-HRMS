@@ -205,10 +205,13 @@ function getCallerProfile(ownDoc = null) {
 
 // Layers standalone hrms_employees docs onto the login list, then merges rows that are the same person.
 // getEmployees and subscribeEmployees both build the staff list through this, so they cannot drift apart.
-function mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap) {
+export function mergeEmployeeRows(rawList, standaloneHrmsEmployees, overridesMap) {
   standaloneHrmsEmployees.forEach(hrmsEmp => {
     if (!hrmsEmp || isExcludedAccount(hrmsEmp)) return;
     const matchIdx = rawList.findIndex(r => areEmployeesSamePerson(r, hrmsEmp, overridesMap));
+    // A removed side record (an old AIMS stub sharing the person's AIMS id) must never hide a live person: Humaira vanished
+    // this way and the face-machine check then kept re-creating her. Only the person's own record can mark them removed.
+    if (matchIdx >= 0 && hrmsEmp.deleted && ![rawList[matchIdx].id, rawList[matchIdx].uid].includes(hrmsEmp.id)) return;
     if (matchIdx >= 0) {
       rawList[matchIdx] = layerHrmsOverride(rawList[matchIdx], hrmsEmp);
     } else {
