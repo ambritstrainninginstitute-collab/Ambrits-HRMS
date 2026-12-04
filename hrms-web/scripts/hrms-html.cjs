@@ -1,5 +1,6 @@
 // After `vite build`: copy dist/index.html to dist/hrms.html with HRMS title + link-preview (WhatsApp etc.) tags.
-// Crawlers don't run JS, so the right name must be in the HTML itself. firebase.json serves it for /apply/** and /hrms/**.
+// Crawlers don't run JS, so the right name must be in the HTML itself. firebase.json serves it for /apply/** and /hrms/**;
+// dist/index.html gets the same head because it serves the root (no separate Attendance domain is left).
 const fs = require('fs');
 const path = require('path');
 const f = path.join(__dirname, '..', process.argv[2] || 'dist'); // optional outDir, e.g. dist-csp
@@ -17,3 +18,4 @@ h = h.replace('<title>Ambrits Attendance</title>', `<title>Ambrits HRMS</title>\
   .replace('<link rel="icon" type="image/png" href="/favicon.png" />', '<link rel="icon" type="image/png" href="/favicon-hrms.png" />');
 if (!h.includes('og:site_name')) throw new Error('hrms-html: title marker not found in dist/index.html');
 fs.writeFileSync(path.join(f, 'hrms.html'), h);
+fs.writeFileSync(path.join(f, 'index.html'), h); // the site root (the link people paste) previews as HRMS too

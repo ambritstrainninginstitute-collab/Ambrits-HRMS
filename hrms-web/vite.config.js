@@ -63,7 +63,7 @@ export default defineConfig(({ mode }) => {
       requireEnv: false,
     }), */
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt', // the new build waits for the Update bar (src/services/updateBar.js)
       // Exclude the FCM service worker from being replaced by Vite's SW
       filename: 'sw.js',
       includeAssets: ['icons/*.png', 'icons/*.svg', '*.ico'],

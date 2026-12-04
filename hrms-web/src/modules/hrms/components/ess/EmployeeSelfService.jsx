@@ -803,9 +803,9 @@ export default function EmployeeSelfService({
             <span className={`hrms-badge ${emp.status === 'Active' ? 'badge-paid' : 'badge-draft'}`}>{emp.status}</span>
           </div>
           <div className="hrms-ess-contact">
-            <span><HrmsIcon name="mail" size={13} /> {emp.email}</span>
-            <span><HrmsIcon name="phone" size={13} /> {profile.phone}</span>
-            <span><HrmsIcon name="mapPin" size={13} /> {emp.workLocation}</span>
+            {emp.email && <span><HrmsIcon name="mail" size={13} /> {emp.email}</span>}
+            {profile.phone && <span><HrmsIcon name="phone" size={13} /> {profile.phone}</span>}
+            {emp.workLocation && <span><HrmsIcon name="mapPin" size={13} /> {emp.workLocation}</span>}
           </div>
         </div>
         <button type="button" className="hrms-btn-sm btn-primary" onClick={() => setEditOpen(!editOpen)}>
@@ -853,8 +853,7 @@ export default function EmployeeSelfService({
                 </span>
               )}
             </label>
-          </div>
-          <label>Address
+            <label className="hrms-form-full">Address
             <input
               type="text"
               className="hrms-cell-input"
@@ -870,8 +869,9 @@ export default function EmployeeSelfService({
                 {profileErrors.address}
               </span>
             )}
-          </label>
-          <button type="button" className="hrms-btn-sm btn-primary hrms-submit-btn" onClick={handleSaveProfile}>Save Changes</button>
+            </label>
+          </div>
+          <button type="button" className="hrms-btn-sm btn-primary hrms-submit-btn hrms-form-save" onClick={handleSaveProfile}>Save Changes</button>
         </div>
       )}
 
@@ -977,12 +977,12 @@ export default function EmployeeSelfService({
             </tbody>
           </table>
         </div>
-        <form onSubmit={submitCorrection} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end', marginTop: 12 }}>
+        <form onSubmit={submitCorrection} className="hrms-corr-form">
           <strong style={{ width: '100%' }}>Request correction</strong>
-          <label>Date <input type="date" required max={new Date().toISOString().slice(0, 10)} value={corr.date} onChange={(e) => setCorr({ ...corr, date: e.target.value })} /></label>
-          <label>In <input type="time" required value={corr.inTime} onChange={(e) => setCorr({ ...corr, inTime: e.target.value })} /></label>
-          <label>Out <input type="time" required value={corr.outTime} onChange={(e) => setCorr({ ...corr, outTime: e.target.value })} /></label>
-          <label style={{ flex: 1, minWidth: 180 }}>Reason <input type="text" required maxLength={300} style={{ width: '100%' }} value={corr.reason} onChange={(e) => setCorr({ ...corr, reason: e.target.value })} /></label>
+          <label>Date <input className="hrms-cell-input" type="date" required max={new Date().toISOString().slice(0, 10)} value={corr.date} onChange={(e) => setCorr({ ...corr, date: e.target.value })} /></label>
+          <label>In <input className="hrms-cell-input" type="time" required value={corr.inTime} onChange={(e) => setCorr({ ...corr, inTime: e.target.value })} /></label>
+          <label>Out <input className="hrms-cell-input" type="time" required value={corr.outTime} onChange={(e) => setCorr({ ...corr, outTime: e.target.value })} /></label>
+          <label>Reason <input className="hrms-cell-input" type="text" required maxLength={300} value={corr.reason} onChange={(e) => setCorr({ ...corr, reason: e.target.value })} /></label>
           <button type="submit" className="hrms-btn-sm btn-pay">Send to HR</button>
         </form>
       </div>
