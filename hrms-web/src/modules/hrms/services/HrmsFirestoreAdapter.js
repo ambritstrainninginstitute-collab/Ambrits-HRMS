@@ -85,7 +85,7 @@ async function resolveEmployeeDocRef(employeeId) {
   if (!employeeId) return null;
   const directRef = doc(fs, C.employees, String(employeeId));
   const directSnap = await getDoc(directRef);
-  if (directSnap.exists()) return directRef;
+  if (directSnap.exists() && !isStubEmployeeDoc(directSnap.data?.())) return directRef;
 
   const q = query(
     collection(fs, C.employees),
@@ -94,8 +94,12 @@ async function resolveEmployeeDocRef(employeeId) {
   );
   const snap = await getDocs(q);
   if (!snap.empty) return doc(fs, C.employees, snap.docs[0].id);
-  return null;
+  return directSnap.exists() ? directRef : null;
 }
+
+// A doc with no name, employeeId or uid is not a person: an old appraisal save filed AL Hannan's pay under
+// hrms_employees/AMB-002 this way, and every later write by that id landed on the stub instead of his record.
+export const isStubEmployeeDoc = (d) => !d?.name && !d?.employeeId && !d?.uid;
 
 /**
  * Atomically apply a leave-balance delta alongside a leave-request write.
@@ -590,7 +594,8 @@ async function updateEmployee(id, patch) {
   // (the payroll sheet passes empDocId, which can be a UID), so resolve here,
   // once, rather than trusting every caller to pass the right one.
   let docRef = doc(fs, C.employees, id);
-  if (!(await getDoc(docRef)).exists()) {
+  const direct = await getDoc(docRef);
+  if (!direct.exists() || isStubEmployeeDoc(direct.data())) {
     const byField = await getDocs(query(
       collection(fs, C.employees), where('employeeId', '==', id), fsLimit(1)
     ));
@@ -598,6 +603,7 @@ async function updateEmployee(id, patch) {
       ? await getDocs(query(collection(fs, C.employees), where('uid', '==', id), fsLimit(1)))
       : byField;
     if (!byUid.empty) docRef = byUid.docs[0].ref;
+    else if (direct.exists()) { /* nameless doc with no better match (e.g. a uid-keyed override): keep writing to it */ }
     // A login-only person (e.g. a biometric joiner) has a users/<uid> record but no HR doc yet:
     // their first save creates hrms_employees/<uid>, linked by uid. Anything else is still refused.
     else if ((await getDoc(doc(fs, COLLECTIONS.USERS, id))).exists()) patch = { ...patch, uid: id };

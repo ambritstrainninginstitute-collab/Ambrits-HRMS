@@ -117,7 +117,8 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
       myLeaves,
       currentYear,
       emp?.customLeaves,
-      globalPolicy
+      globalPolicy,
+      emp?.joiningDate
     );
   }, [emp, myLeaves, currentYear, globalPolicy]);
 
@@ -134,9 +135,9 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
   }, [dateList]);
 
   // KPI Summary calculations
-  const totalAllocatedQuota = useMemo(() => {
-    return balanceRows.reduce((acc, r) => acc + (Number(r.quota) || 0), 0);
-  }, [balanceRows]);
+  // The yearly allowance is Casual Leave (owner: 12 a year, set in Settings → Leave policy). Summing every type
+  // added Maternity 182, LOP 30 and the rest, which showed 301.
+  const totalAllocatedQuota = Number(balanceRows.find((r) => r.id === 'CL')?.quota) || 0;
 
   const totalUsedThisYear = useMemo(() => {
     return balanceRows.reduce((acc, r) => acc + (Number(r.used) || 0), 0);
@@ -322,7 +323,7 @@ export default function EmployeeLeavePage({ currentEmployee, employees = [] }) {
           <div style={{ fontSize: 26, fontWeight: 800, color: '#1f2937', marginTop: 4 }}>
             {totalAllocatedQuota} <span style={{ fontSize: 13, fontWeight: 600, color: '#6b7280' }}>days</span>
           </div>
-          <span style={{ fontSize: 11.5, color: '#9ca3af' }}>Academic Year {currentYear}</span>
+          <span style={{ fontSize: 11.5, color: '#9ca3af' }}>Casual leave · Academic Year {currentYear}</span>
         </div>
 
         <div style={{ background: '#f0fdf4', borderRadius: 12, padding: '16px 20px', border: '1px solid #bbf7d0', boxShadow: '0 1px 2px rgba(0,0,0,0.04)' }}>

@@ -23,3 +23,15 @@ describe('leave ledger: cancel, half-day, carry-forward', () => {
     expect(rows[0].quota).toBe(15);
   });
 });
+
+describe('leave ledger: Settings quotas and joiners', () => {
+  it('Settings → Leave policy { clQuota } sets the CL quota', () => {
+    expect(buildLeaveBalanceRows([CL], {}, [], '2026', null, { clQuota: 10 })[0].quota).toBe(10);
+  });
+
+  it('nothing carries forward from before the person joined', () => {
+    expect(openingBalance(EL, [], '2026', 10, '2026-07-24')).toBe(10);
+    expect(openingBalance(EL, [], '2026', 10, '2024-01-01')).toBe(15);
+    expect(buildLeaveBalanceRows([EL], {}, [], '2026', null, null, '2026-07-24')[0].quota).toBe(10);
+  });
+});

@@ -8,8 +8,9 @@ const daysOf = (rows, id) => rows.filter((l) => l.type === id || l.leaveType ===
 /** Opening balance for `year`: quota + min(previous year's unused, cap) when
  *  the type carries forward. Pure; no year-end job. Assumes last year's quota
  *  equals this year's. */
-export function openingBalance(type, leaves = [], year, quota = type.totalPerYear ?? type.quota ?? 0) {
-  if (!type.carryForward) return quota;
+export function openingBalance(type, leaves = [], year, quota = type.totalPerYear ?? type.quota ?? 0, joiningDate = '') {
+  // Nothing to carry from a year the person was not here (Safa joined 2026: no 2025 leave to bring forward).
+  if (!type.carryForward || String(joiningDate) >= `${year}-01-01`) return quota;
   const prev = String(Number(year) - 1);
   const used = daysOf(leaves.filter((l) => isApproved(l) && String(l.startDate || l.fromDate || '').startsWith(prev)), type.id);
   return quota + Math.min(Math.max(0, quota - used), Number(type.carryForwardCap ?? Infinity));
@@ -30,7 +31,8 @@ export function buildLeaveBalanceRows(
   leaves = [],
   year = String(new Date().getFullYear()),
   customLeaves = null,
-  globalPolicy = null
+  globalPolicy = null,
+  joiningDate = ''
 ) {
   const stored = storedBalance || {};
   const sumDays = daysOf;
@@ -69,7 +71,8 @@ export function buildLeaveBalanceRows(
   return allTypes.map((t) => {
     const customVal = customQuotas?.[t.id] ?? customQuotas?.[t.code] ?? customQuotas?.[t.name];
     const hasCustomQuota = customVal != null && Number.isFinite(Number(customVal));
-    const globalVal = globalPolicy?.[t.id]?.quota ?? globalPolicy?.[t.id] ?? globalPolicy?.[t.code]?.quota;
+    // Settings → Leave policy saves { clQuota, slQuota, elQuota }; read those too, or the Settings numbers never reach the ledger.
+    const globalVal = globalPolicy?.[t.id]?.quota ?? globalPolicy?.[t.id] ?? globalPolicy?.[t.code]?.quota ?? globalPolicy?.[`${String(t.id).toLowerCase()}Quota`];
     const hasGlobalQuota = globalVal != null && Number.isFinite(Number(globalVal));
 
     const baseQuota = hasCustomQuota
@@ -77,7 +80,7 @@ export function buildLeaveBalanceRows(
       : hasGlobalQuota
       ? Number(globalVal)
       : (t.totalPerYear ?? t.quota ?? null);
-    const quota = baseQuota == null ? null : openingBalance(t, leaves, year, baseQuota);
+    const quota = baseQuota == null ? null : openingBalance(t, leaves, year, baseQuota, joiningDate);
 
     const used = sumDays(approved, t.id);
     const field = STORED_REMAINING_FIELD[t.id];
