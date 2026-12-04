@@ -278,9 +278,10 @@ export default function EmployeeDatabase({ employees, setEmployees, selectedEmpI
   const counts = useMemo(() => {
     const count = (stage) =>
       allEmployees.filter((emp) => emp.status === stage).length;
+    const separated = allEmployees.filter(isSeparatedEmployee).length;
     const summary = {
-      total: allEmployees.length,
-      separated: allEmployees.filter(isSeparatedEmployee).length,
+      total: allEmployees.length - separated, // people working here now; leavers are counted under Separated
+      separated,
     };
     LIFECYCLE_STAGES.forEach((stage) => {
       summary[stageKey(stage)] = count(stage);
