@@ -1,10 +1,12 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { collection, getDocs, updateDoc, deleteDoc, doc, arrayUnion, arrayRemove } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { useAuth } from '../../../../context/AuthContext';
 import { toast } from '../../../../components/Toast';
 import { MODULES, PRESETS, ROLE_RESTRICTED } from '../../config/accessControl';
 import { setPayrollPassword } from '../../services/atsPasswordClient';
+import { useEmployees } from '../../context/EmployeeContext';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 
 const EMPTY = { name: '', email: '', password: '', preset: 'manager' };
 const isSuper = (u) => u.role === 'admin' || u.role === 'Admin' || u.canManageAttendance === true;
@@ -20,6 +22,12 @@ const Switch = ({ on, label, testid, onChange }) => (
 // manager or admin login, or an existing employee who keeps their own portal. Rules enforce the same list.
 export default function UserAccess() {
   const { adminCreateUser } = useAuth();
+  const { employees } = useEmployees();
+  // Logins of current staff, and of people who have left (or were removed): leavers never show here.
+  const [currentIds, goneIds] = useMemo(() => {
+    const ids = (e) => [e.id, e.authUid, e.attendanceUid].filter(Boolean);
+    return [new Set(employees.filter((e) => !isInactiveEmployee(e)).flatMap(ids)), new Set(employees.filter(isInactiveEmployee).flatMap(ids))];
+  }, [employees]);
   const [users, setUsers] = useState([]);
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -79,8 +87,8 @@ export default function UserAccess() {
     catch (err) { toast.error('Not set', err?.message || 'Try again.'); }
   };
 
-  const withAccess = users.filter((u) => !isSuper(u) && (u.role === ROLE_RESTRICTED || (u.moduleAccess || []).length > 0));
-  const others = users.filter((u) => !isSuper(u) && !withAccess.includes(u));
+  const withAccess = users.filter((u) => !isSuper(u) && !goneIds.has(u.id) && (u.role === ROLE_RESTRICTED || (u.moduleAccess || []).length > 0));
+  const others = users.filter((u) => !isSuper(u) && !withAccess.includes(u) && currentIds.has(u.id)); // only current staff can be picked
   const pickedUser = others.find((u) => u.id === pick);
   const row = (u) => (
     <details key={u.id} open={u.id === pick} data-testid={`access-${u.id}`} className="hrms-access-row">

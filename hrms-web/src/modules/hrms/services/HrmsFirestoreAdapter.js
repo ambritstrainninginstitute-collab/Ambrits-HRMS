@@ -393,7 +393,7 @@ async function getEmployees() {
       isHardwareDiscovered: Boolean(override.isHardwareDiscovered || emp.isHardwareDiscovered || emp.autoProvisionedFromHikvision),
       rawEmployeeId: emp.employeeId,
       employeeId: isOwner ? OWNER.employeeId : (emp.employeeId || norm.employeeId || emp.id),
-      name: isOwner ? OWNER.name : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
+      name: isOwner ? OWNER.name : (String(override.name || '').trim() || emp.name || norm.name || emp.displayName || 'Faculty Member'), // Employee Management's name wins over the login / AIMS copy
       role: isOwner ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
       designation: isOwner ? (emp.designation || OWNER.designation) : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
       department: isOwner ? (emp.department || OWNER.department) : (override.department || emp.department || norm.department || 'Academic Faculty'),
@@ -509,7 +509,7 @@ function subscribeEmployees(callback) {
           ...override,
           rawEmployeeId: emp.employeeId,
           employeeId: isOwner ? OWNER.employeeId : (emp.employeeId || norm.employeeId || emp.id),
-          name: isOwner ? OWNER.name : (emp.name || norm.name || emp.displayName || 'Faculty Member'),
+          name: isOwner ? OWNER.name : (String(override.name || '').trim() || emp.name || norm.name || emp.displayName || 'Faculty Member'), // Employee Management's name wins over the login / AIMS copy
           role: isOwner ? 'admin' : (override.role || emp.role || norm.role || emp.jobTitle || 'Faculty Trainer'),
           designation: isOwner ? (emp.designation || OWNER.designation) : (override.designation || emp.designation || norm.designation || 'Faculty Trainer'),
           department: isOwner ? (emp.department || OWNER.department) : (override.department || emp.department || norm.department || 'Academic Faculty'),
@@ -616,13 +616,17 @@ async function updateEmployee(id, patch) {
   await setDoc(docRef, { ...cleanPatch, updatedAt: serverTimestamp() }, { merge: true });
   // One salary day everywhere: the attendance app reads the login copy, so every HR save of it (profile, payroll sheet,
   // shift rules) updates users/<uid>.workSchedule.salaryDay too. No login (AIMS-only, biometric not yet linked): nothing to sync.
+  // Same for the name: Employee Management is the master, the login copy follows (the server then renames old leave and
+  // attendance rows, see functions-alerts/profileSync.js).
   const day = Number(cleanPatch.salaryDay);
-  if (day) {
+  const name = typeof cleanPatch.name === 'string' ? cleanPatch.name.trim() : '';
+  if (day || name) {
     const saved = (await getDoc(docRef)).data() || {};
     const uid = cleanPatch.uid || saved.uid || (await getDocs(query(collection(fs, COLLECTIONS.USERS),
       where('employeeId', '==', saved.employeeId || docRef.id), fsLimit(1))).catch(() => null))?.docs?.[0]?.id;
-    if (uid) await updateDoc(doc(fs, COLLECTIONS.USERS, uid), { 'workSchedule.salaryDay': day })
-      .catch((e) => console.warn('[HRMS] login salary day not synced:', e?.code || e?.message));
+    const loginPatch = { ...(day ? { 'workSchedule.salaryDay': day } : {}), ...(name ? { name } : {}) };
+    if (uid) await updateDoc(doc(fs, COLLECTIONS.USERS, uid), loginPatch)
+      .catch((e) => console.warn('[HRMS] login copy not synced:', e?.code || e?.message));
   }
   await logAudit('UPDATE_EMPLOYEE', 'admin', C.employees, docRef.id, cleanPatch);
   return { success: true, id: docRef.id, patch: cleanPatch };

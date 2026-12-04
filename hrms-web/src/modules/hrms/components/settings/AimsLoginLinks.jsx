@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, doc, writeBatch, deleteDoc, updateDoc, deleteField } from 'firebase/firestore';
 import { firestore } from '../../../../config/firebase';
 import { toast } from '../../../../components/Toast';
 import { logAudit } from '../../services/HrmsFirestoreAdapter';
+import { useEmployees } from '../../context/EmployeeContext';
+import { isInactiveEmployee } from '../../services/hrmsAccountUtils';
 
 const norm = (e) => String(e || '').toLowerCase().trim();
 // The logins the server lets in from AIMS (functions-alerts/aimsSso.js): an ordinary employee with no admin sections.
@@ -13,7 +15,13 @@ const unlinkPatch = { aimsUid: deleteField(), aimsEmail: deleteField() };
 // changed, arrives here as a request (written by the server). The admin checks it is the right person and approves once;
 // from then on AIMS opens HRMS signed in as that login.
 export default function AimsLoginLinks() {
-  const [logins, setLogins] = useState([]);
+  const [allLogins, setLogins] = useState([]);
+  const { employees } = useEmployees();
+  // People who have left are never offered or listed (the server refuses them from AIMS anyway).
+  const logins = useMemo(() => {
+    const gone = new Set(employees.filter(isInactiveEmployee).flatMap((e) => [e.id, e.authUid, e.attendanceUid]).filter(Boolean));
+    return allLogins.filter((u) => !gone.has(u.id));
+  }, [allLogins, employees]);
   const [requests, setRequests] = useState([]);
   const [pick, setPick] = useState({}); // aimsUid -> HRMS login id chosen for it
 

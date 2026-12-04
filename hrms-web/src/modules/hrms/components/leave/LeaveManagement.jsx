@@ -60,7 +60,13 @@ async function saveMonthlyQuota(emp, value) {
 export default function LeaveManagement({ employees = [], liveLeaves = null, onLeaveStatusChange = null }) {
   const staff = useMemo(() => (employees || []), [employees]);
   const activeStaff = useMemo(() => staff.filter((x) => !isInactiveEmployee(x)), [staff]);
-  const [requests, setRequests] = useState(() => (Array.isArray(liveLeaves) ? liveLeaves : []));
+  const [allRequests, setRequests] = useState(() => (Array.isArray(liveLeaves) ? liveLeaves : []));
+  // People who have left vanish from every list here (pending, history, balances); their requests stay in the database.
+  const requests = useMemo(() => {
+    const gone = new Set(staff.filter((x) => isInactiveEmployee(x))
+      .flatMap((x) => [x.employeeId, x.rawEmployeeId, x.id, x.attendanceUid, x.authUid]).filter(Boolean));
+    return gone.size ? allRequests.filter((r) => !gone.has(r.employeeId) && !gone.has(r.userId)) : allRequests;
+  }, [allRequests, staff]);
   const [historyFilter, setHistoryFilter] = useState('all');
   const [historySearch, setHistorySearch] = useState('');
   const [selectedEmpFilter, setSelectedEmpFilter] = useState(null);

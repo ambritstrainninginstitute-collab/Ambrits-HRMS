@@ -2078,15 +2078,15 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                   </div>
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Academic & PTE Faculty</div>
-                    <div className="hrms-calc-pill-val">{employees.filter(e => (e.department || '').toLowerCase().includes('academic') || (e.department || '').toLowerCase().includes('pte')).length}</div>
+                    <div className="hrms-calc-pill-val">{activeStaff.filter(e => (e.department || '').toLowerCase().includes('academic') || (e.department || '').toLowerCase().includes('pte')).length}</div>
                   </div>
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Counseling & Admissions</div>
-                    <div className="hrms-calc-pill-val">{employees.filter(e => (e.department || '').toLowerCase().includes('counseling') || (e.department || '').toLowerCase().includes('admission')).length}</div>
+                    <div className="hrms-calc-pill-val">{activeStaff.filter(e => (e.department || '').toLowerCase().includes('counseling') || (e.department || '').toLowerCase().includes('admission')).length}</div>
                   </div>
                   <div className="hrms-calc-pill">
                     <div className="hrms-calc-pill-label">Campus Operations</div>
-                    <div className="hrms-calc-pill-val">{employees.filter(e => (e.department || '').toLowerCase().includes('operations')).length}</div>
+                    <div className="hrms-calc-pill-val">{activeStaff.filter(e => (e.department || '').toLowerCase().includes('operations')).length}</div>
                   </div>
                 </div>
 
@@ -3338,7 +3338,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 12: Employee Documents ── */}
         {activeTab === 'documents' && (
           <div className="hrms-tab-content">
-            <EmployeeDocuments employees={employees} />
+            <EmployeeDocuments employees={activeStaff} />
           </div>
         )}
 

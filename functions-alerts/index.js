@@ -1,7 +1,8 @@
 'use strict';
 // A separate, tiny functions codebase on purpose: deploying it can never touch the main functions (punch machine webhook,
 // attendance alerts, chat), and it needs no secrets. Deploy: firebase deploy --only functions:alerts
-const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onDocumentCreated, onDocumentWritten, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
 const { onCall, onRequest, HttpsError } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
 const { setGlobalOptions } = require('firebase-functions/v2');
@@ -271,6 +272,36 @@ exports.onAttendanceRecordWritten = onDocumentWritten({ document: 'attendance/{d
     _attendanceChange({ date, eventId: event.id }),
     alertAdmins(punchAlert(before, after, Date.now(), { id, date }), 'punch'),
   ]);
+});
+
+// Name / email edited (Employee Management, Login & password): old leave and attendance rows take the new details.
+const { syncProfileCopies } = require('./profileSync');
+exports.onLoginProfileChanged = onDocumentUpdated({ document: 'users/{uid}' }, async (event) => {
+  const n = await syncProfileCopies(admin().firestore(), event.params.uid, event.data.before.data(), event.data.after.data());
+  if (n) console.log(`profile sync: ${n} copies updated for ${event.params.uid}`);
+});
+
+// Leavers cannot sign in: on the HR record's change, and each night for exits dated today (see leaverLogin.js).
+const leaver = require('./leaverLogin');
+const leaverDeps = () => ({ db: admin().firestore(), auth: admin().auth() });
+exports.onEmployeeExitChanged = onDocumentWritten({ document: 'hrms_employees/{id}' }, async (event) => {
+  const before = event.data && event.data.before && event.data.before.data();
+  const after = event.data && event.data.after && event.data.after.data();
+  const off = leaver.loginChange(before, after, leaver.istToday());
+  if (off === null) return;
+  console.log(`exit ${event.params.id}: ${await leaver.applyLoginChange(leaverDeps(), event.params.id, after, off)}`);
+});
+exports.leaverLoginsDaily = onSchedule({ schedule: '15 0 * * *', timeZone: 'Asia/Kolkata' }, async () => {
+  // Exits dated today, plus everyone already separated (so people who left before this job existed are caught too).
+  const today = leaver.istToday();
+  const hr = leaverDeps().db.collection('hrms_employees');
+  const [dated, separated] = await Promise.all([hr.where('separationDate', '==', today).get(), hr.where('status', 'in', leaver.SEPARATED).get()]);
+  const seen = new Set();
+  for (const d of [...dated.docs, ...separated.docs]) {
+    if (seen.has(d.id) || !leaver.isGone(d.data(), today)) continue;
+    seen.add(d.id);
+    console.log(`exit ${d.id}: ${await leaver.applyLoginChange(leaverDeps(), d.id, d.data(), true)}`);
+  }
 });
 
 // An employee filed a leave request (ESS or the attendance app): admins' phones.
