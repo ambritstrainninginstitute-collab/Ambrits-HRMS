@@ -15,7 +15,9 @@ let h = fs.readFileSync(path.join(f, 'index.html'), 'utf8');
 h = h.replace('<title>Ambrits Attendance</title>', `<title>Ambrits HRMS</title>\n    ${tags}`)
   .replace('content="Employee attendance tracking application"', 'content="Ambrits Training Hub – careers and HR portal"')
   .replace('content="Ambrits" />', 'content="Ambrits HRMS" />')
-  .replace('<link rel="icon" type="image/png" href="/favicon.png" />', '<link rel="icon" type="image/png" href="/favicon-hrms.png" />');
+  .replace('<link rel="icon" type="image/png" href="/favicon.png" />', '<link rel="icon" type="image/png" href="/favicon-hrms.png" />')
+  // In the HTML, so a phone installing the app reads the Training Hub name/icon before any script runs.
+  .replace('<link rel="manifest" href="/manifest.webmanifest">', '<link rel="manifest" href="/manifest-hrms.webmanifest">');
 if (!h.includes('og:site_name')) throw new Error('hrms-html: title marker not found in dist/index.html');
 fs.writeFileSync(path.join(f, 'hrms.html'), h);
 fs.writeFileSync(path.join(f, 'index.html'), h); // the site root (the link people paste) previews as HRMS too
