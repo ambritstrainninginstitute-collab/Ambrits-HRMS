@@ -559,6 +559,13 @@ function subscribeEmployees(callback) {
 async function addEmployee(employeeData) {
   assertSafeWriteTarget(C.employees);
   const empId = employeeData.employeeId || `emp-${Date.now()}`;
+  // One person, one record: an id or email already on the team is edited in Employee Management, never added again.
+  const email = String(employeeData.email || '').trim().toLowerCase();
+  for (const [col, field, v] of [[C.employees, 'employeeId', empId], [COLLECTIONS.USERS, 'employeeId', empId], [C.employees, 'email', email], [COLLECTIONS.USERS, 'email', email]]) {
+    if (!v) continue;
+    const hit = (await getDocs(query(collection(fs, col), where(field, '==', v), fsLimit(1))).catch(() => null))?.docs?.[0];
+    if (hit && ![empId, employeeData.uid, employeeData.attendanceUid, employeeData.authUid].includes(hit.id) && !hit.data()?.deleted) throw new Error(`${v} already belongs to an employee — edit that record instead of adding a new one.`);
+  }
   const docRef = doc(fs, C.employees, empId);
   const payload = {
     ...employeeData,
@@ -1177,6 +1184,12 @@ async function getPayrollRecords(cycle = 'Current Cycle', { employeeIds } = {}) 
       }
       // a saved row must not bring back a hike that is dated after this cycle
       if (synth.pendingHike) ['appraisalPercentage', 'appraisalIncrement', 'revisedBaseSalary'].forEach((k) => keys.delete(k));
+      // Employee Management is the master: who the person is and what they earn come from it, never from an old copy in
+      // the payroll doc (the sheet's salary edit saves to both). A month already paid keeps the salary it was paid with.
+      ['name', 'email', 'department', 'designation', 'role', 'salaryDay'].forEach((k) => keys.delete(k));
+      if (String(savedRow.status || '').toLowerCase() !== 'paid') {
+        ['baseSalary', 'previousBaseSalary', 'appraisalPercentage', 'appraisalIncrement', 'revisedBaseSalary', 'appraisalDate'].forEach((k) => keys.delete(k));
+      }
       const out = { ...synth };
       keys.forEach(k => { if (k !== 'id' && k in savedRow) out[k] = savedRow[k]; }); // `in`: fields savedForCycle dropped stay synthesized
       return out;
@@ -2703,16 +2716,16 @@ async function checkDueNotifications(employees) {
   const appraisalMonths = settings?.appraisalIntervalMonths ?? 12;
 
   for (const emp of (employees || [])) {
-    // Probation over: Probation -> Active by itself, the first HR load after the end date.
+    // Probation over: Probation -> Confirmed by itself (owner, 2026-12-04), the first HR load after the end date.
     const end = probationEndOf(emp, probationDays);
     if (emp.status === 'Probation' && end && end < todayKey) {
       try {
-        await updateEmployee(emp.id || emp.employeeId, { status: 'Active', confirmedOn: todayKey });
-        await notify(HR_INBOX, { type: 'probation', title: `${emp.name} is now Active`, body: `Probation ended on ${end.split('-').reverse().join('/')}.`, link: '/hrms/employees' });
+        await updateEmployee(emp.id || emp.employeeId, { status: 'Confirmed', confirmedOn: todayKey });
+        await notify(HR_INBOX, { type: 'probation', title: `${emp.name} is now Confirmed`, body: `Probation ended on ${end.split('-').reverse().join('/')}.`, link: '/hrms/employees' });
       } catch (e) { console.warn('[HRMS] probation auto-confirm failed:', emp.employeeId, e?.message); }
       continue;
     }
-    if (!['Active', 'Probation'].includes(emp.status)) continue;
+    if (!['Active', 'Confirmed', 'Probation'].includes(emp.status)) continue;
     // Probation check
     if (emp.probationEndDate || emp.joiningDate) {
       // the date HR set on the profile wins; otherwise joining date + company probation days

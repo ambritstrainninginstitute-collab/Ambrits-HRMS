@@ -46,4 +46,8 @@ function leaveAlert(d, id = '') {
   return { title: `Leave request: ${nameOf(d)}`, body, tag: `leave-${id}`, link: '/hrms/leave' };
 }
 
-module.exports = { punchAlert, leaveAlert, PUNCH_WINDOW_MS, DOUBLE_SCAN_MS };
+// Phones Firebase says are gone (app removed, data cleared, re-installed): every alert was still sent to them.
+const GONE = ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token'];
+const deadTokens = (tokens, responses = []) => tokens.filter((_, i) => GONE.includes(responses[i]?.error?.code));
+
+module.exports = { punchAlert, leaveAlert, deadTokens, PUNCH_WINDOW_MS, DOUBLE_SCAN_MS };

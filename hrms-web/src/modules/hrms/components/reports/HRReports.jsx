@@ -217,7 +217,7 @@ export default function HRReports({
   const turnoverDenominator = activeEmployees.length + exits.length;
   const turnoverPct = turnoverDenominator > 0 ? ((exits.length / turnoverDenominator) * 100).toFixed(1) : '0.0';
 
-  const statusRows = ['Active', 'Probation', 'Notice Period', 'Relieved'].map((s) => ({
+  const statusRows = ['Active', 'Confirmed', 'Probation', 'Notice Period', 'Relieved'].map((s) => ({
     status: s,
     count: (employees || []).filter((e) => e.status === s).length,
   }));

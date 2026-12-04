@@ -13,7 +13,7 @@ vi.mock('firebase/firestore', async (orig) => {
     getDoc: async (ref) => ({ exists: () => ref.col === 'hrms_employees' && ref.id in docs, data: () => docs[ref.id] || {} }),
     getDocs: async (q) => {
       const hit = q.col === 'hrms_employees' && Object.entries(docs).find(([, d]) => d[q.w?.f] === q.w?.v);
-      return hit ? { empty: false, docs: [{ id: hit[0], ref: { col: 'hrms_employees', id: hit[0] } }] } : { empty: true, docs: [] };
+      return hit ? { empty: false, docs: [{ id: hit[0], ref: { col: 'hrms_employees', id: hit[0] }, data: () => hit[1] }] } : { empty: true, docs: [] };
     },
     setDoc: async (ref, data) => { writes.push({ ref, data }); },
     updateDoc: async () => {}, addDoc: async () => ({ id: 'audit' }), serverTimestamp: () => 'ts',
@@ -34,6 +34,12 @@ describe('a nameless stub doc never takes a person\'s edits', () => {
   it('a nameless doc with no better match (uid-keyed override) is still written', async () => {
     await db.updateEmployee('own-uid', { baseSalary: 6 });
     expect(writes.find((w) => w.ref.col === 'hrms_employees').ref.id).toBe('own-uid');
+  });
+
+  it('adding someone whose employee id is already on the team is refused (edit them instead)', async () => {
+    await expect(db.addEmployee({ employeeId: 'AMB-002', name: 'AL Hannan again' })).rejects.toThrow('already belongs');
+    await db.addEmployee({ employeeId: 'AMB-099', name: 'New joiner' });
+    expect(writes.find((w) => w.ref.col === 'hrms_employees').ref.id).toBe('AMB-099');
   });
 
   it('stub = no name, no employeeId, no uid', () => {

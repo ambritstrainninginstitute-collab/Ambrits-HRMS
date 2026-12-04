@@ -433,9 +433,12 @@ export default function EmployeeSelfService({
   // "10 used" Earned Leave to staff who took none: stored balances were never
   // seeded from these quotas, and `unpaid` is a running count of unpaid days
   // taken (0 = none), not a remaining balance.
+  // Same quotas as the Leave page: Settings → Leave policy (otherwise ESS showed the built-in Sick 8 / Earned 10).
+  const [leavePolicy, setLeavePolicy] = useState(null);
+  useEffect(() => { db.getLeavePolicy?.().then((p) => p && setLeavePolicy(p)).catch(() => {}); }, []);
   const leaveBalanceRows = useMemo(
-    () => buildLeaveBalanceRows(initialLeaveTypes, emp?.leaveBalance, myLeave, String(new Date().getFullYear()), emp?.customLeaves),
-    [emp, myLeave]
+    () => buildLeaveBalanceRows(initialLeaveTypes, emp?.leaveBalance, myLeave, String(new Date().getFullYear()), emp?.customLeaves, leavePolicy, emp?.joiningDate),
+    [emp, myLeave, leavePolicy]
   );
 
   if (!emp) {
@@ -800,7 +803,7 @@ export default function EmployeeSelfService({
             <code>{emp.employeeId}</code>
             <span>{emp.designation}</span>
             <span className="hrms-dept-pill">{emp.department}</span>
-            <span className={`hrms-badge ${emp.status === 'Active' ? 'badge-paid' : 'badge-draft'}`}>{emp.status}</span>
+            <span className={`hrms-badge ${['Active', 'Confirmed'].includes(emp.status) ? 'badge-paid' : 'badge-draft'}`}>{emp.status}</span>
           </div>
           <div className="hrms-ess-contact">
             {emp.email && <span><HrmsIcon name="mail" size={13} /> {emp.email}</span>}

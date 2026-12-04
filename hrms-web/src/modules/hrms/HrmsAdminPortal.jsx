@@ -2130,7 +2130,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                           <td>{emp.workLocation || 'Main Campus'}</td>
                           <td>Day {salaryDayOf(emp)} of month</td>
                           <td>
-                            <span className={`hrms-badge ${emp.status === 'Active' ? 'badge-confirmed' : 'badge-draft'}`}>
+                            <span className={`hrms-badge ${['Active', 'Confirmed'].includes(emp.status) ? 'badge-confirmed' : 'badge-draft'}`}>
                               {emp.status || 'Active'}
                             </span>
                           </td>

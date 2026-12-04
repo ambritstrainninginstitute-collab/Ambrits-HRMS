@@ -551,7 +551,7 @@ export default function TeamManagement({
                   <tr key={m.employeeId || m.id}>
                     <td><strong>{m.name}</strong> <code>{m.employeeId}</code></td>
                     <td>{m.designation || m.role}</td>
-                    <td><span className={`hrms-badge ${m.status === 'Active' ? 'badge-paid' : 'badge-draft'}`}>{m.status || 'Active'}</span></td>
+                    <td><span className={`hrms-badge ${['Active', 'Confirmed'].includes(m.status || 'Active') ? 'badge-paid' : 'badge-draft'}`}>{m.status || 'Active'}</span></td>
                     <td>{attState ? attState.label : 'no record'}</td>
                     <td>{leaves.reduce((s, l) => s + l.days, 0)} days</td>
                     <td>

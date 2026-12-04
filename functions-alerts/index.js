@@ -32,15 +32,16 @@ let _admin;
 const admin = () => { if (!_admin) { _admin = require('firebase-admin'); _admin.initializeApp(); } return _admin; };
 
 // Device tokens of every admin (same places the attendance app stores them: users/{uid}.fcmToken and users/{uid}/fcmTokens/*).
+const tokenHome = new Map(); // token -> where it is stored, so push() can remove the ones Firebase reports as gone
 async function adminTokens() {
   try {
     const db = admin().firestore();
     const users = await db.collection('users').where('role', 'in', ['admin', 'super_admin', 'owner']).get();
     const out = new Set();
     for (const u of users.docs) {
-      if (u.data().fcmToken) out.add(u.data().fcmToken);
+      if (u.data().fcmToken) { out.add(u.data().fcmToken); tokenHome.set(u.data().fcmToken, { ref: u.ref, field: 'fcmToken' }); }
       const sub = await db.collection('users').doc(u.id).collection('fcmTokens').get().catch(() => null);
-      if (sub) sub.forEach((d) => { if (d.data().token) out.add(d.data().token); });
+      if (sub) sub.forEach((d) => { if (d.data().token) { out.add(d.data().token); tokenHome.set(d.data().token, { ref: d.ref }); } });
     }
     return [...out];
   } catch (e) {
@@ -64,6 +65,10 @@ async function push(tokens, { title, body, link = '/hrms/recruitment', tag }, da
   }));
   const r = await admin().messaging().sendEach(messages);
   console.log(`${data.type || 'admin'} push: ${r.successCount}/${messages.length} delivered`);
+  const dead = require('./staffAlerts').deadTokens(tokens, r.responses).filter((tk) => tokenHome.has(tk));
+  await Promise.all(dead.map((tk) => { const { ref, field } = tokenHome.get(tk); tokenHome.delete(tk);
+    return (field ? ref.update({ [field]: require('firebase-admin/firestore').FieldValue.delete() }) : ref.delete()).catch(() => {}); }));
+  if (dead.length) console.log(`removed ${dead.length} phone(s) that no longer exist`);
 }
 
 // A new careers-site application: HR bell entry + a phone push at most every 5 minutes (see applicationAlert.js).

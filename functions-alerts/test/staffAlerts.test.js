@@ -89,3 +89,10 @@ test('leave already approved or rejected (HR direct grant, absent conversion) or
   }
   assert.equal(leaveAlert(undefined), null);
 });
+
+test('deadTokens: only phones Firebase reports as gone are removed', () => {
+  const { deadTokens } = require('../staffAlerts');
+  const r = [{ success: true }, { error: { code: 'messaging/registration-token-not-registered' } }, { error: { code: 'messaging/internal-error' } }, { error: { code: 'messaging/invalid-registration-token' } }];
+  assert.deepStrictEqual(deadTokens(['a', 'b', 'c', 'd'], r), ['b', 'd']);
+  assert.deepStrictEqual(deadTokens(['a'], []), []);
+});
