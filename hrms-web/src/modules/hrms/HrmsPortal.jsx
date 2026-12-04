@@ -112,6 +112,7 @@ export default function HrmsPortal() {
         <EmployeeProvider watchUsers={!ownPortal && seesStaff(access)}>
           <HrmsConfigProvider>{ownPortal ? <HrmsEmployeePortal /> : <HrmsAdminPortal key={[...access].sort().join()} access={access} ownPortalLink={hasOwnPortal} />}</HrmsConfigProvider>
         </EmployeeProvider>
+        <PushOptIn uid={user.uid} />
       </HrmsErrorBoundary>
     );
   }
@@ -128,6 +129,7 @@ export default function HrmsPortal() {
             <HrmsEmployeePortal />
           </HrmsConfigProvider>
         </EmployeeProvider>
+        <PushOptIn uid={user.uid} />
       </HrmsErrorBoundary>
     );
   }

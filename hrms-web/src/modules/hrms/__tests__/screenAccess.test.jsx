@@ -30,6 +30,10 @@ vi.mock('../components/performance/PerformanceModule', () => nothing);
 vi.mock('../components/common/HrmsIcon', () => nothing);
 vi.mock('../components/common/NotificationBell', () => nothing);
 vi.mock('../hooks/useTableLabels', () => ({ default: () => {} }));
+vi.mock('../components/common/PushOptIn', async () => {
+  const R = await import('react');
+  return { default: ({ uid }) => R.createElement('div', { 'data-testid': 'push-optin', 'data-uid': uid }) };
+});
 vi.mock('../services/hrmsAccountUtils', () => ({ ownIds: () => [], isInactiveEmployee: (e) => e?.status === 'Separated' }));
 
 const login = (role, moduleAccess, email = 'me@x.com') => {
@@ -136,5 +140,24 @@ describe('employee portal', () => {
     render(tree);
     fireEvent.click(screen.getByTestId('my-sections'));
     expect(screen.getByTestId('sections')).toBeTruthy();
+  });
+});
+
+describe('phone alerts card is offered to every signed-in person', () => {
+  // It used to sit only on the super-admin screen: employees and sub-admins could never turn alerts on.
+  it('employee on their own portal', async () => {
+    login('employee');
+    render(portalAt('/hrms/portal/ess'));
+    expect((await screen.findByTestId('push-optin')).dataset.uid).toBe('u1');
+  });
+  it('sub-admin given sections', async () => {
+    login('manager', ['recruitment']);
+    render(portalAt('/hrms/recruitment'));
+    expect(await screen.findByTestId('push-optin')).toBeTruthy();
+  });
+  it('super admin', async () => {
+    login('admin');
+    render(portalAt('/hrms/dashboard'));
+    expect(await screen.findByTestId('push-optin')).toBeTruthy();
   });
 });
