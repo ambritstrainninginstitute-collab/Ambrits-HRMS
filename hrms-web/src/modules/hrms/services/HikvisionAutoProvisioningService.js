@@ -105,6 +105,9 @@ export function detectUnregisteredHardwareEmployees(attendanceRecords = [], exis
 
     const rawName = (punch.employeeName || punch.userName || punch.name || '').trim();
     if (!rawName || rawName.length < 2) continue;
+    // Only a machine punch (it carries the device enrolment id) can be a new joiner. A row with just a name (a register or
+    // report row) re-created Humaira as AMB-009..013 whenever the staff list was not loaded yet.
+    if (!String(punch.hikvisionId ?? '').trim() && !String(punch.userId ?? '').trim()) continue;
 
     // Skip excluded / system / admin service accounts
     if (isExcludedAccount({ name: rawName, email: punch.userEmail || punch.email })) {
@@ -139,7 +142,7 @@ export function detectUnregisteredHardwareEmployees(attendanceRecords = [], exis
  * Provisions a single unregistered hardware employee into HRMS.
  * Strictly writes to 'hrms_employees' via addEmployeeFn.
  */
-export async function provisionHardwareEmployee(candidate, existingEmployees = [], addEmployeeFn) {
+export async function provisionHardwareEmployee(candidate, existingEmployees = [], addEmployeeFn, isKnown) {
   if (!candidate || !candidate.name) return null;
   const dedupKey = candidate.dedupKey || cleanName(candidate.name);
 
@@ -147,6 +150,15 @@ export async function provisionHardwareEmployee(candidate, existingEmployees = [
     return null;
   }
   inFlightProvisioning.add(dedupKey);
+  // The screen's staff list can be partial while it loads; the database is the truth. Asked before an id is used up.
+  if (typeof isKnown === 'function') {
+    try {
+      if (await isKnown(candidate)) { setTimeout(() => inFlightProvisioning.delete(dedupKey), 10000); return null; }
+    } catch (err) {
+      setTimeout(() => inFlightProvisioning.delete(dedupKey), 10000);
+      throw err; // cannot check: create nobody
+    }
+  }
 
   try {
     const nextEmpId = await allocateEmployeeId();
@@ -204,7 +216,8 @@ export async function syncHardwareAttendanceLoop(
   attendanceRecords = [],
   existingEmployees = [],
   addEmployeeFn,
-  onNewDiscovered
+  onNewDiscovered,
+  isKnown
 ) {
   const unregistered = detectUnregisteredHardwareEmployees(attendanceRecords, existingEmployees);
   if (unregistered.length === 0) return [];
@@ -214,7 +227,7 @@ export async function syncHardwareAttendanceLoop(
 
   for (const candidate of unregistered) {
     try {
-      const created = await provisionHardwareEmployee(candidate, updatedRoster, addEmployeeFn);
+      const created = await provisionHardwareEmployee(candidate, updatedRoster, addEmployeeFn, isKnown);
       if (created) {
         provisioned.push(created);
         updatedRoster.push(created);

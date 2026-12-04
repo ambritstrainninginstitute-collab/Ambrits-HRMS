@@ -39,7 +39,7 @@ import HrmsIcon from './components/common/HrmsIcon';
 import { db } from './services/HrmsDataAdapter';
 import { cycleDateKeys } from './services/HrmsFirestoreAdapter';
 import { cycleForMonth, calendarMonthInput } from './services/incentiveCycles';
-import { collection, onSnapshot as fsOnSnapshot, doc as fsDoc, updateDoc as fsUpdateDoc } from 'firebase/firestore';
+import { collection, getDocs as fsGetDocs, onSnapshot as fsOnSnapshot, doc as fsDoc, updateDoc as fsUpdateDoc } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../config/firebase';
 import { payrollBreakdown, cycleIncentives, paymentPatch, loanAfterPayment, AIMS_DOWN, ATTENDANCE_DOWN, payGateMessage, bankOf, bankLine, overdueSalaries, salaryBackfills } from './services/payrollRules';
 import AttendanceService, { getTodayKey } from '../../services/AttendanceService';
@@ -67,7 +67,15 @@ import useTableLabels from './hooks/useTableLabels';
 import useSharedPasswordForNewHires, { applySharedPassword } from './hooks/useSharedPasswordForNewHires';
 import { toast } from '../../components/Toast';
 import EmployeeProfile from './components/employee/EmployeeProfile';
-import { syncHardwareAttendanceLoop } from './services/HikvisionAutoProvisioningService';
+import { syncHardwareAttendanceLoop, isEmployeeRegistered } from './services/HikvisionAutoProvisioningService';
+
+// Before the machine check creates a joiner: is this person already in the database (any HR record, removed ones too, or any
+// login)? The screen's list can still be loading, which is how Humaira was re-created as AMB-009..014.
+const isKnownPerson = async (c) => {
+  const [hr, logins] = await Promise.all([fsGetDocs(collection(firestore, 'hrms_employees')), fsGetDocs(collection(firestore, 'users'))]);
+  const everyone = [...hr.docs, ...logins.docs].map((d) => ({ id: d.id, ...d.data() }));
+  return isEmployeeRegistered(c.rawPunch || { employeeName: c.name, hikvisionId: c.hikvisionId }, everyone);
+};
 import './HrmsPortal.css';
 import { salaryDayOf } from '../../services/salaryCycle';
 
@@ -301,7 +309,8 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
           '⚡ New Hardware Joiner Detected',
           `${provisionedEmp.name} scanned on Hikvision Biometric Device. Assigned ${provisionedEmp.employeeId}. Complete profile in Employee Database.`
         );
-      }
+      },
+      isKnownPerson,
     ).catch(err => console.warn('[HrmsAdminPortal] Hardware auto-provisioning warning:', err));
   }, [attendance, attendanceRegister, employees]);
 

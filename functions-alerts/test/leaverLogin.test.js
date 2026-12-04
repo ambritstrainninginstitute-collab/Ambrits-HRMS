@@ -16,6 +16,7 @@ test('who counts as gone (same rule as the web app)', () => {
   assert.equal(isGone({ status: 'Notice Period', separationDate: TODAY }, TODAY), true);
   assert.equal(isGone({ status: 'Active', separatedAt: '2026-11-01' }, TODAY), true);
   assert.equal(isGone(undefined, TODAY), false);
+  assert.equal(isGone({ status: 'Active', deleted: true }, TODAY), true); // removed in Employee Management
 });
 
 test('switch only on a real change; a deleted HR record leaves the login alone', () => {
@@ -27,11 +28,16 @@ test('switch only on a real change; a deleted HR record leaves the login alone',
   assert.equal(loginChange(undefined, { status: 'Separated' }, TODAY), true); // created already separated
 });
 
-function deps(users) {
+function deps(users, hr = {}) {
   const calls = [];
   const doc = (id) => ({ get: async () => ({ id, exists: id in users, data: () => users[id] }) });
+  const hrDocs = (pred) => Object.entries(hr).filter(([, d]) => pred(d)).map(([id, d]) => ({ id, data: () => d }));
+  const hrColl = {
+    doc: (id) => ({ get: async () => ({ id, exists: id in hr, data: () => hr[id] }) }),
+    where: (f, _op, v) => ({ get: async () => ({ docs: hrDocs((d) => d[f] === v) }) }),
+  };
   const db = {
-    collection: () => ({
+    collection: (name) => name === 'hrms_employees' ? hrColl : ({
       doc,
       where: (_f, _op, v) => ({ limit: () => ({ get: async () => {
         const hit = Object.entries(users).find(([, u]) => u.employeeId === v);
@@ -74,4 +80,15 @@ test('admin and owner logins are never locked out', async () => {
 test('no login, or a login record without a sign-in account: nothing breaks', async () => {
   assert.equal(await applyLoginChange(deps({}), 'H1', { uid: 'U1' }, true), 'no login');
   assert.equal(await applyLoginChange(deps({ U1: { role: 'employee', noAuth: true } }), 'H1', { uid: 'U1' }, true), 'no sign-in account');
+});
+
+test('removed in Employee Management: login switched off', async () => {
+  const d = deps({ U5: { role: 'employee' } }, { U5: { status: 'Active', deleted: true } });
+  assert.equal(await applyLoginChange(d, 'U5', { uid: 'U5', deleted: true }, true), 'login switched off');
+});
+
+test('a stray duplicate HR record never locks out someone still on the team', async () => {
+  const d = deps({ U7: { role: 'employee', employeeId: 'AMB-007' } }, { U7: { status: 'Probation', uid: 'U7' }, DUP: { status: 'Active', deleted: true, employeeId: 'AMB-007' } });
+  assert.equal(await applyLoginChange(d, 'DUP', { employeeId: 'AMB-007', deleted: true }, true), 'kept: still on the team in another HR record');
+  assert.equal(d.calls.length, 0);
 });

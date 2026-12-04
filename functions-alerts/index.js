@@ -292,12 +292,12 @@ exports.onEmployeeExitChanged = onDocumentWritten({ document: 'hrms_employees/{i
   console.log(`exit ${event.params.id}: ${await leaver.applyLoginChange(leaverDeps(), event.params.id, after, off)}`);
 });
 exports.leaverLoginsDaily = onSchedule({ schedule: '15 0 * * *', timeZone: 'Asia/Kolkata' }, async () => {
-  // Exits dated today, plus everyone already separated (so people who left before this job existed are caught too).
+  // Exits dated today, plus everyone already separated or removed (so people who left before this job existed are caught too).
   const today = leaver.istToday();
   const hr = leaverDeps().db.collection('hrms_employees');
-  const [dated, separated] = await Promise.all([hr.where('separationDate', '==', today).get(), hr.where('status', 'in', leaver.SEPARATED).get()]);
+  const [dated, separated, removed] = await Promise.all([hr.where('separationDate', '==', today).get(), hr.where('status', 'in', leaver.SEPARATED).get(), hr.where('deleted', '==', true).get()]);
   const seen = new Set();
-  for (const d of [...dated.docs, ...separated.docs]) {
+  for (const d of [...dated.docs, ...separated.docs, ...removed.docs]) {
     if (seen.has(d.id) || !leaver.isGone(d.data(), today)) continue;
     seen.add(d.id);
     console.log(`exit ${d.id}: ${await leaver.applyLoginChange(leaverDeps(), d.id, d.data(), true)}`);

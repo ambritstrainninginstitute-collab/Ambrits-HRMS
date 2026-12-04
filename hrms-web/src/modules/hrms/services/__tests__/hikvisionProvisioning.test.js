@@ -139,3 +139,35 @@ describe('syncHardwareAttendanceLoop', () => {
     expect([first.length, second.length]).toEqual([1, 0]);
   });
 });
+
+describe('[regression] Humaira re-created as AMB-009..014', () => {
+  it('a row with only a name (no machine id, no login id) never creates a joiner', () => {
+    expect(detectUnregisteredHardwareEmployees([punch({ employeeName: 'Humaira Khanam Anjum' })], [])).toEqual([]);
+    expect(detectUnregisteredHardwareEmployees([punch({ employeeName: 'Humaira Khanam Anjum', hikvisionId: '  ' })], [])).toEqual([]);
+    expect(detectUnregisteredHardwareEmployees([punch({ employeeName: 'Zainab Qureshi', hikvisionId: 9 })], [])).toHaveLength(1);
+  });
+
+  it('the database already has the person (screen list still loading): no id used, nobody created', async () => {
+    const add = vi.fn();
+    const isKnown = vi.fn(async () => true);
+    const out = await syncHardwareAttendanceLoop([punch({ employeeName: 'Humaira Khanam Anjum', hikvisionId: '7' })], [], add, undefined, isKnown);
+    expect(out).toEqual([]);
+    expect(isKnown).toHaveBeenCalledTimes(1);
+    expect(callable).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('the database check fails: nobody is created (better a missed joiner than a duplicate)', async () => {
+    const add = vi.fn();
+    const out = await syncHardwareAttendanceLoop([punch({ employeeName: 'New Person', hikvisionId: '8' })], [], add, undefined, async () => { throw new Error('offline'); });
+    expect(out).toEqual([]);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('a genuinely new machine person is still created', async () => {
+    const add = vi.fn(async (e) => e);
+    const out = await syncHardwareAttendanceLoop([punch({ employeeName: 'Brand New', hikvisionId: '11' })], [], add, undefined, async () => false);
+    expect(out).toHaveLength(1);
+    expect(add).toHaveBeenCalledTimes(1);
+  });
+});
