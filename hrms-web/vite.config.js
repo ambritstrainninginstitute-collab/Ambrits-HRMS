@@ -67,23 +67,22 @@ export default defineConfig(({ mode }) => {
       // Exclude the FCM service worker from being replaced by Vite's SW
       filename: 'sw.js',
       includeAssets: ['icons/*.png', 'icons/*.svg', '*.ico'],
+      // Same name and logo as public/manifest-hrms.webmanifest: a phone that installed the web app from this older address
+      // keeps reading it for updates (Chrome follows the manifest it installed from), so both must say Ambrits, never HRMS.
       manifest: {
-        name: 'Ambrits Attendance',
+        id: '/',
+        name: 'Ambrits Training Hub',
         short_name: 'Ambrits',
-        description: 'Employee attendance tracking application',
-        theme_color: '#2563EB',
-        background_color: '#F8FAFC',
+        description: 'Ambrits HR management: attendance, leave, payroll and more.',
+        theme_color: '#0a4ca3',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
         start_url: '/',
         icons: [
-          {
-            src: '/logo.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any',
-          },
+          { src: '/icon-hrms-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-hrms-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         ],
       },
       workbox: {
