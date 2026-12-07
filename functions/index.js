@@ -899,7 +899,9 @@ function scanPatch(rec, scanMs) {
 // DS-K1T343 sends multipart/form-data with boundary=MIME_boundary
 // Part 1: AccessControllerEvent (JSON) — attendance event data
 // Part 2: (optional) captured face image
-exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret] }, async (req, res) => {
+// The device posts every ~9s, almost all heartbeats/door events we ignore: a sixth of a CPU (gcf_gen1) bills ~6x less. That CPU
+// takes one request at a time, so allow 3 instances (still half a CPU of quota).
+exports.hikvisionWebhook = onRequest({ secrets: [hikvisionWebhookSecret], cpu: 'gcf_gen1', maxInstances: 3 }, async (req, res) => {
   // SECURITY: Validate shared secret from Hikvision device/poller config.
   // Fail CLOSED: a missing/misconfigured secret must never fall back to
   // accepting unauthenticated requests.
