@@ -1,8 +1,10 @@
 // One-click login from AIMS. AIMS sends the trainer to /hrms/sso?code=<one-time code>; the server (/api/aims-sso ->
 // functions-alerts/aimsSso.js) checks the code with AIMS and answers with a login token for the HRMS login HR linked.
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth } from '../../config/firebase';
+import { useAuth } from '../../context/AuthContext';
 
 // Taken out of the address bar as soon as this file loads, so it is never kept in history, bookmarks or a Referer.
 const CODE = (() => {
@@ -26,9 +28,20 @@ const signIn = () => (attempt ||= (async () => {
 
 export default function AimsSsoScreen() {
   const [error, setError] = useState('');
+  const [signedIn, setSignedIn] = useState(false);
+  const { profile } = useAuth();
+  const navigate = useNavigate();
   useEffect(() => {
-    signIn().then(() => window.location.replace('/hrms'), (e) => setError(e.message || 'Sign-in failed.'));
+    import('../../modules/hrms/HrmsPortal').catch(() => {}); // fetch the portal while the server checks the code
+    signIn().then(() => setSignedIn(true), (e) => setError(e.message || 'Sign-in failed.'));
   }, []);
+  // Straight into HRMS once this login's own profile is loaded, without loading the whole site again.
+  useEffect(() => {
+    if (!signedIn) return;
+    if (profile?.id === auth.currentUser?.uid) { navigate('/hrms', { replace: true }); return; }
+    const t = setTimeout(() => window.location.replace('/hrms'), 5000); // profile slow to arrive: the old full reload
+    return () => clearTimeout(t);
+  }, [signedIn, profile, navigate]);
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column', gap: 16, background: '#FFFFFF', padding: 16, textAlign: 'center' }}>

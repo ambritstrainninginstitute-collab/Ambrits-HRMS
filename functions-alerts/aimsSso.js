@@ -76,17 +76,18 @@ function makeAimsSso({ db, auth, fetch = globalThis.fetch, getSecret, now = Date
     const { id: uid } = hits.docs[0];
     const u = hits.docs[0].data();
     if (u.role !== 'employee' || u.canManageAttendance === true || (u.moduleAccess || []).length || OWNER_EMAILS.includes(norm(u.email))) return { fail: 'privileged', why: 'privileged' };
-    const authUser = await auth.getUser(uid).catch(() => null);
-    if (!authUser) return { fail: 'not_linked', why: 'no_auth_user' };
-    if (authUser.disabled || OWNER_EMAILS.includes(norm(authUser.email))) return { fail: 'denied', why: 'disabled' };
     // Every HR record of this login: filed under the login (id or uid), or by Add Employee as AMB-xxx with attendanceUid.
     // ponytail: any one marked as left refuses, so a rehire whose old record still says Resigned is refused until HR fixes it.
+    // All at once, token too (it is only sent back if every check below passes): one wait instead of three.
     const hr = db.collection('hrms_employees');
-    const [byId, byUid, byAtt] = await Promise.all([hr.doc(uid).get(), hr.where('uid', '==', uid).get(), hr.where('attendanceUid', '==', uid).get()]);
+    const [authUser, byId, byUid, byAtt, token] = await Promise.all([auth.getUser(uid).catch(() => null), hr.doc(uid).get(),
+      hr.where('uid', '==', uid).get(), hr.where('attendanceUid', '==', uid).get(), auth.createCustomToken(uid, { via: 'aims' })]);
+    if (!authUser) return { fail: 'not_linked', why: 'no_auth_user' };
+    if (authUser.disabled || OWNER_EMAILS.includes(norm(authUser.email))) return { fail: 'denied', why: 'disabled' };
     const records = [...(byId.exists ? [byId.data()] : []), ...byUid.docs.map((d) => d.data()), ...byAtt.docs.map((d) => d.data())];
     const today = new Date(now() + 5.5 * 3600e3).toISOString().slice(0, 10); // IST
     if (records.some((emp) => isGone(emp, today))) return { fail: 'denied', why: 'separated' };
-    return { uid };
+    return { uid, token };
   }
 
   return async function handle(req, res) {
@@ -108,9 +109,8 @@ function makeAimsSso({ db, auth, fetch = globalThis.fetch, getSecret, now = Date
       if (r.fail) return done({ expired: 400, denied: 403 }[r.fail] || 503, r.fail);
       const login = await loginFor(r);
       if (login.fail) { log.log('aimsSso: refused', login.why); return done(403, login.fail); }
-      const token = await auth.createCustomToken(login.uid, { via: 'aims' });
       log.log('aimsSso: signed in via AIMS');
-      return res.status(200).json({ token });
+      return res.status(200).json({ token: login.token });
     } catch (e) {
       log.error('aimsSso: failed', e && e.message);
       return done(503, 'unavailable');
