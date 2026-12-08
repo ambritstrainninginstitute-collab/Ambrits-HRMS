@@ -265,6 +265,12 @@ async function getEmployees() {
   let rawList = [];
   let isScopedToSelf = false;
   let ownProfile = null;
+  // Asked together with the full list below: a non-admin is refused the list and then needs exactly these two,
+  // so they arrive in one database trip instead of three in a row (each ~0.3 s to the US database).
+  const myUid = fbAuth.currentUser?.uid;
+  const ownP = myUid ? getDoc(doc(fs, COLLECTIONS.USERS, myUid)) : null;
+  const mineP = myUid ? getDocs(query(collection(fs, C.employees), where('uid', '==', myUid))) : null;
+  ownP?.catch(() => {}); mineP?.catch(() => {}); // admins never await these
 
   // 1. Live read from production 'users' collection
   try {
@@ -285,7 +291,7 @@ async function getEmployees() {
     const uid = fbAuth.currentUser?.uid;
     if (uid) {
       try {
-        const own = await getDoc(doc(fs, COLLECTIONS.USERS, uid));
+        const own = uid === myUid ? await ownP : await getDoc(doc(fs, COLLECTIONS.USERS, uid));
         if (own.exists()) {
           rawList = [{ id: own.id, ...own.data() }];
           ownProfile = { id: own.id, ...own.data() };
@@ -306,9 +312,9 @@ async function getEmployees() {
   try {
     // Same scoping for a non-admin: only their own hrms_employees doc.
     const uid = fbAuth.currentUser?.uid;
-    const hrmsSnap = await getDocs(isScopedToSelf && uid
-      ? query(collection(fs, C.employees), where('uid', '==', uid))
-      : collection(fs, C.employees));
+    const hrmsSnap = await (isScopedToSelf && uid
+      ? (uid === myUid ? mineP : getDocs(query(collection(fs, C.employees), where('uid', '==', uid))))
+      : getDocs(collection(fs, C.employees)));
     hrmsSnap.forEach(d => {
       const data = d.data();
       overridesMap[d.id] = data;

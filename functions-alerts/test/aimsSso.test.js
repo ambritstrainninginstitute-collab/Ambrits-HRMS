@@ -69,7 +69,7 @@ async function run({ store = { 'users/hr1': EMP }, users, fetch = fakeAims(), se
 test('linked active trainer gets a token for their HRMS login, signed the way AIMS checks it', async () => {
   const res = await run();
   assert.equal(res.code, 200);
-  assert.deepEqual(res.body, { token: 'token-for-hr1' });
+  assert.deepEqual(res.body, { token: 'token-for-hr1', uid: 'hr1' });
   assert.equal(res.headers['Cache-Control'], 'no-store');
   assert.equal(res.headers['Referrer-Policy'], 'no-referrer');
 });

@@ -6,6 +6,7 @@
 // Not linked yet (a new hire), or the AIMS email changed since the link was approved: the server files ONE request per AIMS
 // account (aims_link_requests/{aimsUid}) and the admin approves it in Settings > AIMS one-click login.
 const crypto = require('crypto');
+const https = require('https');
 
 const REDEEM_URL = process.env.AIMS_SSO_REDEEM_URL || 'https://asia-south1-ambrits-training-hub.cloudfunctions.net/redeemHrmsSsoHandoff'; // Mumbai, next to the AIMS database
 const HRMS_ORIGINS = ['https://hrms.ambrits.com', 'https://ambrits-attendance.web.app', 'https://ambrits-attendance.firebaseapp.com', 'http://localhost:3000']; // last: the dev server (hrms-web vite.config.js)
@@ -26,6 +27,21 @@ function isGone(emp, today) {
   return !(['Separated', 'Resigned'].includes(emp.status) && emp.separationDate && String(emp.separationDate) > today);
 }
 
+// One kept-open connection to AIMS: a new one costs ~0.5 s (TCP + TLS across the ocean). Node's fetch drops it after 4 s idle;
+// this keeps it until 9 min idle, under Google's ~10 min, and the 5-minute keep-warm ping reuses it.
+const agent = new https.Agent({ keepAlive: true, timeout: 540000 });
+function keptAliveFetch(url, { method, headers, body, signal }, retried = false) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(url, { method, headers, agent, signal }, (r) => {
+      let text = '';
+      r.setEncoding('utf8').on('data', (c) => { text += c; }).on('end', () => resolve({ status: r.statusCode, json: async () => JSON.parse(text) }));
+    });
+    // Node docs: a reused socket the far end already closed fails at once, before AIMS sees the request, so one retry is safe.
+    req.on('error', (e) => (req.reusedSocket && e.code === 'ECONNRESET' && !retried ? keptAliveFetch(url, { method, headers, body, signal }, true).then(resolve, reject) : reject(e)));
+    req.end(body);
+  });
+}
+
 // What the trainer sees for each failure. Never says which check failed beyond what helps them.
 const MSG = {
   bad_request: 'This sign-in link is not valid. Please go back to AIMS and click HR Management again.',
@@ -38,7 +54,7 @@ const MSG = {
   not_configured: 'HRMS sign-in from AIMS is not set up yet. Please contact HR.',
 };
 
-function makeAimsSso({ db, auth, fetch = globalThis.fetch, getSecret, now = Date.now, log = console }) {
+function makeAimsSso({ db, auth, fetch = keptAliveFetch, getSecret, now = Date.now, log = console }) {
   async function redeem(code, secret) {
     const body = JSON.stringify({ code });
     const ts = String(Math.floor(now() / 1000));
@@ -105,12 +121,14 @@ function makeAimsSso({ db, auth, fetch = globalThis.fetch, getSecret, now = Date
     if (typeof secret !== 'string' || secret.trim().length < 32) { log.error('aimsSso: HRMS_SSO_SHARED_SECRET missing'); return done(503, 'not_configured'); }
 
     try {
+      const t0 = now();
       const r = await redeem(code, secret);
       if (r.fail) return done({ expired: 400, denied: 403 }[r.fail] || 503, r.fail);
+      const t1 = now();
       const login = await loginFor(r);
       if (login.fail) { log.log('aimsSso: refused', login.why); return done(403, login.fail); }
-      log.log('aimsSso: signed in via AIMS');
-      return res.status(200).json({ token: login.token });
+      log.log('aimsSso: signed in via AIMS', `redeem ${t1 - t0} ms, checks ${now() - t1} ms`);
+      return res.status(200).json({ token: login.token, uid: login.uid }); // uid: the page skips signing in again if already this person
     } catch (e) {
       log.error('aimsSso: failed', e && e.message);
       return done(503, 'unavailable');

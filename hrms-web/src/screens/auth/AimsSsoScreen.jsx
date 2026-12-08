@@ -17,14 +17,20 @@ const CODE = (() => {
 // The code works once: React's double effect in dev (or a re-render) must not spend it twice.
 let attempt;
 const signIn = () => (attempt ||= (async () => {
-  if (!CODE) throw new Error('This sign-in link is not valid. Please go back to AIMS and click HR Management again.');
-  const r = await fetch('/api/aims-sso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: CODE }) })
-    .catch(() => null);
-  const body = r && await r.json().catch(() => null);
-  if (!r || !r.ok || !body?.token) throw new Error(body?.message || 'Could not reach HRMS. Please go back to AIMS and try again.');
+  // public/aims-sso-start.js already sent the code before this bundle loaded (an old cached page did not: send it here).
+  const early = window.__aimsSso;
+  if (!early && !CODE) throw new Error('This sign-in link is not valid. Please go back to AIMS and click HR Management again.');
+  const res = early ? await early : await fetch('/api/aims-sso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: CODE }) })
+    .then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => null) }), () => null);
+  const body = res?.body;
+  if (!res?.ok || !body?.token) throw new Error(body?.message || 'Could not reach HRMS. Please go back to AIMS and try again.');
   try { localStorage.setItem('ambrits_last_active', String(Date.now())); } catch {} // a stale value would sign them straight out
+  await auth.authStateReady();
+  // Already signed in here as this same person (the server just checked the code): skip Google's two sign-in calls.
+  if (body.uid && auth.currentUser?.uid === body.uid) return;
   await signInWithCustomToken(auth, body.token);
 })());
+if (window.__aimsSso || CODE) signIn().catch(() => {}); // start now; the screen below shows the result
 
 export default function AimsSsoScreen() {
   const [error, setError] = useState('');
