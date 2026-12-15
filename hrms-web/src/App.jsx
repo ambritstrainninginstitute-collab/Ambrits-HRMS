@@ -42,6 +42,7 @@ const route = (load) => lazy(() => load().then(
 ));
 const HrmsPortal = route(() => import('./modules/hrms/HrmsPortal'));
 const ApplyPage = route(() => import('./modules/hrms/components/recruitment/ApplyPage'));
+const BgvUploadPage = route(() => import('./modules/hrms/components/recruitment/BgvUploadPage'));
 
 function LoadingScreen() {
   const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
@@ -82,11 +83,12 @@ function AppRoutes() {
   // ── Public careers apply page — no auth, no app chrome, embeddable in an
   // iframe on the client's own website. Must come before the loading/auth
   // gates below: a signed-out applicant never reaches AuthProvider's user. ──
-  if (location.pathname.startsWith('/apply/')) {
+  if (location.pathname.startsWith('/apply/') || location.pathname.startsWith('/bgv/')) {
     return (
       <Suspense fallback={<LoadingScreen />}>
         <Routes>
           <Route path="/apply/:jobId" element={<ApplyPage />} />
+          <Route path="/bgv/:token" element={<BgvUploadPage />} />
         </Routes>
       </Suspense>
     );

@@ -456,7 +456,7 @@ export default function HrmsSettings({ employees = [] }) {
           <Field label="Document Checklist" type="text" hint="Comma separated requirements" value={form.docChecklist} onChange={v => set('docChecklist', v)} />
         </div>
         <div style={{ marginTop: '16px' }}>
-          <Toggle label="Require Background Verification" hint="Mandatory BGV before confirmation" value={form.bgvRequired} onChange={v => set('bgvRequired', v)} />
+          <Toggle label="Require Background Verification" hint="Candidates must pass BGV before the offer letter" value={form.bgvRequired} onChange={v => set('bgvRequired', v)} />
           <Toggle label="Auto-trigger Confirmation" hint="Alert HR when probation ends" value={form.confirmationAutoTrigger} onChange={v => set('confirmationAutoTrigger', v)} />
         </div>
       </SectionCard>

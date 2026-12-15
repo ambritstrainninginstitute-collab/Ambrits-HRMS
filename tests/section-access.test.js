@@ -5,7 +5,7 @@ const { resolve } = require('path');
 
 let env;
 beforeAll(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-sections', firestore: { rules: readFileSync(resolve(__dirname, '../firestore.rules'), 'utf8'), host: '127.0.0.1', port: 8080 } });
+  env = await initializeTestEnvironment({ projectId: 'demo-sections', firestore: { rules: readFileSync(resolve(__dirname, '../firestore.rules'), 'utf8'), host: '127.0.0.1', port: Number(process.env.FS_PORT || 8080) } });
 });
 afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());

@@ -13,6 +13,7 @@ import { pdfToBase64, letterMailData, recipientEmail, callHrMail } from '../../s
 import { emailTemplate, fillEmail } from './letterEmail';
 import LetterEmailDialog from './LetterEmailDialog';
 import { offerLetterBody } from './offerLetterPdf';
+import { useHrmsConfig } from '../../config/HrmsConfig';
 
 const COMPANY = 'Ambrits Training Hub';
 
@@ -270,6 +271,8 @@ function LetterPreview({ templateId, data }) {
 }
 
 export default function HRLetters({ employees = [] }) {
+  // Offer letters here skip the recruitment pipeline's BGV, so they need a saved reason while BGV is required (rules check it too).
+  const bgvRequired = useHrmsConfig().config.lifecycleRules?.bgvRequired ?? true;
   const [letters, setLetters] = useState([]);
   const [loading, setLoading] = useState(true);
   
@@ -405,6 +408,12 @@ export default function HRLetters({ employees = [] }) {
       toast.error('Write the letter first', 'Type or paste the letter on the left.');
       return;
     }
+    const skipReason = String(formData.bgvSkipReason || '').trim();
+    const needsReason = bgvRequired && kindOf(selectedTemplate.id) === 'offer';
+    if (needsReason && skipReason.length < 10) {
+      toast.error('Reason needed', 'Offer letters normally go out from Recruitment after BGV passes. Write why this one is issued here (at least 10 characters).');
+      return;
+    }
     if (generatingLetter.current) return;
     generatingLetter.current = true;
 
@@ -417,6 +426,7 @@ export default function HRLetters({ employees = [] }) {
         employeeId: selectedEmployeeId,
         employeeName: emp?.name || formData.recipient || formData.employeeName || (blank ? 'General' : ''),
         contentData: formData,
+        ...(needsReason && { bgvSkipReason: skipReason }),
         status: 'Draft',
         generatedBy: fbAuth.currentUser?.email || 'unknown',
         createdAt: serverTimestamp()
@@ -683,6 +693,7 @@ export default function HRLetters({ employees = [] }) {
                     {field('Letter Date', 'date', 'date')}
                     {isBlank && field('To (name or company, optional)', 'recipient')}
                     {isBlank && field('Subject (optional)', 'subject')}
+                    {bgvRequired && is('offer') && field('Reason for issuing without BGV (saved with the letter)', 'bgvSkipReason')}
                     {!isBlank && field('Employee Name', 'employeeName')}
                     {!isBlank && field('Designation', 'designation')}
                     {is('offer', 'appointment', 'salary') && field('Monthly Salary (₹)', 'salary', 'number', Number)}

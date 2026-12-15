@@ -410,7 +410,12 @@ employeeRecordUpdateOk()
 
     match /hrms_candidates/{id} {
       allow read: if hasAnyModule(['recruitment', 'onboarding']) || canSeeSummaries();
-      allow write: if hasModule('recruitment');
+      allow create, delete: if hasModule('recruitment');
+      // BGV gate: moving into Offer/Joined needs a passed BGV case while the setting is on.
+      allow update: if hasModule('recruitment')
+                    && (!(request.resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired'])
+                        || resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired']
+                        || bgvOff() || bgvPassed(id));
 
       // Careers site: a signed-out applicant may CREATE one application, never
       // read or edit one. Only against a published vacancy, and position /
@@ -471,6 +476,37 @@ employeeRecordUpdateOk()
                     && request.resource.data.files.size() <= 5;
     }
 
+    // Background verification cases. The id is the secret link token (random, ~119 bits), so a signed-out
+    // candidate may GET their own case (never list) and, while it's open, change only their own keys.
+    // HR's verdicts live in `review` / `status` / notes, which the candidate's update can't touch.
+    // ── Background verification (BGV) ──
+    // hrms_bgv_index/{candidateId} = { token }: recruitment-only, so the secret link never sits on the
+    // candidate card (which Onboarding and summary logins can read).
+    function bgvOff() {
+      let cfg = /databases/$(database)/documents/hrms_settings/config;
+      return exists(cfg) && get(cfg).data.get('lifecycleRules', {}).get('bgvRequired', true) == false;
+    }
+    function bgvPassed(candidateId) {
+      let idx = /databases/$(database)/documents/hrms_bgv_index/$(candidateId);
+      return exists(idx) && get(/databases/$(database)/documents/hrms_bgv/$(get(idx).data.token)).data.status == 'passed';
+    }
+    match /hrms_bgv_index/{candidateId} {
+      allow read, write: if hasModule('recruitment');
+    }
+    match /hrms_bgv/{token} {
+      allow read, write: if hasModule('recruitment');
+      allow get: if resource.data.expiresAt > request.time;
+      allow update: if resource.data.status in ['requested', 'returned']
+                    && resource.data.expiresAt > request.time
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                         .hasOnly(['isFresher', 'employers', 'files', 'consentAt', 'status', 'submittedAt'])
+                    && (request.resource.data.status == resource.data.status
+                        || (request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time))
+                    && request.resource.data.isFresher is bool
+                    && request.resource.data.employers is list && request.resource.data.employers.size() <= 10
+                    && request.resource.data.files is map && request.resource.data.files.size() <= 60;
+    }
+
     // Job postings — the ONLY HRMS collection a signed-out visitor may read,
     // and only the rows HR has published. Drafts and closed roles stay
     // internal, so an unfinished vacancy can never leak to the careers site.
@@ -516,9 +552,19 @@ employeeRecordUpdateOk()
       // Admin-generated letter history (offer, appointment, increment, etc.)
       // Increment letters state salaries, so staff read only their own.
       allow read: if hasAnyModule(['letters', 'offboarding']) || isOwner(resource.data);
-      allow create, update, delete: if hasModule('letters');
+      // An offer letter needs the candidate's BGV passed, or a saved reason (>= 10 chars) for issuing without it.
+      function offerLetterOk() {
+        return request.resource.data.get('templateId', '') != 'LT-OFF'
+            || (resource != null && resource.data.get('templateId', '') == 'LT-OFF')
+            || bgvOff()
+            || (request.resource.data.get('candidateId', '') is string && request.resource.data.get('candidateId', '') != ''
+                && bgvPassed(request.resource.data.candidateId))
+            || (request.resource.data.get('bgvSkipReason', '') is string && request.resource.data.get('bgvSkipReason', '').size() >= 10);
+      }
+      allow delete: if hasModule('letters');
+      allow create, update: if hasModule('letters') && offerLetterOk();
       // The ATS files the offer it just sent here. Recruitment-only logins may add that one letter type, never edit or read the gallery.
-      allow create: if hasModule('recruitment') && request.resource.data.templateId == 'LT-OFF';
+      allow create: if hasModule('recruitment') && request.resource.data.templateId == 'LT-OFF' && offerLetterOk();
     }
 
     match /hrms_expenses/{id} {

@@ -16,9 +16,9 @@ const TODAY = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); // 
 beforeAll(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-hrms',
-    firestore: { rules: readFileSync(resolve(__dirname, '../firestore.rules'), 'utf8'), host: '127.0.0.1', port: 8080 },
+    firestore: { rules: readFileSync(resolve(__dirname, '../firestore.rules'), 'utf8'), host: '127.0.0.1', port: Number(process.env.FS_PORT || 8080) },
     database: { rules: readFileSync(resolve(__dirname, '../database.rules.json'), 'utf8'), host: '127.0.0.1', port: 9000 },
-    storage: { rules: readFileSync(resolve(__dirname, '../storage.rules'), 'utf8'), host: '127.0.0.1', port: 9199 },
+    storage: { rules: readFileSync(resolve(__dirname, '../storage.rules'), 'utf8'), host: '127.0.0.1', port: Number(process.env.ST_PORT || 9199) },
   });
 });
 afterAll(async () => env && env.cleanup());

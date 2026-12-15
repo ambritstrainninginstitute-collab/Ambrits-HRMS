@@ -226,12 +226,17 @@ describe('HRLetters', () => {
     const textbox = textboxes[textboxes.length - 1];
     fireEvent.change(textbox, { target: { value: 'Custom Offer Body' } });
 
-    // Save & Generate
+    // An offer issued outside Recruitment needs a saved reason while BGV is required.
+    addDoc.mockClear();
+    fireEvent.click(screen.getByText('Save & Generate'));
+    expect(addDoc).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Reason for issuing without BGV/), { target: { value: 'Existing staff, letter re-issued' } });
     fireEvent.click(screen.getByText('Save & Generate'));
 
     await waitFor(() => {
       expect(addDoc).toHaveBeenCalled();
       const callArgs = addDoc.mock.calls[0][1];
+      expect(callArgs.bgvSkipReason).toBe('Existing staff, letter re-issued');
       expect(callArgs.employeeName).toBe('John Doe');
       expect(callArgs.status).toBe('Draft');
       expect(callArgs.contentData.letterBody).toBe('Custom Offer Body');
