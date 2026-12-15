@@ -6,17 +6,21 @@ import { callHrMail } from '../../services/hrMailClient';
 import { toast } from '../../../../components/Toast';
 import { publicOrigin } from './applyChecks';
 import { LINK_DAYS, slotStatuses, passBlockers } from './bgvRules';
+import './Bgv.css';
 
 // HR side of pre-offer background verification, shown in the candidate popup.
 // Request -> candidate uploads through the secret link -> HR verifies/rejects each file -> Send back or Pass/Fail.
 const linkOf = (token) => `${publicOrigin()}/bgv/${token}`;
 const expiry = () => Timestamp.fromDate(new Date(Date.now() + LINK_DAYS * 864e5));
 const by = () => auth.currentUser?.email || 'HR';
-const LABEL = { requested: 'Documents requested', returned: 'Sent back to candidate', submitted: 'Submitted: review now', passed: 'Passed', failed: 'Failed' };
+const LABEL = { requested: 'Documents requested', returned: 'Sent back to candidate', submitted: 'Ready for your review', passed: 'Passed', failed: 'Failed' };
+const Svg = ({ d, size = 14, sw = 3 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+const CHECK = 'm4 12.5 5 5L20 6.5'; const CROSS = 'M6 6l12 12M18 6 6 18'; const DOT = 'M12 12h.01';
 
 export default function BgvPanel({ candidate: c }) {
   const [bgv, setBgv] = useState(null);
   const [notes, setNotes] = useState({}); // file id -> reject reason being typed
+  const [rejecting, setRejecting] = useState(null); // file id whose reject reason box is open
   const [returnNote, setReturnNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [token, setToken] = useState(undefined); // the secret link id, kept off the candidate card (hrms_bgv_index)
@@ -65,7 +69,10 @@ export default function BgvPanel({ candidate: c }) {
     if (status === 'rejected' && !note) throw new Error("Write what's wrong so the candidate can fix it.");
     await setCase({ [`review.${id}`]: { status, path: bgv.files[id].path, slot: bgv.files[id].slot, note: status === 'rejected' ? note : '', by: by(), at: new Date().toISOString() } });
     setNotes({ ...notes, [id]: '' });
+    setRejecting(null);
   });
+  // First click opens the reason box, the second saves the rejection.
+  const reject = (id) => (rejecting === id ? review(id, 'rejected') : setRejecting(id));
   const sendBack = act(async () => {
     const note = returnNote.trim();
     if (note.length < 3) throw new Error('Write a short note for the candidate.');
@@ -93,10 +100,10 @@ export default function BgvPanel({ candidate: c }) {
   if (token === undefined) return <p className="hrms-cell-muted" data-testid="bgv-panel">Loading background verification…</p>;
   if (!token) {
     return (
-      <div className="hrms-card" data-testid="bgv-panel" style={{ padding: 12, marginTop: 12 }}>
-        <strong>Background verification</strong>
-        <p className="hrms-cell-muted">Needed before the offer letter. The candidate gets a link to upload ID, degree, previous offer/relieving letters and 6 months' payslips.</p>
-        <button type="button" className="hrms-btn-sm btn-pay" disabled={busy} onClick={request}>Request BGV documents</button>
+      <div className="bgv-panel bgv-ask" data-testid="bgv-panel">
+        <div className="bgv-title"><h3>Background verification</h3></div>
+        <p className="bgv-facts" style={{ padding: '8px 0 12px' }}>Needed before the offer letter. The candidate gets a link to upload ID, degree, previous offer and relieving letters, and 6 months of payslips.</p>
+        <button type="button" className="bgv-hb ok big" disabled={busy} onClick={request}>Request BGV documents</button>
       </div>
     );
   }
@@ -105,54 +112,76 @@ export default function BgvPanel({ candidate: c }) {
   const slots = slotStatuses(bgv);
   const blockers = passBlockers(bgv);
   const open = ['requested', 'returned', 'submitted'].includes(bgv.status);
+  const reviewing = bgv.status === 'submitted';
+  const n = (k) => slots.filter((s) => s.status === k).length;
+  const counts = { ok: n('verified'), rev: n('pending'), bad: n('rejected'), none: n('missing') };
+  const employers = bgv.employers || [];
   return (
-    <div className="hrms-card" data-testid="bgv-panel" style={{ padding: 12, marginTop: 12 }}>
-      <div className="hrms-card-head-row">
-        <strong>Background verification: {LABEL[bgv.status] || bgv.status}</strong>
-        {open && <span className="hrms-job-actions">
-          <button type="button" className="hrms-btn-sm btn-undo" onClick={copy}>Copy link</button>
-          {bgv.status !== 'submitted' && <button type="button" className="hrms-btn-sm btn-undo" disabled={busy} onClick={resendLink}>Resend link</button>}
-        </span>}
+    <div className="bgv-panel" data-testid="bgv-panel">
+      <div className="bgv-head">
+        <div className="bgv-title">
+          <h3>Background verification</h3>
+          <span className={`bgv-pill ${bgv.status}`}>{LABEL[bgv.status] || bgv.status}</span>
+          <span className="bgv-grow" />
+          {open && <button type="button" className="bgv-link" onClick={copy}>Copy link</button>}
+          {open && bgv.status !== 'submitted' && <button type="button" className="bgv-link" disabled={busy} onClick={resendLink}>Resend link</button>}
+        </div>
+        <div className="bgv-seg" role="img" aria-label={`${counts.ok} verified, ${counts.rev} to review, ${counts.bad} rejected, ${counts.none} missing`}>
+          {counts.ok > 0 && <i style={{ flex: counts.ok, background: '#0D4D28' }} />}
+          {counts.rev > 0 && <i style={{ flex: counts.rev, background: '#B6D63A' }} />}
+          {counts.bad > 0 && <i style={{ flex: counts.bad, background: '#D9534F' }} />}
+          {counts.none > 0 && <i style={{ flex: counts.none, background: '#DCE5DB' }} />}
+        </div>
+        <div className="bgv-legend">
+          <span><i className="bgv-dot" style={{ background: '#0D4D28' }} />{counts.ok} verified</span>
+          <span><i className="bgv-dot" style={{ background: '#B6D63A' }} />{counts.rev} to review</span>
+          <span><i className="bgv-dot" style={{ background: '#D9534F' }} />{counts.bad} rejected</span>
+          <span><i className="bgv-dot" style={{ background: '#DCE5DB' }} />{counts.none} not uploaded</span>
+        </div>
       </div>
-      {bgv.failReason && <p className="hrms-cell-muted">Reason: {bgv.failReason}</p>}
-      <p className="hrms-cell-muted">{bgv.isFresher ? 'Fresher (no previous job).' : `${(bgv.employers || []).length} previous employer(s).`} Consent {bgv.consentAt ? 'given' : 'not given yet'}.</p>
-      {(bgv.employers || []).map((e) => (
-        <p key={e.id} className="hrms-cell-muted">{e.company} · {e.designation || '—'} · {e.from} to {e.current ? 'now' : e.to} · HR: {e.hrName || '—'} {e.hrContact || ''}</p>
-      ))}
-      <table className="hrms-table" style={{ marginTop: 8 }}>
-        <tbody>
-          {slots.map((s) => (
-            <tr key={s.key} data-testid={`bgv-row-${s.key}`}>
-              <td>{s.label}<br /><span className="hrms-cell-muted">{s.status}</span></td>
-              <td>
-                {s.files.length === 0 && <span className="hrms-cell-muted">Not uploaded</span>}
-                {s.files.map((f) => (
-                  <div key={f.id} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 4 }}>
-                    <button type="button" className="hrms-btn-sm btn-print" onClick={() => view(f.path)}>{f.name}</button>
-                    <span className={`hrms-badge ${f.status === 'verified' ? 'badge-paid' : 'badge-type-general'}`}>{f.status}</span>
-                    {f.note && <span className="hrms-cell-muted">{f.note}</span>}
-                    {bgv.status === 'submitted' && <>
-                      {f.status !== 'verified' && <button type="button" className="hrms-btn-sm btn-pay" disabled={busy} onClick={() => review(f.id, 'verified')}>Verify</button>}
-                      {f.status !== 'rejected' && <>
-                        <input placeholder="Reason to reject" value={notes[f.id] || ''} onChange={(e) => setNotes({ ...notes, [f.id]: e.target.value })} style={{ width: 140 }} />
-                        <button type="button" className="hrms-btn-sm btn-print" disabled={busy} onClick={() => review(f.id, 'rejected')}>Reject</button>
-                      </>}
-                    </>}
-                  </div>
-                ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {bgv.status === 'submitted' && (
-        <div style={{ marginTop: 8 }}>
-          <textarea rows={2} style={{ width: '100%' }} placeholder="Note to the candidate (for Send back) or reason (for Fail)" value={returnNote} onChange={(e) => setReturnNote(e.target.value)} />
-          {blockers.length > 0 && <p className="hrms-cell-muted">To pass: {blockers.join(' ')}</p>}
-          <div className="hrms-job-actions">
-            <button type="button" className="hrms-btn-sm btn-undo" disabled={busy} onClick={sendBack}>Send back</button>
-            <button type="button" className="hrms-btn-sm btn-print" disabled={busy} onClick={() => decide('failed')}>Fail</button>
-            <button type="button" className="hrms-btn-sm btn-pay" disabled={busy || blockers.length > 0} onClick={() => decide('passed')} data-testid="bgv-pass">Pass BGV</button>
+      {bgv.failReason && <p className="bgv-facts">Reason: {bgv.failReason}</p>}
+      <p className="bgv-facts">{bgv.isFresher ? 'Fresher with no previous job.' : `${employers.length} previous employer${employers.length === 1 ? '' : 's'}.`} Consent {bgv.consentAt ? 'given' : 'not given yet'}.</p>
+      {employers.length > 0 && (
+        <div className="bgv-people">
+          {employers.map((e) => <div key={e.id}><b>{e.company}</b>, {e.designation || 'no designation'}, {e.from} to {e.current ? 'now' : e.to}. HR contact: {e.hrName || 'none given'} {e.hrContact || ''}</div>)}
+        </div>
+      )}
+      <div>
+        {slots.map((s) => {
+          const kind = s.status === 'verified' ? 'ok' : s.status === 'rejected' ? 'bad' : s.status === 'pending' ? 'rev' : 'none';
+          const words = { verified: 'Verified', rejected: 'Rejected', missing: 'Not uploaded', pending: reviewing ? 'Waiting for your review' : 'Added' }[s.status];
+          const openFile = s.files.find((f) => f.id === rejecting);
+          return (
+            <div key={s.key} className={`bgv-hrow${s.status === 'pending' && reviewing ? ' rev' : ''}`} data-testid={`bgv-row-${s.key}`}>
+              <span className={`bgv-hmark ${kind}`}>{kind === 'ok' ? <Svg d={CHECK} /> : kind === 'bad' ? <Svg d={CROSS} /> : kind === 'rev' ? <Svg d={DOT} size={14} sw={7} /> : null}</span>
+              <div className="bgv-hmain"><b>{s.label}</b><small>{words}</small></div>
+              {s.files.map((f) => (
+                <React.Fragment key={f.id}>
+                  <button type="button" className="bgv-fchip" title="Open file" onClick={() => view(f.path)}>{f.name}</button>
+                  {reviewing && f.status !== 'verified' && <button type="button" className="bgv-hb ok" disabled={busy} onClick={() => review(f.id, 'verified')}>{f.status === 'rejected' ? 'Verify instead' : 'Verify'}</button>}
+                  {reviewing && f.status !== 'rejected' && rejecting !== f.id && <button type="button" className="bgv-hb no" disabled={busy} onClick={() => reject(f.id)}>Reject</button>}
+                </React.Fragment>
+              ))}
+              {openFile && (
+                <div className="bgv-reveal">
+                  <input placeholder="Reason to reject" aria-label="Reason to reject" autoFocus value={notes[openFile.id] || ''} onChange={(e) => setNotes({ ...notes, [openFile.id]: e.target.value })} />
+                  <button type="button" className="bgv-hb no solid" disabled={busy} onClick={() => reject(openFile.id)}>Reject</button>
+                  <button type="button" className="bgv-hb gh" onClick={() => setRejecting(null)}>Cancel</button>
+                </div>
+              )}
+              {s.files.filter((f) => f.status === 'rejected' && f.note).map((f) => <div key={`n-${f.id}`} className="bgv-seen">The candidate sees: {f.note}</div>)}
+            </div>
+          );
+        })}
+      </div>
+      {reviewing && (
+        <div className="bgv-dock">
+          <textarea rows={2} placeholder="Note for the candidate (Send back) or the reason (Fail)" value={returnNote} onChange={(e) => setReturnNote(e.target.value)} />
+          <div className="bgv-dock-row">
+            <span className="why">{blockers.length > 0 ? `To pass: ${blockers.join(' ')}` : 'Everything is verified. You can pass this check.'}</span>
+            <button type="button" className="bgv-hb sec big" disabled={busy} onClick={sendBack}>Send back</button>
+            <button type="button" className="bgv-hb no big" disabled={busy} onClick={() => decide('failed')}>Fail</button>
+            <button type="button" className="bgv-hb ok big" disabled={busy || blockers.length > 0} onClick={() => decide('passed')} data-testid="bgv-pass">Pass BGV</button>
           </div>
         </div>
       )}

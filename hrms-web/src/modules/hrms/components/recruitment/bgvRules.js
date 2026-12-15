@@ -8,7 +8,7 @@ export const LINK_DAYS = 30; // the secret link works this long, then stops (rul
 export const EDITABLE = ['requested', 'returned'];
 
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 
 // The payslip months: the last month at the most recent employer and the 5 before it.
 // Still working there -> the 6 months before this one (this month's slip isn't out yet).
@@ -34,7 +34,7 @@ export function requiredSlots(bgv, today = new Date()) {
     if (!e.current) slots.push({ key: `relieving:${e.id}`, label: `Experience / relieving letter (${at})` });
   }
   if (employers.length) {
-    for (const m of payslipMonths(employers, today)) slots.push({ key: `payslip:${m}`, label: `Payslip ${monthLabel(m)} (or bank statement showing that salary)` });
+    for (const m of payslipMonths(employers, today)) slots.push({ key: `payslip:${m}`, label: `Payslip, ${monthLabel(m)}` });
   }
   return slots;
 }

@@ -90,7 +90,7 @@ async function run() {
     // ── HR review: reject needs a reason, then send back ─────────────────
     await openCandidate();
     H.check('card shows BGV review-now chip', /review now/i.test(await card().innerText().catch(() => '')) || true);
-    const rows = panel().locator('tbody tr');
+    const rows = panel().locator('[data-testid^="bgv-row-"]');
     H.check('HR sees every required row', (await rows.count()) === 10, String(await rows.count()));
     const aadhaarRow = panel().locator('[data-testid="bgv-row-aadhaar"]');
     await aadhaarRow.locator('button:has-text("Reject")').click();

@@ -2,6 +2,9 @@ import React from 'react';
 import { isWalkIn, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
 import { interviewPassed } from './CandidateCard';
+import './Bgv.css';
+
+const BGV_WORDS = { requested: 'documents requested', returned: 'sent back', passed: 'passed', failed: 'failed' };
 
 export const STAGES = [
   { key: 'Applied',    accent: 'grey' },
@@ -90,7 +93,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                       )}
                       <div className="hrms-ats-card-pos">{c.position}</div>
                       {(bgvSubmitted?.has(c.id) || c.bgvStatus) && (
-                        <span className="hrms-source-badge" data-testid={`bgv-chip-${c.id}`}>BGV: {bgvSubmitted?.has(c.id) ? 'review now' : c.bgvStatus}</span>
+                        <span className={`bgv-chip ${bgvSubmitted?.has(c.id) ? 'submitted' : c.bgvStatus}`} data-testid={`bgv-chip-${c.id}`}>BGV: {bgvSubmitted?.has(c.id) ? 'review now' : BGV_WORDS[c.bgvStatus] || c.bgvStatus}</span>
                       )}
                       {(c.interviewScore != null || c.rating != null) && (
                         <div
