@@ -37,7 +37,8 @@ export default function BgvPanel({ candidate: c }) {
     catch (e) { toast.error('Email failed', `${e?.message || 'Could not send'}. Copy the link and send it yourself.`); }
   };
   const setCase = (patch) => updateDoc(doc(firestore, 'hrms_bgv', token), patch);
-  const setCand = (bgvStatus) => updateDoc(doc(firestore, 'hrms_candidates', c.id), { bgvStatus });
+  // One batch: the case and the card's status label can never disagree (the Offer gate reads the card, the rules read the case).
+  const setCaseAndCard = (patch, bgvStatus) => { const b = writeBatch(firestore); b.update(doc(firestore, 'hrms_bgv', token), patch); b.update(doc(firestore, 'hrms_candidates', c.id), { bgvStatus }); return b.commit(); };
 
   const request = act(async () => {
     const r = doc(collection(firestore, 'hrms_bgv'));
@@ -62,7 +63,7 @@ export default function BgvPanel({ candidate: c }) {
   const review = act(async (id, status) => {
     const note = (notes[id] || '').trim();
     if (status === 'rejected' && !note) throw new Error("Write what's wrong so the candidate can fix it.");
-    await setCase({ [`review.${id}`]: { status, path: bgv.files[id].path, note: status === 'rejected' ? note : '', by: by(), at: new Date().toISOString() } });
+    await setCase({ [`review.${id}`]: { status, path: bgv.files[id].path, slot: bgv.files[id].slot, note: status === 'rejected' ? note : '', by: by(), at: new Date().toISOString() } });
     setNotes({ ...notes, [id]: '' });
   });
   const sendBack = act(async () => {
@@ -70,8 +71,7 @@ export default function BgvPanel({ candidate: c }) {
     if (note.length < 3) throw new Error('Write a short note for the candidate.');
     const rejected = slotStatuses(bgv).filter((s) => s.status === 'rejected')
       .map((s) => `- ${s.label}: ${s.files.filter((f) => f.status === 'rejected').map((f) => f.note).join('; ')}`);
-    await setCase({ status: 'returned', returnNote: note, expiresAt: expiry() });
-    await setCand('returned');
+    await setCaseAndCard({ status: 'returned', returnNote: note, expiresAt: expiry() }, 'returned');
     setReturnNote('');
     await mail('Please update your verification documents - Ambrits Training Hub',
       `Dear ${c.name},\n\nHR has reviewed your documents and needs a few changes.\n\nHR's note: ${note}\n${rejected.length ? `\nTo upload again:\n${rejected.join('\n')}\n` : ''}\nUse the same link (valid ${LINK_DAYS} more days):\n${linkOf(token)}\n\nRegards,\nHR, Ambrits Training Hub`);
@@ -80,8 +80,7 @@ export default function BgvPanel({ candidate: c }) {
     const reason = result === 'failed' ? (returnNote.trim() || '') : '';
     if (result === 'failed' && reason.length < 3) throw new Error('Write the reason for failing in the note box.');
     if (result === 'passed' && passBlockers(bgv).length) throw new Error(passBlockers(bgv).join(' '));
-    await setCase({ status: result, decidedAt: serverTimestamp(), decidedBy: by(), ...(reason && { failReason: reason }) });
-    await setCand(result);
+    await setCaseAndCard({ status: result, decidedAt: serverTimestamp(), decidedBy: by(), ...(reason && { failReason: reason }) }, result);
     setReturnNote('');
     toast.success(result === 'passed' ? 'BGV passed' : 'BGV failed', result === 'passed' ? 'The offer letter is now unlocked.' : reason);
   });

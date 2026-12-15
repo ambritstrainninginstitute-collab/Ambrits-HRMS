@@ -39,8 +39,8 @@ export function requiredSlots(bgv, today = new Date()) {
   return slots;
 }
 
-// HR's verdict counts only for the file it was given on (review.path): the candidate can edit `files` while a case is open.
-const fileStatus = (bgv, id) => { const r = bgv.review?.[id]; return r && r.path === bgv.files?.[id]?.path ? r.status : 'pending'; };
+// HR's verdict counts only for the file AND the document it was given on (review.path + review.slot): the candidate can edit `files` while a case is open.
+const fileStatus = (bgv, id) => { const r = bgv.review?.[id]; const f = bgv.files?.[id]; return r && f && r.path === f.path && r.slot === f.slot ? r.status : 'pending'; };
 
 // Each slot with its files and rolled-up status.
 export function slotStatuses(bgv, today = new Date()) {
@@ -96,20 +96,22 @@ export function demo() {
   assert(!requiredSlots(exp, today).some((s) => s.key === 'relieving:a'), 'current employer: no relieving letter');
   assert(requiredSlots(exp, today).length === 3 + 1 + 6, 'ID+degree, offer, 6 payslips');
   const files = Object.fromEntries(requiredSlots(exp, today).map((s, i) => [`f${i}`, { slot: s.key }]));
-  const review = Object.fromEntries(Object.keys(files).map((id) => [id, { status: 'verified' }]));
+  const review = Object.fromEntries(Object.keys(files).map((id) => [id, { status: 'verified', slot: files[id].slot }]));
   assert(passBlockers({ ...exp, status: 'submitted', files, review }, today).length === 0, 'all verified -> pass');
   delete review.f9; // one payslip month still pending
   assert(passBlockers({ ...exp, status: 'submitted', files, review }, today).length === 1, '5 of 6 months -> blocked');
-  review.f9 = { status: 'rejected', note: 'blurry' };
+  review.f9 = { status: 'rejected', note: 'blurry', slot: files.f9.slot };
   assert(slotStatuses({ ...exp, files, review }, today)[9].status === 'rejected', 'rejected roll-up');
   files.f10 = { slot: files.f9.slot }; // re-upload (bank statement) for that month
   assert(slotStatuses({ ...exp, files, review }, today)[9].status === 'pending', 'new upload beats rejected');
   assert(offerBlocked({ required: true, fromIdx: 4, toIdx: 6, offerIdx: 5, bgvStatus: 'submitted' }), 'Selected -> Joined blocked');
   assert(!offerBlocked({ required: false, fromIdx: 4, toIdx: 5, offerIdx: 5 }), 'setting off -> free');
   // A verdict belongs to the exact file HR looked at: a candidate who re-points a verified file's entry at another upload loses the verdict.
-  const swap = { isFresher: true, files: { a: { slot: 'aadhaar', path: 'x' } }, review: { a: { status: 'verified', path: 'x' } } };
+  const swap = { isFresher: true, files: { a: { slot: 'aadhaar', path: 'x' } }, review: { a: { status: 'verified', path: 'x', slot: 'aadhaar' } } };
   assert(slotStatuses(swap, today)[0].status === 'verified', 'verdict holds for the file HR saw');
   swap.files.a.path = 'y';
   assert(slotStatuses(swap, today)[0].status === 'pending', 'swapped file needs a fresh review');
+  swap.files.a = { slot: 'pan', path: 'x' }; // same upload re-tagged as another document
+  assert(slotStatuses(swap, today)[1].status === 'pending' && slotStatuses(swap, today)[0].status === 'missing', 're-tagged file needs a fresh review');
   return true;
 }

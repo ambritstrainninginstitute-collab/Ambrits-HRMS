@@ -4,7 +4,8 @@ import { STAGES, stageOf } from './AtsPipeline';
 import { OTHER_ROLE, buildWalkIn, findDuplicates, localDate, validateWalkIn } from './candidateIntake';
 
 // Joined is not offered on purpose: move the card to Joined on the board, which also creates the employee and onboarding.
-const BOARD_STAGES = STAGES.map((s) => s.key).filter((k) => k !== 'Joined');
+// Offer and Joined are reached through the pipeline only: Offer needs a passed background verification.
+const BOARD_STAGES = STAGES.map((s) => s.key).filter((k) => k !== 'Joined' && k !== 'Offer');
 const PAST_STAGES = ['Rejected', 'No Response'];
 
 const blank = (mode) => ({

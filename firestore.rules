@@ -410,7 +410,10 @@ employeeRecordUpdateOk()
 
     match /hrms_candidates/{id} {
       allow read: if hasAnyModule(['recruitment', 'onboarding']) || canSeeSummaries();
-      allow create, delete: if hasModule('recruitment');
+      allow delete: if hasModule('recruitment');
+      // A new card cannot start at Offer/Joined: it has no BGV case yet (a walk-in added straight at Offer would skip the gate).
+      allow create: if hasModule('recruitment')
+                    && (!(request.resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired']) || bgvOff());
       // BGV gate: moving into Offer/Joined needs a passed BGV case while the setting is on.
       allow update: if hasModule('recruitment')
                     && (!(request.resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired'])

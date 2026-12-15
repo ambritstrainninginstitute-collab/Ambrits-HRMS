@@ -85,6 +85,19 @@ describe('1. only recruitment HR writes BGV status and offer fields', () => {
   });
 });
 
+describe('walk-in / direct creation cannot skip the Offer gate', () => {
+  it('a new card may not start at Offer, Offered, Joined or Hired while BGV is required', async () => {
+    const f = as('u-rec').firestore();
+    for (const status of ['Offer', 'Offered', 'Joined', 'Hired']) await assertFails(f.collection('hrms_candidates').add({ name: 'W', status }));
+    await assertSucceeds(f.collection('hrms_candidates').add({ name: 'W', status: 'Selected' }));
+    await assertSucceeds(f.collection('hrms_candidates').add({ name: 'W' })); // no status yet: nothing to gate
+  });
+  it('switch off: a new card may start at Offer', async () => {
+    await seed('hrms_settings/config', { lifecycleRules: { bgvRequired: false } });
+    await assertSucceeds(as('u-rec').firestore().collection('hrms_candidates').add({ name: 'W', status: 'Offer' }));
+  });
+});
+
 describe('2. logged-in non-HR users cannot read BGV records or files', () => {
   it.each(NON_HR)('%s', async (u) => {
     const c = as(u);
