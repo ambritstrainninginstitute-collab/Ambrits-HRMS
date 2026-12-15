@@ -38,7 +38,7 @@ describe('firebase.json hosting cache', () => {
   });
 
   it('never lets a browser reuse the HTML of a rewritten route', () => {
-    ['/', '/index.html', '/hrms.html', '/hrms{,/**}', '/apply/**'].forEach((s) => expect(cacheOf(s), s).toMatch(/no-cache/));
+    ['/', '/index.html', '/hrms.html', '/hrms{,/**}', '/apply/**', '/bgv/**'].forEach((s) => expect(cacheOf(s), s).toMatch(/no-cache/));
   });
 });
 
@@ -67,7 +67,7 @@ describe('first-load bundle', () => {
     expect(src('utils/attendanceExcelExport.js')).not.toMatch(/^import .* from 'exceljs'/m);
   });
 
-  it('keeps the HRMS portal and public apply page out of the entry chunk', () => {
-    expect(src('App.jsx')).not.toMatch(/^import (HrmsPortal|ApplyPage) /m);
+  it('keeps the HRMS portal, public apply page, and BGV page out of the entry chunk', () => {
+    expect(src('App.jsx')).not.toMatch(/^import (HrmsPortal|ApplyPage|BgvUploadPage) /m);
   });
 });
