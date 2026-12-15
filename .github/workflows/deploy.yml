@@ -1,0 +1,125 @@
+name: Deploy to Firebase
+
+# Automatic deploy of the website, then the Firestore rules, then the Storage rules, to the live project.
+# Runs ONLY for a push to main, and only after "CI & E2E Validation" passed on that exact commit.
+# Cloud Functions are not deployed here (they need their own CPU quota and a manual check): deploy those by hand.
+#
+# Until the two repository secrets below exist this job skips itself (green), so adding the file breaks nothing.
+#   FIREBASE_SERVICE_ACCOUNT  the service-account JSON key that may deploy (see docs/AUTO_DEPLOY.md)
+#   HRMS_WEB_ENV              the full text of hrms-web/.env (the real Firebase web settings; that file is not in git)
+on:
+  workflow_run:
+    workflows: ['CI & E2E Validation']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: # manual re-run, still refused unless it is run on main
+
+# One deploy at a time; a newer push waits instead of cancelling a deploy half way.
+concurrency:
+  group: firebase-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: ambrits-attendance
+
+jobs:
+  deploy:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check the deploy secrets exist
+        id: gate
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          WEB_ENV: ${{ secrets.HRMS_WEB_ENV }}
+        run: |
+          if [ -z "$SA" ] || [ -z "$WEB_ENV" ]; then
+            echo "::notice::Auto deploy is switched off: add the FIREBASE_SERVICE_ACCOUNT and HRMS_WEB_ENV secrets (see docs/AUTO_DEPLOY.md)."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The exact commit CI tested, not whatever main points at by now.
+      - name: Checkout the tested commit
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup Node.js
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: hrms-web/package-lock.json
+
+      - name: Write the production web settings
+        if: steps.gate.outputs.run == 'true'
+        env:
+          WEB_ENV: ${{ secrets.HRMS_WEB_ENV }}
+        run: |
+          printf '%s\n' "$WEB_ENV" > hrms-web/.env
+          # A build pointed at the local emulator must never reach the live site.
+          if grep -Eqi '^[[:space:]]*VITE_USE_EMULATOR[[:space:]]*=[[:space:]]*"?true' hrms-web/.env; then
+            echo "::error::HRMS_WEB_ENV has VITE_USE_EMULATOR=true. Refusing to build for production."
+            exit 1
+          fi
+          grep -q '^VITE_FIREBASE_PROJECT_ID=' hrms-web/.env || { echo "::error::HRMS_WEB_ENV has no VITE_FIREBASE_PROJECT_ID."; exit 1; }
+
+      - name: Install and build the website
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          cd hrms-web
+          npm ci --legacy-peer-deps
+          npm run build
+          # Without hrms.html every /hrms, /apply and /bgv page returns 404 (happened once, 2026-11-18).
+          test -f dist/hrms.html || { echo "::error::dist/hrms.html is missing. Not deploying."; exit 1; }
+
+      - name: Install the Firebase CLI
+        if: steps.gate.outputs.run == 'true'
+        run: npm ci --legacy-peer-deps
+
+      - name: Sign in to Google
+        if: steps.gate.outputs.run == 'true'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          umask 077
+          printf '%s' "$SA" > "$RUNNER_TEMP/firebase-sa.json"
+          echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-sa.json" >> "$GITHUB_ENV"
+
+      # Website first, then the rules: HR gets the new screens and messages before the stricter rules switch on.
+      - name: Deploy website
+        if: steps.gate.outputs.run == 'true'
+        run: npx firebase deploy --only hosting --project "$PROJECT" --non-interactive
+
+      - name: Deploy Firestore rules
+        if: steps.gate.outputs.run == 'true'
+        run: npx firebase deploy --only firestore:rules --project "$PROJECT" --non-interactive
+
+      - name: Deploy Storage rules
+        if: steps.gate.outputs.run == 'true'
+        run: npx firebase deploy --only storage --project "$PROJECT" --non-interactive
+
+      - name: Check the live site answers
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          sleep 10
+          for p in hrms apply/x bgv/x; do
+            code=$(curl -s -o /dev/null -m 30 -w '%{http_code}' "https://hrms.ambrits.com/$p")
+            echo "/$p -> $code"
+            [ "$code" = "200" ] || { echo "::error::/$p answered $code after the deploy. Check the site now; roll back with git revert + push."; exit 1; }
+          done
+
+      - name: Remove the key
+        if: always() && steps.gate.outputs.run == 'true'
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json" hrms-web/.env
