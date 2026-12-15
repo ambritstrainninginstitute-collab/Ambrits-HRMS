@@ -4,7 +4,7 @@
 // Ported from YUVA HRMS requirements(): a slot is verified > pending > rejected > missing over its live files.
 
 export const PAYSLIP_MONTHS = 6;
-export const LINK_DAYS = 7;
+export const LINK_DAYS = 30; // the secret link works this long, then stops (rules compare expiresAt to server time)
 export const EDITABLE = ['requested', 'returned'];
 
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
