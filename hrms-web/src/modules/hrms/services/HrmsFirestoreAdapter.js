@@ -7,7 +7,7 @@ import {
   collection, doc, getDocs, getDocsFromServer, updateDoc, query, where, orderBy,
   serverTimestamp, setDoc, getDoc, addDoc, onSnapshot, deleteDoc, runTransaction, limit as fsLimit, deleteField, or
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL, deleteObject, listAll } from 'firebase/storage';
 import AttendanceService from '../../../services/AttendanceService';
 import { recordPrint } from '../../../services/payDayStore';
 import SettingsService from '../../../services/SettingsService';
@@ -1645,9 +1645,19 @@ async function deleteCandidate(id) {
   for (const p of paths) {
     try { await deleteObject(ref(storage, p)); } catch (e) { if (e?.code !== 'storage/object-not-found') throw e; }
   }
+  // Background verification: every file in this case's folder (also ones the candidate took off their list), then the case.
+  // The folder comes from the HR-only index, never from a path inside the case, which the candidate can write.
+  const bgvToken = (await getDoc(doc(fs, 'hrms_bgv_index', id))).data()?.token;
+  if (typeof bgvToken === 'string' && /^[A-Za-z0-9]+$/.test(bgvToken)) {
+    for (const item of (await listAll(ref(storage, `bgv_uploads/${bgvToken}`))).items) {
+      try { await deleteObject(item); } catch (e) { if (e?.code !== 'storage/object-not-found') throw e; }
+    }
+    await deleteDoc(doc(fs, 'hrms_bgv', bgvToken));
+  }
   const interviews = await getDocs(query(collection(fs, C.interviews), where('candidateId', '==', id)));
   await Promise.all([
     ...interviews.docs.map((d) => deleteDoc(d.ref)),
+    deleteDoc(doc(fs, 'hrms_bgv_index', id)),
     deleteDoc(doc(fs, 'hrms_application_files', id)),
     deleteDoc(doc(fs, 'hrms_application_answers', id)),
   ]);

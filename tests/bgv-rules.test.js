@@ -111,6 +111,9 @@ describe('2. logged-in non-HR users cannot read BGV records or files', () => {
     await assertSucceeds(c.firestore().collection('hrms_bgv').get());
     await assertSucceeds(c.firestore().doc('hrms_bgv_index/c1').get());
     await assertSucceeds(c.storage().ref('bgv_uploads/tok/pan-1.pdf').getDownloadURL());
+    // permanent delete of a candidate lists the case folder, then deletes each file
+    await assertSucceeds(c.storage().ref('bgv_uploads/tok').listAll());
+    await assertSucceeds(c.storage().ref('bgv_uploads/tok/pan-1.pdf').delete());
   });
 });
 
