@@ -84,7 +84,13 @@ export default function BgvUploadPage() {
         <p className="apply-intro">Before we issue your offer letter we verify your identity, education and previous employment. Upload clear PDF, JPG or PNG files (max 10 MB each). This link stays valid until {new Date(bgv.expiresAt?.toDate?.() || bgv.expiresAt).toLocaleDateString('en-IN')}.</p>
         <label className="apply-opt">
           <input type="checkbox" checked={Boolean(bgv.consentAt)} disabled={Boolean(busy)}
-            onChange={run('consent', (e) => save({ consentAt: e.target.checked ? new Date().toISOString() : null }))} />
+            onChange={run('consent', async (e) => {
+              // Tick at once (a slow phone shows nothing otherwise and the candidate taps again), put it back if the save fails.
+              const was = bgv.consentAt || null;
+              const now = e.target.checked ? new Date().toISOString() : null;
+              setBgv((b) => ({ ...b, consentAt: now }));
+              try { await save({ consentAt: now }); } catch (err) { setBgv((b) => ({ ...b, consentAt: was })); throw err; }
+            })} />
           I agree that Ambrits Training Hub may verify these documents and contact my previous employers.
         </label>
         <label className="apply-opt">

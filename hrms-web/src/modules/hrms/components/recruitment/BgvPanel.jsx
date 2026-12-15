@@ -62,7 +62,7 @@ export default function BgvPanel({ candidate: c }) {
   const review = act(async (id, status) => {
     const note = (notes[id] || '').trim();
     if (status === 'rejected' && !note) throw new Error("Write what's wrong so the candidate can fix it.");
-    await setCase({ [`review.${id}`]: { status, note: status === 'rejected' ? note : '', by: by(), at: new Date().toISOString() } });
+    await setCase({ [`review.${id}`]: { status, path: bgv.files[id].path, note: status === 'rejected' ? note : '', by: by(), at: new Date().toISOString() } });
     setNotes({ ...notes, [id]: '' });
   });
   const sendBack = act(async () => {
@@ -133,9 +133,11 @@ export default function BgvPanel({ candidate: c }) {
                     <span className={`hrms-badge ${f.status === 'verified' ? 'badge-paid' : 'badge-type-general'}`}>{f.status}</span>
                     {f.note && <span className="hrms-cell-muted">{f.note}</span>}
                     {bgv.status === 'submitted' && <>
-                      <button type="button" className="hrms-btn-sm btn-pay" disabled={busy} onClick={() => review(f.id, 'verified')}>Verify</button>
-                      <input placeholder="Reason to reject" value={notes[f.id] || ''} onChange={(e) => setNotes({ ...notes, [f.id]: e.target.value })} style={{ width: 140 }} />
-                      <button type="button" className="hrms-btn-sm btn-print" disabled={busy} onClick={() => review(f.id, 'rejected')}>Reject</button>
+                      {f.status !== 'verified' && <button type="button" className="hrms-btn-sm btn-pay" disabled={busy} onClick={() => review(f.id, 'verified')}>Verify</button>}
+                      {f.status !== 'rejected' && <>
+                        <input placeholder="Reason to reject" value={notes[f.id] || ''} onChange={(e) => setNotes({ ...notes, [f.id]: e.target.value })} style={{ width: 140 }} />
+                        <button type="button" className="hrms-btn-sm btn-print" disabled={busy} onClick={() => review(f.id, 'rejected')}>Reject</button>
+                      </>}
                     </>}
                   </div>
                 ))}
