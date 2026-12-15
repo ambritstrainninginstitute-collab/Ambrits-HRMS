@@ -31,7 +31,7 @@ export const stageOf = (c) => {
  * Applied → Screening → Shortlisted → Interview → Selected → Offer → Joined
  * Derived straight from the live candidates list; Rejected sits below the board.
  */
-export default function AtsPipeline({ candidates = [], onStageChange, onOpen, onReject }) {
+export default function AtsPipeline({ candidates = [], onStageChange, onOpen, onReject, bgvSubmitted }) {
   const move = (c, dir) => {
     const idx = STAGES.findIndex((s) => s.key === stageOf(c));
     onStageChange?.(c.id, STAGES[Math.min(STAGES.length - 1, Math.max(0, idx + dir))].key);
@@ -89,6 +89,9 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                         </div>
                       )}
                       <div className="hrms-ats-card-pos">{c.position}</div>
+                      {(bgvSubmitted?.has(c.id) || c.bgvStatus) && (
+                        <span className="hrms-source-badge" data-testid={`bgv-chip-${c.id}`}>BGV: {bgvSubmitted?.has(c.id) ? 'review now' : c.bgvStatus}</span>
+                      )}
                       {(c.interviewScore != null || c.rating != null) && (
                         <div
                           style={{

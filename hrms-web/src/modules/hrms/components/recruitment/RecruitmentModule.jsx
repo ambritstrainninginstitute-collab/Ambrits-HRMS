@@ -14,8 +14,10 @@ import InterviewFeedbackModal from './InterviewFeedbackModal';
 import AtsEmailTemplatesModal from './AtsEmailTemplatesModal';
 import { sendAtsCandidateEmail, resolveCandidateEmail, initAtsSettingsSync } from '../../services/AtsEmailService';
 import FailedMailBar from './FailedMailBar';
+import BgvPanel from './BgvPanel';
+import { offerBlocked } from './bgvRules';
 import { MAIL_STAGES, mailArgsFromChoice, manualMailTemplate, savedStageTerms } from './mailChoiceRules';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, onSnapshot, query, where } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
 import { interviewPassed } from './CandidateCard';
@@ -27,7 +29,7 @@ import FormEditor from './FormEditor';
 import FormTheme from './FormTheme';
 import { blankSections, validateForm, liveQuestions } from './formRules';
 import { addType, removeType, typeChoices } from './employmentTypes';
-import { linkNameFor, cleanSlug, slugProblem, DEFAULT_BANNERS } from './applyChecks';
+import { linkNameFor, cleanSlug, slugProblem, DEFAULT_BANNERS, publicOrigin } from './applyChecks';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { gmailCompose } from '../../services/hrMailClient';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
@@ -434,6 +436,8 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
           </div>
         )}
 
+        {(c.bgvStatus || ['Shortlisted', 'Interview', 'Selected'].includes(stageOf(c))) && <BgvPanel candidate={c} />}
+
         {/* Applicants imported from the old Google Form: their photo, CV and certificates are private Drive links. */}
         {driveLinks(c).length > 0 && (
           <div className="hrms-job-actions" data-testid="drive-links">
@@ -532,7 +536,6 @@ const FORM_META_FIELDS = ['id', 'slug', 'status', 'publishedAt', 'createdAt', 'u
 // nothing here depends on the other developer.
 // Links HR copies for the public use the company address and the short name when the form has one
 // (https://hrms.ambrits.com/apply/trainer). On a developer machine the local address is kept.
-const publicOrigin = () => (/localhost|127\.0\.0\.1/.test(window.location.origin) ? window.location.origin : 'https://hrms.ambrits.com');
 const applyLinkFor = (job) => `${publicOrigin()}/apply/${linkNameFor(job)}`;
 const embedCodeFor = (job) =>
   `<iframe class="ambrits-careers-embed" src="${applyLinkFor(job)}" style="width:100%;border:0;min-height:600px" title="Apply"></iframe>`;
@@ -550,6 +553,10 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   const [addMode, setAddMode] = useState(null); // null | 'pipeline' | 'past': the walk-in popup, opened from either tab
   const [source, setSource] = useState(''); // '' | 'online' | 'walkin': narrows the board and Past Candidates
   const openCand = candidates.find((c) => c.id === openId);
+  // Candidates whose BGV documents are waiting for HR (the candidate's submit can't touch their card, so watch the cases).
+  const [bgvSubmitted, setBgvSubmitted] = useState(() => new Set());
+  useEffect(() => onSnapshot(query(collection(firestore, 'hrms_bgv'), where('status', '==', 'submitted')),
+    (snap) => setBgvSubmitted(new Set(snap.docs.map((d) => d.data().candidateId))), () => {}), []);
   const counts = useMemo(() => sourceCounts(candidates), [candidates]);
   const shown = useMemo(() => (source ? candidates.filter((c) => isWalkIn(c) === (source === 'walkin')) : candidates), [candidates, source]);
   // Hundreds of applicants a day: HR must be able to find one person on the board.
@@ -581,6 +588,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   const [offerCandidate, setOfferCandidate] = useState(null); // { candidate, extraData }
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
 
+  const { config, save: saveConfig } = useHrmsConfig();
   const handleRequestStageChange = (candId, newStage, extraData) => {
     const target = candidates.find((c) => c.id === candId);
     if (!target) { // writing an unknown id would create a nameless candidate
@@ -601,6 +609,15 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
     const curStage = stageOf(target);
     if (curStage === newStage) return;
+
+    // No offer before background verification passes (Settings -> Require Background Verification). The rules enforce it too.
+    const idx = (k) => STAGES.findIndex((st) => st.key === k);
+    if (offerBlocked({ required: config.lifecycleRules?.bgvRequired ?? true, fromIdx: idx(curStage), toIdx: idx(newStage), offerIdx: idx('Offer'), bgvStatus: target.bgvStatus })) {
+      toast.error('Background verification first', target.bgvStatus
+        ? `${target.name}'s BGV is "${target.bgvStatus}". Open the candidate and pass BGV before the offer.`
+        : `Open ${target.name} and click "Request BGV documents". The offer unlocks once BGV passes.`);
+      return;
+    }
 
     // Prompt for password verification to prevent accidental stage movements
     setPendingStageMove({
@@ -821,7 +838,6 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   };
   const [jobForm, setJobForm] = useState(null); // null = closed, else the draft being edited
   const [savingJob, setSavingJob] = useState(false);
-  const { config, save: saveConfig } = useHrmsConfig();
   const types = Array.isArray(config.employmentTypes) ? config.employmentTypes : HRMS_DEFAULTS.employmentTypes;
   const [newType, setNewType] = useState('');
   const addNewType = () => {
@@ -1620,6 +1636,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
             <div className="hrms-ats-scroll">
               <AtsPipeline
                 candidates={boardShown}
+                bgvSubmitted={bgvSubmitted}
                 onStageChange={handleRequestStageChange}
                 onReject={(c) => handleRequestStageChange(c.id, 'Rejected')}
                 onOpen={(c) => setOpenId(c.id)}

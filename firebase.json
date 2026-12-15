@@ -44,6 +44,7 @@
     "rewrites": [
       { "source": "/api/aims-sso", "function": { "functionId": "aimsSsoLogin", "region": "us-central1" } },
       { "source": "/apply/**", "destination": "/hrms.html" },
+      { "source": "/bgv/**", "destination": "/hrms.html" },
       { "source": "/hrms{,/**}", "destination": "/hrms.html" },
       {
         "source": "!/assets/**",
@@ -73,7 +74,7 @@
         "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
       },
       {
-        "source": "/apply/**",
+        "source": "/{apply,bgv}/**",
         "headers": [{ "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }]
       },
       {

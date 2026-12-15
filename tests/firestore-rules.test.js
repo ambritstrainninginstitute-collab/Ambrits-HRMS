@@ -32,7 +32,7 @@ beforeAll(async () => {
     firestore: {
       rules: readFileSync(RULES_PATH, 'utf8'),
       host: '127.0.0.1',
-      port: 8080,
+      port: Number(process.env.FS_PORT || 8080),
     },
   });
 });
@@ -398,7 +398,8 @@ describe('HRMS employee data access', () => {
     });
 
     it('files an offer letter, nothing else in the letter gallery', async () => {
-      await assertSucceeds(db(MGR).collection('hrms_letters').doc('L2').set({ templateId: 'LT-OFF', employeeId: 'c1' }));
+      await assertFails(db(MGR).collection('hrms_letters').doc('L2').set({ templateId: 'LT-OFF', employeeId: 'c1' })); // BGV not passed
+      await assertSucceeds(db(MGR).collection('hrms_letters').doc('L2').set({ templateId: 'LT-OFF', employeeId: 'c1', bgvSkipReason: 'Issued before BGV launch' }));
       await assertFails(db(MGR).collection('hrms_letters').doc('L3').set({ templateId: 'LT-INC', employeeId: 'c1' }));
       await assertFails(db(MGR).collection('hrms_letters').doc('L1').get());
       await assertFails(db(MGR).collection('hrms_letters').doc('L2').update({ templateId: 'LT-INC' }));
@@ -429,7 +430,8 @@ describe('HRMS employee data access', () => {
     });
 
     it('super admin still has everything', async () => {
-      await assertSucceeds(db(ADMIN).collection('hrms_candidates').doc('c1').update({ status: 'Offer' }));
+      await assertSucceeds(db(ADMIN).collection('hrms_candidates').doc('c1').update({ status: 'Interview' }));
+      await assertFails(db(ADMIN).collection('hrms_candidates').doc('c1').update({ status: 'Offer' })); // BGV gate binds admins too
       await assertSucceeds(db(ADMIN).collection('hrms_payroll').doc('pay-AMB-001').get());
       await assertSucceeds(db(ADMIN).collection('users').doc('uid-new').set({ role: 'restricted_admin', moduleAccess: ['recruitment'] }));
     });

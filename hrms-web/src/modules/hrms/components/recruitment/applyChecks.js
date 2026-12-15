@@ -65,3 +65,6 @@ export function contactProblem(questions, answers) {
   }
   return '';
 }
+
+// Links mailed to candidates point at the live site, except while testing locally.
+export const publicOrigin = () => (/localhost|127\.0\.0\.1/.test(window.location.origin) ? window.location.origin : 'https://hrms.ambrits.com');

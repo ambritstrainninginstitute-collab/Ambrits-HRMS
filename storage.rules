@@ -73,6 +73,20 @@ service firebase.storage {
                     && request.resource.contentType.matches('image/(jpeg|png)|application/pdf|application/vnd[.]openxmlformats-officedocument[.]wordprocessingml[.]document');
     }
 
+    // Background verification uploads, folder = the case's secret token. A signed-out candidate may add files
+    // only while that case is open and unexpired; only recruiters read or delete.
+    // ponytail: type check trusts the browser's contentType; add a magic-byte sniff function if fakes appear.
+    match /bgv_uploads/{token}/{fileName} {
+      function bgvCase() {
+        return firestore.get(/databases/(default)/documents/hrms_bgv/$(token)).data;
+      }
+      allow read, delete: if request.auth != null && canRecruit();
+      allow create: if resource == null && request.resource.size < 10 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|png)|application/pdf')
+                    && bgvCase().status in ['requested', 'returned']
+                    && bgvCase().expiresAt > request.time;
+    }
+
     // Application-form branding (logo, banner). Shown on the public form, so
     // anyone may read; only HR uploads. Images only, 5 MB.
     match /form_assets/{fileName} {
