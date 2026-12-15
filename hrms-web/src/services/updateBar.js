@@ -1,3 +1,11 @@
+// If the normal update has not reloaded the page within 4 s (a newer deploy replaced the waiting build, or another tab still holds
+// the old one), the button used to sit on "Updating…" for good. Drop the app's own offline copy and reload from the network.
+// Service workers are NOT unregistered: the phone alerts are attached to them.
+async function freshLoad() {
+  try { for (const k of await caches.keys()) if (/precache|workbox/i.test(k)) await caches.delete(k); } catch { /* no cache API */ }
+  window.location.reload();
+}
+
 // "New version available" bar for the installed phone app and open tabs: the new build waits until the person taps Update.
 export function showUpdateBar(onUpdate) {
   if (document.getElementById('app-update-bar')) return;
@@ -20,7 +28,7 @@ export function showUpdateBar(onUpdate) {
     minHeight: '40px', padding: '0 16px', border: '0', borderRadius: '8px', background: '#2E7D32', color: '#fff',
     font: '600 14px system-ui, sans-serif', cursor: 'pointer', flexShrink: '0',
   });
-  btn.onclick = () => { btn.disabled = true; btn.textContent = 'Updating…'; onUpdate(); };
+  btn.onclick = () => { btn.disabled = true; btn.textContent = 'Updating…'; onUpdate(); setTimeout(freshLoad, 4000); };
   bar.append(text, btn);
   document.body.append(bar);
 }
