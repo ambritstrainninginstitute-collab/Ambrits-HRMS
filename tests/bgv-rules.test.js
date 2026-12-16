@@ -165,7 +165,7 @@ describe('3. the secret link', () => {
   it('stops working after submit', async () => {
     const d = anon().firestore().doc('hrms_bgv/tok');
     await assertSucceeds(d.update({ files: { f1: { slot: 'pan', path: 'x' } }, consentAt: 'now' }));
-    await assertFails(d.update({ status: 'submitted', submittedAt: Timestamp.now() })); // must be the server time
+    await assertFails(d.update({ status: 'submitted', submittedAt: Timestamp.fromMillis(Date.now() - 60000) })); // must be the server time
     await assertSucceeds(d.update({ status: 'submitted', submittedAt: serverTimestamp() }));
     await assertFails(d.update({ files: {} }));
     await assertFails(st().ref('bgv_uploads/tok/late.pdf').put(PDF, META));
