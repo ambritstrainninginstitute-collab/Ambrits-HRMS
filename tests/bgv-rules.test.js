@@ -133,6 +133,14 @@ describe('3. the secret link', () => {
     await assertFails(st().ref('bgv_uploads/tok/pan-1.pdf').put(PDF, META)); // no overwriting
     await assertFails(st().ref('bgv_uploads/tok/pan-1.pdf').delete());
   });
+  it('the audit log is recruitment-only: not the public link, not other HR sections', async () => {
+    await seed('hrms_bgv/tok/audit/e1', { action: 'requested', by: 'hr@x.com', at: days(0) });
+    await assertSucceeds(as('u-rec').firestore().doc('hrms_bgv/tok/audit/e1').get());
+    await assertSucceeds(as('u-rec').firestore().collection('hrms_bgv/tok/audit').add({ action: 'passed', by: 'hr@x.com', at: days(0) }));
+    await assertFails(anon().firestore().doc('hrms_bgv/tok/audit/e1').get()); // the candidate's own link can't see it
+    await assertFails(as('u-onb').firestore().doc('hrms_bgv/tok/audit/e1').get());
+    await assertFails(as('u-let').firestore().collection('hrms_bgv/tok/audit').get());
+  });
   it('needs the candidate\'s own code: the link part alone, or another candidate\'s code, opens nothing', async () => {
     const link = 'abcdefghij0123456789';
     await seed(`hrms_bgv/${link}K7M2Q9XA`, openCase());

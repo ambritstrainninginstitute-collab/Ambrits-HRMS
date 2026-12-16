@@ -10,6 +10,7 @@ const { doc, updateDoc, deleteDoc, deleteField } = require('firebase/firestore')
 const ID = 'APP-DEMO-01';
 const PDF = { name: 'doc.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') };
 const EXE = { name: 'virus.exe', mimeType: 'application/x-msdownload', buffer: Buffer.from('MZ') };
+const RENAMED_EXE = { name: 'virus.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ\x90\x00 this is really an exe') };
 
 async function run() {
   H.reseed();
@@ -48,6 +49,9 @@ async function run() {
     // ── Candidate side (signed out, own browser context) ─────────────────
     const ctx = await browser.newContext({ serviceWorkers: 'block' });
     const cand = await ctx.newPage();
+    const candErrs = [];
+    cand.on('console', (m) => { if (m.type() === 'error') candErrs.push(m.text()); });
+    cand.on('pageerror', (e) => candErrs.push(String(e)));
     const link = token.slice(0, 20); const code = token.slice(20);
     H.check('this candidate has their own 8-character code', code.length === 8);
     const goCand = async (typed = code) => {
@@ -82,11 +86,17 @@ async function run() {
     H.check('an .exe is refused with a clear message', /PDF, JPG or PNG/i.test(await cand.innerText('body')));
     H.check('refused file was not saved', Object.keys((await caseDoc()).files || {}).length === 0);
 
+    await cand.locator('[data-testid="bgv-slot-aadhaar"] input[type="file"]').setInputFiles(RENAMED_EXE);
+    await cand.waitForTimeout(800);
+    H.check('an .exe renamed to .pdf (right name and claimed MIME type, wrong bytes) is caught by the magic-byte check', /doesn't look like a real/i.test(await cand.innerText('body')));
+    H.check('renamed file was not saved either', Object.keys((await caseDoc()).files || {}).length === 0);
+
     for (const key of slotKeys) {
       await cand.locator(`[data-testid="bgv-slot-${key}"] input[type="file"]`).setInputFiles(PDF);
       await cand.waitForTimeout(1200);
     }
     c = await caseDoc();
+    if (Object.keys(c.files || {}).length !== 10) console.log('DEBUG candidate console errors:', candErrs.slice(-5).join(' | '));
     H.check('all 10 uploads reached Storage and the case', Object.keys(c.files || {}).length === 10, String(Object.keys(c.files || {}).length));
     H.check('submit enabled once complete', !(await cand.locator('[data-testid="bgv-submit"]').isDisabled()));
     await cand.locator('[data-testid="bgv-submit"]').click();
@@ -149,6 +159,34 @@ async function run() {
     // ── Link after pass: nothing editable ────────────────────────────────
     await goCand();
     H.check('link after pass shows completion, no uploads', (await cand.locator('input[type="file"]').count()) === 0);
+
+    // ── Audit log on candidate 1's case: every HR action left a trail ────
+    const log1 = await H.readAll(`hrms_bgv/${token}/audit`);
+    H.check('audit log recorded request, reject, send back, verify and pass',
+      ['requested', 'rejected', 'returned', 'verified', 'passed'].every((a) => log1.some((e) => e.action === a)),
+      log1.map((e) => e.action).join(','));
+
+    // ── Admin override (second candidate): pass with a reason, nothing uploaded ──
+    const ID2 = 'APP-DEMO-02';
+    const card2 = () => page.locator(`[data-testid="candidate-${ID2}"]`);
+    const old2 = await H.readDoc('hrms_bgv_index', ID2);
+    if (old2) { await deleteDoc(doc(fs, 'hrms_bgv', old2.token)); await deleteDoc(doc(fs, 'hrms_bgv_index', ID2)); }
+    await updateDoc(doc(fs, 'hrms_candidates', ID2), { status: 'Selected', bgvStatus: deleteField() });
+    await H.go(page, '/hrms/recruitment', 6000);
+    await card2().locator('.hrms-ats-card-name').click();
+    await page.waitForTimeout(1500);
+    await panel().locator('button:has-text("Request BGV documents")').click();
+    await page.waitForTimeout(1500);
+    const tok2 = (await H.readDoc('hrms_bgv_index', ID2)).token;
+    await panel().locator('[data-testid="bgv-override"] button:has-text("Admin: override")').click();
+    H.check('override is hidden until a reason is written', await panel().locator('[data-testid="bgv-override"] button:has-text("Confirm override")').isDisabled());
+    await panel().locator('[data-testid="bgv-override"] textarea').fill("Owner's own appointment, verified in person.");
+    await panel().locator('[data-testid="bgv-override"] button:has-text("Confirm override")').click();
+    await page.waitForTimeout(1500);
+    const c2 = await H.readDoc('hrms_bgv', tok2);
+    H.check('admin override passes BGV with a reason, despite nothing uploaded', c2.status === 'passed' && /appointment/.test(c2.overrideReason || ''));
+    const log2 = await H.readAll(`hrms_bgv/${tok2}/audit`);
+    H.check('the override shows in the audit log too', log2.some((e) => e.action === 'overridden' && /appointment/.test(e.note || '')));
 
     H.check('no request reached the live project', leaks.length === 0, leaks.join(' '));
   } catch (err) {

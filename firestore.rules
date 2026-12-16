@@ -509,6 +509,11 @@ employeeRecordUpdateOk()
                     && request.resource.data.employers is list && request.resource.data.employers.size() <= 10
                     && request.resource.data.files is map && request.resource.data.files.size() <= 60;
     }
+    // Audit trail of HR actions on a case. Recruitment-only: never covered by the public `allow get` above, since
+    // that only names the parent /hrms_bgv/{token} document, not this subcollection.
+    match /hrms_bgv/{token}/audit/{entryId} {
+      allow read, write: if hasModule('recruitment');
+    }
 
     // Job postings — the ONLY HRMS collection a signed-out visitor may read,
     // and only the rows HR has published. Drafts and closed roles stay

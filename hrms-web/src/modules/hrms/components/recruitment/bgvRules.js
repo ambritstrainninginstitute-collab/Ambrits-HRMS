@@ -15,6 +15,22 @@ const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no 0/O/1/I
 export const newCaseId = (link) => link + Array.from(crypto.getRandomValues(new Uint8Array(CODE_LEN)), (b) => CODE_CHARS[b % 32]).join('');
 export const splitCaseId = (id = '') => ({ link: id.slice(0, 20), code: id.slice(20) });
 
+// Magic-byte check: the browser's reported MIME type comes from the file's name, so a renamed .exe passes it.
+// Read the file's own first bytes instead. Client-side only (a page a user can still edit) — catches an honest
+// wrong-file pick, not a determined attacker; the real boundary is still the storage/Firestore rules.
+export function sniffType(bytes) {
+  const b = (i) => bytes[i];
+  if (b(0) === 0x25 && b(1) === 0x50 && b(2) === 0x44 && b(3) === 0x46) return 'application/pdf'; // %PDF
+  if (b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff) return 'image/jpeg';
+  if (b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47) return 'image/png';
+  return null;
+}
+
+// Admin override: HR may pass a case despite open blockers, but only with a written reason (same 10-char floor as
+// the Letters skip reason) and only an admin account (isAttendanceAdmin() on the server has no extra say here —
+// recruitment HR can already write any field — so this is a client-side policy choice, not a security boundary).
+export const OVERRIDE_REASON_MIN = 10;
+
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 

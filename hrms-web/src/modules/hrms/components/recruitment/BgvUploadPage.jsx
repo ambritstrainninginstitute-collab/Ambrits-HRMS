@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytesResumable } from 'firebase/storage';
 import { firestore, storage } from '../../../../config/firebase';
-import { EDITABLE, slotStatuses, submitBlockers } from './bgvRules';
+import { EDITABLE, slotStatuses, submitBlockers, sniffType } from './bgvRules';
 import './ApplyPage.css';
 import './Bgv.css';
 
@@ -104,6 +104,8 @@ export default function BgvUploadPage() {
     if (!file) return;
     if (!TYPES.includes(file.type)) throw new Error('Upload a PDF, JPG or PNG file.');
     if (file.size > MAX) throw new Error('The file is larger than 10 MB.');
+    const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+    if (sniffType(head) !== file.type) throw new Error("This file doesn't look like a real PDF, JPG or PNG. Pick the correct file.");
     const ext = file.type === 'application/pdf' ? 'pdf' : file.type === 'image/png' ? 'png' : 'jpg';
     const path = `bgv_uploads/${token}/${slot.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}.${ext}`;
     setUp({ key: slot, pct: 0 });
