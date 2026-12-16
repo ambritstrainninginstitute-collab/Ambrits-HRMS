@@ -7,6 +7,14 @@ export const PAYSLIP_MONTHS = 6;
 export const LINK_DAYS = 30; // the secret link works this long, then stops (rules compare expiresAt to server time)
 export const EDITABLE = ['requested', 'returned'];
 
+// Per-candidate access code. The case doc id is link part (20 chars, in the URL) + code (emailed, typed by the candidate).
+// The rules only allow `get` by exact id, so the link alone cannot open the case: the server enforces the code, no function needed.
+// ponytail: no wrong-guess lockout; 32^8 (~1e12) ids make guessing impractical. Add a callable function if lockout is ever required.
+export const CODE_LEN = 8;
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 chars, no 0/O/1/I
+export const newCaseId = (link) => link + Array.from(crypto.getRandomValues(new Uint8Array(CODE_LEN)), (b) => CODE_CHARS[b % 32]).join('');
+export const splitCaseId = (id = '') => ({ link: id.slice(0, 20), code: id.slice(20) });
+
 const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const monthLabel = (m) => new Date(`${m}-01T00:00:00`).toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 

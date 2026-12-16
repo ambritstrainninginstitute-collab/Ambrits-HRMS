@@ -133,6 +133,17 @@ describe('3. the secret link', () => {
     await assertFails(st().ref('bgv_uploads/tok/pan-1.pdf').put(PDF, META)); // no overwriting
     await assertFails(st().ref('bgv_uploads/tok/pan-1.pdf').delete());
   });
+  it('needs the candidate\'s own code: the link part alone, or another candidate\'s code, opens nothing', async () => {
+    const link = 'abcdefghij0123456789';
+    await seed(`hrms_bgv/${link}K7M2Q9XA`, openCase());
+    await seed(`hrms_bgv/${link.replace('a', 'b')}H4T8WZ3P`, openCase({ candidateId: 'c2' }));
+    await assertSucceeds(anon().firestore().doc(`hrms_bgv/${link}K7M2Q9XA`).get());
+    await assertFails(anon().firestore().doc(`hrms_bgv/${link}`).get()); // link only
+    await assertFails(anon().firestore().doc(`hrms_bgv/${link}H4T8WZ3P`).get()); // someone else's code
+    await assertFails(anon().firestore().doc(`hrms_bgv/${link}K7M2Q9XB`).get()); // wrong code
+    await assertFails(st().ref(`bgv_uploads/${link}/a.pdf`).put(PDF, META)); // no upload without the full id
+    await assertSucceeds(st().ref(`bgv_uploads/${link}K7M2Q9XA/a.pdf`).put(PDF, META));
+  });
   it('accepts only PDF/JPG/PNG up to 10 MB', async () => {
     await assertSucceeds(st().ref('bgv_uploads/tok/a.pdf').put(PDF, META));
     await assertFails(st().ref('bgv_uploads/tok/b.exe').put(PDF, { contentType: 'application/x-msdownload' }));

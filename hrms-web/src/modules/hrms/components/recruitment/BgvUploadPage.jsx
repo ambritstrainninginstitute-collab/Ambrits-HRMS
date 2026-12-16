@@ -27,16 +27,25 @@ const Tick = ({ on, disabled, onChange, children }) => (
 );
 
 export default function BgvUploadPage() {
-  const { token } = useParams();
+  const { token: link } = useParams();
+  const [token, setToken] = useState(link); // the case id: the link part, plus this candidate's emailed code
+  const [code, setCode] = useState('');
+  const [ask, setAsk] = useState(false); // true once the link alone did not open a case, so the code is needed
   const [bgv, setBgv] = useState(undefined);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [up, setUp] = useState(null); // { key, pct } while a file is going up
   const [over, setOver] = useState(''); // slot key a file is being dragged over
 
-  useEffect(() => {
-    getDoc(doc(firestore, 'hrms_bgv', token)).then((s) => setBgv(s.exists() ? s.data() : null)).catch(() => setBgv(null));
-  }, [token]);
+  // Only the exact id (link + code) can be read. A case made before codes existed is just the link, so try that first.
+  const open = (id) => getDoc(doc(firestore, 'hrms_bgv', id))
+    .then((s) => { if (!s.exists()) return false; setToken(id); setBgv(s.data()); return true; }).catch(() => false);
+  useEffect(() => { open(link).then((ok) => { if (!ok) setAsk(true); }); }, [link]); // eslint-disable-line react-hooks/exhaustive-deps
+  const enterCode = async (e) => {
+    e.preventDefault();
+    setError('');
+    if (!(await open(link + code.replace(/\s/g, '').toUpperCase()))) setError('That code is not right, or the link has expired. Check the email HR sent you.');
+  };
 
   const save = async (patch) => {
     setError('');
@@ -63,6 +72,19 @@ export default function BgvUploadPage() {
   );
   const notice = (text) => shell(<div className="gf-card gf-notice"><p className="apply-center">{text}</p></div>);
 
+  if (ask && !bgv) {
+    return shell(
+      <div className="gf-card gf-notice">
+        <form onSubmit={enterCode} className="bgv-f" data-testid="bgv-code-form">
+          <label>Enter your access code
+            <input value={code} onChange={(ev) => setCode(ev.target.value)} placeholder="8-character code from your email" autoComplete="off" autoCapitalize="characters" maxLength={12} aria-label="Access code" />
+          </label>
+          {error && <p role="alert" style={{ color: '#B3261E' }}>{error}</p>}
+          <button type="submit" className="bgv-btn" disabled={code.trim().length < 8}>Open my checklist</button>
+        </form>
+      </div>,
+    );
+  }
   if (bgv === undefined) return notice('Loading…');
   if (bgv === null) return notice('This link has expired or is incorrect. Please ask HR for a new one.');
   if (!EDITABLE.includes(bgv.status)) {

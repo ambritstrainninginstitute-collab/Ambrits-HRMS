@@ -48,7 +48,16 @@ async function run() {
     // ── Candidate side (signed out, own browser context) ─────────────────
     const ctx = await browser.newContext({ serviceWorkers: 'block' });
     const cand = await ctx.newPage();
-    const goCand = async () => { await cand.goto(`${H.APP_URL}/bgv/${token}`, { waitUntil: 'domcontentloaded' }); await cand.waitForTimeout(3500); };
+    const link = token.slice(0, 20); const code = token.slice(20);
+    H.check('this candidate has their own 8-character code', code.length === 8);
+    const goCand = async (typed = code) => {
+      await cand.goto(`${H.APP_URL}/bgv/${link}`, { waitUntil: 'domcontentloaded' }); await cand.waitForTimeout(3000);
+      if (!(await cand.locator('[data-testid="bgv-code-form"]').count())) return;
+      await cand.locator('input[aria-label="Access code"]').fill(typed);
+      await cand.locator('button:has-text("Open my checklist")').click(); await cand.waitForTimeout(2500);
+    };
+    await goCand('WRONGCODE');
+    H.check('link alone / wrong code shows no case', !/Hello,/i.test(await cand.innerText('body')) && await cand.locator('[data-testid="bgv-code-form"]').count() === 1);
     await goCand();
     H.check('candidate sees the verification page without logging in', /Document verification/i.test(await cand.innerText('body')));
     H.check('submit is disabled while things are missing', await cand.locator('[data-testid="bgv-submit"]').isDisabled());

@@ -5,12 +5,14 @@ import { firestore, storage, auth } from '../../../../config/firebase';
 import { callHrMail } from '../../services/hrMailClient';
 import { toast } from '../../../../components/Toast';
 import { publicOrigin } from './applyChecks';
-import { LINK_DAYS, slotStatuses, passBlockers } from './bgvRules';
+import { LINK_DAYS, slotStatuses, passBlockers, newCaseId, splitCaseId } from './bgvRules';
 import './Bgv.css';
 
 // HR side of pre-offer background verification, shown in the candidate popup.
 // Request -> candidate uploads through the secret link -> HR verifies/rejects each file -> Send back or Pass/Fail.
-const linkOf = (token) => `${publicOrigin()}/bgv/${token}`;
+const linkOf = (token) => `${publicOrigin()}/bgv/${splitCaseId(token).link}`;
+// Each candidate has their own access code (the tail of the case id); it goes in the same email as the link. Older cases have none.
+const codeLine = (token) => (splitCaseId(token).code ? `\nYour access code: ${splitCaseId(token).code}\n(Enter it on the page when asked. It is only for you.)\n` : '');
 const expiry = () => Timestamp.fromDate(new Date(Date.now() + LINK_DAYS * 864e5));
 const by = () => auth.currentUser?.email || 'HR';
 const LABEL = { requested: 'Documents requested', returned: 'Sent back to candidate', submitted: 'Ready for your review', passed: 'Passed', failed: 'Failed' };
@@ -45,7 +47,7 @@ export default function BgvPanel({ candidate: c }) {
   const setCaseAndCard = (patch, bgvStatus) => { const b = writeBatch(firestore); b.update(doc(firestore, 'hrms_bgv', token), patch); b.update(doc(firestore, 'hrms_candidates', c.id), { bgvStatus }); return b.commit(); };
 
   const request = act(async () => {
-    const r = doc(collection(firestore, 'hrms_bgv'));
+    const r = doc(firestore, 'hrms_bgv', newCaseId(doc(collection(firestore, 'hrms_bgv')).id));
     const b = writeBatch(firestore);
     b.set(r, {
       candidateId: c.id, name: c.name || '', position: c.position || '',
@@ -56,7 +58,7 @@ export default function BgvPanel({ candidate: c }) {
     b.update(doc(firestore, 'hrms_candidates', c.id), { bgvStatus: 'requested' });
     await b.commit();
     await mail('Documents needed for your offer - Ambrits Training Hub',
-      `Dear ${c.name},\n\nCongratulations on being selected. Before we issue your offer letter, please upload your verification documents here:\n${linkOf(r.id)}\n\nYou will need: Aadhaar, PAN, highest degree, and for each previous employer the offer/appointment letter, the experience/relieving letter, and your last ${6} months' payslips (a bank statement showing the salary credit is fine for a missing month).\n\nThe link is valid for ${LINK_DAYS} days.\n\nRegards,\nHR, Ambrits Training Hub`);
+      `Dear ${c.name},\n\nCongratulations on being selected. Before we issue your offer letter, please upload your verification documents here:\n${linkOf(r.id)}\n${codeLine(r.id)}\nYou will need: Aadhaar, PAN, highest degree, and for each previous employer the offer/appointment letter, the experience/relieving letter, and your last ${6} months' payslips (a bank statement showing the salary credit is fine for a missing month).\n\nThe link is valid for ${LINK_DAYS} days.\n\nRegards,\nHR, Ambrits Training Hub`);
   });
 
   const view = act(async (path) => {
@@ -81,7 +83,7 @@ export default function BgvPanel({ candidate: c }) {
     await setCaseAndCard({ status: 'returned', returnNote: note, expiresAt: expiry() }, 'returned');
     setReturnNote('');
     await mail('Please update your verification documents - Ambrits Training Hub',
-      `Dear ${c.name},\n\nHR has reviewed your documents and needs a few changes.\n\nHR's note: ${note}\n${rejected.length ? `\nTo upload again:\n${rejected.join('\n')}\n` : ''}\nUse the same link (valid ${LINK_DAYS} more days):\n${linkOf(token)}\n\nRegards,\nHR, Ambrits Training Hub`);
+      `Dear ${c.name},\n\nHR has reviewed your documents and needs a few changes.\n\nHR's note: ${note}\n${rejected.length ? `\nTo upload again:\n${rejected.join('\n')}\n` : ''}\nUse the same link (valid ${LINK_DAYS} more days):\n${linkOf(token)}\n${codeLine(token)}\nRegards,\nHR, Ambrits Training Hub`);
   });
   const decide = act(async (result) => {
     const reason = result === 'failed' ? (returnNote.trim() || '') : '';
@@ -93,9 +95,9 @@ export default function BgvPanel({ candidate: c }) {
   });
   const resendLink = act(async () => {
     await setCase({ expiresAt: expiry() });
-    await mail('Your document upload link - Ambrits Training Hub', `Dear ${c.name},\n\nHere is your link to upload your verification documents (valid ${LINK_DAYS} days):\n${linkOf(token)}\n\nRegards,\nHR, Ambrits Training Hub`);
+    await mail('Your document upload link - Ambrits Training Hub', `Dear ${c.name},\n\nHere is your link to upload your verification documents (valid ${LINK_DAYS} days):\n${linkOf(token)}\n${codeLine(token)}\nRegards,\nHR, Ambrits Training Hub`);
   });
-  const copy = () => navigator.clipboard?.writeText(linkOf(token)).then(() => toast.success('Link copied', 'Send it to the candidate.'));
+  const copy = () => navigator.clipboard?.writeText(`${linkOf(token)}${codeLine(token)}`).then(() => toast.success('Link and code copied', 'Send both to the candidate.'));
 
   if (token === undefined) return <p className="hrms-cell-muted" data-testid="bgv-panel">Loading background verification…</p>;
   if (!token) {
@@ -123,6 +125,7 @@ export default function BgvPanel({ candidate: c }) {
           <h3>Background verification</h3>
           <span className={`bgv-pill ${bgv.status}`}>{LABEL[bgv.status] || bgv.status}</span>
           <span className="bgv-grow" />
+          {open && splitCaseId(token).code && <span className="bgv-facts" data-testid="bgv-code">Code: <b>{splitCaseId(token).code}</b></span>}
           {open && <button type="button" className="bgv-link" onClick={copy}>Copy link</button>}
           {open && bgv.status !== 'submitted' && <button type="button" className="bgv-link" disabled={busy} onClick={resendLink}>Resend link</button>}
         </div>
