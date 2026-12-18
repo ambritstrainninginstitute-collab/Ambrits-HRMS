@@ -22,6 +22,13 @@ service cloud.firestore {
 
     // Section access: users/{uid}.moduleAccess, one key per sidebar item, on a separate login or on an employee's own login.
     // Super admins pass everything. Only a super admin can edit the list (see users update).
+    // Only the owners / full admins may permanently delete applicants (HR-module logins can read and move them, not erase them).
+    function isOwnerAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == 'ambritstraininghub@gmail.com' ||
+        request.auth.token.email == 'ambritstrainninginstitute@gmail.com' ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'Admin']);
+    }
     function hasModule(m) {
       return isAttendanceAdmin() || (isAuthenticated() && m in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('moduleAccess', []));
     }
@@ -410,7 +417,7 @@ employeeRecordUpdateOk()
 
     match /hrms_candidates/{id} {
       allow read: if hasAnyModule(['recruitment', 'onboarding']) || canSeeSummaries();
-      allow delete: if hasModule('recruitment');
+      allow delete: if isOwnerAdmin();
       // A new card cannot start at Offer/Joined: it has no BGV case yet (a walk-in added straight at Offer would skip the gate).
       allow create: if hasModule('recruitment')
                     && (!(request.resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired']) || bgvOff());
@@ -467,13 +474,15 @@ employeeRecordUpdateOk()
           && isNewApplication(id);
     }
     match /hrms_application_answers/{id} {
-      allow read, write: if hasModule('recruitment');
+      allow read, create, update: if hasModule('recruitment');
+      allow delete: if isOwnerAdmin();
       allow create: if isApplicationPart(id, ['applicationId', 'jobId', 'responses', 'submittedAt'])
                     && request.resource.data.responses is list
                     && request.resource.data.responses.size() <= 60;
     }
     match /hrms_application_files/{id} {
-      allow read, write: if hasModule('recruitment');
+      allow read, create, update: if hasModule('recruitment');
+      allow delete: if isOwnerAdmin();
       allow create: if isApplicationPart(id, ['applicationId', 'jobId', 'files', 'submittedAt'])
                     && request.resource.data.files is map
                     && request.resource.data.files.size() <= 5;

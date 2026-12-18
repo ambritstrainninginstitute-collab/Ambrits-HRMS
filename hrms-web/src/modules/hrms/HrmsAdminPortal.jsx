@@ -3326,7 +3326,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={handleDeleteCandidate} />
+            <RecruitmentModule canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={access ? undefined : handleDeleteCandidate} />
           </div>
         )}
 

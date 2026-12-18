@@ -386,6 +386,8 @@ describe('HRMS employee data access', () => {
     it('works the hiring data: candidates, answers, interviews, vacancies', async () => {
       await assertSucceeds(db(MGR).collection('hrms_candidates').doc('c1').get());
       await assertSucceeds(db(MGR).collection('hrms_candidates').doc('c1').update({ status: 'Screening' }));
+      await assertFails(db(MGR).collection('hrms_candidates').doc('c1').delete()); // HR logins cannot erase applicants
+      await assertSucceeds(db(ADMIN).collection('hrms_candidates').doc('c1').delete()); // owners/admins can
       await assertSucceeds(db(MGR).collection('hrms_application_answers').doc('c1').get());
       await assertSucceeds(db(MGR).collection('hrms_interviews').doc('i1').update({ status: 'Completed' }));
       await assertSucceeds(db(MGR).collection('hrms_job_postings').doc('j1').get()); // a draft: only HR sides see it
