@@ -11,7 +11,11 @@ export default function AtsStagePasswordModal({
   targetStage,
   onClose,
   onSuccess,
+  stageOptions = [],
+  onRetarget,
+  needsBgvReason,
 }) {
+  const [reason, setReason] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -27,11 +31,12 @@ export default function AtsStagePasswordModal({
     setError('');
     const mailErr = mailStage ? mailChoiceError(mail, candidate) : '';
     if (mailErr) { setError(mailErr); return; } // before the password check, so a typo in the message does not use up an attempt
+    if (needsBgvReason && reason.trim().length < 10) { setError('Write why BGV is being skipped (at least 10 letters).'); return; }
     setBusy(true);
     try {
       const res = await verifyAtsStagePassword(password);
       if (res?.ok === true) {
-        onSuccess?.(mailStage ? mail : null);
+        onSuccess?.(mailStage ? mail : null, ...(needsBgvReason ? [reason.trim()] : []));
         return;
       }
       setError(
@@ -130,21 +135,24 @@ export default function AtsStagePasswordModal({
               {currentStage}
             </span>
             <span style={{ color: '#94A3B8' }}>➔</span>
-            <span
-              style={{
-                padding: '2px 8px',
-                borderRadius: 4,
-                background: '#DBEAFE',
-                color: '#1D4ED8',
-                fontWeight: 800,
-              }}
-            >
-              {targetStage}
-            </span>
+            <label htmlFor="ats-move-to" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden' }}>Move to</label>
+            <select id="ats-move-to" className="hrms-stage-select" value={targetStage} onChange={(e) => onRetarget?.(e.target.value)}
+              style={{ fontWeight: 800, color: '#1D4ED8', background: '#DBEAFE' }}>
+              {[...new Set([...stageOptions, targetStage])].map((k) => <option key={k} value={k}>{k}</option>)}
+            </select>
           </div>
         </div>
 
         <form onSubmit={handleConfirm}>
+          {needsBgvReason && (
+            <div style={{ marginBottom: 14, padding: '10px 12px', background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 8 }}>
+              <label htmlFor="ats-bgv-reason" style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#92400E', marginBottom: 6 }}>
+                BGV has not passed. Reason for skipping BGV *
+              </label>
+              <textarea id="ats-bgv-reason" className="hrms-cell-input" rows={2} value={reason} onChange={(e) => { setReason(e.target.value); if (error) setError(''); }}
+                placeholder="e.g. client selected the candidate directly" style={{ width: '100%', boxSizing: 'border-box', fontSize: 13 }} />
+            </div>
+          )}
           <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: '#1E293B', marginBottom: 6 }}>
             Admin / Authorization Password *
           </label>

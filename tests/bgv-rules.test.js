@@ -78,6 +78,12 @@ describe('1. only recruitment HR writes BGV status and offer fields', () => {
     const blank = await f.collection('hrms_letters').add({ templateId: 'LT-BLANK', employeeId: 'e1' });
     await assertFails(blank.update({ templateId: 'LT-OFF' })); // no turning another letter into an offer
   });
+  it('recruitment HR may skip BGV with a saved reason, not with a short one or another role', async () => {
+    const f = as('u-rec').firestore();
+    await assertFails(f.doc('hrms_candidates/c1').update({ status: 'Offer', bgvSkipReason: 'short' }));
+    await assertFails(as('u-pay').firestore().doc('hrms_candidates/c1').update({ status: 'Offer', bgvSkipReason: 'client selected directly' }));
+    await assertSucceeds(f.doc('hrms_candidates/c1').update({ status: 'Offer', bgvSkipReason: 'client selected directly' }));
+  });
   it('switch off: no BGV needed', async () => {
     await seed('hrms_settings/config', { lifecycleRules: { bgvRequired: false } });
     await assertSucceeds(as('u-rec').firestore().doc('hrms_candidates/c1').update({ status: 'Offer' }));

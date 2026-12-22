@@ -15,6 +15,7 @@ export function buildOfferLetterRecord({ candidate, offerData, mailRes, by, now 
     employeeId: candidate.id || '',
     employeeName: candidate.name || 'Candidate',
     candidateId: candidate.id || '',
+    ...(candidate.bgvSkipReason ? { bgvSkipReason: candidate.bgvSkipReason } : {}),
     contentData: {
       date: now.split('T')[0],
       employeeName: candidate.name || 'Candidate',

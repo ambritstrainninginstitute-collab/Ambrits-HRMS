@@ -429,11 +429,14 @@ employeeRecordUpdateOk()
       // A new card cannot start at Offer/Joined: it has no BGV case yet (a walk-in added straight at Offer would skip the gate).
       allow create: if hasModule('recruitment')
                     && (!(request.resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired']) || bgvOff());
-      // BGV gate: moving into Offer/Joined needs a passed BGV case while the setting is on.
+      // BGV gate: moving into Offer/Joined needs a passed BGV case while the setting is on, or a saved reason for skipping
+      // it (>= 10 chars; a client can select someone without BGV).
       allow update: if hasModule('recruitment')
                     && (!(request.resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired'])
                         || resource.data.get('status', '') in ['Offer', 'Offered', 'Joined', 'Hired']
-                        || bgvOff() || bgvPassed(id));
+                        || bgvOff() || bgvPassed(id)
+                        || (request.resource.data.get('bgvSkipReason', '') is string
+                            && request.resource.data.get('bgvSkipReason', '').size() >= 10));
 
       // Careers site: a signed-out applicant may CREATE one application, never
       // read or edit one. Only against a published vacancy, and position /

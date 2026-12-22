@@ -439,6 +439,7 @@ function ApplicationModal({ candidate: c, allCandidates = [], form, onClose, onS
           </div>
         )}
 
+        {c.bgvSkipReason && <p style={{ margin: '8px 0', fontSize: 13, color: '#92400E' }}><strong>BGV skipped:</strong> {c.bgvSkipReason}</p>}
         {(c.bgvStatus || ['Shortlisted', 'Interview', 'Selected'].includes(stageOf(c))) && <BgvPanel candidate={c} />}
 
         {/* Applicants imported from the old Google Form: their photo, CV and certificates are private Drive links. */}
@@ -637,14 +638,10 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     const curStage = stageOf(target);
     if (curStage === newStage) return;
 
-    // No offer before background verification passes (Settings -> Require Background Verification). The rules enforce it too.
+    // No offer before background verification passes (Settings -> Require Background Verification). Clients sometimes
+    // select someone without it, so HR may skip it in the popup by writing why. The rules enforce the same.
     const idx = (k) => STAGES.findIndex((st) => st.key === k);
-    if (offerBlocked({ required: config.lifecycleRules?.bgvRequired ?? true, fromIdx: idx(curStage), toIdx: idx(newStage), offerIdx: idx('Offer'), bgvStatus: target.bgvStatus })) {
-      toast.error('Background verification first', target.bgvStatus
-        ? `${target.name}'s BGV is "${target.bgvStatus}". Open the candidate and pass BGV before the offer.`
-        : `Open ${target.name} and click "Request BGV documents". The offer unlocks once BGV passes.`);
-      return;
-    }
+    const needsBgvReason = offerBlocked({ required: config.lifecycleRules?.bgvRequired ?? true, fromIdx: idx(curStage), toIdx: idx(newStage), offerIdx: idx('Offer'), bgvStatus: target.bgvStatus });
 
     // Prompt for password verification to prevent accidental stage movements
     setPendingStageMove({
@@ -652,18 +649,20 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       currentStage: curStage,
       targetStage: newStage,
       extraData,
+      needsBgvReason,
     });
   };
 
-  const handlePasswordVerified = async (mail) => {
+  const handlePasswordVerified = async (mail, bgvSkipReason) => {
     if (!pendingStageMove) return;
-    const { candidate, targetStage, extraData } = pendingStageMove;
+    const { candidate, targetStage } = pendingStageMove;
+    const { prefill, ...rest } = pendingStageMove.extraData || {}; // the form's values are for the popup, never saved on the candidate
+    const extraData = bgvSkipReason ? { ...rest, bgvSkipReason } : pendingStageMove.extraData && rest;
     setPendingStageMove(null);
 
     // If target is Interview, open the interview schedule popup
     if (targetStage === 'Interview') {
-      const { prefill, ...rest } = extraData || {}; // the form's values are for the popup, never saved on the candidate
-      setInterviewCandidate({ candidate, extraData: rest, mail, prefill });
+      setInterviewCandidate({ candidate, extraData: extraData || {}, mail, prefill });
       return;
     }
 
@@ -791,7 +790,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     // Keep a copy in hrms_letters so the offer shows in the HR Letters gallery. A failure here must not hide the offer
     // that was already extended, but HR is told, because the gallery will be missing it.
     try {
-      await addDoc(collection(firestore, 'hrms_letters'), { ...buildOfferLetterRecord({ candidate, offerData, mailRes, by }), createdAt: serverTimestamp() });
+      await addDoc(collection(firestore, 'hrms_letters'), { ...buildOfferLetterRecord({ candidate: { ...candidate, bgvSkipReason: candidatePatch.bgvSkipReason || candidate.bgvSkipReason }, offerData, mailRes, by }), createdAt: serverTimestamp() });
     } catch (err) {
       console.warn('[RecruitmentModule] Offer letter record not saved:', err?.message || err);
       toast.warning('Letter Not Filed', 'The offer went through, but its copy could not be saved to HR Letters.');
@@ -1348,6 +1347,10 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       {/* ── ATS Password Protection Modal ── */}
       {pendingStageMove && (
         <AtsStagePasswordModal
+          key={pendingStageMove.targetStage}
+          stageOptions={STAGES.map((s) => s.key).filter((k) => k !== pendingStageMove.currentStage && (canHire || k !== 'Joined'))}
+          onRetarget={(stage) => handleRequestStageChange(pendingStageMove.candidate.id, stage, pendingStageMove.extraData)}
+          needsBgvReason={pendingStageMove.needsBgvReason}
           isOpen={Boolean(pendingStageMove)}
           candidate={pendingStageMove.candidate}
           currentStage={pendingStageMove.currentStage}

@@ -12,6 +12,7 @@ vi.mock('../../../services/HrmsDataAdapter', () => {
   };
   return { db, default: db };
 });
+vi.mock('../../../services/atsPasswordClient', () => ({ verifyAtsStagePassword: async () => ({ ok: true }) }));
 vi.mock('../../../config/HrmsConfig', () => ({ useHrmsConfig: () => ({ config: { lifecycleRules: { bgvRequired: true } }, save: vi.fn() }) }));
 
 import AtsPipeline from '../AtsPipeline';
@@ -126,12 +127,12 @@ describe('Candidates screen', () => {
     rerender(<RecruitmentModule candidates={people} isSuperAdmin />);
     expect(screen.getByTestId('hr-activity-tab')).toBeTruthy();
   });
-  it('a hiring-only login cannot mark anyone Joined; Make offer stays shut until BGV passes', () => {
+  it('a hiring-only login cannot mark anyone Joined; Make offer without BGV asks for a reason', () => {
     const save = vi.fn();
     render(<RecruitmentModule canHire={false} onStageChange={save} candidates={[cand({ id: 'o', name: 'Omar', status: 'Offer', bgvStatus: 'passed' }), cand({ id: 's', name: 'Sel', status: 'Selected' })]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Mark joined' }));
     fireEvent.click(screen.getByRole('button', { name: 'Make offer' }));
-    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(screen.getByLabelText(/Reason for skipping BGV/)).toBeTruthy();
     expect(save).not.toHaveBeenCalled();
   });
 });
@@ -222,6 +223,32 @@ describe('Interviews', () => {
     booked.fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('No pending interviews scheduled.')).toBeTruthy();
+  });
+});
+
+describe('stage popup', () => {
+  const confirm = () => fireEvent.submit(document.querySelector('input[type="password"]').closest('form'));
+  const type = () => fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: 'x' } });
+  it('HR picks another stage from the dropdown and that one is saved', async () => {
+    const move = vi.fn();
+    render(<RecruitmentModule candidates={[cand()]} onStageChange={move} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start screening' }));
+    expect(screen.getByLabelText('Move to').value).toBe('Screening');
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'Selected' } });
+    type(); confirm();
+    await waitFor(() => expect(move).toHaveBeenCalledWith('c1', 'Selected', undefined));
+  });
+  it('without a passed BGV, the offer needs a written reason, which is saved with the move', async () => {
+    const move = vi.fn();
+    render(<RecruitmentModule candidates={[cand({ status: 'Selected' })]} canHire onStageChange={move} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Make offer' }));
+    type(); confirm();
+    expect(await screen.findByText(/at least 10 letters/)).toBeTruthy();
+    expect(move).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Move to'), { target: { value: 'Joined' } });
+    fireEvent.change(screen.getByLabelText(/Reason for skipping BGV/), { target: { value: 'client selected directly' } });
+    type(); confirm();
+    await waitFor(() => expect(move).toHaveBeenCalledWith('c1', 'Joined', { bgvSkipReason: 'client selected directly' }));
   });
 });
 
