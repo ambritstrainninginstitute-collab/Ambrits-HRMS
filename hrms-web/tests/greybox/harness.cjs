@@ -159,6 +159,16 @@ const finishStageMove = async (page, stage) => {
   await dlg.locator('input[type="date"]').first().fill(dateKeyBack(-5));
   await dlg.locator('button[type="submit"]').click();
 };
+// Hiring screen (Dec 2026 layout): a card shows one next-step button; Move back, No reply, Reject and, at Interview, Move to Selected sit in its ⋯ menu.
+const rowMenu = async (row, item) => { await row.locator('.ats-menu-btn').click(); await item(row.locator('[role="menuitem"]')).click(); };
+const cardAction = async (card, title) => {
+  await card.waitFor({ timeout: 30000 });
+  const shown = card.locator(`button[title^="${title}"]`);
+  return (await shown.count()) ? shown.click() : rowMenu(card, () => card.locator(`[role="menuitem"][title^="${title}"]`));
+};
+const jobAction = (row, label) => rowMenu(row, (items) => items.filter({ hasText: label }));
+const toPipeline = (page) => page.locator('[data-testid="view-pipeline"]').click();
+const hiringSection = (page, key) => page.locator(`[data-testid="hiring-${key}"]`).click(); // candidates | interviews | forms
 const confirmRejection = async (page, reason = 'Greybox: not a fit') => {
   await page.fill('#rejection-reason-input', reason);
   await page.click('button:has-text("Confirm Rejection")');
@@ -189,5 +199,5 @@ const sees = (loc, re, ms = 15000) => loc.filter({ hasText: re }).first().waitFo
 
 module.exports = {
   sees, openApp, go, db, readDoc, readAll, readWhere, readAttendance, reseed,
-  setStagePassword, setPayrollPassword, PAY_PW, confirmCashPayment, isOnTop, stagePopupOnTop, confirmStageMove, finishStageMove, confirmRejection, check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
+  setStagePassword, setPayrollPassword, PAY_PW, confirmCashPayment, isOnTop, stagePopupOnTop, confirmStageMove, finishStageMove, confirmRejection, cardAction, jobAction, toPipeline, hiringSection, check, summary, results, todayKey, dateKeyBack, APP_URL, ADMIN, EMPLOYEE,
 };

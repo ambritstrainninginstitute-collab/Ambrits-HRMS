@@ -21,6 +21,7 @@ const OnboardingTracker = lazy(() => import('./components/lifecycle/OnboardingTr
 const OffboardingPipeline = lazy(() => import('./components/lifecycle/OffboardingPipeline'));
 import { newHireFromCandidate } from './components/lifecycle/newHire';
 import { sourceCounts } from './components/recruitment/candidateIntake';
+import { HIRING_SECTIONS, hiringSection } from './components/recruitment/candidateCardUtils';
 import { logAtsActivity, actionForStage } from './components/recruitment/atsActivity';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
@@ -203,6 +204,8 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     if (access && urlTab !== activeTab) navigate(`/hrms/${activeTab}`, { replace: true });
   }, [access, urlTab, activeTab, navigate]);
   const setActiveTab = (key) => navigate(`/hrms/${key}`, { replace: false });
+  const hiringTab = hiringSection(pathSegments[1]);
+  const openHiring = (key) => navigate(`/hrms/recruitment${HIRING_SECTIONS.find(([k]) => k === key)[2]}`);
 
   // Settings & Emergency Toggle State
   const [settings, setSettings] = useState(initialOfficeSettings);
@@ -235,6 +238,8 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   }, [payroll, employees]); // eslint-disable-line react-hooks/exhaustive-deps
   const payrollWanted = useRef(false);
   const [candidates, setCandidates] = useState([]);
+  const [candidatesState, setCandidatesState] = useState('loading'); // 'loading' | 'ready' | 'error': shown by the hiring screen only
+  const [jobsState, setJobsState] = useState('loading');
   const [assets, setAssets] = useState([]);
   const [attendance, setAttendance] = useState(() => {
     try {
@@ -338,7 +343,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   // and in the ATS without a reload. Empty stays empty.
   useEffect(() => {
     if (!canRead('recruitment', 'onboarding')) return undefined;
-    const unsub = db.subscribeJobPostings(setOpenPositions);
+    const unsub = db.subscribeJobPostings((jobs) => { setOpenPositions(jobs); setJobsState('ready'); }, () => setJobsState('error'));
     return () => { if (typeof unsub === 'function') unsub(); };
   }, []);
 
@@ -419,8 +424,8 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     // Live candidates via onSnapshot — real-time ATS updates
     const unsubCandidates = !canRead('recruitment', 'onboarding') ? null : fsOnSnapshot(
       collection(firestore, 'hrms_candidates'),
-      snap => { if (active) setCandidates(snap.docs.map(d => ({ id: d.id, ...d.data() }))); },
-      e => console.warn('[HrmsAdminPortal] candidates snapshot:', e.message),
+      snap => { if (active) { setCandidates(snap.docs.map(d => ({ id: d.id, ...d.data() }))); setCandidatesState('ready'); } },
+      e => { console.warn('[HrmsAdminPortal] candidates snapshot:', e.message); if (active) setCandidatesState('error'); },
     );
 
     // Live assets from hrms_assets (read-only) — falls back to mock if empty
@@ -1691,10 +1696,12 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                   item.key === 'leave' ? approvals.filter(a => a.module === 'leave').length :
                   item.key === 'expenses' ? approvals.filter(a => a.module === 'expense').length :
                   0;
+                const subs = item.key === 'recruitment' && activeTab === item.key ? HIRING_SECTIONS : null;
                 return (
+                  <React.Fragment key={item.key}>
                   <button
-                    key={item.key}
-                    className={`hrms-nav-item ${activeTab === item.key ? 'active' : ''}`}
+                    className={`hrms-nav-item ${activeTab === item.key ? 'active' : ''} ${subs ? 'has-sub' : ''}`}
+                    aria-expanded={item.key === 'recruitment' ? Boolean(subs) : undefined}
                     onClick={() => { setActiveTab(item.key); closeNav(); }}
                   >
                     <HrmsIcon name={item.icon} size={16} />
@@ -1703,6 +1710,13 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
                       <span className="hrms-nav-badge">{badgeCount}</span>
                     )}
                   </button>
+                  {subs?.map(([key, label]) => (
+                    <button key={key} type="button" data-testid={`nav-hiring-${key}`} className={`hrms-nav-item hrms-nav-sub ${hiringTab === key ? 'active' : ''}`}
+                      aria-current={hiringTab === key ? 'page' : undefined} onClick={() => { openHiring(key); closeNav(); }}>
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                  </React.Fragment>
                 );
               })}
             </div>
@@ -3334,7 +3348,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={access ? undefined : handleDeleteCandidate} isSuperAdmin={!access} />
+            <RecruitmentModule section={hiringTab} onSection={openHiring} candidatesState={candidatesState} jobsState={jobsState} canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={access ? undefined : handleDeleteCandidate} isSuperAdmin={!access} />
           </div>
         )}
 

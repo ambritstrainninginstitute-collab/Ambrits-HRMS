@@ -14,12 +14,12 @@ const ASHA = 'APP-DEMO-01'; const IMRAN = 'APP-DEMO-02';
     await H.go(page, '/hrms/recruitment', 7000);
     await page.locator('button:has-text("Past Candidates")').click();
     H.check('empty state before anyone has left the pipeline', /No past candidates yet/.test(await page.locator('[data-testid="past-candidates"]').innerText()));
-    await page.locator('button:has-text("Pipeline")').first().click(); await page.waitForTimeout(800);
+    await H.toPipeline(page); await page.waitForTimeout(800);
 
-    await page.locator(`[data-testid="candidate-${IMRAN}"] button[title="Reject candidate"]`).click();
+    await H.cardAction(page.locator(`[data-testid="candidate-${IMRAN}"]`), 'Reject candidate');
     await H.confirmRejection(page);
     H.check('Imran rejected and saved', await waitStatus(IMRAN, 'Rejected'));
-    await page.locator(`[data-testid="candidate-${ASHA}"] button[title^="Mark as no response"]`).click();
+    await H.cardAction(page.locator(`[data-testid="candidate-${ASHA}"]`), 'Mark as no response');
     await H.confirmStageMove(page);
     H.check('Asha marked No Response and saved', await waitStatus(ASHA, 'No Response'));
     H.check('both leave the board', (await page.locator(`[data-testid="candidate-${IMRAN}"], [data-testid="candidate-${ASHA}"]`).count()) === 0);
@@ -56,7 +56,7 @@ const ASHA = 'APP-DEMO-01'; const IMRAN = 'APP-DEMO-02';
     await H.confirmStageMove(page);
     H.check('Reopen saves the candidate back as Applied', await waitStatus(ASHA, 'Applied'));
     H.check('Reopened candidate leaves Past Candidates', (await page.locator(`[data-testid="talent-pool-${ASHA}"]`).count()) === 0);
-    await page.locator('button:has-text("Pipeline")').first().click(); await page.waitForTimeout(800);
+    await H.toPipeline(page); await page.waitForTimeout(800);
     H.check('Reopened candidate is back in the Applied column', (await page.locator(`[data-testid="stage-Applied"] [data-testid="candidate-${ASHA}"]`).count()) === 1);
   } catch (err) { H.check('suite ran without throwing', false, err.message.split('\n')[0]); }
   finally { await browser.close(); process.exit(H.summary('past-candidates') ? 0 : 1); }

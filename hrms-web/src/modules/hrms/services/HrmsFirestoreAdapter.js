@@ -1670,13 +1670,15 @@ async function deleteCandidate(id) {
 // One doc per vacancy: the opening AND its description live together, so the
 // careers site reads a single object. `status` drives public visibility —
 // rules expose 'published' docs to signed-out visitors, nothing else.
-function subscribeJobPostings(callback) {
+// onError is optional and extra: the callback still gets exactly what it always got.
+function subscribeJobPostings(callback, onError) {
   try {
     return onSnapshot(collection(fs, C.jobPostings),
       (snap) => callback(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
-      (err) => { console.warn('[HrmsFirestoreAdapter] subscribeJobPostings error:', err); callback([]); });
+      (err) => { console.warn('[HrmsFirestoreAdapter] subscribeJobPostings error:', err); callback([]); onError?.(err); });
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] subscribeJobPostings error:', err);
+    onError?.(err);
     return () => {};
   }
 }
@@ -2384,12 +2386,14 @@ async function deleteDocument(id, storagePath = null) {
 }
 
 // ── ATS Interviews (hrms_interviews) ───────────────────────────────────────
-async function getInterviews() {
+// Still resolves to [] when the read fails; onError lets the hiring screen tell "failed" from "none".
+async function getInterviews(onError) {
   try {
     const snap = await getDocs(collection(fs, C.interviews));
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (err) {
     console.warn('[HrmsFirestoreAdapter] getInterviews read failed:', err?.message || err);
+    onError?.(err);
     return [];
   }
 }

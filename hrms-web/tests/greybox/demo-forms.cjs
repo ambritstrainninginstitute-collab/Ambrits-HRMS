@@ -24,7 +24,7 @@ const say = (m) => console.log(`[demo] ${m}`);
   await hr.waitForTimeout(7000);
 
   say('Recruitment → Application Forms → New Form');
-  await hr.goto(URL + '/hrms/recruitment', { waitUntil: 'domcontentloaded' });
+  await hr.goto(URL + '/hrms/recruitment/forms', { waitUntil: 'domcontentloaded' });
   await hr.waitForTimeout(6000);
   await hr.click('button:has-text("New Form")');
   const m = hr.locator('.hrms-modal-overlay');

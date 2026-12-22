@@ -67,7 +67,7 @@ const P = { cur: null };
     await hr.waitForTimeout(7000);
 
     for (const [title, tpl, dept, want] of [['Admission Counselor', 'admin_counselor', 'Student Counseling & Admissions', 30], ['IELTS Trainer', 'trainer', 'Academic Faculty', 31]]) {
-      await hr.goto(URL + '/hrms/recruitment', { waitUntil: 'domcontentloaded' });
+      await hr.goto(URL + '/hrms/recruitment/forms', { waitUntil: 'domcontentloaded' });
       await hr.waitForTimeout(5000);
       await hr.click('button:has-text("New Form")');
       const m = hr.locator('.hrms-modal-overlay');

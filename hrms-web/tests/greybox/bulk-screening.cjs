@@ -104,7 +104,7 @@ function screen(responses, kind) {
     await hr.click('button[type="submit"]'); await hr.waitForTimeout(7000);
 
     for (const [title, tpl, dept] of [['Admission Counselor', 'admin_counselor', 'Student Counseling & Admissions'], ['IELTS Trainer', 'trainer', 'Academic Faculty']]) {
-      await hr.goto(URL + '/hrms/recruitment', { waitUntil: 'domcontentloaded' }); await hr.waitForTimeout(5000);
+      await hr.goto(URL + '/hrms/recruitment/forms', { waitUntil: 'domcontentloaded' }); await hr.waitForTimeout(5000);
       await hr.click('button:has-text("New Form")');
       const m = hr.locator('.hrms-modal-overlay');
       await m.locator('label:has-text("Role / form title") input').fill(title);
@@ -194,7 +194,7 @@ function screen(responses, kind) {
     H.check('header counts: 14 rejected, 4 no response', /Rejected \(14\) and No response \(4\)/.test(await tab.innerText()), (await tab.innerText()).slice(0, 120));
     H.check('the 6 kept candidates are still on the hiring board in their stages', await (async () => {
       for (const kind of ['admin', 'trainer']) for (const [prof, col] of [['G1', 'Shortlisted'], ['G2', 'Interview'], ['G4', 'Selected']]) {
-        await hr.locator('button:has-text("Pipeline")').first().click(); await hr.waitForTimeout(500);
+        await H.toPipeline(hr); await hr.waitForTimeout(500);
         if ((await hr.locator(`[data-testid="stage-${col}"] [data-testid="candidate-${byKey[`${kind}-${prof}`].id}"]`).count()) !== 1) return false;
       }
       return true;

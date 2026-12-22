@@ -76,7 +76,7 @@ async function applyOnline(browser, me, i) {
   const byName = async (name) => { for (let i = 0; i < 40; i++) { const c = (await all()).find((x) => x.name === name); if (c) return c; await page.waitForTimeout(250); } return null; };
   const waitStatus = async (id, want) => { for (let i = 0; i < 40; i++) { if ((await H.readDoc('hrms_candidates', id))?.status === want) return true; await page.waitForTimeout(250); } return false; };
   const board = () => H.go(page, '/hrms/recruitment', 6500);
-  const tab = async (name) => { await page.locator(`button:has-text("${name}")`).first().click(); await page.waitForTimeout(700); };
+  const tab = async (name) => { if (name === 'Pipeline') await H.toPipeline(page); else await page.locator(`button:has-text("${name}")`).first().click(); await page.waitForTimeout(700); };
   const has = async (sel) => (await page.locator(sel).count()) > 0;
   const closeOverlay = async () => { await page.mouse.click(5, 5); await page.waitForTimeout(600); };
 
@@ -97,7 +97,7 @@ async function applyOnline(browser, me, i) {
   const srcOptions = async () => (await page.locator('select[aria-label="Source"] option').allInnerTexts()).map((t) => t.trim());
   const cardIds = async () => page.locator('[data-testid^="candidate-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid').replace('candidate-', '')));
   const card = (c) => page.locator(`[data-testid="candidate-${c.id}"]`);
-  const advance = async (c, want) => { await card(c).locator('button[title="Advance candidate to next stage"]').click(); await H.finishStageMove(page, want); const ok = await waitStatus(c.id, want); await page.waitForTimeout(300); return ok; };
+  const advance = async (c, want) => { await H.cardAction(card(c), 'Advance candidate to next stage'); await H.finishStageMove(page, want); const ok = await waitStatus(c.id, want); await page.waitForTimeout(300); return ok; };
 
   try {
     // ── Form side: 2 real public submissions on top of the 2 seeded applicants ──
@@ -112,7 +112,7 @@ async function applyOnline(browser, me, i) {
 
     // ── Buttons + starting counts ──
     await board();
-    H.check('Add Walk-in is on the Application Forms card and on the hiring board', (await page.locator('[data-testid="add-walkin-top"]').count()) === 1 && (await page.locator('[data-testid="add-walkin"]').count()) === 1);
+    H.check('Add Walk-in is on the hiring board, once', (await page.locator('[data-testid="add-walkin"]').count()) === 1);
     H.check('source filter starts as All / Online forms / Walk-ins (0)', JSON.stringify(await srcOptions()) === JSON.stringify([`All sources (${base})`, `Online forms (${base})`, 'Walk-ins (0)']), (await srcOptions()).join(' | '));
 
     // ── Popup + validation ──
@@ -152,7 +152,10 @@ async function applyOnline(browser, me, i) {
     H.check('W1 card sits in Applied with a Walk-in badge and the role', /Walk-in/.test(t1) && /IELTS Speaking Evaluator/.test(t1), t1.replace(/\s+/g, ' '));
     cands = await all();
     const j1n = cands.filter((c) => c.jobId === J1).length;
+    await H.hiringSection(page, 'forms');
     H.check('job card counts form + walk-in together', (await page.locator(`[data-testid="job-applicants-${J1}"]`).innerText()).includes(`${j1n} applicants (1 walk-in)`), await page.locator(`[data-testid="job-applicants-${J1}"]`).innerText());
+
+    await H.hiringSection(page, 'candidates');
 
     // ── Duplicate check: across sources, any phone format, any email case ──
     await openAdd('add-walkin');
@@ -182,8 +185,8 @@ async function applyOnline(browser, me, i) {
     await page.waitForTimeout(1000);
     H.check('W2 shows in the Screening column', (await page.locator(`[data-testid="stage-Screening"] [data-testid="candidate-${W2.id}"]`).count()) === 1);
 
-    // ── A role with no form (Other role) from the Application Forms card button ──
-    const W3 = await addWalkIn('add-walkin-top', { name: 'Walkin Three', phone: '9822200003', job: '__other', other: 'Receptionist', stage: 'Interview' });
+    // ── A role with no form (Other role) ──
+    const W3 = await addWalkIn('add-walkin', { name: 'Walkin Three', phone: '9822200003', job: '__other', other: 'Receptionist', stage: 'Interview' });
     H.check('W3 (other role) stored with the typed role and no form link', W3?.position === 'Receptionist' && W3.jobId === '' && W3.department === '' && W3.status === 'Interview', JSON.stringify([W3?.position, W3?.jobId, W3?.status]));
     await page.waitForTimeout(1000);
     const c3 = page.locator(`[data-testid="stage-Interview"] [data-testid="candidate-${W3.id}"]`);
@@ -268,22 +271,27 @@ async function applyOnline(browser, me, i) {
     H.check('F1 became a Probation employee too', eF?.status === 'Probation');
     const onb = await H.readAll('hrms_onboarding');
     H.check('onboarding checklists opened for both', onb.some((o) => o.candidateId === W1.id) && onb.some((o) => o.candidateId === F1.id));
+    await H.hiringSection(page, 'forms');
     H.check('the job card\'s "filled" counts both sources (2 hired)', /\b2\/\d+ filled/.test(await page.locator('.hrms-job-item', { hasText: 'IELTS Speaking Evaluator' }).first().innerText()));
     H.check('the others did NOT become employees', !emps.some((e) => ['Walkin Two', 'Walkin Three', 'Walkin Four', 'Walkin Five', 'Walkin Six', 'Form Two Online'].includes(e.name)));
 
+    await H.hiringSection(page, 'candidates');
+
     // ── Reject / no reply / interview scheduling work the same for walk-ins and forms ──
-    await card(W3).locator('button[title="Reject candidate"]').click();
+    await H.cardAction(card(W3), 'Reject candidate');
     await H.confirmRejection(page);
     H.check('W3 rejected from the board', await waitStatus(W3.id, 'Rejected'));
-    await card(W2).locator('button[title^="Mark as no response"]').click();
+    await H.cardAction(card(W2), 'Mark as no response');
     await H.confirmStageMove(page);
     H.check('W2 marked No response from the board', await waitStatus(W2.id, 'No Response'));
-    await card(F2).locator('button[title="Reject candidate"]').click();
+    await H.cardAction(card(F2), 'Reject candidate');
     await H.confirmRejection(page);
     H.check('F2 (online) rejected from the board', await waitStatus(F2.id, 'Rejected'));
     // The rules only let a query read the HR inbox when it filters on it.
     H.check('rejecting a walk-in notifies HR like any other', JSON.stringify(await H.readWhere('hrms_notifications', 'employeeId', '==', 'HR')).includes('Walkin Three marked as Rejected'));
-    const sched = page.locator('form.hrms-apply-form');
+    await H.hiringSection(page, 'interviews');
+    await page.click('button:has-text("Schedule interview")');
+    const sched = page.locator('[data-testid="schedule-popup"] form');
     H.check('walk-ins are in the interview scheduler\'s candidate list', (await sched.locator('select').first().locator('option', { hasText: 'Walkin Six' }).count()) === 1);
     await sched.locator('select').first().selectOption(W6.id);
     await sched.locator('input[type="date"]').fill(H.dateKeyBack(-2));
@@ -308,6 +316,7 @@ async function applyOnline(browser, me, i) {
     H.check('Online forms filter: exactly the active online applicants', sameSet(await cardIds(), active(cands.filter((c) => c.source !== 'Walk-in'))), `ui=${(await cardIds()).length}`);
     await page.selectOption('select[aria-label="Source"]', ''); await page.waitForTimeout(500);
 
+    await H.hiringSection(page, 'forms');
     for (const j of [J1, J2]) {
       const mine = cands.filter((c) => c.jobId === j);
       const w = mine.filter((c) => c.source === 'Walk-in').length;
@@ -316,6 +325,7 @@ async function applyOnline(browser, me, i) {
       H.check(`job card ${j}: "${want}"`, got.includes(want), got);
     }
 
+    await H.hiringSection(page, 'candidates');
     // Past Candidates holds both sources together, and the filter splits them.
     await tab('Past Candidates');
     const closedAll = cands.filter((c) => CLOSED.includes(c.status));

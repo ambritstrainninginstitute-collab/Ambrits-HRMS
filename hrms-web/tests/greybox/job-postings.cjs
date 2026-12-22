@@ -9,7 +9,7 @@
  */
 const H = require('./harness.cjs');
 
-const RECRUITMENT = '/hrms/recruitment';
+const RECRUITMENT = '/hrms/recruitment/forms';
 const TITLE = `Greybox Trainer ${Date.now()}`;
 
 const jobsByTitle = async (title) => (await H.readAll('hrms_job_postings')).filter(j => j.title === title);
@@ -107,7 +107,7 @@ async function run() {
     // ── Close ─────────────────────────────────────────────────────────────
     await H.go(page, RECRUITMENT, 6000);
     const live = page.locator('.hrms-job-item', { hasText: TITLE });
-    await live.locator('button:has-text("Close form")').first().click();
+    await H.jobAction(live, 'Close form');
     await page.waitForTimeout(3500);
 
     saved = await jobsByTitle(TITLE);
@@ -131,7 +131,7 @@ async function run() {
     await modal2.locator('.hrms-job-form-close').click();
 
     await H.go(page, RECRUITMENT, 6000);
-    await page.locator('.hrms-job-item', { hasText: TITLE }).locator('button:has-text("Edit")').first().click();
+    await H.jobAction(page.locator('.hrms-job-item', { hasText: TITLE }), 'Edit');
     await page.waitForTimeout(1500);
     const picker3 = page.locator('.hrms-modal-overlay [data-testid="employment-types"]');
     H.check('an old form still shows and keeps its type after HR removed it from the list',

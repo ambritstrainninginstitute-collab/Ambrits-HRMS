@@ -47,7 +47,7 @@ const lateReject = 15; // #15 goes to Interview first, then ✕
     const waitFor = async (c, want) => { for (let k = 0; k < 40; k++) { if ((await stageNow(c)) === want) return true; await hr.waitForTimeout(250); } return false; };
     // Every move asks for the stage password (Interview / Offer then their own popup); a rejection asks for its reason.
     const confirm = (want) => (want === 'Rejected' ? H.confirmRejection(hr) : H.finishStageMove(hr, want));
-    const click = async (c, title, want) => { await card(c).locator(`button[title="${title}"]`).click(); await confirm(want); await waitFor(c, want); await hr.waitForTimeout(400); };
+    const click = async (c, title, want) => { await H.cardAction(card(c), title); await confirm(want); await waitFor(c, want); await hr.waitForTimeout(400); };
     const advance = async (c, steps, from = 0) => { for (let s = 0; s < steps; s++) await click(c, 'Advance candidate to next stage', STAGES[from + s + 1]); };
 
     for (const tag of ['A', 'T']) {
@@ -98,6 +98,7 @@ const lateReject = 15; // #15 goes to Interview first, then ✕
     H.check('rejected list holds at least 4 (2 per form)', rej >= 4, `n=${rej}`);
 
     // Hired count shown on each job ("1/N filled").
+    await H.hiringSection(hr, 'forms');
     const filled = (await hr.locator('.hrms-jd-card, .hrms-job-item').allInnerTexts()).filter((t) => /filled/.test(t));
     H.check('each job shows 1 hired (Joined) in its "filled" count', filled.filter((t) => /(^|\s)1\/\d+ filled/.test(t)).length >= 2, filled.map((t) => (t.match(/\d+\/\d+ filled/) || ['?'])[0]).join(', '));
 

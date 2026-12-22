@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { isWalkIn, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
-import { interviewPassed } from './CandidateCard';
-import { when, fmt, agoLabel, isLatest } from './candidateCardUtils';
+import { InterviewChip } from './CandidateCard';
+import RowMenu from './RowMenu';
+import { when, fmt, appliedLabel, isLatest } from './candidateCardUtils';
 import './Bgv.css';
 
 const BGV_WORDS = { requested: 'documents requested', returned: 'sent back', passed: 'passed', failed: 'failed' };
@@ -30,109 +31,92 @@ export const stageOf = (c) => {
   return STAGES.some((st) => st.key === s) || CLOSED.includes(s) ? s : 'Applied';
 };
 
+// The one visible button on a card. Interview asks for feedback and Joined opens the application; the rest move one stage on.
+const NEXT_STEP = {
+  Applied: 'Start screening', Screening: 'Shortlist', Shortlisted: 'Schedule interview', Interview: 'Add feedback',
+  Selected: 'Make offer', Offer: 'Mark joined', Joined: 'View',
+};
+const stageBeside = (c, dir) => STAGES[Math.min(STAGES.length - 1, Math.max(0, STAGES.findIndex((s) => s.key === stageOf(c)) + dir))].key;
+
+export function NextStepButton({ candidate: c, onStageChange, onOpen, onFeedback, disabled, advanceTitle = 'Advance candidate to next stage', testId }) {
+  const stage = stageOf(c);
+  const advances = stage !== 'Interview' && stage !== 'Joined';
+  const act = { Interview: () => onFeedback?.(c), Joined: () => onOpen?.(c) }[stage] || (() => onStageChange?.(c.id, stageBeside(c, 1)));
+  return (
+    <button type="button" className="hrms-btn-sm ats-next" disabled={disabled} onClick={act} data-testid={advances ? testId : undefined}
+      title={advances ? advanceTitle : stage === 'Interview' ? 'Add interview feedback' : 'View application'}>{disabled ? 'Saving…' : NEXT_STEP[stage]}</button>
+  );
+}
+
+// Everything else a card can do. The same calls as before, so the password, BGV and permission checks still apply.
+export const candidateMenu = (c, { onStageChange, onReject, advanceTitle = 'Advance candidate to next stage', backTitle = 'Move candidate to previous stage', advanceTestId }) => [
+  stageOf(c) === 'Interview' && { label: 'Move to Selected', title: advanceTitle, testId: advanceTestId, onClick: () => onStageChange?.(c.id, 'Selected') },
+  { label: 'Move back', title: backTitle, disabled: stageOf(c) === STAGES[0].key, onClick: () => onStageChange?.(c.id, stageBeside(c, -1)) },
+  { label: 'No reply', title: 'Mark as no response (did not reply or turn up)', onClick: () => onStageChange?.(c.id, 'No Response') },
+  { label: 'Reject', title: 'Reject candidate', danger: true, onClick: () => (onReject ? onReject(c) : onStageChange?.(c.id, 'Rejected')) },
+];
+
+const NONE_SAVING = new Set();
+
 /**
  * MODULE 10 (part 1) — Candidate pipeline per the document:
  * Applied → Screening → Shortlisted → Interview → Selected → Offer → Joined
  * Derived straight from the live candidates list; Rejected sits below the board.
+ * `allCandidates` is the unfiltered list, so a filter never changes who counts as a repeat applicant.
+ * On a phone the stage chips pick the one column that shows (CSS).
  */
-export default function AtsPipeline({ candidates = [], onStageChange, onOpen, onReject, bgvSubmitted }) {
-  const move = (c, dir) => {
-    const idx = STAGES.findIndex((s) => s.key === stageOf(c));
-    onStageChange?.(c.id, STAGES[Math.min(STAGES.length - 1, Math.max(0, idx + dir))].key);
-  };
+export default function AtsPipeline({ candidates = [], allCandidates = candidates, onStageChange, onOpen, onReject, onFeedback, bgvSubmitted, saving = NONE_SAVING }) {
+  const [phoneStage, setPhoneStage] = useState(STAGES[0].key);
   const rejected = candidates.filter((c) => stageOf(c) === 'Rejected');
   const noResponse = candidates.filter((c) => stageOf(c) === 'No Response');
 
   return (
     <>
+      <div className="ats-stage-chips" role="group" aria-label="Stage">
+        {STAGES.map((s) => (
+          <button key={s.key} type="button" aria-pressed={phoneStage === s.key} onClick={() => setPhoneStage(s.key)}>
+            {s.key} {candidates.filter((c) => stageOf(c) === s.key).length}
+          </button>
+        ))}
+      </div>
+      <div className="hrms-ats-scroll" role="region" aria-label="Candidate board" tabIndex={0}>
       <div className="hrms-ats-board">
-        {candidates.length === 0 && (
-          <div className="hrms-kanban-empty" style={{ width: '100%', textAlign: 'center', padding: '40px' }}>
-            No candidates in pipeline
-          </div>
-        )}
-        {STAGES.map((stage, si) => {
+        {STAGES.map((stage) => {
           const cards = candidates.filter((c) => stageOf(c) === stage.key).sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
           return (
-            <div key={stage.key} className={`hrms-kanban-column kanban-${stage.accent}`} data-testid={`stage-${stage.key}`}>
+            <div key={stage.key} className={`hrms-kanban-column kanban-${stage.accent}${phoneStage === stage.key ? ' is-phone' : ''}`} data-testid={`stage-${stage.key}`}>
               <div className="hrms-kanban-header">
-                <span className="hrms-kanban-title">{stage.key.toUpperCase()}</span>
+                <span className="hrms-kanban-title">{stage.key}</span>
                 <span className="hrms-kanban-count">{cards.length}</span>
               </div>
               <div className="hrms-kanban-cards">
-                {cards.length === 0 && <div className="hrms-kanban-empty">—</div>}
+                {cards.length === 0 && <div className="hrms-kanban-empty">No one here</div>}
                 {cards.map((c) => {
-                  const repeatSummary = getRepeatApplicantSummary(c, candidates);
+                  const repeatSummary = getRepeatApplicantSummary(c, allCandidates);
+                  const latest = isLatest(c);
+                  const bgv = bgvSubmitted?.has(c.id) ? 'submitted' : c.bgvStatus;
                   return (
                     <div key={c.id} className="hrms-ats-card" data-testid={`candidate-${c.id}`}>
-                      <span className="hrms-ats-who">
-                        <CandidateAvatar candidate={c} />
-                        <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                          <strong>{c.name}</strong>{isLatest(c) && <span className="hrms-latest-tag">LATEST</span>}
-                        </button>
-                      </span>
-                      {repeatSummary && (
-                        <div
-                          style={{
-                            background: '#FEF3C7',
-                            color: '#92400E',
-                            border: '1px solid #FCD34D',
-                            borderRadius: 4,
-                            fontSize: 10,
-                            padding: '2px 5px',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 3,
-                            marginTop: 1,
-                            width: 'fit-content',
-                          }}
-                          title={repeatSummary.shortNotice}
-                        >
-                          <span>⚠️ Repeat ({repeatSummary.totalApplications}x)</span>
-                        </div>
-                      )}
+                      <div className="ats-card-top">
+                        <span className="hrms-ats-who">
+                          <CandidateAvatar candidate={c} size={32} />
+                          <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application"><strong>{c.name}</strong></button>
+                        </span>
+                        <RowMenu label={c.name} disabled={saving.has(c.id)} items={candidateMenu(c, { onStageChange, onReject })} />
+                      </div>
                       <div className="hrms-ats-card-pos">{c.position}</div>
-                      <span className={`hrms-date-chip${isLatest(c) ? ' is-latest' : ''}`} title="Date applied">{agoLabel(when(c))} · {fmt(when(c))}</span>
-                      {(bgvSubmitted?.has(c.id) || c.bgvStatus) && (
-                        <span className={`bgv-chip ${bgvSubmitted?.has(c.id) ? 'submitted' : c.bgvStatus}`} data-testid={`bgv-chip-${c.id}`}>BGV: {bgvSubmitted?.has(c.id) ? 'review now' : BGV_WORDS[c.bgvStatus] || c.bgvStatus}</span>
-                      )}
-                      {(c.interviewScore != null || c.rating != null) && (
-                        <div
-                          style={{
-                            background: interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? '#ECFDF5' : '#FEF2F2',
-                            color: interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? '#065F46' : '#991B1B',
-                            border: `1px solid ${interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? '#A7F3D0' : '#FECACA'}`,
-                            borderRadius: 4,
-                            fontSize: 10,
-                            padding: '2px 6px',
-                            fontWeight: 600,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            marginTop: 2,
-                            width: 'fit-content',
-                          }}
-                          title={c.interviewFeedback || c.ratingNote || `Interview Rating: ${c.interviewScore || c.rating}/10`}
-                        >
-                          <span>★ {c.interviewScore != null ? `${c.interviewScore}/10` : `${c.rating}★`}</span>
-                          <span>·</span>
-                          <span>{c.interviewResult || (interviewPassed(c.interviewResult, c.interviewScore, c.rating) ? 'Passed' : 'Failed')}</span>
-                        </div>
-                      )}
+                      <div className="ats-chips">
+                        <span className={`hrms-date-chip${latest ? ' is-latest' : ''}`} title={`Applied ${fmt(when(c))}`}>{appliedLabel(c)}</span>
+                        {latest && <span className="hrms-latest-tag">LATEST</span>}
+                        {repeatSummary && <span className="ats-repeat-chip" title={repeatSummary.shortNotice}>⚠️ Repeat ({repeatSummary.totalApplications}x)</span>}
+                        {bgv && <span className={`bgv-chip ${bgv}`} data-testid={`bgv-chip-${c.id}`}>BGV: {bgv === 'submitted' ? 'review now' : BGV_WORDS[bgv] || bgv}</span>}
+                        <InterviewChip candidate={c} />
+                      </div>
                       <div className="hrms-ats-card-meta">
                         {isWalkIn(c) ? <span className="hrms-source-badge">Walk-in</span> : <span>{c.source || '—'}</span>}
+                        <span>{fmt(when(c))}</span>
                       </div>
-                      <div className="hrms-ats-card-actions">
-                        <button type="button" className="hrms-btn-sm btn-undo" disabled={si === 0}
-                          onClick={() => move(c, -1)} title="Move candidate to previous stage">←</button>
-                        <button type="button" className="hrms-btn-sm btn-print"
-                          onClick={() => (onReject ? onReject(c) : onStageChange?.(c.id, 'Rejected'))} title="Reject candidate">✕</button>
-                        <button type="button" className="hrms-btn-sm btn-undo"
-                          onClick={() => onStageChange?.(c.id, 'No Response')} title="Mark as no response (did not reply or turn up)">No reply</button>
-                        <button type="button" className="hrms-btn-sm btn-pay" disabled={si === STAGES.length - 1}
-                          onClick={() => move(c, 1)} title="Advance candidate to next stage">→</button>
-                      </div>
+                      <NextStepButton candidate={c} onStageChange={onStageChange} onOpen={onOpen} onFeedback={onFeedback} disabled={saving.has(c.id)} />
                     </div>
                   );
                 })}
@@ -140,6 +124,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
             </div>
           );
         })}
+      </div>
       </div>
       {[['Rejected', rejected, 'rejected-list'], ['No response', noResponse, 'no-response-list']].map(([label, list, tid]) => list.length > 0 && (
         <p key={tid} className="hrms-cell-muted" data-testid={tid}>

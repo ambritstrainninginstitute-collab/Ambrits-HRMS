@@ -161,7 +161,7 @@ const candidatesOf = async (jobId) => (await H.readAll('hrms_candidates')).filte
     const tpl = await H.readDoc('hrms_screening_sets', 'admin_counselor');
     const HR = await H.openApp({ as: 'admin' }); const hp = HR.page; hp.on('pageerror', (e) => errs.push('HR ' + e.message));
     const ATITLE = `Admin Ribbon ${Date.now()}`;
-    await H.go(hp, '/hrms/recruitment', 7000);
+    await H.go(hp, '/hrms/recruitment/forms', 7000);
     await hp.click('button:has-text("New Form")'); await hp.waitForTimeout(1200);
     let modal = hp.locator('.hrms-modal-overlay');
     await modal.locator('label:has-text("Role / form title") input').fill(ATITLE);
@@ -201,7 +201,7 @@ const candidatesOf = async (jobId) => (await H.readAll('hrms_candidates')).filte
     while (LABELS.length < 46) LABELS.push(`Filler ${LABELS.length}`);
     const EMPTY = LABELS.indexOf(''), CHOICE = 12, MULTI = 13;
 
-    await H.go(ep, '/hrms/recruitment', 7000);
+    await H.go(ep, '/hrms/recruitment/forms', 7000);
     await ep.click('button:has-text("New Form")'); await ep.waitForTimeout(1200);
     modal = ep.locator('.hrms-modal-overlay');
     await modal.locator('label:has-text("Role / form title") input').fill(ETITLE);
@@ -251,8 +251,8 @@ const candidatesOf = async (jobId) => (await H.readAll('hrms_candidates')).filte
     const before = JSON.stringify(job.sections);
 
     // reload: the editor shows the same data, and saving untouched changes nothing
-    await H.go(ep, '/hrms/recruitment', 6000);
-    await ep.locator('.hrms-job-item', { hasText: 'Edge' }).locator('button:has-text("Edit")').first().click(); await ep.waitForTimeout(1800);
+    await H.go(ep, '/hrms/recruitment/forms', 6000);
+    await H.jobAction(ep.locator('.hrms-job-item', { hasText: 'Edge' }), 'Edit'); await ep.waitForTimeout(1800);
     const m2 = ep.locator('.hrms-modal-overlay');
     const after = await m2.locator('.gform-q-label-input').evaluateAll((els) => els.map((e) => e.value));
     H.check('reloaded editor shows identical titles', JSON.stringify(after) === JSON.stringify(expLabels), `${after.length}`);

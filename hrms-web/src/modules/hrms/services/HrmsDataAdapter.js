@@ -127,8 +127,8 @@ export const db = {
   getJobPostings: async () =>
     isFirestoreMode() ? firestoreDb.getJobPostings() : mockDb.getJobPostings(),
 
-  subscribeJobPostings: (callback) =>
-    isFirestoreMode() ? firestoreDb.subscribeJobPostings(callback) : mockDb.subscribeJobPostings(callback),
+  subscribeJobPostings: (callback, onError) =>
+    isFirestoreMode() ? firestoreDb.subscribeJobPostings(callback, onError) : mockDb.subscribeJobPostings(callback),
 
   addJobPosting: async (job) =>
     isFirestoreMode() ? firestoreDb.addJobPosting(job) : mockDb.addJobPosting(job),
@@ -277,8 +277,8 @@ export const db = {
     isFirestoreMode() ? firestoreDb.deleteDocument(id, storagePath) : mockDb.deleteDocument(id),
 
   // ── ATS Interviews ──────────────────────────────────────────────────
-  getInterviews: async () =>
-    isFirestoreMode() ? firestoreDb.getInterviews() : mockDb.getInterviews(),
+  getInterviews: async (onError) =>
+    isFirestoreMode() ? firestoreDb.getInterviews(onError) : mockDb.getInterviews(),
 
   addInterview: async (data) =>
     isFirestoreMode() ? firestoreDb.addInterview(data) : mockDb.addInterview(data),

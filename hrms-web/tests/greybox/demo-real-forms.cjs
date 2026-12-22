@@ -69,7 +69,7 @@ async function fillPage(page) {
       ['IELTS Trainer', 'trainer', 'Academic Faculty'],
     ]) {
       say(`Creating "${title}" from the client's ${tpl} form`);
-      await hr.goto(URL + '/hrms/recruitment', { waitUntil: 'domcontentloaded' });
+      await hr.goto(URL + '/hrms/recruitment/forms', { waitUntil: 'domcontentloaded' });
       await hr.waitForTimeout(6000);
       await hr.click('button:has-text("New Form")');
       const m = hr.locator('.hrms-modal-overlay');

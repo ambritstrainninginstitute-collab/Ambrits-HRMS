@@ -24,7 +24,7 @@ async function run() {
 
   try {
     // ── 1. Build the form ────────────────────────────────────────────────
-    await H.go(page, '/hrms/recruitment', 8000);
+    await H.go(page, '/hrms/recruitment/forms', 8000);
     await page.click('button:has-text("New Form")');
     await page.waitForTimeout(800);
     const m = page.locator('.hrms-modal-overlay');
@@ -89,7 +89,8 @@ async function run() {
     await page.locator('[data-testid="application-modal"] button:has-text("Close")').click();
 
     // ── 5. Hide a question once applications exist ───────────────────────
-    await card.locator('button:has-text("Edit")').click();
+    await H.go(page, '/hrms/recruitment/forms', 7000);
+    await H.jobAction(card, 'Edit');
     await page.waitForTimeout(1000);
     await page.locator(`[data-testid="q-${shift.id}"] button:has-text("Hide")`).click();
     await page.locator('.hrms-modal-overlay button:has-text("Save changes")').click();
@@ -102,13 +103,13 @@ async function run() {
     H.check('hidden question gone from the public form', !(await pub.innerText('body')).includes('Preferred shift'));
 
     // ── 6. Duplicate, then close ─────────────────────────────────────────
-    await card.locator('button:has-text("Duplicate")').click();
+    await H.jobAction(card, 'Duplicate');
     await page.waitForTimeout(3000);
     const copy = (await H.readAll('hrms_job_postings')).find((j) => j.title === `${TITLE} (copy)`) || {};
     H.check('duplicate is a separate draft with the same questions',
       copy.status === 'draft' && copy.id !== f.id && (copy.sections || []).flatMap((s) => s.questions).length === 4);
 
-    await card.locator('button:has-text("Close form")').click();
+    await H.jobAction(card.filter({ hasText: 'Open — accepting' }), 'Close form');
     await page.waitForTimeout(3000);
     await pub.reload({ waitUntil: 'domcontentloaded' });
     await pub.waitForTimeout(3000);

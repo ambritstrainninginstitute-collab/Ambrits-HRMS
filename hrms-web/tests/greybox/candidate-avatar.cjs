@@ -150,7 +150,7 @@ const IDS = [...Object.values(MAIN).map((m) => m.id), ...EXTRAS.map((e) => e.id)
     H.check('lazy: scrolling down loads the rest, one photo per candidate', loadedExtras() === 40 && firstMeta < loadedExtras(),
       `extras loaded: ${loadedExtras()}/40, missing: ${EXTRAS.filter((e) => !meta.has(e.id)).map((e) => e.id).join(',')}`);
     // away and back: nothing is fetched again
-    await p.locator('button:has-text("Pipeline")').first().click(); await p.waitForTimeout(800);
+    await H.toPipeline(p); await p.waitForTimeout(800);
     await p.locator('button:has-text("Past Candidates")').click(); await p.waitForTimeout(2500);
     H.check('lazy: no candidate is fetched twice (Storage + hrms_application_files), even after leaving and returning', twice().length === 0, twice().join(',') || `${meta.size} photos, ${reads.size} file reads seen`);
     if (reads.size === 0) console.log('INFO  Firestore reads are not visible in request bodies here; Storage metadata requests are the evidence.');

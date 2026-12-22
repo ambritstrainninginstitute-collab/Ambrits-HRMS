@@ -95,13 +95,13 @@ async function run() {
     }
 
     // ── Advance with the arrow ────────────────────────────────────────────
-    await card().locator('button[title="Advance candidate to next stage"]').click();
+    await H.cardAction(card(), 'Advance candidate to next stage');
     await H.finishStageMove(page, 'Interview');
     for (let i = 0; i < 30 && (await H.readDoc('hrms_candidates', id)).status !== 'Interview'; i++) await page.waitForTimeout(500); // poll the save, not a fixed pause
     H.check('arrow advance persisted', (await H.readDoc('hrms_candidates', id)).status === 'Interview');
 
     // ── Reject the seeded demo applicant ──────────────────────────────────
-    await page.locator('[data-testid="candidate-APP-DEMO-02"] button[title="Reject candidate"]').click();
+    await H.cardAction(page.locator('[data-testid="candidate-APP-DEMO-02"]'), 'Reject candidate');
     await H.confirmRejection(page);
     await page.waitForTimeout(3000);
     H.check('reject persisted', (await H.readDoc('hrms_candidates', 'APP-DEMO-02')).status === 'Rejected');

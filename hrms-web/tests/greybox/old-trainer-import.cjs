@@ -146,7 +146,7 @@ const dayText = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2
     H.check('search by phone finds the right person', (await page.locator('[data-testid^="talent-pool-old-trainer-"]').count()) === 1);
     await page.fill('input[aria-label="Search past candidates"]', '');
 
-    H.check('they are not on the hiring board', (await page.locator('button:has-text("Pipeline")').first().click().then(() => page.waitForTimeout(600)).then(() => page.locator('[data-testid^="candidate-old-trainer-"]').count())) === 0);
+    H.check('they are not on the hiring board', (await H.toPipeline(page).then(() => page.waitForTimeout(600)).then(() => page.locator('[data-testid^="candidate-old-trainer-"]').count())) === 0);
     await page.locator('button:has-text("Past Candidates")').click(); await page.waitForTimeout(600);
 
     await page.locator(`[data-testid="talent-pool-${by('Grid Slots Person')[0].id}"] .hrms-ats-card-name`).click(); await page.waitForTimeout(1500);
@@ -164,7 +164,7 @@ const dayText = (d) => d.toLocaleDateString('en-GB', { day: '2-digit', month: '2
     await H.confirmStageMove(page);
     for (let i = 0; i < 40 && (await H.readDoc('hrms_candidates', repeat.id)).status !== 'Applied'; i++) await page.waitForTimeout(250);
     H.check('Reopen puts an old applicant back on the board as Applied', (await H.readDoc('hrms_candidates', repeat.id)).status === 'Applied');
-    await page.locator('button:has-text("Pipeline")').first().click(); await page.waitForTimeout(800);
+    await H.toPipeline(page); await page.waitForTimeout(800);
     H.check('...and the board now shows them in Applied', (await page.locator(`[data-testid="stage-Applied"] [data-testid="candidate-${repeat.id}"]`).count()) === 1);
   } catch (err) { H.check('suite ran without throwing', false, err.message.split('\n')[0]); }
   finally { await browser.close(); process.exit(H.summary('old-trainer-import') ? 0 : 1); }

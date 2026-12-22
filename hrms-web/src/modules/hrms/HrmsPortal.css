@@ -4695,3 +4695,116 @@ label:not([style]) > .hrms-cell-input:not([style*="width"]) {
 .hr-act-tile b { font-size: 22px; color: #0a4ca3; } .hr-act-tile span { font-size: 11.5px; color: #64748B; font-weight: 600; }
 .hr-act-log { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; font-size: 13px; }
 .hr-act-log li { padding: 6px 0; border-bottom: 1px solid #F1F5F9; } .hr-act-time { display: inline-block; min-width: 64px; color: #92400E; font-weight: 700; }
+.hrms-score-chip { display: inline-flex; align-items: center; gap: 4px; width: fit-content; padding: 2px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+
+/* ═══ Hiring (Recruitment / ATS): Candidates, Interviews, Job forms ═══
+   Scoped to .ats-body, so popups and every other screen keep their own look. One green button per area; the rest are white. */
+.ats-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ats-body .hrms-btn-sm { min-height: 40px; padding: 0 16px; font-family: inherit; font-size: 13px; justify-content: center; text-decoration: none; }
+.ats-body .btn-undo, .ats-body .ats-next { background: #fff; color: #0a4ca3; border: 1px solid #0a4ca3; }
+.ats-body .btn-undo:hover, .ats-body .ats-next:hover { background: #eaf1fa; color: #083a7d; }
+.ats-body .hrms-btn-sm:disabled, .ats-menu-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.ats-body .btn-pay { background: #15803d; }
+.ats-body :is(button, a, select, input, [tabindex]):focus-visible { outline: 3px solid #7ed957; outline-offset: 2px; }
+.ats-tabbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; border-bottom: 1px solid #d6e2f1; }
+.ats-tabbar > .hrms-btn-sm { margin-bottom: 8px; }
+.ats-tabs { display: flex; gap: 4px; min-width: 0; }
+.ats-tabs button { min-height: 44px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: none; font: inherit; font-size: 14px; font-weight: 600; color: #4b5563; cursor: pointer; white-space: nowrap; }
+.ats-tabs button.on { color: #0a4ca3; border-bottom-color: #0a4ca3; }
+.ats-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ats-head h2 { margin: 0; font-size: 22px; font-weight: 700; color: #1f2937; }
+.ats-head p { margin: 2px 0 0; font-size: 13px; color: #4b5563; }
+.ats-head .btn-pay { min-height: 44px; font-size: 14px; flex-shrink: 0; }
+.ats-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ats-body .hrms-stage-select { min-height: 42px; padding: 0 12px; border-radius: 10px; border-color: #cbd5e1; background-color: #fff; font: inherit; font-size: 13px; font-weight: 500; max-width: 100%; }
+.ats-body .ats-search { flex: 1 1 240px; min-width: 0; }
+.ats-switch { display: inline-flex; width: fit-content; gap: 2px; padding: 3px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; }
+.ats-switch button { min-height: 36px; padding: 0 14px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 600; color: #4b5563; cursor: pointer; }
+.ats-switch button[aria-pressed="true"] { background: #0a4ca3; color: #fff; }
+.ats-views { display: flex; flex-wrap: wrap; gap: 8px; }
+.ats-views button { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 16px; border: 1.5px solid #0a4ca3; border-radius: 10px; background: #eaf1fa; color: #0a4ca3; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.ats-views button:hover { background: #d9e7f8; }
+.ats-views button[aria-pressed="true"] { background: #0a4ca3; color: #fff; }
+.ats-views button.go { background: #0a4ca3; border-color: #083a7d; color: #fff; }
+.ats-views button.star { background: #fef3c7; border-color: #d97706; color: #92400e; }
+.ats-views button.star[aria-pressed="true"] { background: #b45309; color: #fff; }
+.ats-body .ats-templates { background: #eef2ff; color: #4338ca; border: 1.5px solid #6366f1; min-height: 44px; }
+.ats-body .ats-templates:hover { background: #e0e7ff; }
+.ats-body .ats-empty { padding: 28px 16px; font-style: normal; font-size: 13.5px; background: #fff; }
+.ats-empty .hrms-btn-sm, .ats-error .hrms-btn-sm { margin-left: 10px; }
+.ats-error { padding: 18px 16px; border: 1px solid #fecaca; border-radius: 10px; background: #fef2f2; color: #991b1b; font-size: 13.5px; font-weight: 600; }
+
+/* Board: seven columns that never squeeze into each other; a narrow window scrolls the board, not the page */
+.ats-body .hrms-ats-board { grid-template-columns: repeat(7, minmax(160px, 1fr)); gap: 8px; min-width: 0; align-items: start; }
+.ats-body .hrms-kanban-column { min-width: 0; min-height: 0; padding: 10px 8px; border: 0; border-radius: 12px; background: #eaf1fa; }
+.ats-body .hrms-kanban-title { font-size: 13.5px; letter-spacing: 0; color: #1f2937; }
+.ats-body .hrms-ats-card { min-width: 0; padding: 11px 10px; gap: 7px; border-radius: 12px; }
+.ats-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 2px; }
+.ats-card-top .hrms-ats-who { gap: 8px; } .ats-card-top .ats-menu-btn { width: 28px; margin: -4px -6px 0 0; }
+[data-testid="pipeline-list"] .hrms-ats-card-meta { justify-content: flex-start; }
+.ats-body .hrms-ats-card-name { font-family: inherit; font-size: 13.5px; line-height: 1.35; }
+.ats-body .hrms-ats-card-pos { font-size: 12px; color: #4b5563; }
+.ats-body .hrms-ats-card-meta { flex-wrap: wrap; gap: 2px 8px; font-size: 11px; font-weight: 500; }
+.ats-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.ats-chips .hrms-latest-tag { margin-left: 0; }
+.ats-repeat-chip { padding: 2px 6px; border: 1px solid #fcd34d; border-radius: 4px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 600; }
+.hrms-ats-card > .ats-next { width: 100%; margin-top: 2px; padding: 0 6px; }
+.ats-stage-chips { display: none; }
+
+.ats-menu { position: relative; flex-shrink: 0; }
+.ats-menu-btn { width: 36px; height: 36px; border: 1px solid transparent; border-radius: 8px; background: none; color: #374151; font-size: 18px; line-height: 1; cursor: pointer; }
+.ats-menu-btn:hover, .ats-menu-btn[aria-expanded="true"] { background: #eaf1fa; }
+.ats-job-row .hrms-badge { min-width: 122px; box-sizing: border-box; justify-content: center; text-align: center; } .ats-job-row .ats-next { width: 146px; }
+.ats-job-row .ats-menu-btn { width: 42px; height: 40px; border-color: #cbd5e1; }
+.ats-menu-list { position: fixed; z-index: 70; display: grid; min-width: 180px; padding: 6px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; box-shadow: 0 10px 28px rgba(16, 42, 84, 0.2); }
+.ats-menu-list > * { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13.5px; font-weight: 500; color: #1f2937; text-align: left; text-decoration: none; cursor: pointer; }
+.ats-menu-list > :is(:hover, :focus) { background: #eaf1fa; }
+.ats-menu-list > .danger { color: #b91c1c; }
+.ats-menu-list > :disabled { color: #9ca3af; cursor: not-allowed; background: none; }
+
+/* Job forms: one line per form */
+.ats-body .hrms-job-list { gap: 8px; }
+.ats-job-row { display: flex; align-items: center; gap: 10px; padding-right: 14px; }
+.ats-job-row .hrms-job-toggle { flex: 1; min-width: 0; display: grid; grid-template-columns: 18px minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 0.8fr); align-items: center; gap: 12px; padding: 12px 14px; font-size: 13px; color: #1f2937; }
+.ats-job-name { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ats-job-name strong { font-size: 14.5px; font-weight: 600; } .ats-job-name small { font-size: 12px; color: #4b5563; }
+
+.ats-schedule { margin-top: 14px; } .ats-schedule label { gap: 6px; }
+.ats-schedule :is(select, input) { width: 100%; min-height: 44px; box-sizing: border-box; font-size: 14px; }
+.ats-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ats-popup-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; } .ats-popup-foot .hrms-btn-sm { min-height: 44px; padding: 0 18px; }
+
+/* Left menu: Recruitment opens into its three sub-sections; they fold away with the 64px icon rail */
+.hrms-nav-sub { padding-left: 42px; font-size: 13px; }
+@media (min-width: 901px) and (hover: hover) {
+  .hrms-sidebar .hrms-nav-item.hrms-nav-sub { padding-left: 42px; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-nav-sub { display: none; }
+  .hrms-sidebar:is(:hover, :has(:focus-visible)) .hrms-nav-item.active.has-sub { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: none; }
+}
+@media (max-width: 900px) { .hrms-sidebar .hrms-nav-item.active.has-sub { background: rgba(255, 255, 255, 0.12); color: #fff; box-shadow: none; } }
+
+@media (max-width: 900px), (pointer: coarse) {
+  .ats-body .hrms-btn-sm, .ats-body .hrms-stage-select, .ats-switch button { min-height: 44px; }
+  .ats-menu-btn, .ats-job-row .ats-menu-btn, .ats-card-top .ats-menu-btn { width: 44px; height: 44px; }
+}
+@media (max-width: 640px) {
+  .ats-tabs button { padding: 0 10px; font-size: 13.5px; }
+  .ats-tabbar { gap: 4px; } .ats-tabbar { flex-wrap: wrap; } .ats-tabbar > .hrms-btn-sm { width: 100%; }
+  .ats-views button { flex: 1 1 calc(50% - 4px); justify-content: center; padding: 0 8px; font-size: 12.5px; }
+  .ats-head h2 { font-size: 19px; } .ats-head p { font-size: 12px; }
+  .ats-filters .hrms-stage-select { flex: 1 1 calc(50% - 5px); } .ats-body .ats-search { flex-basis: 100%; }
+  /* one stage at a time, picked with the chips */
+  .ats-stage-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; }
+  .ats-stage-chips button { flex-shrink: 0; min-height: 44px; padding: 0 16px; border: 1px solid #0a4ca3; border-radius: 999px; background: #fff; color: #0a4ca3; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .ats-stage-chips button[aria-pressed="true"] { background: #0a4ca3; color: #fff; }
+  .ats-body .hrms-ats-scroll { overflow-x: visible; }
+  .ats-body .hrms-ats-board { grid-template-columns: minmax(0, 1fr); }
+  .ats-body .hrms-ats-board .hrms-kanban-column { display: none; padding: 0; background: none; }
+  .ats-body .hrms-ats-board .hrms-kanban-column.is-phone { display: flex; }
+  .ats-body .hrms-ats-board .hrms-kanban-header { display: none; }
+  /* a job line becomes a small card (tables already do, portal-wide) */
+  .ats-job-row { flex-wrap: wrap; padding: 0 12px 12px; }
+  .ats-job-row .hrms-job-toggle { flex-basis: 100%; grid-template-columns: 18px 1fr auto; gap: 4px 10px; padding: 12px 0 4px; }
+  .ats-job-name { grid-column: 2 / -1; } .ats-job-row .hrms-job-toggle > [data-testid] { grid-column: 2; }
+  .ats-job-row .ats-next { flex: 1; } .ats-job-row .hrms-badge { min-width: 0; }
+}

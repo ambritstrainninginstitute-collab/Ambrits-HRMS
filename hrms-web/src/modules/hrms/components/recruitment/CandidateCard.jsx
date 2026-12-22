@@ -5,6 +5,23 @@ import HrmsIcon from '../common/HrmsIcon';
 export const interviewPassed = (outcome, score, rating) =>
   outcome ? /^pass/i.test(outcome) : score != null ? score >= 5 : rating >= 3;
 
+/** Interview score chip. Passed / Failed only when an interview was scored or its result recorded; HR's stars alone are neither. */
+export function InterviewChip({ candidate: c }) {
+  const { interviewResult: result, interviewScore: score, rating } = c;
+  const interviewed = Boolean(result) || score != null;
+  if (!interviewed && !rating) return null;
+  const passed = interviewPassed(result, score);
+  const [background, color, line] = !interviewed ? ['#F8FAFC', '#475569', '#E2E8F0'] : passed ? ['#ECFDF5', '#065F46', '#A7F3D0'] : ['#FEF2F2', '#991B1B', '#FECACA'];
+  const mark = score != null ? `${score}/10` : rating ? `${rating}/5` : '';
+  return (
+    <div className="hrms-score-chip" style={{ background, color, border: `1px solid ${line}` }}
+      title={c.interviewFeedback || c.ratingNote || (interviewed ? `Interview: ${mark || result}` : `HR rating: ${mark}`)}>
+      {mark && <span>★ {mark}</span>}
+      {interviewed && <span>{mark && '· '}{result || (passed ? 'Passed' : 'Failed')}</span>}
+    </div>
+  );
+}
+
 const formatINR = (amount) =>
   `₹${(Number(amount) || 0).toLocaleString('en-IN')}`;
 
@@ -51,29 +68,7 @@ export default function CandidateCard({ candidate, onStageChange }) {
 
       <p className="hrms-candidate-position">{candidate.position}</p>
 
-      {(candidate.interviewScore != null || candidate.rating != null) && (
-        <div
-          style={{
-            background: interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? '#ECFDF5' : '#FEF2F2',
-            color: interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? '#065F46' : '#991B1B',
-            border: `1px solid ${interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? '#A7F3D0' : '#FECACA'}`,
-            borderRadius: 4,
-            fontSize: 10,
-            padding: '2px 6px',
-            fontWeight: 600,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 4,
-            marginBottom: 6,
-            width: 'fit-content',
-          }}
-          title={candidate.interviewFeedback || candidate.ratingNote || `Interview Rating: ${candidate.interviewScore || candidate.rating}/10`}
-        >
-          <span>★ {candidate.interviewScore != null ? `${candidate.interviewScore}/10` : `${candidate.rating}★`}</span>
-          <span>·</span>
-          <span>{candidate.interviewResult || (interviewPassed(candidate.interviewResult, candidate.interviewScore, candidate.rating) ? 'Passed' : 'Failed')}</span>
-        </div>
-      )}
+      <InterviewChip candidate={candidate} />
 
       <div className="hrms-candidate-meta">
         <span className="hrms-candidate-exp">

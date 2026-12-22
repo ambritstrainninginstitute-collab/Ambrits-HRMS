@@ -14,6 +14,7 @@ import { _resetAtsMailGuard } from '../../../services/AtsEmailService';
 const cand = (over = {}) => ({ id: 'c1', name: 'Asha Rao', position: 'Trainer', email: 'asha@example.com', status: 'Screening', stage: 'Screening', ...over });
 const reject = async (onStageChange, c = cand()) => {
   render(<RecruitmentModule candidates={[c]} onStageChange={onStageChange} />);
+  fireEvent.click(screen.getAllByLabelText(/^More actions for/)[0]); // Reject lives in the card's ⋯ menu
   fireEvent.click(screen.getAllByTitle('Reject candidate')[0]);
   fireEvent.change(await screen.findByLabelText(/Detailed Reason/i), { target: { value: 'internal' } });
   fireEvent.click(await screen.findByTestId('mail-send'));
@@ -37,7 +38,8 @@ describe('mail follows the saved stage', () => {
   it('a hiring-only login cannot reject a Joined person', async () => {
     const save = vi.fn();
     render(<RecruitmentModule canHire={false} candidates={[cand({ status: 'Joined', stage: 'Joined' })]} onStageChange={save} />);
-    fireEvent.click(screen.getAllByTitle('Reject candidate')[0]);
+    fireEvent.click(screen.getAllByLabelText(/^More actions for/)[0]); // Reject lives in the card's ⋯ menu
+  fireEvent.click(screen.getAllByTitle('Reject candidate')[0]);
     expect(screen.queryByLabelText(/Detailed Reason/i)).toBeNull();
     expect(save).not.toHaveBeenCalled();
   });

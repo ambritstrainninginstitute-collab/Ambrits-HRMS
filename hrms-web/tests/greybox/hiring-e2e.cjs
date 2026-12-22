@@ -121,7 +121,7 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
   page.on('console', (m) => { const t = m.text(); if (/permission|insufficient/i.test(t) && !/users list denied/.test(t)) denied.push(t.slice(0, 160)); });
   await H.go(page, '/hrms/recruitment', 8000);
   const card = (id) => page.locator(`[data-testid="candidate-${id}"]`);
-  const advance = (id) => card(id).locator('button[title="Advance candidate to next stage"]').click();
+  const advance = (id) => H.cardAction(card(id), 'Advance candidate to next stage');
   const pw = async (value = STAGE_PW) => {
     await page.fill('input[placeholder="Enter authorization password"]', value);
     await page.click('button:has-text("Confirm Move")');
@@ -158,7 +158,7 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
 
   // back move starts unticked
   await page.waitForTimeout(800);
-  await card(A).locator('button[title="Move candidate to previous stage"]').click();
+  await H.cardAction(card(A), 'Move candidate to previous stage');
   H.check('stepping back starts unticked', !(await page.locator('[data-testid="mail-send"]').isChecked()));
   await pw();
   await until(async () => (await stage(A)) === 'Screening');
@@ -179,7 +179,7 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
   // rejection: the reason stays home
   await page.waitForTimeout(800);
   const SECRET = 'SECRET-REASON-budget-too-high';
-  await card(A).locator('button[title="Reject candidate"]').click();
+  await H.cardAction(card(A), 'Reject candidate');
   await page.fill('#rejection-reason-input', SECRET);
   H.check('reject popup offers the polite mail, unticked', !(await page.locator('[data-testid="mail-send"]').isChecked()));
   await page.locator('[data-testid="mail-send"]').check();
@@ -243,7 +243,7 @@ const cand = (id, email, status, over = {}) => ({ name: `E2E ${id}`, email, phon
 
   // Reject is blocked on a Joined person too: rejecting would leave the employee active
   await page.waitForTimeout(800);
-  await card(JD).locator('button[title="Reject candidate"]').click();
+  await H.cardAction(card(JD), 'Reject candidate');
   await page.waitForTimeout(1200);
   H.check('manager cannot reject a Joined person: no popup, not moved', (await page.locator('#rejection-reason-input').count()) === 0 && (await stage(JD)) === 'Joined');
 

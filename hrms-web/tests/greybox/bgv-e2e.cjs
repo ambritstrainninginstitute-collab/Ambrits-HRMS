@@ -41,7 +41,7 @@ async function run() {
 
     // ── Offer is blocked while BGV is open ───────────────────────────────
     await H.go(page, '/hrms/recruitment', 6000);
-    await card().locator('button[title="Advance candidate to next stage"]').click();
+    await H.cardAction(card(), 'Advance candidate to next stage');
     H.check('moving to Offer shows the BGV block message', await H.sees(page.locator('body'), /Background verification first/i));
     await page.waitForTimeout(1500);
     H.check('candidate stayed in Selected', (await H.readDoc('hrms_candidates', ID)).status === 'Selected');
@@ -153,7 +153,7 @@ async function run() {
 
     // ── Offer unlocked ───────────────────────────────────────────────────
     await H.go(page, '/hrms/recruitment', 6000);
-    await card().locator('button[title="Advance candidate to next stage"]').click();
+    await H.cardAction(card(), 'Advance candidate to next stage');
     H.check('Offer move now reaches the password popup (gate open)', await H.sees(page.locator('body'), /authorization password|Confirm Move/i));
 
     // ── Link after pass: nothing editable ────────────────────────────────

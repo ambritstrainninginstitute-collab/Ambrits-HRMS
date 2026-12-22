@@ -20,21 +20,22 @@ import { MAIL_STAGES, mailArgsFromChoice, manualMailTemplate, savedStageTerms } 
 import { collection, addDoc, serverTimestamp, onSnapshot, query, where } from 'firebase/firestore';
 import { firestore, auth as fbAuth } from '../../../../config/firebase';
 import CandidateAvatar from './CandidateAvatar';
-import { interviewPassed } from './CandidateCard';
-import { applicantsFor, driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
+import { driveLinks, isWalkIn, sourceCounts, getRepeatApplicantSummary } from './candidateIntake';
 import { db } from '../../services/HrmsDataAdapter';
 import { toast } from '../../../../components/Toast';
-import { initialJobDescriptions } from '../../mockData';
 import FormEditor from './FormEditor';
 import FormTheme from './FormTheme';
-import { blankSections, validateForm, liveQuestions } from './formRules';
+import { blankSections, validateForm } from './formRules';
 import { addType, removeType, typeChoices } from './employmentTypes';
 import { linkNameFor, cleanSlug, slugProblem, DEFAULT_BANNERS, publicOrigin } from './applyChecks';
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { gmailCompose } from '../../services/hrMailClient';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
 import HrActivityPanel from './HrActivityPanel';
+import InterviewsTab, { ScheduleInterviewPopup } from './InterviewsTab';
+import JobFormsTab from './JobFormsTab';
 import { logAtsActivity } from './atsActivity';
+import { HIRING_SECTIONS, PERIODS, inPeriod } from './candidateCardUtils';
 
 const fmtDate = (d) => {
   const v = d?.toDate ? d.toDate() : d; // Firestore Timestamp or ISO string
@@ -547,8 +548,23 @@ const embedCodeFor = (job) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true, canSetSharedSettings = true, isSuperAdmin = false }) {
-  const [activeJd, setActiveJd] = useState(null);
+// Loading and failed-to-load, said the same way in every section. "Failed" must never look like "none".
+function LoadNote({ state, what, onRetry }) {
+  if (state === 'loading') return <div className="hrms-kanban-empty ats-empty" role="status">Loading {what}…</div>;
+  return (
+    <div className="ats-error" role="alert">
+      Could not load {what}. Check the internet connection. <button type="button" className="hrms-btn-sm btn-undo" onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange: saveStage, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true, canSetSharedSettings = true, isSuperAdmin = false, section = 'candidates', onSection, candidatesState = 'ready', jobsState = 'ready' }) {
+  // Candidates whose stage is being saved: their buttons wait, so a second press cannot start a second move.
+  const [saving, setSaving] = useState(() => new Set());
+  const onStageChange = async (id, ...rest) => {
+    setSaving((p) => new Set(p).add(id));
+    try { return await saveStage?.(id, ...rest); } finally { setSaving((p) => { const n = new Set(p); n.delete(id); return n; }); }
+  };
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
   useEffect(() => { if (openId && !isSuperAdmin) logAtsActivity('view', candidates.find((c) => c.id === openId) || { id: openId }); }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [poolPreset, setPoolPreset] = useState(''); // '' | 'Prospective': the Past Candidates list opens pre-filtered
@@ -564,10 +580,18 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   const shown = useMemo(() => (source ? candidates.filter((c) => isWalkIn(c) === (source === 'walkin')) : candidates), [candidates, source]);
   // Hundreds of applicants a day: HR must be able to find one person on the board.
   const [boardQ, setBoardQ] = useState('');
+  const [period, setPeriod] = useState('all'); // everyone, newest first; HR narrows it
+  const [job, setJob] = useState('');
+  const [boardView, setBoardView] = useState('board'); // 'board' | 'list': never both
   const boardShown = useMemo(() => {
     const k = boardQ.trim().toLowerCase();
-    return k ? shown.filter((c) => [c.name, c.phone, c.email, c.position].some((s) => String(s || '').toLowerCase().includes(k))) : shown;
-  }, [shown, boardQ]);
+    return shown.filter((c) => (!job || c.position === job) && inPeriod(c, period)
+      && (!k || [c.name, c.phone, c.email, c.position].some((s) => String(s || '').toLowerCase().includes(k))));
+  }, [shown, boardQ, job, period]);
+  const inPipeline = useMemo(() => candidates.filter((c) => !CLOSED.includes(stageOf(c))), [candidates]);
+  const jobNames = useMemo(() => [...new Set(inPipeline.map((c) => c.position).filter(Boolean))].sort(), [inPipeline]);
+  const filtering = Boolean(boardQ.trim() || job || source || period !== 'all');
+  const clearFilters = () => { setBoardQ(''); setJob(''); setSource(''); setPeriod('all'); };
 
   const [rejectCandidate, setRejectCandidate] = useState(null);
   const [failedMails, setFailedMails] = useState({}); // key -> { candidate, stageKey, extraData }; cleared on success
@@ -851,22 +875,22 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     setNewType('');
   };
   const [interviews, setInterviews] = useState([]);
+  const [interviewsState, setInterviewsState] = useState('loading'); // 'loading' | 'ready' | 'error'
   const [isScheduling, setIsScheduling] = useState(false);
   const [feedbackModalInterview, setFeedbackModalInterview] = useState(null);
-  const [interviewTab, setInterviewTab] = useState('scheduled'); // 'scheduled' | 'completed' | 'all'
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleForm, setScheduleForm] = useState({
     candidateId: '', round: 'Round 1 — Screening Call', date: '', time: '10:00', mode: 'On-site', interviewer: '',
   });
 
-  useEffect(() => {
-    let active = true;
-    db.getInterviews().then((data) => {
-      if (active && data && data.length > 0) {
-        setInterviews(data);
-      }
-    }).catch(err => console.warn('[RecruitmentModule] Read error:', err));
-    return () => { active = false; };
-  }, []);
+  const loadInterviews = async () => {
+    setInterviewsState('loading');
+    let failed = false;
+    const data = await db.getInterviews(() => { failed = true; }).catch((err) => { failed = true; console.warn('[RecruitmentModule] Read error:', err); });
+    if (data?.length) setInterviews(data);
+    setInterviewsState(failed ? 'error' : 'ready');
+  };
+  useEffect(() => { loadInterviews(); }, []);
 
   // The interview records go with the candidate (db.deleteCandidate): the table must not keep a row that no longer exists.
   const deleteCandidate = async (id) => {
@@ -875,45 +899,19 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     return ok;
   };
 
-  const scheduled = useMemo(() => {
-    const pending = interviews.filter((i) => i.status === 'Scheduled');
-    if (!scheduleForm.candidateId || !scheduleForm.date) return pending;
-    const cand = candidates.find((c) => c.id === scheduleForm.candidateId);
-    // Guard against duplicate ghost row if already in scheduled list
-    const alreadyScheduled = pending.some(
-      (i) => i.candidateId === scheduleForm.candidateId && i.round === scheduleForm.round
-    );
-    if (alreadyScheduled) return pending;
-    return [
-      ...pending,
-      {
-        id: 'INT-NEW',
-        candidateId: scheduleForm.candidateId,
-        candidateName: cand ? cand.name : scheduleForm.candidateId,
-        position: cand ? cand.position : '—',
-        round: scheduleForm.round,
-        date: scheduleForm.date,
-        time: scheduleForm.time,
-        mode: scheduleForm.mode,
-        interviewer: scheduleForm.interviewer || 'AL Hannan & Faculty Panel',
-        status: 'Scheduled',
-        feedback: null,
-        score: null,
-      },
-    ];
-  }, [interviews, scheduleForm, candidates]);
+  const openSchedule = (candidateId = '') => { setScheduleForm((f) => ({ ...f, candidateId, date: '' })); setScheduleOpen(true); };
 
-  const completedInterviews = useMemo(() => {
-    return interviews.filter((i) => i.status === 'Completed');
-  }, [interviews]);
-
-  const displayedInterviews = useMemo(() => {
-    if (interviewTab === 'completed') return completedInterviews;
-    if (interviewTab === 'all') {
-      return [...interviews].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  // "Add feedback" on a card: the interview already booked for them, soonest first; if there is none, book one.
+  const addFeedback = (c) => {
+    if (interviewsState !== 'ready') {
+      toast.warning('Interviews not loaded yet', interviewsState === 'error' ? 'Open Interviews and press Try again.' : 'Wait a moment and press it again.');
+      return;
     }
-    return scheduled;
-  }, [interviewTab, scheduled, completedInterviews, interviews]);
+    const booked = interviews.filter((i) => i.candidateId === c.id && i.status === 'Scheduled').sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))[0];
+    if (booked) { setFeedbackModalInterview(booked); return; }
+    toast.info('No interview booked', `Schedule an interview for ${c.name} first.`);
+    openSchedule(c.id);
+  };
 
   const addInterview = async (e) => {
     e.preventDefault();
@@ -929,7 +927,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
     if (cand && stageIdx < 3) { // not at Interview yet: password + tick box, then the interview popup saves the round and sends the invite
       handleRequestStageChange(cand.id, 'Interview', { prefill: { date: scheduleForm.date, interviewer: scheduleForm.interviewer } });
-      setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
+      setScheduleOpen(false);
       return;
     }
     const newInt = {
@@ -950,7 +948,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     try {
       const created = await db.addInterview(newInt);
       setInterviews((prev) => [created, ...prev]);
-      setScheduleForm({ ...scheduleForm, candidateId: '', date: '' });
+      setScheduleOpen(false);
       toast.success('Interview Scheduled', `Round set for ${newInt.candidateName}`);
     } catch (err) {
       console.warn('Failed to schedule interview:', err);
@@ -1080,182 +1078,114 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
     }
   };
 
+  const viewProps = {
+    candidates: boardShown, allCandidates: candidates, saving, onStageChange: handleRequestStageChange,
+    onReject: (c) => handleRequestStageChange(c.id, 'Rejected'), onOpen: (c) => setOpenId(c.id), onFeedback: addFeedback,
+  };
+  // Form applicants and walk-ins are one list; this only narrows it. The counts add up to the total.
+  const sourceSelect = (
+    <select className="hrms-stage-select" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)}>
+      <option value="">All sources ({counts.total})</option>
+      <option value="online">Online forms ({counts.online})</option>
+      <option value="walkin">Walk-ins ({counts.walkIn})</option>
+    </select>
+  );
+
   return (
     <div className="hrms-mod-stack">
       <FailedMailBar items={failedMails} onResend={resendMail} />
-      {/* ── Job openings — rich cards like the reference layout ── */}
-      <div className="hrms-card">
-        <div className="hrms-card-head-row">
-          <div>
-            <h3 className="hrms-card-title"><HrmsIcon name="briefcase" size={16} /> Application Forms</h3>
-            <p className="hrms-card-desc">One form per role. Open it, copy its link, paste the link on the Apply button of the job on the website.</p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="hrms-btn-sm btn-undo" data-testid="add-walkin-top" onClick={() => setAddMode('pipeline')}>
-              <HrmsIcon name="plus" size={14} /> Add Walk-in
-            </button>
-            <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobForm({ ...blankJob(), employmentType: types[0] || '' })}>
-              <HrmsIcon name="plus" size={14} /> New Form
-            </button>
-          </div>
-        </div>
-        <div className="hrms-job-list">
-          {openPositions.length === 0 && (
-            <div className="hrms-kanban-empty" style={{ textAlign: 'center', padding: '20px' }}>
-              No application forms yet.
-            </div>
-          )}
-          {openPositions.map((job) => {
-            // A saved vacancy carries its own description. The title-keyed map
-            // only still covers demo rows seeded before postings were real.
-            const jd = job.description ? job : (initialJobDescriptions[job.title] || job);
-            const expanded = activeJd === job.title;
-            const applicants = applicantsFor(candidates, job);
-            if (!jd) {
-              return (
-                <div key={job.id} className="hrms-job-item">
-                  <div className="hrms-job-head">
-                    <div>
-                      <div className="hrms-job-title">{job.title}</div>
-                      <div className="hrms-job-meta">
-                        {job.department && <span className="hrms-dept-pill">{job.department}</span>}
-                        <span>{job.openings} opening{job.openings !== 1 ? 's' : ''}</span>
-                      </div>
-                    </div>
-                    <span className="hrms-badge badge-draft">JD pending</span>
-                  </div>
-                </div>
-              );
-            }
-            return (
-              <div key={job.id} className={`hrms-job-item ${expanded ? 'expanded' : ''}`}>
-                <button
-                  type="button"
-                  className="hrms-job-toggle"
-                  onClick={() => setActiveJd(expanded ? null : job.title)}
-                  aria-expanded={expanded}
-                >
-                  <div className="hrms-job-head">
-                    <div className="hrms-job-head-left">
-                      <div className="hrms-job-title">
-                        {job.title}
-                        <span className={`hrms-badge ${jd.priority === 'High Priority' ? 'badge-danger' : 'badge-paid'}`}>
-                          {jd.priority || 'Active'}
-                        </span>
-                        <span className={`hrms-badge ${job.status === 'published' ? 'badge-paid' : job.status === 'closed' ? 'badge-danger' : 'badge-draft'}`}>
-                          {job.status === 'published' ? 'Open — accepting' : job.status === 'closed' ? 'Closed' : 'Draft'}
-                        </span>
-                      </div>
-                      <div className="hrms-job-meta">
-                        <span><HrmsIcon name="building" size={12} /> {jd.department}</span>
-                        <span><HrmsIcon name="mapPin" size={12} /> {jd.location}</span>
-                        <span><HrmsIcon name="clock" size={12} /> {jd.employmentType}</span>
-                        <span><HrmsIcon name="clipboard" size={12} /> {job.sections ? `${liveQuestions(job.sections).length} questions` : (SCREENING_SET_LABELS[job.screeningSet] || 'No questions yet')}</span>
-                        <span><HrmsIcon name="banknote" size={12} /> {jd.salaryBand}</span>
-                        <span><HrmsIcon name="calendar" size={12} /> Posted {fmtDate(jd.postedDate)}</span>
-                      </div>
-                      <p className="hrms-job-desc">{jd.description}</p>
-                      <div className="hrms-job-stats">
-                        <span data-testid={`job-applicants-${job.id}`}><HrmsIcon name="users" size={12} /> {applicants.length} applicants{applicants.some(isWalkIn) ? ` (${applicants.filter(isWalkIn).length} walk-in)` : ''}</span>
-                        <span><HrmsIcon name="user" size={12} /> Hiring: {jd.hiringManager}</span>
-                        <span><HrmsIcon name="shieldCheck" size={12} /> {applicants.filter((c) => stageOf(c) === 'Joined').length}/{jd.openings} filled</span>
-                      </div>
-                    </div>
-                    <span className="hrms-job-chevron"><HrmsIcon name={expanded ? 'chevronDown' : 'chevronRight'} size={16} /></span>
-                  </div>
-                </button>
-
-                {job.id && (
-                  <div className="hrms-job-actions">
-                    <button type="button" className="hrms-btn-sm btn-undo"
-                      onClick={() => openEditor(job)}>
-                      <HrmsIcon name="edit" size={13} /> Edit
-                    </button>
-                    {job.status !== 'published' && (
-                      <button type="button" className="hrms-btn-sm btn-pay" onClick={() => setJobStatus(job, 'published')}>
-                        <HrmsIcon name="check" size={13} /> Open form
-                      </button>
-                    )}
-                    {job.status === 'published' && (
-                      <button type="button" className="hrms-btn-sm btn-undo" onClick={() => copyApplyLink(job)}>
-                        <HrmsIcon name="clipboard" size={13} /> Copy form link
-                      </button>
-                    )}
-                    {job.status === 'published' && (
-                      <button type="button" className="hrms-btn-sm btn-undo" onClick={() => copyEmbedCode(job)}>
-                        <HrmsIcon name="clipboard" size={13} /> Copy embed code
-                      </button>
-                    )}
-                    {job.status === 'published' && (
-                      <button type="button" className="hrms-btn-sm btn-print" onClick={() => setJobStatus(job, 'closed')}>
-                        <HrmsIcon name="x" size={13} /> Close form
-                      </button>
-                    )}
-                    <a className="hrms-btn-sm btn-undo" href={`${window.location.origin}/apply/${linkNameFor(job)}?preview=1`} target="_blank" rel="noreferrer">
-                      <HrmsIcon name="eye" size={13} /> Preview
-                    </a>
-                    <button type="button" className="hrms-btn-sm btn-undo" onClick={() => duplicateForm(job)}>
-                      <HrmsIcon name="plus" size={13} /> Duplicate
-                    </button>
-                  </div>
-                )}
-
-                {expanded && (
-                  <div className="hrms-job-detail">
-                    <div className="hrms-job-cols">
-                      <div className="hrms-job-col">
-                        <h4 className="hrms-job-col-title col-resp">
-                          <HrmsIcon name="clipboard" size={14} /> Responsibilities
-                        </h4>
-                        <ul className="hrms-job-ul ul-resp">
-                          {(jd.responsibilities || []).map((r) => <li key={r}>{r}</li>)}
-                        </ul>
-                      </div>
-                      <div className="hrms-job-col">
-                        <h4 className="hrms-job-col-title col-req">
-                          <HrmsIcon name="shieldCheck" size={14} /> Requirements
-                        </h4>
-                        <ul className="hrms-job-ul ul-req">
-                          {(jd.requirements || []).map((r) => <li key={r}>{r}</li>)}
-                        </ul>
-                      </div>
-                      <div className="hrms-job-col">
-                        <h4 className="hrms-job-col-title col-ben">
-                          <HrmsIcon name="wallet" size={14} /> Benefits
-                        </h4>
-                        <ul className="hrms-job-ul ul-ben">
-                          {(jd.benefits || []).map((b) => <li key={b}>{b}</li>)}
-                        </ul>
-                      </div>
-                    </div>
-
-                    {/* Applicant chips for this opening */}
-                    <div className="hrms-job-applicants">
-                      <h4>Applicants ({applicants.length})</h4>
-                      <div className="hrms-job-applicant-chips">
-                        {applicants.map((c) => (
-                          <button type="button" key={c.id} className="hrms-applicant-chip" onClick={() => setOpenId(c.id)}>
-                            <span className="hrms-applicant-avatar">
-                              {c.name.split(' ').map((w) => w[0]).slice(0, 2).join('')}
-                            </span>
-                            {c.name}
-                            <span className={`hrms-badge ${stageOf(c) === 'Rejected' ? 'badge-danger' : stageOf(c) === 'Joined' ? 'badge-paid' : 'badge-draft'}`}>
-                              {stageOf(c)}
-                            </span>
-                          </button>
-                        ))}
-                        {applicants.length === 0 && (
-                          <span className="hrms-cell-muted">No applicants yet</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+      <div className="ats-body">
+      <div className="ats-tabbar">
+        <nav className="ats-tabs" aria-label="Hiring sections">
+          {HIRING_SECTIONS.map(([key, label]) => (
+            <button key={key} type="button" data-testid={`hiring-${key}`} className={section === key ? 'on' : ''}
+              aria-current={section === key ? 'page' : undefined} onClick={() => onSection?.(key)}>{label}</button>
+          ))}
+        </nav>
+        <button type="button" className="hrms-btn-sm ats-templates" onClick={() => setShowTemplatesModal(true)} title="Configure dynamic stage emails & authorization password">
+          <HrmsIcon name="mail" size={16} /> ATS Email Templates &amp; Password
+        </button>
       </div>
+
+      {section === 'candidates' && (<>
+        <div className="ats-views" role="group" aria-label="Hiring views">
+          <button type="button" className="go" onClick={() => openSchedule()}><HrmsIcon name="calendar" size={15} /> Schedule Interview</button>
+          <button type="button" data-testid="view-pipeline" aria-pressed={pipelineView === 'pipeline'} onClick={() => setPipelineView('pipeline')}><HrmsIcon name="lifecycle" size={15} /> Pipeline</button>
+          <button type="button" aria-pressed={pipelineView === 'talentPool' && poolPreset !== 'Prospective'} onClick={() => { setPoolPreset(''); setPipelineView('talentPool'); }}><HrmsIcon name="users" size={15} /> Past Candidates ({candidates.length - inPipeline.length})</button>
+          {isSuperAdmin && <button type="button" data-testid="hr-activity-tab" aria-pressed={pipelineView === 'hrActivity'} onClick={() => setPipelineView('hrActivity')}><HrmsIcon name="barChart" size={15} /> HR Activity</button>}
+          <button type="button" className="star" data-testid="prospective-tab" aria-pressed={pipelineView === 'talentPool' && poolPreset === 'Prospective'} onClick={() => { setPoolPreset('Prospective'); setPipelineView('talentPool'); }}>★ Prospective candidates ({candidates.filter((c) => c.prospective).length})</button>
+        </div>
+        {pipelineView === 'pipeline' ? (
+          <>
+            <div className="ats-head">
+              <div>
+                <h2>Candidates</h2>
+                <p>{inPipeline.length} in progress · {inPipeline.filter((c) => stageOf(c) === 'Applied').length} new, waiting for a first call</p>
+              </div>
+              <button type="button" className="hrms-btn-sm btn-pay" data-testid="add-walkin" onClick={() => setAddMode('pipeline')}>
+                <HrmsIcon name="plus" size={14} /> Add walk-in
+              </button>
+            </div>
+            <div className="ats-filters">
+              {/* one search box for both views; each view keeps the test id it always had */}
+              <input className="hrms-stage-select ats-search" type="search" data-testid={boardView === 'list' ? 'pipeline-list-search' : 'board-search'} placeholder="Search name, phone, email, role" aria-label="Search candidates"
+                value={boardQ} onChange={(e) => setBoardQ(e.target.value)} />
+              <select className="hrms-stage-select" value={period} onChange={(e) => setPeriod(e.target.value)} aria-label="Applied" data-testid="pipeline-period">
+                {PERIODS.map(([k, label]) => <option key={k} value={k}>{label} ({inPipeline.filter((c) => inPeriod(c, k)).length})</option>)}
+              </select>
+              <select className="hrms-stage-select" value={job} onChange={(e) => setJob(e.target.value)} aria-label="Job">
+                <option value="">All jobs</option>
+                {jobNames.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+              {sourceSelect}
+              <div className="ats-switch" role="group" aria-label="View">
+                <button type="button" aria-pressed={boardView === 'board'} onClick={() => setBoardView('board')}>Board</button>
+                <button type="button" aria-pressed={boardView === 'list'} onClick={() => setBoardView('list')}>List</button>
+              </div>
+            </div>
+          </>
+        ) : (
+          pipelineView === 'talentPool' && <div className="ats-filters">{sourceSelect}</div>
+        )}
+        {candidatesState !== 'ready' ? <LoadNote state={candidatesState} what="candidates" onRetry={() => window.location.reload()} /> : pipelineView === 'hrActivity' ? <HrActivityPanel candidates={candidates} /> : pipelineView === 'talentPool' ? (
+          <TalentPool
+            key={poolPreset}
+            initialOutcome={poolPreset}
+            candidates={shown}
+            onOpen={(c) => setOpenId(c.id)}
+            onStageChange={handleRequestStageChange}
+            onAdd={() => setAddMode('past')}
+            onEditRejection={(c) => setRejectCandidate({ ...c, editOnly: true })}
+          />
+        ) : (
+          <>
+            {inPipeline.length === 0 && <div className="hrms-kanban-empty ats-empty">No one in the pipeline yet. Form applicants and walk-ins show here as they apply.</div>}
+            {inPipeline.length > 0 && filtering && !boardShown.some((c) => !CLOSED.includes(stageOf(c))) && (
+              <div className="hrms-kanban-empty ats-empty">No one matches these filters. <button type="button" className="hrms-btn-sm btn-undo" onClick={clearFilters}>Clear filters</button></div>
+            )}
+            {boardView === 'board' ? <AtsPipeline {...viewProps} bgvSubmitted={bgvSubmitted} /> : <PipelineList {...viewProps} />}
+          </>
+        )}
+      </>)}
+
+      {section === 'interviews' && (
+        <InterviewsTab interviews={interviews} onSchedule={() => openSchedule()} onFeedback={setFeedbackModalInterview}
+          note={interviewsState !== 'ready' && <LoadNote state={interviewsState} what="interviews" onRetry={loadInterviews} />} />
+      )}
+
+      {section === 'forms' && (
+        <JobFormsTab jobs={openPositions} candidates={candidates} templateLabels={SCREENING_SET_LABELS}
+          note={jobsState !== 'ready' && <LoadNote state={jobsState} what="job forms" onRetry={() => window.location.reload()} />}
+          onNew={() => setJobForm({ ...blankJob(), employmentType: types[0] || '' })} onEdit={openEditor} onStatus={setJobStatus}
+          onCopyLink={copyApplyLink} onCopyEmbed={copyEmbedCode} onDuplicate={duplicateForm} onOpenCandidate={setOpenId}
+          previewLink={(job) => `${window.location.origin}/apply/${linkNameFor(job)}?preview=1`} />
+      )}
+      </div>
+
+      {scheduleOpen && (
+        <ScheduleInterviewPopup form={scheduleForm} setForm={setScheduleForm} candidates={candidates} saving={isScheduling}
+          onSubmit={addInterview} onClose={() => setScheduleOpen(false)} />
+      )}
 
       {openCand && (
         <ApplicationModal
@@ -1404,268 +1334,6 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
         </div>
       )}
 
-      {/* ── Interview scheduling & Dynamic Feedback ── */}
-      <div className="hrms-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
-          <h3 className="hrms-card-title" style={{ margin: 0 }}>
-            <HrmsIcon name="calendar" size={16} /> Interview Scheduling &amp; Feedback
-          </h3>
-          <div style={{ display: 'inline-flex', gap: 6 }}>
-            <button
-              type="button"
-              className={`hrms-btn-sm ${interviewTab === 'scheduled' ? 'btn-pay' : 'btn-undo'}`}
-              onClick={() => setInterviewTab('scheduled')}
-            >
-              Scheduled ({scheduled.length})
-            </button>
-            <button
-              type="button"
-              className={`hrms-btn-sm ${interviewTab === 'completed' ? 'btn-pay' : 'btn-undo'}`}
-              onClick={() => setInterviewTab('completed')}
-            >
-              Completed ({completedInterviews.length})
-            </button>
-            <button
-              type="button"
-              className={`hrms-btn-sm ${interviewTab === 'all' ? 'btn-pay' : 'btn-undo'}`}
-              onClick={() => setInterviewTab('all')}
-            >
-              All ({interviews.length})
-            </button>
-          </div>
-        </div>
-
-        <div className="hrms-table-container hrms-table-flush">
-          <table className="hrms-table">
-            <thead>
-              <tr>
-                <th>Candidate</th>
-                <th>Round</th>
-                <th>When</th>
-                <th>Mode</th>
-                <th>Interviewer</th>
-                <th>Score</th>
-                <th>Outcome / Feedback / Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {displayedInterviews.length === 0 ? (
-                <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', padding: '24px', color: '#64748B' }}>
-                    {interviewTab === 'completed'
-                      ? 'No completed interviews on record yet.'
-                      : interviewTab === 'scheduled'
-                      ? 'No pending interviews scheduled.'
-                      : 'No interviews found.'}
-                  </td>
-                </tr>
-              ) : (
-                displayedInterviews.map((i) => {
-                  const isCompleted = i.status === 'Completed';
-                  const isPass = interviewPassed(i.outcome, i.score);
-                  return (
-                    <tr key={`${i.id}-${i.date}`}>
-                      <td>
-                        <strong>{i.candidateName}</strong>
-                        <br />
-                        <small className="hrms-sub-email">{i.position}</small>
-                      </td>
-                      <td>{i.round}</td>
-                      <td>{fmtDate(i.date)} · {i.time}</td>
-                      <td>{i.mode}</td>
-                      <td>{i.interviewer}</td>
-                      <td>
-                        {i.score != null ? (
-                          <span
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 3,
-                              fontWeight: 700,
-                              fontSize: 12,
-                              padding: '2px 8px',
-                              borderRadius: 12,
-                              background: isPass ? '#ECFDF5' : '#FEF2F2',
-                              color: isPass ? '#065F46' : '#991B1B',
-                              border: `1px solid ${isPass ? '#A7F3D0' : '#FECACA'}`,
-                            }}
-                          >
-                            ★ {i.score}/10
-                          </span>
-                        ) : (
-                          <span className="hrms-cell-muted">— Pending</span>
-                        )}
-                      </td>
-                      <td>
-                        {!isCompleted ? (
-                          <div className="hrms-btn-group" style={{ display: 'inline-flex', gap: 6 }}>
-                            <button
-                              type="button"
-                              className="hrms-btn-sm btn-pay"
-                              onClick={() => setFeedbackModalInterview({ ...i, outcome: 'Pass', score: 8 })}
-                              title="Evaluate and record Pass"
-                              style={{ background: '#059669', borderColor: '#047857' }}
-                            >
-                              ✓ Pass
-                            </button>
-                            <button
-                              type="button"
-                              className="hrms-btn-sm btn-undo"
-                              onClick={() => setFeedbackModalInterview({ ...i, outcome: 'Fail', score: 3 })}
-                              title="Evaluate and record Fail"
-                              style={{ color: '#DC2626', borderColor: '#FECACA' }}
-                            >
-                              ✕ Fail
-                            </button>
-                            <button
-                              type="button"
-                              className="hrms-btn-sm btn-undo"
-                              onClick={() => setFeedbackModalInterview(i)}
-                              title="Open comprehensive interview evaluation"
-                            >
-                              Score…
-                            </button>
-                          </div>
-                        ) : (
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                            <div>
-                              <span
-                                style={{
-                                  display: 'inline-block',
-                                  fontSize: 11,
-                                  fontWeight: 700,
-                                  padding: '1px 6px',
-                                  borderRadius: 4,
-                                  marginRight: 6,
-                                  background: isPass ? '#D1FAE5' : '#FEE2E2',
-                                  color: isPass ? '#065F46' : '#991B1B',
-                                }}
-                              >
-                                {isPass ? '✓ Passed' : '✕ Failed'}
-                              </span>
-                              <span style={{ fontSize: 13, color: '#334155' }}>
-                                {i.feedback || '—'}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              className="hrms-btn-sm btn-undo"
-                              onClick={() => setFeedbackModalInterview(i)}
-                              title="Edit score and feedback"
-                              style={{ fontSize: 11, padding: '2px 8px' }}
-                            >
-                              Edit
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-        <form className="hrms-apply-form hrms-mt" onSubmit={addInterview}>
-          <select className="hrms-stage-select" value={scheduleForm.candidateId}
-            onChange={(e) => setScheduleForm({ ...scheduleForm, candidateId: e.target.value })}>
-            <option value="">Candidate…</option>
-            {candidates.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select className="hrms-stage-select" value={scheduleForm.round}
-            onChange={(e) => setScheduleForm({ ...scheduleForm, round: e.target.value })}>
-            {['Round 1 — Screening Call', 'Round 1 — Teaching Demo', 'Round 2 — Panel', 'Final — Director'].map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
-          <input type="date" className="hrms-cell-input" style={{ width: 'auto' }} value={scheduleForm.date}
-            onChange={(e) => setScheduleForm({ ...scheduleForm, date: e.target.value })} />
-          <input type="time" className="hrms-cell-input" style={{ width: 'auto' }} value={scheduleForm.time}
-            onChange={(e) => setScheduleForm({ ...scheduleForm, time: e.target.value })} />
-          <select className="hrms-stage-select" value={scheduleForm.mode}
-            onChange={(e) => setScheduleForm({ ...scheduleForm, mode: e.target.value })}>
-            {['On-site', 'Video Call', 'Phone'].map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-          <button
-            type="submit"
-            disabled={isScheduling}
-            className="hrms-btn-sm btn-pay hrms-submit-btn"
-            style={{ opacity: isScheduling ? 0.7 : 1, cursor: isScheduling ? 'not-allowed' : 'pointer' }}
-          >
-            {isScheduling ? 'Scheduling...' : 'Schedule Interview'}
-          </button>
-        </form>
-      </div>
-
-      {/* ── 7-stage pipeline board / Talent Pool ── */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
-        <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => { setPoolPreset(''); setPipelineView('talentPool'); }}>Past Candidates</button>
-        {isSuperAdmin && <button type="button" data-testid="hr-activity-tab" className={`hrms-btn-sm ${pipelineView === 'hrActivity' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('hrActivity')}>HR Activity</button>}
-        <button type="button" data-testid="prospective-tab" className="hrms-btn-sm btn-undo" onClick={() => { setPoolPreset('Prospective'); setPipelineView('talentPool'); }}>★ Prospective candidates ({candidates.filter((c) => c.prospective).length})</button>
-        <button
-          type="button"
-          className="hrms-btn-sm btn-undo"
-          onClick={() => setShowTemplatesModal(true)}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, borderColor: '#6366F1', color: '#4F46E5', background: '#EEF2FF', fontWeight: 600 }}
-          title="Configure dynamic stage emails & authorization password"
-        >
-          <HrmsIcon name="mail" size={14} /> ATS Email Templates &amp; Password
-        </button>
-        {/* Form applicants and walk-ins are one list; this only narrows it. The counts add up to the total. */}
-        {pipelineView === 'pipeline' && (
-          <input className="hrms-stage-select" type="search" data-testid="board-search" placeholder="Search name, phone, email, role" aria-label="Search the board"
-            value={boardQ} onChange={(e) => setBoardQ(e.target.value)} style={{ marginLeft: 'auto', minWidth: 220 }} />
-        )}
-        <select className="hrms-stage-select" aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={{ marginLeft: pipelineView === 'pipeline' ? 0 : 'auto' }}>
-          <option value="">All sources ({counts.total})</option>
-          <option value="online">Online forms ({counts.online})</option>
-          <option value="walkin">Walk-ins ({counts.walkIn})</option>
-        </select>
-      </div>
-      {pipelineView === 'hrActivity' ? <HrActivityPanel candidates={candidates} /> : pipelineView === 'pipeline' ? (
-        <>
-          <div className="hrms-card">
-            <div className="hrms-card-head-row">
-              <div>
-                <h3 className="hrms-card-title"><HrmsIcon name="lifecycle" size={16} /> Candidate Pipeline — Applied → Joined</h3>
-                <p className="hrms-card-desc">
-                  Advance (→) or move back (←) candidates through the seven hiring
-                  stages. Offered/Hired legacy states are shown as Offer/Joined.
-                  Walk-ins you add sit on the same board as the form applicants.
-                </p>
-              </div>
-              <button type="button" className="hrms-btn-sm btn-pay" data-testid="add-walkin" onClick={() => setAddMode('pipeline')}>
-                <HrmsIcon name="plus" size={14} /> Add Walk-in
-              </button>
-            </div>
-            <div className="hrms-ats-scroll">
-              <AtsPipeline
-                candidates={boardShown}
-                bgvSubmitted={bgvSubmitted}
-                onStageChange={handleRequestStageChange}
-                onReject={(c) => handleRequestStageChange(c.id, 'Rejected')}
-                onOpen={(c) => setOpenId(c.id)}
-              />
-            </div>
-          </div>
-          {/* The same applicants as a flat list, right below the board — no extra click. */}
-          <PipelineList
-            candidates={boardShown}
-            onStageChange={handleRequestStageChange}
-            onReject={(c) => handleRequestStageChange(c.id, 'Rejected')}
-            onOpen={(c) => setOpenId(c.id)}
-          />
-        </>
-      ) : (
-        <TalentPool
-          key={poolPreset}
-          initialOutcome={poolPreset}
-          candidates={shown}
-          onOpen={(c) => setOpenId(c.id)}
-          onStageChange={handleRequestStageChange}
-          onAdd={() => setAddMode('past')}
-          onEditRejection={(c) => setRejectCandidate({ ...c, editOnly: true })}
-        />
-      )}
       {/* ── ATS Password Protection Modal ── */}
       {pendingStageMove && (
         <AtsStagePasswordModal

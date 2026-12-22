@@ -57,14 +57,17 @@ describe('after a permanent delete', () => {
   it('the deleted candidate leaves the interview table at once', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const onDeleteCandidate = vi.fn().mockResolvedValue(true);
-    render(<RecruitmentModule candidates={[cand]} onStageChange={vi.fn()} onDeleteCandidate={onDeleteCandidate} />);
+    const ui = (section) => <RecruitmentModule section={section} candidates={[cand]} onStageChange={vi.fn()} onDeleteCandidate={onDeleteCandidate} />;
+    const { rerender } = render(ui('interviews'));
     await screen.findByText('Round Z');
+    rerender(ui('candidates')); // the application opens from the Candidates section
     for (const el of screen.getAllByText('Asha Rao')) {
       fireEvent.click(el);
       if (screen.queryByTestId('application-modal')) break;
     }
     fireEvent.click(screen.getByTestId('delete-candidate'));
     await waitFor(() => expect(onDeleteCandidate).toHaveBeenCalledWith('c1'));
+    rerender(ui('interviews'));
     await waitFor(() => expect(screen.queryByText('Round Z')).toBeNull());
   });
 });
