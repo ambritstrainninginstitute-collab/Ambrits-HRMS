@@ -3,7 +3,7 @@ import HrmsIcon from '../common/HrmsIcon';
 import { STAGES, CLOSED, stageOf } from './AtsPipeline';
 import { isWalkIn, driveLinks, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
-import { stars, when, fmt, dial, PERIODS, inPeriod, monthLabel } from './candidateCardUtils';
+import { stars, when, fmt, agoLabel, dial, PERIODS, inPeriod, monthLabel, isLatest } from './candidateCardUtils';
 
 // Colour of the stage badge, reusing the kanban accent for the stage.
 const STAGE_BADGE = { Applied: 'badge-draft', Screening: 'badge-review', Shortlisted: 'badge-review', Interview: 'badge-draft', Selected: 'badge-draft', Offer: 'badge-approved', Joined: 'badge-paid' };
@@ -96,7 +96,7 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange, o
                 <span className="hrms-ats-who">
                   <CandidateAvatar candidate={c} />
                   <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                    <strong style={{ fontSize: 14 }}>{c.name}</strong>
+                    <strong style={{ fontSize: 14 }}>{c.name}</strong>{isLatest(c) && <span className="hrms-latest-tag">LATEST</span>}
                   </button>
                 </span>
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -134,7 +134,7 @@ export default function PipelineList({ candidates = [], onOpen, onStageChange, o
               )}
 
               <div className="hrms-ats-card-pos" style={{ fontSize: 12 }}>
-                {c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} {fmt(when(c))}
+                {c.position}{c.department ? ` · ${c.department}` : ''} · {isWalkIn(c) ? 'Walked in' : 'Applied'} <span className={`hrms-date-chip${isLatest(c) ? ' is-latest' : ''}`}>{agoLabel(when(c))} · {fmt(when(c))}</span>
               </div>
               {c.rating > 0 && <div style={{ color: '#F59E0B', fontSize: 14 }}>{stars(c.rating)}</div>}
               <div className="hrms-ats-card-meta">

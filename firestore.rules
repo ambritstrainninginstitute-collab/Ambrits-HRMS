@@ -415,6 +415,14 @@ employeeRecordUpdateOk()
       allow write: if hasModule('payroll');
     }
 
+    // ATS activity log: an HR login writes only its own rows; only owners/admins read; nobody edits or deletes.
+    match /hrms_ats_activity/{id} {
+      allow read: if isOwnerAdmin();
+      allow create: if hasModule('recruitment') && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.get('email', '')
+        && request.resource.data.at == request.time; // server clock only, no backdating
+      allow update, delete: if false;
+    }
     match /hrms_candidates/{id} {
       allow read: if hasAnyModule(['recruitment', 'onboarding']) || canSeeSummaries();
       allow delete: if isOwnerAdmin();

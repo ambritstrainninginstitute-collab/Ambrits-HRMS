@@ -2,6 +2,7 @@ import React from 'react';
 import { isWalkIn, getRepeatApplicantSummary } from './candidateIntake';
 import CandidateAvatar from './CandidateAvatar';
 import { interviewPassed } from './CandidateCard';
+import { when, fmt, agoLabel, isLatest } from './candidateCardUtils';
 import './Bgv.css';
 
 const BGV_WORDS = { requested: 'documents requested', returned: 'sent back', passed: 'passed', failed: 'failed' };
@@ -51,7 +52,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
           </div>
         )}
         {STAGES.map((stage, si) => {
-          const cards = candidates.filter((c) => stageOf(c) === stage.key);
+          const cards = candidates.filter((c) => stageOf(c) === stage.key).sort((a, b) => (when(b)?.getTime() || 0) - (when(a)?.getTime() || 0));
           return (
             <div key={stage.key} className={`hrms-kanban-column kanban-${stage.accent}`} data-testid={`stage-${stage.key}`}>
               <div className="hrms-kanban-header">
@@ -67,7 +68,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                       <span className="hrms-ats-who">
                         <CandidateAvatar candidate={c} />
                         <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application">
-                          <strong>{c.name}</strong>
+                          <strong>{c.name}</strong>{isLatest(c) && <span className="hrms-latest-tag">LATEST</span>}
                         </button>
                       </span>
                       {repeatSummary && (
@@ -92,6 +93,7 @@ export default function AtsPipeline({ candidates = [], onStageChange, onOpen, on
                         </div>
                       )}
                       <div className="hrms-ats-card-pos">{c.position}</div>
+                      <span className={`hrms-date-chip${isLatest(c) ? ' is-latest' : ''}`} title="Date applied">{agoLabel(when(c))} · {fmt(when(c))}</span>
                       {(bgvSubmitted?.has(c.id) || c.bgvStatus) && (
                         <span className={`bgv-chip ${bgvSubmitted?.has(c.id) ? 'submitted' : c.bgvStatus}`} data-testid={`bgv-chip-${c.id}`}>BGV: {bgvSubmitted?.has(c.id) ? 'review now' : BGV_WORDS[c.bgvStatus] || c.bgvStatus}</span>
                       )}

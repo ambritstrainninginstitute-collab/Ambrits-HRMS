@@ -16,16 +16,28 @@ export const dial = (phone) => { const d = String(phone || '').replace(/\D/g, ''
 
 // Hiring rounds without changing the forms: one form is reused for every round, so the applied date is what separates a
 // current applicant from an old one. The list opens on the last 30 days; older people stay one choice away, never mixed in.
-export const PERIODS = [['30', 'Last 30 days'], ['month', 'This month'], ['earlier', 'Earlier'], ['all', 'All time']];
+export const PERIODS = [['today', 'Today'], ['1', '1 day ago'], ['3', 'Last 3 days'], ['7', 'Last 7 days'], ['15', 'Last 15 days'], ['30', 'Last 30 days'], ['month', 'This month'], ['earlier', 'Earlier'], ['all', 'All time']];
+// Whole calendar days between a date and today (0 = today). Future dates count as today.
+export const daysAgo = (d, now = new Date()) => {
+  if (!d || isNaN(d.getTime())) return null;
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  return Math.max(0, Math.round((day(now) - day(d)) / 86400000));
+};
+export const agoLabel = (d, now = new Date()) => {
+  const n = daysAgo(d, now);
+  return n === null ? '' : n === 0 ? 'Today' : n === 1 ? '1 day ago' : `${n} days ago`;
+};
 export const inPeriod = (c, period, now = new Date()) => {
   if (period === 'all') return true;
   const d = when(c);
-  const t = d ? d.getTime() : NaN;
-  const known = Number.isFinite(t);
-  const cut = now.getTime() - 30 * 86400000;
-  if (period === 'month') return known && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  if (period === 'earlier') return !known || t < cut; // no date at all is "earlier", never silently current
-  return known && t >= cut;
+  const n = daysAgo(d, now); // null = no usable date
+  if (period === 'today') return n === 0;
+  if (period === '1') return n === 1;
+  if (period === 'month') return n !== null && d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+  if (period === 'earlier') return n === null || n > 30; // no date at all is "earlier", never silently current
+  return n !== null && n <= Number(period); // 3 / 7 / 15 / 30 = that many calendar days back, today included
 };
+// "Latest" = applied today or 1 day ago; shown in bold on the board and the list.
+export const isLatest = (c, now = new Date()) => { const n = daysAgo(when(c), now); return n !== null && n <= 1; };
 export const monthLabel = (d) => (d && !isNaN(d.getTime()) ? d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : 'No date'); // "November 2026"
 

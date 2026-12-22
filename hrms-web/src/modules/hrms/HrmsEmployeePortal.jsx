@@ -104,6 +104,7 @@ export default function HrmsEmployeePortal() {
       <aside className={`hrms-sidebar ${navOpen ? 'open' : ''}`}>
         <div className="hrms-brand">
           <div className="hrms-logo-box" role="img" aria-label="Ambrits" />
+          <img className="hrms-brand-logo" src="/ambrits_hrms_logo_tight.png" alt="Ambrits HRMS, built on integrity" />
           <div>
             <h2 className="hrms-brand-title">Faculty Portal</h2>
             <span className="hrms-brand-badge" style={{ background: '#10b981', color: '#fff' }}>
@@ -113,12 +114,12 @@ export default function HrmsEmployeePortal() {
         </div>
 
         {/* Current Employee Profile Card in Sidebar */}
-        <div style={{ padding: '16px 14px', margin: '12px', background: 'rgba(255,255,255,0.04)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.08)' }}>
+        <div className="hrms-side-profile">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#0a4ca3', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '13px' }}>
+            <div style={{ flexShrink: 0, width: '36px', height: '36px', borderRadius: '50%', background: '#0a4ca3', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold', fontSize: '13px' }}>
               {currentFaculty?.name?.split(' ').map(n => n[0]).join('').slice(0, 2) || 'FA'}
             </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
+            <div className="hrms-side-profile-text" style={{ minWidth: 0, flex: 1 }}>
               <div style={{ color: '#f9fafb', fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {currentFaculty?.name || 'Faculty Member'}
               </div>
@@ -127,7 +128,7 @@ export default function HrmsEmployeePortal() {
               </div>
             </div>
           </div>
-          <div style={{ marginTop: '10px', display: 'flex', gap: '6px', fontSize: '11px' }}>
+          <div className="hrms-side-profile-meta" style={{ marginTop: '10px', display: 'flex', gap: '6px', fontSize: '11px' }}>
             <span style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', padding: '2px 6px', borderRadius: '4px' }}>
               {currentFaculty?.status || 'Active'}
             </span>

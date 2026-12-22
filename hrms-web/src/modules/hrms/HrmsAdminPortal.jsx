@@ -21,6 +21,7 @@ const OnboardingTracker = lazy(() => import('./components/lifecycle/OnboardingTr
 const OffboardingPipeline = lazy(() => import('./components/lifecycle/OffboardingPipeline'));
 import { newHireFromCandidate } from './components/lifecycle/newHire';
 import { sourceCounts } from './components/recruitment/candidateIntake';
+import { logAtsActivity, actionForStage } from './components/recruitment/atsActivity';
 import { PayrollReviewView, PayrollApprovalView, PayrollPaymentView } from './components/payroll/PayrollStageViews';
 import SalaryAppraisalSection from './components/payroll/SalaryAppraisalSection';
 import AppraisalModal from './components/payroll/AppraisalModal';
@@ -1608,7 +1609,10 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
 
     if (typeof db.updateCandidateStage === 'function') {
       return db.updateCandidateStage(id, newStage, persistPatch)
-        .then(() => { toast.success('Stage Updated', `Candidate moved to ${newStage}`); return true; })
+        .then(() => {
+          if (access && prevCandidate) logAtsActivity(actionForStage(prevCandidate.status, newStage), prevCandidate, { from: prevCandidate.status || 'Applied', to: newStage });
+          toast.success('Stage Updated', `Candidate moved to ${newStage}`); return true;
+        })
         .catch(err => {
           console.warn('[HRMS] Candidate stage update notice:', err?.message || err);
           setCandidates(prevCandidates);
@@ -1625,7 +1629,10 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
     setCandidates(prev => prev.map(c => (c.id === id ? { ...c, rating, ratingNote: note } : c)));
     if (typeof db.updateCandidateRating === 'function') {
       db.updateCandidateRating(id, rating, note)
-        .then(() => toast.success('Rating Saved', 'Candidate rating updated'))
+        .then(() => {
+          if (access) logAtsActivity('rating', candidates.find(c => c.id === id) || { id }, { to: String(rating) });
+          toast.success('Rating Saved', 'Candidate rating updated');
+        })
         .catch(err => {
           console.warn('[HRMS] Candidate rating update notice:', err?.message || err);
           setCandidates(prevCandidates);
@@ -1639,6 +1646,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
   const handleAddCandidate = async (data) => {
     const created = await db.addCandidate(data);
     const row = { ...data, ...created };
+    if (access) logAtsActivity('walkin', row); // HR logins only; a super admin's own work is not HR activity
     setCandidates(prev => (prev.some(c => c.id === row.id) ? prev : [row, ...prev]));
     return row;
   };
@@ -3326,7 +3334,7 @@ export default function HrmsPortal({ access = null, ownPortalLink = false }) {
         {/* ── Module 10: Recruitment / ATS ── */}
         {activeTab === 'recruitment' && (
           <div className="hrms-tab-content">
-            <RecruitmentModule canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={access ? undefined : handleDeleteCandidate} />
+            <RecruitmentModule canHire={can('employees') || can('onboarding')} canSetSharedSettings={can('settings')} candidates={candidates} openPositions={openPositions} onStageChange={handleCandidateStageChange} onRatingChange={handleCandidateRatingChange} onAddCandidate={handleAddCandidate} onDeleteCandidate={access ? undefined : handleDeleteCandidate} isSuperAdmin={!access} />
           </div>
         )}
 

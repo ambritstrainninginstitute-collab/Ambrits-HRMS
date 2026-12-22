@@ -4671,3 +4671,27 @@ label:not([style]) > .hrms-cell-input:not([style*="width"]) {
 @media (max-width: 900px) {
   .hrms-push-optin { right: 16px; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
 }
+
+.hrms-date-chip { background: #FEF3C7; color: #92400E; font-weight: 700; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; white-space: nowrap; }
+.hrms-date-chip.is-latest { background: #FDE68A; color: #78350F; font-weight: 800; box-shadow: 0 0 0 1px #F59E0B; }
+.hrms-latest-tag { margin-left: 8px; font-size: 9.5px; font-weight: 800; letter-spacing: .5px; color: #fff; background: #DC2626; padding: 1px 6px; border-radius: 4px; vertical-align: middle; }
+
+/* Employee sidebar profile card: full card when the rail is open, just the avatar when it is the 64px icon rail */
+.hrms-side-profile { padding: 14px; margin: 12px; background: rgba(255,255,255,0.06); border-radius: 10px; border: 1px solid rgba(255,255,255,0.1); overflow: hidden; }
+.hrms-side-profile-meta { flex-wrap: wrap; align-items: center; }
+@media (min-width: 901px) and (hover: hover) {
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-side-profile { margin: 12px 8px; padding: 8px 0; background: none; border-color: transparent; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-side-profile > div:first-child { justify-content: center; }
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-side-profile-text,
+  .hrms-sidebar:not(:hover):not(:has(:focus-visible)) .hrms-side-profile-meta { display: none !important; }
+}
+.hrms-sidebar .hrms-brand .hrms-brand-badge { display: none; } /* role already shown in the sidebar footer */
+.hr-act-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+@media (max-width: 900px) { .hr-act-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.hr-act-name { background: none; border: 0; padding: 4px 0; color: #0a4ca3; font: inherit; text-align: left; cursor: pointer; min-width: 110px; }
+.hr-act-name:hover { text-decoration: underline; }
+.hr-act-table th, .hr-act-table td { padding: 10px 8px; white-space: normal; font-size: 12.5px; }
+.hr-act-tile { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
+.hr-act-tile b { font-size: 22px; color: #0a4ca3; } .hr-act-tile span { font-size: 11.5px; color: #64748B; font-weight: 600; }
+.hr-act-log { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; font-size: 13px; }
+.hr-act-log li { padding: 6px 0; border-bottom: 1px solid #F1F5F9; } .hr-act-time { display: inline-block; min-width: 64px; color: #92400E; font-weight: 700; }

@@ -33,6 +33,8 @@ import { linkNameFor, cleanSlug, slugProblem, DEFAULT_BANNERS, publicOrigin } fr
 import { useHrmsConfig } from '../../config/HrmsConfig';
 import { gmailCompose } from '../../services/hrMailClient';
 import { HRMS_DEFAULTS } from '../../config/hrmsDefaults';
+import HrActivityPanel from './HrActivityPanel';
+import { logAtsActivity } from './atsActivity';
 
 const fmtDate = (d) => {
   const v = d?.toDate ? d.toDate() : d; // Firestore Timestamp or ISO string
@@ -545,9 +547,10 @@ const embedCodeFor = (job) =>
 const linesToArray = (s) => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const arrayToLines = (a) => (Array.isArray(a) ? a.join('\n') : (a || ''));
 
-export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true, canSetSharedSettings = true }) {
+export default function RecruitmentModule({ candidates = [], openPositions = [], onStageChange, onRatingChange, onAddCandidate, onDeleteCandidate, canHire = true, canSetSharedSettings = true, isSuperAdmin = false }) {
   const [activeJd, setActiveJd] = useState(null);
   const [openId, setOpenId] = useState(null); // application modal, read live from candidates
+  useEffect(() => { if (openId && !isSuperAdmin) logAtsActivity('view', candidates.find((c) => c.id === openId) || { id: openId }); }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [poolPreset, setPoolPreset] = useState(''); // '' | 'Prospective': the Past Candidates list opens pre-filtered
   const [pipelineView, setPipelineView] = useState('pipeline'); // 'pipeline' | 'talentPool' (the Past Candidates tab)
   const [addMode, setAddMode] = useState(null); // null | 'pipeline' | 'past': the walk-in popup, opened from either tab
@@ -1596,6 +1599,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
       <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'pipeline' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('pipeline')}>Pipeline</button>
         <button type="button" className={`hrms-btn-sm ${pipelineView === 'talentPool' ? 'btn-pay' : 'btn-undo'}`} onClick={() => { setPoolPreset(''); setPipelineView('talentPool'); }}>Past Candidates</button>
+        {isSuperAdmin && <button type="button" data-testid="hr-activity-tab" className={`hrms-btn-sm ${pipelineView === 'hrActivity' ? 'btn-pay' : 'btn-undo'}`} onClick={() => setPipelineView('hrActivity')}>HR Activity</button>}
         <button type="button" data-testid="prospective-tab" className="hrms-btn-sm btn-undo" onClick={() => { setPoolPreset('Prospective'); setPipelineView('talentPool'); }}>★ Prospective candidates ({candidates.filter((c) => c.prospective).length})</button>
         <button
           type="button"
@@ -1617,7 +1621,7 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
           <option value="walkin">Walk-ins ({counts.walkIn})</option>
         </select>
       </div>
-      {pipelineView === 'pipeline' ? (
+      {pipelineView === 'hrActivity' ? <HrActivityPanel candidates={candidates} /> : pipelineView === 'pipeline' ? (
         <>
           <div className="hrms-card">
             <div className="hrms-card-head-row">

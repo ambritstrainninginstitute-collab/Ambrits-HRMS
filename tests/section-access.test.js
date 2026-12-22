@@ -34,6 +34,29 @@ describe.each(SECTIONS)('section %s', (m) => {
   });
 });
 
+describe('HR activity log', () => {
+  const { serverTimestamp } = require('firebase/firestore');
+  const row = (uid, x = {}) => ({ uid, email: `${uid}@x.com`, action: 'view', candidateId: 'c1', at: serverTimestamp(), ...x });
+  beforeEach(async () => {
+    await login('recruitment'); await login('payroll');
+    await seed('users/boss', { role: 'admin' });
+    await seed('hrms_ats_activity/old', { uid: 'u-recruitment', action: 'view' });
+  });
+  it('HR writes only its own rows, at the server time', async () => {
+    const col = as('u-recruitment').collection('hrms_ats_activity');
+    await assertSucceeds(col.add(row('u-recruitment')));
+    await assertFails(col.add(row('u-payroll')));
+    await assertFails(col.add(row('u-recruitment', { email: 'other@x.com' })));
+    await assertFails(col.add(row('u-recruitment', { at: new Date(2020, 0, 1) })));
+    await assertFails(as('u-payroll').collection('hrms_ats_activity').add(row('u-payroll')));
+  });
+  it('HR cannot read, change or erase it; the super admin reads it but cannot change it either', async () => {
+    const hr = as('u-recruitment').doc('hrms_ats_activity/old'), boss = as('boss').doc('hrms_ats_activity/old');
+    await assertFails(hr.get()); await assertFails(hr.update({ action: 'x' })); await assertFails(hr.delete());
+    await assertSucceeds(boss.get()); await assertFails(boss.update({ action: 'x' })); await assertFails(boss.delete());
+  });
+});
+
 describe('the hard limits', () => {
   it('nobody below a super admin changes access, on anyone', async () => {
     await seed('users/u-emp', { role: 'restricted_admin', moduleAccess: ['employees'] });

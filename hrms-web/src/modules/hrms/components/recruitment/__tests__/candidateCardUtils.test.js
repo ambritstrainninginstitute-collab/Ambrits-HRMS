@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { stars, when, fmt, dial, inPeriod, monthLabel, PERIODS } from '../candidateCardUtils';
+import { stars, when, fmt, dial, inPeriod, monthLabel, PERIODS, agoLabel, isLatest } from '../candidateCardUtils';
 
 describe('candidate card helpers', () => {
   it('stars: filled then hollow, always 5 total', () => {
@@ -56,6 +56,38 @@ describe('hiring rounds by applied date', () => {
     expect(monthLabel(new Date(2026, 10, 8))).toBe('November 2026');
     expect(monthLabel(null)).toBe('No date');
     expect(monthLabel(new Date('x'))).toBe('No date');
-    expect(PERIODS.map(([k]) => k)).toEqual(['30', 'month', 'earlier', 'all']);
+    expect(PERIODS.map(([k]) => k)).toEqual(['today', '1', '3', '7', '15', '30', 'month', 'earlier', 'all']);
+  });
+});
+
+describe('how long ago + day filters', () => {
+  const now = new Date(2026, 11, 22, 15, 0);
+  const ago = (n, h = 9) => ({ submittedAt: new Date(2026, 11, 22 - n, h, 0).toISOString() });
+  it('labels whole calendar days', () => {
+    expect(agoLabel(when(ago(0, 1)), now)).toBe('Today');
+    expect(agoLabel(when(ago(1, 23)), now)).toBe('1 day ago');
+    expect(agoLabel(when(ago(5)), now)).toBe('5 days ago');
+  });
+  it('today / 1 day / 3 / 7 filters', () => {
+    expect(inPeriod(ago(0), 'today', now)).toBe(true);
+    expect(inPeriod(ago(1), 'today', now)).toBe(false);
+    expect(inPeriod(ago(1), '1', now)).toBe(true);
+    expect(inPeriod(ago(0), '1', now)).toBe(false);
+    expect(inPeriod(ago(3), '3', now)).toBe(true);
+    expect(inPeriod(ago(4), '3', now)).toBe(false);
+    expect(inPeriod(ago(7), '7', now)).toBe(true);
+    expect(inPeriod(ago(8), '7', now)).toBe(false);
+    expect(inPeriod({}, '7', now)).toBe(false);
+    expect(inPeriod(ago(15), '15', now)).toBe(true);
+    expect(inPeriod(ago(16), '15', now)).toBe(false);
+    expect(inPeriod(ago(30), '30', now)).toBe(true);
+    expect(inPeriod(ago(31), '30', now)).toBe(false);
+    expect(inPeriod(ago(31), 'earlier', now)).toBe(true);
+    expect(inPeriod(ago(30), 'earlier', now)).toBe(false);
+    expect(inPeriod({}, 'earlier', now)).toBe(true);
+    expect(isLatest(ago(0), now)).toBe(true);
+    expect(isLatest(ago(1), now)).toBe(true);
+    expect(isLatest(ago(2), now)).toBe(false);
+    expect(isLatest({}, now)).toBe(false);
   });
 });
