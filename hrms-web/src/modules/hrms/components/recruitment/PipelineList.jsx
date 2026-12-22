@@ -67,7 +67,7 @@ export default function PipelineList({ candidates = [], allCandidates = candidat
                 <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   {isWalkIn(c) && <span className="hrms-source-badge">Walk-in</span>}
                   <span className={`hrms-badge ${STAGE_BADGE[s] || 'badge-draft'}`}>{s}</span>
-                  <RowMenu label={c.name} disabled={saving?.has(c.id)} items={candidateMenu(c, { onStageChange, onReject, ...titles, advanceTestId: `advance-${c.id}` })} />
+                  <RowMenu label={c.name} disabled={saving?.has(c.id)} items={candidateMenu(c, { onStageChange, onReject, onFeedback, ...titles, advanceTestId: `advance-${c.id}` })} />
                 </span>
               </div>
 

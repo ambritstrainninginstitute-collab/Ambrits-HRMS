@@ -7,7 +7,7 @@ const booked = vi.hoisted(() => ({ list: [], fail: false }));
 vi.mock('../../../services/HrmsDataAdapter', () => {
   const db = {
     getInterviews: async (onError) => { if (booked.fail) onError?.(new Error('offline')); return booked.fail ? [] : booked.list; },
-    addInterview: vi.fn(async (i) => ({ id: 'new', ...i })), updateJobPosting: vi.fn(async () => {}), addJobPosting: vi.fn(async () => {}),
+    addInterview: vi.fn(async (i) => ({ id: 'new', ...i })), updateInterview: vi.fn(async () => {}), updateJobPosting: vi.fn(async () => {}), addJobPosting: vi.fn(async () => {}),
     getApplicationDetails: async () => null, getScreeningSet: async () => null,
   };
   return { db, default: db };
@@ -139,15 +139,64 @@ describe('Candidates screen', () => {
 describe('Interviews', () => {
   const at = (status) => [cand({ status })];
   const schedule = () => screen.getByTestId('schedule-popup');
-  it('Add feedback opens the booked interview; with none booked it opens the schedule popup for that person', async () => {
-    booked.list = [{ id: 'i9', candidateId: 'c1', candidateName: 'Asha Rao', round: 'R', date: '2026-12-30', time: '10:00', status: 'Scheduled' }];
-    const first = render(<RecruitmentModule candidates={at('Interview')} />);
-    await waitFor(() => { fireEvent.click(screen.getByRole('button', { name: 'Add feedback' })); expect(document.querySelector('.hrms-modal-overlay')).toBeTruthy(); });
-    expect(screen.queryByTestId('schedule-popup')).toBeNull();
-    first.unmount(); booked.list = [];
+  const press = async (name = 'Add feedback') => {
+    await waitFor(() => { fireEvent.click(screen.getByRole('button', { name })); expect(document.querySelector('.hrms-modal-overlay')).toBeTruthy(); });
+  };
+  const notes = () => document.querySelector('.hrms-modal-overlay textarea');
+  const save = () => fireEvent.submit(document.querySelector('.hrms-modal-overlay form'));
+  const rec = (over) => ({ id: 'i1', candidateId: 'c1', candidateName: 'Asha Rao', round: 'R', date: '2026-12-01', time: '10:00', status: 'Completed', score: 7, outcome: 'Pass', feedback: 'first notes', ...over });
+  const reset = () => { db.addInterview.mockClear(); db.updateInterview.mockClear(); };
+
+  it('Add feedback opens the booked interview before any finished one, never the schedule popup', async () => {
+    booked.list = [rec(), rec({ id: 'i9', status: 'Scheduled', score: null, outcome: undefined, feedback: null, date: '2026-12-30' })];
     render(<RecruitmentModule candidates={at('Interview')} />);
-    await waitFor(() => { fireEvent.click(screen.getByRole('button', { name: 'Add feedback' })); expect(screen.queryByTestId('schedule-popup')).toBeTruthy(); });
-    expect(within(schedule()).getByLabelText('Candidate').value).toBe('c1');
+    await press();
+    expect(notes().value).toBe('');
+    expect(screen.queryByTestId('schedule-popup')).toBeNull();
+  });
+  it('a finished interview reopens with the latest saved feedback and updates that record', async () => {
+    reset();
+    booked.list = [rec(), rec({ id: 'i2', date: '2026-12-10', feedback: 'latest notes' })];
+    render(<RecruitmentModule candidates={at('Interview')} />);
+    await press();
+    expect(notes().value).toBe('latest notes');
+    save();
+    await waitFor(() => expect(db.updateInterview).toHaveBeenCalledWith('i2', expect.objectContaining({ feedback: 'latest notes' })));
+    expect(db.addInterview).not.toHaveBeenCalled();
+  });
+  it('with none on record, the feedback form saves one finished interview dated today', async () => {
+    reset(); booked.list = [];
+    render(<RecruitmentModule candidates={at('Interview')} />);
+    await press();
+    expect(screen.queryByTestId('schedule-popup')).toBeNull();
+    fireEvent.change(notes(), { target: { value: 'walked in' } });
+    save();
+    await waitFor(() => expect(db.addInterview).toHaveBeenCalledTimes(1));
+    expect(db.addInterview.mock.calls[0][0]).toMatchObject({ candidateId: 'c1', status: 'Completed', feedback: 'walked in', round: 'Direct interview', mode: 'On-site', date: new Date().toLocaleDateString('en-CA') });
+    expect(db.addInterview.mock.calls[0][0]).not.toHaveProperty('direct');
+    expect(db.updateInterview).not.toHaveBeenCalled();
+  });
+  it('a refused save keeps the form open and moves nobody', async () => {
+    reset(); booked.list = []; db.addInterview.mockRejectedValueOnce(new Error('refused'));
+    const move = vi.fn(); const rate = vi.fn();
+    render(<RecruitmentModule candidates={at('Interview')} onStageChange={move} onRatingChange={rate} />);
+    await press();
+    fireEvent.change(notes(), { target: { value: 'x' } });
+    save();
+    expect(await screen.findByText(/refused/)).toBeTruthy();
+    expect(move).not.toHaveBeenCalled(); expect(rate).not.toHaveBeenCalled();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+  });
+  it.each(['Applied', 'Screening', 'Shortlisted'])('%s: the menu records a direct interview, and Pass still asks for the password', async (status) => {
+    reset(); booked.list = [];
+    const move = vi.fn();
+    render(<RecruitmentModule candidates={at(status)} onStageChange={move} />);
+    await waitFor(() => { openMenu('Asha Rao'); fireEvent.click(screen.getByRole('menuitem', { name: 'Record direct interview' })); expect(notes()).toBeTruthy(); });
+    fireEvent.change(notes(), { target: { value: 'good demo' } });
+    save();
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).toBeTruthy());
+    expect(db.addInterview).toHaveBeenCalledTimes(1);
+    expect(move).not.toHaveBeenCalled();
   });
   it('a second round is saved from the popup, which then closes; a candidate not at Interview yet goes to the password first', async () => {
     booked.list = []; db.addInterview.mockClear();

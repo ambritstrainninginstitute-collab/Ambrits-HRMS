@@ -49,10 +49,11 @@ export function NextStepButton({ candidate: c, onStageChange, onOpen, onFeedback
 }
 
 // Everything else a card can do. The same calls as before, so the password, BGV and permission checks still apply.
-export const candidateMenu = (c, { onStageChange, onReject, advanceTitle = 'Advance candidate to next stage', backTitle = 'Move candidate to previous stage', advanceTestId }) => [
+export const candidateMenu = (c, { onStageChange, onReject, onFeedback, advanceTitle = 'Advance candidate to next stage', backTitle = 'Move candidate to previous stage', advanceTestId }) => [
   stageOf(c) === 'Interview' && { label: 'Move to Selected', title: advanceTitle, testId: advanceTestId, onClick: () => onStageChange?.(c.id, 'Selected') },
   { label: 'Move back', title: backTitle, disabled: stageOf(c) === STAGES[0].key, onClick: () => onStageChange?.(c.id, stageBeside(c, -1)) },
   { label: 'No reply', title: 'Mark as no response (did not reply or turn up)', onClick: () => onStageChange?.(c.id, 'No Response') },
+  onFeedback && ['Applied', 'Screening', 'Shortlisted'].includes(stageOf(c)) && { label: 'Record direct interview', title: 'Interviewed on the spot, without booking first', onClick: () => onFeedback(c) },
   { label: 'Reject', title: 'Reject candidate', danger: true, onClick: () => (onReject ? onReject(c) : onStageChange?.(c.id, 'Rejected')) },
 ];
 
@@ -102,7 +103,7 @@ export default function AtsPipeline({ candidates = [], allCandidates = candidate
                           <CandidateAvatar candidate={c} size={32} />
                           <button type="button" className="hrms-ats-card-name" onClick={() => onOpen?.(c)} title="Open application"><strong>{c.name}</strong></button>
                         </span>
-                        <RowMenu label={c.name} disabled={saving.has(c.id)} items={candidateMenu(c, { onStageChange, onReject })} />
+                        <RowMenu label={c.name} disabled={saving.has(c.id)} items={candidateMenu(c, { onStageChange, onReject, onFeedback })} />
                       </div>
                       <div className="hrms-ats-card-pos">{c.position}</div>
                       <div className="ats-chips">

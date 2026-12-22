@@ -2406,7 +2406,7 @@ async function addInterview(interviewData) {
     updatedAt: serverTimestamp(),
   });
   await logAudit('CREATE_INTERVIEW', null, C.interviews, docRef.id, interviewData);
-  await notify(HR_INBOX, { type: 'interview', title: 'Interview scheduled', body: `${interviewData.candidateName || interviewData.candidateId || 'Candidate'} — ${interviewData.date || ''}${interviewData.time ? ' at ' + interviewData.time : ''}`, link: '/hrms/recruitment' });
+  await notify(HR_INBOX, { type: 'interview', title: interviewData.status === 'Completed' ? 'Interview recorded' : 'Interview scheduled', body: `${interviewData.candidateName || interviewData.candidateId || 'Candidate'} — ${interviewData.date || ''}${interviewData.time ? ' at ' + interviewData.time : ''}`, link: '/hrms/recruitment' });
   return { id: docRef.id, ...interviewData };
 }
 

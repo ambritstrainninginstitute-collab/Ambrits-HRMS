@@ -901,16 +901,20 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
 
   const openSchedule = (candidateId = '') => { setScheduleForm((f) => ({ ...f, candidateId, date: '' })); setScheduleOpen(true); };
 
-  // "Add feedback" on a card: the interview already booked for them, soonest first; if there is none, book one.
+  // "Add feedback" / "Record direct interview": the booked interview (soonest), else the latest finished one, else a new
+  // one for an on-site interview that was never booked. Nothing is written until HR saves the form.
   const addFeedback = (c) => {
     if (interviewsState !== 'ready') {
       toast.warning('Interviews not loaded yet', interviewsState === 'error' ? 'Open Interviews and press Try again.' : 'Wait a moment and press it again.');
       return;
     }
-    const booked = interviews.filter((i) => i.candidateId === c.id && i.status === 'Scheduled').sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))[0];
-    if (booked) { setFeedbackModalInterview(booked); return; }
-    toast.info('No interview booked', `Schedule an interview for ${c.name} first.`);
-    openSchedule(c.id);
+    const mine = interviews.filter((i) => i.candidateId === c.id).sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`));
+    const found = mine.find((i) => i.status === 'Scheduled') || mine.filter((i) => i.status === 'Completed').pop();
+    const now = new Date();
+    setFeedbackModalInterview(found || {
+      direct: true, candidateId: c.id, candidateName: c.name, position: c.position || '—', round: 'Direct interview',
+      date: now.toLocaleDateString('en-CA'), time: now.toTimeString().slice(0, 5), mode: 'On-site',
+    });
   };
 
   const addInterview = async (e) => {
@@ -962,12 +966,19 @@ export default function RecruitmentModule({ candidates = [], openPositions = [],
   // then touch the screen state, the candidate's rating and the pipeline. (It used to update the screen before saving and
   // swallow failures, so a refused write still looked saved and still moved the candidate.)
   const handleFeedbackConfirm = async ({ id, candidateId, candidateName, score, outcome, interviewer, feedback, advanceStage }) => {
-    if (!id || id === 'INT-NEW') throw new Error('Schedule this interview first, then record its result.');
+    const { direct, ...draft } = feedbackModalInterview || {};
+    if (!direct && (!id || id === 'INT-NEW')) throw new Error('Schedule this interview first, then record its result.');
     if (!isValidScore(score)) throw new Error('Score must be a whole number from 1 to 10.');
     const patch = { status: 'Completed', score, outcome, interviewer, feedback, completedAt: new Date().toISOString() };
 
-    await db.updateInterview(id, patch); // throws -> modal shows the message, nothing else changes
-    setInterviews((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+    // throws -> modal shows the message, nothing else changes
+    if (direct) { // one write, so a failure can't leave a half-made "Scheduled" record behind
+      const created = await db.addInterview({ ...draft, ...patch });
+      setInterviews((prev) => [created, ...prev]);
+    } else {
+      await db.updateInterview(id, patch);
+      setInterviews((prev) => prev.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+    }
     toast.success('Feedback Saved', `${candidateName || 'Candidate'}: ${outcome} (${score}/10)`);
 
     const cand = candidates.find((c) => c.id === candidateId);
