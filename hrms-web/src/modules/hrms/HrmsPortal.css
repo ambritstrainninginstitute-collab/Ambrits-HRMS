@@ -4808,3 +4808,12 @@ label:not([style]) > .hrms-cell-input:not([style*="width"]) {
   .ats-job-name { grid-column: 2 / -1; } .ats-job-row .hrms-job-toggle > [data-testid] { grid-column: 2; }
   .ats-job-row .ats-next { flex: 1; } .ats-job-row .hrms-badge { min-width: 0; }
 }
+
+/* Inside AIMS: AIMS shows the menu and header, HRMS shows only the one screen. */
+html.hrms-embed .hrms-sidebar,
+html.hrms-embed .hrms-mobile-bar,
+html.hrms-embed .hrms-header,
+html.hrms-embed .hrms-bottom-nav,
+html.hrms-embed .hrms-nav-overlay, html.hrms-embed .hrms-push-optin { display: none !important; }
+html.hrms-embed .hrms-container { width: 100%; }
+html.hrms-embed .hrms-main { padding-bottom: 160px; } /* room to scroll the last card (e.g. Submit) up, with white space under it */

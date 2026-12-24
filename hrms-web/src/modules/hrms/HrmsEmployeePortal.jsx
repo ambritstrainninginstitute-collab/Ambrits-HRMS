@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useState, useMemo, useEffect } from 'react';
+import { isEmbedded } from './embed';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import EmployeeSelfService from './components/ess/EmployeeSelfService'; // the landing tab, so it loads with the portal
@@ -25,6 +26,11 @@ export default function HrmsEmployeePortal() {
   const [navOpen, setNavOpen] = useState(false);
   const navigateEmp = useNavigate();
   const locationEmp = useLocation();
+  useEffect(() => {
+    if (!isEmbedded()) return undefined;
+    document.documentElement.classList.add('hrms-embed');
+    return () => document.documentElement.classList.remove('hrms-embed');
+  }, []);
 
   // ── URL-driven tab: derive activeTab from /hrms/portal/{tab} or /hrms/ess/{tab} ──
   const EMP_VALID_TABS = new Set([

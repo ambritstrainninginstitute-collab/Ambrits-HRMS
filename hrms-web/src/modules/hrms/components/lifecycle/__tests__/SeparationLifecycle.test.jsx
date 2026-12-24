@@ -1,3 +1,4 @@
+import { localDateKey } from '../../../services/hrmsAccountUtils';
 import React from 'react';
 import fs from 'fs';
 import path from 'path';
@@ -175,7 +176,7 @@ describe('Corporate Separation Lifecycle & Input Alignment Test Suite', () => {
       );
 
       const categorySelect = screen.getByRole('combobox');
-      const dateInput = screen.getByDisplayValue(new Date().toISOString().slice(0, 10));
+      const dateInput = screen.getByDisplayValue(localDateKey(new Date()));
       const remarksTextarea = screen.getByPlaceholderText(/Record reason for separation/i);
       const radioEligible = screen.getByLabelText(/Eligible for Rehire/i);
 
@@ -227,7 +228,7 @@ describe('Corporate Separation Lifecycle & Input Alignment Test Suite', () => {
       fireEvent.change(select, { target: { value: 'Contract Concluded' } });
 
       // Change effective date
-      const dateInp = screen.getByDisplayValue(new Date().toISOString().slice(0, 10));
+      const dateInp = screen.getByDisplayValue(localDateKey(new Date()));
       fireEvent.change(dateInp, { target: { value: '2026-10-31' } });
 
       // Change rehire eligibility to Ineligible / Flagged

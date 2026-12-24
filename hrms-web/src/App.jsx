@@ -28,6 +28,7 @@ import NotificationsScreen from './screens/employee/NotificationsScreen';
 import ConversationsScreen from './screens/shared/ConversationsScreen';
 import ChatScreen from './screens/shared/ChatScreen';
 import ProfileScreen from './screens/shared/ProfileScreen';
+import { isEmbedded } from './modules/hrms/embed';
 
 // New HRMS Modular Portal (Isolated)
 // A deploy removes the previous chunks, so an open tab's import can fail once: reload to get the new build.
@@ -46,6 +47,11 @@ const BgvUploadPage = route(() => import('./modules/hrms/components/recruitment/
 
 function LoadingScreen() {
   const isHrms = window.location.pathname.startsWith('/hrms') || window.location.hostname.startsWith('hrms.');
+  if (isEmbedded()) return ( // inside AIMS: just the circle, no logo
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#FFFFFF' }}>
+      <span role="status" aria-label="Loading" className="spinner spinner-dark" style={{ width: 44, height: 44 }} />
+    </div>
+  );
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'center',

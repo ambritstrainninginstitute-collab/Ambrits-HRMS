@@ -5,13 +5,17 @@ import { useNavigate } from 'react-router-dom';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth } from '../../config/firebase';
 import { useAuth } from '../../context/AuthContext';
+import { embedTab } from '../../modules/hrms/embed';
 
 // Taken out of the address bar as soon as this file loads, so it is never kept in history, bookmarks or a Referer.
+let EMBED_TO = ''; // the one screen AIMS asked for (ess, leaves, my_expenses)
 const CODE = (() => {
   if (window.location.pathname !== '/hrms/sso') return null;
-  const code = new URLSearchParams(window.location.search).get('code');
+  const q = new URLSearchParams(window.location.search);
   window.history.replaceState(null, '', '/hrms/sso');
-  return code;
+  if (q.get('embed') === '1') try { sessionStorage.setItem('hrmsEmbed', '1'); } catch {} // opened inside AIMS
+  EMBED_TO = q.get('embed') === '1' ? embedTab(q.get('to')) : '';
+  return q.get('code');
 })();
 
 // The code works once: React's double effect in dev (or a re-render) must not spend it twice.
@@ -44,14 +48,13 @@ export default function AimsSsoScreen() {
   // Straight into HRMS once this login's own profile is loaded, without loading the whole site again.
   useEffect(() => {
     if (!signedIn) return;
-    if (profile?.id === auth.currentUser?.uid) { navigate('/hrms', { replace: true }); return; }
-    const t = setTimeout(() => window.location.replace('/hrms'), 5000); // profile slow to arrive: the old full reload
+    if (profile?.id === auth.currentUser?.uid) { navigate(EMBED_TO ? `/hrms/portal/${EMBED_TO}` : '/hrms', { replace: true }); return; }
+    const t = setTimeout(() => window.location.replace(EMBED_TO ? `/hrms/portal/${EMBED_TO}` : '/hrms'), 5000); // profile slow to arrive: the old full reload
     return () => clearTimeout(t);
   }, [signedIn, profile, navigate]);
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', flexDirection: 'column', gap: 16, background: '#FFFFFF', padding: 16, textAlign: 'center' }}>
-      <img src="/ambrits_hrms_logo_tight.png" alt="Ambrits HRMS" style={{ width: 'min(260px, 70vw)', height: 'auto' }} />
       {error ? (
         <>
           <p role="alert" style={{ maxWidth: 420, color: '#374151', margin: 0 }}>{error}</p>
@@ -59,8 +62,7 @@ export default function AimsSsoScreen() {
         </>
       ) : (
         <>
-          <span className="spinner spinner-dark" style={{ width: 28, height: 28 }} />
-          <p style={{ color: '#6b7280', margin: 0 }}>Signing you in from AIMS…</p>
+          <span role="status" aria-label="Signing you in" className="spinner spinner-dark" style={{ width: 44, height: 44 }} />
         </>
       )}
     </div>
