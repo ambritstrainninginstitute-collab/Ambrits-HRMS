@@ -170,11 +170,13 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
       return;
     }
 
-    const emp = employees.find((x) => x.employeeId === formData.employeeId) || currentEmployee;
+    // The form state is set at mount, which can be before the profile loads (embedded in AIMS).
+    const claimantId = (userRole === 'employee' && currentEmployee?.employeeId) || formData.employeeId;
+    const emp = employees.find((x) => x.employeeId === claimantId) || currentEmployee;
     let receipt = null;
     if (receiptFile) {
       try {
-        receipt = await db.uploadExpenseReceipt(receiptFile, { employeeId: formData.employeeId, fileName: receiptFile.name });
+        receipt = await db.uploadExpenseReceipt(receiptFile, { employeeId: claimantId, fileName: receiptFile.name });
       } catch (err) {
         console.warn('[ExpenseModule] Receipt upload failed:', err);
         toast.error('Receipt Upload Failed', 'Claim not submitted — could not upload receipt. Try again.');
@@ -183,7 +185,7 @@ export default function ExpenseModule({ employees = [], currentEmployee = null, 
     }
 
     const newClaim = {
-      employeeId: formData.employeeId,
+      employeeId: claimantId,
       employeeName: emp?.name || 'Faculty Member',
       department: emp?.department || 'Academic Faculty',
       title: formData.title.trim(),

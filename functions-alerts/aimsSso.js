@@ -44,10 +44,10 @@ function keptAliveFetch(url, { method, headers, body, signal }, retried = false)
 
 // What the trainer sees for each failure. Never says which check failed beyond what helps them.
 const MSG = {
-  bad_request: 'This sign-in link is not valid. Please go back to AIMS and click HR Management again.',
-  expired: 'This sign-in link has expired or was already used. Please go back to AIMS and click HR Management again.',
+  bad_request: 'This sign-in link is not valid. Please go back to AIMS and open HR again.',
+  expired: 'This sign-in link has expired or was already used. Please go back to AIMS and open HR again.',
   denied: 'Your AIMS account is not allowed into HRMS. Please contact the admin.',
-  requested: 'Request sent. Once the admin approves it in HRMS, click HR Management in AIMS again.',
+  requested: 'Request sent. Once the admin approves it in HRMS, open HR in AIMS again.',
   not_linked: 'Your HRMS login could not be found. Please contact the admin.',
   privileged: 'This HRMS login has admin sections, so it cannot be opened from AIMS. Please sign in with your email and password.',
   unavailable: 'HRMS sign-in is busy right now. Please go back to AIMS and try again in a minute.',

@@ -23,7 +23,7 @@ let attempt;
 const signIn = () => (attempt ||= (async () => {
   // public/aims-sso-start.js already sent the code before this bundle loaded (an old cached page did not: send it here).
   const early = window.__aimsSso;
-  if (!early && !CODE) throw new Error('This sign-in link is not valid. Please go back to AIMS and click HR Management again.');
+  if (!early && !CODE) throw new Error('This sign-in link is not valid. Please go back to AIMS and open HR again.');
   const res = early ? await early : await fetch('/api/aims-sso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: CODE }) })
     .then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => null) }), () => null);
   const body = res?.body;

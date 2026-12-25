@@ -11,7 +11,7 @@ const norm = (e) => String(e || '').toLowerCase().trim();
 const openable = (u) => u.role === 'employee' && u.canManageAttendance !== true && !(u.moduleAccess || []).length;
 const unlinkPatch = { aimsUid: deleteField(), aimsEmail: deleteField() };
 
-// Super admin only. A trainer who clicks HR Management in AIMS and is not linked yet (a new hire), or whose AIMS email
+// Super admin only. A trainer who opens HR in AIMS and is not linked yet (a new hire), or whose AIMS email
 // changed, arrives here as a request (written by the server). The admin checks it is the right person and approves once;
 // from then on AIMS opens HRMS signed in as that login.
 export default function AimsLoginLinks() {
@@ -74,7 +74,7 @@ export default function AimsLoginLinks() {
     <div className="hrms-card hrms-access" data-testid="aims-links" style={{ marginTop: 16 }}>
       <h3 style={{ margin: '0 0 4px' }}>AIMS one-click login</h3>
       <p className="hrms-cell-muted" style={{ margin: '0 0 14px', fontSize: 12.5 }}>
-        A trainer who clicks HR Management in AIMS and is not linked yet appears here. Check it is the right person, pick their HRMS login and approve. After that, AIMS opens HRMS already signed in.
+        A trainer who opens HR in AIMS and is not linked yet appears here. Check it is the right person, pick their HRMS login and approve. After that, AIMS opens HRMS already signed in.
       </p>
 
       <strong style={{ fontSize: 13 }}>Waiting for approval ({requests.length})</strong>
